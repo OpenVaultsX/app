@@ -2099,7 +2099,7 @@
           {
             "title": "13. Intellectual property",
             "body": [
-              "The OpenVaults name, logo and the Interface’s content belong to [Operator legal entity]. The smart contracts carry the MIT licence named in their source files."
+              "The OpenVaults name, logo and the Interface’s content belong to [Operator legal entity]. The code is published under the Business Source License 1.1 (the contract interfaces under the MIT licence), as named in each source file."
             ]
           },
           {

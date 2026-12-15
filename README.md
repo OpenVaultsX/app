@@ -74,4 +74,7 @@ tests by `cd web && npm run contracts:sync`; edit the NatSpec, not those files. 
 
 ## License
 
-[MIT](LICENSE). Security reports: [SECURITY.md](SECURITY.md).
+[Business Source License 1.1](LICENSE). You may use, change and deploy OpenVaults for yourself and people you know,
+as long as you do not run it as a service for others or charge its users platform fees. On 2030-12-15 the code becomes
+MIT. Interfaces in `contracts/src/interfaces/` are MIT now, so other contracts can import them. Security reports:
+[SECURITY.md](SECURITY.md).
