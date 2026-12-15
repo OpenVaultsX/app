@@ -1,4 +1,4 @@
-// Palettes. Each sets the same custom properties; html[data-theme] picks one (default: graphite).
+// Palettes. Each sets the same custom properties; html[data-theme] picks one (graphite until the boot script in lib/theme.ts sets DEFAULT_THEME).
 // Keep lib/theme.ts THEMES in sync (names and labels).
 
 :root,

@@ -65,7 +65,7 @@ export const THEMES = [
   'charcoal-paper-hl',
 ] as const;
 export type ThemeName = (typeof THEMES)[number];
-export const DEFAULT_THEME: ThemeName = 'graphite';
+export const DEFAULT_THEME: ThemeName = 'hl-night';
 export const THEME_STORAGE_KEY = 'hypervaults:theme';
 
 /** How panels are drawn (styles/themes.scss, html[data-surface]). */
@@ -121,13 +121,13 @@ export const FONT_VARIABLES: Record<FontName, string> = {
   'zilla-slab': '--font-zilla-slab',
 };
 export const STYLE_DEFAULTS = {
-  surface: 'glass',
+  surface: 'board',
   hero: 'aura',
-  cards: 'split',
-  art: 'ink',
+  cards: 'aura',
+  art: 'inkSoft',
   print: 'bleed',
-  corners: 'soft',
-  font: 'geist',
+  corners: 'round',
+  font: 'zilla-slab',
 } as const;
 const SURFACE_STORAGE_KEY = 'hypervaults:surface';
 const HERO_STORAGE_KEY = 'hypervaults:hero';
@@ -137,7 +137,7 @@ const PRINT_STORAGE_KEY = 'hypervaults:print';
 const CORNERS_STORAGE_KEY = 'hypervaults:corners';
 const FONT_STORAGE_KEY = 'hypervaults:font';
 // A new key when the default logo changes, so an earlier pick from the menu does not hide it.
-const ICON_STORAGE_KEY = 'hypervaults:icon2';
+const ICON_STORAGE_KEY = 'hypervaults:icon3';
 
 let iconDraw = 0;
 
@@ -185,7 +185,7 @@ const applyIcon = (id: string) => {
  * Runs before React hydrates (inlined in the layout's <head>), so the saved palette applies without a flash of the
  * default one.
  */
-export const themeBootScript = `var d=document.documentElement;d.dataset.surface='${STYLE_DEFAULTS.surface}';d.dataset.hero='${STYLE_DEFAULTS.hero}';d.dataset.cards='${STYLE_DEFAULTS.cards}';d.dataset.art='${STYLE_DEFAULTS.art}';d.dataset.print='${STYLE_DEFAULTS.print}';d.dataset.corners='${STYLE_DEFAULTS.corners}';d.dataset.font='${STYLE_DEFAULTS.font}';try{var t=localStorage.getItem('${THEME_STORAGE_KEY}');if(${JSON.stringify(THEMES)}.indexOf(t)>=0)d.dataset.theme=t;var s=localStorage.getItem('${SURFACE_STORAGE_KEY}');if(${JSON.stringify(SURFACES)}.indexOf(s)>=0)d.dataset.surface=s;var h=localStorage.getItem('${HERO_STORAGE_KEY}');if(h)d.dataset.hero=h;var c=localStorage.getItem('${CARDS_STORAGE_KEY}');if(c==='split'||c==='aura'||c==='full')d.dataset.cards=c;var a=localStorage.getItem('${ART_STORAGE_KEY}');if(${JSON.stringify(ART_MENU)}.indexOf(a)>=0)d.dataset.art=a;var r=localStorage.getItem('${PRINT_STORAGE_KEY}');if(${JSON.stringify(PRINTS)}.indexOf(r)>=0)d.dataset.print=r;var k=localStorage.getItem('${CORNERS_STORAGE_KEY}');if(${JSON.stringify(CORNERS)}.indexOf(k)>=0)d.dataset.corners=k;var f=localStorage.getItem('${FONT_STORAGE_KEY}');if(${JSON.stringify(FONTS)}.indexOf(f)>=0)d.dataset.font=f;var i=localStorage.getItem('${ICON_STORAGE_KEY}');if(${JSON.stringify(BRAND_ICONS)}.indexOf(i)>=0)d.dataset.icon=i}catch(e){}`;
+export const themeBootScript = `var d=document.documentElement;d.dataset.theme='${DEFAULT_THEME}';d.dataset.surface='${STYLE_DEFAULTS.surface}';d.dataset.hero='${STYLE_DEFAULTS.hero}';d.dataset.cards='${STYLE_DEFAULTS.cards}';d.dataset.art='${STYLE_DEFAULTS.art}';d.dataset.print='${STYLE_DEFAULTS.print}';d.dataset.corners='${STYLE_DEFAULTS.corners}';d.dataset.font='${STYLE_DEFAULTS.font}';try{var t=localStorage.getItem('${THEME_STORAGE_KEY}');if(${JSON.stringify(THEMES)}.indexOf(t)>=0)d.dataset.theme=t;var s=localStorage.getItem('${SURFACE_STORAGE_KEY}');if(${JSON.stringify(SURFACES)}.indexOf(s)>=0)d.dataset.surface=s;var h=localStorage.getItem('${HERO_STORAGE_KEY}');if(h)d.dataset.hero=h;var c=localStorage.getItem('${CARDS_STORAGE_KEY}');if(c==='split'||c==='aura'||c==='full')d.dataset.cards=c;var a=localStorage.getItem('${ART_STORAGE_KEY}');if(${JSON.stringify(ART_MENU)}.indexOf(a)>=0)d.dataset.art=a;var r=localStorage.getItem('${PRINT_STORAGE_KEY}');if(${JSON.stringify(PRINTS)}.indexOf(r)>=0)d.dataset.print=r;var k=localStorage.getItem('${CORNERS_STORAGE_KEY}');if(${JSON.stringify(CORNERS)}.indexOf(k)>=0)d.dataset.corners=k;var f=localStorage.getItem('${FONT_STORAGE_KEY}');if(${JSON.stringify(FONTS)}.indexOf(f)>=0)d.dataset.font=f;var i=localStorage.getItem('${ICON_STORAGE_KEY}');if(${JSON.stringify(BRAND_ICONS)}.indexOf(i)>=0)d.dataset.icon=i}catch(e){}`;
 
 export const ThemeContext = createContext<{
   theme: ThemeName;
