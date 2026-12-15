@@ -1,21 +1,29 @@
 #!/usr/bin/env bash
 # First-time setup on the server: TLS certificate for DOMAIN, then the whole stack.
 #   DOMAIN=<ip-with-dashes>.sslip.io [EMAIL=you@example.com] ./deploy/setup.sh   (no EMAIL: no expiry mails)
+#   DOMAIN="example.com www.example.com old.sslip.io" ./deploy/setup.sh   (several names: one certificate, the
+#   first is the site's address and the others redirect to it)
 set -euo pipefail
 cd "$(dirname "$0")"
 : "${DOMAIN:?set DOMAIN}"
+read -ra NAMES <<< "$DOMAIN"
+PRIMARY=${NAMES[0]}
+DOMAINS=(); for name in "${NAMES[@]}"; do DOMAINS+=(-d "$name"); done
 if [ -n "${EMAIL:-}" ]; then ACCOUNT=(--email "$EMAIL"); else ACCOUNT=(--register-unsafely-without-email); fi
-echo "PUBLIC_URL=https://$DOMAIN" > .env
+echo "PUBLIC_URL=https://$PRIMARY" > .env
 [ -f nginx/auth.conf ] || echo 'auth_basic off;' > nginx/auth.conf
 touch nginx/htpasswd
 
-if ! docker compose run --rm --entrypoint sh certbot -c "test -d /etc/letsencrypt/live/$DOMAIN"; then
-  cp nginx/site.http.conf nginx/site.conf
+if ! docker compose run --rm --entrypoint sh certbot -c "test -d /etc/letsencrypt/live/$PRIMARY"; then
+  # Keep serving the current site while the challenge runs, if there is one.
+  [ -f nginx/site.conf ] || cp nginx/site.http.conf nginx/site.conf
   docker compose up -d --no-deps nginx
-  docker compose run --rm certbot certonly --webroot -w /var/www/acme -d "$DOMAIN" \
-    "${ACCOUNT[@]}" --agree-tos --non-interactive
 fi
-sed "s/DOMAIN/$DOMAIN/g" nginx/site.https.conf.template > nginx/site.conf
+# Issues the certificate, or adds names to it (--expand); a certificate that already covers every name is kept.
+docker compose run --rm certbot certonly --webroot -w /var/www/acme --cert-name "$PRIMARY" "${DOMAINS[@]}" \
+  --expand --keep-until-expiring "${ACCOUNT[@]}" --agree-tos --non-interactive
+OTHERS="${NAMES[*]:1}"
+sed -e "s/PRIMARY/$PRIMARY/g" -e "s/OTHERS/${OTHERS:-_}/g" nginx/site.https.conf.template > nginx/site.conf
 docker compose up -d --build
 docker compose exec -T nginx nginx -s reload || true
-echo "Up: https://$DOMAIN (password: $(grep -q 'auth_basic off' nginx/auth.conf && echo off || echo on))"
+echo "Up: https://$PRIMARY (password: $(grep -q 'auth_basic off' nginx/auth.conf && echo off || echo on))"

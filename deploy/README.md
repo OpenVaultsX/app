@@ -14,6 +14,9 @@ DOMAIN=<ip-with-dashes>.sslip.io ./deploy/setup.sh   # EMAIL=… optional, for e
 ```
 
 `sslip.io` turns the IP into a hostname, so Let's Encrypt can issue a real certificate without a domain.
+With a domain, list every name: `DOMAIN="example.com www.example.com <ip-with-dashes>.sslip.io"`. One certificate
+covers them all; the first is the site's address and the others redirect to it. Running `setup.sh` again with more
+names adds them to the certificate. Behind Cloudflare, set SSL/TLS to Full (strict).
 
 ## Deploy
 
