@@ -3664,6 +3664,11 @@ export const vaultFactoryAbi = [
         "internalType": "uint16"
       },
       {
+        "name": "platformEntryFeeBps_",
+        "type": "uint16",
+        "internalType": "uint16"
+      },
+      {
         "name": "builder_",
         "type": "address",
         "internalType": "address"

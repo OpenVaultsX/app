@@ -116,16 +116,19 @@ contract VaultFactory is Ownable2Step, ISpotAllowlist {
         address payable feeRouter_,
         uint256 creationFee_,
         uint16 platformFeeShareBps_,
+        uint16 platformEntryFeeBps_,
         address builder_,
         uint64 builderMaxFeeRate_
     ) Ownable(owner_) {
         if (implementation_ == address(0) || feeRouter_ == address(0)) revert ZeroAddress();
         if (platformFeeShareBps_ > MAX_PLATFORM_FEE_SHARE_BPS) revert InvalidParams("platformFeeShareBps");
+        if (platformEntryFeeBps_ > MAX_PLATFORM_ENTRY_FEE_BPS) revert InvalidParams("platformEntryFeeBps");
         implementation = implementation_;
         usdc = IERC20(HLConstants.usdc());
         feeRouter = feeRouter_;
         creationFee = creationFee_;
         platformFeeShareBps = platformFeeShareBps_;
+        platformEntryFeeBps = platformEntryFeeBps_;
         builder = builder_;
         builderMaxFeeRate = builderMaxFeeRate_;
         modeEnabled[TradingMode.Agent] = true;

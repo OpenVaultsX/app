@@ -12,7 +12,8 @@
 ```sh
 cd contracts
 export OWNER=0x…                 # multisig that controls factory fees and FeeRouter
-export CREATION_FEE=10000000000000000000   # 10 HYPE (18 decimals)
+export CREATION_FEE=1500000000000000       # 0.0015 HYPE (18 decimals), about 0.10 USD at 64 USD per HYPE
+export PLATFORM_ENTRY_FEE_BPS=5            # 0.05% of each deposit into our vaults
 export PLATFORM_FEE_SHARE_BPS=2000
 export BUILDER=0x…               # builder address (needs ≥100 USDC perp account value on Core)
 export BUILDER_MAX_FEE_RATE=50   # 5 bp, tenths of a basis point

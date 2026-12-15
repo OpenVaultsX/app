@@ -82,8 +82,9 @@ done
 echo "minted 100,000 USDC to anvil accounts #0-#2"
 
 # 4. The real platform contracts.
-# Demo fees as planned for launch: 0.2% on deposits into Hyperliquid vaults through us.
-OWNER=$ADMIN CREATION_FEE=1000000000000000000 PLATFORM_FEE_SHARE_BPS=2000 ACCOUNT_ENTRY_FEE_BPS=20 \
+# Demo fees as planned for launch: 0.0015 HYPE to create a vault (about 0.10 USD), 0.05% on deposits into our vaults,
+# 0.2% on deposits into Hyperliquid vaults through us.
+OWNER=$ADMIN CREATION_FEE=1500000000000000 PLATFORM_FEE_SHARE_BPS=2000 PLATFORM_ENTRY_FEE_BPS=5 ACCOUNT_ENTRY_FEE_BPS=20 \
   forge script script/Deploy.s.sol --rpc-url "$RPC" --broadcast --private-key "$PK" --silent
 jq --arg core "$CORE" --arg markets "${LISTED[*]}" '. + {localCore: $core, localMarkets: ($markets | split(" "))}' deployments/31337.json > deployments/31337.tmp && mv deployments/31337.tmp deployments/31337.json
 (cd "$ROOT/web" && node scripts/sync-contracts.mjs)

@@ -14,7 +14,8 @@ import {VaultFactory} from "../src/VaultFactory.sol";
 /// @notice Deploys FeeRouter, the OpenVault implementation and VaultFactory, then writes the addresses to
 ///         `deployments/<chainId>.json` for the web app.
 /// @dev Config comes from the environment (this script is the settings bootstrap):
-///      OWNER (multisig), CREATION_FEE (HYPE, 18 decimals, e.g. 10e18), PLATFORM_FEE_SHARE_BPS, BUILDER, BUILDER_MAX_FEE_RATE,
+///      OWNER (multisig), CREATION_FEE (HYPE, 18 decimals, e.g. 1.5e15), PLATFORM_FEE_SHARE_BPS,
+///      PLATFORM_ENTRY_FEE_BPS (platform fee on deposits into our vaults, default 5), BUILDER, BUILDER_MAX_FEE_RATE,
 ///      ACCOUNT_ENTRY_FEE_BPS (platform fee on deposits into native Hyperliquid vaults through us, default 0).
 ///      Run: forge script script/Deploy.s.sol --rpc-url hyperliquid_testnet --broadcast --account <keystore>
 contract Deploy is Script {
@@ -22,6 +23,7 @@ contract Deploy is Script {
         address owner = vm.envAddress("OWNER");
         uint256 creationFee = vm.envUint("CREATION_FEE");
         uint16 platformFeeShareBps = uint16(vm.envUint("PLATFORM_FEE_SHARE_BPS"));
+        uint16 platformEntryFeeBps = uint16(vm.envOr("PLATFORM_ENTRY_FEE_BPS", uint256(5)));
         address builder = vm.envOr("BUILDER", address(0));
         uint64 builderMaxFeeRate = uint64(vm.envOr("BUILDER_MAX_FEE_RATE", uint256(0)));
         uint16 accountEntryFeeBps = uint16(vm.envOr("ACCOUNT_ENTRY_FEE_BPS", uint256(0)));
@@ -35,6 +37,7 @@ contract Deploy is Script {
             payable(address(feeRouter)),
             creationFee,
             platformFeeShareBps,
+            platformEntryFeeBps,
             builder,
             builderMaxFeeRate
         );

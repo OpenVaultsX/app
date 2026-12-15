@@ -285,7 +285,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "_validate": {
     "file": "src/VaultFactory.sol",
-    "line": 309,
+    "line": 312,
     "sig": "function _validate(VaultParams calldata params, uint256 seed) internal view"
   },
   "_whenActivated": {
@@ -715,7 +715,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "createVault": {
     "file": "src/VaultFactory.sol",
-    "line": 147,
+    "line": 150,
     "sig": "function createVault(VaultParams calldata params, uint256 seed) external payable returns (address vault)"
   },
   "cumAssets": {
@@ -910,7 +910,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "FactoryEdgeCasesTest.test_feeRouterRedeemsEarnedShares": {
     "file": "test/EdgeCases.t.sol",
-    "line": 400,
+    "line": 405,
     "sig": "function test_feeRouterRedeemsEarnedShares() public"
   },
   "FactoryEdgeCasesTest.test_ownerPausesCreationAndModes": {
@@ -925,7 +925,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "FactoryEdgeCasesTest.test_platformEntryFee_goesToFeeRouterForNewVaultsOnly": {
     "file": "test/EdgeCases.t.sol",
-    "line": 376,
+    "line": 381,
     "sig": "function test_platformEntryFee_goesToFeeRouterForNewVaultsOnly() public"
   },
   "FactoryEdgeCasesTest.test_registryAndFeeRouterSetter": {
@@ -1055,7 +1055,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "hip3Dexes": {
     "file": "src/VaultFactory.sol",
-    "line": 194,
+    "line": 197,
     "sig": "function hip3Dexes() external view returns (uint32[] memory)"
   },
   "Hip3Test": {
@@ -1285,7 +1285,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "limits": {
     "file": "src/VaultFactory.sol",
-    "line": 184,
+    "line": 187,
     "sig": "function limits() external view returns (FactoryLimits memory)"
   },
   "liquidityBufferBps": {
@@ -2495,17 +2495,17 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "setBuilder": {
     "file": "src/VaultFactory.sol",
-    "line": 299,
+    "line": 302,
     "sig": "function setBuilder(address builder_, uint64 maxFeeRate) external onlyOwner"
   },
   "setCreationFee": {
     "file": "src/VaultFactory.sol",
-    "line": 202,
+    "line": 205,
     "sig": "function setCreationFee(uint256 fee) external onlyOwner"
   },
   "setCreationPaused": {
     "file": "src/VaultFactory.sol",
-    "line": 235,
+    "line": 238,
     "sig": "function setCreationPaused(bool paused) external onlyOwner"
   },
   "setDepositsPaused": {
@@ -2520,17 +2520,17 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "setHip3Dex": {
     "file": "src/VaultFactory.sol",
-    "line": 286,
+    "line": 289,
     "sig": "function setHip3Dex(uint32 dex, bool allowed) external onlyOwner"
   },
   "setLimits": {
     "file": "src/VaultFactory.sol",
-    "line": 247,
+    "line": 250,
     "sig": "function setLimits(FactoryLimits calldata limits_) external onlyOwner"
   },
   "setModeEnabled": {
     "file": "src/VaultFactory.sol",
-    "line": 241,
+    "line": 244,
     "sig": "function setModeEnabled(TradingMode mode, bool enabled) external onlyOwner"
   },
   "setPending": {
@@ -2540,17 +2540,17 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "setPlatformFeeShare": {
     "file": "src/VaultFactory.sol",
-    "line": 213,
+    "line": 216,
     "sig": "function setPlatformFeeShare(uint16 bps) external onlyOwner"
   },
   "setPlatformTradeFee": {
     "file": "src/VaultFactory.sol",
-    "line": 228,
+    "line": 231,
     "sig": "function setPlatformTradeFee(uint16 bps) external onlyOwner"
   },
   "setSpotMarket": {
     "file": "src/VaultFactory.sol",
-    "line": 269,
+    "line": 272,
     "sig": "function setSpotMarket(uint64 spotIndex, uint32 oraclePerp, bool allowed) external onlyOwner"
   },
   "setTargetPaused": {
@@ -2575,7 +2575,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "spotMarkets": {
     "file": "src/VaultFactory.sol",
-    "line": 189,
+    "line": 192,
     "sig": "function spotMarkets() external view returns (uint64[] memory)"
   },
   "SpotMarketsTest": {
@@ -3170,7 +3170,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "test_feeRouterRedeemsEarnedShares": {
     "file": "test/EdgeCases.t.sol",
-    "line": 400,
+    "line": 405,
     "sig": "function test_feeRouterRedeemsEarnedShares() public"
   },
   "test_feeScalesWithNotionalAndRate": {
@@ -3575,7 +3575,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "test_platformEntryFee_goesToFeeRouterForNewVaultsOnly": {
     "file": "test/EdgeCases.t.sol",
-    "line": 376,
+    "line": 381,
     "sig": "function test_platformEntryFee_goesToFeeRouterForNewVaultsOnly() public"
   },
   "test_publicVault_formDefaults_depositTradeWithdraw": {
@@ -4270,7 +4270,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "vaultCount": {
     "file": "src/VaultFactory.sol",
-    "line": 180,
+    "line": 183,
     "sig": "function vaultCount() external view returns (uint256)"
   },
   "VaultEdgeCasesTest": {
@@ -4335,92 +4335,92 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "VaultFactory._validate": {
     "file": "src/VaultFactory.sol",
-    "line": 309,
+    "line": 312,
     "sig": "function _validate(VaultParams calldata params, uint256 seed) internal view"
   },
   "VaultFactory.createVault": {
     "file": "src/VaultFactory.sol",
-    "line": 147,
+    "line": 150,
     "sig": "function createVault(VaultParams calldata params, uint256 seed) external payable returns (address vault)"
   },
   "VaultFactory.hip3Dexes": {
     "file": "src/VaultFactory.sol",
-    "line": 194,
+    "line": 197,
     "sig": "function hip3Dexes() external view returns (uint32[] memory)"
   },
   "VaultFactory.limits": {
     "file": "src/VaultFactory.sol",
-    "line": 184,
+    "line": 187,
     "sig": "function limits() external view returns (FactoryLimits memory)"
   },
   "VaultFactory.setBuilder": {
     "file": "src/VaultFactory.sol",
-    "line": 299,
+    "line": 302,
     "sig": "function setBuilder(address builder_, uint64 maxFeeRate) external onlyOwner"
   },
   "VaultFactory.setCreationFee": {
     "file": "src/VaultFactory.sol",
-    "line": 202,
+    "line": 205,
     "sig": "function setCreationFee(uint256 fee) external onlyOwner"
   },
   "VaultFactory.setCreationPaused": {
     "file": "src/VaultFactory.sol",
-    "line": 235,
+    "line": 238,
     "sig": "function setCreationPaused(bool paused) external onlyOwner"
   },
   "VaultFactory.setFeeRouter": {
     "file": "src/VaultFactory.sol",
-    "line": 207,
+    "line": 210,
     "sig": "function setFeeRouter(address payable feeRouter_) external onlyOwner"
   },
   "VaultFactory.setHip3Dex": {
     "file": "src/VaultFactory.sol",
-    "line": 286,
+    "line": 289,
     "sig": "function setHip3Dex(uint32 dex, bool allowed) external onlyOwner"
   },
   "VaultFactory.setLimits": {
     "file": "src/VaultFactory.sol",
-    "line": 247,
+    "line": 250,
     "sig": "function setLimits(FactoryLimits calldata limits_) external onlyOwner"
   },
   "VaultFactory.setModeEnabled": {
     "file": "src/VaultFactory.sol",
-    "line": 241,
+    "line": 244,
     "sig": "function setModeEnabled(TradingMode mode, bool enabled) external onlyOwner"
   },
   "VaultFactory.setPlatformEntryFee": {
     "file": "src/VaultFactory.sol",
-    "line": 220,
+    "line": 223,
     "sig": "function setPlatformEntryFee(uint16 bps) external onlyOwner"
   },
   "VaultFactory.setPlatformFeeShare": {
     "file": "src/VaultFactory.sol",
-    "line": 213,
+    "line": 216,
     "sig": "function setPlatformFeeShare(uint16 bps) external onlyOwner"
   },
   "VaultFactory.setPlatformTradeFee": {
     "file": "src/VaultFactory.sol",
-    "line": 228,
+    "line": 231,
     "sig": "function setPlatformTradeFee(uint16 bps) external onlyOwner"
   },
   "VaultFactory.setSpotMarket": {
     "file": "src/VaultFactory.sol",
-    "line": 269,
+    "line": 272,
     "sig": "function setSpotMarket(uint64 spotIndex, uint32 oraclePerp, bool allowed) external onlyOwner"
   },
   "VaultFactory.spotMarkets": {
     "file": "src/VaultFactory.sol",
-    "line": 189,
+    "line": 192,
     "sig": "function spotMarkets() external view returns (uint64[] memory)"
   },
   "VaultFactory.vaultCount": {
     "file": "src/VaultFactory.sol",
-    "line": 180,
+    "line": 183,
     "sig": "function vaultCount() external view returns (uint256)"
   },
   "VaultFactory.vaults": {
     "file": "src/VaultFactory.sol",
-    "line": 176,
+    "line": 179,
     "sig": "function vaults() external view returns (address[] memory)"
   },
   "VaultFactoryTest": {
@@ -4650,7 +4650,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "vaults": {
     "file": "src/VaultFactory.sol",
-    "line": 176,
+    "line": 179,
     "sig": "function vaults() external view returns (address[] memory)"
   },
   "VaultState": {

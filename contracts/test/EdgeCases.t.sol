@@ -366,11 +366,16 @@ contract FactoryEdgeCasesTest is VaultTestBase {
     function test_constructorGuards() public {
         address implementation = factory.implementation();
         vm.expectRevert(VaultFactory.ZeroAddress.selector);
-        new VaultFactory(address(0), owner, payable(address(feeRouter)), 0, 0, address(0), 0);
+        new VaultFactory(address(0), owner, payable(address(feeRouter)), 0, 0, 0, address(0), 0);
         vm.expectRevert(VaultFactory.ZeroAddress.selector);
-        new VaultFactory(implementation, owner, payable(address(0)), 0, 0, address(0), 0);
+        new VaultFactory(implementation, owner, payable(address(0)), 0, 0, 0, address(0), 0);
         vm.expectRevert(abi.encodeWithSelector(VaultFactory.InvalidParams.selector, "platformFeeShareBps"));
-        new VaultFactory(implementation, owner, payable(address(feeRouter)), 0, 5001, address(0), 0);
+        new VaultFactory(implementation, owner, payable(address(feeRouter)), 0, 5001, 0, address(0), 0);
+        vm.expectRevert(abi.encodeWithSelector(VaultFactory.InvalidParams.selector, "platformEntryFeeBps"));
+        new VaultFactory(implementation, owner, payable(address(feeRouter)), 0, 0, 101, address(0), 0);
+        VaultFactory withEntryFee =
+            new VaultFactory(implementation, owner, payable(address(feeRouter)), 0, 0, 5, address(0), 0);
+        assertEq(withEntryFee.platformEntryFeeBps(), 5);
     }
 
     function test_platformEntryFee_goesToFeeRouterForNewVaultsOnly() public {

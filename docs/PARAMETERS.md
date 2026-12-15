@@ -11,7 +11,8 @@ platform, can change a vault after it exists.** That is what lets depositors tru
 | Variable | Meaning | Example |
 |---|---|---|
 | `OWNER` | Owner of VaultFactory, VaultAccountFactory and FeeRouter. Use a multisig. | Safe address |
-| `CREATION_FEE` | HYPE a leader pays to create a vault (18 decimals). | `10000000000000000000` (10 HYPE) |
+| `CREATION_FEE` | HYPE a leader pays to create a vault (18 decimals). A fixed HYPE amount: its dollar value moves with HYPE. | `1500000000000000` (0.0015 HYPE, about 0.10 USD) |
+| `PLATFORM_ENTRY_FEE_BPS` | Platform fee on each deposit into vaults created afterwards, paid in USDC to the FeeRouter. Max 100. Optional. | `5` (0.05%) |
 | `PLATFORM_FEE_SHARE_BPS` | Platform share of each leader's performance fee. Max 5000. | `2000` (20%) |
 | `BUILDER`, `BUILDER_MAX_FEE_RATE` | Builder code approved by new vaults; max fee in tenths of a bp. Optional. | `0x…`, `50` |
 | `ACCOUNT_ENTRY_FEE_BPS` | Platform fee on deposits into native Hyperliquid vaults through us. Max 100. Optional. | `20` (0.2%) |
