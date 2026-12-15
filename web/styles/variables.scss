@@ -1,0 +1,74 @@
+// Colors are CSS custom properties so the palette can change at runtime (themes in styles/themes.scss, picked in
+// the header). Green and red mean gain and loss and nothing else; the accent marks what you can act on.
+$bg: var(--color-bg);
+$surface: var(--color-surface);
+$surfaceRaised: var(--color-surface-raised);
+$border: var(--color-border);
+$text: var(--color-text);
+$textMuted: var(--color-text-muted);
+$accent: var(--color-accent);
+$accentInk: var(--color-accent-ink);
+$positive: var(--color-positive);
+$negative: var(--color-negative);
+$warning: var(--color-warning);
+// Labels that tell where something lives (e.g. a native Hyperliquid vault), not a state.
+$info: var(--color-info);
+// Hyperliquid's own mint, for labels of native Hyperliquid vaults.
+$hyperliquid: var(--color-hyperliquid);
+
+// The "floating ink" art (lib/art/inkArt.ts) puts the whole vault card on cream paper with indigo ink, whatever
+// the palette: these are that paper's colours, not theme tokens. Keep $inkPaper equal to INK_PAPER there.
+$inkPaper: #efe6d1;
+$inkIndigo: #1d2a4a;
+$inkMuted: #5a6276;
+$inkGreen: #2f6b4f;
+$inkVermilion: #b8432c;
+
+// Shape tokens: every corner on the site is one of four sizes, set together by the corners setting (html[data-corners],
+// styles/themes.scss). Use these, never raw px (scripts/design-check.mjs fails on a raw radius); 50% and 0 are fine.
+// panel: cards, panels, dialogs. control: buttons, inputs, tabs, menus. chip: badges, tags, small boxes.
+// tiny: bars, marks and other details of a few px.
+$radius: var(--radius-panel);
+$radiusS: var(--radius-control);
+$radiusChip: var(--radius-chip);
+$radiusTiny: var(--radius-tiny);
+
+$fontBody:
+  var(--font-body),
+  system-ui,
+  -apple-system,
+  'Segoe UI',
+  sans-serif;
+// Figures use the body face with tabular numerals; a monospace face is kept for keys and hashes only.
+$fontMono: ui-monospace, 'SF Mono', Menlo, monospace;
+$fontDisplay: var(--font-body), system-ui, sans-serif;
+// The italic half of the wordmark only.
+$fontAccent: var(--font-accent), Georgia, serif;
+
+// Type scale. Every font-size in the app is one of these (scripts/design-check.mjs enforces it).
+$textSize2XS: 11px; // table micro-labels, chips in dense rows
+$textSizeXS: 12px; // labels, captions
+$textSizeS: 13px; // UI text, tables
+$textSizeM: 15px; // body
+$textSizeML: 17px; // card titles, lead paragraphs
+$textSizeL: 20px; // panel figures, section titles
+$textSizeXL: 28px; // page titles
+$textSize2XL: 34px; // big figures
+$textSizeHero: 44px;
+
+// Weights: four, nothing in between.
+$weightRegular: 400;
+$weightMedium: 500;
+$weightSemibold: 600;
+$weightBold: 700;
+
+$space1: 4px;
+$space2: 8px;
+$space3: 12px;
+$space4: 16px;
+$space5: 24px;
+$space6: 32px;
+
+$containerWidth: 1600px;
+$mobileMax: 640px;
+$tabletMax: 1024px;

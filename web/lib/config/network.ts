@@ -1,0 +1,76 @@
+import { defineChain, type Address } from 'viem';
+
+import { deployments } from '@/lib/contracts/generated/deployments';
+
+export const hyperEvmMainnet = defineChain({
+  id: 999,
+  name: 'HyperEVM',
+  nativeCurrency: { name: 'HYPE', symbol: 'HYPE', decimals: 18 },
+  rpcUrls: { default: { http: ['https://rpc.hyperliquid.xyz/evm'] } },
+  blockExplorers: { default: { name: 'Hyperliquid Explorer', url: 'https://app.hyperliquid.xyz/explorer' } },
+});
+
+export const hyperEvmTestnet = defineChain({
+  id: 998,
+  name: 'HyperEVM Testnet',
+  nativeCurrency: { name: 'HYPE', symbol: 'HYPE', decimals: 18 },
+  rpcUrls: { default: { http: ['https://rpc.hyperliquid-testnet.xyz/evm'] } },
+  blockExplorers: {
+    default: { name: 'Hyperliquid Explorer', url: 'https://app.hyperliquid-testnet.xyz/explorer' },
+  },
+  testnet: true,
+});
+
+/** Local anvil devnet with a simulated HyperCore (scripts/devnet.sh). Uses mainnet constants and market data. */
+export const localDevnet = defineChain({
+  id: 31337,
+  name: 'Local devnet',
+  nativeCurrency: { name: 'HYPE', symbol: 'HYPE', decimals: 18 },
+  // On the hosted demo the devnet sits behind the site's /rpc proxy.
+  rpcUrls: { default: { http: [process.env.NEXT_PUBLIC_LOCAL_RPC_URL || 'http://127.0.0.1:8545'] } },
+  testnet: true,
+});
+
+export type Network = 'mainnet' | 'testnet' | 'local';
+
+/** USDC on HyperEVM (Circle native), as in hyper-evm-lib HLConstants. The devnet uses the mainnet address. */
+const USDC: Record<Network, Address> = {
+  mainnet: '0xb88339CB7199b77E23DB6E890353E22632Ba630f',
+  testnet: '0x2B3370eE501B4a559b57D449569354196457D8Ab',
+  local: '0xb88339CB7199b77E23DB6E890353E22632Ba630f',
+};
+
+const CHAINS = { mainnet: hyperEvmMainnet, testnet: hyperEvmTestnet, local: localDevnet } as const;
+
+export const network: Network = (['mainnet', 'testnet', 'local'] as const).includes(
+  process.env.NEXT_PUBLIC_NETWORK as Network,
+)
+  ? (process.env.NEXT_PUBLIC_NETWORK as Network)
+  : 'testnet';
+export const chain = CHAINS[network];
+export const isLocal = network === 'local';
+/** Hyperliquid API network: the devnet reads mainnet market data. */
+export const isTestnet = network === 'testnet';
+export const usdcAddress = USDC[network];
+export const deployment = deployments[chain.id];
+
+/** Perps the devnet simulates: scripts/devnet.sh writes them into the deployment. */
+export const LOCAL_MARKETS: readonly string[] = deployment?.localMarkets ?? ['BTC', 'ETH', 'SOL', 'HYPE'];
+
+/**
+ * Platform referral code (created on app.hyperliquid.xyz/referrals). The vault's API key applies it right after the
+ * vault is created: the platform then earns part of the vault's trading fees and the vault pays 4% less. HyperEVM
+ * contracts cannot set a referrer (no CoreWriter action), so this lives in the app. Empty disables it.
+ */
+export const referralCode = process.env.NEXT_PUBLIC_REFERRAL_CODE?.trim() ?? '';
+
+/** Builder fee the terminal attaches to orders, in tenths of a basis point. 0 disables it. */
+export const builderFee = Number(process.env.NEXT_PUBLIC_BUILDER_FEE ?? 0);
+
+export const hyperliquidAppUrl = isTestnet ? 'https://app.hyperliquid-testnet.xyz' : 'https://app.hyperliquid.xyz';
+
+/** Public repository with the contracts and their tests, linked from the how-it-works page. Empty hides the link. */
+export const contractsRepoUrl = process.env.NEXT_PUBLIC_CONTRACTS_REPO?.trim() ?? '';
+
+/** The public docs (GitBook). The header's Docs link opens it; empty keeps the site's own /docs page. */
+export const docsUrl = process.env.NEXT_PUBLIC_DOCS_URL?.trim() ?? '';

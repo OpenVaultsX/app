@@ -1,0 +1,88 @@
+@use '@/styles/variables';
+
+.mode {
+  position: relative;
+
+  > summary {
+    cursor: pointer;
+    list-style: none;
+
+    &::-webkit-details-marker {
+      display: none;
+    }
+  }
+
+  &[open] .chevron {
+    transform: rotate(180deg);
+  }
+}
+
+.chevron {
+  font-size: variables.$textSizeXS;
+  opacity: 0.7;
+}
+
+.popover {
+  position: absolute;
+  z-index: 20;
+  top: calc(100% + 8px);
+  left: 0;
+  display: flex;
+  flex-direction: column;
+  gap: variables.$space3;
+  width: min(360px, calc(100vw - 32px));
+  padding: variables.$space4;
+  border: 1px solid variables.$border;
+  border-radius: variables.$radius;
+  background: variables.$surfaceRaised;
+  box-shadow: 0 12px 32px rgb(0 0 0 / 45%);
+  color: variables.$text;
+  font-size: variables.$textSizeS;
+}
+
+.lead {
+  margin: 0;
+  color: variables.$textMuted;
+}
+
+.label {
+  margin: 0;
+  font-weight: variables.$weightSemibold;
+}
+
+.markets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+
+  li {
+    padding: 2px 8px;
+    border: 1px solid variables.$border;
+    border-radius: var(--radius-chip);
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+.limits {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+
+  div {
+    display: flex;
+    justify-content: space-between;
+    gap: variables.$space3;
+  }
+
+  dt {
+    color: variables.$textMuted;
+  }
+
+  dd {
+    margin: 0;
+  }
+}

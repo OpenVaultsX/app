@@ -1,0 +1,41 @@
+#!/usr/bin/env bash
+# After a push: fetch submodules and restart what changed. The devnet (and its demo history, balances and vaults)
+# is recreated only on request ([reset-demo] in a commit message); otherwise the site rebuilds and the devnet stays.
+set -euo pipefail
+# Hooks run inside .git with GIT_DIR set; the checkout is two levels up from this file.
+unset GIT_DIR
+cd "$(dirname "$0")/../.."
+read -r old new ref || true
+# Only master is deployed. Any other ref (a branch pushed for review) changes nothing on the server: a new branch
+# arrives with old = 0000…, which below would otherwise read as the first push and recreate the demo.
+if [ "${ref:-refs/heads/master}" != "refs/heads/master" ]; then
+  echo "received ${ref}: not deployed, only master is"
+  exit 0
+fi
+git submodule update --init --recursive
+cd deploy
+changed=$(git diff --name-only "${old:-HEAD}" "$new" 2>/dev/null || true)
+# The demo (vaults, deposits, positions people made) is recreated only when asked: a commit in the push says
+# subject starts with "[reset-demo] ", or this is the first push. Changes that would need it are reported instead of applied.
+asked=$(git log --format=%s "${old:-HEAD}..$new" 2>/dev/null | grep -c '^\[reset-demo\] ' || true)
+needs=$(echo "$changed" | grep -E '^(contracts/src/|contracts/script/Deploy|contracts/foundry.toml|contracts/lib|scripts/devnet\.sh|deploy/Dockerfile|deploy/docker-compose)' || true)
+if [ "${old:-0000000}" = "0000000000000000000000000000000000000000" ] || [ "${asked:-0}" -gt 0 ]; then
+  docker compose up -d --build --remove-orphans
+  docker compose restart devnet web
+  echo "deployed $(git rev-parse --short HEAD): devnet and site restarted (fresh demo)"
+elif echo "$changed" | grep -qE '^contracts/script/local/'; then
+  # Only the simulated HyperCore changed: swap its code in the running devnet (new state goes at the end of its
+  # storage), so balances, vaults and history stay.
+  docker compose exec -T devnet bash -c 'cd contracts && forge build -q &&
+    python3 script/local/hotswap.py http://127.0.0.1:8545 "$(jq -r .localCore deployments/31337.json)" \
+      0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266'
+  docker compose restart web
+  echo "deployed $(git rev-parse --short HEAD): simulated HyperCore updated in place, site rebuilt, devnet kept"
+else
+  docker compose restart web
+  echo "deployed $(git rev-parse --short HEAD): site rebuilt, devnet kept"
+  if [ -n "$needs" ]; then
+    echo "NOTE: these changes only take effect on a fresh demo; push a commit with [reset-demo] to recreate it:"
+    echo "$needs" | sed 's/^/  /'
+  fi
+fi

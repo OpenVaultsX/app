@@ -1,0 +1,149 @@
+@use '@/styles/variables';
+@use '@/styles/mixins';
+
+// One solid panel split into cells by hairlines, over the vault's art.
+.grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  border-radius: variables.$radiusS;
+  overflow: hidden;
+  background: var(--hero-panel);
+  border: 1px solid var(--hero-line);
+
+  @include mixins.tablet {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.cell {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  padding: variables.$space4 variables.$space5;
+  border-right: 1px solid var(--hero-line);
+  border-bottom: 1px solid var(--hero-line);
+
+  &:nth-child(4n) {
+    border-right: none;
+  }
+
+  &:nth-child(n + 5) {
+    border-bottom: none;
+  }
+
+  @include mixins.tablet {
+    &:nth-child(2n) {
+      border-right: none;
+    }
+
+    &:nth-child(n + 5) {
+      border-bottom: 1px solid var(--hero-line);
+    }
+
+    &:nth-child(n + 7) {
+      border-bottom: none;
+    }
+  }
+
+  @include mixins.mobile {
+    padding: variables.$space3;
+  }
+}
+
+.label {
+  font-size: variables.$textSizeXS;
+  font-weight: variables.$weightMedium;
+  color: var(--hero-muted);
+}
+
+.value {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  font-size: variables.$textSizeML;
+  font-weight: variables.$weightSemibold;
+  letter-spacing: -0.02em;
+  line-height: 1.15;
+  color: var(--hero-ink);
+  @include mixins.mono;
+
+  @include mixins.mobile {
+    font-size: variables.$textSizeML;
+  }
+}
+
+.prefix {
+  font-size: variables.$textSizeS;
+  font-weight: variables.$weightSemibold;
+  letter-spacing: 0;
+}
+
+.unit {
+  font-size: variables.$textSizeS;
+  font-weight: variables.$weightMedium;
+  color: var(--hero-muted);
+}
+
+.note {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px variables.$space3;
+  font-size: variables.$textSizeXS;
+  color: var(--hero-muted);
+  line-height: 1.45;
+
+  strong {
+    color: var(--hero-ink);
+    font-weight: variables.$weightSemibold;
+    @include mixins.mono;
+  }
+}
+
+.up,
+.note .up {
+  color: var(--hero-up);
+}
+
+.down,
+.note .down {
+  color: var(--hero-down);
+}
+
+.meter,
+.split {
+  display: block;
+  height: 3px;
+  margin-top: 6px;
+  border-radius: var(--radius-tiny);
+  overflow: hidden;
+}
+
+.meter {
+  background: var(--hero-line);
+
+  span {
+    display: block;
+    height: 100%;
+    background: var(--hero-muted);
+  }
+}
+
+// Long share in green, the rest (short) in red.
+.split {
+  background: var(--hero-down);
+
+  span {
+    display: block;
+    height: 100%;
+    background: var(--hero-up);
+  }
+}
+
+.split.idle {
+  background: var(--hero-line);
+
+  span {
+    display: none;
+  }
+}

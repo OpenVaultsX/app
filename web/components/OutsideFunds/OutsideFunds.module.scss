@@ -1,0 +1,53 @@
+@use '@/styles/variables';
+
+.box {
+  display: flex;
+  flex-direction: column;
+  gap: variables.$space3;
+  padding: variables.$space4;
+  border-radius: var(--radius-panel);
+  border: 1px solid color-mix(in srgb, variables.$warning 45%, transparent);
+  background: color-mix(in srgb, variables.$warning 8%, transparent);
+  font-size: variables.$textSizeS;
+}
+
+.lead {
+  margin: 0;
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+
+  th,
+  td {
+    padding: 6px 0;
+    text-align: left;
+    vertical-align: top;
+    border-top: 1px solid variables.$border;
+  }
+
+  th {
+    font-weight: inherit;
+    padding-right: variables.$space3;
+  }
+
+  td:last-child {
+    text-align: right;
+    white-space: nowrap;
+  }
+}
+
+.where {
+  color: variables.$textMuted;
+}
+
+.note {
+  margin: 0;
+  color: variables.$textMuted;
+}
+
+.error {
+  margin: 0;
+  color: variables.$negative;
+}

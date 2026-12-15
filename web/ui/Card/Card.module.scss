@@ -1,0 +1,27 @@
+@use '@/styles/variables';
+@use '@/styles/mixins';
+
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: variables.$space4;
+  padding: variables.$space5;
+  @include mixins.glass;
+  min-width: 0;
+
+  @include mixins.mobile {
+    padding: variables.$space4;
+  }
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: variables.$space3;
+}
+
+.title {
+  font-size: variables.$textSizeM;
+  font-weight: variables.$weightSemibold;
+}

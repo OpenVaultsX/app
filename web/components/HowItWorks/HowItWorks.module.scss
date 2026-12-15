@@ -1,0 +1,449 @@
+@use '@/styles/variables';
+@use '@/styles/mixins';
+
+// Entrances run once, when Reveal marks its block `data-on`. Everything is visible without motion.
+$ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+
+.page {
+  max-width: 1160px;
+  margin: 0 auto;
+  padding-bottom: 120px;
+
+  dd {
+    margin: 0;
+  }
+}
+
+/* ---------- Hero ---------- */
+
+.hero {
+  padding: 40px 0 8px;
+}
+
+.heroText {
+  max-width: 860px;
+}
+
+.hero h1 {
+  @include mixins.display;
+  font-size: clamp(variables.$textSizeXL, 3.6vw, variables.$textSize2XL);
+  line-height: 1.1;
+  letter-spacing: -0.025em;
+}
+
+.lead {
+  margin-top: variables.$space3;
+  max-width: 68ch;
+  font-size: variables.$textSizeM;
+  line-height: 1.6;
+  color: variables.$textMuted;
+
+  @include mixins.mobile {
+    font-size: variables.$textSizeM;
+  }
+}
+
+.section {
+  padding-top: 88px;
+
+  h2 {
+    @include mixins.display;
+    font-size: clamp(variables.$textSizeL, 2.6vw, variables.$textSizeXL);
+    line-height: 1.15;
+    letter-spacing: -0.02em;
+  }
+}
+
+.sectionLead {
+  margin-top: variables.$space4;
+  max-width: 62ch;
+  font-size: variables.$textSizeML;
+  line-height: 1.6;
+  color: variables.$textMuted;
+}
+
+.footnote {
+  margin-top: variables.$space4;
+  font-size: variables.$textSizeS;
+  color: variables.$textMuted;
+}
+
+/* ---------- Contracts ---------- */
+
+/* ---------- Flows ---------- */
+
+.flow {
+  display: grid;
+  grid-template-columns: minmax(220px, 300px) 1fr;
+  gap: variables.$space6;
+  align-items: start;
+  margin-top: 56px;
+  scroll-margin-top: 96px;
+
+  @include mixins.tablet {
+    grid-template-columns: 1fr;
+    gap: variables.$space4;
+  }
+}
+
+.flowText {
+  position: sticky;
+  top: 96px;
+
+  @include mixins.tablet {
+    position: static;
+  }
+
+  h3 {
+    font-size: variables.$textSizeL;
+    font-weight: variables.$weightSemibold;
+    letter-spacing: -0.015em;
+  }
+
+  p {
+    margin-top: variables.$space2;
+    font-size: variables.$textSizeS;
+    line-height: 1.6;
+    color: variables.$textMuted;
+  }
+}
+
+.sequence {
+  @include mixins.glass;
+  padding: variables.$space5 variables.$space4;
+}
+
+.lanes {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(var(--cols), minmax(0, 1fr));
+  row-gap: variables.$space4;
+  align-items: end;
+}
+
+.participant {
+  justify-self: center;
+  position: relative;
+  z-index: 1;
+  padding: 5px 12px;
+  border-radius: var(--radius-chip);
+  border: 1px solid variables.$border;
+  background: variables.$surfaceRaised;
+  font-size: variables.$textSizeXS;
+  font-weight: variables.$weightSemibold;
+  text-align: center;
+}
+
+.participantCore {
+  color: variables.$hyperliquid;
+  border-style: dashed;
+}
+
+.lifeline {
+  position: absolute;
+  top: 28px;
+  bottom: -8px;
+  width: 0;
+  border-left: 1px dashed variables.$border;
+}
+
+.message {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  margin-inline: calc(100% / (2 * var(--span)));
+}
+
+.messageLabel {
+  max-width: 100%;
+  padding-inline: variables.$space2;
+  font-size: variables.$textSizeS;
+  line-height: 1.35;
+  text-align: center;
+}
+
+.code {
+  font-family: variables.$fontMono;
+  font-size: variables.$textSizeXS;
+  overflow-wrap: anywhere;
+}
+
+.arrow {
+  position: relative;
+  width: 100%;
+  height: 2px;
+  background: variables.$accent;
+  transform-origin: left center;
+
+  &::after {
+    content: '';
+    position: absolute;
+    right: -1px;
+    top: 50%;
+    width: 8px;
+    height: 8px;
+    border-top: 2px solid variables.$accent;
+    border-right: 2px solid variables.$accent;
+    transform: translateY(-50%) rotate(45deg);
+  }
+}
+
+.leftward .arrow {
+  transform-origin: right center;
+
+  &::after {
+    right: auto;
+    left: -1px;
+    transform: translateY(-50%) rotate(-135deg);
+  }
+}
+
+.refused {
+  .messageLabel {
+    color: variables.$negative;
+  }
+
+  .arrow {
+    width: 70%;
+    align-self: flex-start;
+    height: 0;
+    background: none;
+    border-top: 2px dashed variables.$negative;
+
+    &::after {
+      content: '✕';
+      width: auto;
+      height: auto;
+      border: none;
+      right: -18px;
+      top: -1px;
+      transform: translateY(-50%);
+      font-size: variables.$textSizeS;
+      font-weight: variables.$weightBold;
+      color: variables.$negative;
+    }
+  }
+}
+
+.note {
+  position: relative;
+  z-index: 1;
+  justify-self: center;
+  max-width: 100%;
+  padding: variables.$space2 variables.$space3;
+  border-radius: var(--radius-control);
+  border: 1px solid color-mix(in srgb, variables.$accent 40%, variables.$border);
+  background: variables.$surfaceRaised;
+  font-size: variables.$textSizeXS;
+  line-height: 1.45;
+  text-align: center;
+
+  @include mixins.mobile {
+    grid-column: 1 / -1 !important;
+  }
+}
+
+[data-reveal] {
+  .message,
+  .note {
+    --delay: calc(0.15s + var(--i) * 0.45s);
+  }
+
+  .arrow {
+    transform: scaleX(0);
+    transition: transform 0.45s $ease var(--delay);
+  }
+
+  .messageLabel,
+  .note {
+    opacity: 0;
+    transition: opacity 0.35s ease var(--delay);
+  }
+
+  .arrow::after {
+    opacity: 0;
+    transition: opacity 0.2s ease calc(var(--delay) + 0.35s);
+  }
+}
+
+[data-reveal][data-on] {
+  .arrow {
+    transform: none;
+  }
+
+  .messageLabel,
+  .note,
+  .arrow::after {
+    opacity: 1;
+  }
+}
+
+/* ---------- Tests ---------- */
+
+/* ---------- What an API key can reach ---------- */
+
+.tableWrap {
+  margin-top: variables.$space5;
+  overflow-x: auto;
+}
+
+.table {
+  width: 100%;
+  min-width: 560px;
+  border-collapse: collapse;
+  font-size: variables.$textSizeS;
+  line-height: 1.5;
+
+  th,
+  td {
+    padding: variables.$space3 variables.$space4;
+    text-align: left;
+    vertical-align: top;
+    border-bottom: 1px solid variables.$border;
+  }
+
+  thead th {
+    font-size: variables.$textSizeXS;
+    font-weight: variables.$weightSemibold;
+    color: variables.$textMuted;
+  }
+
+  tbody th {
+    width: 28%;
+    font-weight: variables.$weightMedium;
+  }
+
+  td:last-child {
+    width: 30%;
+    color: variables.$textMuted;
+  }
+}
+
+.subheading {
+  margin-top: variables.$space6;
+  font-size: variables.$textSizeM;
+  font-weight: variables.$weightSemibold;
+}
+
+/* ---------- Fees ---------- */
+
+.fees {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: variables.$space3 variables.$space6;
+  margin-top: variables.$space5;
+  list-style: none;
+
+  @include mixins.mobile {
+    grid-template-columns: 1fr;
+  }
+
+  li {
+    padding-left: variables.$space3;
+    border-left: 2px solid variables.$border;
+    font-size: variables.$textSizeS;
+    line-height: 1.6;
+  }
+}
+
+/* ---------- Addresses ---------- */
+
+@media (prefers-reduced-motion: reduce) {
+  .page * {
+    transition: none !important;
+  }
+}
+
+/* ---------- Sparks on sequence arrows ---------- */
+
+.spark {
+  position: absolute;
+  bottom: -2.5px;
+  left: 0;
+  width: 7px;
+  height: 7px;
+  margin-left: -3.5px;
+  border-radius: 50%;
+  background: variables.$accent;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.refused .spark {
+  display: none;
+}
+
+[data-reveal][data-on] .spark {
+  animation: travel 0.5s $ease var(--delay) both;
+}
+
+[data-reveal][data-on] .leftward .spark {
+  animation-name: travelBack;
+}
+
+@keyframes travel {
+  0% {
+    left: 0;
+    opacity: 1;
+  }
+
+  80% {
+    opacity: 1;
+  }
+
+  100% {
+    left: 100%;
+    opacity: 0;
+  }
+}
+
+@keyframes travelBack {
+  0% {
+    left: 100%;
+    opacity: 1;
+  }
+
+  80% {
+    opacity: 1;
+  }
+
+  100% {
+    left: 0;
+    opacity: 0;
+  }
+}
+
+/* ---------- Repository link ---------- */
+
+@media (prefers-reduced-motion: reduce) {
+  .spark {
+    display: none;
+  }
+}
+
+.claims {
+  display: grid;
+  gap: variables.$space2;
+  margin-top: variables.$space5;
+  padding-left: variables.$space4;
+  font-weight: variables.$weightSemibold;
+}
+
+.docsLink {
+  display: inline-flex;
+  gap: variables.$space2;
+  margin-top: variables.$space4;
+  font-size: variables.$textSizeS;
+  color: variables.$accent;
+
+  &:hover {
+    text-decoration: underline;
+  }
+}
+
+// The public vault is the main kind: its lane comes first, the API vault lane second.
+.lanes > .api {
+  order: 2;
+}

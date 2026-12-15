@@ -1,0 +1,72 @@
+@use '@/styles/variables';
+@use '@/styles/mixins';
+
+.box {
+  display: flex;
+  flex-direction: column;
+  gap: variables.$space3;
+  padding: variables.$space4;
+  border-radius: var(--radius-panel);
+  border: 1px solid color-mix(in srgb, variables.$info 40%, transparent);
+  background: color-mix(in srgb, variables.$info 8%, transparent);
+  font-size: variables.$textSizeS;
+}
+
+.compact {
+  padding: variables.$space3;
+}
+
+.steps {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+
+  li {
+    display: flex;
+    align-items: baseline;
+    gap: variables.$space2;
+  }
+
+  em {
+    font-style: normal;
+    color: variables.$textMuted;
+  }
+}
+
+.dot {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  border: 2px solid variables.$border;
+  transform: translateY(1px);
+}
+
+.done {
+  color: variables.$textMuted;
+
+  .dot {
+    border-color: variables.$positive;
+    background: variables.$positive;
+  }
+}
+
+.now .dot {
+  width: 10px;
+  height: 10px;
+  transform: none;
+  border-color: variables.$accent;
+  border-right-color: transparent;
+}
+
+.later {
+  color: variables.$textMuted;
+}
+
+.error {
+  color: variables.$negative;
+  font-size: variables.$textSizeXS;
+}

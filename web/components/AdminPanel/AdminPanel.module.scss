@@ -1,0 +1,200 @@
+@use '@/styles/variables';
+@use '@/styles/mixins';
+
+.admin {
+  display: flex;
+  flex-direction: column;
+  gap: variables.$space5;
+  max-width: 1000px;
+}
+
+.intro {
+  max-width: 72ch;
+  color: variables.$textMuted;
+  line-height: 1.55;
+}
+
+.note {
+  font-size: variables.$textSizeS;
+  color: variables.$textMuted;
+  line-height: 1.5;
+}
+
+.error {
+  color: variables.$negative;
+}
+
+.group {
+  margin-top: variables.$space3;
+  font-size: variables.$textSizeM;
+  font-weight: variables.$weightSemibold;
+}
+
+.switches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: variables.$space3;
+}
+
+.switch {
+  display: flex;
+  align-items: center;
+  gap: variables.$space2;
+  padding: variables.$space2 variables.$space3;
+  border: 1px solid variables.$border;
+  border-radius: variables.$radiusS;
+  font-size: variables.$textSizeS;
+}
+
+.row {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 0.8fr) minmax(0, 1.2fr);
+  align-items: center;
+  gap: variables.$space4;
+  padding: variables.$space3 0;
+  border-top: 1px solid variables.$border;
+
+  @include mixins.mobile {
+    grid-template-columns: 1fr;
+    gap: variables.$space2;
+  }
+}
+
+.what {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.label {
+  font-weight: variables.$weightMedium;
+}
+
+.hint {
+  font-size: variables.$textSizeXS;
+  color: variables.$textMuted;
+  line-height: 1.45;
+}
+
+.current {
+  font-weight: variables.$weightSemibold;
+  @include mixins.mono;
+}
+
+.edit,
+.inline {
+  display: flex;
+  align-items: center;
+  gap: variables.$space2;
+}
+
+.edit {
+  flex-wrap: wrap;
+}
+
+.invalidHint {
+  flex-basis: 100%;
+  font-size: variables.$textSizeXS;
+  color: variables.$negative;
+}
+
+.input {
+  flex: 1;
+  min-width: 0;
+  height: 30px;
+  padding: 0 variables.$space2;
+  border: 1px solid variables.$border;
+  border-radius: var(--radius-chip);
+  background: variables.$bg;
+  color: variables.$text;
+  @include mixins.mono;
+
+  &:focus {
+    border-color: variables.$accent;
+    outline: none;
+  }
+
+  &[aria-invalid='true'] {
+    border-color: variables.$negative;
+  }
+
+  &:disabled {
+    opacity: 0.5;
+  }
+}
+
+.createGrid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: variables.$space3;
+  width: 100%;
+  align-items: end;
+
+  @include mixins.mobile {
+    grid-template-columns: 1fr;
+  }
+}
+
+.balances {
+  display: flex;
+  gap: variables.$space5;
+  font-size: variables.$textSizeS;
+  color: variables.$textMuted;
+
+  strong {
+    color: variables.$text;
+    @include mixins.mono;
+  }
+}
+
+.fixed {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: variables.$space3;
+  margin: 0;
+
+  dt {
+    font-size: variables.$textSizeXS;
+    color: variables.$textMuted;
+  }
+
+  dd {
+    margin: 2px 0 0;
+    font-weight: variables.$weightSemibold;
+    @include mixins.mono;
+  }
+}
+
+.shares {
+  display: flex;
+  flex-direction: column;
+  gap: variables.$space2;
+}
+
+.shareRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 100px 100px auto;
+  align-items: center;
+  gap: variables.$space3;
+  padding: 6px 0;
+  border-bottom: 1px solid color-mix(in srgb, variables.$text 7%, transparent);
+  font-size: variables.$textSizeS;
+}
+
+.rowError {
+  grid-column: 1 / -1;
+  color: variables.$negative;
+  font-size: variables.$textSizeXS;
+}
+
+.shareTotal {
+  display: flex;
+  justify-content: flex-end;
+  gap: variables.$space2;
+  font-size: variables.$textSizeS;
+  color: variables.$textMuted;
+
+  strong {
+    color: variables.$text;
+  }
+}

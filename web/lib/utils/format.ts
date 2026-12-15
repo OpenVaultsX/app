@@ -1,0 +1,100 @@
+import { formatUnits, parseUnits } from 'viem';
+
+/** USDC on HyperEVM has 6 decimals. */
+export const USDC_DECIMALS = 6;
+/** Vault shares have 18 decimals. */
+export const SHARE_DECIMALS = 18;
+/** OpenVault.PRICE_SCALE: share price = USDC (6 dec) * 1e30 / shares (18 dec), i.e. USDC per share with 18 decimals. */
+export const PRICE_DECIMALS = 18;
+
+const usdFormatter = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 2 });
+const numberFormatter = new Intl.NumberFormat('en-US', { maximumFractionDigits: 4 });
+
+export function formatUsd(value: bigint, decimals = USDC_DECIMALS): string {
+  return usdFormatter.format(Number(formatUnits(value, decimals)));
+}
+
+export function formatShares(value: bigint): string {
+  return numberFormatter.format(Number(formatUnits(value, SHARE_DECIMALS)));
+}
+
+/** Share price in USDC per share. */
+export function formatSharePrice(price: bigint): string {
+  return `$${Number(formatUnits(price, PRICE_DECIMALS)).toFixed(4)}`;
+}
+
+const compactFormatter = new Intl.NumberFormat('en-US', {
+  style: 'currency',
+  currency: 'USD',
+  notation: 'compact',
+  maximumFractionDigits: 1,
+});
+
+/** "$41.1K", "$140M": for lists where exact cents are noise. */
+export function formatCompactUsd(value: number): string {
+  return value < 1_000 ? usdFormatter.format(value) : compactFormatter.format(value);
+}
+
+/** A USD amount already in dollars: "$1,204.50". */
+export function formatUsdValue(value: number): string {
+  return usdFormatter.format(value);
+}
+
+/** The sign of a gain or loss: "+", "−" (a true minus), or nothing for zero. */
+function sign(value: number): string {
+  return value > 0 ? '+' : value < 0 ? '−' : '';
+}
+
+/** A USD amount with an explicit sign, for gains and losses: "+$1,204.50" / "−$88.00", or compact "+$41.1K". */
+export function formatSignedUsd(value: number, compact = false): string {
+  const abs = Math.abs(value);
+  return `${sign(value)}${compact ? formatCompactUsd(abs) : usdFormatter.format(abs)}`;
+}
+
+/** A fraction as a signed percent, for returns: 0.0123 → "+1.23%"; null → "—". */
+export function formatSignedFraction(value: number | null, digits = 2): string {
+  return value === null ? '—' : `${sign(value)}${Math.abs(value * 100).toFixed(digits)}%`;
+}
+
+/** A market price as exchanges show it: fewer decimals the larger the number. */
+export function formatPrice(value: number): string {
+  return value.toLocaleString('en-US', { maximumFractionDigits: value >= 1000 ? 1 : value >= 1 ? 4 : 6 });
+}
+
+/** What a typed amount is in token units; empty or unreadable input is 0. */
+export function parseAmount(value: string, decimals: number): bigint {
+  try {
+    return value ? parseUnits(value, decimals) : 0n;
+  } catch {
+    return 0n;
+  }
+}
+
+/** Fraction to "12.4%" without a sign, for drawdowns and APR. */
+export function formatFraction(value: number | null, digits = 1): string {
+  return value === null ? '—' : `${(value * 100).toFixed(digits)}%`;
+}
+
+export function formatPct(value: number): string {
+  return `${value >= 0 ? '+' : ''}${value.toFixed(2)}%`;
+}
+
+export function formatBps(bps: number): string {
+  return `${(bps / 100).toFixed(bps % 100 === 0 ? 0 : 2)}%`;
+}
+
+export function shortAddress(address: string): string {
+  return `${address.slice(0, 6)}…${address.slice(-4)}`;
+}
+
+/** Seconds to a compact "1d 4h" / "3h 12m" / "45s" string. */
+export function formatDuration(seconds: number): string {
+  if (seconds <= 0) return '0s';
+  const d = Math.floor(seconds / 86400);
+  const h = Math.floor((seconds % 86400) / 3600);
+  const m = Math.floor((seconds % 3600) / 60);
+  if (d > 0) return `${d}d ${h}h`;
+  if (h > 0) return `${h}h ${m}m`;
+  if (m > 0) return `${m}m`;
+  return `${Math.floor(seconds)}s`;
+}

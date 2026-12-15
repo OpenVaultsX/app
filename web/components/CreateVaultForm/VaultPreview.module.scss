@@ -1,0 +1,130 @@
+@use '@/styles/variables';
+
+.sheet {
+  display: flex;
+  flex-direction: column;
+  gap: variables.$space5;
+}
+
+.head {
+  display: flex;
+  flex-direction: column;
+  gap: variables.$space1;
+
+  strong {
+    font-size: variables.$textSizeML;
+    font-weight: variables.$weightSemibold;
+    overflow-wrap: anywhere;
+  }
+
+  span {
+    font-size: variables.$textSizeS;
+    color: variables.$textMuted;
+  }
+}
+
+.split {
+  display: flex;
+  flex-direction: column;
+  gap: variables.$space3;
+}
+
+.caption {
+  margin: 0;
+  font-size: variables.$textSizeS;
+  line-height: 1.5;
+  color: variables.$textMuted;
+}
+
+.bar {
+  display: flex;
+  gap: 2px;
+  height: 12px;
+  border-radius: var(--radius-chip);
+  overflow: hidden;
+
+  span {
+    min-width: 0;
+  }
+}
+
+// Three parts of a depositor's profit: theirs, the leader's, the platform's.
+.stays {
+  background: color-mix(in srgb, variables.$accent 28%, variables.$surfaceRaised);
+}
+
+.you {
+  background: variables.$accent;
+}
+
+.platform {
+  background: color-mix(in srgb, variables.$textMuted 60%, variables.$surfaceRaised);
+}
+
+.legend {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  font-size: variables.$textSizeS;
+  font-variant-numeric: tabular-nums;
+
+  > div {
+    display: flex;
+    justify-content: space-between;
+    gap: variables.$space3;
+  }
+
+  dt {
+    display: flex;
+    align-items: center;
+    gap: variables.$space2;
+  }
+
+  dd {
+    margin: 0;
+  }
+
+  i {
+    width: 10px;
+    height: 10px;
+    border-radius: var(--radius-tiny);
+  }
+}
+
+.accent {
+  color: variables.$accent;
+}
+
+.muted {
+  color: variables.$textMuted;
+}
+
+.rows {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding-top: variables.$space1;
+  border-top: 1px solid variables.$border;
+  font-size: variables.$textSizeS;
+
+  > div {
+    display: flex;
+    justify-content: space-between;
+    gap: variables.$space4;
+    padding: 9px 0;
+
+    + div {
+      border-top: 1px solid variables.$border;
+    }
+  }
+
+  dt {
+    color: variables.$textMuted;
+  }
+
+  dd {
+    margin: 0;
+    text-align: right;
+  }
+}

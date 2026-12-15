@@ -1,0 +1,32 @@
+@use '@/styles/variables';
+@use '@/styles/mixins';
+
+.rulesBlock {
+  display: flex;
+  flex-direction: column;
+  gap: variables.$space4;
+}
+
+.rules {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+  gap: variables.$space4;
+  margin: 0;
+
+  dt {
+    @include mixins.label;
+  }
+
+  dd {
+    margin: variables.$space1 0 0;
+    font-size: variables.$textSizeL;
+    font-weight: variables.$weightSemibold;
+    @include mixins.mono;
+  }
+}
+
+.explain {
+  max-width: 68ch;
+  color: variables.$textMuted;
+  line-height: 1.55;
+}

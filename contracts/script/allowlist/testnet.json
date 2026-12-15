@@ -1,0 +1,44 @@
+{
+  "network": "testnet",
+  "spotIndexes": [
+    1035
+  ],
+  "oraclePerps": [
+    135
+  ],
+  "hip3DexIndexes": [
+    65
+  ],
+  "spots": [
+    {
+      "spotIndex": 1035,
+      "oraclePerp": 135,
+      "pair": "HYPE/USDC",
+      "perp": "HYPE"
+    }
+  ],
+  "hip3Dexes": [
+    {
+      "dex": 65,
+      "name": "xyz",
+      "fullName": "XYZ",
+      "liveMarkets": 37
+    }
+  ],
+  "skipped": [
+    "PURR/USDC: $8,236 traded in 24h",
+    "BTC/USDC: price 6100 is 87% from BTC at 47910.3 (another token?)",
+    "TRUMP/USDC: price 0.00024111 is 100% from TRUMP at 0.74885 (another token?)",
+    "ANIME/USDC: price 4.1e-06 is 100% from ANIME at 0.002007 (another token?)",
+    "SPX/USDC: price 0.0007763 is 100% from SPX at 0.2399 (another token?)",
+    "GOAT/USDC: price 0.0001001 is 99% from GOAT at 0.010291 (another token?)",
+    "UETH/USDC: price 423.5 is 71% from ETH at 1479.2 (another token?)",
+    "USOL/USDC: price 694 is 1106% from SOL at 57.525 (another token?)",
+    "DASH/USDC: price 1 is 97% from DASH at 28.663 (another token?)",
+    "UPUMP/USDC: price 0.007225 is 199% from PUMP at 0.002417 (another token?)",
+    "CC/USDC: price 0.032381 is 53% from CC at 0.069615 (another token?)",
+    "UXPL/USDC: price 0.215 is 731% from XPL at 0.025875 (another token?)",
+    "UMON/USDC: price 0.24 is 3409% from MON at 0.00684 (another token?)",
+    "STABLE/USDC: price 0.025 is 95% from STABLE at 0.0128 (another token?)"
+  ]
+}

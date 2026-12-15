@@ -1,0 +1,1074 @@
+// SPDX-License-Identifier: MIT
+pragma solidity 0.8.28;
+
+import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
+import {Test} from "forge-std/Test.sol";
+import {Vm} from "forge-std/Vm.sol";
+
+import {MockCoreDepositWallet} from "../mocks/MockCoreDepositWallet.sol";
+import {PrecompileLib} from "@hyper-evm-lib/src/PrecompileLib.sol";
+import {HLConstants} from "@hyper-evm-lib/src/common/HLConstants.sol";
+import {CoreSimulatorLib} from "@hyper-evm-lib/test/simulation/CoreSimulatorLib.sol";
+import {HyperCore} from "@hyper-evm-lib/test/simulation/HyperCore.sol";
+
+import {OpenVault} from "../../src/OpenVault.sol";
+import {VaultFactory} from "../../src/VaultFactory.sol";
+import {PlatformParams, TrackedSpot, TradingMode, VaultParams, Withdrawal} from "../../src/types/VaultTypes.sol";
+import {VaultTestBase} from "../utils/VaultTestBase.sol";
+
+/// @notice Random actions against one vault. Ghost variables record what the vault must keep true.
+contract VaultHandler is Test {
+    uint32 internal constant HYPE_PERP = 150;
+    uint64 internal constant HYPE_RAW_PX = 250_000;
+    address internal constant CORE_WRITER = 0x3333333333333333333333333333333333333333;
+    uint256 internal constant BPS = 10_000;
+
+    OpenVault public immutable vault;
+    HyperCore internal immutable hyperCore;
+    IERC20 internal immutable usdc;
+    address internal immutable leader;
+    address internal immutable feeRouter;
+    VaultFactory internal immutable factory;
+    address internal immutable platformOwner;
+    address internal immutable stranger;
+    address[] internal actors;
+
+    /// @dev NAV the vault must have: start + settled deposits + injected PnL − everything owed to withdrawers.
+    int256 public expectedNav;
+    uint256[] public ids;
+    /// @dev Set if a deposit or withdrawal lowered the share price for the holders who stayed.
+    bool public diluted;
+    /// @dev Set if a withdrawal was owed more than its shares were worth at the lower of its two prices.
+    bool public overpaid;
+    /// @dev Set if closing positions for a withdrawal cost the vault more than the close fee that withdrawal paid,
+    ///      i.e. the holders who stayed paid for someone else's exit.
+    bool public stayersPaidForExit;
+    /// @dev Exchange fees on the leader's own trades; they lower NAV by design.
+    int256 public tradingCosts;
+    /// @dev Withdrawals that had to close part of the positions.
+    uint256 public closingWithdrawals;
+    uint256 public closeRounds;
+    uint256 public paidTotal;
+
+    // ---- ghosts for the extended invariants ----
+
+    /// @dev Set if settling an entry or exit raised the price for the others by more than what the newcomer left in
+    ///      the vault (entry fee, the gap to the higher price) or the withdrawer paid (close fee).
+    bool public priceMovedByEntryOrExit;
+    /// @dev Set if a deposit by someone else, or a withdrawal / transfer by the leader, left the leader below the
+    ///      minimum share outside an emergency.
+    bool public leaderShareBroken;
+    /// @dev Per withdrawal id: shares and price at request, USDC fixed at settlement, close fee, what closing cost,
+    ///      and USDC received by the owner.
+    mapping(uint256 id => uint256) public requestShares;
+    mapping(uint256 id => uint256) public requestPrice;
+    mapping(uint256 id => uint256) public settledAssets;
+    mapping(uint256 id => uint256) public closeFee;
+    /// @dev Close fees charged, and what closing cost, over all withdrawals (a retry round closes what the whole
+    ///      queue misses, so costs are compared in total). Closes for withdrawals that settled without closing (the
+    ///      free margin they counted on was traded away afterwards) charge nothing and are counted apart.
+    uint256 public totalCloseFees;
+    uint256 public totalCloseCost;
+    uint256 public unchargedCloseCost;
+    mapping(uint256 id => uint256) public receivedAssets;
+    /// @dev Set if a payout differed from the settled amount, money moved without the withdrawal being marked paid,
+    ///      or what a withdrawal is owed changed after settlement.
+    bool public payoutMismatch;
+    /// @dev Set if a withdrawal stayed unpaid after processing although HyperEVM held enough to pay it and every
+    ///      withdrawal before it.
+    bool public payableButUnpaid;
+    /// @dev Set if a withdrawal was paid while an earlier one was still waiting for its USDC.
+    bool public paidOutOfOrder;
+    /// @dev Set if USDC owed to withdrawers that sat on HyperEVM was sent back to HyperCore.
+    bool public owedUsdcRedeployed;
+    /// @dev FeeRouter balances seen so far, and the platform entry fees it must have received.
+    uint256 public routerSharesSeen;
+    uint256 public routerUsdcSeen;
+    uint256 public platformFeesPaid;
+    bool public feeRouterLost;
+    /// @dev Set if the FeeRouter gained shares outside a withdrawal's performance fee, or a withdrawal moved other
+    ///      than performanceFeeBps of the holder's gain above their entry price to the leader and the platform.
+    bool public feeOutsideProfit;
+    uint256 public feesTaken;
+    /// @dev Set if shares moved from one address to another.
+    bool public sharesMoved;
+    /// @dev Emergency bookkeeping.
+    bool public depositAfterEmergency;
+    bool public agentChangedAfterEmergency;
+    bool public unjustifiedEmergency;
+    bool public justifiedEmergencyRefused;
+    bool public emergencyOrderRuleBroken;
+    uint256 public emergencies;
+    uint256 public emergencyCloses;
+    /// @dev Access control and key rotation.
+    bool public outsiderChangedSomething;
+    uint256 public outsiderAttempts;
+    mapping(address key => bool) public keyUsed;
+    bool public keyRuleBroken;
+    uint256 public rotations;
+
+    bytes32 internal constant DEPOSITED = keccak256("Deposited(address,uint256,uint256,uint256)");
+    bytes32 internal constant WITHDRAWN =
+        keccak256("Withdrawn(uint256,address,uint256,uint256,uint256,uint256,uint256)");
+    bytes32 internal constant PAID = keccak256("WithdrawalPaid(uint256,address,uint256)");
+
+    constructor(
+        OpenVault vault_,
+        HyperCore hyperCore_,
+        IERC20 usdc_,
+        address leader_,
+        address[] memory actors_,
+        VaultFactory factory_,
+        address platformOwner_
+    ) {
+        vault = vault_;
+        hyperCore = hyperCore_;
+        usdc = usdc_;
+        leader = leader_;
+        actors = actors_;
+        factory = factory_;
+        platformOwner = platformOwner_;
+        feeRouter = vault_.feeRouter();
+        stranger = makeAddr("stranger");
+        expectedNav = vault_.netAssets();
+        routerSharesSeen = vault_.balanceOf(feeRouter);
+        routerUsdcSeen = usdc_.balanceOf(feeRouter);
+        platformFeesPaid = routerUsdcSeen;
+        keyUsed[vault_.agent()] = true;
+    }
+
+    /// @dev After every action: the FeeRouter never loses anything and gains shares only from performance fees.
+    modifier watched() {
+        _;
+        uint256 shares = vault.balanceOf(feeRouter);
+        if (shares < routerSharesSeen) feeRouterLost = true;
+        if (shares > routerSharesSeen) feeOutsideProfit = true;
+        routerSharesSeen = shares;
+        uint256 cash = usdc.balanceOf(feeRouter);
+        if (cash < routerUsdcSeen) feeRouterLost = true;
+        routerUsdcSeen = cash;
+    }
+
+    function actorCount() external view returns (uint256) {
+        return actors.length;
+    }
+
+    function actorAt(uint256 i) external view returns (address) {
+        return actors[i];
+    }
+
+    function idCount() external view returns (uint256) {
+        return ids.length;
+    }
+
+    function deposit(uint256 actorSeed, uint256 amount) external watched {
+        _deposit(actors[actorSeed % actors.length], bound(amount, 1e6, 20_000e6));
+    }
+
+    /// @dev The leader adds to their own stake, which makes room for others under the minimum leader share.
+    function leaderDeposit(uint256 amount) external watched {
+        _deposit(leader, bound(amount, 1e6, 5000e6));
+    }
+
+    /// @dev A deposit mints its shares at the live price and moves the USDC to HyperCore (after paying waiting
+    ///      withdrawals); the price for the others does not fall, and rises only by the entry fee.
+    function _deposit(address actor, uint256 amount) internal {
+        bool wasEmergency = vault.emergency();
+        (uint256 before, uint256 stayers) = (_crystallizedPrice(), vault.totalSupply());
+        uint256 sentBefore = _sentToCoreThisBlock();
+        vm.recordLogs();
+        vm.prank(actor);
+        try vault.deposit(amount, type(uint256).max) {
+            if (wasEmergency) depositAfterEmergency = true;
+            platformFeesPaid += amount * vault.platformEntryFeeBps() / BPS;
+            // What it sent to HyperCore never comes out of USDC owed to withdrawers.
+            if (_sentToCoreThisBlock() > sentBefore && usdc.balanceOf(address(vault)) < vault.totalOwed()) {
+                owedUsdcRedeployed = true;
+            }
+            _afterQueueCall(before, stayers);
+            // Until HyperCore shows the deposit the NAV counts it in flight, for at most CORE_CREDIT_BLOCKS; a loss
+            // over half of it within them would hide its landing (a bound the vault accepts, see _inFlight).
+            _nextBlocks(vault.CORE_CREDIT_BLOCKS());
+        } catch {}
+    }
+
+    /// @dev Reads what a call did (deposits, withdrawals, payouts) and checks the price for the holders who stayed:
+    ///      it may not fall, and may rise only by what newcomers and leavers left behind.
+    function _afterQueueCall(uint256 before, uint256 holdersBefore) internal {
+        Vm.Log[] memory logs = vm.getRecordedLogs();
+        (uint256 gain, uint256 minted) = _readDeposits(logs, before);
+        gain += _readSettlements(logs, before);
+        _readPayouts(logs);
+        uint256 supply = vault.totalSupply();
+        _checkEntryExit(before, _min(holdersBefore, supply - minted), gain);
+    }
+
+    function _readDeposits(Vm.Log[] memory logs, uint256 before) internal returns (uint256 gain, uint256 minted) {
+        for (uint256 i = 0; i < logs.length; i++) {
+            if (logs[i].emitter != address(vault) || logs[i].topics[0] != DEPOSITED) continue;
+            address owner = address(uint160(uint256(logs[i].topics[1])));
+            (uint256 assets, uint256 shares, uint256 price) = abi.decode(logs[i].data, (uint256, uint256, uint256));
+            if (price < before) diluted = true;
+            expectedNav += int256(assets);
+            gain += assets - shares * before / 1e30 + 1;
+            minted += shares;
+            if (owner != leader) _checkLeaderShare();
+        }
+    }
+
+    function withdraw(uint256 actorSeed, uint256 fractionBps) external watched {
+        _withdraw(actors[actorSeed % actors.length], fractionBps);
+    }
+
+    /// @dev The leader takes part of their stake out; outside an emergency only down to the minimum share.
+    function leaderWithdraw(uint256 fractionBps) external watched {
+        _withdraw(leader, fractionBps);
+    }
+
+    /// @dev A withdrawal burns the shares at the live price (and asks HyperCore for the USDC); the price for the others
+    ///      does not fall.
+    function _withdraw(address actor, uint256 fractionBps) internal {
+        uint256 balance = vault.balanceOf(actor);
+        if (balance == 0) return;
+        uint256 shares = fractionBps % 3 == 0 ? balance : balance * bound(fractionBps, 1, 10_000) / 10_000;
+        if (shares == 0) return;
+        (uint256 before, uint256 stayers) = (_crystallizedPrice(), vault.totalSupply());
+        (uint256 entry, uint256 routerBefore, uint256 leaderBefore) =
+            (vault.entryPrice(actor), vault.balanceOf(feeRouter), vault.balanceOf(leader));
+        vm.recordLogs();
+        vm.prank(actor);
+        try vault.withdraw(shares, 0, new uint32[](0)) returns (uint256 id) {
+            ids.push(id);
+            requestShares[id] = shares;
+            requestPrice[id] = before;
+            if (actor == leader) _checkLeaderShare();
+            else _checkPerformanceFee(shares, before, entry, routerBefore, leaderBefore);
+            _afterQueueCall(before, stayers);
+            _nextBlocks(2); // the USDC asked for it lands on HyperEVM
+        } catch {}
+    }
+
+    /// @dev Anyone processes a withdrawal: payouts (in order) and the request for USDC. Checks the order of payment
+    ///      and the price for the others.
+    function process(uint256 idSeed) public watched {
+        if (ids.length == 0) return;
+        uint256 id = ids[idSeed % ids.length];
+        if (_isPaid(id)) return;
+        (uint256 before, uint256 stayers) = (_crystallizedPrice(), vault.totalSupply());
+        uint256 evmBefore = _cash();
+        uint256 cumPaidBefore = vault.cumPaid();
+        vm.recordLogs();
+        try vault.processWithdrawal(id, new uint32[](0)) {
+            _afterQueueCall(before, stayers);
+            // Paid as soon as HyperEVM held enough for it and every one before it.
+            if (_isSettled(id) && !_isPaid(id) && evmBefore >= _cumAssets(id) - cumPaidBefore) {
+                payableButUnpaid = true;
+            }
+            _nextBlocks(2);
+        } catch {}
+    }
+
+    /// @dev Records withdrawals: each owed no more than its shares at the live price (after any fee due). Returns
+    ///      what the withdrawers left in the vault (close fees): the only allowed gain for the others.
+    function _readSettlements(Vm.Log[] memory logs, uint256 livePrice) internal returns (uint256 fees) {
+        for (uint256 i = 0; i < logs.length; i++) {
+            if (logs[i].emitter != address(vault) || logs[i].topics[0] != WITHDRAWN) continue;
+            uint256 id = uint256(logs[i].topics[1]);
+            (uint256 shares, uint256 assets, uint256 closeNotional, uint256 fee, uint256 price) =
+                abi.decode(logs[i].data, (uint256, uint256, uint256, uint256, uint256));
+            if (assets > shares * price / 1e30 + 1 || price > livePrice + 1) overpaid = true;
+            settledAssets[id] = assets;
+            closeFee[id] = fee;
+            totalCloseFees += fee;
+            // The close fee stays with the others, plus a unit of rounding.
+            fees += fee + 1;
+            expectedNav -= int256(assets);
+            if (closeNotional > 0) closingWithdrawals++;
+        }
+    }
+
+    function _readPayouts(Vm.Log[] memory logs) internal {
+        for (uint256 i = 0; i < logs.length; i++) {
+            if (logs[i].emitter != address(vault) || logs[i].topics[0] != PAID) continue;
+            uint256 id = uint256(logs[i].topics[1]);
+            uint256 assets = abi.decode(logs[i].data, (uint256));
+            if (assets != settledAssets[id]) payoutMismatch = true;
+            receivedAssets[id] = assets;
+            paidTotal += assets;
+            // Every earlier withdrawal was paid or cancelled before this one.
+            for (uint256 j = 0; j < id; j++) {
+                if (!_isPaid(j)) paidOutOfOrder = true;
+            }
+        }
+    }
+
+    /// @dev Anyone closes a settled withdrawal's share of the HYPE position. What that costs the vault (exchange
+    ///      fees, the price the IOC got) must stay within the close fee the withdrawal paid at settlement.
+    function closeFor(uint256 idSeed, uint256 waitSeed) external watched {
+        if (ids.length == 0) return;
+        uint256 id = ids[idSeed % ids.length];
+        if (waitSeed % 3 == 0) vm.warp(block.timestamp + vault.CLOSE_RETRY_DELAY());
+        int256 navBefore = vault.netAssets();
+        bool charged = vault.withdrawal(id).round > 0;
+        vm.prank(stranger);
+        try vault.closeFor(id, _openMarkets()) {
+            closeRounds++;
+            _nextBlocks(2);
+            int256 delta = vault.netAssets() - navBefore;
+            expectedNav += delta;
+            if (delta < 0) {
+                if (charged) totalCloseCost += uint256(-delta);
+                else unchargedCloseCost += uint256(-delta);
+            }
+            if (totalCloseCost > totalCloseFees + closeRounds * 2) stayersPaidForExit = true;
+        } catch {}
+    }
+
+    function _isPaid(uint256 id) internal view returns (bool paid) {
+        paid = vault.withdrawal(id).paid;
+    }
+
+    function _sentToCoreThisBlock() internal view returns (uint256) {
+        return vault.pendingToCoreBlock() == block.number ? vault.pendingToCore() : 0;
+    }
+
+    function _isSettled(uint256 id) internal view returns (bool settled) {
+        settled = vault.withdrawal(id).owner != address(0);
+    }
+
+    function _cumAssets(uint256 id) internal view returns (uint256 cum) {
+        cum = vault.withdrawal(id).cumAssets;
+    }
+
+    /// @dev Deposits go to Core by themselves; the leader moves USDC back to HyperEVM (odd seeds) or all idle USDC
+    ///      back to Core (even seeds). In an emergency anyone may bring USDC back, and nobody may send it to Core.
+    function moveFunds(uint256 fractionBps) external watched {
+        if (vault.emergency()) {
+            uint64 amount = uint64(PrecompileLib.withdrawable(address(vault)) * bound(fractionBps, 1, 10_000) / 10_000);
+            vm.prank(stranger);
+            if (amount > 0) vault.withdrawFromCore(amount);
+            // The simulator does not refuse a second transfer of the same free margin in one block (HyperCore
+            // would): let this one land first.
+            _nextBlocks(1);
+            return;
+        }
+        vm.startPrank(leader);
+        if (fractionBps % 2 == 0) {
+            uint256 evmBefore = usdc.balanceOf(address(vault));
+            if (vault.idleAssets() > 0) vault.deployToCore();
+            if (usdc.balanceOf(address(vault)) < _min(evmBefore, vault.totalOwed())) owedUsdcRedeployed = true;
+        } else {
+            uint64 amount = uint64(PrecompileLib.withdrawable(address(vault)) * bound(fractionBps, 1, 10_000) / 10_000);
+            if (amount > 0) vault.withdrawFromCore(amount);
+        }
+        vm.stopPrank();
+        // USDC sent to HyperCore counts in flight until HyperCore shows it (as for deposits).
+        _nextBlocks(vault.CORE_CREDIT_BLOCKS());
+    }
+
+    /// @dev The API key opens or adds to a HYPE long, keeping leverage well away from liquidation.
+    function openLong(uint256 size) external watched {
+        // After the stop the key is the dead address: nobody trades.
+        if (vault.emergency()) return;
+        int64 accountValue = PrecompileLib.accountMarginSummary(0, address(vault)).accountValue;
+        if (accountValue <= 50e6) return;
+        uint256 notionalNow = PrecompileLib.accountMarginSummary(0, address(vault)).ntlPos;
+        // Up to 4.5x at 5x leverage: most margin in use, so large withdrawals must close part of the position.
+        uint256 room = uint256(int256(accountValue)) * 9 / 2;
+        if (notionalNow + 20e6 >= room) return;
+        // size in 1e8 × HYPE; 25 USD each.
+        uint256 hype =
+            size % 2 == 0 ? (room - notionalNow) * 1e8 / 25e6 : bound(size, 1e8, (room - notionalNow) * 1e8 / 25e6);
+        int256 navBefore = vault.netAssets();
+        _sendOrder(true, uint64(hype / 1e6 * 1e6), false);
+        _recordTradingCost(navBefore);
+    }
+
+    /// @dev The API key closes part of the HYPE long.
+    function closeLong(uint256 fractionBps) external watched {
+        if (vault.emergency()) return;
+        int64 szi = PrecompileLib.position(address(vault), HYPE_PERP).szi;
+        if (szi <= 0) return;
+        uint256 part = uint256(uint64(szi)) * bound(fractionBps, 1, 10_000) / 10_000;
+        if (part == 0) return;
+        int256 navBefore = vault.netAssets();
+        _sendOrder(false, uint64(part * 1e6), true);
+        _recordTradingCost(navBefore);
+    }
+
+    function _recordTradingCost(int256 navBefore) internal {
+        int256 delta = vault.netAssets() - navBefore;
+        expectedNav += delta;
+        tradingCosts += delta;
+    }
+
+    /// @dev Trading PnL on the open position lands in the perp balance: a price move of up to ±10%, so the PnL is
+    ///      at most a tenth of the open notional (and within what the simulator's uint margin math can show).
+    function pnl(uint256 seed) external watched {
+        PrecompileLib.AccountMarginSummary memory summary = PrecompileLib.accountMarginSummary(0, address(vault));
+        uint64 balance = hyperCore.readPerpBalance(address(vault), 0);
+        if (summary.ntlPos == 0) return;
+        bool up = seed % 2 == 0;
+        uint256 maxMove = summary.ntlPos / 10;
+        if (!up) maxMove = _min(maxMove, balance > summary.marginUsed ? (balance - summary.marginUsed) / 2 : 0);
+        // The vault stays solvent: free margin may already be owed to withdrawals fixed earlier, so a loss is also
+        // kept under half of what belongs to the holders. Past that nothing could pay them, in any design.
+        int256 nav = vault.netAssets();
+        if (!up) maxMove = _min(maxMove, nav > 0 ? uint256(nav) / 2 : 0);
+        uint256 delta = bound(seed, 0, maxMove);
+        CoreSimulatorLib.forcePerpBalance(address(vault), up ? balance + uint64(delta) : balance - uint64(delta));
+        expectedNav += up ? int256(delta) : -int256(delta);
+    }
+
+    function _min(uint256 a, uint256 b) internal pure returns (uint256) {
+        return a < b ? a : b;
+    }
+
+    function checkpoint() external watched {
+        _crystallizedPrice();
+    }
+
+    function advance(uint256 blocks) external watched {
+        _nextBlocks(bound(blocks, 1, 3));
+    }
+
+    /// @dev Time passes: drawdown windows roll and unpaid withdrawals can become overdue.
+    function warp(uint256 hoursSeed) external watched {
+        vm.warp(block.timestamp + bound(hoursSeed, 1, 30) * 1 hours);
+    }
+
+    /// @dev The leader rotates the API key, sometimes to an address used before.
+    function rotateKey(uint256 seed) external watched {
+        address next = seed % 7 == 0 ? vault.agent() : address(uint160(0xA6E0 + seed % 6));
+        bool allowed = !vault.emergency() && !keyUsed[next];
+        vm.prank(leader);
+        try vault.setAgent(next) {
+            if (!allowed) keyRuleBroken = true;
+            if (vault.emergency()) agentChangedAfterEmergency = true;
+            if (vault.agent() != next) keyRuleBroken = true;
+            keyUsed[next] = true;
+            rotations++;
+        } catch {
+            if (allowed) keyRuleBroken = true;
+        }
+    }
+
+    /// @dev Anyone, the leader included, tries to move shares to another address. It must always revert.
+    function transferShares(uint256 fromSeed, uint256 toSeed, uint256 fractionBps) external watched {
+        address from = fromSeed % 4 == 0 ? leader : actors[fromSeed % actors.length];
+        address to = actors[toSeed % actors.length];
+        uint256 shares = vault.balanceOf(from) * bound(fractionBps, 1, 10_000) / 10_000;
+        if (shares == 0 || from == to) return;
+        vm.prank(from);
+        try vault.transfer(to, shares) {
+            sharesMoved = true;
+        } catch {}
+    }
+
+    /// @dev The leader closes the vault. Rare (the fuzzer favours small seeds, so the seed is hashed), so most runs
+    ///      keep trading for a while first.
+    function leaderStop(uint256 seed) external watched {
+        if (vault.emergency() || uint256(keccak256(abi.encode(seed, block.number))) % 32 != 0) return;
+        vm.prank(leader);
+        vault.triggerEmergency(0, new uint32[](0), new uint32[](0), new uint64[](0));
+        emergencies++;
+        _checkStopped();
+    }
+
+    /// @dev Someone other than the leader tries the emergency stop. A withdrawal that is overdue (waited a day, and
+    ///      neither HyperEVM nor free USDC on HyperCore can pay it) must stop it at once. A drawdown is seen first
+    ///      and stops it only if it is still there PRICE_CONFIRM_DELAY later. Nothing else may.
+    function outsiderStop(uint256 actorSeed, uint256 idSeed) external watched {
+        if (vault.emergency()) return;
+        uint256 id = ids.length > 0 ? ids[idSeed % ids.length] : idSeed;
+        bool overdue = _overdue(id);
+        bool below = _belowDrawdown();
+        uint64 seenAt = vault.drawdownSeenAt();
+        // Sightings must follow each other within a quarter of the delay, or the confirmation starts again.
+        uint256 delay = vault.PRICE_CONFIRM_DELAY();
+        bool confirmed = below && seenAt != 0 && block.timestamp <= vault.drawdownLastSeenAt() + delay / 4
+            && block.timestamp >= seenAt + delay;
+        vm.prank(actorSeed % 2 == 0 ? stranger : actors[actorSeed % actors.length]);
+        try vault.triggerEmergency(id, new uint32[](0), new uint32[](0), new uint64[](0)) {
+            if (vault.emergency()) {
+                if (!overdue && !confirmed) unjustifiedEmergency = true;
+                emergencies++;
+                _checkStopped();
+            } else if (overdue || confirmed) {
+                justifiedEmergencyRefused = true;
+            }
+        } catch {
+            if (overdue || confirmed) justifiedEmergencyRefused = true;
+        }
+    }
+
+    function _overdue(uint256 id) internal view returns (bool) {
+        if (id >= vault.nextWithdrawalId()) return false;
+        Withdrawal memory w = vault.withdrawal(id);
+        if (w.owner == address(0) || w.paid || block.timestamp < w.requestedAt + vault.WITHDRAWAL_GRACE()) {
+            return false;
+        }
+        // A request that never tried to close what is open cannot stop the vault.
+        if (!w.tried && PrecompileLib.accountMarginSummary(0, address(vault)).ntlPos > 0) return false;
+        uint256 cum = w.cumAssets;
+        PrecompileLib.SpotBalance memory spot = PrecompileLib.spotBalance(address(vault), 0);
+        uint256 free =
+            (spot.total > spot.hold ? spot.total - spot.hold : 0) / 100 + PrecompileLib.withdrawable(address(vault));
+        return cum - vault.cumPaid() > _cash() + free;
+    }
+
+    /// @dev The vault's USDC on HyperEVM without payouts held for their owners.
+    function _cash() internal view returns (uint256) {
+        uint256 balance = usdc.balanceOf(address(vault));
+        uint256 held = vault.totalUnclaimed();
+        return balance > held ? balance - held : 0;
+    }
+
+    function _belowDrawdown() internal view returns (bool) {
+        uint256 live = vault.sharePrice();
+        uint256 dd = vault.maxDrawdownBps();
+        if (dd >= BPS) return false;
+        return live * BPS < vault.checkpointPrice() * (BPS - dd)
+            || live * BPS < vault.peakPrice() * (BPS - _min(2 * dd, 9000));
+    }
+
+    function _checkStopped() internal {
+        if (!vault.emergency() || vault.revocations() == 0) agentChangedAfterEmergency = true;
+    }
+
+    /// @dev Anyone takes an emergency closing step. Outside a stop it must revert. In one, the contract sizes the
+    ///      order (what is left of the long, reduce-only) and prices it within the band; a second step within a
+    ///      minute is refused.
+    function emergencyClose(uint256 waitSeed) external watched {
+        vm.warp(block.timestamp + bound(waitSeed, 0, 3 hours));
+        uint32[] memory markets = _openMarkets();
+        int64 before = PrecompileLib.position(address(vault), HYPE_PERP).szi;
+        uint256 last = vault.lastEmergencyCloseAt();
+        uint256 lastMarket = markets.length > 0 ? vault.emergencyClosedAt(HYPE_PERP) : 0;
+        bool marketDue =
+            markets.length > 0 && (lastMarket == 0 || block.timestamp >= lastMarket + vault.EMERGENCY_STEP_DELAY());
+        bool due =
+            vault.emergency() && (marketDue || last == 0 || block.timestamp >= last + vault.EMERGENCY_STEP_DELAY());
+        int256 navBefore = vault.netAssets();
+        vm.prank(stranger);
+        try vault.emergencyClose(markets) {
+            if (!due) emergencyOrderRuleBroken = true;
+            emergencyCloses++;
+            _nextBlocks(2);
+            int64 left = PrecompileLib.position(address(vault), HYPE_PERP).szi;
+            if (left < 0 || left > before) emergencyOrderRuleBroken = true;
+            _recordTradingCost(navBefore);
+        } catch {
+            if (due) emergencyOrderRuleBroken = true;
+        }
+    }
+
+    /// @dev Someone who is not the leader (a depositor, the API key, the FeeRouter, the platform owner, a stranger)
+    ///      calls a setting or trading function on the vault, or the platform owner changes the factory. No vault
+    ///      setting may change.
+    function outsiderPokes(uint256 who, uint256 which, uint256 arg) external watched {
+        bytes32 before = _settingsHash();
+        address caller = _outsider(who);
+        outsiderAttempts++;
+        bool ok = _poke(caller, which % 14, arg);
+        if (ok) outsiderChangedSomething = true;
+        if (_settingsHash() != before) outsiderChangedSomething = true;
+    }
+
+    function _outsider(uint256 who) internal view returns (address) {
+        uint256 pick = who % (actors.length + 4);
+        if (pick < actors.length) return actors[pick];
+        if (pick == actors.length) return feeRouter;
+        if (pick == actors.length + 1) return vault.agent();
+        if (pick == actors.length + 2) return platformOwner;
+        return stranger;
+    }
+
+    /// @return ok True if a call that must be refused went through.
+    function _poke(address caller, uint256 which, uint256 arg) internal returns (bool ok) {
+        if (which >= 12) {
+            // The platform owner changes platform settings: allowed, but only for vaults created afterwards.
+            _platformOwnerChanges(which, arg);
+            return false;
+        }
+        if (which == 11 && vault.emergency()) return false;
+        uint64 usd = uint64(bound(arg, 1, 1e6));
+        // HyperCore refuses to move more than the withdrawable margin (the simulator does not check it, nor count
+        // transfers still queued), so wait for earlier transfers and stay within it.
+        if (which == 8 && vault.emergency()) {
+            usd = uint64(_min(usd, PrecompileLib.withdrawable(address(vault))));
+        }
+        if (usd == 0) return false;
+        vm.prank(caller);
+        if (which == 0) {
+            try vault.setAgent(address(uint160(arg | 1))) {
+                ok = true;
+            } catch {}
+        } else if (which == 1) {
+            try vault.moveUsdc(usd, arg % 2 == 0) {
+                ok = true;
+            } catch {}
+        } else if (which == 2) {
+            try vault.addPerpDex(uint32(arg)) {
+                ok = true;
+            } catch {}
+        } else if (which == 3) {
+            try vault.trackSpot(uint64(arg), uint64(arg >> 64)) {
+                ok = true;
+            } catch {}
+        } else if (which == 4) {
+            try vault.trackCoreVault(address(uint160(arg))) {
+                ok = true;
+            } catch {}
+        } else if (which == 5) {
+            try vault.placeOrder(HYPE_PERP, arg % 2 == 0, 25e8, 1e8, false, 3, 0) {
+                ok = true;
+            } catch {}
+        } else if (which == 6) {
+            try vault.cancelOrder(HYPE_PERP, uint128(arg)) {
+                ok = true;
+            } catch {}
+        } else if (which == 7) {
+            try vault.deployToCore() {
+                ok = true;
+            } catch {}
+        } else if (which == 8) {
+            // Allowed for anyone only during an emergency (and it moves no value, only brings USDC to HyperEVM).
+            try vault.withdrawFromCore(usd) {
+                ok = !vault.emergency();
+                _nextBlocks(1);
+            } catch {}
+        } else if (which == 9) {
+            PlatformParams memory platform;
+            VaultParams memory params;
+            try vault.initialize(params, platform, caller, 0) {
+                ok = true;
+            } catch {}
+        } else if (which == 10) {
+            try vault.activate() {
+                ok = true;
+            } catch {}
+        } else {
+            // Outside an emergency nobody may close positions through the vault.
+            try vault.emergencyClose(_openMarkets()) {
+                ok = true;
+            } catch {}
+        }
+    }
+
+    function _platformOwnerChanges(uint256 which, uint256 arg) internal {
+        vm.startPrank(platformOwner);
+        if (which == 12) {
+            try factory.setPlatformEntryFee(uint16(bound(arg, 0, 100))) {} catch {}
+            try factory.setPlatformFeeShare(uint16(bound(arg, 0, 5000))) {} catch {}
+            try factory.setPlatformTradeFee(uint16(bound(arg, 0, 10))) {} catch {}
+        } else {
+            try factory.setFeeRouter(payable(address(uint160(arg | 1)))) {} catch {}
+            try factory.setBuilder(address(uint160(arg >> 8)), uint64(arg % 100)) {} catch {}
+        }
+        vm.stopPrank();
+    }
+
+    function _lists() internal view returns (bytes memory) {
+        (uint32[] memory m, uint32[] memory d, TrackedSpot[] memory s, address[] memory v) = vault.lists();
+        return abi.encode(m, d, s, v);
+    }
+
+    function _settingsHash() internal view returns (bytes32) {
+        bytes memory a = abi.encode(
+            vault.leader(),
+            vault.mode(),
+            vault.performanceFeeBps(),
+            vault.entryFeeBps(),
+            vault.closeFeeBps(),
+            vault.minLeaderShareBps(),
+            vault.maxDrawdownBps(),
+            vault.closeSlippageBps(),
+            vault.priceBandBps()
+        );
+        bytes memory b = abi.encode(
+            vault.maxOrderNotionalBps(),
+            vault.feeRouter(),
+            vault.platformFeeShareBps(),
+            vault.builder(),
+            vault.builderMaxFeeRate(),
+            vault.platformEntryFeeBps(),
+            vault.platformTradeFeeBps(),
+            vault.activated(),
+            vault.emergency(),
+            vault.agent(),
+            vault.factory()
+        );
+        bytes memory c = abi.encode(_lists(), vault.name(), vault.symbol());
+        return keccak256(abi.encode(a, b, c));
+    }
+
+    /// @dev Drives every withdrawal to payment as anyone could: process, close what is needed, wait, repeat.
+    function settleAll() external {
+        for (uint256 round = 0; round < 8; round++) {
+            vm.warp(block.timestamp + vault.CLOSE_RETRY_DELAY());
+            for (uint256 i = 0; i < ids.length; i++) {
+                if (_isPaid(ids[i])) continue;
+                try vault.processWithdrawal(ids[i], new uint32[](0)) {} catch {}
+                if (_isSettled(ids[i]) && !_isPaid(ids[i])) {
+                    try vault.closeFor(ids[i], _openMarkets()) {} catch {}
+                }
+            }
+            _nextBlocks(2);
+        }
+        if (!vault.emergency()) return;
+        // After a stop: close what is left, bring the USDC over and pay every holder at the final price.
+        for (uint256 round = 0; round < 40; round++) {
+            if (vault.finalPrice() != 0 && vault.distributeCursor() >= vault.holderCount()) break;
+            vm.warp(block.timestamp + vault.EMERGENCY_STEP_DELAY());
+            try vault.emergencyClose(_openMarkets()) {} catch {}
+            _nextBlocks(vault.CORE_CREDIT_BLOCKS() + 1);
+            try vault.distribute(10) {} catch {}
+        }
+        distributionDone = vault.distributeCursor() >= vault.holderCount() && vault.finalPrice() != 0;
+    }
+
+    bool public distributionDone;
+
+    /// @dev The share price after a sync. A sync mints nothing: the supply stays.
+    function _crystallizedPrice() internal returns (uint256 price) {
+        uint256 supplyBefore = vault.totalSupply();
+        vault.checkpoint();
+        price = vault.sharePrice();
+        if (vault.totalSupply() != supplyBefore) feeOutsideProfit = true;
+    }
+
+    /// @dev A depositor's withdrawal of `shares` at `price` moved exactly performanceFeeBps of their gain above
+    ///      `entry` (in shares, rounded down) to the leader and the platform, and nothing when there was no gain.
+    function _checkPerformanceFee(
+        uint256 shares,
+        uint256 price,
+        uint256 entry,
+        uint256 routerBefore,
+        uint256 leaderBefore
+    ) internal {
+        uint256 due = price > entry ? shares * ((price - entry) * vault.performanceFeeBps()) / (price * BPS) : 0;
+        uint256 platform = due * vault.platformFeeShareBps() / BPS;
+        uint256 toRouter = vault.balanceOf(feeRouter) - routerBefore;
+        uint256 toLeader = vault.balanceOf(leader) - leaderBefore;
+        if (_diff(toRouter, platform) > 1 || _diff(toLeader, due - platform) > 1) feeOutsideProfit = true;
+        if (due > 0) feesTaken++;
+        routerSharesSeen = vault.balanceOf(feeRouter);
+    }
+
+    function _diff(uint256 a, uint256 b) internal pure returns (uint256) {
+        return a > b ? a - b : b - a;
+    }
+
+    /// @dev The leader holds at least the minimum share of all shares.
+    function _checkLeaderShare() internal {
+        if (vault.emergency()) return;
+        if (vault.balanceOf(leader) * BPS < vault.totalSupply() * vault.minLeaderShareBps() * (1e6 - 1) / 1e6) {
+            leaderShareBroken = true;
+        }
+    }
+
+    function leaderCounted() public view returns (uint256) {
+        return vault.balanceOf(leader);
+    }
+
+    function _sharesCounted() public view returns (uint256) {
+        return vault.totalSupply();
+    }
+
+    /// @dev After a settlement the price for the holders who stayed does not fall beyond rounding, and rises by no
+    ///      more than `maxGain` (USDC the newcomers or leavers left in the vault).
+    function _checkEntryExit(uint256 before, uint256 supplyBefore, uint256 maxGain) internal {
+        uint256 afterPrice = vault.sharePrice();
+        if (afterPrice + afterPrice / 1e12 + 1 < before) diluted = true;
+        if (afterPrice > before && (afterPrice - before) * supplyBefore / 1e30 > maxGain + 2) {
+            priceMovedByEntryOrExit = true;
+        }
+    }
+
+    /// @dev A request alone (deposit or withdrawal) moves nothing.
+    function _checkUnchanged(uint256 before) internal {
+        uint256 afterPrice = vault.sharePrice();
+        if (afterPrice + afterPrice / 1e12 + 1 < before || afterPrice > before + before / 1e12 + 1) {
+            priceMovedByEntryOrExit = true;
+        }
+    }
+
+    function _openMarkets() internal view returns (uint32[] memory markets) {
+        if (PrecompileLib.position(address(vault), HYPE_PERP).szi == 0) return new uint32[](0);
+        markets = new uint32[](1);
+        markets[0] = HYPE_PERP;
+    }
+
+    function _sendOrder(bool isBuy, uint64 sz, bool reduceOnly) internal {
+        if (sz == 0) return;
+        bytes memory args =
+            abi.encode(HYPE_PERP, isBuy, isBuy ? uint64(26e8) : uint64(24e8), sz, reduceOnly, uint8(3), uint128(0));
+        vm.prank(address(vault));
+        (bool ok,) = CORE_WRITER.call(
+            abi.encodeWithSignature(
+                "sendRawAction(bytes)", abi.encodePacked(uint8(1), HLConstants.LIMIT_ORDER_ACTION, args)
+            )
+        );
+        require(ok);
+        _nextBlocks(2);
+    }
+
+    function _nextBlocks(uint256 count) internal {
+        for (uint256 i = 0; i < count; i++) {
+            MockCoreDepositWallet(HLConstants.CORE_DEPOSIT_WALLET).flush();
+            CoreSimulatorLib.nextBlock();
+        }
+    }
+}
+
+contract VaultInvariantTest is VaultTestBase {
+    /// @dev Platform fee on deposits (to the FeeRouter) and the leader's minimum share used by this campaign.
+    uint16 internal constant PLATFORM_ENTRY_FEE_BPS = 20;
+    uint16 internal constant MIN_LEADER_SHARE_BPS = 500;
+
+    VaultHandler internal handler;
+    OpenVault internal vault;
+    address[] internal actors;
+
+    function setUp() public override {
+        super.setUp();
+        vm.prank(owner);
+        factory.setPlatformEntryFee(PLATFORM_ENTRY_FEE_BPS);
+        VaultParams memory params = _params(TradingMode.Agent);
+        params.minLeaderShareBps = MIN_LEADER_SHARE_BPS;
+        vault = _createVault(params);
+        _mockOraclePx(HYPE_PERP, HYPE_ORACLE_RAW);
+        CoreSimulatorLib.setMarkPx(HYPE_PERP, HYPE_ORACLE_RAW);
+        CoreSimulatorLib.forcePerpLeverage(address(vault), HYPE_PERP, 5);
+
+        actors.push(alice);
+        actors.push(bob);
+        actors.push(makeAddr("carol"));
+        _fund(actors[2], 100_000e6);
+        _approveVault(vault, actors[2]);
+        handler = new VaultHandler(vault, hyperCore, usdc, leader, actors, factory, owner);
+
+        bytes4[] memory selectors = new bytes4[](19);
+        selectors[0] = VaultHandler.deposit.selector;
+        selectors[1] = VaultHandler.withdraw.selector;
+        selectors[2] = VaultHandler.process.selector;
+        selectors[3] = VaultHandler.moveFunds.selector;
+        selectors[4] = VaultHandler.openLong.selector;
+        selectors[5] = VaultHandler.closeLong.selector;
+        selectors[6] = VaultHandler.pnl.selector;
+        selectors[7] = VaultHandler.checkpoint.selector;
+        selectors[8] = VaultHandler.advance.selector;
+        selectors[9] = VaultHandler.leaderDeposit.selector;
+        selectors[10] = VaultHandler.leaderWithdraw.selector;
+        selectors[11] = VaultHandler.transferShares.selector;
+        selectors[12] = VaultHandler.warp.selector;
+        selectors[13] = VaultHandler.rotateKey.selector;
+        selectors[14] = VaultHandler.leaderStop.selector;
+        selectors[15] = VaultHandler.outsiderStop.selector;
+        selectors[16] = VaultHandler.emergencyClose.selector;
+        selectors[17] = VaultHandler.outsiderPokes.selector;
+        selectors[18] = VaultHandler.closeFor.selector;
+        targetSelector(FuzzSelector({addr: address(handler), selectors: selectors}));
+        targetContract(address(handler));
+    }
+
+    /// @notice The handler path the invariants depend on: a large withdrawal while most margin is in use closes its
+    ///         share of the position, the stayers do not pay for it, and it gets paid.
+    function test_handlerReachesAClosingWithdrawal() public {
+        handler.deposit(0, 10_000e6);
+        handler.openLong(2);
+        handler.withdraw(0, 3);
+        handler.process(0);
+        assertEq(handler.closingWithdrawals(), 1, "free margin was short, so the position is to be cut");
+        handler.closeFor(0, 1);
+        assertGt(handler.closeRounds(), 0);
+        assertFalse(handler.stayersPaidForExit());
+        assertFalse(handler.diluted());
+        assertFalse(handler.overpaid());
+        assertFalse(handler.priceMovedByEntryOrExit());
+        handler.settleAll();
+        assertEq(vault.totalOwed(), 0);
+        assertFalse(handler.paidOutOfOrder());
+        assertApproxEqAbs(vault.netAssets(), handler.expectedNav(), 10);
+    }
+
+    /// @notice The emergency path: the stop revokes the key, refuses deposits, anyone takes contract-sized closing
+    ///         steps, and every withdrawal gets paid.
+    function test_handlerReachesTheEmergencyPath() public {
+        handler.deposit(0, 10_000e6);
+        handler.openLong(2);
+        handler.withdraw(0, 1);
+        for (uint256 seed = 0; !vault.emergency(); seed++) {
+            handler.leaderStop(seed);
+        }
+        handler.deposit(1, 1000e6);
+        handler.rotateKey(1);
+        handler.emergencyClose(0);
+        handler.emergencyClose(0);
+        assertEq(handler.emergencyCloses(), 1, "a second step within a minute is refused");
+        handler.emergencyClose(2 hours);
+        assertEq(handler.emergencyCloses(), 2);
+        handler.moveFunds(5000);
+        handler.settleAll();
+        assertEq(vault.totalOwed(), 0);
+        assertTrue(handler.distributionDone(), "every holder paid at the final price");
+        assertFalse(handler.depositAfterEmergency());
+        assertFalse(handler.agentChangedAfterEmergency());
+        assertFalse(handler.emergencyOrderRuleBroken());
+        assertFalse(handler.keyRuleBroken());
+    }
+
+    /// @notice What the vault owes equals the sum of unpaid withdrawals.
+    function invariant_totalOwedMatchesUnpaid() public view {
+        uint256 unpaid;
+        for (uint256 i = 0; i < handler.idCount(); i++) {
+            Withdrawal memory w = vault.withdrawal(handler.ids(i));
+            if (!w.paid) unpaid += w.assets;
+        }
+        assertEq(vault.totalOwed(), unpaid);
+    }
+
+    /// @notice Every share belongs to someone we know: holders, the leader, the platform, the dead address and the
+    ///         vault itself (none).
+    function invariant_supplyIsAccountedFor() public view {
+        uint256 sum = vault.balanceOf(leader) + vault.balanceOf(address(feeRouter))
+            + vault.balanceOf(vault.DEAD_ADDRESS()) + vault.balanceOf(address(vault));
+        for (uint256 i = 0; i < handler.actorCount(); i++) {
+            sum += vault.balanceOf(handler.actorAt(i));
+        }
+        assertEq(vault.totalSupply(), sum);
+        assertEq(vault.balanceOf(address(vault)), 0, "the vault holds no shares of its own");
+    }
+
+    /// @notice Nobody's exit or entry lowers the price for the others, nobody is owed more than their shares were
+    ///         worth at the lower of their two prices, and closing for a withdrawer never costs the others more
+    ///         than the close fee that withdrawer paid.
+    function invariant_noDilutionNoOverpayment() public view {
+        assertFalse(handler.diluted(), "an entry or exit lowered the share price");
+        assertFalse(handler.overpaid(), "a withdrawal got more than its shares were worth");
+        assertFalse(handler.stayersPaidForExit(), "closing a withdrawer's slice cost the others");
+        assertLe(handler.tradingCosts(), 0, "trading never creates value");
+    }
+
+    /// @notice NAV equals start + deposits + PnL − owed to withdrawers (close fees and entry fees stay in).
+    function invariant_navIsConserved() public view {
+        assertApproxEqAbs(vault.netAssets(), handler.expectedNav(), 10, "value appeared or vanished");
+    }
+
+    // ------------------------------------------------------------------------------------------------------------
+    // Extended invariants
+    // ------------------------------------------------------------------------------------------------------------
+
+    /// @notice A deposit or a withdrawal on its own never moves the share price (within rounding); only a close fee
+    ///         paid by a withdrawer can raise it, and by no more than that fee.
+    function invariant_entryAndExitKeepSharePrice() public view {
+        assertFalse(handler.priceMovedByEntryOrExit(), "an entry or exit moved the price for the others");
+    }
+
+    /// @notice Outside an emergency the leader always holds at least minLeaderShareBps of all shares: deposits by
+    ///         others, the leader's withdrawals and the leader's transfers can never push them below it.
+    function invariant_leaderKeepsMinimumShare() public view {
+        assertFalse(handler.leaderShareBroken(), "an action left the leader below the minimum share");
+        if (vault.emergency()) return;
+        // Pending deposits are sized at the last synced price, so allow a rounding margin of a millionth.
+        uint256 required = handler._sharesCounted() * vault.minLeaderShareBps() / 10_000;
+        assertGe(handler.leaderCounted() + required / 1e6 + 1, required);
+    }
+
+    /// @notice What a withdrawal is owed never changes after settlement, it is paid exactly that, money moves only
+    ///         when it is marked paid, and payouts go strictly in request order.
+    function invariant_withdrawalsPaidExactlyAsSettled() public view {
+        assertFalse(handler.payoutMismatch(), "a payout differed from the settled amount");
+        assertFalse(handler.paidOutOfOrder(), "a withdrawal was paid before an earlier one");
+        for (uint256 i = 0; i < handler.idCount(); i++) {
+            uint256 id = handler.ids(i);
+            Withdrawal memory w = vault.withdrawal(id);
+            assertEq(w.assets, handler.settledAssets(id), "owed changed after the withdrawal");
+            assertEq(handler.receivedAssets(id), w.paid ? w.assets : 0, "received != owed");
+        }
+        for (uint256 id = 0; id < vault.payHead(); id++) {
+            assertTrue(vault.withdrawal(id).paid, "a withdrawal before the pay head is unpaid");
+        }
+    }
+
+    /// @notice A processed withdrawal is paid as soon as HyperEVM holds the USDC for it and every one before it, and
+    ///         USDC on HyperEVM that is owed to withdrawers is never sent back to HyperCore.
+    function invariant_owedUsdcIsPaidNotRedeployed() public view {
+        assertFalse(handler.payableButUnpaid(), "a withdrawal stayed unpaid with the USDC on HyperEVM");
+        assertFalse(handler.owedUsdcRedeployed(), "USDC owed to withdrawers was sent to HyperCore");
+    }
+
+    /// @notice The FeeRouter only ever gains: its vault shares and USDC never fall, and its USDC is exactly the
+    ///         platform entry fee on every deposit.
+    function invariant_feeRouterOnlyGains() public view {
+        assertFalse(handler.feeRouterLost(), "the FeeRouter lost shares or USDC");
+        assertEq(usdc.balanceOf(address(feeRouter)), handler.platformFeesPaid(), "FeeRouter USDC != entry fees");
+    }
+
+    /// @notice Shares never move between addresses: the performance fee cannot be shed or netted by moving them.
+    function invariant_sharesNeverTransfer() public view {
+        assertFalse(handler.sharesMoved(), "shares moved between addresses");
+    }
+
+    /// @notice Nothing mints fee shares; a depositor's withdrawal moves exactly performanceFeeBps of their own gain
+    ///         above their entry price to the leader and the platform, and nothing without a gain.
+    function invariant_performanceFeeOnlyOnNewProfit() public view {
+        assertFalse(handler.feeOutsideProfit(), "a performance fee other than the holder's own gain");
+    }
+
+    /// @notice Once the emergency stop is on it stays on, the API key is the dead address, deposits always revert and
+    ///         the key can never be set again; positions are closed only in contract-sized steps, a minute apart.
+    function invariant_emergencyIsFinal() public view {
+        assertFalse(handler.depositAfterEmergency(), "a deposit went through after the stop");
+        assertFalse(handler.agentChangedAfterEmergency(), "the key changed after the stop");
+        assertFalse(handler.emergencyOrderRuleBroken(), "an emergency close broke the 5% / reduce-only rule");
+        if (handler.emergencies() > 0) {
+            assertTrue(vault.emergency());
+            assertGt(vault.revocations(), 0, "the key was replaced by a fresh address");
+        }
+    }
+
+    /// @notice Only the leader can stop the vault at will; anyone else only when a withdrawal is overdue (and cannot
+    ///         be paid from free USDC) or a drawdown past the limit held for the confirmation delay, and then it
+    ///         always works.
+    function invariant_emergencyOnlyWithCause() public view {
+        assertFalse(handler.unjustifiedEmergency(), "an outsider stopped the vault without cause");
+        assertFalse(handler.justifiedEmergencyRefused(), "a justified stop was refused");
+    }
+
+    /// @notice Nobody but the leader (not depositors, the API key, the FeeRouter, the platform owner or a stranger)
+    ///         can change any vault setting or trade through the vault; factory changes never reach an existing vault.
+    function invariant_outsidersChangeNothing() public view {
+        assertFalse(handler.outsiderChangedSomething(), "an outsider call went through or changed a setting");
+        assertEq(vault.leader(), leader);
+        assertEq(vault.platformEntryFeeBps(), PLATFORM_ENTRY_FEE_BPS);
+        assertEq(vault.platformFeeShareBps(), PLATFORM_FEE_SHARE_BPS);
+        assertEq(vault.feeRouter(), address(feeRouter));
+    }
+
+    /// @notice An API key address is never registered twice, and a fresh one is always accepted outside an emergency.
+    function invariant_apiKeysNeverReused() public view {
+        assertFalse(handler.keyRuleBroken(), "a key was reused or a fresh key refused");
+    }
+
+    /// @notice The dead shares burned at creation never move, so the supply can never return to zero.
+    function invariant_deadSharesLocked() public view {
+        assertEq(vault.balanceOf(vault.DEAD_ADDRESS()), vault.DEAD_SHARES());
+        assertGe(vault.totalSupply(), vault.DEAD_SHARES());
+    }
+
+    /// @notice Afterwards anyone can get every withdrawal paid with no help from the leader.
+    function afterInvariant() public {
+        handler.settleAll();
+        assertEq(vault.totalOwed(), 0, "a withdrawal is stuck");
+        if (vault.emergency()) {
+            assertTrue(handler.distributionDone(), "the distribution after the stop is stuck");
+            assertEq(vault.totalSupply(), vault.DEAD_SHARES(), "every holder was paid");
+        }
+        emit log_named_uint("withdrawals that closed positions", handler.closingWithdrawals());
+        emit log_named_uint("emergency stops", handler.emergencies());
+        emit log_named_uint("performance fees taken", handler.feesTaken());
+        emit log_named_uint("key rotations", handler.rotations());
+    }
+}

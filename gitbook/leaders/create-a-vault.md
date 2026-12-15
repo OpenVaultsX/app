@@ -1,0 +1,28 @@
+# Create a vault
+
+`VaultFactory.createVault(params, seed)` creates a vault in one transaction (after a USDC approval for the seed, if the factory has none). You choose its settings once; they cannot be changed afterwards, by you or by us.
+
+On the site the form asks for the kind of vault (a public vault with rules on-chain, or an API vault for people who trust you), the name and symbol, the markets, your fee on profit and your deposit. Everything else is under Advanced and starts with no entry fee, no close fee, no lockup and no drawdown stop.
+
+| Setting | Meaning |
+|---|---|
+| Name, symbol | Up to 48 and 12 characters. |
+| Kind of vault | Public vault (rules on-chain) or API vault. See [Public vault or API vault](trading-modes.md). |
+| Performance fee | Each depositor pays it on their own gain when they withdraw, as part of their shares. |
+| Entry fee | Charged on deposits; stays in the vault for those already in. |
+| Close fee | Paid by a withdrawer when positions are closed for them; stays in the vault. |
+| Minimum leader share | The share of the vault you must keep, at most 90%. Deposits that would dilute you below it are refused. |
+| Close slippage | Price limit of the orders that close a withdrawer's share, 0.5% to 3% from the oracle and mark. In a public vault the withdrawer pays what the closes actually cost, not this limit. Retry rounds widen it by the same amount each round, up to 3%. |
+| Largest order (public vault) | One order's notional as a share of the vault, from 10% (so one order reaches Hyperliquid's 10 USD minimum at the 100 USDC minimum seed) to 100%. |
+| Drawdown limit | How far the share price may fall below its daily checkpoint (or twice that below its highest daily checkpoint) and stay there for 10 minutes before anyone can stop the vault. At least 3%; 100% turns it off. The create form sends 100% (off) and does not show it. |
+| Lock-up | How long a depositor's shares stay locked after their latest deposit: they cannot be withdrawn until it ends. 0 to 7 days, set in hours. |
+| Liquidity buffer | Share of the vault's value that deposits leave as USDC on HyperEVM instead of sending it to the trading account, so withdrawals are paid in the same transaction. 0 to 20%. |
+| Seed | Your first deposit, at least 100 USDC. |
+
+Every setting must stay within limits the factory enforces. The limits apply to new vaults only.
+
+## What happens
+
+1. The factory takes the creation fee in HYPE, clones the vault and initializes it with your settings.
+2. The vault mints your seed shares and bridges the seed to its Hyperliquid account. Hyperliquid keeps 1 USDC to open the account.
+3. From the next block the vault activates itself on its first call (a deposit, your first order, a withdrawal): standard account mode, the platform's builder code and, in an API vault, your trading key. HyperCore's fee for the new account comes out of your seed, so the share price starts at exactly 1. If the account exists but is short of the seed by more than 5 USDC, the seed is still on its way and activation waits (the call reverts with `NotActivated`). In API key mode, to trade before anyone deposits, press Activate on the vault page (`activate()`, anyone can call it). Creating the vault (after the USDC approval for the seed) is the only thing you must send.

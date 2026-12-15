@@ -1,0 +1,140 @@
+.art {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  contain: paint;
+}
+
+// The moving layers fade in over the still gradient of the same colours, so a card coming on screen never pops.
+.live {
+  position: absolute;
+  inset: 0;
+  animation: artIn 1100ms ease-out both;
+}
+
+@keyframes artIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+// Smoke: a large blurred conic gradient turning about an off-centre point. The blur is computed once; only the
+// rotation animates.
+.smoke {
+  position: absolute;
+  inset: -35%;
+  filter: blur(30px) saturate(1.3);
+  animation: turn linear infinite;
+  will-change: transform;
+}
+
+// Undertow: a second, sparser smoke turning the other way and breathing in brightness; with the first it makes the
+// whole mass flow.
+.undertow {
+  position: absolute;
+  inset: -35%;
+  filter: blur(32px);
+  mix-blend-mode: screen;
+  animation:
+    turn linear infinite,
+    breathe ease-in-out infinite alternate;
+  will-change: transform, opacity;
+}
+
+// Lava: soft blobs with a hot core drifting on a loop, blended with what is under them.
+.blob {
+  position: absolute;
+  aspect-ratio: 1;
+  translate: -50% -50%;
+  border-radius: 50%;
+  mix-blend-mode: soft-light;
+  opacity: 0.9;
+  animation: drift ease-in-out infinite;
+  will-change: transform;
+}
+
+// A faint diagonal light, like glass over the colour.
+.sheen {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(125deg, rgba(255, 255, 255, 0.1) 0%, rgba(255, 255, 255, 0) 40%);
+  mix-blend-mode: soft-light;
+}
+
+// The ink canvas shows once its sheet is painted: a short fade the first time, at once when the sheet was ready.
+.ink {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  transition: opacity 240ms ease-out;
+
+  &[data-shown] {
+    opacity: 1;
+  }
+
+  &[data-instant] {
+    transition: none;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    transition: none;
+  }
+}
+
+.grain {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0.22;
+  mix-blend-mode: overlay;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .smoke,
+  .undertow,
+  .blob {
+    animation: none;
+  }
+}
+
+@keyframes turn {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes breathe {
+  from {
+    opacity: 0.35;
+  }
+
+  to {
+    opacity: 0.8;
+  }
+}
+
+@keyframes drift {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+
+  33% {
+    transform: translate3d(var(--x1), var(--y1), 0) scale(1.08);
+  }
+
+  66% {
+    transform: translate3d(var(--x2), var(--y2), 0) scale(0.94);
+  }
+
+  85% {
+    transform: translate3d(var(--x3), var(--y3), 0) scale(1.04);
+  }
+}

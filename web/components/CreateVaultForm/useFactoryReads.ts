@@ -1,0 +1,83 @@
+import { useMemo } from 'react';
+import { useReadContract, useReadContracts } from 'wagmi';
+
+import { deployment } from '@/lib/config/network';
+import { vaultFactoryAbi } from '@/lib/contracts';
+
+import { allowedHip3Dexes, allowedSpotOracles, readLimits } from './formMath';
+
+/** What the create form reads from VaultFactory: fees, limits and the markets a strict vault may list. */
+export function useFactoryReads() {
+  const factory = deployment?.factory;
+  const creationFee = useReadContract({
+    address: factory,
+    abi: vaultFactoryAbi,
+    functionName: 'creationFee',
+    query: { enabled: Boolean(factory) },
+  });
+
+  const platformShare = useReadContract({
+    address: factory,
+    abi: vaultFactoryAbi,
+    functionName: 'platformFeeShareBps',
+    query: { enabled: Boolean(factory) },
+  });
+  const limits = useReadContract({
+    address: factory,
+    abi: vaultFactoryAbi,
+    functionName: 'limits',
+    query: { enabled: Boolean(factory) },
+  });
+  // Spot pairs a strict vault may list: those the platform currently allows (VaultFactory.spotOracle > 0).
+  const spotList = useReadContract({
+    address: factory,
+    abi: vaultFactoryAbi,
+    functionName: 'spotMarkets',
+    query: { enabled: Boolean(factory) },
+  });
+  const spotOracles = useReadContracts({
+    contracts: (spotList.data ?? []).map((spotIndex) => ({
+      address: factory,
+      abi: vaultFactoryAbi,
+      functionName: 'spotOracle' as const,
+      args: [spotIndex] as const,
+    })),
+    query: { enabled: Boolean(spotList.data?.length) },
+  });
+  // HIP-3 dexes the platform allows (VaultFactory.hip3Dex); a strict vault may list their perps.
+  const hip3List = useReadContract({
+    address: factory,
+    abi: vaultFactoryAbi,
+    functionName: 'hip3Dexes',
+    query: { enabled: Boolean(factory) },
+  });
+  const hip3Allowed = useReadContracts({
+    contracts: (hip3List.data ?? []).map((dex) => ({
+      address: factory,
+      abi: vaultFactoryAbi,
+      functionName: 'hip3Dex' as const,
+      args: [dex] as const,
+    })),
+    query: { enabled: Boolean(hip3List.data?.length) },
+  });
+  const allowedHip3 = useMemo(
+    () => allowedHip3Dexes(hip3List.data ?? [], hip3Allowed.data),
+    [hip3List.data, hip3Allowed.data],
+  );
+  const allowedSpots = useMemo(
+    () => allowedSpotOracles(spotList.data ?? [], spotOracles.data),
+    [spotList.data, spotOracles.data],
+  );
+
+  return {
+    factory,
+    creationFee: creationFee.data,
+    platformShare: platformShare.data,
+    // Ranges follow what the platform currently allows new vaults (VaultFactory.limits).
+    limit: readLimits(limits.data),
+    // The leader's minimum share starts at what the platform requires (Platform settings); the leader may raise it.
+    platformFloor: limits.data ? limits.data.minLeaderShareBps / 100 : null,
+    allowedHip3,
+    allowedSpots,
+  };
+}

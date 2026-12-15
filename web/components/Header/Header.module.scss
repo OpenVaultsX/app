@@ -1,0 +1,232 @@
+@use '@/styles/variables';
+@use '@/styles/mixins';
+
+.header {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  border-bottom: 1px solid color-mix(in srgb, variables.$text 8%, transparent);
+
+  // The blur sits on a layer behind the bar, not on the bar: a backdrop-filter on the header would make it the
+  // containing block of the menus' fixed-position sheets on phones.
+  &::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: color-mix(in srgb, variables.$bg 90%, transparent);
+    -webkit-backdrop-filter: blur(18px) saturate(1.6);
+    backdrop-filter: blur(18px) saturate(1.6);
+  }
+}
+
+.inner {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: variables.$space5;
+  height: 60px;
+
+  @include mixins.mobile {
+    gap: variables.$space3;
+    height: 56px;
+  }
+}
+
+.wide {
+  width: 100%;
+  padding-inline: variables.$space4;
+}
+
+.logo {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font-size: variables.$textSizeML;
+  font-weight: variables.$weightSemibold;
+  letter-spacing: -0.02em;
+  white-space: nowrap;
+
+  // "Open" in the body face, "vaults" in an italic serif.
+  i {
+    font-family: variables.$fontAccent;
+    font-size: variables.$textSizeL;
+    font-weight: variables.$weightRegular;
+    letter-spacing: 0;
+  }
+}
+
+.mark {
+  width: 28px;
+  height: 28px;
+  flex: none;
+  border-radius: var(--radius-control);
+}
+
+.nav {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border-radius: var(--radius-panel);
+  background: color-mix(in srgb, variables.$text 5%, transparent);
+  border: 1px solid color-mix(in srgb, variables.$text 6%, transparent);
+
+  @include mixins.mobile {
+    display: none;
+  }
+}
+
+.link {
+  padding: 6px 12px;
+  border-radius: var(--radius-control);
+  color: variables.$textMuted;
+  font-size: variables.$textSizeS;
+  font-weight: variables.$weightMedium;
+  white-space: nowrap;
+  transition:
+    color 0.2s ease,
+    background-color 0.2s ease;
+
+  &:hover {
+    color: variables.$text;
+  }
+}
+
+.active {
+  color: variables.$text;
+}
+
+.nav .active {
+  background: variables.$surfaceRaised;
+  box-shadow: inset 0 0 0 1px variables.$border;
+}
+
+.right {
+  display: flex;
+  align-items: center;
+  gap: variables.$space2;
+  margin-left: auto;
+}
+
+.network {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 36px;
+  padding: 0 12px;
+  border-radius: var(--radius-control);
+  border: 1px solid variables.$border;
+  font-size: variables.$textSizeXS;
+  font-weight: variables.$weightSemibold;
+  color: variables.$textMuted;
+  white-space: nowrap;
+
+  i {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: variables.$positive;
+  }
+
+  @include mixins.tablet {
+    padding: 0 11px;
+
+    span {
+      display: none;
+    }
+  }
+}
+
+.networkTest i {
+  background: variables.$warning;
+}
+
+// "Create vault": the header's one action, filled with the accent; on narrow screens just the plus.
+.createButton {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 36px;
+  padding: 0 12px;
+  border-radius: var(--radius-control);
+  background: variables.$accent;
+  color: variables.$accentInk;
+  font-size: variables.$textSizeS;
+  font-weight: variables.$weightSemibold;
+  white-space: nowrap;
+
+  svg {
+    width: 16px;
+    height: 16px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
+    stroke-linecap: round;
+  }
+
+  &:hover {
+    opacity: 0.9;
+  }
+
+  @include mixins.tablet {
+    width: 36px;
+    padding: 0;
+    justify-content: center;
+
+    span {
+      display: none;
+    }
+  }
+}
+
+.createOn {
+  outline: 2px solid color-mix(in srgb, variables.$accent 40%, transparent);
+  outline-offset: 2px;
+}
+
+/* ---------- Phone tab bar ---------- */
+
+.tabbar {
+  display: none;
+
+  @include mixins.mobile {
+    position: fixed;
+    z-index: 30;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: 1fr;
+    padding: 6px 8px calc(6px + env(safe-area-inset-bottom));
+    border-top: 1px solid variables.$border;
+    background: variables.$bg;
+  }
+}
+
+.tab {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  padding: 6px 0;
+  border-radius: var(--radius-panel);
+  font-size: variables.$textSize2XS;
+  font-weight: variables.$weightSemibold;
+  color: variables.$textMuted;
+
+  svg {
+    width: 22px;
+    height: 22px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.7;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+
+  &.active {
+    color: variables.$accent;
+    background: color-mix(in srgb, variables.$accent 10%, transparent);
+  }
+}

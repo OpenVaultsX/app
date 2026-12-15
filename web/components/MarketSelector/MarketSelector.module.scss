@@ -1,0 +1,251 @@
+@use '@/styles/variables';
+@use '@/styles/mixins';
+
+$columns: 28px minmax(140px, 1.6fr) repeat(5, minmax(84px, 1fr));
+
+.selector {
+  position: relative;
+}
+
+.current {
+  display: flex;
+  align-items: center;
+  gap: variables.$space2;
+  height: 36px;
+  padding: 0 variables.$space2;
+  background: none;
+  border: none;
+  border-radius: variables.$radiusS;
+  color: variables.$text;
+
+  strong {
+    @include mixins.display;
+    font-size: variables.$textSizeML;
+  }
+
+  &:hover {
+    background: variables.$surfaceRaised;
+  }
+}
+
+.chevron {
+  color: variables.$textMuted;
+  transition: transform 160ms ease;
+}
+
+.chevronOpen {
+  transform: rotate(180deg);
+}
+
+.panel {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  z-index: 50;
+  width: min(820px, calc(100vw - 24px));
+  background: variables.$surface;
+  border: 1px solid variables.$border;
+  border-radius: variables.$radius;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.25);
+  overflow: hidden;
+}
+
+.toolbar {
+  display: flex;
+  flex-direction: column;
+  gap: variables.$space2;
+  padding: variables.$space3 variables.$space3 0;
+}
+
+.search {
+  height: 36px;
+  padding: 0 variables.$space3;
+  border: 1px solid variables.$border;
+  border-radius: variables.$radiusS;
+  background: variables.$bg;
+  color: variables.$text;
+  font-size: variables.$textSizeS;
+
+  &:focus {
+    border-color: variables.$accent;
+    outline: none;
+  }
+}
+
+.tabs {
+  display: flex;
+  gap: variables.$space4;
+  border-bottom: 1px solid variables.$border;
+}
+
+.tab {
+  height: 32px;
+  padding: 0;
+  border: none;
+  border-bottom: 2px solid transparent;
+  margin-bottom: -1px;
+  background: none;
+  color: variables.$textMuted;
+  font-size: variables.$textSizeXS;
+  font-weight: variables.$weightMedium;
+
+  &:hover {
+    color: variables.$text;
+  }
+}
+
+.tabActive {
+  color: variables.$text;
+  border-bottom-color: variables.$accent;
+}
+
+.head,
+.row {
+  display: grid;
+  grid-template-columns: $columns;
+  align-items: center;
+  gap: variables.$space2;
+  padding: 0 variables.$space3;
+}
+
+.head {
+  height: 30px;
+  border-bottom: 1px solid variables.$border;
+  font-size: variables.$textSize2XS;
+  color: variables.$textMuted;
+}
+
+.sort {
+  padding: 0;
+  border: none;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  white-space: nowrap;
+
+  &:hover {
+    color: variables.$text;
+  }
+}
+
+.right {
+  text-align: right;
+}
+
+.sorted {
+  color: variables.$text;
+}
+
+.list {
+  max-height: min(440px, 60vh);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  overflow-y: auto;
+}
+
+.row {
+  height: 34px;
+  border-left: 2px solid transparent;
+  font-size: variables.$textSizeXS;
+  cursor: pointer;
+
+  &:hover,
+  &:focus-visible {
+    background: variables.$surfaceRaised;
+    outline: none;
+  }
+}
+
+.active {
+  border-left-color: variables.$accent;
+  background: color-mix(in srgb, variables.$accent 7%, transparent);
+}
+
+.star {
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: none;
+  background: none;
+  color: variables.$border;
+  font-size: variables.$textSizeS;
+
+  &:hover {
+    color: variables.$textMuted;
+  }
+}
+
+.starOn {
+  color: variables.$warning;
+
+  &:hover {
+    color: variables.$warning;
+  }
+}
+
+.symbol {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: variables.$weightSemibold;
+  white-space: nowrap;
+}
+
+.lev,
+.spotTag {
+  padding: 1px 5px;
+  border-radius: var(--radius-tiny);
+  font-size: variables.$textSize2XS;
+  font-weight: variables.$weightSemibold;
+}
+
+.lev {
+  background: color-mix(in srgb, variables.$accent 14%, transparent);
+  color: variables.$accent;
+}
+
+.spotTag {
+  background: variables.$surfaceRaised;
+  color: variables.$textMuted;
+}
+
+.num {
+  text-align: right;
+  white-space: nowrap;
+  @include mixins.mono;
+}
+
+.up {
+  color: variables.$positive;
+}
+
+.down {
+  color: variables.$negative;
+}
+
+.empty {
+  padding: variables.$space5 variables.$space3;
+  color: variables.$textMuted;
+  font-size: variables.$textSizeS;
+}
+
+@include mixins.mobile {
+  .head,
+  .row {
+    grid-template-columns: 24px minmax(110px, 1.5fr) repeat(2, minmax(70px, 1fr));
+  }
+
+  .head > :nth-child(n + 5),
+  .row > :nth-child(n + 5) {
+    display: none;
+  }
+}
+
+.hint {
+  margin: 0;
+  padding: variables.$space2 variables.$space3 0;
+  font-size: variables.$textSize2XS;
+  color: variables.$textMuted;
+}

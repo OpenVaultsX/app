@@ -1,0 +1,54 @@
+@use '@/styles/variables';
+
+.box {
+  display: flex;
+  flex-direction: column;
+  gap: variables.$space2;
+  padding: variables.$space3;
+  border: 1px solid variables.$border;
+  border-radius: variables.$radiusS;
+  font-size: variables.$textSizeS;
+}
+
+.line {
+  margin: 0;
+  color: variables.$textMuted;
+}
+
+.row {
+  display: flex;
+  gap: variables.$space2;
+
+  button {
+    height: 30px;
+    padding: 0 variables.$space3;
+    border: 1px solid variables.$border;
+    border-radius: var(--radius-chip);
+    background: variables.$surfaceRaised;
+    color: variables.$text;
+    font-size: variables.$textSizeS;
+    cursor: pointer;
+
+    &:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+  }
+}
+
+.input {
+  flex: 1;
+  min-width: 0;
+  height: 30px;
+  padding: 0 variables.$space2;
+  border: 1px solid variables.$border;
+  border-radius: var(--radius-chip);
+  background: transparent;
+  color: variables.$text;
+  font-size: variables.$textSizeS;
+}
+
+.error {
+  margin: 0;
+  color: variables.$negative;
+}

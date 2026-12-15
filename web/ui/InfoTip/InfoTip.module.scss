@@ -1,0 +1,44 @@
+@use '@/styles/variables';
+
+.root {
+  position: relative;
+  display: inline-flex;
+}
+
+.trigger {
+  width: 18px;
+  height: 18px;
+  border: 1px solid variables.$border;
+  border-radius: 50%;
+  background: none;
+  color: variables.$textMuted;
+  font-size: variables.$textSize2XS;
+  font-weight: variables.$weightSemibold;
+  line-height: 1;
+  cursor: pointer;
+
+  &:hover,
+  &[aria-expanded='true'] {
+    border-color: variables.$accent;
+    color: variables.$accent;
+  }
+}
+
+.bubble {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: -8px;
+  z-index: 30;
+  width: 300px;
+  padding: variables.$space3 variables.$space4;
+  background: variables.$surfaceRaised;
+  border: 1px solid variables.$border;
+  border-radius: variables.$radiusS;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.25);
+  color: variables.$text;
+  font-size: variables.$textSizeS;
+  font-weight: variables.$weightRegular;
+  line-height: 1.55;
+  text-align: left;
+  white-space: normal;
+}

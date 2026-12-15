@@ -1,0 +1,10 @@
+# DEV ONLY. Tooling for the demo devnet: Foundry (anvil, forge, cast), Python, jq and Node for the ABI sync.
+FROM node:22-bookworm-slim
+ARG FOUNDRY_VERSION=v1.10.1
+RUN apt-get update \
+  && apt-get install -y --no-install-recommends curl ca-certificates git jq python3 \
+  && rm -rf /var/lib/apt/lists/*
+RUN curl -fsSL https://foundry.paradigm.xyz | bash \
+  && /root/.foundry/bin/foundryup --install "$FOUNDRY_VERSION"
+ENV PATH="/root/.foundry/bin:${PATH}"
+WORKDIR /app

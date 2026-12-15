@@ -1,0 +1,184 @@
+'use client';
+
+import { maxUint256, parseAbi, parseSignature, type Address, type Hash } from 'viem';
+import { useTranslations } from 'next-intl';
+import { useRef } from 'react';
+import { useConfig } from 'wagmi';
+import { getAccount, getBlock, readContract, signTypedData } from 'wagmi/actions';
+
+import { PERMIT_TTL_S } from '@/lib/config/constants';
+import { writeContract } from '@/lib/contracts/write';
+import { chain, usdcAddress } from '@/lib/config/network';
+import { erc20Abi, openVaultAbi } from '@/lib/contracts';
+
+import { useTx } from './useTx';
+
+/** EIP-2612 reads on USDC; `version()` is Circle's (FiatToken) way to give the permit domain version. */
+const permitAbi = parseAbi([
+  'function name() view returns (string)',
+  'function version() view returns (string)',
+  'function nonces(address owner) view returns (uint256)',
+]);
+
+/** Every OpenVault write the UI makes, each wrapped in send → receipt → refresh. */
+export function useVaultActions(vault: Address) {
+  const config = useConfig();
+  const tx = useTx();
+  const base = { address: vault, abi: openVaultAbi, chainId: chain.id } as const;
+  const t = useTranslations('Tx');
+  // The wallet could not sign the last permit (not a refusal by the user): the caller falls back to approve.
+  const permitFailed = useRef(false);
+  /** tx.run with the corner status: what this transaction is and what happens next. */
+  const run = (key: string, send: () => Promise<Hash>) =>
+    tx.run(send, { title: t(`${key}.title`), note: t.has(`${key}.note`) ? t(`${key}.note`) : undefined });
+
+  return {
+    ...tx,
+    permitFailed: () => permitFailed.current,
+    approveUsdc: (amount: bigint) =>
+      run('approveUsdc', () =>
+        writeContract(config, {
+          address: usdcAddress,
+          abi: erc20Abi,
+          functionName: 'approve',
+          // Once per vault: later deposits into it need one signature. The vault contract is immutable.
+          args: [vault, amount > 0n ? maxUint256 : 0n],
+          chainId: chain.id,
+        }),
+      ),
+    deposit: (assets: bigint, maxPrice: bigint) =>
+      run('deposit', () => writeContract(config, { ...base, functionName: 'deposit', args: [assets, maxPrice] })),
+    /**
+     * A deposit without an approve transaction: the wallet first signs a permit for exactly `assets` (free, no gas),
+     * then sends the deposit. Wallets that cannot sign permits fall back to approve + deposit in the caller.
+     */
+    depositWithPermit: (assets: bigint, maxPrice: bigint) =>
+      run('depositWithPermit', async () => {
+        const owner = getAccount(config).address;
+        if (!owner) throw new Error('No wallet connected');
+        const read = (functionName: 'name' | 'version') =>
+          readContract(config, { address: usdcAddress, abi: permitAbi, functionName, chainId: chain.id });
+        const [name, version, nonce] = await Promise.all([
+          read('name'),
+          read('version').catch(() => '1'),
+          readContract(config, {
+            address: usdcAddress,
+            abi: permitAbi,
+            functionName: 'nonces',
+            args: [owner],
+            chainId: chain.id,
+          }),
+        ]);
+        // The chain's clock, not the browser's: they can differ (a devnet, a wrong system clock).
+        const latest = await getBlock(config, { chainId: chain.id });
+        const deadline = latest.timestamp + PERMIT_TTL_S;
+        permitFailed.current = false;
+        const signature = await signTypedData(config, {
+          domain: { name, version, chainId: chain.id, verifyingContract: usdcAddress },
+          types: {
+            Permit: [
+              { name: 'owner', type: 'address' },
+              { name: 'spender', type: 'address' },
+              { name: 'value', type: 'uint256' },
+              { name: 'nonce', type: 'uint256' },
+              { name: 'deadline', type: 'uint256' },
+            ],
+          },
+          primaryType: 'Permit',
+          message: { owner, spender: vault, value: assets, nonce, deadline },
+        }).catch((cause: unknown) => {
+          permitFailed.current = !/reject|denied|cancel/i.test(String((cause as Error)?.message ?? cause));
+          throw cause;
+        });
+        const { r, s, v, yParity } = parseSignature(signature);
+        return writeContract(config, {
+          ...base,
+          functionName: 'depositWithPermit',
+          args: [assets, maxPrice, deadline, Number(v ?? BigInt(27 + yParity)), r, s],
+        });
+      }),
+    claimHeld: (to: Address) =>
+      run('claimHeld', () => writeContract(config, { ...base, functionName: 'claimHeld', args: [to] })),
+    /** Burns `shares` at the live price (reverts under `minAssets`); paid at once when HyperEVM holds the USDC. */
+    withdraw: (shares: bigint, minAssets: bigint, markets: readonly number[]) =>
+      run('withdraw', () =>
+        writeContract(config, { ...base, functionName: 'withdraw', args: [shares, minAssets, markets] }),
+      ),
+    sellUntrackedSpot: (token: bigint, spotIndex: bigint) =>
+      run('sellUntrackedSpot', () =>
+        writeContract(config, { ...base, functionName: 'sellUntrackedSpot', args: [token, spotIndex] }),
+      ),
+    /** Settles, pays, or closes the withdrawal's share of `markets` and brings its USDC: whatever is due. */
+    processWithdrawal: (id: bigint, markets: readonly number[]) =>
+      run('processWithdrawal', () =>
+        writeContract(config, { ...base, functionName: 'processWithdrawal', args: [id, markets] }),
+      ),
+    checkpoint: () => run('checkpoint', () => writeContract(config, { ...base, functionName: 'checkpoint' })),
+    activate: () => run('activate', () => writeContract(config, { ...base, functionName: 'activate' })),
+    deployToCore: () => run('deployToCore', () => writeContract(config, { ...base, functionName: 'deployToCore' })),
+    withdrawFromCore: (usd: bigint) =>
+      run('withdrawFromCore', () => writeContract(config, { ...base, functionName: 'withdrawFromCore', args: [usd] })),
+    fundCoreGas: (value: bigint) =>
+      run('fundCoreGas', () => writeContract(config, { ...base, functionName: 'fundCoreGas', value })),
+    setAgent: (agent: Address) =>
+      run('setAgent', () => writeContract(config, { ...base, functionName: 'setAgent', args: [agent] })),
+    addPerpDex: (dex: number) =>
+      run('addPerpDex', () => writeContract(config, { ...base, functionName: 'addPerpDex', args: [dex] })),
+    trackCoreVault: (coreVault: Address) =>
+      run('trackCoreVault', () =>
+        writeContract(config, { ...base, functionName: 'trackCoreVault', args: [coreVault] }),
+      ),
+    /**
+     * Stops the vault (or records a drawdown sighting): the same transaction cancels `stop.cancels` and closes all of
+     * every position (`stop.markets`; a strict vault closes its own). See useStopArgs.
+     */
+    triggerEmergency: (
+      overdueId: bigint,
+      stop: { markets: readonly number[]; cancels: readonly { asset: number; oid: bigint }[] },
+    ) =>
+      run('triggerEmergency', () =>
+        writeContract(config, {
+          ...base,
+          functionName: 'triggerEmergency',
+          args: [overdueId, stop.markets, stop.cancels.map((c) => c.asset), stop.cancels.map((c) => c.oid)],
+        }),
+      ),
+    /** After a stop: pays up to `maxHolders` holders at the final price (the first calls bring the USDC over). */
+    distribute: (maxHolders: bigint) =>
+      run('distribute', () => writeContract(config, { ...base, functionName: 'distribute', args: [maxHolders] })),
+    placeOrder: (order: {
+      asset: number;
+      isBuy: boolean;
+      limitPx: bigint;
+      sz: bigint;
+      reduceOnly: boolean;
+      tif: number;
+      cloid: bigint;
+    }) =>
+      run('placeOrder', () =>
+        writeContract(config, {
+          ...base,
+          functionName: 'placeOrder',
+          args: [order.asset, order.isBuy, order.limitPx, order.sz, order.reduceOnly, order.tif, order.cloid],
+        }),
+      ),
+    /** Strict mode: lets `trader` place orders until `expiry` and sends it `value` HYPE for gas (zero revokes). */
+    setTrader: (trader: Address, expiry: bigint, value: bigint) =>
+      run('setTrader', () =>
+        writeContract(config, { ...base, functionName: 'setTrader', args: [trader, expiry], value }),
+      ),
+    emergencyClose: (markets: readonly number[]) =>
+      run('emergencyClose', () => writeContract(config, { ...base, functionName: 'emergencyClose', args: [markets] })),
+    revokeAgent: () => run('revokeAgent', () => writeContract(config, { ...base, functionName: 'revokeAgent' })),
+    recover: (kind: number, args: `0x${string}`) =>
+      run('recover', () => writeContract(config, { ...base, functionName: 'recover', args: [kind, args] })),
+    moveUsdc: (usd: bigint, toPerp: boolean) =>
+      run('moveUsdc', () => writeContract(config, { ...base, functionName: 'moveUsdc', args: [usd, toPerp] })),
+    emergencyCancel: (asset: number, orderId: bigint) =>
+      run('emergencyCancel', () =>
+        writeContract(config, { ...base, functionName: 'emergencyCancel', args: [asset, orderId] }),
+      ),
+    cancelOrder: (asset: number, cloid: bigint) =>
+      run('cancelOrder', () => writeContract(config, { ...base, functionName: 'cancelOrder', args: [asset, cloid] })),
+  };
+}

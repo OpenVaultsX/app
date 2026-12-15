@@ -1,0 +1,142 @@
+@use '@/styles/variables';
+@use '@/styles/mixins';
+
+.stack {
+  position: fixed;
+  inset: auto variables.$space4 variables.$space4 auto;
+  margin: 0;
+  padding: 0;
+  border: none;
+  background: none;
+  overflow: visible;
+  color: variables.$text;
+  z-index: 100;
+  display: flex;
+  flex-direction: column;
+  gap: variables.$space2;
+  width: min(360px, calc(100vw - 32px));
+  pointer-events: none;
+}
+
+.toast {
+  @include mixins.glass(variables.$radius);
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr) auto;
+  gap: variables.$space3;
+  padding: variables.$space3 variables.$space4;
+  background: variables.$surface;
+  pointer-events: auto;
+  animation: toastIn 160ms ease-out;
+}
+
+@keyframes toastIn {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.toast .icon {
+  width: 18px;
+  height: 18px;
+  margin-top: 2px;
+  border-radius: 50%;
+  color: variables.$accent;
+}
+
+.wallet .icon {
+  color: variables.$warning;
+}
+
+.done .icon,
+.error .icon {
+  display: grid;
+  place-items: center;
+  font-size: variables.$textSize2XS;
+  font-weight: variables.$weightBold;
+}
+
+.done .icon {
+  background: color-mix(in srgb, variables.$positive 22%, transparent);
+  color: variables.$positive;
+
+  &::before {
+    content: '✓';
+  }
+}
+
+.error .icon {
+  background: color-mix(in srgb, variables.$negative 22%, transparent);
+  color: variables.$negative;
+
+  &::before {
+    content: '!';
+  }
+}
+
+.body {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  font-size: variables.$textSizeS;
+}
+
+.top {
+  display: flex;
+  align-items: baseline;
+  gap: variables.$space2;
+  flex-wrap: wrap;
+}
+
+.step {
+  font-size: variables.$textSize2XS;
+  font-weight: variables.$weightSemibold;
+  color: variables.$accent;
+  @include mixins.mono;
+}
+
+.phase {
+  color: variables.$textMuted;
+}
+
+.wallet .phase {
+  color: variables.$warning;
+  font-weight: variables.$weightSemibold;
+}
+
+.error .phase {
+  color: variables.$negative;
+}
+
+.note {
+  font-size: variables.$textSizeXS;
+  color: variables.$textMuted;
+  line-height: 1.4;
+}
+
+.close {
+  align-self: start;
+  width: 22px;
+  height: 22px;
+  border: none;
+  border-radius: var(--radius-chip);
+  background: none;
+  color: variables.$textMuted;
+  font-size: variables.$textSizeM;
+
+  &:hover {
+    color: variables.$text;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .toast,
+  .icon {
+    animation: none;
+  }
+}

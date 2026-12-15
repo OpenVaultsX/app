@@ -1,0 +1,322 @@
+'use client';
+
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { useTranslations } from 'next-intl';
+import { formatUnits, type Address, maxUint256 } from 'viem';
+import { useConfig } from 'wagmi';
+
+import UsdcShortfall from '@/components/FundWallet/UsdcShortfall';
+import { writeContract } from '@/lib/contracts/write';
+import { chain, hyperliquidAppUrl, usdcAddress } from '@/lib/config/network';
+import { erc20Abi, vaultAccountAbi, vaultAccountFactoryAbi } from '@/lib/contracts';
+import { useNow } from '@/lib/hooks/useNow';
+import { useTx } from '@/lib/hooks/useTx';
+import { txFlow } from '@/lib/txStatus';
+import { useVaultAccount } from '@/lib/hooks/useVaultAccount';
+import { formatBps, formatDuration, formatUsd, parseAmount, USDC_DECIMALS } from '@/lib/utils/format';
+import { accountConstants } from '@/lib/contracts/generated/constants';
+import AmountSlider from '@/ui/AmountSlider/AmountSlider';
+import Button, { buttonClass } from '@/ui/Button/Button';
+import Card from '@/ui/Card/Card';
+import InfoTip from '@/ui/InfoTip/InfoTip';
+import Input from '@/ui/Input/Input';
+import Tabs from '@/ui/Tabs/Tabs';
+
+import styles from './WrapperPanel.module.scss';
+
+type Props = { target: Address; lockDays: number };
+type Side = 'deposit' | 'withdraw';
+
+/**
+ * Two ways into a native Hyperliquid vault: through the visitor's own account contract, straight from HyperEVM USDC
+ * (platform fee), or from their Hyperliquid account on app.hyperliquid.xyz (no fee).
+ */
+const WrapperPanel: React.FC<Props> = ({ target, lockDays }) => {
+  const t = useTranslations('WrapperPanel');
+  const tx2 = useTranslations('Tx');
+  const config = useConfig();
+  const tx = useTx();
+  const claimTx = useTx();
+  const now = useNow(5_000);
+  const { user, factory, account, feeBps, paused, usdcBalance, allowance } = useVaultAccount(target);
+  const [side, setSide] = useState<Side>('deposit');
+  const [amount, setAmount] = useState('');
+
+  // Money that came back from Hyperliquid waits in the account contract; pay it out without another click, asking
+  // the wallet once per amount (the button below stays if the user declines).
+  const claimAddress = account && account.claimable > 0n ? account.address : null;
+  const claimable = account?.claimable ?? 0n;
+  const asked = useRef(new Set<string>());
+  const { run: runClaim, pending: claiming } = claimTx;
+  const claim = useCallback(() => {
+    if (!claimAddress) return;
+    void runClaim(
+      () =>
+        writeContract(config, {
+          address: claimAddress,
+          abi: vaultAccountAbi,
+          functionName: 'claim',
+          chainId: chain.id,
+        }),
+      { title: tx2('claim.title'), note: tx2('claim.note') },
+    );
+  }, [claimAddress, runClaim, config, tx2]);
+  useEffect(() => {
+    if (!claimAddress || claiming) return;
+    const key = `${claimAddress}:${claimable}`;
+    if (asked.current.has(key)) return;
+    asked.current.add(key);
+    claim();
+  }, [claimAddress, claimable, claiming, claim]);
+
+  // The first deposit creates the account on HyperCore and can go into the vault only from the next block: ask the
+  // wallet once to put it in (anyone may send this; the button below stays if the user declines).
+  const investAddress = account?.pendingHere && account.onCore > 0n ? account.address : null;
+  const investTx = useTx();
+  const { run: runInvest, pending: investing } = investTx;
+  const invest = useCallback(() => {
+    if (!investAddress) return;
+    void runInvest(
+      () =>
+        writeContract(config, {
+          address: investAddress,
+          abi: vaultAccountAbi,
+          functionName: 'investPending',
+          chainId: chain.id,
+        }),
+      { title: tx2('investPending.title'), note: tx2('investPending.note') },
+    );
+  }, [investAddress, runInvest, config, tx2]);
+  useEffect(() => {
+    if (!investAddress || investing) return;
+    if (asked.current.has(`invest:${investAddress}`)) return;
+    asked.current.add(`invest:${investAddress}`);
+    invest();
+  }, [investAddress, investing, invest]);
+
+  const activeSide: Side = account && account.equity > 0n ? side : 'deposit';
+  const value = parseAmount(amount, USDC_DECIMALS);
+  const fee = (value * BigInt(feeBps)) / 10_000n;
+  const first = !account;
+  const tooSmall = first && value > 0n && value < accountConstants.MIN_FIRST_DEPOSIT;
+  const lockLeft = account ? Math.max(0, account.lockedUntil - now) : 0;
+  const max = activeSide === 'deposit' ? usdcBalance : (account?.equity ?? 0n);
+
+  const submit = async () => {
+    if (!factory) return;
+    if (activeSide === 'deposit') {
+      txFlow.start(value > allowance ? 2 : 1);
+      if (value > allowance) {
+        const approved = await tx.run(
+          () =>
+            writeContract(config, {
+              address: usdcAddress,
+              abi: erc20Abi,
+              functionName: 'approve',
+              // Once: later deposits through us need one signature.
+              args: [factory, maxUint256],
+              chainId: chain.id,
+            }),
+          { title: tx2('approveUsdc.title'), note: tx2('approveUsdc.note') },
+        );
+        if (!approved) return;
+      }
+      const sent = await tx.run(
+        () =>
+          writeContract(config, {
+            address: factory,
+            abi: vaultAccountFactoryAbi,
+            functionName: 'deposit',
+            args: [target, value],
+            chainId: chain.id,
+          }),
+        { title: tx2('hlDeposit.title'), note: tx2('hlDeposit.note') },
+      );
+      if (sent) setAmount('');
+    } else if (account) {
+      const all = value >= account.equity;
+      const sent = await tx.run(
+        () =>
+          writeContract(config, {
+            address: account.address,
+            abi: vaultAccountAbi,
+            functionName: 'withdraw',
+            args: [target, all ? 0n : value],
+            chainId: chain.id,
+          }),
+        { title: tx2('hlWithdraw.title'), note: tx2('hlWithdraw.note') },
+      );
+      if (sent) setAmount('');
+    }
+  };
+
+  return (
+    <Card title={t('title')}>
+      {investAddress ? (
+        <div className={styles.option}>
+          <span>{t('investPending', { amount: formatUsd(account?.onCore ?? 0n) })}</span>
+          <Button
+            fullwidth
+            loading={investing}
+            onClick={invest}
+          >
+            {t('investPendingButton')}
+          </Button>
+        </div>
+      ) : null}
+      <div className={styles.option}>
+        <div className={styles.optionHead}>
+          <h3>
+            {t('wrapperTitle')}
+            <InfoTip label={t('howItWorks')}>
+              <strong>{t('howTitle')}</strong>
+              <span className={styles.tipLine}>{t('how1')}</span>
+              <span className={styles.tipLine}>{t('how2', { days: lockDays })}</span>
+              <span className={styles.tipLine}>{t('how3')}</span>
+              <span className={styles.tipLine}>{t('how4', { fee: formatBps(feeBps) })}</span>
+            </InfoTip>
+          </h3>
+          <span className={styles.fee}>{t('fee', { fee: formatBps(feeBps) })}</span>
+        </div>
+
+        {account ? (
+          <dl className={styles.facts}>
+            <div>
+              <dt>{t('yourDeposit')}</dt>
+              <dd>{formatUsd(account.equity)}</dd>
+            </div>
+            <div>
+              <dt>{t('unlocks')}</dt>
+              <dd>{lockLeft > 0 ? t('in', { time: formatDuration(lockLeft) }) : t('unlocked')}</dd>
+            </div>
+            {account.onCore + account.claimable > 0n ? (
+              <div>
+                <dt>{t('onTheWay')}</dt>
+                <dd>{formatUsd(account.onCore + account.claimable)}</dd>
+              </div>
+            ) : null}
+          </dl>
+        ) : null}
+        {claimAddress ? (
+          <>
+            <Button
+              fullwidth
+              loading={claiming}
+              onClick={claim}
+            >
+              {t('claim', { amount: formatUsd(claimable) })}
+            </Button>
+            {claimTx.error ? <p className={styles.error}>{claimTx.error}</p> : null}
+          </>
+        ) : null}
+
+        {!user ? (
+          <p className={styles.muted}>{t('connect')}</p>
+        ) : paused ? (
+          <p className={styles.muted}>{t('paused')}</p>
+        ) : (
+          <>
+            {account && account.equity > 0n ? (
+              <Tabs
+                label={t('side')}
+                value={activeSide}
+                onChange={(next) => {
+                  setSide(next);
+                  setAmount('');
+                }}
+                options={[
+                  { value: 'deposit', label: t('deposit') },
+                  { value: 'withdraw', label: t('withdraw') },
+                ]}
+              />
+            ) : null}
+            <Input
+              id="vault-account-amount"
+              type="number"
+              min="0"
+              step="any"
+              placeholder="0.00"
+              value={amount}
+              onChange={(event) => setAmount(event.target.value)}
+              suffix={
+                <>
+                  <button
+                    type="button"
+                    className={styles.max}
+                    onClick={() => setAmount(formatUnits(max, USDC_DECIMALS))}
+                  >
+                    {t('max')}
+                  </button>
+                  USDC
+                </>
+              }
+              hint={
+                activeSide === 'deposit'
+                  ? t('balance', { amount: formatUsd(usdcBalance) })
+                  : t('available', { amount: formatUsd(account?.equity ?? 0n) })
+              }
+            />
+            <AmountSlider
+              value={amount}
+              onChange={setAmount}
+              max={max}
+              decimals={USDC_DECIMALS}
+              precision={2}
+              label={t('amountSlider')}
+              maxLabel={t('max')}
+            />
+            {activeSide === 'deposit' ? <UsdcShortfall amount={value} /> : null}
+            {value > max ? (
+              <p className={styles.error}>{t('tooMuch')}</p>
+            ) : value > 0n ? (
+              <p className={styles.quote}>
+                {activeSide === 'deposit'
+                  ? tooSmall
+                    ? t('firstMinimum')
+                    : t('quoteDeposit', {
+                        amount: formatUsd(value - fee - (first ? 1_000_000n : 0n)),
+                        fee: formatUsd(fee),
+                      })
+                  : lockLeft > 0
+                    ? t('quoteLocked', { time: formatDuration(lockLeft) })
+                    : t('quoteWithdraw')}
+              </p>
+            ) : null}
+            <Button
+              fullwidth
+              disabled={
+                value === 0n || value > max || tooSmall || (activeSide === 'withdraw' && lockLeft > 0) || !factory
+              }
+              loading={tx.pending}
+              onClick={submit}
+            >
+              {activeSide === 'deposit' ? (value > allowance ? t('approveAndDeposit') : t('deposit')) : t('withdraw')}
+            </Button>
+            {!factory ? <p className={styles.muted}>{t('notDeployed')}</p> : null}
+            {tx.error ? <p className={styles.error}>{tx.error}</p> : null}
+          </>
+        )}
+      </div>
+
+      <div className={styles.divider} />
+
+      <div className={styles.option}>
+        <div className={styles.optionHead}>
+          <h3>{t('directTitle')}</h3>
+          <span className={styles.fee}>{t('noFee')}</span>
+        </div>
+        <p>{t('directNote', { days: lockDays })}</p>
+        <a
+          href={`${hyperliquidAppUrl}/vaults/${target}`}
+          target="_blank"
+          rel="noreferrer"
+          className={buttonClass({ theme: 'secondary', fullwidth: true })}
+        >
+          {t('directAction')}
+        </a>
+      </div>
+    </Card>
+  );
+};
+
+export default WrapperPanel;

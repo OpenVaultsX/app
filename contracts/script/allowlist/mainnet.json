@@ -1,0 +1,125 @@
+{
+  "network": "mainnet",
+  "spotIndexes": [
+    0,
+    107,
+    142,
+    151,
+    156,
+    188,
+    206,
+    210,
+    243,
+    272
+  ],
+  "oraclePerps": [
+    152,
+    159,
+    0,
+    1,
+    5,
+    200,
+    122,
+    203,
+    215,
+    214
+  ],
+  "hip3DexIndexes": [
+    1,
+    8,
+    10
+  ],
+  "spots": [
+    {
+      "spotIndex": 0,
+      "oraclePerp": 152,
+      "pair": "PURR/USDC",
+      "perp": "PURR"
+    },
+    {
+      "spotIndex": 107,
+      "oraclePerp": 159,
+      "pair": "HYPE/USDC",
+      "perp": "HYPE"
+    },
+    {
+      "spotIndex": 142,
+      "oraclePerp": 0,
+      "pair": "UBTC/USDC",
+      "perp": "BTC"
+    },
+    {
+      "spotIndex": 151,
+      "oraclePerp": 1,
+      "pair": "UETH/USDC",
+      "perp": "ETH"
+    },
+    {
+      "spotIndex": 156,
+      "oraclePerp": 5,
+      "pair": "USOL/USDC",
+      "perp": "SOL"
+    },
+    {
+      "spotIndex": 188,
+      "oraclePerp": 200,
+      "pair": "UPUMP/USDC",
+      "perp": "PUMP"
+    },
+    {
+      "spotIndex": 206,
+      "oraclePerp": 122,
+      "pair": "UENA/USDC",
+      "perp": "ENA"
+    },
+    {
+      "spotIndex": 210,
+      "oraclePerp": 203,
+      "pair": "UXPL/USDC",
+      "perp": "XPL"
+    },
+    {
+      "spotIndex": 243,
+      "oraclePerp": 215,
+      "pair": "UMON/USDC",
+      "perp": "MON"
+    },
+    {
+      "spotIndex": 272,
+      "oraclePerp": 214,
+      "pair": "UZEC/USDC",
+      "perp": "ZEC"
+    }
+  ],
+  "hip3Dexes": [
+    {
+      "dex": 1,
+      "name": "xyz",
+      "fullName": "XYZ",
+      "liveMarkets": 133
+    },
+    {
+      "dex": 8,
+      "name": "para",
+      "fullName": "Paragon",
+      "liveMarkets": 35
+    },
+    {
+      "dex": 10,
+      "name": "io",
+      "fullName": "EntropyIO",
+      "liveMarkets": 23
+    }
+  ],
+  "skipped": [
+    "TRUMP/USDC: price 0.000407 is 100% from TRUMP at 0.7495 (another token?)",
+    "PUMP/USDC: price 9.161e-05 is 96% from PUMP at 0.002417 (another token?)",
+    "BERA/USDC: price 0.0005721 is 99% from BERA at 0.06674 (another token?)",
+    "MON/USDC: price 0.002507 is 63% from MON at 0.006865 (another token?)",
+    "UWLD/USDC: price 1.6 is 668% from WLD at 0.2083 (another token?)",
+    "UMEGA/USDC: price 0.076 is 96% from MEGA at 0.038695 (another token?)",
+    "STABLE/USDC: $9,521 traded in 24h",
+    "AZTEC/USDC: $0 traded in 24h",
+    "UAVAX/USDC: $218 traded in 24h"
+  ]
+}

@@ -1,0 +1,201 @@
+@use '@/styles/variables';
+@use '@/styles/mixins';
+
+.open {
+  padding: 0;
+  border: none;
+  background: none;
+  color: variables.$accent;
+  font-size: variables.$textSizeXS;
+  font-weight: variables.$weightSemibold;
+  white-space: nowrap;
+
+  &:hover {
+    text-decoration: underline;
+  }
+}
+
+.dialog {
+  width: min(760px, calc(100vw - 32px));
+  max-height: calc(100vh - 48px);
+  padding: 0;
+  border: none;
+  background: none;
+  color: variables.$text;
+  overflow: visible;
+
+  &::backdrop {
+    background: rgba(4, 6, 10, 0.6);
+  }
+
+  &[open] {
+    animation: dialogIn 160ms ease-out;
+  }
+
+  &[open]::backdrop {
+    animation: backdropIn 260ms ease;
+  }
+}
+
+@keyframes dialogIn {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes backdropIn {
+  from {
+    opacity: 0;
+  }
+}
+
+.panel {
+  @include mixins.glass;
+  display: flex;
+  flex-direction: column;
+  gap: variables.$space4;
+  max-height: calc(100vh - 48px);
+  padding: variables.$space5;
+  overflow: auto;
+  background: variables.$surface;
+}
+
+.head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+
+  h2 {
+    @include mixins.display;
+    font-size: variables.$textSizeL;
+  }
+}
+
+.close {
+  width: 30px;
+  height: 30px;
+  border: none;
+  border-radius: var(--radius-control);
+  background: color-mix(in srgb, variables.$text 6%, transparent);
+  color: variables.$textMuted;
+  font-size: variables.$textSizeML;
+
+  &:hover {
+    color: variables.$text;
+  }
+}
+
+.columns {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: variables.$space3;
+
+  @include mixins.mobile {
+    grid-template-columns: 1fr;
+  }
+}
+
+.column {
+  display: flex;
+  flex-direction: column;
+  gap: variables.$space3;
+  padding: variables.$space4;
+  border-radius: variables.$radiusS;
+  border: 1px solid variables.$border;
+
+  &[data-current='true'] {
+    border-color: color-mix(in srgb, variables.$accent 55%, transparent);
+  }
+
+  h3 {
+    font-size: variables.$textSizeM;
+    font-weight: variables.$weightSemibold;
+  }
+}
+
+.tagline {
+  font-size: variables.$textSizeS;
+  color: variables.$textMuted;
+  line-height: 1.45;
+}
+
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: variables.$textSizeS;
+  line-height: 1.4;
+
+  li {
+    position: relative;
+    padding-left: 22px;
+
+    &::before {
+      position: absolute;
+      left: 0;
+      top: 0;
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      font-size: variables.$textSize2XS;
+      font-weight: variables.$weightBold;
+      line-height: 16px;
+      text-align: center;
+    }
+  }
+}
+
+.pro::before {
+  content: '✓';
+  color: variables.$positive;
+  background: color-mix(in srgb, variables.$positive 16%, transparent);
+}
+
+.con::before {
+  content: '–';
+  color: variables.$negative;
+  background: color-mix(in srgb, variables.$negative 16%, transparent);
+}
+
+.fit {
+  margin-top: auto;
+  padding-top: variables.$space2;
+  border-top: 1px solid color-mix(in srgb, variables.$text 7%, transparent);
+  font-size: variables.$textSizeXS;
+  color: variables.$textMuted;
+}
+
+.pick {
+  height: 34px;
+  border: none;
+  border-radius: variables.$radiusS;
+  background: variables.$accent;
+  color: variables.$accentInk;
+  font-size: variables.$textSizeS;
+  font-weight: variables.$weightSemibold;
+
+  [data-current='true'] & {
+    background: color-mix(in srgb, variables.$text 8%, transparent);
+    color: variables.$text;
+  }
+}
+
+.more {
+  align-self: flex-start;
+  font-size: variables.$textSizeS;
+  color: variables.$textMuted;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+
+  &:hover {
+    color: variables.$text;
+  }
+}

@@ -1,0 +1,169 @@
+// Palettes. Each sets the same custom properties; html[data-theme] picks one (default: graphite).
+// Keep lib/theme.ts THEMES in sync (names and labels).
+
+:root,
+[data-theme='graphite'] {
+  // Neutral graphite with mint: the exchange look traders know.
+  --color-bg: #0e1013;
+  --color-surface: #15181c;
+  --color-surface-raised: #1d2126;
+  --color-border: #2a2f36;
+  --color-text: #eceff2;
+  --color-text-muted: #8b939c;
+  --color-accent: #4ee0b4;
+  --color-accent-ink: #04241a;
+  --color-positive: #2ebd85;
+  --color-negative: #f0566a;
+  --color-warning: #f0b90b;
+  --color-info: #6ea8fe;
+  --color-hyperliquid: #97fce4;
+  --color-terminal: #0a0c0f;
+  color-scheme: dark;
+}
+
+[data-theme='paper'] {
+  // Light: white paper, ink and a deep blue accent.
+  --color-bg: #f6f7f9;
+  --color-surface: #ffffff;
+  --color-surface-raised: #eef1f5;
+  --color-border: #dde2ea;
+  --color-text: #0f172a;
+  --color-text-muted: #5b6678;
+  --color-accent: #1d4ed8;
+  --color-accent-ink: #ffffff;
+  --color-positive: #15803d;
+  --color-negative: #dc2626;
+  --color-warning: #c2410c;
+  --color-info: #0369a1;
+  --color-hyperliquid: #0a5c4f;
+  --color-terminal: #e9edf2;
+  color-scheme: light;
+}
+
+// Corners (html[data-corners], settings menu): the four shape tokens of styles/variables.scss. Soft is the default.
+:root,
+[data-corners='soft'] {
+  --radius-panel: 12px;
+  --radius-control: 8px;
+  --radius-chip: 6px;
+  --radius-tiny: 3px;
+}
+
+[data-corners='sharp'] {
+  --radius-panel: 4px;
+  --radius-control: 3px;
+  --radius-chip: 2px;
+  --radius-tiny: 1px;
+}
+
+[data-corners='square'] {
+  --radius-panel: 0;
+  --radius-control: 0;
+  --radius-chip: 0;
+  --radius-tiny: 0;
+}
+
+[data-corners='round'] {
+  --radius-panel: 16px;
+  --radius-control: 12px;
+  --radius-chip: 10px;
+  --radius-tiny: 4px;
+}
+
+// Panel styles (html[data-surface], settings menu). Glass is the default.
+:root,
+[data-surface='glass'] {
+  --panel-bg: color-mix(in srgb, var(--color-surface) 58%, transparent);
+  --panel-filter: blur(22px) saturate(1.7);
+  --panel-border: color-mix(in srgb, var(--color-text) 9%, transparent);
+  --panel-radius: var(--radius-panel);
+  --panel-shadow:
+    inset 0 1px 0 color-mix(in srgb, #fff 14%, transparent), inset 0 0 0 1px color-mix(in srgb, #fff 3%, transparent),
+    0 12px 32px -16px rgba(0, 0, 0, 0.35);
+}
+
+[data-surface='solid'] {
+  --panel-filter: none;
+  --panel-bg: var(--color-surface);
+  --panel-border: var(--color-border);
+  --panel-radius: var(--radius-panel);
+  --panel-shadow: none;
+}
+
+[data-surface='outline'] {
+  --panel-filter: none;
+  --panel-bg: transparent;
+  --panel-border: var(--color-border);
+  --panel-radius: var(--radius-panel);
+  --panel-shadow: none;
+}
+
+// Materials for the paper looks. Cardboard: a thick sheet with fibres, a dark lower edge and a short drop.
+[data-surface='board'] {
+  --panel-filter: none;
+  --panel-bg:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='f'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9 0.35' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0.55 -0.2'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23f)'/%3E%3C/svg%3E"),
+    var(--color-surface);
+  --panel-border: color-mix(in srgb, var(--color-text) 13%, transparent);
+  --panel-radius: var(--radius-panel);
+  --panel-shadow:
+    inset 0 1px 0 color-mix(in srgb, #fff 7%, transparent), inset 0 -2px 0 rgba(0, 0, 0, 0.22),
+    0 2px 0 rgba(0, 0, 0, 0.28), 0 8px 18px -10px rgba(0, 0, 0, 0.5);
+}
+
+// Letterpress: panels pressed into the paper, no frame, the light catching the lower lip.
+[data-surface='press'] {
+  --panel-filter: none;
+  --panel-bg: color-mix(in srgb, var(--color-bg) 78%, #000 22%);
+  --panel-border: transparent;
+  --panel-radius: var(--radius-panel);
+  --panel-shadow:
+    inset 0 2px 4px rgba(0, 0, 0, 0.45), inset 0 1px 1px rgba(0, 0, 0, 0.35),
+    0 1px 0 color-mix(in srgb, #fff 7%, transparent);
+}
+
+// Typefaces (html[data-font], settings menu). variables.$fontBody reads --font-body; the families are loaded in
+// app/[locale]/layout.tsx. Keep lib/theme.ts FONTS in sync. The attribute on html outranks next/font's own class.
+html[data-font='geist'] {
+  --font-body: var(--font-geist);
+}
+
+html[data-font='inter'] {
+  --font-body: var(--font-inter);
+}
+
+html[data-font='plex'] {
+  --font-body: var(--font-plex);
+}
+
+html[data-font='manrope'] {
+  --font-body: var(--font-manrope);
+}
+
+html[data-font='dm-sans'] {
+  --font-body: var(--font-dm-sans);
+}
+
+html[data-font='space-grotesk'] {
+  --font-body: var(--font-space-grotesk);
+}
+
+html[data-font='jetbrains-mono'] {
+  --font-body: var(--font-jetbrains-mono);
+}
+
+html[data-font='fraunces'] {
+  --font-body: var(--font-fraunces);
+}
+
+html[data-font='lora'] {
+  --font-body: var(--font-lora);
+}
+
+html[data-font='bitter'] {
+  --font-body: var(--font-bitter);
+}
+
+html[data-font='zilla-slab'] {
+  --font-body: var(--font-zilla-slab);
+}

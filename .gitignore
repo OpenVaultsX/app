@@ -1,0 +1,24 @@
+.DS_Store
+.env
+.env.*
+!.env.example
+
+# contracts
+contracts/out/
+contracts/cache/
+contracts/broadcast/*/31337/
+contracts/deployments/31337.json
+
+# web
+web/node_modules/
+web/.next/
+web/*.tsbuildinfo
+web/next-env.d.ts
+contracts/deployments/local-mocks.json
+
+# hosted demo
+deploy/.env
+deploy/nginx/site.conf
+deploy/nginx/auth.conf
+deploy/nginx/htpasswd
+contracts/deployments/.ready

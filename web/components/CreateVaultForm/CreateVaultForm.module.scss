@@ -1,0 +1,355 @@
+@use '@/styles/variables';
+@use '@/styles/mixins';
+
+// The form on the left, what depositors agree to (and the create button) on the right.
+.layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 400px;
+  align-items: start;
+  gap: variables.$space5;
+
+  @include mixins.tablet {
+    grid-template-columns: 1fr;
+  }
+}
+
+.form,
+.summary {
+  @include mixins.glass;
+  padding: variables.$space5 28px;
+  min-width: 0;
+
+  @include mixins.mobile {
+    padding: variables.$space4;
+  }
+}
+
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: 26px;
+}
+
+// Stays in view while the form scrolls.
+.summary {
+  position: sticky;
+  top: 76px;
+  display: flex;
+  flex-direction: column;
+  gap: variables.$space5;
+
+  @include mixins.tablet {
+    position: static;
+  }
+}
+
+/* ---------- Kind of vault ---------- */
+
+.modeBlock {
+  display: flex;
+  flex-direction: column;
+  gap: variables.$space3;
+
+  // "What's the difference?" sits at the left, not stretched across.
+  > button {
+    align-self: flex-start;
+  }
+}
+
+.modes {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: variables.$space3;
+
+  @include mixins.mobile {
+    grid-template-columns: 1fr;
+  }
+}
+
+.mode {
+  display: flex;
+  align-items: flex-start;
+  gap: variables.$space3;
+  padding: 14px variables.$space4;
+  border: 1px solid variables.$border;
+  border-radius: var(--radius-panel);
+  background: none;
+  color: variables.$text;
+  text-align: left;
+  cursor: pointer;
+
+  &:hover {
+    border-color: color-mix(in srgb, variables.$accent 50%, variables.$border);
+  }
+}
+
+.modeOn {
+  border-color: variables.$accent;
+  background: color-mix(in srgb, variables.$accent 6%, transparent);
+}
+
+.radio {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin-top: 2px;
+  border: 1.5px solid variables.$textMuted;
+  border-radius: 50%;
+  box-sizing: border-box;
+
+  .modeOn & {
+    border: 5px solid variables.$accent;
+  }
+}
+
+.modeText {
+  display: flex;
+  flex-direction: column;
+  gap: variables.$space1;
+
+  strong {
+    font-size: variables.$textSizeM;
+    font-weight: variables.$weightSemibold;
+  }
+
+  span {
+    font-size: variables.$textSizeS;
+    line-height: 1.4;
+    color: variables.$textMuted;
+  }
+}
+
+/* ---------- Fields ---------- */
+
+.nameRow {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  gap: variables.$space3;
+
+  @include mixins.mobile {
+    grid-template-columns: 1fr;
+  }
+}
+
+.block {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.blockHead {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: variables.$space3;
+}
+
+.label {
+  font-size: variables.$textSizeS;
+  font-weight: variables.$weightMedium;
+}
+
+.link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: variables.$accent;
+  font-size: variables.$textSizeS;
+  cursor: pointer;
+}
+
+.hint {
+  margin: 0;
+  font-size: variables.$textSizeS;
+  color: variables.$textMuted;
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: variables.$space2;
+}
+
+.chip,
+.addChip {
+  padding: 7px variables.$space3;
+  border-radius: var(--radius-chip);
+  font-size: variables.$textSizeS;
+}
+
+.chip {
+  background: variables.$surfaceRaised;
+}
+
+.addChip {
+  border: 1px dashed variables.$border;
+  background: none;
+  color: variables.$textMuted;
+  cursor: pointer;
+
+  &:hover {
+    color: variables.$text;
+  }
+}
+
+.balance {
+  display: flex;
+  gap: variables.$space2;
+  font-size: variables.$textSizeS;
+  color: variables.$textMuted;
+  @include mixins.mono;
+}
+
+// The deposit's note and the wallet's balance with Max, under its slider.
+.seedFoot {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: variables.$space2 variables.$space4;
+}
+
+/* ---------- Advanced ---------- */
+
+.advanced {
+  padding-top: variables.$space4;
+  border-top: 1px solid variables.$border;
+
+  summary {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 4px variables.$space4;
+    cursor: pointer;
+    font-size: variables.$textSizeS;
+    font-weight: variables.$weightSemibold;
+  }
+}
+
+.advRows {
+  display: flex;
+  flex-direction: column;
+  margin-top: variables.$space3;
+}
+
+// One setting: what it is and why on the left, the control on the right.
+.advRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: variables.$space4;
+  padding: variables.$space4 0;
+
+  + .advRow {
+    border-top: 1px solid variables.$border;
+  }
+
+  @include mixins.mobile {
+    grid-template-columns: 1fr;
+  }
+}
+
+.advLabel {
+  display: flex;
+  flex-direction: column;
+  gap: variables.$space1;
+
+  span {
+    font-size: variables.$textSizeS;
+    font-weight: variables.$weightMedium;
+  }
+
+  p {
+    margin: 0;
+    font-size: variables.$textSizeXS;
+    line-height: 1.5;
+    color: variables.$textMuted;
+  }
+}
+
+.percent {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: variables.$space2;
+
+  > label {
+    width: 120px;
+  }
+}
+
+.presets {
+  display: flex;
+  gap: 4px;
+  padding-top: 4px;
+}
+
+.preset {
+  height: 30px;
+  padding: 0 10px;
+  border: 1px solid variables.$border;
+  border-radius: var(--radius-chip);
+  background: none;
+  color: variables.$textMuted;
+  font-size: variables.$textSizeXS;
+  @include mixins.mono;
+  cursor: pointer;
+
+  &:hover {
+    color: variables.$text;
+  }
+}
+
+.presetOn {
+  border-color: variables.$accent;
+  color: variables.$text;
+}
+
+.agent {
+  display: flex;
+  flex-direction: column;
+  gap: variables.$space2;
+}
+
+.agentRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: variables.$space3;
+}
+
+/* ---------- Pay and create ---------- */
+
+.submit {
+  display: flex;
+  flex-direction: column;
+  gap: variables.$space3;
+  padding-top: variables.$space4;
+  border-top: 1px solid variables.$border;
+}
+
+.pay {
+  display: flex;
+  justify-content: space-between;
+  gap: variables.$space3;
+  font-size: variables.$textSizeS;
+
+  span {
+    color: variables.$textMuted;
+  }
+
+  strong {
+    font-weight: variables.$weightRegular;
+    @include mixins.mono;
+  }
+}
+
+.note {
+  margin: 0;
+  font-size: variables.$textSizeXS;
+  color: variables.$textMuted;
+}
+
+.error {
+  margin: 0;
+  font-size: variables.$textSizeS;
+  color: variables.$negative;
+}

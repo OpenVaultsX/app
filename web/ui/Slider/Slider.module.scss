@@ -1,0 +1,199 @@
+@use '@/styles/variables';
+@use '@/styles/mixins';
+
+$thumb: 16px;
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  padding: variables.$space3 variables.$space3 variables.$space2;
+  border-radius: variables.$radiusS;
+  border: 1px solid variables.$border;
+}
+
+.top {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: variables.$space3;
+}
+
+.labelRow {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.label {
+  font-size: variables.$textSizeXS;
+  color: variables.$textMuted;
+}
+
+.unitWord {
+  margin-left: 0.4ch;
+  font-size: variables.$textSizeS;
+  color: variables.$textMuted;
+}
+
+.value {
+  display: inline-flex;
+  align-items: baseline;
+  font-size: variables.$textSizeML;
+  font-weight: variables.$weightSemibold;
+  color: variables.$text;
+  @include mixins.mono;
+
+  input {
+    padding: 0;
+    border: none;
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-align: right;
+    appearance: textfield;
+
+    &::-webkit-inner-spin-button,
+    &::-webkit-outer-spin-button {
+      appearance: none;
+      margin: 0;
+    }
+
+    &:focus {
+      outline: none;
+      color: variables.$accent;
+    }
+  }
+}
+
+// The track is drawn by the wrapper (filled up to --fill); the native range input sits on top for input.
+.track {
+  position: relative;
+  height: $thumb;
+  margin-top: variables.$space1;
+
+  &::before,
+  &::after {
+    content: '';
+    position: absolute;
+    top: 50%;
+    left: 0;
+    height: 4px;
+    border-radius: var(--radius-tiny);
+    transform: translateY(-50%);
+    pointer-events: none;
+  }
+
+  &::before {
+    right: 0;
+    background: color-mix(in srgb, variables.$text 10%, transparent);
+  }
+
+  &::after {
+    // Ends exactly under the thumb's centre, which travels from thumb/2 to 100% − thumb/2.
+    width: calc(#{$thumb} / 2 + (100% - #{$thumb}) * var(--fill));
+    background: variables.$accent;
+  }
+
+  input {
+    position: relative;
+    z-index: 1;
+    width: 100%;
+    height: $thumb;
+    margin: 0;
+    background: none;
+    appearance: none;
+    cursor: pointer;
+
+    &:focus-visible {
+      outline: 2px solid variables.$accent;
+      outline-offset: 3px;
+      border-radius: var(--radius-tiny);
+    }
+
+    &::-webkit-slider-thumb {
+      width: $thumb;
+      height: $thumb;
+      border-radius: 50%;
+      border: 3px solid variables.$accent;
+      background: variables.$bg;
+      appearance: none;
+    }
+
+    &::-moz-range-thumb {
+      width: $thumb - 6px;
+      height: $thumb - 6px;
+      border-radius: 50%;
+      border: 3px solid variables.$accent;
+      background: variables.$bg;
+    }
+  }
+}
+
+.marks {
+  position: relative;
+  height: 18px;
+  margin: 0 calc($thumb / 2);
+}
+
+.mark {
+  position: absolute;
+  top: 0;
+  padding: 0 2px;
+  border: none;
+  background: none;
+  color: variables.$textMuted;
+  font-size: variables.$textSize2XS;
+  transform: translateX(-50%);
+  @include mixins.mono;
+
+  &:hover {
+    color: variables.$text;
+  }
+}
+
+.markOn {
+  color: variables.$accent;
+  font-weight: variables.$weightSemibold;
+}
+
+.picture {
+  padding-top: variables.$space2;
+  border-top: 1px solid color-mix(in srgb, variables.$text 6%, transparent);
+  font-size: variables.$textSizeXS;
+  color: variables.$textMuted;
+}
+
+.error {
+  font-size: variables.$textSizeXS;
+  color: variables.$negative;
+}
+
+.invalid {
+  border-color: color-mix(in srgb, variables.$negative 50%, transparent);
+}
+
+// The value in an input box (boxed), as the site's other inputs (ui/Input): declared after .value so it overrides
+// its large semibold figure.
+.boxed {
+  align-items: center;
+  height: 40px;
+  padding: 0 variables.$space3;
+  background: variables.$bg;
+  border: 1px solid variables.$border;
+  border-radius: variables.$radiusS;
+  font-size: variables.$textSizeM;
+  font-weight: variables.$weightRegular;
+  cursor: text;
+
+  &:focus-within {
+    border-color: variables.$accent;
+  }
+
+  // The border shows focus; the figure stays in the text colour.
+  input:focus {
+    color: variables.$text;
+  }
+}

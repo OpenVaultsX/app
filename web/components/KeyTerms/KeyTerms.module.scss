@@ -1,0 +1,34 @@
+@use '@/styles/variables';
+@use '@/styles/mixins';
+
+.terms {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: variables.$space1 variables.$space5;
+  @include mixins.glass;
+}
+
+.row {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: variables.$space3;
+  padding: variables.$space3 0;
+  border-bottom: 1px solid variables.$border;
+  font-size: variables.$textSizeS;
+
+  &:last-child {
+    border-bottom: none;
+  }
+
+  dt {
+    color: variables.$textMuted;
+  }
+
+  dd {
+    margin: 0;
+    font-weight: variables.$weightSemibold;
+    @include mixins.mono;
+  }
+}

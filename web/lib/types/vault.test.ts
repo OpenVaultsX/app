@@ -1,0 +1,75 @@
+import { describe, expect, it } from 'vitest';
+
+import { createVaultSchema, toVaultParams, TradingMode } from './vault';
+
+const base = {
+  name: 'Alpha',
+  symbol: 'hvALPHA',
+  mode: TradingMode.Agent,
+  seedUsdc: 1000,
+  performanceFeePct: 20,
+  entryFeePct: 0.1,
+  closeFeePct: 0.05,
+  closeSlippagePct: 2,
+  minLeaderSharePct: 5,
+  maxDrawdownPct: 20,
+  priceBandPct: 0,
+  maxOrderNotionalPct: 0,
+  lockupHours: 24,
+  liquidityBufferPct: 5,
+  markets: [0, 159],
+  initialAgent: '',
+  gasHype: 0.1,
+};
+
+describe('createVaultSchema', () => {
+  it('accepts an agent-mode vault without strict settings', () => {
+    expect(createVaultSchema.safeParse(base).success).toBe(true);
+  });
+
+  it('requires markets and limits in strict mode', () => {
+    const result = createVaultSchema.safeParse({ ...base, mode: TradingMode.Strict, markets: [] });
+    expect(result.success).toBe(false);
+    expect(result.error?.issues.map((issue) => issue.path[0])).toEqual([
+      'markets',
+      'priceBandPct',
+      'maxOrderNotionalPct',
+    ]);
+  });
+
+  it('keeps the factory bounds: close band floor, leader share cap, order cap reaching 10 USD', () => {
+    expect(createVaultSchema.safeParse({ ...base, closeSlippagePct: 0.4 }).success).toBe(false);
+    expect(createVaultSchema.safeParse({ ...base, closeSlippagePct: 0.5 }).success).toBe(true);
+    expect(createVaultSchema.safeParse({ ...base, minLeaderSharePct: 91 }).success).toBe(false);
+    expect(createVaultSchema.safeParse({ ...base, minLeaderSharePct: 90 }).success).toBe(true);
+    const strict = { ...base, mode: TradingMode.Strict, priceBandPct: 1 };
+    expect(createVaultSchema.safeParse({ ...strict, maxOrderNotionalPct: 9 }).success).toBe(false);
+    expect(createVaultSchema.safeParse({ ...strict, maxOrderNotionalPct: 10 }).success).toBe(true);
+    expect(createVaultSchema.safeParse({ ...strict, maxOrderNotionalPct: 101 }).success).toBe(false);
+  });
+
+  it('rejects a seed below the factory minimum and fees above the caps', () => {
+    expect(createVaultSchema.safeParse({ ...base, seedUsdc: 50 }).success).toBe(false);
+    expect(createVaultSchema.safeParse({ ...base, entryFeePct: 2 }).success).toBe(false);
+  });
+});
+
+describe('toVaultParams', () => {
+  it('converts percents to basis points', () => {
+    const params = toVaultParams(createVaultSchema.parse(base));
+    expect(params.performanceFeeBps).toBe(2000);
+    expect(params.entryFeeBps).toBe(10);
+    expect(params.closeFeeBps).toBe(5);
+    expect(params.closeSlippageBps).toBe(200);
+    expect(params.minLeaderShareBps).toBe(500);
+    expect(params.initialAgent).toBe('0x0000000000000000000000000000000000000000');
+    expect(params.markets).toEqual([]); // agent vaults send no market list
+    expect(params.lockupSeconds).toBe(86_400);
+    expect(params.liquidityBufferBps).toBe(500);
+  });
+
+  it('rejects a lock-up or buffer past the factory caps', () => {
+    expect(createVaultSchema.safeParse({ ...base, lockupHours: 24 * 8 }).success).toBe(false);
+    expect(createVaultSchema.safeParse({ ...base, liquidityBufferPct: 21 }).success).toBe(false);
+  });
+});

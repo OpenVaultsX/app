@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+# The server's checkout takes pushes directly (receive.denyCurrentBranch=updateInstead). The running demo rewrites
+# the generated ABI/address files, so they are reset before the pushed commit is checked out.
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+unset GIT_DIR
+git checkout -- web/lib/contracts/generated 2>/dev/null || true
+git update-index -q --refresh || true
+git read-tree -u -m HEAD "$1"

@@ -1,0 +1,254 @@
+@use '@/styles/variables';
+@use '@/styles/mixins';
+
+// Three looks, picked in the theme menu (html[data-hero]):
+//   art   - the vault's art fills the block, light text on it (like the vault cards);
+//   aura  - a panel like the others, the vault's living art fading in from one corner;
+//   plain - a panel like the others, the art as a small orb by the name.
+// Colours the children use are custom properties, so the figures panel follows the same look.
+.hero {
+  --hero-ink: #fff;
+  --hero-muted: rgba(255, 255, 255, 0.68);
+  --hero-panel: rgba(8, 10, 14, 0.78);
+  --hero-line: rgba(255, 255, 255, 0.09);
+  --hero-pill: rgba(0, 0, 0, 0.55);
+  --hero-up: #7dffc4;
+  --hero-down: #ff9a9a;
+
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  border-radius: variables.$radius;
+  border: 1px solid variables.$border;
+  color: var(--hero-ink);
+
+  :global(html[data-hero='aura']) &,
+  :global(html[data-hero='plain']) & {
+    --hero-ink: #{variables.$text};
+    --hero-muted: #{variables.$textMuted};
+    --hero-panel: color-mix(in srgb, #{variables.$text} 3%, transparent);
+    --hero-line: color-mix(in srgb, #{variables.$text} 8%, transparent);
+    --hero-pill: color-mix(in srgb, #{variables.$text} 7%, transparent);
+    --hero-up: #{variables.$positive};
+    --hero-down: #{variables.$negative};
+
+    @include mixins.glass;
+  }
+}
+
+.art {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+
+  // The art is the one expressive element of the site (design-check budgets it): a corner of it, still animated.
+  :global(html[data-hero='aura']) & {
+    left: 45%;
+    opacity: 0.6;
+    @include mixins.artGlow;
+  }
+
+  :global(html[data-hero='plain']) & {
+    display: none;
+  }
+}
+
+.veil {
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(90deg, rgba(0, 0, 0, 0.45) 0%, rgba(0, 0, 0, 0) 60%),
+    linear-gradient(180deg, rgba(0, 0, 0, 0.2) 0%, rgba(0, 0, 0, 0) 40%, rgba(0, 0, 0, 0.7) 100%);
+
+  :global(html[data-hero='aura']) &,
+  :global(html[data-hero='plain']) & {
+    display: none;
+  }
+}
+
+.orb {
+  display: none;
+  position: relative;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  overflow: hidden;
+  isolation: isolate;
+  border: 1px solid var(--hero-line);
+
+  :global(html[data-hero='plain']) & {
+    display: block;
+  }
+}
+
+.content {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: variables.$space5;
+  padding: variables.$space5;
+
+  @include mixins.mobile {
+    padding: variables.$space4;
+  }
+}
+
+.top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: variables.$space3;
+}
+
+.pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: var(--radius-chip);
+  background: var(--hero-pill);
+  color: var(--hero-ink);
+  font-size: variables.$textSizeXS;
+  font-weight: variables.$weightSemibold;
+
+  &:is(a) {
+    color: var(--hero-muted);
+
+    &:hover {
+      color: var(--hero-ink);
+    }
+  }
+}
+
+.action {
+  padding: 8px 16px;
+  border-radius: var(--radius-control);
+  background: var(--hero-ink);
+  color: #0b0e12;
+  font-size: variables.$textSizeS;
+  font-weight: variables.$weightSemibold;
+  transition: opacity 160ms ease;
+
+  &:hover {
+    opacity: 0.88;
+  }
+
+  :global(html[data-hero='aura']) &,
+  :global(html[data-hero='plain']) & {
+    color: variables.$bg;
+  }
+}
+
+.identity {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: variables.$space4;
+  flex-wrap: wrap;
+  margin-top: variables.$space6;
+
+  :global(html[data-hero='plain']) & {
+    margin-top: 0;
+  }
+}
+
+.who {
+  display: flex;
+  align-items: center;
+  gap: variables.$space4;
+  min-width: 0;
+}
+
+.titles {
+  display: flex;
+  flex-direction: column;
+  gap: variables.$space2;
+  min-width: 0;
+}
+
+.tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: variables.$space2;
+}
+
+.name {
+  @include mixins.display;
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: variables.$space3;
+  font-size: variables.$textSize2XL;
+  font-weight: variables.$weightSemibold;
+  line-height: 1.05;
+  letter-spacing: -0.02em;
+
+  @include mixins.mobile {
+    font-size: variables.$textSizeXL;
+  }
+}
+
+.symbol {
+  font-size: variables.$textSizeM;
+  font-weight: variables.$weightMedium;
+  letter-spacing: 0;
+  color: var(--hero-muted);
+}
+
+.meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: variables.$space2 variables.$space4;
+  font-size: variables.$textSizeS;
+  color: var(--hero-muted);
+
+  a,
+  b {
+    color: var(--hero-ink);
+    font-weight: variables.$weightMedium;
+    @include mixins.mono;
+  }
+
+  a:hover {
+    text-decoration: underline;
+  }
+}
+
+.headline {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+
+  strong {
+    font-size: variables.$textSize2XL;
+    font-weight: variables.$weightSemibold;
+    line-height: 1;
+    letter-spacing: -0.03em;
+    @include mixins.mono;
+
+    @include mixins.mobile {
+      font-size: variables.$textSizeXL;
+    }
+  }
+}
+
+.caption {
+  font-size: variables.$textSizeXS;
+  color: var(--hero-muted);
+}
+
+.up {
+  color: var(--hero-up);
+}
+
+.down {
+  color: var(--hero-down);
+}
+
+.actions {
+  display: inline-flex;
+  align-items: center;
+  gap: variables.$space2;
+}

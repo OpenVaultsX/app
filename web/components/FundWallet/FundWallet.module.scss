@@ -1,0 +1,271 @@
+@use '@/styles/variables';
+@use '@/styles/mixins';
+
+.link {
+  padding: 0;
+  border: none;
+  background: none;
+  color: variables.$accent;
+  font-size: inherit;
+  font-weight: variables.$weightSemibold;
+  white-space: nowrap;
+  cursor: pointer;
+
+  &:hover {
+    text-decoration: underline;
+  }
+}
+
+.header {
+  @include mixins.mobile {
+    display: none;
+  }
+}
+
+.shortfall {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: variables.$space1 variables.$space3;
+  padding: variables.$space2 variables.$space3;
+  border-radius: variables.$radiusS;
+  border: 1px solid color-mix(in srgb, variables.$info 35%, transparent);
+  background: color-mix(in srgb, variables.$info 8%, transparent);
+  font-size: variables.$textSizeS;
+  line-height: 1.45;
+}
+
+.dialog {
+  width: min(480px, calc(100vw - 32px));
+  max-height: calc(100vh - 48px);
+  padding: 0;
+  border: none;
+  background: none;
+  color: variables.$text;
+  text-align: left;
+  overflow: visible;
+
+  &::backdrop {
+    background: rgba(4, 6, 10, 0.6);
+  }
+
+  &[open] {
+    animation: dialogIn 160ms ease-out;
+  }
+
+  &[open]::backdrop {
+    animation: backdropIn 260ms ease;
+  }
+}
+
+@keyframes dialogIn {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes backdropIn {
+  from {
+    opacity: 0;
+  }
+}
+
+.panel {
+  @include mixins.glass;
+  display: flex;
+  flex-direction: column;
+  gap: variables.$space4;
+  max-height: calc(100vh - 48px);
+  padding: variables.$space5;
+  overflow: auto;
+  background: variables.$surface;
+}
+
+.head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+
+  h2 {
+    @include mixins.display;
+    font-size: variables.$textSizeL;
+  }
+}
+
+.close {
+  width: 30px;
+  height: 30px;
+  border: none;
+  border-radius: var(--radius-control);
+  background: color-mix(in srgb, variables.$text 6%, transparent);
+  color: variables.$textMuted;
+  font-size: variables.$textSizeML;
+
+  &:hover {
+    color: variables.$text;
+  }
+}
+
+.what {
+  display: flex;
+  flex-direction: column;
+  gap: variables.$space1;
+  padding: variables.$space3 variables.$space4;
+  border-radius: var(--radius-panel);
+  border: 1px solid color-mix(in srgb, variables.$info 30%, transparent);
+  background: color-mix(in srgb, variables.$info 7%, transparent);
+  font-size: variables.$textSizeS;
+  line-height: 1.5;
+
+  h3 {
+    font-size: variables.$textSizeS;
+    font-weight: variables.$weightSemibold;
+  }
+}
+
+.label {
+  margin-bottom: variables.$space2;
+  font-size: variables.$textSizeXS;
+  font-weight: variables.$weightSemibold;
+  color: variables.$textMuted;
+}
+
+.balances {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: variables.$space2;
+  margin: 0;
+
+  div {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: variables.$space3;
+    border-radius: var(--radius-panel);
+    border: 1px solid color-mix(in srgb, variables.$text 8%, transparent);
+    background: color-mix(in srgb, variables.$text 3%, transparent);
+  }
+
+  dt {
+    font-size: variables.$textSizeXS;
+    font-weight: variables.$weightSemibold;
+
+    span {
+      font-weight: variables.$weightRegular;
+      color: variables.$textMuted;
+    }
+  }
+
+  dd {
+    margin: 0;
+    font-size: variables.$textSizeM;
+    font-weight: variables.$weightSemibold;
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+.actions {
+  display: flex;
+  flex-direction: column;
+  gap: variables.$space2;
+
+  a {
+    display: block;
+  }
+}
+
+.note {
+  font-size: variables.$textSizeS;
+  color: variables.$textMuted;
+  line-height: 1.5;
+}
+
+.gas {
+  font-size: variables.$textSizeS;
+  color: variables.$warning;
+  line-height: 1.5;
+}
+
+// Relay: a card rather than a bare button, so it reads as "go to another service".
+.relay {
+  display: flex !important;
+  align-items: center;
+  gap: variables.$space3;
+  padding: variables.$space3 variables.$space4;
+  border: 1px solid variables.$border;
+  border-radius: var(--radius-panel);
+  background: color-mix(in srgb, variables.$text 4%, transparent);
+  color: variables.$text;
+  text-decoration: none;
+  transition:
+    border-color 0.15s,
+    background 0.15s;
+
+  &:hover {
+    border-color: color-mix(in srgb, #8b5cf6 60%, transparent);
+    background: color-mix(in srgb, #8b5cf6 8%, transparent);
+  }
+
+  &:hover .relayArrow {
+    color: variables.$text;
+  }
+
+  &:focus-visible {
+    outline: 2px solid variables.$accent;
+    outline-offset: 2px;
+  }
+}
+
+.relayPrimary {
+  border-color: color-mix(in srgb, #8b5cf6 45%, transparent);
+  background: color-mix(in srgb, #8b5cf6 10%, transparent);
+}
+
+.relayIcon {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  border-radius: var(--radius-panel);
+  background: linear-gradient(140deg, #8b5cf6, #6d28d9);
+  color: #fff;
+}
+
+.relayText {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+
+  strong {
+    font-size: variables.$textSizeM;
+    font-weight: variables.$weightSemibold;
+  }
+
+  small {
+    font-size: variables.$textSizeXS;
+    color: variables.$textMuted;
+  }
+}
+
+.relayArrow {
+  flex: none;
+  color: variables.$textMuted;
+  transition: color 0.15s;
+}
+
+.caution {
+  font-size: variables.$textSizeXS;
+  color: variables.$textMuted;
+  line-height: 1.5;
+  padding-left: variables.$space3;
+  border-left: 2px solid variables.$warning;
+}

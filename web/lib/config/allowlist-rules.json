@@ -1,0 +1,5 @@
+{
+  "maxDeviation": 0.02,
+  "minVolumeUsd": 10000,
+  "approvedDexes": ["xyz", "para", "io"]
+}

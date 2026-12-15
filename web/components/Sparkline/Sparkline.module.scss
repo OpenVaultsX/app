@@ -1,0 +1,35 @@
+@use '@/styles/variables';
+
+.spark {
+  width: 120px;
+  height: 36px;
+  overflow: visible;
+
+  path {
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.6;
+    stroke-linejoin: round;
+    vector-effect: non-scaling-stroke;
+  }
+}
+
+.base {
+  stroke: variables.$border;
+  stroke-dasharray: 2 3;
+  vector-effect: non-scaling-stroke;
+}
+
+.up {
+  color: variables.$positive;
+}
+
+.down {
+  color: variables.$negative;
+}
+
+.placeholder {
+  display: inline-block;
+  width: 120px;
+  height: 36px;
+}

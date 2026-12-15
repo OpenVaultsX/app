@@ -1,0 +1,94 @@
+@use '@/styles/variables';
+@use '@/styles/mixins';
+
+.block {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: variables.$space3;
+  padding-top: variables.$space4;
+  border-top: 1px solid variables.$border;
+
+  &:first-of-type {
+    padding-top: 0;
+    border-top: none;
+  }
+}
+
+.heading {
+  font-size: variables.$textSizeS;
+  font-weight: variables.$weightSemibold;
+}
+
+.inline {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: variables.$space3;
+  width: 100%;
+}
+
+.key {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: variables.$space3;
+  font-size: variables.$textSizeS;
+}
+
+.secret {
+  width: 100%;
+  padding: variables.$space2;
+  background: variables.$bg;
+  border: 1px solid variables.$warning;
+  border-radius: variables.$radiusS;
+  word-break: break-all;
+  @include mixins.mono;
+}
+
+.note {
+  font-size: variables.$textSizeS;
+  color: variables.$textMuted;
+  line-height: 1.5;
+}
+
+.warning {
+  font-size: variables.$textSizeS;
+  color: variables.$warning;
+}
+
+.error {
+  font-size: variables.$textSizeS;
+  color: variables.$negative;
+}
+
+.botKeys {
+  display: flex;
+  flex-direction: column;
+  gap: variables.$space2;
+  width: 100%;
+
+  dl {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 4px variables.$space3;
+    margin: 0;
+    font-size: variables.$textSizeXS;
+  }
+
+  dt {
+    color: variables.$textMuted;
+  }
+
+  dd {
+    margin: 0;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  pre {
+    margin: 0;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+}

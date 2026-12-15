@@ -1,0 +1,66 @@
+@use 'variables';
+
+@mixin mobile {
+  @media (max-width: variables.$mobileMax) {
+    @content;
+  }
+}
+
+@mixin tablet {
+  @media (max-width: variables.$tabletMax) {
+    @content;
+  }
+}
+
+/// Figures: tabular numerals in the body face, so columns of numbers line up without a monospace look.
+@mixin mono {
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: 'tnum' 1;
+}
+
+@mixin label {
+  font-size: variables.$textSizeS;
+  color: variables.$textMuted;
+}
+
+/// Headlines: the same face, heavier and tighter, so the page reads as one precise system.
+@mixin display {
+  font-family: variables.$fontDisplay;
+  font-weight: variables.$weightSemibold;
+  letter-spacing: -0.025em;
+}
+
+/// A panel (card, chart, board): glass, solid or outline depending on html[data-surface] (tokens in
+/// styles/themes.scss).
+@mixin glass($radius: null) {
+  background: var(--panel-bg);
+  -webkit-backdrop-filter: var(--panel-filter);
+  backdrop-filter: var(--panel-filter);
+  border: 1px solid var(--panel-border);
+  border-radius: if($radius, $radius, var(--panel-radius));
+  box-shadow: var(--panel-shadow);
+}
+
+/// A control well inside glass (segmented switches, tab strips).
+@mixin glassWell {
+  background: color-mix(in srgb, variables.$text 5%, transparent);
+  border: 1px solid color-mix(in srgb, variables.$text 6%, transparent);
+  border-radius: var(--radius-panel);
+}
+
+/// The selected item in a glass well: a raised lens.
+@mixin glassLens {
+  background: color-mix(in srgb, variables.$surface 85%, #fff 8%);
+  color: variables.$text;
+  box-shadow:
+    inset 0 1px 0 color-mix(in srgb, #fff 18%, transparent),
+    0 1px 2px rgba(0, 0, 0, 0.18),
+    0 4px 12px -4px rgba(0, 0, 0, 0.25);
+}
+
+/// A vault's art seen only through a soft opening, fading out: the "aura" look of the vault header (a corner) and
+/// the vault cards (a haze at a spot of their own).
+@mixin artGlow($size: 75% 95%, $at: 100% 0%) {
+  -webkit-mask-image: radial-gradient($size at $at, #000 0%, transparent 72%);
+  mask-image: radial-gradient($size at $at, #000 0%, transparent 72%);
+}

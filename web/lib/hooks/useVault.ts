@@ -1,0 +1,79 @@
+'use client';
+
+import { zeroAddress, type Address } from 'viem';
+import { useAccount, useReadContracts } from 'wagmi';
+
+import { usdcAddress } from '@/lib/config/network';
+import { erc20Abi, openVaultAbi } from '@/lib/contracts';
+import { parseVaultDetails, vaultDetailContracts } from '@/lib/vaults/details';
+
+import type { VaultStateResult } from './useVaults';
+
+export type VaultDetails = {
+  name: string;
+  symbol: string;
+  state: VaultStateResult;
+  netAssets: bigint | null;
+  sharePrice: bigint | null;
+  performanceFeeBps: number;
+  entryFeeBps: number;
+  /** Platform fee on deposits, sent to the FeeRouter. */
+  platformEntryFeeBps: number;
+  closeFeeBps: number;
+  minLeaderShareBps: number;
+  maxDrawdownBps: number;
+  closeSlippageBps: number;
+  priceBandBps: number;
+  maxOrderNotionalBps: number;
+  builder: Address;
+  markets: readonly number[];
+  /** Seconds a depositor's shares stay locked after their latest deposit (0: never). */
+  lockupSeconds: number;
+  /** Share of the NAV kept as USDC on HyperEVM for instant withdrawals, in bps. */
+  liquidityBufferBps: number;
+};
+
+export type UserPosition = {
+  shares: bigint;
+  /** Average price paid per share (18 decimals): the performance fee is due on the gain above it. */
+  entryPrice: bigint;
+  usdcBalance: bigint;
+  usdcAllowance: bigint;
+};
+
+/** Everything the vault page shows about one vault and the connected wallet's position in it. */
+export function useVault(vault: Address) {
+  const { address: user } = useAccount();
+  const contract = { address: vault, abi: openVaultAbi } as const;
+
+  const vaultReads = useReadContracts({
+    contracts: vaultDetailContracts(vault),
+    query: { refetchInterval: 10_000 },
+  });
+
+  const account = user ?? zeroAddress;
+  const userReads = useReadContracts({
+    contracts: [
+      { ...contract, functionName: 'balanceOf', args: [account] },
+      { address: usdcAddress, abi: erc20Abi, functionName: 'balanceOf', args: [account] },
+      { address: usdcAddress, abi: erc20Abi, functionName: 'allowance', args: [account, vault] },
+      { ...contract, functionName: 'entryPrice', args: [account] },
+    ],
+    query: { enabled: Boolean(user), refetchInterval: 10_000 },
+  });
+
+  const details = parseVaultDetails(vaultReads.data);
+
+  let position: UserPosition | null = null;
+  const u = userReads.data;
+  if (u && u.every((read) => read.status === 'success')) {
+    position = {
+      shares: u[0].result as bigint,
+      usdcBalance: u[1].result as bigint,
+      usdcAllowance: u[2].result as bigint,
+      entryPrice: u[3].result as bigint,
+    };
+  }
+
+  return { details, position, user, isLoading: vaultReads.isLoading, error: vaultReads.error };
+}

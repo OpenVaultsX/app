@@ -1,0 +1,52 @@
+@use '@/styles/variables';
+@use '@/styles/mixins';
+
+.explain,
+.muted {
+  font-size: variables.$textSizeS;
+  color: variables.$textMuted;
+  line-height: 1.5;
+}
+
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: variables.$space2;
+}
+
+.row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: variables.$space3;
+  padding: variables.$space2 variables.$space3;
+  background: variables.$bg;
+  border: 1px solid variables.$border;
+  border-radius: variables.$radiusS;
+  font-size: variables.$textSizeS;
+}
+
+.overdue {
+  border-color: variables.$negative;
+}
+
+.amount {
+  font-weight: variables.$weightSemibold;
+  @include mixins.mono;
+}
+
+.meta {
+  display: inline-flex;
+  gap: variables.$space3;
+  color: variables.$textMuted;
+}
+
+.paid {
+  color: variables.$positive;
+  font-weight: variables.$weightSemibold;
+}
+
+.error {
+  font-size: variables.$textSizeS;
+  color: variables.$negative;
+}

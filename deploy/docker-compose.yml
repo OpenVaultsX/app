@@ -1,0 +1,59 @@
+# Hosted demo: devnet (anvil + simulated HyperCore + a month of history), the site, and nginx with TLS and an
+# optional password. Code is the repo checkout mounted from the host; nothing is installed on the host itself.
+name: hypervaults
+
+services:
+  devnet:
+    build:
+      context: .
+      dockerfile: Dockerfile.devnet
+    image: hypervaults-devnet
+    working_dir: /app
+    command: ['bash', '-c', 'git config --global --add safe.directory "*" && DEMO=1 ANVIL_HOST=0.0.0.0 ./scripts/devnet.sh']
+    environment:
+      DEMO: '1'
+    volumes:
+      - ..:/app
+    restart: unless-stopped
+    networks: [internal]
+
+  web:
+    image: node:22-bookworm-slim
+    working_dir: /app
+    command: ['bash', 'deploy/web-start.sh']
+    environment:
+      PUBLIC_URL: ${PUBLIC_URL:?set PUBLIC_URL in deploy/.env}
+    volumes:
+      - ..:/app
+    depends_on: [devnet]
+    restart: unless-stopped
+    networks: [internal]
+
+  nginx:
+    image: nginx:1.27-alpine
+    ports:
+      - '80:80'
+      - '443:443'
+    volumes:
+      - ./nginx/site.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./nginx/auth.conf:/etc/nginx/auth.conf:ro
+      - ./nginx/htpasswd:/etc/nginx/htpasswd:ro
+      - certs:/etc/letsencrypt
+      - acme:/var/www/acme
+    depends_on: [web]
+    restart: unless-stopped
+    networks: [internal]
+
+  certbot:
+    image: certbot/certbot:v3.1.0
+    profiles: [tools]
+    volumes:
+      - certs:/etc/letsencrypt
+      - acme:/var/www/acme
+
+volumes:
+  certs:
+  acme:
+
+networks:
+  internal:

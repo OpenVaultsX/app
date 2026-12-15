@@ -1,0 +1,242 @@
+#!/usr/bin/env python3
+"""DEV ONLY. Fills the local devnet with a month of history so vault pages have something to show.
+
+Run by ./scripts/devnet.sh when DEMO=1: anvil starts 31 days in the past, and this script plays 30 days of trading
+for three vaults day by day (prices, deposits, withdrawals, orders signed by the vaults' API keys), ending at the
+live mainnet prices so the regular price feed carries on without a jump.
+"""
+
+import json
+import math
+import random
+import subprocess
+import sys
+import urllib.request
+from pathlib import Path
+
+RPC = "http://127.0.0.1:8545"
+ROOT = Path(__file__).resolve().parent.parent
+DEPLOYMENT = json.loads((ROOT / "contracts/deployments/31337.json").read_text())
+FACTORY = DEPLOYMENT["factory"]
+CORE = DEPLOYMENT["localCore"]
+USDC = "0xb88339CB7199b77E23DB6E890353E22632Ba630f"
+# anvil's well-known test account #0: market admin and USDC minter (never use outside a local chain)
+ADMIN_PK = "0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80"
+DAY = 86_400
+DAYS = 30
+VAULT_PARAMS = "(string,string,uint8,uint16,uint16,uint16,uint16,uint16,uint16,uint16,uint16,address,uint32[],uint32,uint16)"
+
+random.seed(7)
+
+
+def cast(*args: str) -> str:
+    out = subprocess.run(["cast", *args, "--rpc-url", RPC], capture_output=True, text=True)
+    if out.returncode != 0:
+        raise RuntimeError(f"cast {' '.join(args[:2])}: {out.stderr.strip()}")
+    return out.stdout.strip()
+
+
+def send(pk: str, to: str, sig: str, *args: str, value: str | None = None) -> None:
+    extra = ["--value", value] if value else []
+    cast("send", to, sig, *args, "--private-key", pk, *extra)
+
+
+def call(to: str, sig: str, *args: str) -> str:
+    return cast("call", to, sig, *args).split(" ")[0]
+
+
+def rpc(method: str, *params: str) -> None:
+    cast("rpc", method, *params)
+
+
+def mine(blocks: int = 1) -> None:
+    rpc("anvil_mine", str(blocks))
+
+
+def next_day() -> None:
+    rpc("evm_increaseTime", str(DAY))
+    mine(2)
+
+
+def wait(seconds: int) -> None:
+    rpc("evm_increaseTime", str(seconds))
+    mine(2)
+
+
+def fresh_key() -> tuple[str, str]:
+    out = json.loads(subprocess.run(["cast", "wallet", "new", "--json"], capture_output=True, text=True).stdout)
+    wallet = (out["data"] if isinstance(out, dict) else out)[0]
+    return wallet["private_key"], wallet["address"]
+
+
+def new_wallet(usdc: int) -> tuple[str, str]:
+    pk, address = fresh_key()
+    rpc("anvil_setBalance", address, hex(1000 * 10**18))
+    send(ADMIN_PK, USDC, "mint(address,uint256)", address, str(usdc * 10**6))
+    return pk, address
+
+
+def live_markets() -> dict[str, dict]:
+    def info(body: dict) -> dict:
+        request = urllib.request.Request(
+            "https://api.hyperliquid.xyz/info", json.dumps(body).encode(), {"Content-Type": "application/json"}
+        )
+        return json.load(urllib.request.urlopen(request, timeout=10))
+
+    meta, mids = info({"type": "meta"}), info({"type": "allMids"})
+    markets = {}
+    for index, asset in enumerate(meta["universe"]):
+        if asset["name"] in ("BTC", "ETH", "SOL", "HYPE"):
+            markets[asset["name"]] = {"asset": index, "sz": asset["szDecimals"], "px": float(mids[asset["name"]])}
+    return markets
+
+
+def price_path(end: float, total_return: float, daily_vol: float) -> list[float]:
+    """DAYS + 1 daily prices ending at `end`, `total_return` over the month, with noise that nets out."""
+    shocks = [random.gauss(0, daily_vol) for _ in range(DAYS)]
+    mean = sum(shocks) / DAYS
+    drift = math.log(1 + total_return) / DAYS
+    path = [1.0]
+    for shock in shocks:
+        path.append(path[-1] * math.exp(drift + shock - mean))
+    return [end * p / path[-1] for p in path]
+
+
+class Vault:
+    def __init__(self, name: str, symbol: str, strict_market: int | None, seed: int):
+        self.leader_pk, self.leader = new_wallet(seed + 50_000)
+        self.agent_pk, self.agent = (None, "0x0000000000000000000000000000000000000000")
+        if strict_market is None:
+            self.agent_pk, self.agent = fresh_key()
+        mode, markets = ("1", f"[{strict_market}]") if strict_market is not None else ("0", "[]")
+        send(self.leader_pk, USDC, "approve(address,uint256)", FACTORY, str(seed * 10**6))
+        params = f"({name},{symbol},{mode},2000,0,10,1000,3000,200,100,5000,{self.agent},{markets},0,0)"
+        send(self.leader_pk, FACTORY, f"createVault({VAULT_PARAMS},uint256)", params, str(seed * 10**6), value="10.2ether")
+        self.address = cast("call", FACTORY, "vaults()(address[])").strip("[]").split(", ")[-1]
+        send(self.leader_pk, self.address, "activate()")
+        mine(2)
+        print(f"{name}: {self.address}")
+
+    def deposit(self, pk: str, usdc: int) -> None:
+        """Deposits: the shares are minted at once and the USDC goes to the vault's HyperCore account."""
+        send(pk, USDC, "approve(address,uint256)", self.address, str(usdc * 10**6))
+        send(pk, self.address, "deposit(uint256,uint256)", str(usdc * 10**6), str(2**256 - 1))
+        mine(2)
+
+    def deploy_all(self) -> None:
+        idle = call(self.address, "idleAssets()(uint256)")
+        if int(idle) > 0:
+            send(self.leader_pk, self.address, "deployToCore()")
+        mine(2)
+
+    def order(self, market: dict, is_buy: bool, usd: float, reduce_only: bool = False) -> None:
+        """A market-style order for `usd` notional at the current price, as the API key (or strict leader) sends."""
+        px = market["now"]
+        step = 10 ** (8 - market["sz"])
+        size = int(usd / px * 1e8) // step * step
+        if size == 0:
+            return
+        limit = self._tick(px * (1.004 if is_buy else 0.996))
+        if self.agent_pk is None:
+            send(self.leader_pk, self.address, "placeOrder(uint32,bool,uint64,uint64,bool,uint8,uint128)",
+                 str(market["asset"]), str(is_buy).lower(), str(limit), str(size), str(reduce_only).lower(), "3", "0")
+            mine(2)
+            return
+        nonce = str(random.getrandbits(48))
+        order = (f"({self.address},{market['asset']},{str(is_buy).lower()},{limit},{size},"
+                 f"{str(reduce_only).lower()},3,0x0000000000000000000000000000000000000000,0,{nonce})")
+        digest = call(CORE, "agentOrderDigest((address,uint32,bool,uint64,uint64,bool,uint8,address,uint64,uint256))(bytes32)", order)
+        signature = subprocess.run(
+            ["cast", "wallet", "sign", "--private-key", self.agent_pk, digest], capture_output=True, text=True
+        ).stdout.strip()
+        send(ADMIN_PK, CORE, "placeAgentOrderV2((address,uint32,bool,uint64,uint64,bool,uint8,address,uint64,uint256),bytes)", order, signature)
+        mine(2)
+
+    def withdraw(self, pk: str, address: str, fraction: float, markets: list[int]) -> None:
+        """Withdraws (amount fixed at once; it asks HyperCore for the USDC and closes the share when it must), then
+        sends the call the site asks the wallet for until it is paid."""
+        shares = int(call(self.address, "balanceOf(address)(uint256)", address))
+        amount = shares * round(fraction * 1000) // 1000
+        listed = "[" + ",".join(str(m) for m in sorted(markets)) + "]"
+        send(pk, self.address, "withdraw(uint256,uint256,uint32[])", str(amount), "0", listed)
+        last = int(call(self.address, "nextWithdrawalId()(uint256)")) - 1
+        mine(2)
+        for _ in range(5):
+            send(pk, self.address, "processWithdrawal(uint256,uint32[])", str(last), listed)
+            mine(2)
+            if int(call(self.address, "payHead()(uint256)")) > last:
+                return
+            wait(31)
+
+    @staticmethod
+    def _tick(px: float) -> int:
+        """Five significant figures, as 1e8 × the human price."""
+        digits = max(0, 5 - len(str(int(px))))
+        return int(round(px, digits) * 1e8)
+
+
+def main() -> None:
+    markets = live_markets()
+    paths = {
+        "BTC": price_path(markets["BTC"]["px"], 0.11, 0.012),
+        "ETH": price_path(markets["ETH"]["px"], 0.06, 0.022),
+        "SOL": price_path(markets["SOL"]["px"], -0.09, 0.028),
+        "HYPE": price_path(markets["HYPE"]["px"], -0.05, 0.035),
+    }
+
+    def set_prices(day: int) -> None:
+        assets, raws = [], []
+        for coin, market in markets.items():
+            market["now"] = paths[coin][day]
+            assets.append(str(market["asset"]))
+            raws.append(str(round(market["now"] * 10 ** (6 - market["sz"]))))
+        send(ADMIN_PK, CORE, "setPrices(uint32[],uint64[])", f"[{','.join(assets)}]", f"[{','.join(raws)}]")
+
+    set_prices(0)
+    basis = Vault("Basis Desk", "hvBASIS", None, 5_000)
+    momentum = Vault("Momentum Majors", "hvMOMO", None, 3_000)
+    hype = Vault("HYPE Conviction", "hvHYPE", markets["HYPE"]["asset"], 2_000)
+    investors = [new_wallet(60_000) for _ in range(4)]
+    btc, eth, sol, hype_mkt = markets["BTC"], markets["ETH"], markets["SOL"], markets["HYPE"]
+
+    # Day-by-day script: (day, action).
+    plan = {
+        0: [lambda: basis.deploy_all(), lambda: basis.order(btc, True, 6_000),
+            lambda: momentum.deploy_all(), lambda: momentum.order(eth, True, 4_000),
+            lambda: hype.deploy_all(), lambda: hype.order(hype_mkt, True, 900)],
+        1: [lambda: basis.deposit(investors[0][0], 20_000), lambda: basis.deploy_all(),
+            lambda: basis.order(btc, True, 22_000)],
+        2: [lambda: momentum.deposit(investors[0][0], 10_000), lambda: momentum.deploy_all(),
+            lambda: momentum.order(eth, True, 12_000), lambda: momentum.order(sol, False, 8_000)],
+        4: [lambda: hype.deposit(investors[1][0], 4_000), lambda: hype.deploy_all(),
+            lambda: hype.order(hype_mkt, True, 2_800)],
+        6: [lambda: basis.deposit(investors[1][0], 8_000), lambda: basis.deploy_all(),
+            lambda: basis.order(btc, True, 7_000)],
+        9: [lambda: hype.order(hype_mkt, True, 2_000)],
+        10: [lambda: momentum.deposit(investors[2][0], 6_000), lambda: momentum.deploy_all(),
+             lambda: momentum.order(eth, True, 5_000)],
+        13: [lambda: basis.deposit(investors[3][0], 12_000), lambda: basis.deploy_all(),
+             lambda: basis.order(btc, True, 10_000)],
+        16: [lambda: momentum.order(sol, True, 4_000, True)],
+        19: [lambda: hype.deposit(investors[3][0], 3_000), lambda: hype.deploy_all()],
+        22: [lambda: momentum.withdraw(investors[2][0], investors[2][1], 0.5, [eth["asset"], sol["asset"]])],
+        25: [lambda: basis.withdraw(investors[1][0], investors[1][1], 1.0, [btc["asset"]])],
+        27: [lambda: hype.order(hype_mkt, False, 1_500, True)],
+    }
+    for day in range(DAYS + 1):
+        set_prices(day)
+        for action in plan.get(day, []):
+            action()
+        for vault in (basis, momentum, hype):
+            send(ADMIN_PK, vault.address, "checkpoint()")
+        if day < DAYS:
+            next_day()
+        print(f"day {day}/{DAYS}", end="\r", flush=True)
+    print(f"\ndemo history ready: 3 vaults, {DAYS} days")
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except RuntimeError as error:
+        sys.exit(f"demo failed: {error}")

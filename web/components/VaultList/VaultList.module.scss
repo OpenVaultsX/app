@@ -1,0 +1,358 @@
+@use '@/styles/variables';
+@use '@/styles/mixins';
+@use '@/components/VaultRow/VaultRow.module.scss' as row;
+
+.wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: variables.$space4;
+
+  > button {
+    align-self: center;
+  }
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: variables.$space2;
+}
+
+.chip {
+  height: 32px;
+  padding: 0 variables.$space3;
+  border: 1px solid variables.$border;
+  border-radius: var(--radius-chip);
+  background: none;
+  color: variables.$textMuted;
+  font-size: variables.$textSizeS;
+  font-weight: variables.$weightMedium;
+  cursor: pointer;
+
+  &:hover {
+    color: variables.$text;
+  }
+}
+
+.chipOn {
+  border-color: variables.$accent;
+  background: color-mix(in srgb, variables.$accent 12%, transparent);
+  color: variables.$text;
+}
+
+.search {
+  flex: 1;
+  min-width: 200px;
+  height: 36px;
+  padding: 0 variables.$space3;
+  border: 1px solid variables.$border;
+  border-radius: variables.$radiusS;
+  background: variables.$surface;
+  color: variables.$text;
+
+  &::placeholder {
+    color: variables.$textMuted;
+  }
+
+  &:focus {
+    border-color: variables.$accent;
+    outline: none;
+  }
+}
+
+.list {
+  display: flex;
+  flex-direction: column;
+  border-bottom: 1px solid variables.$border;
+}
+
+.head {
+  display: grid;
+  grid-template-columns: row.$columns;
+  gap: variables.$space4;
+  padding: 0 variables.$space4 variables.$space2;
+  font-size: variables.$textSizeS;
+  color: variables.$textMuted;
+
+  @include mixins.tablet {
+    display: none;
+  }
+}
+
+.sort {
+  display: inline-flex;
+  gap: variables.$space1;
+  padding: 0;
+  border: none;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+
+  &:hover {
+    color: variables.$text;
+  }
+}
+
+.sorted {
+  color: variables.$text;
+}
+
+.right {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.note {
+  color: variables.$textMuted;
+}
+
+.empty {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: variables.$space4;
+  padding: variables.$space6 variables.$space4;
+  border-top: 1px solid variables.$border;
+  color: variables.$textMuted;
+}
+
+.cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: variables.$space4;
+}
+
+// Card-shaped placeholders while the list loads: plain still blocks.
+.skeleton {
+  aspect-ratio: 4 / 5;
+  border-radius: variables.$radius;
+  border: 1px solid variables.$border;
+  background: variables.$surface;
+}
+
+// New cards fade in briefly, so a list that changes under the cursor does not jump.
+.reveal {
+  // A grid item may shrink below its content's width, so a long name or label never widens its column.
+  min-width: 0;
+  opacity: 0;
+  animation: reveal 200ms ease-out forwards;
+}
+
+@keyframes reveal {
+  to {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .reveal {
+    opacity: 1;
+    animation: none;
+  }
+}
+
+.searchRow {
+  display: flex;
+  align-items: center;
+  gap: variables.$space3;
+
+  > [role='tablist'] {
+    flex: none;
+  }
+}
+
+.search {
+  position: relative;
+  display: flex;
+  align-items: center;
+  flex: 1;
+  min-width: 0;
+  height: 42px;
+  padding: 0 variables.$space3;
+  border-radius: var(--radius-panel);
+  border: 1px solid color-mix(in srgb, variables.$text 9%, transparent);
+  background: color-mix(in srgb, variables.$text 4%, transparent);
+  transition: border-color 160ms ease;
+
+  &:focus-within {
+    border-color: color-mix(in srgb, variables.$accent 60%, transparent);
+  }
+
+  input {
+    flex: 1;
+    min-width: 0;
+    height: 100%;
+    padding: 0 variables.$space2;
+    border: none;
+    background: none;
+    color: variables.$text;
+    font-size: variables.$textSizeM;
+
+    &:focus {
+      outline: none;
+    }
+
+    &::-webkit-search-cancel-button {
+      display: none;
+    }
+  }
+}
+
+.searchIcon {
+  color: variables.$textMuted;
+  font-size: variables.$textSizeML;
+}
+
+.clear {
+  width: 24px;
+  height: 24px;
+  border: none;
+  border-radius: var(--radius-chip);
+  background: color-mix(in srgb, variables.$text 8%, transparent);
+  color: variables.$textMuted;
+
+  &:hover {
+    color: variables.$text;
+  }
+}
+
+// Filters in a left column beside the list, sticky while it scrolls; above the list on narrow screens.
+.layout {
+  display: grid;
+  grid-template-columns: 220px minmax(0, 1fr);
+  gap: variables.$space5;
+  align-items: start;
+
+  @include mixins.tablet {
+    grid-template-columns: 1fr;
+  }
+}
+
+.filters {
+  position: sticky;
+  top: 84px;
+  display: flex;
+  flex-direction: column;
+  gap: variables.$space5;
+  max-height: calc(100vh - 100px);
+  overflow-y: auto;
+  padding: variables.$space4;
+  @include mixins.glass(var(--radius-panel));
+
+  @include mixins.tablet {
+    position: static;
+    max-height: none;
+  }
+}
+
+.filterRow {
+  display: flex;
+  flex-direction: column;
+  gap: variables.$space2;
+
+  .chips {
+    gap: 6px;
+  }
+
+  .chip {
+    height: 28px;
+    padding: 0 10px;
+    font-size: variables.$textSizeXS;
+  }
+}
+
+.sources {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.sourceItem {
+  display: flex;
+  justify-content: space-between;
+  gap: variables.$space2;
+  padding: 6px 8px;
+  border: none;
+  border-radius: var(--radius-chip);
+  background: none;
+  color: variables.$textMuted;
+  font-size: variables.$textSizeS;
+  text-align: left;
+
+  &:hover {
+    color: variables.$text;
+    background: color-mix(in srgb, variables.$text 5%, transparent);
+  }
+}
+
+.sourceOn {
+  color: variables.$text;
+  font-weight: variables.$weightSemibold;
+  background: color-mix(in srgb, variables.$accent 10%, transparent);
+
+  &:hover {
+    background: color-mix(in srgb, variables.$accent 10%, transparent);
+  }
+}
+
+.count {
+  font-variant-numeric: tabular-nums;
+  color: variables.$textMuted;
+  font-weight: variables.$weightRegular;
+}
+
+.filterLabel {
+  font-size: variables.$textSizeXS;
+  font-weight: variables.$weightSemibold;
+  color: variables.$textMuted;
+}
+
+.reset {
+  height: 32px;
+  padding: 0 variables.$space2;
+  border: none;
+  background: none;
+  color: variables.$accent;
+  font-size: variables.$textSizeS;
+  font-weight: variables.$weightSemibold;
+
+  &:hover {
+    text-decoration: underline;
+  }
+}
+
+// Under the sort row: what a details sort is ranking among.
+.sortNote {
+  margin: 0;
+  font-size: variables.$textSizeXS;
+  color: variables.$textMuted;
+}
+
+// The visitor's own sort: a weight per figure.
+.weights {
+  display: flex;
+  flex-direction: column;
+  gap: variables.$space2;
+  padding: variables.$space3;
+  @include mixins.glassWell;
+}
+
+.weightSliders {
+  display: grid;
+  gap: variables.$space2;
+}
+
+.weightsHow {
+  margin: 0;
+  font-size: variables.$textSizeXS;
+  color: variables.$textMuted;
+}
+
+// While a new order is being laid out, the old one dims slightly instead of freezing.
+.updating {
+  opacity: 0.7;
+  transition: opacity 0.15s;
+}

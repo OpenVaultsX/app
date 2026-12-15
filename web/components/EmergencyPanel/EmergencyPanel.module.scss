@@ -1,0 +1,81 @@
+@use '@/styles/variables';
+@use '@/styles/mixins';
+
+.panel {
+  display: flex;
+  flex-direction: column;
+  gap: variables.$space3;
+  padding: variables.$space4 variables.$space5;
+  border-radius: variables.$radius;
+  border: 1px solid color-mix(in srgb, variables.$negative 45%, transparent);
+  background: color-mix(in srgb, variables.$negative 7%, variables.$surface);
+
+  h2 {
+    font-size: variables.$textSizeM;
+    font-weight: variables.$weightSemibold;
+  }
+
+  h3 {
+    margin-bottom: 6px;
+    font-size: variables.$textSizeS;
+    font-weight: variables.$weightSemibold;
+  }
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  gap: variables.$space3;
+}
+
+.badge {
+  padding: 3px 8px;
+  border-radius: var(--radius-chip);
+  background: variables.$negative;
+  color: #fff;
+  font-size: variables.$textSize2XS;
+  font-weight: variables.$weightBold;
+}
+
+.columns {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: variables.$space4;
+
+  @include mixins.mobile {
+    grid-template-columns: 1fr;
+  }
+
+  ul {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    margin: 0;
+    padding-left: 18px;
+    font-size: variables.$textSizeS;
+    line-height: 1.45;
+    color: variables.$textMuted;
+  }
+}
+
+.action {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: variables.$space3;
+  flex-wrap: wrap;
+  padding-top: variables.$space3;
+  border-top: 1px solid color-mix(in srgb, variables.$text 8%, transparent);
+  font-size: variables.$textSizeS;
+  font-weight: variables.$weightSemibold;
+}
+
+.flat {
+  font-size: variables.$textSizeS;
+  color: variables.$positive;
+}
+
+.error {
+  font-size: variables.$textSizeS;
+  color: variables.$negative;
+}

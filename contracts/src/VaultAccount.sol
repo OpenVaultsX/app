@@ -1,0 +1,138 @@
+// SPDX-License-Identifier: MIT
+pragma solidity 0.8.28;
+
+import {Initializable} from "@openzeppelin/contracts/proxy/utils/Initializable.sol";
+import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
+import {SafeERC20} from "@openzeppelin/contracts/token/ERC20/utils/SafeERC20.sol";
+
+import {CoreWriterLib} from "@hyper-evm-lib/src/CoreWriterLib.sol";
+import {PrecompileLib} from "@hyper-evm-lib/src/PrecompileLib.sol";
+import {HLConstants} from "@hyper-evm-lib/src/common/HLConstants.sol";
+
+/// @title VaultAccount
+/// @notice One depositor's own HyperCore account, held by a contract, invested in any native Hyperliquid vaults.
+///         It behaves exactly like depositing on Hyperliquid yourself: the money goes straight into the vault,
+///         Hyperliquid's lock counts per vault from your own last deposit into it, and only you can take it out, to
+///         your wallet. One account serves all vaults, so HyperCore's 1 USDC account fee is paid once.
+/// @dev Deployed as an EIP-1167 clone by VaultAccountFactory, one per owner. The factory pays the USDC in (after the
+///      platform fee) and the first HYPE for Core gas; it has no other power over the account.
+contract VaultAccount is Initializable {
+    using SafeERC20 for IERC20;
+
+    uint64 public constant USDC_TOKEN = 0;
+    /// @dev HyperCore charges this much USDC from the first credit to create an account.
+    uint64 public constant ACCOUNT_FEE = 1e6;
+
+    IERC20 public usdc;
+    address public factory;
+    /// @notice The depositor. The only address that can withdraw, and the only one money is ever sent to.
+    address public owner;
+    /// @notice Hyperliquid vault the first deposit is for. HyperCore refuses actions from an account created in the
+    ///         same block, so that deposit only arrives; `investPending` puts it in from the next block.
+    address public pendingTarget;
+    event Invested(address indexed target, uint64 usd);
+    event InvestPending(address indexed target);
+    event WithdrawalStarted(address indexed target, uint64 fromVault, uint64 toEvm);
+    event Claimed(uint256 amount);
+
+    error OnlyOwner();
+    error OnlyFactory();
+    error Locked(uint64 until);
+    error NothingToWithdraw();
+    error NothingPending();
+
+    constructor() {
+        _disableInitializers();
+    }
+
+    function initialize(address owner_) external payable initializer {
+        factory = msg.sender;
+        usdc = IERC20(HLConstants.usdc());
+        owner = owner_;
+        if (msg.value > 0) CoreWriterLib.bridgeToCore(HLConstants.hypeTokenIndex(), msg.value);
+    }
+
+    /// @notice Called by the factory in the same transaction that bridged `bridged` USDC to this account's perp
+    ///         balance. EVM->Core transfers land before CoreWriter actions of the same block, so the money goes
+    ///         into the vault right away (less HyperCore's account fee the first time).
+    function invest(address target, uint256 bridged, bool firstCredit) external {
+        if (msg.sender != factory) revert OnlyFactory();
+        uint64 usd = uint64(bridged) - (firstCredit ? ACCOUNT_FEE : 0);
+        CoreWriterLib.vaultTransfer(target, true, usd);
+        emit Invested(target, usd);
+    }
+
+    /// @notice First deposit: the factory bridged USDC that creates this account on HyperCore; it is put into
+    ///         `target` by `investPending` from the next block.
+    function setPending(address target) external {
+        if (msg.sender != factory) revert OnlyFactory();
+        pendingTarget = target;
+        emit InvestPending(target);
+    }
+
+    /// @notice Puts the first deposit into the vault it was made for. Anyone can call it: the vault was chosen by
+    ///         the owner, and the money stays in the owner's account.
+    function investPending() external {
+        address target = pendingTarget;
+        if (target == address(0) || !PrecompileLib.coreUserExists(address(this))) revert NothingPending();
+        uint64 usd = PrecompileLib.withdrawable(address(this));
+        if (usd == 0) revert NothingPending();
+        pendingTarget = address(0);
+        CoreWriterLib.vaultTransfer(target, true, usd);
+        emit Invested(target, usd);
+    }
+
+    /// @notice Takes `fromVault` USD (6 decimals; 0 = everything) out of `target` and sends it, with any free USDC
+    ///         already on HyperCore, to this contract on HyperEVM in the same block. A few seconds later `claim`
+    ///         pays it to the owner. Reverts while Hyperliquid still locks the deposit.
+    function withdraw(address target, uint64 fromVault) external {
+        if (msg.sender != owner) revert OnlyOwner();
+        address self = address(this);
+        PrecompileLib.UserVaultEquity memory invested = PrecompileLib.userVaultEquity(self, target);
+        if (fromVault == 0 || fromVault > invested.equity) fromVault = invested.equity;
+        if (fromVault > 0 && block.timestamp * 1000 <= invested.lockedUntilTimestamp) {
+            revert Locked(uint64(invested.lockedUntilTimestamp / 1000));
+        }
+
+        uint64 spot = uint64(PrecompileLib.spotBalance(self, USDC_TOKEN).total / 100);
+        uint64 fromPerp = uint64(PrecompileLib.withdrawable(self)) + fromVault;
+        if (fromPerp + spot == 0) revert NothingToWithdraw();
+
+        // CoreWriter actions run in order: out of the vault, perp -> spot, spot -> this contract on HyperEVM.
+        if (fromVault > 0) CoreWriterLib.vaultTransfer(target, false, fromVault);
+        if (fromPerp > 0) CoreWriterLib.transferUsdClass(fromPerp, false);
+        CoreWriterLib.bridgeToEvm(USDC_TOKEN, uint256(fromPerp + spot) * 100, false);
+        emit WithdrawalStarted(target, fromVault, fromPerp + spot);
+    }
+
+    /// @notice Pays every USDC this contract holds on HyperEVM to the owner. Anyone can call it; the money can only
+    ///         go to the owner.
+    function claim() external returns (uint256 amount) {
+        amount = usdc.balanceOf(address(this));
+        if (amount == 0) revert NothingToWithdraw();
+        usdc.safeTransfer(owner, amount);
+        emit Claimed(amount);
+    }
+
+    /// @notice Sends HYPE to this account on HyperCore, for Core -> EVM transfer gas.
+    function fundCoreGas() external payable {
+        CoreWriterLib.bridgeToCore(HLConstants.hypeTokenIndex(), msg.value);
+    }
+
+    /// @notice The owner's equity in `target`, when Hyperliquid's lock on it ends (unix seconds), USDC on HyperCore
+    ///         outside any vault, and USDC waiting on HyperEVM to be claimed (all 6 decimals).
+    function position(address target)
+        external
+        view
+        returns (uint64 equity, uint64 lockedUntil, uint64 onCore, uint256 claimable)
+    {
+        address self = address(this);
+        PrecompileLib.UserVaultEquity memory vault = PrecompileLib.userVaultEquity(self, target);
+        equity = vault.equity;
+        lockedUntil = uint64(vault.lockedUntilTimestamp / 1000);
+        onCore = uint64(PrecompileLib.spotBalance(self, USDC_TOKEN).total / 100 + PrecompileLib.withdrawable(self));
+        claimable = usdc.balanceOf(self);
+    }
+
+    receive() external payable {}
+}

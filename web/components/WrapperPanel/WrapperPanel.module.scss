@@ -1,0 +1,88 @@
+@use '@/styles/variables';
+@use '@/styles/mixins';
+
+.option {
+  display: flex;
+  flex-direction: column;
+  gap: variables.$space3;
+
+  p {
+    font-size: variables.$textSizeS;
+    color: variables.$textMuted;
+    line-height: 1.5;
+  }
+}
+
+.optionHead {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: variables.$space2;
+
+  h3 {
+    display: inline-flex;
+    align-items: center;
+    gap: variables.$space2;
+    font-size: variables.$textSizeM;
+    font-weight: variables.$weightSemibold;
+  }
+}
+
+.fee {
+  font-size: variables.$textSizeS;
+  font-weight: variables.$weightSemibold;
+  color: variables.$accent;
+  white-space: nowrap;
+}
+
+.quote {
+  color: variables.$text !important;
+  @include mixins.mono;
+}
+
+.facts {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: variables.$space3;
+  margin: variables.$space2 0 0;
+
+  dt {
+    font-size: variables.$textSizeXS;
+    color: variables.$textMuted;
+  }
+
+  dd {
+    margin: 2px 0 0;
+    font-weight: variables.$weightSemibold;
+    @include mixins.mono;
+  }
+}
+
+.divider {
+  height: 1px;
+  background: variables.$border;
+}
+
+.muted {
+  font-size: variables.$textSizeS;
+  color: variables.$textMuted;
+}
+
+.error {
+  font-size: variables.$textSizeS;
+  color: variables.$negative !important;
+}
+
+.tipLine {
+  display: block;
+  margin-top: variables.$space2;
+}
+
+.max {
+  margin-right: variables.$space2;
+  background: none;
+  border: none;
+  color: variables.$accent;
+  font-weight: variables.$weightSemibold;
+  cursor: pointer;
+}

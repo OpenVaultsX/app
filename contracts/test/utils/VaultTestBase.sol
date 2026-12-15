@@ -1,0 +1,302 @@
+// SPDX-License-Identifier: MIT
+pragma solidity 0.8.28;
+
+import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
+import {Math} from "@openzeppelin/contracts/utils/math/Math.sol";
+import {Test} from "forge-std/Test.sol";
+
+import {PrecompileLib} from "@hyper-evm-lib/src/PrecompileLib.sol";
+import {HLConstants} from "@hyper-evm-lib/src/common/HLConstants.sol";
+import {CoreSimulatorLib} from "@hyper-evm-lib/test/simulation/CoreSimulatorLib.sol";
+import {HyperCore} from "@hyper-evm-lib/test/simulation/HyperCore.sol";
+
+import {FeeRouter} from "../../src/FeeRouter.sol";
+import {OpenVault} from "../../src/OpenVault.sol";
+import {OpenVaultOps} from "../../src/OpenVaultOps.sol";
+import {OpenVaultQueue} from "../../src/OpenVaultQueue.sol";
+import {VaultFactory} from "../../src/VaultFactory.sol";
+import {TrackedSpot, TradingMode, VaultParams, Withdrawal} from "../../src/types/VaultTypes.sol";
+import {MockCoreDepositWallet} from "../mocks/MockCoreDepositWallet.sol";
+import {MockUSDC} from "../mocks/MockUSDC.sol";
+
+/// @notice Offline HyperCore simulation (no RPC) with USDC and the CoreDepositWallet replaced by mocks.
+abstract contract VaultTestBase is Test {
+    event RawAction(address indexed user, bytes data);
+
+    address internal constant CORE_WRITER = 0x3333333333333333333333333333333333333333;
+    uint32 internal constant HYPE_PERP = 150;
+    /// @dev HYPE perp has szDecimals = 2: the oracle reports 4 decimals, so 250_000 = 25 USD.
+    uint64 internal constant HYPE_ORACLE_RAW = 250_000;
+    uint256 internal constant CREATION_FEE = 10e18;
+    uint256 internal constant SEED = 1000e6;
+    uint16 internal constant PLATFORM_FEE_SHARE_BPS = 2000;
+    uint64 internal constant BUILDER_MAX_FEE = 50;
+
+    HyperCore internal hyperCore;
+    IERC20 internal usdc;
+    FeeRouter internal feeRouter;
+    VaultFactory internal factory;
+
+    address internal owner = makeAddr("owner");
+    address internal builder = makeAddr("builder");
+    address internal leader = makeAddr("leader");
+    address internal agent = makeAddr("agent");
+    address internal alice = makeAddr("alice");
+    address internal bob = makeAddr("bob");
+    address internal keeper = makeAddr("keeper");
+
+    function setUp() public virtual {
+        hyperCore = CoreSimulatorLib.init();
+        hyperCore.setUseRealL1Read(false);
+
+        vm.etch(HLConstants.USDC_EVM_CONTRACT, address(new MockUSDC()).code);
+        vm.etch(HLConstants.CORE_DEPOSIT_WALLET, address(new MockCoreDepositWallet()).code);
+        usdc = IERC20(HLConstants.USDC_EVM_CONTRACT);
+
+        uint64[] memory noSpots = new uint64[](0);
+        hyperCore.registerTokenInfo(
+            HLConstants.USDC_TOKEN_INDEX,
+            PrecompileLib.TokenInfo({
+                name: "USDC",
+                spots: noSpots,
+                deployerTradingFeeShare: 0,
+                deployer: address(0),
+                evmContract: HLConstants.USDC_EVM_CONTRACT,
+                szDecimals: 8,
+                weiDecimals: 8,
+                evmExtraWeiDecimals: -2
+            })
+        );
+
+        feeRouter = new FeeRouter(owner);
+        factory = new VaultFactory(
+            address(new OpenVault(address(new OpenVaultOps()), address(new OpenVaultQueue()))),
+            owner,
+            payable(address(feeRouter)),
+            CREATION_FEE,
+            PLATFORM_FEE_SHARE_BPS,
+            builder,
+            BUILDER_MAX_FEE
+        );
+
+        _fund(leader, 100_000e6);
+        _fund(alice, 100_000e6);
+        _fund(bob, 100_000e6);
+        vm.deal(leader, 100e18);
+    }
+
+    function _fund(address user, uint256 amount) internal {
+        deal(address(usdc), user, amount);
+        vm.prank(user);
+        usdc.approve(address(factory), type(uint256).max);
+    }
+
+    function _params(TradingMode mode) internal pure returns (VaultParams memory params) {
+        uint32[] memory markets = new uint32[](1);
+        markets[0] = HYPE_PERP;
+        params = VaultParams({
+            name: "Alpha Vault",
+            symbol: "hvALPHA",
+            mode: mode,
+            performanceFeeBps: 2000,
+            entryFeeBps: 0,
+            closeFeeBps: 10,
+            minLeaderShareBps: 0,
+            maxDrawdownBps: 2000,
+            closeSlippageBps: 200,
+            priceBandBps: 100,
+            maxOrderNotionalBps: 5000,
+            initialAgent: mode == TradingMode.Agent ? address(0xA9E17) : address(0),
+            markets: markets,
+            lockupSeconds: 0,
+            liquidityBufferBps: 0
+        });
+    }
+
+    /// @dev Creates, activates and waits out the creation transfer so the vault is ready to price.
+    function _createVault(VaultParams memory params) internal returns (OpenVault vault) {
+        vm.prank(leader);
+        vault = OpenVault(payable(factory.createVault{value: CREATION_FEE}(params, SEED)));
+        // The vault's HyperCore account exists from the next block.
+        _nextBlocks(1);
+        vault.activate();
+        _approveVault(vault, alice);
+        _approveVault(vault, bob);
+        _approveVault(vault, leader);
+        _nextBlocks(2);
+    }
+
+    function _createVault(TradingMode mode) internal returns (OpenVault) {
+        return _createVault(_params(mode));
+    }
+
+    function _approveVault(OpenVault vault, address user) internal {
+        vm.prank(user);
+        usdc.approve(address(vault), type(uint256).max);
+    }
+
+    /// @dev Deposits (shares minted at once) and lets the USDC land on HyperCore.
+    function _deposit(OpenVault vault, address user, uint256 assets) internal returns (uint256 shares) {
+        vm.prank(user);
+        shares = vault.deposit(assets, type(uint256).max);
+        // Past the blocks in which the NAV may still count it as in flight (CORE_CREDIT_BLOCKS).
+        _nextBlocks(vault.CORE_CREDIT_BLOCKS());
+    }
+
+    /// @dev Withdraws (amount fixed at once), lets USDC asked from HyperCore land, and processes it once.
+    function _withdraw(OpenVault vault, address user, uint256 shares) internal returns (uint256 id) {
+        id = _requestWithdrawal(vault, user, shares);
+        _settle(vault);
+        vm.prank(keeper);
+        vault.processWithdrawal(id, new uint32[](0));
+    }
+
+    /// @dev The withdrawal call alone: amount fixed, paid if HyperEVM holds the USDC, otherwise USDC asked for.
+    function _requestWithdrawal(OpenVault vault, address user, uint256 shares) internal returns (uint256 id) {
+        vm.prank(user);
+        id = vault.withdraw(shares, 0, new uint32[](0));
+    }
+
+    /// @dev Two blocks: transfers between HyperEVM and HyperCore land.
+    function _settle(OpenVault) internal {
+        _nextBlocks(2);
+    }
+
+    /// @dev Leader brings `usd` from the perp account back to HyperEVM (deposits go to the perp account by themselves).
+    function _keepOnEvm(OpenVault vault, uint64 usd) internal {
+        vm.prank(leader);
+        vault.withdrawFromCore(usd);
+        _nextBlocks(2);
+    }
+
+    /// @dev The platform allows spot pair `spotIndex`, priced by the HYPE perp oracle in these tests.
+    function _allowSpot(uint64 spotIndex) internal {
+        vm.prank(owner);
+        factory.setSpotMarket(spotIndex, HYPE_PERP, true);
+    }
+
+    function _paid(OpenVault vault, uint256 id) internal view returns (bool paid) {
+        paid = vault.withdrawal(id).paid;
+    }
+
+    function _settled(OpenVault vault, uint256 id) internal view returns (bool settled) {
+        settled = vault.withdrawal(id).owner != address(0);
+    }
+
+    function _owed(OpenVault vault, uint256 id) internal view returns (uint256 assets) {
+        assets = vault.withdrawal(id).assets;
+    }
+
+    function _round(OpenVault vault, uint256 id) internal view returns (uint32 round) {
+        round = vault.withdrawal(id).round;
+    }
+
+    /// @dev Drives withdrawal `id` the way anyone can: process it (settle, pay, ask HyperCore for USDC) and, while
+    ///      positions must be closed for it, close them, letting time pass between rounds.
+    function _processUntilPaid(OpenVault vault, uint256 id, uint32[] memory markets, uint256 rounds)
+        internal
+        returns (bool paid)
+    {
+        for (uint256 i = 0; i < rounds; i++) {
+            if (_paid(vault, id)) return true;
+            // The one call the site sends: pay, or close its share and bring the USDC.
+            vm.prank(keeper);
+            try vault.processWithdrawal(id, markets) {} catch {}
+            _nextBlocks(2);
+            vm.warp(block.timestamp + vault.CLOSE_RETRY_DELAY());
+        }
+        paid = _paid(vault, id);
+    }
+
+    /// @dev Anyone sights the drawdown every PRICE_CONFIRM_DELAY / 4 until `until` (the last sighting at `until`).
+    function _sightUntil(OpenVault vault, uint256 until) internal {
+        uint256 step = vault.PRICE_CONFIRM_DELAY() / 4;
+        while (!vault.emergency()) {
+            vm.warp(Math.min(block.timestamp + step, until));
+            vm.prank(keeper);
+            vault.triggerEmergency(0, new uint32[](0), new uint32[](0), new uint64[](0));
+            if (block.timestamp >= until) break;
+        }
+    }
+
+    /// @dev The leader stops the vault, listing no markets (a strict vault closes its own).
+    function _stop(OpenVault vault) internal {
+        vm.prank(leader);
+        vault.triggerEmergency(0, new uint32[](0), new uint32[](0), new uint64[](0));
+    }
+
+    /// @dev Drives the distribution after a stop the way anyone can: let transfers land, then pay `batch` holders per
+    ///      call until every holder is paid. Returns the number of calls that paid someone.
+    function _distributeAll(OpenVault vault, uint256 batch) internal returns (uint256 calls) {
+        for (uint256 i = 0; i < 40; i++) {
+            if (vault.finalPrice() != 0 && vault.distributeCursor() >= vault.holderCount()) break;
+            _nextBlocks(vault.CORE_CREDIT_BLOCKS() + 1);
+            vm.prank(keeper);
+            try vault.distribute(batch) returns (uint256 paid) {
+                if (paid > 0) calls++;
+            } catch {}
+        }
+        require(vault.finalPrice() != 0 && vault.distributeCursor() >= vault.holderCount(), "distribution unfinished");
+    }
+
+    function _nextBlocks(uint256 count) internal {
+        for (uint256 i = 0; i < count; i++) {
+            MockCoreDepositWallet(HLConstants.CORE_DEPOSIT_WALLET).flush();
+            CoreSimulatorLib.nextBlock();
+        }
+    }
+
+    function _markets(OpenVault vault) internal view returns (uint32[] memory list) {
+        (list,,,) = vault.lists();
+    }
+
+    function _perpDexes(OpenVault vault) internal view returns (uint32[] memory list) {
+        (, list,,) = vault.lists();
+    }
+
+    function _trackedSpots(OpenVault vault) internal view returns (TrackedSpot[] memory list) {
+        (,, list,) = vault.lists();
+    }
+
+    function _coreVaults(OpenVault vault) internal view returns (address[] memory list) {
+        (,,, list) = vault.lists();
+    }
+
+    function _setPerpBalance(OpenVault vault, uint64 usd) internal {
+        CoreSimulatorLib.forcePerpBalance(address(vault), usd);
+    }
+
+    function _mockOraclePx(uint32 perp, uint64 rawPx) internal {
+        vm.mockCall(HLConstants.ORACLE_PX_PRECOMPILE_ADDRESS, abi.encode(perp), abi.encode(rawPx));
+    }
+
+    /// @dev Opens a HYPE perp position on the vault's Core account as its API key would, at 25 USD.
+    function _openHypeLong(OpenVault vault, uint64 size) internal {
+        _openLong(vault, HYPE_PERP, HYPE_ORACLE_RAW, 26e8, size);
+    }
+
+    /// @dev Opens a long as the vault's API key would: price set as mark and oracle, order sent from the vault.
+    function _openLong(OpenVault vault, uint32 perp, uint64 rawPx, uint64 limitPx, uint64 size) internal {
+        _open(vault, perp, rawPx, limitPx, size, true);
+    }
+
+    /// @dev Opens a position at 5x on `asset` (an order asset id; HIP-3 ids are 100000 + perp index).
+    function _open(OpenVault vault, uint32 asset, uint64 rawPx, uint64 limitPx, uint64 size, bool isBuy) internal {
+        uint32 perp = asset >= 100_000 ? asset - 100_000 : asset;
+        _mockOraclePx(perp, rawPx);
+        CoreSimulatorLib.setMarkPx(perp, rawPx);
+        CoreSimulatorLib.forcePerpLeverage(address(vault), perp, 5);
+        bytes memory order = abi.encode(asset, isBuy, limitPx, size, false, uint8(3), uint128(0));
+        vm.prank(address(vault));
+        (bool ok,) = CORE_WRITER.call(
+            abi.encodeWithSignature("sendRawAction(bytes)", _action(HLConstants.LIMIT_ORDER_ACTION, order))
+        );
+        require(ok, "order not queued");
+        _nextBlocks(2);
+    }
+
+    /// @dev Raw CoreWriter payload for an action, as the vault sends it.
+    function _action(uint24 kind, bytes memory args) internal pure returns (bytes memory) {
+        return abi.encodePacked(uint8(1), kind, args);
+    }
+}

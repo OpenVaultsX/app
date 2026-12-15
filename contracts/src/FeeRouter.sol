@@ -1,0 +1,50 @@
+// SPDX-License-Identifier: MIT
+pragma solidity 0.8.28;
+
+import {Ownable, Ownable2Step} from "@openzeppelin/contracts/access/Ownable2Step.sol";
+import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
+import {SafeERC20} from "@openzeppelin/contracts/token/ERC20/utils/SafeERC20.sol";
+
+import {IOpenVaultCore} from "./interfaces/IOpenVault.sol";
+
+/// @title FeeRouter
+/// @notice Platform treasury on HyperEVM. Holds vault creation fees (HYPE) and the platform's share of performance
+///         fees (vault shares). Only the owner (a multisig) can move anything out.
+contract FeeRouter is Ownable2Step {
+    using SafeERC20 for IERC20;
+
+    event Received(address indexed from, uint256 amount);
+    event WithdrawnHype(address indexed to, uint256 amount);
+    event Withdrawn(address indexed token, address indexed to, uint256 amount);
+
+    error TransferFailed();
+
+    constructor(address owner_) Ownable(owner_) {}
+
+    receive() external payable {
+        emit Received(msg.sender, msg.value);
+    }
+
+    /// @notice Sends HYPE held here (creation fees) to `to`.
+    function withdrawHype(address payable to, uint256 amount) external onlyOwner {
+        (bool ok,) = to.call{value: amount}("");
+        if (!ok) revert TransferFailed();
+        emit WithdrawnHype(to, amount);
+    }
+
+    /// @notice Sends an ERC-20 held here (USDC, vault shares) to `to`.
+    function withdraw(IERC20 token, address to, uint256 amount) external onlyOwner {
+        token.safeTransfer(to, amount);
+        emit Withdrawn(address(token), to, amount);
+    }
+
+    /// @notice Redeems vault shares the platform earned as performance fee. The USDC lands here at once when the
+    ///         vault holds it on HyperEVM, otherwise when it is paid (anyone can call the vault's `processWithdrawal`).
+    function redeemVaultShares(IOpenVaultCore vault, uint256 shares, uint256 minAssets)
+        external
+        onlyOwner
+        returns (uint256 id)
+    {
+        return vault.withdraw(shares, minAssets, new uint32[](0));
+    }
+}

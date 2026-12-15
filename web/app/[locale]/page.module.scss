@@ -1,0 +1,7 @@
+@use '@/styles/variables';
+
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: variables.$space6;
+}

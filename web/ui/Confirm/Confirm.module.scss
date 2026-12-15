@@ -1,0 +1,83 @@
+@use '@/styles/variables';
+@use '@/styles/mixins';
+
+.dialog {
+  width: min(440px, calc(100vw - 32px));
+  padding: 0;
+  border: none;
+  background: none;
+  color: variables.$text;
+  overflow: visible;
+
+  &::backdrop {
+    background: rgba(4, 6, 10, 0.6);
+  }
+
+  &[open] {
+    animation: confirmIn 160ms ease-out;
+  }
+}
+
+@keyframes confirmIn {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+
+.panel {
+  display: flex;
+  flex-direction: column;
+  gap: variables.$space3;
+  padding: variables.$space5;
+  border-radius: variables.$radius;
+  border: 1px solid variables.$border;
+  background: variables.$surface;
+
+  h3 {
+    font-size: variables.$textSizeM;
+    font-weight: variables.$weightSemibold;
+  }
+
+  ul {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin: 0;
+    padding-left: 18px;
+    font-size: variables.$textSizeS;
+    line-height: 1.45;
+    color: variables.$textMuted;
+  }
+}
+
+.buttons {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: variables.$space2;
+  margin-top: variables.$space2;
+
+  button {
+    height: 38px;
+    border-radius: variables.$radiusS;
+    font-size: variables.$textSizeS;
+    font-weight: variables.$weightSemibold;
+  }
+}
+
+.cancel {
+  border: 1px solid variables.$border;
+  background: none;
+  color: variables.$text;
+}
+
+.confirm {
+  border: none;
+  background: variables.$accent;
+  color: variables.$accentInk;
+}
+
+.danger {
+  background: variables.$negative;
+  color: #fff;
+}

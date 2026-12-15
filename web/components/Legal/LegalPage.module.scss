@@ -1,0 +1,64 @@
+@use '@/styles/variables';
+@use '@/styles/mixins';
+
+// A plain reading column, like the docs: the text is the page.
+.page {
+  max-width: 760px;
+  padding-bottom: 80px;
+  font-size: variables.$textSizeM;
+  line-height: 1.7;
+}
+
+.header {
+  margin-bottom: variables.$space6;
+
+  h1 {
+    @include mixins.display;
+    margin-bottom: variables.$space2;
+    font-size: variables.$textSize2XL;
+    line-height: 1.15;
+  }
+}
+
+.meta {
+  margin-bottom: variables.$space4;
+  font-size: variables.$textSizeS;
+  color: variables.$textMuted;
+}
+
+.lead {
+  font-size: variables.$textSizeML;
+}
+
+.section {
+  h2 {
+    margin: variables.$space6 0 variables.$space3;
+    font-size: variables.$textSizeL;
+    font-weight: variables.$weightSemibold;
+    letter-spacing: -0.015em;
+  }
+
+  p {
+    margin-bottom: variables.$space3;
+  }
+
+  ul {
+    margin-bottom: variables.$space3;
+    padding-left: 22px;
+    list-style: disc;
+  }
+
+  li + li {
+    margin-top: 4px;
+  }
+}
+
+.other {
+  margin-top: variables.$space6;
+
+  a {
+    color: variables.$accent;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+}

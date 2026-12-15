@@ -1,0 +1,343 @@
+@use '@/styles/variables';
+@use '@/styles/mixins';
+
+// GitBook's layout in the site's own colours: contents on the left, the page in a reading column, "On this page" on
+// the right. Both side columns stick while the page scrolls.
+.layout {
+  display: grid;
+  grid-template-columns: 240px minmax(0, 1fr) 200px;
+  gap: 48px;
+  align-items: start;
+
+  @include mixins.tablet {
+    grid-template-columns: 200px minmax(0, 1fr);
+    gap: variables.$space6;
+
+    > :last-child {
+      display: none;
+    }
+  }
+
+  @include mixins.mobile {
+    grid-template-columns: 1fr;
+    gap: variables.$space4;
+  }
+}
+
+/* ---------- Contents ---------- */
+
+.nav {
+  position: sticky;
+  top: 84px;
+  max-height: calc(100vh - 100px);
+  overflow-y: auto;
+
+  @include mixins.mobile {
+    position: static;
+    max-height: none;
+  }
+}
+
+.navWide {
+  @include mixins.mobile {
+    display: none;
+  }
+}
+
+.navNarrow {
+  display: none;
+  border: 1px solid variables.$border;
+  border-radius: var(--radius-control);
+
+  summary {
+    padding: 10px 12px;
+    font-size: variables.$textSizeS;
+    font-weight: variables.$weightSemibold;
+    cursor: pointer;
+  }
+
+  .sections {
+    padding: 0 12px 12px;
+  }
+
+  @include mixins.mobile {
+    display: block;
+  }
+}
+
+.sections {
+  display: grid;
+  gap: variables.$space4;
+
+  ul {
+    display: grid;
+    gap: 1px;
+    list-style: none;
+  }
+}
+
+.sectionTitle {
+  margin-bottom: 4px;
+  padding-left: 10px;
+  font-size: variables.$textSizeXS;
+  font-weight: variables.$weightSemibold;
+  color: variables.$textMuted;
+}
+
+.navLink {
+  display: block;
+  padding: 5px 10px;
+  border-radius: var(--radius-chip);
+  font-size: variables.$textSizeS;
+  color: variables.$textMuted;
+
+  &:hover {
+    color: variables.$text;
+    background: color-mix(in srgb, variables.$text 5%, transparent);
+  }
+}
+
+.current {
+  color: variables.$accent;
+  font-weight: variables.$weightSemibold;
+  background: color-mix(in srgb, variables.$accent 10%, transparent);
+
+  &:hover {
+    color: variables.$accent;
+    background: color-mix(in srgb, variables.$accent 10%, transparent);
+  }
+}
+
+/* ---------- Page ---------- */
+
+.article {
+  max-width: 760px;
+  min-width: 0;
+  padding-bottom: 80px;
+}
+
+.prose {
+  font-size: variables.$textSizeM;
+  line-height: 1.7;
+
+  > :first-child {
+    margin-top: 0;
+  }
+
+  h1 {
+    @include mixins.display;
+    margin: 0 0 variables.$space4;
+    font-size: variables.$textSize2XL;
+    line-height: 1.15;
+  }
+
+  h2 {
+    margin: 40px 0 variables.$space3;
+    font-size: variables.$textSizeL;
+    font-weight: variables.$weightSemibold;
+    letter-spacing: -0.015em;
+    scroll-margin-top: 84px;
+  }
+
+  h3 {
+    margin: 28px 0 variables.$space2;
+    font-size: variables.$textSizeML;
+    font-weight: variables.$weightSemibold;
+    scroll-margin-top: 84px;
+  }
+
+  p,
+  ul,
+  ol,
+  pre {
+    margin: 0 0 variables.$space4;
+  }
+
+  ul,
+  ol {
+    padding-left: 22px;
+  }
+
+  ul {
+    list-style: disc;
+  }
+
+  ol {
+    list-style: decimal;
+  }
+
+  li::marker {
+    color: variables.$textMuted;
+  }
+
+  li + li {
+    margin-top: 4px;
+  }
+
+  li > ul {
+    margin: 4px 0 0;
+  }
+
+  a {
+    color: variables.$accent;
+    text-decoration: underline;
+    text-decoration-color: color-mix(in srgb, variables.$accent 40%, transparent);
+    text-underline-offset: 3px;
+
+    &:hover {
+      text-decoration-color: variables.$accent;
+    }
+  }
+
+  strong {
+    font-weight: variables.$weightSemibold;
+  }
+
+  code {
+    padding: 1px 5px;
+    border-radius: var(--radius-tiny);
+    font-family: variables.$fontMono;
+    font-size: 0.86em;
+    background: color-mix(in srgb, variables.$text 7%, transparent);
+  }
+
+  pre {
+    padding: variables.$space4;
+    border-radius: var(--radius-control);
+    border: 1px solid variables.$border;
+    background: variables.$surface;
+    overflow-x: auto;
+
+    code {
+      padding: 0;
+      background: none;
+      font-size: variables.$textSizeS;
+      line-height: 1.6;
+    }
+  }
+
+  // GitBook's {% hint %} blocks (converted in lib/docs/book.ts).
+  :global(.hint) {
+    margin: 0 0 variables.$space4;
+    padding: variables.$space3 variables.$space4;
+    border-left: 3px solid variables.$info;
+    border-radius: 0 var(--radius-control) var(--radius-control) 0;
+    background: color-mix(in srgb, variables.$info 8%, transparent);
+
+    p:last-child {
+      margin-bottom: 0;
+    }
+  }
+
+  :global(.hint-warning) {
+    border-left-color: variables.$warning;
+    background: color-mix(in srgb, variables.$warning 8%, transparent);
+  }
+
+  :global(.hint-danger) {
+    border-left-color: variables.$negative;
+    background: color-mix(in srgb, variables.$negative 8%, transparent);
+  }
+}
+
+.tableWrap {
+  margin: 0 0 variables.$space5;
+  overflow-x: auto;
+  border: 1px solid variables.$border;
+  border-radius: var(--radius-control);
+
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: variables.$textSizeS;
+    line-height: 1.55;
+  }
+
+  th,
+  td {
+    padding: 9px 12px;
+    text-align: left;
+    vertical-align: top;
+    border-bottom: 1px solid variables.$border;
+  }
+
+  tr:last-child td {
+    border-bottom: none;
+  }
+
+  th {
+    font-size: variables.$textSizeXS;
+    font-weight: variables.$weightSemibold;
+    color: variables.$textMuted;
+    background: variables.$surface;
+  }
+}
+
+/* ---------- Previous / next ---------- */
+
+.pager {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: variables.$space3;
+  margin-top: 56px;
+
+  a {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: variables.$space3 variables.$space4;
+    border: 1px solid variables.$border;
+    border-radius: var(--radius-control);
+    font-weight: variables.$weightSemibold;
+
+    &:hover {
+      border-color: variables.$accent;
+    }
+
+    span {
+      font-size: variables.$textSizeXS;
+      font-weight: variables.$weightMedium;
+      color: variables.$textMuted;
+    }
+  }
+}
+
+.next {
+  grid-column: 2;
+  text-align: right;
+}
+
+/* ---------- On this page ---------- */
+
+.onPage {
+  position: sticky;
+  top: 84px;
+  font-size: variables.$textSizeS;
+
+  p {
+    margin-bottom: variables.$space2;
+    font-size: variables.$textSizeXS;
+    font-weight: variables.$weightSemibold;
+    color: variables.$textMuted;
+  }
+
+  ul {
+    display: grid;
+    gap: 6px;
+    padding-left: variables.$space3;
+    border-left: 1px solid variables.$border;
+    list-style: none;
+  }
+
+  a {
+    color: variables.$textMuted;
+
+    &:hover {
+      color: variables.$text;
+    }
+  }
+}
+
+.sub {
+  padding-left: variables.$space3;
+}

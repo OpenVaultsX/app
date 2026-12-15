@@ -1,0 +1,43 @@
+@use '@/styles/variables';
+
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 22px;
+  padding: 0 variables.$space2;
+  border-radius: var(--radius-chip);
+  font-size: variables.$textSizeXS;
+  font-weight: variables.$weightSemibold;
+  white-space: nowrap;
+}
+
+.neutral {
+  background: variables.$surfaceRaised;
+  color: variables.$textMuted;
+}
+
+.accent {
+  background: color-mix(in srgb, variables.$accent 14%, transparent);
+  color: variables.$accent;
+}
+
+.hyperliquid {
+  background: color-mix(in srgb, variables.$hyperliquid 14%, transparent);
+  color: variables.$hyperliquid;
+}
+
+.info {
+  background: color-mix(in srgb, variables.$info 14%, transparent);
+  color: variables.$info;
+}
+
+.warning {
+  background: color-mix(in srgb, variables.$warning 14%, transparent);
+  color: variables.$warning;
+}
+
+.danger {
+  background: color-mix(in srgb, variables.$negative 14%, transparent);
+  color: variables.$negative;
+}

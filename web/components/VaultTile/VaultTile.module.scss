@@ -1,0 +1,540 @@
+@use '@/styles/variables';
+@use '@/styles/mixins';
+
+// Three looks, picked in the settings menu (html[data-cards]):
+// split: the art is the top of the card with the name; the figures sit on the page's own surface.
+// aura: a panel like the others, the vault's art fading in from the top right corner (as the vault page's header).
+// full: the art fills the card, dimmed, under a veil dark enough for white text.
+// With the floating-ink art (html[data-art='ink']) every look becomes one: a panel in the theme's colours with the ink
+// framed in its top part like a print (drawn in the theme's background and text colours), the figures below (the
+// block at the end). Soft ink (html[data-art='inkSoft']) is the same card with the ink blurred. In every look the art
+// carries no text but the source and the visitor's share: the name and the figures sit below it, on the card's colour,
+// so no ink can cover them.
+
+.tile {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  aspect-ratio: 4 / 5;
+  overflow: hidden;
+  border-radius: variables.$radius;
+  border: 1px solid variables.$border;
+  isolation: isolate;
+  background: variables.$surface;
+  color: variables.$text;
+  transition: border-color 150ms ease;
+
+  &:hover {
+    border-color: variables.$textMuted;
+  }
+
+  &:focus-visible {
+    outline-offset: 3px;
+  }
+
+  :global(html[data-cards='full']) & {
+    color: #fff;
+    border-color: color-mix(in srgb, variables.$border 70%, #fff 10%);
+  }
+}
+
+.head {
+  position: relative;
+  flex: none;
+  height: 42%;
+  color: #fff;
+
+  :global(html[data-cards='full']) &,
+  :global(html[data-cards='aura']) & {
+    position: static;
+    flex: 1;
+    height: auto;
+  }
+
+  :global(html[data-cards='aura']) & {
+    color: variables.$text;
+  }
+}
+
+.artLayer {
+  position: absolute;
+  inset: 0;
+
+  :global(html[data-cards='full']) & {
+    filter: saturate(0.6) brightness(0.62);
+  }
+
+  // The art is the one expressive element of the site: here a soft haze of it, at a spot each vault keeps
+  // (--aura-x, --aura-y from its address).
+  :global(html[data-cards='aura']) & {
+    opacity: 0.9;
+    @include mixins.artGlow(75% 80%, var(--aura-x, 100%) var(--aura-y, 0%));
+  }
+}
+
+.veil {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, rgba(0, 0, 0, 0.25) 0%, rgba(0, 0, 0, 0) 40%, rgba(0, 0, 0, 0.55) 100%);
+
+  :global(html[data-cards='full']) & {
+    background: linear-gradient(180deg, rgba(0, 0, 0, 0.25) 0%, rgba(0, 0, 0, 0.35) 35%, rgba(6, 8, 10, 0.86) 100%);
+  }
+
+  :global(html[data-cards='aura']) & {
+    display: none;
+  }
+}
+
+.headContent {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: variables.$space2;
+  height: 100%;
+  box-sizing: border-box;
+  padding: variables.$space4 variables.$space4 variables.$space3;
+}
+
+.top {
+  display: flex;
+  justify-content: space-between;
+  gap: variables.$space2;
+  font-size: variables.$textSizeXS;
+}
+
+.source {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 8px;
+  border-radius: var(--radius-chip);
+  background: rgba(0, 0, 0, 0.55);
+  font-weight: variables.$weightSemibold;
+
+  :global(html[data-cards='aura']) & {
+    background: color-mix(in srgb, variables.$text 7%, transparent);
+  }
+}
+
+.mark {
+  color: #97fce4;
+}
+
+.title {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.name {
+  @include mixins.display;
+  margin: 0;
+  font-size: variables.$textSizeL;
+  line-height: 1.15;
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+
+.body {
+  position: relative;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: variables.$space3;
+  min-height: 0;
+  padding: variables.$space3 variables.$space4 variables.$space4;
+
+  :global(html[data-cards='full']) &,
+  :global(html[data-cards='aura']) & {
+    flex: none;
+    padding-top: 0;
+  }
+}
+
+.about {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.leader,
+.stats span {
+  font-size: variables.$textSizeS;
+  color: variables.$textMuted;
+
+  :global(html[data-cards='full']) & {
+    color: #dfe3e7;
+  }
+}
+
+// The same three figures on every card, side by side, each its figure over its name, under a rule.
+.stats {
+  display: grid;
+  // Each column as wide as its figure or name, the three spread across the card; they shrink (with an ellipsis) only
+  // on a card too narrow for them.
+  grid-template-columns: repeat(3, auto);
+  justify-content: space-between;
+  gap: variables.$space2;
+  margin: 0;
+  padding: variables.$space2 0 0;
+  border-top: 1px solid variables.$border;
+  list-style: none;
+  line-height: 1.3;
+
+  :global(html[data-cards='full']) & {
+    border-top-color: rgba(255, 255, 255, 0.18);
+  }
+
+  li {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+  }
+
+  b {
+    @include mixins.mono;
+    color: variables.$text;
+    font-size: variables.$textSizeM;
+    font-weight: variables.$weightSemibold;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+
+    :global(html[data-cards='full']) & {
+      color: #fff;
+    }
+  }
+
+  span {
+    font-size: variables.$textSize2XS;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}
+
+.bottom {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  grid-template-areas: 'return spark';
+  gap: variables.$space3;
+  align-items: end;
+  margin-top: auto;
+}
+
+.bottom > div:first-child {
+  grid-area: return;
+  display: flex;
+  flex-direction: column;
+}
+
+.label {
+  font-size: variables.$textSizeXS;
+  font-weight: variables.$weightRegular;
+  color: variables.$textMuted;
+
+  :global(html[data-cards='full']) & {
+    color: #cfd4d9;
+  }
+}
+
+.return {
+  @include mixins.display;
+  @include mixins.mono;
+  display: flex;
+  align-items: center;
+  gap: variables.$space2;
+  font-size: variables.$textSizeXL;
+  line-height: 1.1;
+
+  // Full art: the figure is white and a dot carries the colour, so it never sits green on green.
+  :global(html[data-cards='full']) & {
+    color: #fff;
+
+    &::before {
+      content: '';
+      flex: none;
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: rgba(255, 255, 255, 0.6);
+    }
+  }
+}
+
+.up {
+  color: variables.$positive;
+
+  :global(html[data-cards='full']) &::before {
+    background: #4ade80;
+  }
+}
+
+.down {
+  color: variables.$negative;
+
+  :global(html[data-cards='full']) &::before {
+    background: #fb7185;
+  }
+}
+
+.spark {
+  grid-area: spark;
+
+  :global(html[data-cards='full']) & svg {
+    color: rgba(255, 255, 255, 0.9) !important;
+  }
+}
+
+// The visitor's own money in this vault.
+.mine {
+  padding: 3px 8px;
+  border-radius: var(--radius-chip);
+  background: rgba(255, 255, 255, 0.9);
+  color: #0b0e12;
+  font-weight: variables.$weightBold;
+}
+
+// The contract would refuse a deposit: said on the card, before anyone tries.
+.closed {
+  align-self: flex-start;
+  margin-bottom: 4px;
+  padding: 2px 8px;
+  border-radius: var(--radius-chip);
+  background: rgba(0, 0, 0, 0.55);
+  color: #ffb4a8;
+
+  :global(html[data-cards='aura']) & {
+    background: color-mix(in srgb, variables.$negative 14%, transparent);
+    color: variables.$negative;
+  }
+  font-size: variables.$textSize2XS;
+  font-weight: variables.$weightBold;
+}
+
+// Floating ink: a panel in the theme's colours, the ink framed on it like a print. Declared after the three looks
+// above (same specificity), so it wins and resets what they set.
+:global(html[data-art='ink']),
+:global(html[data-art='inkSoft']) {
+  // As tall as the content, so a long name or more facts never push the figures out of the card.
+  .tile {
+    --card-bg: #{variables.$surface};
+    --card-fg: #{variables.$text};
+    aspect-ratio: auto;
+    padding: variables.$space2;
+    border-color: variables.$border;
+    background: var(--card-bg);
+    color: var(--card-fg);
+
+    &:hover {
+      border-color: variables.$textMuted;
+    }
+  }
+
+  .head {
+    position: relative;
+    flex: none;
+    height: 168px;
+    overflow: hidden;
+    border-radius: variables.$radiusS;
+    box-shadow: inset 0 0 0 1px variables.$border;
+    color: variables.$text;
+  }
+
+  .artLayer {
+    opacity: 1;
+    filter: none;
+    -webkit-mask-image: none;
+    mask-image: none;
+  }
+
+  .veil {
+    display: none;
+  }
+
+  .headContent {
+    padding: variables.$space2;
+  }
+
+  // Labels on the ink are slips of the card, so they read on any colour of ink.
+  .source {
+    padding: 3px 7px;
+    border: 1px solid variables.$border;
+    border-radius: var(--radius-tiny);
+    background: var(--card-bg);
+    color: var(--card-fg);
+  }
+
+  .mark {
+    color: variables.$accent;
+  }
+
+  .closed {
+    margin-bottom: 2px;
+    padding: 0;
+    background: none;
+    color: variables.$negative;
+  }
+
+  .body {
+    flex: 1;
+    padding: variables.$space3 variables.$space2 variables.$space1;
+  }
+
+  .leader,
+  .stats span,
+  .label {
+    color: variables.$textMuted;
+  }
+
+  .return {
+    color: variables.$text;
+
+    &::before {
+      display: none;
+    }
+  }
+
+  .up {
+    color: variables.$positive;
+  }
+
+  .down {
+    color: variables.$negative;
+  }
+
+  .spark svg {
+    color: variables.$text !important;
+  }
+
+  .mine {
+    background: variables.$text;
+    color: variables.$surface;
+  }
+}
+
+// A paper material (html[data-surface]: cardboard, letterpress) gives an ink card its texture, edge and
+// corners.
+:global(html[data-art='ink'][data-surface='board']),
+:global(html[data-art='inkSoft'][data-surface='board']),
+:global(html[data-art='ink'][data-surface='press']),
+:global(html[data-art='inkSoft'][data-surface='press']) {
+  .tile {
+    border-color: var(--panel-border);
+    border-radius: var(--panel-radius);
+    background: var(--panel-bg);
+    box-shadow: var(--panel-shadow);
+  }
+}
+
+// Soft ink: the ink out of focus, scaled up so the blur never shows the card's edge.
+:global(html[data-art='inkSoft']) {
+  .artLayer {
+    filter: blur(3px);
+    transform: scale(1.04);
+  }
+}
+
+// Card art (html[data-print]): how much of an ink card the print takes. Muted and band quieten the ink into the
+// card's colour; band keeps only a strip of it along the top; stamp keeps a small square beside the name.
+:global(html[data-print='muted']),
+:global(html[data-print='band']) {
+  .artLayer {
+    opacity: 0.5;
+    filter: saturate(0.5) contrast(0.82);
+  }
+}
+
+:global(html[data-art='inkSoft'][data-print='muted']),
+:global(html[data-art='inkSoft'][data-print='band']) {
+  .artLayer {
+    filter: blur(3px) saturate(0.5) contrast(0.82);
+  }
+}
+
+:global(html[data-art='ink'][data-print='band']),
+:global(html[data-art='inkSoft'][data-print='band']) {
+  // A strip, not a share of the card: the card is as tall as its figures.
+  .tile {
+    aspect-ratio: auto;
+  }
+
+  .head {
+    height: 112px;
+  }
+
+  .body {
+    gap: variables.$space4;
+  }
+}
+
+:global(html[data-art='ink'][data-print='stamp']),
+:global(html[data-art='inkSoft'][data-print='stamp']) {
+  // No fixed shape: the card is as tall as its figures.
+  .tile {
+    aspect-ratio: auto;
+  }
+
+  .head {
+    height: auto;
+    overflow: visible;
+    border-radius: 0;
+    box-shadow: none;
+  }
+
+  .artLayer {
+    inset: 0 auto auto 0;
+    width: 64px;
+    height: 64px;
+    overflow: hidden;
+    border-radius: variables.$radiusS;
+    box-shadow: inset 0 0 0 1px variables.$border;
+    filter: none;
+    transform: none;
+  }
+
+  .headContent {
+    height: auto;
+    min-height: 64px;
+    padding: 0 0 0 76px;
+    gap: 6px;
+  }
+}
+
+// Bleed: no frame, the ink runs to the card's edges and has faded into the card's colour by the end of the head, so the
+// name below starts on clean card colour.
+:global(html[data-art='ink'][data-print='bleed']),
+:global(html[data-art='inkSoft'][data-print='bleed']) {
+  // A low head of fixed height; the card is as tall as its figures.
+  .tile {
+    aspect-ratio: auto;
+  }
+
+  .head {
+    position: static;
+    height: 96px;
+    overflow: visible;
+    border-radius: 0;
+    box-shadow: none;
+  }
+
+  .artLayer {
+    z-index: -1;
+    filter: saturate(0.75);
+    // Gone by the head's end (the card's padding plus the 96px head).
+    -webkit-mask-image: linear-gradient(180deg, #000 0, #000 24px, transparent 104px);
+    mask-image: linear-gradient(180deg, #000 0, #000 24px, transparent 104px);
+  }
+
+  .headContent {
+    position: relative;
+  }
+}
+
+:global(html[data-art='inkSoft'][data-print='bleed']) .artLayer {
+  filter: blur(3px) saturate(0.75);
+}

@@ -1,0 +1,152 @@
+@use '@/styles/variables';
+@use '@/styles/mixins';
+
+.panel {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  height: 100%;
+}
+
+.tabs {
+  display: flex;
+  border-bottom: 1px solid variables.$border;
+}
+
+.tab {
+  flex: 1;
+  height: 36px;
+  border: none;
+  border-bottom: 2px solid transparent;
+  margin-bottom: -1px;
+  background: none;
+  color: variables.$textMuted;
+  font-size: variables.$textSizeXS;
+  font-weight: variables.$weightMedium;
+  cursor: pointer;
+
+  &:hover {
+    color: variables.$text;
+  }
+}
+
+.active {
+  color: variables.$text;
+  border-bottom-color: variables.$accent;
+}
+
+.book {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-width: none;
+  font-size: variables.$textSizeXS;
+  @include mixins.mono;
+}
+
+.head,
+.row,
+.spread {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr;
+  align-items: center;
+  height: 21px;
+  padding: 0 variables.$space3;
+
+  > span:nth-child(n + 2) {
+    text-align: right;
+  }
+}
+
+.head {
+  height: 26px;
+  color: variables.$textMuted;
+  font-size: variables.$textSize2XS;
+}
+
+.row {
+  position: relative;
+  width: 100%;
+  border: none;
+  background: none;
+  color: variables.$text;
+  font: inherit;
+  cursor: pointer;
+
+  > span:not(.bar) {
+    position: relative;
+  }
+
+  &:hover {
+    background: color-mix(in srgb, variables.$text 4%, transparent);
+  }
+}
+
+.static {
+  cursor: default;
+
+  > span:nth-child(n + 2) {
+    text-align: right;
+  }
+}
+
+.bar {
+  position: absolute;
+  top: 1px;
+  bottom: 1px;
+  right: 0;
+}
+
+.askBar {
+  background: color-mix(in srgb, variables.$negative 13%, transparent);
+}
+
+.bidBar {
+  background: color-mix(in srgb, variables.$positive 13%, transparent);
+}
+
+.ask {
+  color: variables.$negative;
+}
+
+.bid {
+  color: variables.$positive;
+}
+
+.spread {
+  height: 26px;
+  background: variables.$surfaceRaised;
+  color: variables.$textMuted;
+}
+
+.muted {
+  color: variables.$textMuted;
+}
+
+.empty {
+  padding: variables.$space3;
+  color: variables.$textMuted;
+}
+
+// Price grouping and size unit, above the column heads.
+.toolbar {
+  display: flex;
+  justify-content: space-between;
+  gap: variables.$space2;
+  padding: 6px variables.$space3 2px;
+}
+
+.select {
+  height: 24px;
+  padding: 0 6px;
+  border: 1px solid variables.$border;
+  border-radius: var(--radius-tiny);
+  background: variables.$surface;
+  color: variables.$text;
+  font: inherit;
+  font-size: variables.$textSize2XS;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}

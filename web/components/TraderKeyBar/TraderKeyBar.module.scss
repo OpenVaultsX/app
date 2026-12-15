@@ -1,0 +1,29 @@
+@use '@/styles/variables';
+
+.bar {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: variables.$space3;
+  padding: variables.$space2 variables.$space4;
+  border-radius: var(--radius-control);
+  border: 1px solid variables.$border;
+  font-size: variables.$textSizeS;
+}
+
+.text {
+  margin: 0;
+  color: variables.$textMuted;
+}
+
+.actions {
+  display: flex;
+  gap: variables.$space2;
+}
+
+.error {
+  margin: 0;
+  color: variables.$negative;
+}

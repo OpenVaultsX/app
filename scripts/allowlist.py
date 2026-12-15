@@ -1,0 +1,91 @@
+#!/usr/bin/env python3
+"""Markets a strict vault may list, for VaultFactory.setSpotMarket / setHip3Dex (script/Allowlist.s.sol).
+
+Rules (open-risks R16, R17; facts H4, H8):
+- Spot: pairs quoted in USDC whose base token is the coin of a listed main-dex perp ("HYPE") or its Unit wrapper
+  ("UBTC" for BTC), AND whose spot price is within MAX_DEVIATION of that perp's oracle, AND that trade at least
+  MIN_VOLUME a day. Spot names are first come, first served: on 2026-12-13 "TRUMP", "PUMP", "BERA" and "MON" were
+  other tokens priced 60-99% away from the perp, which a name match alone would have valued at the real coin's price.
+  Orders are banded by, and the token valued at, the perp's oracle; a wrapper that later de-pegs is over-valued, so
+  review the list before sending it.
+- HIP-3: dexes in APPROVED_DEXES whose collateral is USDC and that have live markets.
+
+Usage: scripts/allowlist.py mainnet|testnet  -> contracts/script/allowlist/<network>.json
+"""
+import json, sys, urllib.request
+
+# Shared with the site's hardcoded-values page (web/lib/config/constants.ts).
+_RULES = json.load(open(__import__("os").path.join(__import__("os").path.dirname(__file__), "../web/lib/config/allowlist-rules.json")))
+APPROVED_DEXES = set(_RULES["approvedDexes"])
+MAX_DEVIATION = _RULES["maxDeviation"]
+MIN_VOLUME = _RULES["minVolumeUsd"]
+network = sys.argv[1] if len(sys.argv) > 1 else "mainnet"
+url = {"mainnet": "https://api.hyperliquid.xyz/info", "testnet": "https://api.hyperliquid-testnet.xyz/info"}[network]
+
+
+def info(body):
+    req = urllib.request.Request(url, json.dumps(body).encode(), {"Content-Type": "application/json"})
+    return json.load(urllib.request.urlopen(req, timeout=20))
+
+
+meta, perp_ctxs = info({"type": "metaAndAssetCtxs"})
+perps = {a["name"]: i for i, a in enumerate(meta["universe"]) if not a.get("isDelisted")}
+spot, spot_ctxs = info({"type": "spotMetaAndAssetCtxs"})
+ctx_by_coin = {c["coin"]: c for c in spot_ctxs}
+tokens = {t["index"]: t for t in spot["tokens"]}
+usdc = next(t["index"] for t in spot["tokens"] if t["name"] == "USDC")
+
+spots, skipped = [], []
+for pair in spot["universe"]:
+    if pair["tokens"][1] != usdc:
+        continue
+    base = tokens[pair["tokens"][0]]["name"]
+    coin = base if base in perps else base[1:] if base.startswith("U") and base[1:] in perps else None
+    if not coin:
+        continue
+    ctx = ctx_by_coin.get(pair["name"], {})
+    px = float(ctx.get("midPx") or ctx.get("markPx") or 0)
+    oracle = float(perp_ctxs[perps[coin]]["oraclePx"])
+    volume = float(ctx.get("dayNtlVlm") or 0)
+    deviation = abs(px / oracle - 1) if px and oracle else 1.0
+    name = f"{base}/USDC"
+    if deviation > MAX_DEVIATION:
+        skipped.append(f"{name}: price {px:g} is {deviation:.0%} from {coin} at {oracle:g} (another token?)")
+    elif volume < MIN_VOLUME:
+        skipped.append(f"{name}: ${volume:,.0f} traded in 24h")
+    else:
+        spots.append({"spotIndex": pair["index"], "oraclePerp": perps[coin], "pair": name, "perp": coin})
+
+dexes = []
+for i, dex in enumerate(info({"type": "perpDexs"})):
+    if not dex or i == 0 or dex["name"] not in APPROVED_DEXES:
+        continue
+    dmeta = info({"type": "meta", "dex": dex["name"]})
+    live = sum(1 for a in dmeta["universe"] if not a.get("isDelisted"))
+    if dmeta.get("collateralToken") == usdc and live > 0:
+        dexes.append({"dex": i, "name": dex["name"], "fullName": dex["fullName"], "liveMarkets": live})
+
+out = f"contracts/script/allowlist/{network}.json"
+with open(out, "w") as f:
+    json.dump(
+        {
+            "network": network,
+            # Flat lists for script/Allowlist.s.sol (vm.parseJson); the details below are for review.
+            "spotIndexes": [s["spotIndex"] for s in spots],
+            "oraclePerps": [s["oraclePerp"] for s in spots],
+            "hip3DexIndexes": [d["dex"] for d in dexes],
+            "spots": spots,
+            "hip3Dexes": dexes,
+            "skipped": skipped,
+        },
+        f,
+        indent=2,
+    )
+    f.write("\n")
+print(f"{out}: {len(spots)} spot pairs, {len(dexes)} HIP-3 dexes")
+for s in spots:
+    print(f"  spot {s['spotIndex']:>4} {s['pair']:<14} oracle {s['perp']} (perp {s['oraclePerp']})")
+for d in dexes:
+    print(f"  hip3 dex {d['dex']} {d['name']} ({d['fullName']}), {d['liveMarkets']} live markets")
+for reason in skipped:
+    print(f"  skipped {reason}")

@@ -1,0 +1,52 @@
+@use '@/styles/variables';
+
+.faucet {
+  position: relative;
+  display: inline-flex;
+}
+
+.faucet {
+  align-items: center;
+  gap: 6px;
+}
+
+// The wallet-elsewhere warning, folded: a small mark that opens its text.
+.mark {
+  display: inline-grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border: 1px solid variables.$warning;
+  border-radius: 50%;
+  background: none;
+  color: variables.$warning;
+  font-size: variables.$textSizeXS;
+  font-weight: variables.$weightBold;
+  cursor: pointer;
+}
+
+.close {
+  position: absolute;
+  top: 4px;
+  right: 6px;
+  border: none;
+  background: none;
+  color: variables.$textMuted;
+  font-size: variables.$textSizeM;
+  cursor: pointer;
+}
+
+.warning {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  z-index: 30;
+  width: 320px;
+  padding: variables.$space3 variables.$space6 variables.$space3 variables.$space3;
+  background: variables.$surfaceRaised;
+  border: 1px solid variables.$warning;
+  border-radius: variables.$radiusS;
+  color: variables.$text;
+  font-size: variables.$textSizeS;
+  line-height: 1.5;
+}

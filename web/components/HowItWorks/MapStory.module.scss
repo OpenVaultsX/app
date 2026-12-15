@@ -1,0 +1,343 @@
+@use '@/styles/variables';
+@use '@/styles/mixins';
+
+$ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+$narrow: 900px;
+
+.story {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 300px;
+  gap: 40px;
+  margin-top: variables.$space6;
+
+  @media (max-width: $narrow) {
+    grid-template-columns: 1fr;
+    gap: 0;
+  }
+}
+
+/* ---------- Pinned map ---------- */
+
+.stage {
+  position: sticky;
+  top: 88px;
+  align-self: start;
+
+  @media (max-width: $narrow) {
+    display: none;
+  }
+}
+
+.frame {
+  position: relative;
+  padding: 28px 24px 22px;
+  border-radius: var(--radius-panel);
+  border: 1px solid variables.$border;
+  background:
+    linear-gradient(color-mix(in srgb, variables.$text 4%, transparent) 1px, transparent 1px) 0 0 / 28px 28px,
+    linear-gradient(90deg, color-mix(in srgb, variables.$text 4%, transparent) 1px, transparent 1px) 0 0 / 28px 28px,
+    variables.$surface;
+  overflow: hidden;
+}
+
+.canvas {
+  position: relative;
+}
+
+.wires {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.boundary {
+  stroke: color-mix(in srgb, variables.$hyperliquid 35%, transparent);
+  stroke-width: 1;
+  stroke-dasharray: 3 7;
+}
+
+.zone {
+  position: absolute;
+  bottom: -5%;
+  font-size: variables.$textSize2XS;
+  font-weight: variables.$weightSemibold;
+  letter-spacing: 0.04em;
+  color: variables.$textMuted;
+}
+
+.zoneEvm {
+  right: calc(30% + 12px);
+}
+
+.zoneCore {
+  left: calc(70% + 12px);
+  color: variables.$hyperliquid;
+}
+
+.line,
+.head {
+  fill: none;
+  stroke-width: 1.75;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  transition:
+    stroke 0.5s ease,
+    opacity 0.5s ease;
+}
+
+.line {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+}
+
+.head,
+.edgeLabel {
+  opacity: 0;
+}
+
+.edgeLabel {
+  font-size: variables.$textSizeS;
+  fill: variables.$textMuted;
+  transition:
+    opacity 0.5s ease,
+    fill 0.5s ease;
+}
+
+.edge {
+  .line,
+  .head {
+    stroke: color-mix(in srgb, variables.$text 22%, transparent);
+  }
+
+  &.on {
+    .line,
+    .head {
+      stroke: variables.$accent;
+    }
+
+    .edgeLabel {
+      fill: variables.$text;
+    }
+  }
+}
+
+.spark {
+  animation: sparkIn 0.3s ease 1.6s both;
+  fill: variables.$accent;
+  stroke: variables.$bg;
+  stroke-width: 1.5;
+}
+
+// The first draw: lines trace in one after another, then heads and labels.
+.drawn {
+  .line {
+    stroke-dashoffset: 0;
+    transition:
+      stroke-dashoffset 0.8s $ease calc(0.5s + var(--i) * 0.1s),
+      stroke 0.5s ease;
+  }
+
+  .head {
+    opacity: 1;
+    transition:
+      opacity 0.3s ease calc(1.1s + var(--i) * 0.1s),
+      stroke 0.5s ease;
+  }
+
+  .edgeLabel {
+    opacity: 0.45;
+    transition:
+      opacity 0.3s ease calc(1.1s + var(--i) * 0.1s),
+      fill 0.5s ease;
+  }
+
+  .edge.on .edgeLabel {
+    opacity: 1;
+  }
+}
+
+.node {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 3px;
+  padding: 0 12px;
+  border-radius: var(--radius-control);
+  border: 1px solid variables.$border;
+  background: variables.$surfaceRaised;
+  opacity: 0;
+  transform: translateY(10px) scale(0.98);
+  transition:
+    opacity 0.5s $ease,
+    transform 0.5s $ease,
+    border-color 0.5s ease,
+    box-shadow 0.5s ease;
+
+  strong {
+    font-size: variables.$textSizeS;
+    font-weight: variables.$weightSemibold;
+    letter-spacing: -0.01em;
+    white-space: nowrap;
+  }
+
+  span {
+    font-size: variables.$textSizeXS;
+    line-height: 1.35;
+    color: variables.$textMuted;
+  }
+}
+
+.drawn .node {
+  opacity: 0.4;
+  transform: none;
+  transition-delay: calc(var(--i) * 60ms), calc(var(--i) * 60ms), 0s, 0s;
+
+  &.on {
+    opacity: 1;
+    border-color: variables.$accent;
+  }
+}
+
+.core {
+  border-style: dashed;
+
+  strong {
+    color: variables.$hyperliquid;
+  }
+}
+
+.drawn .core.on {
+  border-color: variables.$hyperliquid;
+}
+
+.actor {
+  align-items: center;
+  border-radius: var(--radius-chip);
+  padding: 0;
+
+  strong {
+    font-size: variables.$textSizeS;
+  }
+}
+
+.progress {
+  display: flex;
+  gap: 6px;
+  justify-content: flex-start;
+  margin-top: 22px;
+  list-style: none;
+
+  li {
+    width: 18px;
+    height: 3px;
+    border-radius: var(--radius-tiny);
+    background: color-mix(in srgb, variables.$text 15%, transparent);
+    transition:
+      width 0.4s $ease,
+      background 0.4s ease;
+  }
+
+  .current {
+    width: 36px;
+    background: variables.$accent;
+  }
+}
+
+/* ---------- Chapters ---------- */
+
+.chapters {
+  padding-block: 18vh 30vh;
+
+  @media (max-width: $narrow) {
+    padding-block: 0;
+    display: grid;
+    gap: variables.$space4;
+  }
+}
+
+.chapter {
+  min-height: 62vh;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  opacity: 0.28;
+  transition: opacity 0.5s ease;
+
+  &.current {
+    opacity: 1;
+  }
+
+  @media (max-width: $narrow) {
+    min-height: 0;
+    opacity: 1;
+    padding: variables.$space5;
+    border-radius: var(--radius-panel);
+    border: 1px solid variables.$border;
+    background: variables.$surface;
+  }
+
+  h3 {
+    @include mixins.display;
+    margin-top: variables.$space2;
+    font-size: variables.$textSizeXL;
+    line-height: 1.1;
+  }
+
+  p {
+    margin-top: variables.$space3;
+    font-size: variables.$textSizeM;
+    line-height: 1.65;
+    color: variables.$textMuted;
+  }
+}
+
+.index {
+  @include mixins.mono;
+  font-size: variables.$textSizeXS;
+  font-weight: variables.$weightSemibold;
+  color: variables.$accent;
+}
+
+.routes {
+  display: none;
+  margin-top: variables.$space3;
+  list-style: none;
+  font-size: variables.$textSizeS;
+
+  @media (max-width: $narrow) {
+    display: grid;
+    gap: 4px;
+  }
+
+  b {
+    color: variables.$accent;
+  }
+
+  em {
+    font-style: normal;
+    color: variables.$textMuted;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .story * {
+    transition: none !important;
+  }
+
+  .spark {
+    display: none;
+  }
+}
+
+.settled .spark {
+  animation-delay: 0s;
+}
+
+@keyframes sparkIn {
+  from {
+    opacity: 0;
+  }
+}

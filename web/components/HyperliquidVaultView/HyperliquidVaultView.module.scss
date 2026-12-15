@@ -1,0 +1,14 @@
+@use '@/styles/variables';
+@use '@/styles/mixins';
+
+.about {
+  display: flex;
+  flex-direction: column;
+  gap: variables.$space3;
+  max-width: 68ch;
+  line-height: 1.55;
+}
+
+.muted {
+  color: variables.$textMuted;
+}

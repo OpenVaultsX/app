@@ -1,0 +1,411 @@
+@use '@/styles/variables';
+@use '@/styles/mixins';
+
+$ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+$stepTime: 0.35s;
+
+.compare {
+  margin-top: variables.$space6;
+}
+
+.lanes {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: variables.$space5;
+
+  @include mixins.mobile {
+    grid-template-columns: 1fr;
+  }
+}
+
+.lane {
+  --lane: #{variables.$textMuted};
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: variables.$space5 variables.$space5 variables.$space6;
+  border-radius: var(--radius-panel);
+  border: 1px solid variables.$border;
+  background: variables.$surface;
+  overflow: hidden;
+
+  header {
+    align-self: stretch;
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: variables.$space3;
+    margin-bottom: variables.$space5;
+  }
+
+  h3 {
+    @include mixins.display;
+    font-size: variables.$textSizeXL;
+  }
+}
+
+.strict {
+  --lane: #{variables.$accent};
+}
+
+.tag {
+  padding: 3px 8px;
+  border-radius: var(--radius-chip);
+  font-size: variables.$textSizeXS;
+  font-weight: variables.$weightSemibold;
+  color: variables.$textMuted;
+  border: 1px solid variables.$border;
+}
+
+.box {
+  width: min(100%, 300px);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: variables.$space3 variables.$space4;
+  border-radius: var(--radius-control);
+  border: 1px solid variables.$border;
+  background: variables.$surfaceRaised;
+  text-align: center;
+
+  strong {
+    font-weight: variables.$weightSemibold;
+  }
+
+  span {
+    font-size: variables.$textSizeXS;
+    line-height: 1.4;
+    color: variables.$textMuted;
+  }
+}
+
+.actor {
+  width: auto;
+  padding: 6px 18px;
+  border-radius: var(--radius-chip);
+  font-size: variables.$textSizeS;
+  font-weight: variables.$weightSemibold;
+}
+
+.core {
+  border-style: dashed;
+  border-color: color-mix(in srgb, variables.$hyperliquid 60%, transparent);
+
+  strong {
+    color: variables.$hyperliquid;
+  }
+}
+
+.gate {
+  border-color: var(--lane);
+
+  ul {
+    display: grid;
+    gap: 6px;
+    margin-top: variables.$space2;
+    list-style: none;
+    text-align: left;
+  }
+
+  li {
+    position: relative;
+    padding-left: 24px;
+    font-size: variables.$textSizeS;
+    line-height: 1.4;
+
+    &::before {
+      content: '✓';
+      position: absolute;
+      left: 0;
+      top: 0;
+      width: 17px;
+      height: 17px;
+      display: grid;
+      place-items: center;
+      border-radius: 50%;
+      font-size: variables.$textSize2XS;
+      font-weight: variables.$weightBold;
+      color: variables.$accentInk;
+      background: var(--lane);
+    }
+  }
+}
+
+.wire {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 64px;
+  width: 100%;
+}
+
+.track {
+  position: absolute;
+  left: 50%;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  transform: translateX(-50%);
+  background: color-mix(in srgb, var(--lane) 80%, transparent);
+  transform-origin: top;
+
+  // The spark that keeps running down the wire once it is drawn.
+  i {
+    position: absolute;
+    left: 50%;
+    top: 0;
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--lane);
+    transform: translate(-50%, -50%);
+    opacity: 0;
+  }
+
+  &::after {
+    content: '';
+    position: absolute;
+    left: 50%;
+    bottom: 0;
+    width: 8px;
+    height: 8px;
+    border-right: 2px solid var(--lane);
+    border-bottom: 2px solid var(--lane);
+    transform: translate(-50%, -2px) rotate(45deg);
+  }
+}
+
+.wireLabel {
+  position: relative;
+  left: calc(50% + 14px);
+  margin-right: auto;
+  max-width: calc(50% - 14px);
+  font-size: variables.$textSizeXS;
+  color: variables.$textMuted;
+}
+
+.code {
+  font-family: variables.$fontMono;
+  color: variables.$text;
+}
+
+.bypass {
+  margin-top: variables.$space4;
+  padding: 6px 12px;
+  border-radius: var(--radius-control);
+  border: 1px dashed variables.$border;
+  font-size: variables.$textSizeXS;
+  color: variables.$textMuted;
+}
+
+/* Entrance: boxes and wires appear top to bottom, the checks tick one by one, then sparks start running. */
+
+[data-reveal] {
+  .box,
+  .bypass,
+  .wireLabel {
+    opacity: 0;
+    transform: translateY(8px);
+    transition:
+      opacity 0.45s $ease,
+      transform 0.45s $ease;
+    transition-delay: calc(var(--step, 0) * #{$stepTime});
+  }
+
+  .wire .wireLabel {
+    transition-delay: calc(var(--step) * #{$stepTime} + 0.15s);
+  }
+
+  .track {
+    transform: translateX(-50%) scaleY(0);
+    transition: transform 0.4s $ease;
+    transition-delay: calc(var(--step) * #{$stepTime});
+  }
+
+  .gate li::before {
+    transform: scale(0);
+    transition: transform 0.35s cubic-bezier(0.3, 1.6, 0.5, 1);
+    transition-delay: calc(0.9s + var(--tick) * 0.3s);
+  }
+
+  .outcome {
+    opacity: 0;
+    transform: translateY(10px);
+    transition:
+      opacity 0.5s $ease,
+      transform 0.5s $ease;
+  }
+
+  .good {
+    transition-delay: 0.25s;
+  }
+}
+
+[data-reveal][data-on] {
+  .box,
+  .bypass,
+  .wireLabel,
+  .outcome {
+    opacity: 1;
+    transform: none;
+  }
+
+  .track {
+    transform: translateX(-50%) scaleY(1);
+  }
+
+  .track i {
+    animation: run 1.6s linear 3;
+    animation-delay: calc(2s + var(--step) * 0.3s);
+  }
+
+  .gate li::before {
+    transform: none;
+  }
+}
+
+@keyframes run {
+  0% {
+    top: 0;
+    opacity: 0;
+  }
+
+  15% {
+    opacity: 1;
+  }
+
+  85% {
+    opacity: 1;
+  }
+
+  100% {
+    top: 100%;
+    opacity: 0;
+  }
+}
+
+/* ---------- Attack ---------- */
+
+.attack {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr);
+  gap: variables.$space5;
+  margin-top: variables.$space5;
+  padding: variables.$space5;
+  border-radius: var(--radius-panel);
+  border: 1px solid variables.$border;
+  background: variables.$surface;
+
+  @include mixins.tablet {
+    grid-template-columns: 1fr;
+  }
+
+  h3 {
+    font-size: variables.$textSizeL;
+    font-weight: variables.$weightSemibold;
+    letter-spacing: -0.015em;
+    line-height: 1.25;
+  }
+}
+
+.attackText p {
+  margin-top: variables.$space2;
+  font-size: variables.$textSizeS;
+  line-height: 1.6;
+  color: variables.$textMuted;
+}
+
+.outcomes {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: variables.$space3;
+
+  @include mixins.mobile {
+    grid-template-columns: 1fr;
+  }
+}
+
+.outcome {
+  --tone: #{variables.$negative};
+  display: flex;
+  gap: variables.$space3;
+  padding: variables.$space4;
+  border-radius: var(--radius-control);
+  border: 1px solid variables.$border;
+
+  strong {
+    font-size: variables.$textSizeS;
+  }
+
+  p {
+    margin-top: 4px;
+    font-size: variables.$textSizeS;
+    line-height: 1.5;
+  }
+}
+
+.good {
+  --tone: #{variables.$positive};
+}
+
+.mark {
+  flex: none;
+  // Small, level with the title beside it.
+  width: 12px;
+  height: 12px;
+  margin-top: 3px;
+  // Smaller than the type scale on purpose: a glyph inside a 12px dot.
+  font-size: 0.6em;
+  line-height: 1;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  font-weight: variables.$weightBold;
+  color: variables.$bg;
+  background: var(--tone);
+}
+
+/* ---------- Table ---------- */
+
+.table {
+  width: 100%;
+  margin-top: variables.$space5;
+  border-collapse: collapse;
+  font-size: variables.$textSizeS;
+
+  th,
+  td {
+    padding: variables.$space3 variables.$space4;
+    text-align: left;
+    vertical-align: top;
+    border-bottom: 1px solid variables.$border;
+  }
+
+  thead th {
+    font-size: variables.$textSizeXS;
+    font-weight: variables.$weightSemibold;
+    color: variables.$textMuted;
+  }
+
+  tbody th {
+    font-weight: variables.$weightMedium;
+    color: variables.$textMuted;
+    width: 30%;
+  }
+
+  @include mixins.mobile {
+    th,
+    td {
+      padding: variables.$space2;
+    }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .compare * {
+    transition: none !important;
+    animation: none !important;
+  }
+}

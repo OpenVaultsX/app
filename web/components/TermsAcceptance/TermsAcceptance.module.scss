@@ -1,0 +1,49 @@
+@use '@/styles/variables';
+
+// The panel, list and buttons come from ui/Confirm; these are the parts only this dialog has.
+.dialog {
+  width: min(480px, calc(100vw - 32px));
+
+  button:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+}
+
+.links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: variables.$space4;
+  font-size: variables.$textSizeS;
+
+  a {
+    color: variables.$accent;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+}
+
+.check {
+  display: flex;
+  align-items: flex-start;
+  gap: variables.$space2;
+  font-size: variables.$textSizeS;
+  line-height: 1.45;
+  cursor: pointer;
+
+  input {
+    margin-top: 3px;
+    flex-shrink: 0;
+    accent-color: variables.$accent;
+  }
+}
+
+.note {
+  font-size: variables.$textSizeXS;
+  color: variables.$textMuted;
+}
+
+.error {
+  font-size: variables.$textSizeXS;
+  color: variables.$negative;
+}

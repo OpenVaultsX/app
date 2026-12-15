@@ -1,0 +1,131 @@
+@use '@/styles/variables';
+@use '@/styles/mixins';
+
+.view {
+  display: flex;
+  flex-direction: column;
+  gap: variables.$space5;
+}
+
+.columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 360px;
+  gap: variables.$space5;
+  align-items: start;
+
+  @include mixins.tablet {
+    grid-template-columns: 1fr;
+  }
+}
+
+.main {
+  display: flex;
+  flex-direction: column;
+  gap: variables.$space5;
+  min-width: 0;
+}
+
+.side {
+  display: flex;
+  flex-direction: column;
+  gap: variables.$space4;
+  position: sticky;
+  top: 76px;
+  min-width: 0;
+
+  @include mixins.tablet {
+    position: static;
+    order: -1;
+  }
+}
+
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: variables.$space6;
+}
+
+.note {
+  color: variables.$textMuted;
+}
+
+.idle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: variables.$space3;
+  margin-bottom: variables.$space4;
+  padding: variables.$space3 variables.$space4;
+  border: 1px solid color-mix(in srgb, variables.$info 40%, transparent);
+  border-radius: variables.$radiusS;
+  background: color-mix(in srgb, variables.$info 8%, transparent);
+  font-size: variables.$textSizeS;
+}
+
+.idleError {
+  margin: calc(-1 * variables.$space2) 0 variables.$space4;
+  font-size: variables.$textSizeS;
+  color: variables.$negative;
+}
+
+// The owner's settings, opened from the header: a centred panel over a dimmed page.
+.settings {
+  width: min(720px, calc(100vw - 32px));
+  max-height: calc(100vh - 48px);
+  padding: 0;
+  border: none;
+  background: none;
+  color: variables.$text;
+  overflow: visible;
+
+  &::backdrop {
+    background: rgba(4, 6, 10, 0.6);
+  }
+
+  &[open] {
+    animation: settingsIn 160ms ease-out;
+  }
+}
+
+@keyframes settingsIn {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.settingsPanel {
+  position: relative;
+  max-height: calc(100vh - 48px);
+  overflow: auto;
+  border: 1px solid variables.$border;
+  border-radius: variables.$radius;
+  background: variables.$surface;
+}
+
+.settingsClose {
+  position: absolute;
+  top: variables.$space3;
+  right: variables.$space3;
+  z-index: 1;
+  width: 30px;
+  height: 30px;
+  border: none;
+  border-radius: var(--radius-control);
+  background: color-mix(in srgb, variables.$text 6%, transparent);
+  color: variables.$textMuted;
+  font-size: variables.$textSizeML;
+
+  &:hover {
+    color: variables.$text;
+  }
+}
+
+// The API key dialog holds one small panel.
+.narrow {
+  width: min(520px, calc(100vw - 32px));
+}

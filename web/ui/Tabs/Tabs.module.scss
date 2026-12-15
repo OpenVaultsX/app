@@ -1,0 +1,89 @@
+@use '@/styles/variables';
+@use '@/styles/mixins';
+
+// The selected highlight is one element that slides between tabs (useIndicator) with a soft spring; labels keep
+// one weight so nothing reflows when the selection changes.
+$spring: cubic-bezier(0.34, 1.32, 0.5, 1);
+
+.tabs {
+  position: relative;
+  display: flex;
+  gap: 2px;
+  padding: 3px;
+  @include mixins.glassWell;
+}
+
+.indicator {
+  position: absolute;
+  top: 0;
+  left: 0;
+  border-radius: var(--radius-control);
+  pointer-events: none;
+  @include mixins.glassLens;
+  transition:
+    transform 420ms $spring,
+    width 420ms $spring,
+    opacity 200ms ease;
+
+  @media (prefers-reduced-motion: reduce) {
+    transition: none;
+  }
+}
+
+.tab {
+  position: relative;
+  flex: 1;
+  height: 30px;
+  padding: 0 12px;
+  border: none;
+  border-radius: var(--radius-control);
+  background: none;
+  color: variables.$textMuted;
+  font-size: variables.$textSizeS;
+  font-weight: variables.$weightMedium;
+  cursor: pointer;
+  transition:
+    color 240ms ease,
+    transform 160ms ease;
+
+  &:hover {
+    color: variables.$text;
+  }
+
+  // A small give under the finger.
+  &:active {
+    transform: scale(0.96);
+  }
+}
+
+.active {
+  color: variables.$text;
+}
+
+.underline {
+  gap: variables.$space5;
+  padding: 0;
+  background: none;
+  border: none;
+  border-bottom: 1px solid variables.$border;
+  border-radius: 0;
+  box-shadow: none;
+  overflow-x: auto;
+  scrollbar-width: none;
+
+  .indicator {
+    top: auto !important;
+    bottom: -1px;
+    height: 2px !important;
+    border-radius: var(--radius-tiny);
+    background: variables.$accent;
+    box-shadow: none;
+  }
+
+  .tab {
+    flex: none;
+    height: 44px;
+    padding: 0;
+    border-radius: 0;
+  }
+}

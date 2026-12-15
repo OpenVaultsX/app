@@ -1,0 +1,426 @@
+@use '@/styles/variables';
+@use '@/styles/mixins';
+
+// Dense trading form: 12px type, 34px controls, thin lines.
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: variables.$space3;
+  font-size: variables.$textSizeXS;
+}
+
+.pills {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+
+.pill {
+  height: 30px;
+  border: 1px solid variables.$border;
+  border-radius: var(--radius-chip);
+  background: variables.$surfaceRaised;
+  color: variables.$text;
+  font-size: variables.$textSizeXS;
+  font-weight: variables.$weightMedium;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+
+  &:is(button) {
+    cursor: pointer;
+  }
+
+  &:is(button):hover:not(:disabled) {
+    border-color: variables.$accent;
+  }
+
+  &:disabled {
+    cursor: default;
+  }
+}
+
+.typeTabs {
+  display: flex;
+  gap: variables.$space4;
+  border-bottom: 1px solid variables.$border;
+}
+
+.typeTab {
+  height: 30px;
+  padding: 0;
+  border: none;
+  border-bottom: 2px solid transparent;
+  margin-bottom: -1px;
+  background: none;
+  color: variables.$textMuted;
+  font-size: variables.$textSizeXS;
+  font-weight: variables.$weightMedium;
+  cursor: pointer;
+
+  &:hover {
+    color: variables.$text;
+  }
+}
+
+.typeActive {
+  color: variables.$text;
+  border-bottom-color: variables.$accent;
+}
+
+.sides {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  padding: 3px;
+  background: variables.$bg;
+  border-radius: var(--radius-control);
+}
+
+.sideButton {
+  height: 30px;
+  border: none;
+  border-radius: var(--radius-chip);
+  background: none;
+  color: variables.$textMuted;
+  font-size: variables.$textSizeXS;
+  font-weight: variables.$weightSemibold;
+  cursor: pointer;
+}
+
+.buyActive {
+  background: variables.$positive;
+  color: #fff;
+}
+
+.sellActive {
+  background: variables.$negative;
+  color: #fff;
+}
+
+.facts,
+.summary {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+
+  div {
+    display: flex;
+    justify-content: space-between;
+  }
+
+  dt {
+    color: variables.$textMuted;
+  }
+
+  dd {
+    margin: 0;
+    @include mixins.mono;
+  }
+}
+
+.summary {
+  padding-top: variables.$space2;
+  border-top: 1px solid variables.$border;
+}
+
+.field {
+  display: flex;
+  align-items: center;
+  gap: variables.$space2;
+  height: 36px;
+  padding: 0 variables.$space3;
+  border: 1px solid variables.$border;
+  border-radius: var(--radius-chip);
+  background: variables.$bg;
+
+  &:focus-within {
+    border-color: variables.$accent;
+  }
+
+  > span:first-child {
+    color: variables.$textMuted;
+    white-space: nowrap;
+  }
+
+  input {
+    flex: 1;
+    min-width: 0;
+    border: none;
+    background: none;
+    color: variables.$text;
+    text-align: right;
+    font-size: variables.$textSizeS;
+    outline: none;
+    @include mixins.mono;
+    // No spinner arrows: they crowded the number, and Hyperliquid has none.
+    -moz-appearance: textfield;
+
+    &::-webkit-inner-spin-button,
+    &::-webkit-outer-spin-button {
+      appearance: none;
+      margin: 0;
+    }
+  }
+}
+
+.fieldAction {
+  border: none;
+  background: none;
+  color: variables.$accent;
+  font-size: variables.$textSize2XS;
+  font-weight: variables.$weightSemibold;
+  cursor: pointer;
+}
+
+.slider {
+  display: flex;
+  align-items: center;
+  gap: variables.$space3;
+}
+
+.track {
+  position: relative;
+  flex: 1;
+  display: flex;
+  align-items: center;
+  height: 20px;
+
+  input[type='range'] {
+    position: relative;
+    z-index: 1;
+    width: 100%;
+    margin: 0;
+    appearance: none;
+    height: 4px;
+    border-radius: var(--radius-tiny);
+    background: linear-gradient(
+      to right,
+      variables.$accent var(--fill),
+      color-mix(in srgb, variables.$text 14%, transparent) var(--fill)
+    );
+    cursor: pointer;
+
+    &::-webkit-slider-thumb {
+      appearance: none;
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      background: variables.$surface;
+      border: 2px solid variables.$accent;
+      position: relative;
+      z-index: 2;
+    }
+
+    &::-moz-range-thumb {
+      width: 12px;
+      height: 12px;
+      border-radius: 50%;
+      background: variables.$surface;
+      border: 2px solid variables.$accent;
+    }
+  }
+}
+
+// Stops at 0 / 25 / 50 / 75 / 100 %, as on Hyperliquid; clickable.
+.ticks {
+  position: absolute;
+  inset: 0 7px;
+  z-index: 2;
+  pointer-events: none;
+}
+
+.tick {
+  position: absolute;
+  top: 50%;
+  width: 7px;
+  height: 7px;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: color-mix(in srgb, variables.$text 30%, variables.$surface);
+  transform: translate(-50%, -50%);
+  pointer-events: auto;
+  cursor: pointer;
+}
+
+.tickOn {
+  background: variables.$accent;
+}
+
+.pctBox {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  height: 30px;
+  padding: 0 8px;
+  border: 1px solid variables.$border;
+  border-radius: var(--radius-chip);
+  background: variables.$bg;
+
+  input {
+    width: 30px;
+    border: none;
+    background: none;
+    color: variables.$text;
+    text-align: right;
+    outline: none;
+    @include mixins.mono;
+    -moz-appearance: textfield;
+
+    &::-webkit-inner-spin-button,
+    &::-webkit-outer-spin-button {
+      appearance: none;
+      margin: 0;
+    }
+  }
+
+  span {
+    color: variables.$textMuted;
+  }
+}
+
+.unitSelect {
+  border: none;
+  background: none;
+  color: variables.$text;
+  font-size: variables.$textSizeXS;
+  font-weight: variables.$weightMedium;
+  cursor: pointer;
+  outline: none;
+}
+
+.tifLabel {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+
+  > span {
+    color: variables.$textMuted;
+    border-bottom: 1px dashed currentColor;
+  }
+}
+
+.accentValue {
+  color: variables.$accent;
+}
+
+.options {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.check {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: variables.$textMuted;
+  cursor: pointer;
+
+  input {
+    accent-color: variables.$accent;
+  }
+}
+
+.select {
+  height: 26px;
+  padding: 0 variables.$space2;
+  border: 1px solid variables.$border;
+  border-radius: var(--radius-chip);
+  background: variables.$bg;
+  color: variables.$text;
+  font-size: variables.$textSize2XS;
+}
+
+.submit {
+  height: 38px;
+  border: none;
+  border-radius: var(--radius-control);
+  font-size: variables.$textSizeS;
+  font-weight: variables.$weightSemibold;
+  cursor: pointer;
+
+  &:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+  }
+}
+
+.submitBuy {
+  background: variables.$positive;
+  color: #fff;
+}
+
+.submitSell {
+  background: variables.$negative;
+  color: #fff;
+}
+
+.up {
+  color: variables.$positive;
+}
+
+.down {
+  color: variables.$negative;
+}
+
+.note,
+.warning,
+.ok,
+.error {
+  font-size: variables.$textSize2XS;
+  line-height: 1.45;
+}
+
+.note {
+  color: variables.$textMuted;
+}
+
+.warning {
+  color: variables.$warning;
+}
+
+.ok {
+  color: variables.$positive;
+}
+
+.error {
+  color: variables.$negative;
+}
+
+// The vault's money is on HyperEVM, not on Hyperliquid: one click moves it so it can be traded.
+.fund {
+  display: flex;
+  flex-direction: column;
+  gap: variables.$space2;
+  padding: variables.$space3;
+  border: 1px solid color-mix(in srgb, variables.$accent 45%, transparent);
+  border-radius: var(--radius-control);
+  background: color-mix(in srgb, variables.$accent 8%, transparent);
+  font-size: variables.$textSize2XS;
+  line-height: 1.45;
+}
+
+.fundButton {
+  height: 30px;
+  border: none;
+  border-radius: var(--radius-chip);
+  background: variables.$accent;
+  color: variables.$accentInk;
+  font-size: variables.$textSizeXS;
+  font-weight: variables.$weightSemibold;
+
+  &:disabled {
+    opacity: 0.5;
+  }
+}
+
+// Why the order button is off: not enough free margin for this size.
+.blocked {
+  margin-top: calc(-1 * #{variables.$space2});
+  font-size: variables.$textSizeXS;
+  line-height: 1.45;
+  color: variables.$negative;
+}

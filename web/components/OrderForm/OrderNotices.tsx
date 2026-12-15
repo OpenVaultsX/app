@@ -1,0 +1,84 @@
+'use client';
+
+import React from 'react';
+import { useTranslations } from 'next-intl';
+
+import { isLocal } from '@/lib/config/network';
+import type { VaultDetails } from '@/lib/hooks/useVault';
+import { formatUsd, formatUsdValue } from '@/lib/utils/format';
+
+import styles from './OrderForm.module.scss';
+
+type Props = {
+  status: { tone: 'ok' | 'error'; text: string } | null;
+  details: VaultDetails;
+  isLeader: boolean;
+  strict: boolean;
+  /** A local devnet API key is set. */
+  hasAgentKey: boolean;
+  /** A Hyperliquid exchange client is ready. */
+  hasExchange: boolean;
+  strictBlocked: boolean;
+  tooLarge: boolean;
+  strictMax: number | null;
+  outOfBand: boolean;
+  /** A vault transaction is in flight. */
+  pending: boolean;
+  onDeploy: () => void;
+};
+
+/** The last order's result, idle margin to move to HyperCore, and why orders may be blocked. */
+const OrderNotices: React.FC<Props> = ({
+  status,
+  details,
+  isLeader,
+  strict,
+  hasAgentKey,
+  hasExchange,
+  strictBlocked,
+  tooLarge,
+  strictMax,
+  outOfBand,
+  pending,
+  onDeploy,
+}) => {
+  const t = useTranslations('OrderForm');
+
+  return (
+    <>
+      {status ? <p className={status.tone === 'ok' ? styles.ok : styles.error}>{status.text}</p> : null}
+      {isLeader && !details.state.emergency && details.state.idleAssets > 0n ? (
+        <div className={styles.fund}>
+          <span>{t('idleMargin', { amount: formatUsd(details.state.idleAssets) })}</span>
+          <button
+            type="button"
+            className={styles.fundButton}
+            disabled={pending}
+            onClick={onDeploy}
+          >
+            {pending ? t('sending') : t('moveToCore', { amount: formatUsd(details.state.idleAssets) })}
+          </button>
+        </div>
+      ) : null}
+      {isLeader && isLocal && !strict && !hasAgentKey ? <p className={styles.warning}>{t('noLocalKey')}</p> : null}
+      {details.state.emergency ? <p className={styles.warning}>{t('emergencyBlocked')}</p> : null}
+      {!isLeader ? <p className={styles.note}>{t('leaderOnly')}</p> : null}
+      {isLeader && !strict && !hasExchange && !isLocal ? <p className={styles.warning}>{t('noKey')}</p> : null}
+      {strict ? <p className={styles.note}>{t('strictNote')}</p> : null}
+      {strictBlocked ? <p className={styles.warning}>{t('notAllowed')}</p> : null}
+      {tooLarge && strictMax !== null ? (
+        <p className={styles.warning}>
+          {t('tooLarge', { max: formatUsdValue(strictMax), pct: details.maxOrderNotionalBps / 100 })}
+        </p>
+      ) : null}
+      {outOfBand ? <p className={styles.warning}>{t('outOfBand', { pct: details.priceBandBps / 100 })}</p> : null}
+      {strict && strictMax !== null && !tooLarge ? (
+        <p className={styles.note}>
+          {t('strictLimits', { max: formatUsdValue(strictMax), band: details.priceBandBps / 100 })}
+        </p>
+      ) : null}
+    </>
+  );
+};
+
+export default OrderNotices;

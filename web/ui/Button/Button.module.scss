@@ -1,0 +1,72 @@
+@use '@/styles/variables';
+
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: variables.$space2;
+  border: 1px solid transparent;
+  border-radius: variables.$radiusS;
+  font-weight: variables.$weightSemibold;
+  cursor: pointer;
+  white-space: nowrap;
+  text-decoration: none;
+  transition:
+    background-color 120ms ease,
+    opacity 120ms ease;
+
+  &:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+}
+
+.medium {
+  height: 40px;
+  padding: 0 variables.$space4;
+}
+
+.small {
+  height: 30px;
+  padding: 0 variables.$space3;
+  font-size: variables.$textSizeS;
+}
+
+.primary {
+  background: variables.$accent;
+  color: variables.$accentInk;
+
+  &:hover:not(:disabled) {
+    background: color-mix(in srgb, variables.$accent 88%, white);
+  }
+}
+
+.secondary {
+  background: variables.$surfaceRaised;
+  border-color: variables.$border;
+  color: variables.$text;
+
+  &:hover:not(:disabled) {
+    border-color: variables.$textMuted;
+  }
+}
+
+.danger {
+  background: transparent;
+  border-color: variables.$negative;
+  color: variables.$negative;
+}
+
+.buy {
+  background: variables.$positive;
+  color: variables.$accentInk;
+}
+
+.sell {
+  background: variables.$negative;
+  color: #fff;
+}
+
+.fullwidth {
+  width: 100%;
+}

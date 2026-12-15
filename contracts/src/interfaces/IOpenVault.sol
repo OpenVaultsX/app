@@ -1,0 +1,119 @@
+// SPDX-License-Identifier: MIT
+pragma solidity 0.8.28;
+
+import {PlatformParams, VaultParams, VaultState} from "../types/VaultTypes.sol";
+
+/// @notice Events and errors of OpenVault and OpenVaultOps (which share them through OpenVaultBase).
+interface IOpenVault {
+    event Activated(address indexed builder, address indexed agent);
+    /// @notice Shares minted for a deposit (`assets` after the platform fee) at `price`.
+    event Deposited(address indexed user, uint256 assets, uint256 shares, uint256 price);
+    /// @notice Shares burned for a withdrawal: `assets` owed, `closeNotional` of positions closed for it at a
+    ///         `closeFee` kept by the vault, at share `price`.
+    event Withdrawn(
+        uint256 indexed id,
+        address indexed user,
+        uint256 shares,
+        uint256 assets,
+        uint256 closeNotional,
+        uint256 closeFee,
+        uint256 price
+    );
+    /// @notice After a stop, `notional` (USDC) of untracked spot token `token` was offered on its book.
+    event UntrackedSpotSold(address indexed caller, uint64 indexed token, uint256 notional);
+    event PositionsReduced(uint256 indexed id, address indexed caller, uint256 closedNotional, uint32 round);
+    event EmergencyCloseStep(address indexed caller, uint256 closedNotional, uint256 bandBps);
+    event DrawdownSeen(uint256 price);
+    /// @notice The USDC contract refused a payout or refund to `owner`; it waits for them in `unclaimed`.
+    event PaymentHeld(address indexed owner, uint256 amount);
+    event WithdrawalPaid(uint256 indexed id, address indexed user, uint256 assets);
+    event CoreFundsRequested(address indexed caller, uint64 usd);
+    /// @notice `user`'s withdrawal paid the performance fee on their gain: shares moved to the leader and the platform.
+    event PerformanceFeeTaken(address indexed user, uint256 leaderShares, uint256 platformShares, uint256 price);
+    event Checkpoint(uint256 price);
+    event AgentSet(address indexed agent);
+    /// @notice Strict mode: `trader` may place and cancel orders until `expiry` (zero: revoked).
+    event TraderSet(address indexed trader, uint64 expiry);
+    /// @notice Strict mode: `usd` USDC moved between the main perp dex and HIP-3 dex `dex`.
+    event DexUsdcMoved(uint32 indexed dex, uint64 usd, bool toDex);
+    event DeployedToCore(uint256 assets);
+    event CoreGasFunded(uint256 amount);
+    event OrderPlaced(uint32 indexed asset, bool isBuy, uint64 limitPx, uint64 sz, bool reduceOnly, uint128 cloid);
+    event OrderCancelled(uint32 indexed asset, uint128 cloid);
+    /// @notice The platform's fee on an order: `fee` USDC of `notional`, paid as `shares` minted to the FeeRouter.
+    event TradeFeeTaken(uint256 notional, uint256 fee, uint256 shares);
+    event MarketAdded(uint32 indexed asset);
+    event PerpDexAdded(uint32 indexed dex);
+    event SpotTracked(uint64 indexed token, uint64 spotIndex);
+    event CoreVaultTracked(address indexed vault);
+    event EmergencyTriggered(address indexed caller, uint8 reason);
+    /// @notice Withdrawal `id`'s closes cost `cost` (slippage and taker fees against the request block's mark, at
+    ///         most what was held back); the rest of what was held back is owed to its owner as withdrawal `refundId`
+    ///         (none when `refund` is 0).
+    event CloseCostSettled(uint256 indexed id, uint256 cost, uint256 refund, uint256 refundId);
+    /// @notice After a stop: every share is paid `price` (USDC per share, 18 decimals) from now on.
+    event DistributionStarted(uint256 price, uint256 holders);
+    /// @notice After a stop: `holder`'s `shares` paid `assets` USDC at the final price.
+    event Distributed(address indexed holder, uint256 shares, uint256 assets);
+
+    error NotLeader();
+    error SpotMismatch(uint64 token, uint64 spotIndex);
+    error AlreadyActivated();
+    error NotActivated();
+    error CoreAccountMissing();
+    error WrongMode();
+    error EmergencyActive();
+    error NotEmergency();
+    error ZeroAmount();
+    error BelowMinimum(uint256 minimum);
+    error Slippage(uint256 received, uint256 minimum);
+    error LeaderShareTooLow(uint256 minShareBps);
+    error NotReady(uint256 readyAt);
+    error NothingToClose();
+    /// @notice A tracked spot token's oracle cannot be read: deposits wait, since its balance counts as zero meanwhile.
+    error OracleUnavailable();
+    /// @notice After a stop: positions (above dust) are still open, so the final price cannot be fixed yet.
+    error PositionsOpen();
+    error SharesLocked(uint256 until);
+    error VaultInsolvent();
+    error UnknownWithdrawal();
+    error AlreadyPaid();
+    error AgentReused(address agent);
+    error MarketNotAllowed(uint32 asset);
+    error PriceOutOfBand(uint64 limitPx, uint256 oraclePx);
+    error OrderTooLarge(uint256 notional, uint256 maxNotional);
+    error EmergencyConditionNotMet();
+    error MarketsNotSorted();
+    error TooMany();
+    error ZeroAddress();
+    error InvalidTraderExpiry(uint64 expiry);
+    error Hip3ShareTooHigh(uint256 value, uint256 max);
+    error MarkOffOracle(uint256 markPx, uint256 oraclePx);
+    error TransferFailed();
+    /// @notice Shares cannot move between addresses: only a deposit mints them and only a withdrawal burns them.
+    error SharesNotTransferable();
+}
+
+/// @notice What other contracts call on a vault (VaultFactory, FeeRouter).
+interface IOpenVaultCore is IOpenVault {
+    function initialize(VaultParams calldata params, PlatformParams calldata platform, address leader, uint256 seed)
+        external
+        payable;
+
+    function deposit(uint256 assets, uint256 maxPrice) external returns (uint256 shares);
+    function withdraw(uint256 shares, uint256 minAssets, uint32[] calldata markets) external returns (uint256 id);
+    function processWithdrawal(uint256 id, uint32[] calldata markets) external;
+
+    function state() external view returns (VaultState memory);
+    function netAssets() external view returns (int256);
+}
+
+/// @notice The spot markets strict vaults may list, kept by the VaultFactory and read once when a vault is created.
+interface ISpotAllowlist {
+    /// @return Perp asset index + 1 whose oracle prices spot market `spotIndex`, or 0 if it is not allowed.
+    function spotOracle(uint64 spotIndex) external view returns (uint32);
+    /// @return Whether strict vaults may list the perps of HIP-3 dex `dex`.
+    function hip3Dex(uint32 dex) external view returns (bool);
+    /// @return Block in which the owner last set or removed spot market `spotIndex` (0: never).
+    function spotMarketSetAt(uint64 spotIndex) external view returns (uint64);
+}

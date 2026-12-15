@@ -1,0 +1,223 @@
+@use '@/styles/variables';
+
+.picker {
+  display: flex;
+  flex-direction: column;
+  gap: variables.$space3;
+  min-width: 0;
+}
+
+.top {
+  display: flex;
+  flex-direction: column;
+  gap: variables.$space2;
+}
+
+.quick {
+  display: flex;
+  flex-wrap: wrap;
+  gap: variables.$space2;
+
+  button {
+    height: 28px;
+    padding: 0 variables.$space3;
+    border: 1px solid variables.$border;
+    border-radius: var(--radius-chip);
+    background: variables.$surfaceRaised;
+    color: variables.$text;
+    font-size: variables.$textSizeS;
+    cursor: pointer;
+
+    &:hover {
+      border-color: variables.$accent;
+    }
+  }
+}
+
+.warn {
+  margin: 0;
+  padding: variables.$space2 variables.$space3;
+  border: 1px solid color-mix(in srgb, variables.$warning 45%, transparent);
+  border-radius: variables.$radiusS;
+  color: variables.$text;
+  font-size: variables.$textSizeS;
+}
+
+.note {
+  margin: 0;
+  color: variables.$textMuted;
+  font-size: variables.$textSizeS;
+}
+
+.table {
+  border: 1px solid variables.$border;
+  border-radius: variables.$radiusS;
+  overflow: hidden;
+  font-size: variables.$textSizeS;
+}
+
+.body {
+  max-height: 320px;
+  overflow-y: auto;
+}
+
+.row {
+  display: grid;
+  grid-template-columns: 20px minmax(90px, 1.4fr) repeat(3, minmax(64px, 1fr)) minmax(80px, 1.2fr);
+  align-items: center;
+  gap: variables.$space3;
+  width: 100%;
+  min-height: 36px;
+  padding: 0 variables.$space3;
+  border: 0;
+  border-bottom: 1px solid variables.$border;
+  background: transparent;
+  color: variables.$text;
+  font-size: inherit;
+  text-align: left;
+  cursor: pointer;
+
+  &:last-child {
+    border-bottom: 0;
+  }
+
+  &:hover:not(:disabled) {
+    background: variables.$surfaceRaised;
+  }
+
+  &:disabled {
+    cursor: not-allowed;
+
+    .label {
+      color: variables.$textMuted;
+      font-weight: variables.$weightRegular;
+    }
+  }
+
+  @media (max-width: 640px) {
+    grid-template-columns: 20px minmax(80px, 1fr) repeat(3, minmax(56px, 1fr));
+
+    .optional {
+      display: none;
+    }
+  }
+}
+
+.head {
+  position: sticky;
+  top: 0;
+  min-height: 32px;
+  background: variables.$surface;
+  color: variables.$textMuted;
+  cursor: default;
+}
+
+.sort {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font-size: inherit;
+  cursor: pointer;
+
+  &:hover {
+    color: variables.$text;
+  }
+}
+
+.sorted {
+  color: variables.$text;
+  font-weight: variables.$weightSemibold;
+}
+
+.num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.up {
+  color: variables.$positive;
+}
+
+.down {
+  color: variables.$negative;
+}
+
+.muted {
+  color: variables.$textMuted;
+}
+
+.on {
+  background: color-mix(in srgb, variables.$accent 8%, transparent);
+
+  .box {
+    border-color: variables.$accent;
+    background: variables.$accent;
+    color: variables.$accentInk;
+  }
+}
+
+.box {
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  border: 1px solid variables.$border;
+  border-radius: var(--radius-tiny);
+  font-size: variables.$textSizeXS;
+}
+
+.label {
+  font-weight: variables.$weightSemibold;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.empty {
+  margin: 0;
+  padding: variables.$space4;
+  color: variables.$textMuted;
+}
+
+.selectedHead {
+  display: flex;
+  justify-content: space-between;
+  color: variables.$textMuted;
+  font-size: variables.$textSizeS;
+}
+
+.clear {
+  border: 0;
+  background: none;
+  color: variables.$textMuted;
+  font-size: variables.$textSizeS;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: variables.$space2;
+}
+
+.chip {
+  height: 28px;
+  padding: 0 variables.$space3;
+  border: 1px solid variables.$accent;
+  border-radius: var(--radius-chip);
+  background: variables.$surfaceRaised;
+  color: variables.$accent;
+  font-size: variables.$textSizeS;
+  cursor: pointer;
+}
+
+.error {
+  margin: 0;
+  color: variables.$negative;
+  font-size: variables.$textSizeS;
+}
