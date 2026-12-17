@@ -33,7 +33,7 @@ In the contracts these are `TradingMode.Strict` (public vault) and `TradingMode.
 | Extra cost per order | None | HyperEVM gas, a fraction of a cent |
 | Can move money off the account (sub-accounts, Earn, other vaults) | Yes; only `recover()` and the site's warnings limit it | No |
 | Who checks an order | Hyperliquid only | The contract, before sending |
-| Markets | Any | Up to 8 perps, allowed spot pairs and allowed HIP-3 perps chosen at creation; the list never changes |
+| Markets | Any | Up to 6 markets: perps, allowed spot pairs and allowed HIP-3 perps chosen at creation; the list never changes |
 | Leverage | Can be changed | Hyperliquid's default per position (CoreWriter cannot change it); all perp positions together at most 3x the vault's value |
 | Trades at a bad price against oneself | Possible, limited by the leader's own share | Orders outside the price band are refused; a mark pushed on a thin market is not (see [Risks](../security/risks.md)) |
 

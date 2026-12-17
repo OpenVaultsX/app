@@ -308,14 +308,17 @@ contract OpenVault is OpenVaultBase, IOpenVaultCore {
     /// @notice After a stop, anyone sells a quarter of an untracked spot token (one the NAV values at zero) on its
     ///         book, at most once per EMERGENCY_STEP_DELAY per token, within the emergency price band under the spot
     ///         price, or under the highest spot price seen for it if that is higher, so a book pushed down for a
-    ///         moment cannot buy it cheap. Whatever it fetches is a gain for the depositors. A day after the stop it
-    ///         sells tracked tokens too, which the closes price only by their perp's oracle and so cannot sell once
-    ///         that perp is gone.
+    ///         moment cannot buy it cheap. Whatever it fetches is a gain for the depositors. It also sells a tracked
+    ///         token whose perp oracle cannot be read (the NAV counts it at zero and the closes, which price it by that
+    ///         oracle, cannot sell it), stopped or not, and any tracked token a day after the stop.
     function sellUntrackedSpot(uint64 token, uint64 spotIndex) external nonReentrant {
-        if (!emergency) revert NotEmergency();
-        bool tracked = _isTrackedSpot[token] && block.timestamp < emergencyAt + 1 days;
-        if (tracked || CoreValuation.spotToken(spotIndex) != token) {
-            revert SpotMismatch(token, spotIndex);
+        if (CoreValuation.spotToken(spotIndex) != token) revert SpotMismatch(token, spotIndex);
+        if (_isTrackedSpot[token]) {
+            if (!_oracleLost(token) && (!emergency || block.timestamp < emergencyAt + 1 days)) {
+                revert SpotMismatch(token, spotIndex);
+            }
+        } else if (!emergency) {
+            revert NotEmergency();
         }
         uint32 asset = SPOT_ASSET_OFFSET + uint32(spotIndex);
         uint64 last = emergencyClosedAt[asset];
@@ -325,6 +328,14 @@ contract OpenVault is OpenVaultBase, IOpenVaultCore {
             CoreOrders.sellUntrackedSpot(untrackedPeakPx, token, spotIndex, UNTRACKED_STEP_BPS, BPS, _emergencyBand());
         if (sold == 0) revert NothingToClose();
         emit UntrackedSpotSold(msg.sender, token, sold);
+    }
+
+    /// @dev Whether tracked token `token`'s perp oracle cannot be read now.
+    function _oracleLost(uint64 token) private view returns (bool) {
+        for (uint256 i = 0; i < _trackedSpots.length; i++) {
+            if (_trackedSpots[i].token == token) return CoreValuation.tryOracleE8(_trackedSpots[i].oracle - 1) == 0;
+        }
+        return false;
     }
 
     /// @notice During an emergency anyone can send the API key revocation again (if HyperCore dropped the first), to a

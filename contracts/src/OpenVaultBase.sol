@@ -97,8 +97,9 @@ abstract contract OpenVaultBase is IOpenVault, ERC20, Initializable, ReentrancyG
     /// @dev Pays at most this many withdrawals per call, so a long queue fits in a block.
     uint256 public constant MAX_PER_CALL = 30;
     /// @dev Most markets a strict vault can list: a withdrawal and the stop close all of them in one transaction,
-    ///      which must fit a small HyperEVM block.
-    uint256 public constant MAX_MARKETS = 8;
+    ///      which must fit a small HyperEVM block (3M gas, knowledge W9). A withdrawal closing 6 markets is about 2.2M
+    ///      at the precompile and CoreWriter costs of W9 (test/audit/M9_MarketsFitASmallBlock.t.sol), 8 about 2.6M.
+    uint256 public constant MAX_MARKETS = 6;
     /// @dev Order asset ids: perps below 10000, spot pairs 10000 + spot index, HIP-3 perps from 100000.
     uint32 public constant SPOT_ASSET_OFFSET = 10_000;
     /// @dev HIP-3 perps have order asset ids 100000 + dex * 10000 + index.

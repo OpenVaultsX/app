@@ -47,7 +47,7 @@ contract H10PerpAssetInfoRefuses {
 ///
 ///         Fix: `OpenVaultBase._addMarket` reads `PrecompileLib.perpAssetInfo(asset)` for every main-dex perp id when
 ///         the vault is created, so an id HyperCore does not know makes `createVault` revert and no vault with it
-///         can exist. The market list is also capped at MAX_MARKETS = 8 (M-9).
+///         can exist. The market list is also capped at MAX_MARKETS = 6 (M-9).
 ///
 ///         Scenario kept from the PoC: a strict vault listing [HYPE, 9999] with a 20% drawdown stop. It now ends at
 ///         step 0: creation reverts, the leader keeps the seed and the creation fee, and the factory counts no new
@@ -165,29 +165,29 @@ contract H10UnknownPerpIdTest is VaultTestBase {
         assertTrue(vault.isMarket(HYPE_PERP));
     }
 
-    /// @notice M-9: a strict vault lists at most MAX_MARKETS = 8 markets, so every close walks at most eight. Eight are
-    ///         accepted, nine revert with `TooMany`.
-    function test_fixed_marketListCappedAtEight() public {
+    /// @notice M-9: a strict vault lists at most MAX_MARKETS = 6 markets, so every close walks at most six (and fits a
+    ///         small block, see M9_MarketsFitASmallBlock). Six are accepted, seven revert with `TooMany`.
+    function test_fixed_marketListCappedAtSix() public {
         OpenVault probe = _createVault(_strictParams(false));
-        assertEq(probe.MAX_MARKETS(), 8);
+        assertEq(probe.MAX_MARKETS(), 6);
 
         VaultParams memory params = _strictParams(false);
-        params.markets = new uint32[](9);
+        params.markets = new uint32[](7);
         params.markets[0] = HYPE_PERP;
-        for (uint32 i = 1; i < 9; i++) {
+        for (uint32 i = 1; i < 7; i++) {
             params.markets[i] = i;
         }
         vm.prank(leader);
         vm.expectRevert(IOpenVault.TooMany.selector);
         factory.createVault{value: CREATION_FEE}(params, SEED);
 
-        params.markets = new uint32[](8);
+        params.markets = new uint32[](6);
         params.markets[0] = HYPE_PERP;
-        for (uint32 i = 1; i < 8; i++) {
+        for (uint32 i = 1; i < 6; i++) {
             params.markets[i] = i;
         }
         OpenVault vault = _createVault(params);
-        assertEq(_markets(vault).length, 8);
+        assertEq(_markets(vault).length, 6);
     }
 
     /// @notice Control: the same vault without the unknown id lets Alice close out half and stops on the same

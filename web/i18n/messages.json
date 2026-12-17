@@ -1703,7 +1703,7 @@
         "strictCell": {
           "speed": "A few seconds (CoreWriter delay)",
           "checks": "The contract, before sending",
-          "markets": "Up to 8 perps and allowed spot pairs, chosen at creation",
+          "markets": "Up to 6 perps and allowed spot pairs, chosen at creation",
           "leverage": "Default per position (CoreWriter can’t change it); all positions at most 3x the vault",
           "drain": "Orders outside the price band are refused; a mark pushed on a thin market is not",
           "suits": "Larger deposits that need on-chain checks"
