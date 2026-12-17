@@ -23,6 +23,7 @@ services:
     command: ['bash', 'deploy/web-start.sh']
     environment:
       PUBLIC_URL: ${PUBLIC_URL:?set PUBLIC_URL in deploy/.env}
+      NEXT_PUBLIC_CONTRACTS_REPO: ${CONTRACTS_REPO:?set CONTRACTS_REPO in deploy/.env}
     volumes:
       - ..:/app
     depends_on: [devnet]

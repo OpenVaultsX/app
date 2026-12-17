@@ -35,7 +35,8 @@
       "network": "Network",
       "faucetShort": "Faucet",
       "mainnet": "HyperEVM",
-      "docs": "Docs"
+      "docs": "Docs",
+      "github": "Source code on GitHub"
     },
     "VaultList": {
       "notDeployed": "Contracts are not deployed on this network yet.",

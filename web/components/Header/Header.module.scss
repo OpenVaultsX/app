@@ -108,6 +108,33 @@
   margin-left: auto;
 }
 
+// The repository, beside the settings button and shaped like it.
+.github {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 36px;
+  height: 36px;
+  border: 1px solid variables.$border;
+  border-radius: var(--radius-control);
+  background: variables.$surface;
+  color: variables.$textMuted;
+  transition:
+    color 0.2s ease,
+    border-color 0.2s ease;
+
+  svg {
+    width: 18px;
+    height: 18px;
+    fill: currentColor;
+  }
+
+  &:hover {
+    color: variables.$text;
+    border-color: variables.$textMuted;
+  }
+}
+
 .network {
   display: inline-flex;
   align-items: center;
