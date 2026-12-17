@@ -15,7 +15,7 @@ export default function RootNotFound() {
           <p className={styles.text}>This page does not exist.</p>
           <a
             className={styles.link}
-            href="/en"
+            href={`${process.env.NEXT_PUBLIC_BASE_PATH ?? ''}/en`}
           >
             Go to vaults
           </a>

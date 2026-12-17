@@ -1,16 +1,26 @@
-import React from 'react';
+import React, { Suspense } from 'react';
 import { notFound } from 'next/navigation';
 import { setRequestLocale } from 'next-intl/server';
 import { isAddress } from 'viem';
 
-import HyperliquidVaultView from '@/components/HyperliquidVaultView/HyperliquidVaultView';
+import { HyperliquidRoute } from '@/components/RouteAddress/RouteAddress';
+import { ADDRESS_PLACEHOLDER } from '@/lib/vaults/routeAddress';
 
 type Props = { params: Promise<{ locale: string; address: string }> };
 
-export default async function HyperliquidVaultPage({ params }: Props) {
+/** Prebuilt once for the static site, which fills in the address from the URL (RouteAddress). */
+export function generateStaticParams() {
+  return [{ address: ADDRESS_PLACEHOLDER }];
+}
+
+export default async function Page({ params }: Props) {
   const { locale, address } = await params;
   setRequestLocale(locale);
-  if (!isAddress(address)) notFound();
+  if (address !== ADDRESS_PLACEHOLDER && !isAddress(address)) notFound();
 
-  return <HyperliquidVaultView vault={address} />;
+  return (
+    <Suspense fallback={null}>
+      <HyperliquidRoute address={address} />
+    </Suspense>
+  );
 }
