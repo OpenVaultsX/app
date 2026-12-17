@@ -60,7 +60,7 @@
   color: d4c5f9
   description: Understood and kept on purpose; the reason is in docs/SECURITY_REVIEW.md or the issue
 - name: blocked
-  color: 000000
+  color: "000000"
   description: Waits for something outside this repository
 
 # Triage.
