@@ -158,7 +158,7 @@ const InvestPanel: React.FC<Props> = ({
   // Shares locked after the latest deposit (the vault's lock-up): no withdrawal until then.
   const lockedUntil = Number(locked.data ?? 0n);
   const isLocked = lockedUntil > now;
-  // After a stop nobody withdraws one by one: `distribute` pays every holder at one final price.
+  // After a stop nobody withdraws one by one: `distribute` pays every holder the same amount per share, in rounds.
   const blocked = side === 'deposit' ? state.emergency || depositsClosed : isLocked || state.emergency;
 
   // Shares at the live price, minted in the deposit itself (the contract refuses above `maxPrice`).

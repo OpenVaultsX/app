@@ -102,7 +102,7 @@ contract OpenVaultQueue is OpenVaultBase {
         nonReentrant
         returns (uint256 id)
     {
-        // After a stop every holder is paid at one final price by `distribute`.
+        // After a stop every holder is paid the same amount per share by `distribute`.
         _notEmergency();
         _whenActivated();
         if (shares == 0) revert ZeroAmount();

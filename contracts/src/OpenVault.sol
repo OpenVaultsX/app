@@ -279,7 +279,7 @@ contract OpenVault is OpenVaultBase, IOpenVaultCore {
     ///         records a sighting, and once sightings no more than PRICE_CONFIRM_DELAY / 4 apart span
     ///         PRICE_CONFIRM_DELAY the call stops the vault. A `maxDrawdownBps` of 100% turns the drawdown case off.
     ///         `recover` stops it too (Agent mode). After a stop nobody withdraws one by one: `distribute` pays every
-    ///         holder at one final price.
+    ///         holder the same amount per share, in rounds.
     function triggerEmergency(uint256, uint32[] calldata, uint32[] calldata, uint64[] calldata) external {
         _delegate(STOP);
     }

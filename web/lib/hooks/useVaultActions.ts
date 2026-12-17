@@ -143,7 +143,7 @@ export function useVaultActions(vault: Address) {
           args: [overdueId, stop.markets, stop.cancels.map((c) => c.asset), stop.cancels.map((c) => c.oid)],
         }),
       ),
-    /** After a stop: pays up to `maxHolders` holders at the final price (the first calls bring the USDC over). */
+    /** After a stop: pays up to `maxHolders` holders their share of each round (a call may only bring USDC over). */
     distribute: (maxHolders: bigint) =>
       run('distribute', () => writeContract(config, { ...base, functionName: 'distribute', args: [maxHolders] })),
     placeOrder: (order: {
