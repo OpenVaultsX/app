@@ -4,9 +4,12 @@
  * Close Short, Long > Short), the PnL realized at the average entry, and the fee.
  */
 
-/** One fill or liquidation as logged, oldest first. Sizes are signed coins (+ buy, − sell). */
+/**
+ * One fill or liquidation as logged, oldest first. Sizes are signed coins (+ buy, − sell). Spot fills (`feePct` set)
+ * are plain Buy and Sell at that fee: no position, no realized PnL, and a liquidation leaves them alone.
+ */
 export type RawFill =
-  | { kind: 'fill'; key: string; coin: string; delta: number; px: number; maker: boolean }
+  | { kind: 'fill'; key: string; coin: string; delta: number; px: number; maker: boolean; feePct?: number }
   /** Every open position of the account closed at the mark: `px` is that coin's mark price at the time. */
   | { kind: 'liquidation'; key: string; coin: string; px: number };
 
@@ -58,6 +61,20 @@ export function replayFills(raw: RawFill[], takerPct: number, makerPct: number):
   const positions = new Map<string, Position>();
   const out: ReplayedFill[] = [];
   for (const item of raw) {
+    if (item.kind === 'fill' && item.feePct !== undefined) {
+      out.push({
+        key: item.key,
+        coin: item.coin,
+        side: item.delta > 0 ? 'B' : 'A',
+        px: item.px,
+        sz: Math.abs(item.delta),
+        dir: item.delta > 0 ? 'Buy' : 'Sell',
+        closedPnl: 0,
+        fee: (Math.abs(item.delta) * item.px * item.feePct) / 100,
+        liquidation: false,
+      });
+      continue;
+    }
     const position = positions.get(item.coin) ?? { szi: 0, entryNtl: 0 };
     positions.set(item.coin, position);
     if (item.kind === 'liquidation') {
@@ -100,6 +117,7 @@ export function replayFills(raw: RawFill[], takerPct: number, makerPct: number):
 export function openCoins(raw: RawFill[]): string[] {
   const size = new Map<string, number>();
   for (const item of raw) {
+    if (item.kind === 'fill' && item.feePct !== undefined) continue;
     if (item.kind === 'fill') size.set(item.coin, (size.get(item.coin) ?? 0) + item.delta);
     else size.set(item.coin, 0);
   }

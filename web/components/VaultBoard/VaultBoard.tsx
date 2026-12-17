@@ -7,8 +7,11 @@ import type { Address } from 'viem';
 
 import { useCoreAccount } from '@/lib/hooks/useCoreAccount';
 import { useFills } from '@/lib/hooks/useFills';
+import { useMids } from '@/lib/hooks/useMarketData';
 import { useMarkets } from '@/lib/hooks/useMarkets';
-import type { CorePositionView } from '@/lib/types/core';
+import { CORE_GAS_HYPE } from '@/lib/config/constants';
+import type { CoreAccountView, CorePositionView } from '@/lib/types/core';
+import type { Market } from '@/lib/types/market';
 import {
   formatCompactUsd,
   formatPrice,
@@ -103,6 +106,48 @@ const PositionRow: React.FC<{ position: CorePositionView }> = ({ position: p }) 
   );
 };
 
+type SpotHolding = CoreAccountView['spot'][number] & { px: number | null };
+
+/** A spot token the account holds, on the positions tab above the perps, as Hyperliquid's app lists them. */
+const SpotRow: React.FC<{ holding: SpotHolding }> = ({ holding: h }) => {
+  const t = useTranslations('CoreAccount');
+  const value = h.px === null ? null : h.total * h.px;
+  const pnl = value === null || h.entryNtl === null ? null : value - h.entryNtl;
+  return (
+    <tr>
+      <td>
+        <span className={styles.coin}>
+          <CoinIcon coin={h.coin} />
+          {h.coin}
+        </span>
+      </td>
+      <td>
+        <span className={styles.muted}>{t('spot')}</span>
+      </td>
+      <td className={styles.num}>
+        <span className={styles.main}>{value === null ? '—' : formatCompactUsd(value)}</span>
+        <span className={styles.sub}>
+          {h.total.toLocaleString('en-US', { maximumFractionDigits: 6 })} {h.coin}
+        </span>
+      </td>
+      <td className={styles.num}>{h.entryNtl === null || h.total === 0 ? '—' : formatPrice(h.entryNtl / h.total)}</td>
+      <td className={styles.num}>{h.px === null ? '—' : formatPrice(h.px)}</td>
+      <td className={clsx(styles.num, pnl !== null && (pnl >= 0 ? styles.up : styles.down))}>
+        {pnl === null ? '—' : formatSignedUsd(pnl, true)}
+      </td>
+      <td className={styles.num}>—</td>
+      <td className={styles.num}>—</td>
+    </tr>
+  );
+};
+
+/** Hyperliquid names spot pairs "@107" in fills and orders; show the base token ("HYPE") instead. */
+function coinName(coin: string, markets: Market[] | undefined): string {
+  if (!coin.startsWith('@')) return coin;
+  const market = markets?.find((m) => m.kind === 'spot' && m.coin === coin);
+  return market ? market.label.split('/')[0] : coin;
+}
+
 /**
  * The bottom of a vault page: the vault's Hyperliquid account (positions, open orders, spot balances) and the
  * vault's own tabs, in one board with pill tabs and a live margin line.
@@ -114,9 +159,18 @@ const VaultBoard: React.FC<Props> = ({ vault, live = false, extra, notice }) => 
   const markets = useMarkets();
   const fills = useFills(vault, markets.data, live);
   const indicator = useIndicator<HTMLDivElement>(tab);
+  const mids = useMids();
+  // Tokens held, USDC and the HYPE kept for HyperCore gas aside, priced at their USDC pair's mid.
+  const holdings: SpotHolding[] = (data?.spot ?? [])
+    .filter((b) => b.coin !== 'USDC' && !(b.coin === 'HYPE' && b.total <= CORE_GAS_HYPE))
+    .map((b) => {
+      const pair = markets.data?.find((m) => m.kind === 'spot' && m.label === `${b.coin}/USDC`);
+      const mid = pair ? Number(mids[pair.coin]) : NaN;
+      return { ...b, px: Number.isFinite(mid) && mid > 0 ? mid : null };
+    });
 
   const tabs: { value: string; label: string; count?: number }[] = [
-    { value: 'positions', label: t('positions'), count: data?.positions.length },
+    { value: 'positions', label: t('positions'), count: data ? holdings.length + data.positions.length : undefined },
     { value: 'orders', label: t('openOrders'), count: data?.openOrders.length || undefined },
     { value: 'trades', label: t('tradeHistory') },
     { value: 'balances', label: t('balances') },
@@ -193,7 +247,13 @@ const VaultBoard: React.FC<Props> = ({ vault, live = false, extra, notice }) => 
                     </tr>
                   </thead>
                   <tbody>
-                    {data.positions.length === 0 ? (
+                    {holdings.map((holding) => (
+                      <SpotRow
+                        key={`spot-${holding.coin}`}
+                        holding={holding}
+                      />
+                    ))}
+                    {data.positions.length === 0 && holdings.length === 0 ? (
                       <tr>
                         <td
                           colSpan={8}
@@ -239,8 +299,8 @@ const VaultBoard: React.FC<Props> = ({ vault, live = false, extra, notice }) => 
                         <tr key={order.oid}>
                           <td>
                             <span className={styles.coin}>
-                              <CoinIcon coin={order.coin} />
-                              {order.coin}
+                              <CoinIcon coin={coinName(order.coin, markets.data)} />
+                              {coinName(order.coin, markets.data)}
                             </span>
                           </td>
                           <td>
@@ -295,8 +355,8 @@ const VaultBoard: React.FC<Props> = ({ vault, live = false, extra, notice }) => 
                           </td>
                           <td>
                             <span className={styles.coin}>
-                              <CoinIcon coin={f.coin} />
-                              {f.coin}
+                              <CoinIcon coin={coinName(f.coin, markets.data)} />
+                              {coinName(f.coin, markets.data)}
                             </span>
                           </td>
                           <td>
@@ -308,7 +368,8 @@ const VaultBoard: React.FC<Props> = ({ vault, live = false, extra, notice }) => 
                           <td className={styles.num}>
                             <span className={styles.main}>{formatUsdValue(f.px * f.sz)}</span>
                             <span className={styles.sub}>
-                              {f.sz.toLocaleString('en-US', { maximumFractionDigits: 6 })} {f.coin}
+                              {f.sz.toLocaleString('en-US', { maximumFractionDigits: 6 })}{' '}
+                              {coinName(f.coin, markets.data)}
                             </span>
                           </td>
                           <td className={styles.num}>{f.fee === null ? '—' : formatUsdValue(f.fee)}</td>

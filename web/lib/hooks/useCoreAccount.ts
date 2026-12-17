@@ -113,7 +113,9 @@ function ordersView(openOrders: OpenOrders): CoreAccountView['openOrders'] {
 }
 
 function spotView(spot: SpotState): CoreAccountView['spot'] {
-  return spot.balances.filter((b) => Number(b.total) !== 0).map((b) => ({ coin: b.coin, total: Number(b.total) }));
+  return spot.balances
+    .filter((b) => Number(b.total) !== 0)
+    .map((b) => ({ coin: b.coin, total: Number(b.total), entryNtl: Number(b.entryNtl) }));
 }
 
 /** Devnet: the simulated HyperCore (LocalCore) answers the same questions on-chain. Amounts are 6-decimal USD. */

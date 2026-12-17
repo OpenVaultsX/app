@@ -51,4 +51,27 @@ describe('replayFills', () => {
     expect(openCoins(raw)).toEqual([]);
     expect(openCoins([fill('a', 2, 100)])).toEqual(['BTC']);
   });
+
+  it('lists spot fills as Buy and Sell at their own fee, outside positions and liquidations', () => {
+    const spot = (key: string, delta: number, px: number): RawFill => ({
+      kind: 'fill',
+      key,
+      coin: '@107',
+      delta,
+      px,
+      maker: false,
+      feePct: 0.07,
+    });
+    const raw: RawFill[] = [
+      spot('s1', 3, 65),
+      spot('s2', -1, 66),
+      { kind: 'liquidation', key: 'l', coin: '@107', px: 50 },
+    ];
+    const out = replayFills(raw, 0.045, 0.015);
+    expect(out).toHaveLength(2);
+    expect(out[0]).toMatchObject({ dir: 'Sell', side: 'A', sz: 1, closedPnl: 0 });
+    expect(out[1]).toMatchObject({ dir: 'Buy', side: 'B', sz: 3 });
+    expect(out[1].fee).toBeCloseTo((3 * 65 * 0.07) / 100);
+    expect(openCoins(raw)).toEqual([]);
+  });
 });

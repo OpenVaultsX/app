@@ -23,7 +23,7 @@ export const DISTRIBUTE_BATCH = 25n;
 /** Least idle USDC (6 decimals) that starts another distribution round after the first (OpenVault DUST_USD). */
 export const MIN_ROUND_USDC = 10_000_000n;
 
-export { HL_MAKER_FEE_PCT, HL_TAKER_FEE_PCT, MIN_USEFUL_DEPOSIT } from '@/lib/config/constants';
+export { HL_MAKER_FEE_PCT, HL_SPOT_TAKER_FEE_PCT, HL_TAKER_FEE_PCT, MIN_USEFUL_DEPOSIT } from '@/lib/config/constants';
 
 /** What `shares` are worth at `price` (USDC). */
 export function sharesValue(shares: bigint, price: bigint): bigint {

@@ -43,5 +43,6 @@ export type CoreAccountView = {
   maintenanceMargin: number | null;
   positions: CorePositionView[];
   openOrders: CoreOrderView[];
-  spot: { coin: string; total: number }[];
+  /** Spot balances; `entryNtl` is Hyperliquid's cost basis in USDC (null on the devnet, which does not keep one). */
+  spot: { coin: string; total: number; entryNtl: number | null }[];
 };

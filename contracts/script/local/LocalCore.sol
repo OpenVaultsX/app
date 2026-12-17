@@ -286,8 +286,13 @@ contract LocalCore {
     function vaultTransfer(address account, address vault, bool isDeposit, uint64 usd) external onlySystem {
         _mature(account);
         if (isDeposit) {
-            require(usd <= withdrawableOf(account), "LocalCore: margin");
-            perpUsd[account] -= usd;
+            // HyperCore credits the block's EVM->Core transfers before it runs the block's CoreWriter actions
+            // (knowledge W5), so USDC bridged in this block can go into a vault at once.
+            uint64 fresh = incomingBlock[account] == block.number ? incomingUsd[account] : 0;
+            uint64 fromFresh = usd > withdrawableOf(account) ? usd - withdrawableOf(account) : 0;
+            require(fromFresh <= fresh, "LocalCore: margin");
+            incomingUsd[account] -= fromFresh;
+            perpUsd[account] -= usd - fromFresh;
             vaultEquity[account][vault] += usd;
             vaultLockedUntil[account][vault] = uint64(block.timestamp + (vault == HLP ? 4 days : 1 days));
         } else {

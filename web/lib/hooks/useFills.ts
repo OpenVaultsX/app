@@ -1,6 +1,6 @@
 'use client';
 
-import { HL_MAKER_FEE_PCT, HL_TAKER_FEE_PCT } from '@/lib/vaults/math';
+import { HL_MAKER_FEE_PCT, HL_SPOT_TAKER_FEE_PCT, HL_TAKER_FEE_PCT } from '@/lib/vaults/math';
 import { useEffect } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { parseAbiItem, type Address, type PublicClient } from 'viem';
@@ -151,6 +151,20 @@ async function readLocalFills(client: PublicClient, vault: Address, markets: Mar
         other.args.sizeDelta === 0n &&
         other.args.asset === log.args.asset,
     );
+    // Spot fills log an unsigned size ×1e8 and the pair's raw price (8 − szDecimals decimals), as LocalCore keeps them.
+    if (market.kind === 'spot') {
+      const size = Number(log.args.sizeDelta) / 1e8;
+      raw.push({
+        kind: 'fill',
+        key,
+        coin: market.coin,
+        delta: log.args.isBuy ? size : -size,
+        px: Number(log.args.px) / 10 ** (8 - market.szDecimals),
+        maker,
+        feePct: HL_SPOT_TAKER_FEE_PCT,
+      });
+      continue;
+    }
     raw.push({
       kind: 'fill',
       key,

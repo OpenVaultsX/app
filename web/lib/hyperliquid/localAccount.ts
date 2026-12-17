@@ -50,6 +50,10 @@ export function localAccountView(view: LocalAccount, orders: LocalOrders): CoreA
       // The devnet's book only holds API-key orders, which carry no client order id.
       cloid: null,
     })),
-    spot: view.spotBalances.map((b) => ({ coin: b.coin, total: Number(b.total) / 10 ** b.weiDecimals })),
+    spot: view.spotBalances.map((b) => ({
+      coin: b.coin,
+      total: Number(b.total) / 10 ** b.weiDecimals,
+      entryNtl: null,
+    })),
   };
 }

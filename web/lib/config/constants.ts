@@ -11,6 +11,8 @@ import allowlistRules from './allowlist-rules.json';
 /** Hyperliquid's base-tier perp fees in percent, for order previews and fill replays (not a contract rule). */
 export const HL_TAKER_FEE_PCT = 0.045;
 export const HL_MAKER_FEE_PCT = 0.015;
+/** Base-tier spot taker fee in percent, as the devnet charges it (SPOT_TAKER_FEE in LocalCore). */
+export const HL_SPOT_TAKER_FEE_PCT = 0.07;
 
 /** A deposit reverts if the share price rises more than this above the quote before it lands (maxPrice), in bps. */
 export const DEPOSIT_PRICE_ROOM_BPS = 100n;
