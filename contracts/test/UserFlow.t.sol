@@ -71,9 +71,15 @@ contract UserFlowTest is VaultTestBase {
     }
 
     /// @dev Shares from a deposit can be withdrawn in the next transaction (no lock-up set).
+    /// @dev Shares wait CORE_CREDIT_BLOCKS after their deposit: the deposit may still be on its way to HyperCore.
     function test_withdrawRightAfterDeposit() public {
         vm.prank(alice);
         uint256 shares = vault.deposit(300e6, type(uint256).max);
+        uint256 ready = block.number + vault.CORE_CREDIT_BLOCKS() + 1;
+        vm.prank(alice);
+        vm.expectRevert(abi.encodeWithSelector(IOpenVault.NotReady.selector, ready));
+        vault.withdraw(shares / 2, 0, new uint32[](0));
+        _nextBlocks(vault.CORE_CREDIT_BLOCKS() + 1);
         vm.prank(alice);
         vault.withdraw(shares / 2, 0, new uint32[](0));
         assertEq(vault.balanceOf(alice), shares - shares / 2);

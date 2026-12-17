@@ -7,7 +7,7 @@ The contracts are tested with Foundry against a simulator of HyperCore: unit tes
 
 | | Default run | Deep run (`FOUNDRY_PROFILE=deep`) |
 |---|---|---|
-| Test functions (each invariant counted on its own; forge reports a campaign as one test) | 252 | 252 |
+| Test functions (each invariant counted on its own; forge reports a campaign as one test) | 313 | 313 |
 | Random inputs per fuzz test | 256 | 50,000 |
 | Random calls per invariant campaign | 1,280 | 1,000,000 |
 
@@ -15,29 +15,28 @@ The contracts are tested with Foundry against a simulator of HyperCore: unit tes
 
 | Invariant | What it guarantees | Source |
 |---|---|---|
-| `invariant_strictOrdersFollowTheRules` | — | `test/invariant/StrictInvariants.t.sol:324` |
-| `invariant_validStrictOrdersGoThrough` | — | `test/invariant/StrictInvariants.t.sol:329` |
-| `invariant_emergencyOrdersReduceOnlyNearOracle` | — | `test/invariant/StrictInvariants.t.sol:334` |
-| `invariant_tradeFeeMatchesNotional` | — | `test/invariant/StrictInvariants.t.sol:339` |
+| `invariant_strictOrdersFollowTheRules` | — | `test/invariant/StrictInvariants.t.sol:319` |
+| `invariant_validStrictOrdersGoThrough` | — | `test/invariant/StrictInvariants.t.sol:324` |
+| `invariant_emergencyOrdersReduceOnlyNearOracle` | — | `test/invariant/StrictInvariants.t.sol:329` |
 | `invariant_accountMoneyIsConserved` | — | `test/invariant/VaultAccountInvariants.t.sol:218` |
 | `invariant_onlyOwnerGetsPaid` | — | `test/invariant/VaultAccountInvariants.t.sol:229` |
 | `invariant_lockIsRespected` | — | `test/invariant/VaultAccountInvariants.t.sol:235` |
-| `invariant_totalOwedMatchesUnpaid` | — | `test/invariant/VaultInvariants.t.sol:923` |
-| `invariant_supplyIsAccountedFor` | — | `test/invariant/VaultInvariants.t.sol:934` |
-| `invariant_noDilutionNoOverpayment` | — | `test/invariant/VaultInvariants.t.sol:947` |
-| `invariant_navIsConserved` | — | `test/invariant/VaultInvariants.t.sol:955` |
-| `invariant_entryAndExitKeepSharePrice` | — | `test/invariant/VaultInvariants.t.sol:965` |
-| `invariant_leaderKeepsMinimumShare` | — | `test/invariant/VaultInvariants.t.sol:971` |
-| `invariant_withdrawalsPaidExactlyAsSettled` | — | `test/invariant/VaultInvariants.t.sol:981` |
-| `invariant_owedUsdcIsPaidNotRedeployed` | — | `test/invariant/VaultInvariants.t.sol:997` |
-| `invariant_feeRouterOnlyGains` | — | `test/invariant/VaultInvariants.t.sol:1004` |
-| `invariant_sharesNeverTransfer` | — | `test/invariant/VaultInvariants.t.sol:1010` |
-| `invariant_performanceFeeOnlyOnNewProfit` | — | `test/invariant/VaultInvariants.t.sol:1016` |
-| `invariant_emergencyIsFinal` | — | `test/invariant/VaultInvariants.t.sol:1022` |
-| `invariant_emergencyOnlyWithCause` | — | `test/invariant/VaultInvariants.t.sol:1035` |
-| `invariant_outsidersChangeNothing` | — | `test/invariant/VaultInvariants.t.sol:1042` |
-| `invariant_apiKeysNeverReused` | — | `test/invariant/VaultInvariants.t.sol:1051` |
-| `invariant_deadSharesLocked` | — | `test/invariant/VaultInvariants.t.sol:1056` |
+| `invariant_totalOwedMatchesUnpaid` | — | `test/invariant/VaultInvariants.t.sol:975` |
+| `invariant_supplyIsAccountedFor` | — | `test/invariant/VaultInvariants.t.sol:986` |
+| `invariant_noDilutionNoOverpayment` | — | `test/invariant/VaultInvariants.t.sol:999` |
+| `invariant_navIsConserved` | — | `test/invariant/VaultInvariants.t.sol:1008` |
+| `invariant_entryAndExitKeepSharePrice` | — | `test/invariant/VaultInvariants.t.sol:1023` |
+| `invariant_leaderKeepsMinimumShare` | — | `test/invariant/VaultInvariants.t.sol:1029` |
+| `invariant_withdrawalsPaidExactlyAsSettled` | — | `test/invariant/VaultInvariants.t.sol:1039` |
+| `invariant_owedUsdcIsPaidNotRedeployed` | — | `test/invariant/VaultInvariants.t.sol:1058` |
+| `invariant_feeRouterOnlyGains` | — | `test/invariant/VaultInvariants.t.sol:1065` |
+| `invariant_sharesNeverTransfer` | — | `test/invariant/VaultInvariants.t.sol:1071` |
+| `invariant_performanceFeeOnlyOnNewProfit` | — | `test/invariant/VaultInvariants.t.sol:1077` |
+| `invariant_emergencyIsFinal` | — | `test/invariant/VaultInvariants.t.sol:1083` |
+| `invariant_emergencyOnlyWithCause` | — | `test/invariant/VaultInvariants.t.sol:1096` |
+| `invariant_outsidersChangeNothing` | — | `test/invariant/VaultInvariants.t.sol:1103` |
+| `invariant_apiKeysNeverReused` | — | `test/invariant/VaultInvariants.t.sol:1112` |
+| `invariant_deadSharesLocked` | — | `test/invariant/VaultInvariants.t.sol:1117` |
 
 ## Run them
 

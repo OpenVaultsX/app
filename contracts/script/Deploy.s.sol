@@ -7,6 +7,7 @@ import {FeeRouter} from "../src/FeeRouter.sol";
 import {OpenVault} from "../src/OpenVault.sol";
 import {OpenVaultOps} from "../src/OpenVaultOps.sol";
 import {OpenVaultQueue} from "../src/OpenVaultQueue.sol";
+import {OpenVaultStop} from "../src/OpenVaultStop.sol";
 import {VaultAccount} from "../src/VaultAccount.sol";
 import {VaultAccountFactory} from "../src/VaultAccountFactory.sol";
 import {VaultFactory} from "../src/VaultFactory.sol";
@@ -30,7 +31,8 @@ contract Deploy is Script {
 
         vm.startBroadcast();
         FeeRouter feeRouter = new FeeRouter(owner);
-        OpenVault implementation = new OpenVault(address(new OpenVaultOps()), address(new OpenVaultQueue()));
+        OpenVault implementation =
+            new OpenVault(address(new OpenVaultOps()), address(new OpenVaultQueue()), address(new OpenVaultStop()));
         factory = new VaultFactory(
             address(implementation),
             owner,

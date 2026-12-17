@@ -71,7 +71,7 @@ contract OutsiderAttacksTest is VaultTestBase {
     //////////////////////////////////////////////////////////////*/
 
     /// The deposit's credit lands after the next EVM block: the NAV keeps counting it in flight until HyperCore shows
-    /// it, so an accomplice buying in during the gap pays the fair price.
+    /// it, and while it is missing nobody buys in at all (audit C-1), so an accomplice cannot use the gap.
     function test_fixed_lateDepositCredit_noCheapShares() public {
         OpenVault vault = _createVault(TradingMode.Agent);
         _deposit(vault, alice, 10_000e6);
@@ -84,10 +84,14 @@ contract OutsiderAttacksTest is VaultTestBase {
         // Next EVM block, Circle's credit not landed yet (no flush).
         CoreSimulatorLib.nextBlock();
         uint256 dipPrice = vault.sharePrice();
+        uint256 sentIn = vault.pendingToCoreBlock();
+        vm.prank(accomplice);
+        vm.expectRevert(abi.encodeWithSelector(IOpenVault.NotReady.selector, sentIn + vault.CORE_CREDIT_BLOCKS()));
+        vault.deposit(10_000e6, type(uint256).max);
+        // Credits land; then the accomplice's deposit goes through at the fair price.
+        _nextBlocks(2);
         vm.prank(accomplice);
         vault.deposit(10_000e6, type(uint256).max);
-        // Credits land.
-        _nextBlocks(2);
 
         uint256 gang = _value(vault, attacker) + _value(vault, accomplice);
         emit log_named_uint("price in the gap (1e18 = 1 USDC)", dipPrice);

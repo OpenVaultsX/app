@@ -36,9 +36,6 @@ contract StrictHandler is Test {
     /// @dev Set if an emergency close reached CoreWriter that was not reduce-only IOC within 5% of the oracle, or a
     ///      close within those bounds was refused.
     bool public emergencyRuleBroken;
-    /// @dev Set if an order minted the FeeRouter shares not worth the platform trade fee on its notional, or a refused
-    ///      order minted any.
-    bool public tradeFeeWrong;
     /// @dev Share price right after the last order call, before HyperCore executes it.
     uint256 internal priceAfterCall;
     uint256 public ordersSent;
@@ -69,12 +66,9 @@ contract StrictHandler is Test {
         Order memory o = _randomOrder(assetSeed, pxSeed, szSeed, flags);
         (bool navKnown, uint256 cap) = _cap();
         bool allowed = vault.isMarket(o.asset) && _inBand(o.px, vault.priceBandBps())
-            && (o.reduceOnly || uint256(o.sz) * o.px / 1e10 <= cap);
+            && (o.reduceOnly || (uint256(o.sz) * o.px / 1e10 <= cap && _underExposureCap(uint256(o.sz) * o.px / 1e10)));
 
-        address router = vault.feeRouter();
-        uint256 routerShares = vault.balanceOf(router);
         (bool ok, uint256 sent, Order memory got) = _send(leader, o, false);
-        _checkTradeFee(ok, o, vault.balanceOf(router) - routerShares);
         if (ok) {
             ordersSent++;
             if (!allowed || sent != 1 || keccak256(abi.encode(got)) != keccak256(abi.encode(o))) {
@@ -84,14 +78,6 @@ contract StrictHandler is Test {
             ordersRefused++;
             if (allowed && navKnown) validOrderRefused = true;
         }
-    }
-
-    /// @dev The shares an order minted to the FeeRouter are worth platformTradeFeeBps of its notional at the price right
-    ///      after the call (before the order fills); a refused order mints none.
-    function _checkTradeFee(bool ok, Order memory o, uint256 minted) internal {
-        uint256 fee = ok ? uint256(o.sz) * o.px / 1e10 * vault.platformTradeFeeBps() / 10_000 : 0;
-        uint256 worth = minted * priceAfterCall / vault.PRICE_SCALE();
-        if (worth > fee + 1 || worth + 1 < fee) tradeFeeWrong = true;
     }
 
     /// @dev Someone other than the leader tries to place an order that would otherwise be valid.
@@ -202,7 +188,9 @@ contract StrictHandler is Test {
                 ok = true;
             } catch {}
         } else {
-            try vault.placeOrder(o.asset, o.isBuy, o.px, o.sz, o.reduceOnly, o.tif, 0) {
+            // A resting order that may open needs a client id of its own (the exposure cap releases it by it).
+            uint128 cloid = o.tif == HLConstants.LIMIT_ORDER_TIF_IOC ? 0 : ++lastCloid;
+            try vault.placeOrder(o.asset, o.isBuy, o.px, o.sz, o.reduceOnly, o.tif, cloid) {
                 ok = true;
             } catch {}
             priceAfterCall = vault.sharePrice();
@@ -210,6 +198,22 @@ contract StrictHandler is Test {
         (sent, got) = _ordersFromLogs(vm.getRecordedLogs());
         // Execute the orders.
         _nextBlocks(1);
+    }
+
+    uint128 internal lastCloid;
+
+    /// @dev The vault's exposure cap, recomputed from its public state: positions as of the block's start, opening IOCs
+    ///      the positions have not grown by yet, resting opening orders, and this order, at most MAX_EXPOSURE_BPS of
+    ///      the NAV.
+    function _underExposureCap(uint256 notional) internal view returns (bool) {
+        int256 nav = vault.netAssets();
+        if (nav <= 0) return false;
+        uint256 positions = PrecompileLib.accountMarginSummary(0, address(vault)).ntlPos;
+        uint256 recent = block.number > vault.recentOpenBlock() + vault.CORE_CREDIT_BLOCKS() ? 0 : vault.recentOpen();
+        uint256 base = recent == 0 ? positions : vault.recentOpenBase();
+        uint256 landed = positions > base ? positions - base : 0;
+        uint256 exposure = positions + (recent > landed ? recent - landed : 0) + vault.restingOpen() + notional;
+        return exposure <= uint256(nav) * vault.MAX_EXPOSURE_BPS() / 10_000;
     }
 
     function _ordersFromLogs(Vm.Log[] memory logs) internal view returns (uint256 sent, Order memory got) {
@@ -265,17 +269,8 @@ contract StrictInvariantTest is VaultTestBase {
     StrictHandler internal handler;
     OpenVault internal vault;
 
-    /// @dev Platform fee on order notional for this campaign; a subclass runs it with the fee on.
-    function _tradeFeeBps() internal pure virtual returns (uint16) {
-        return 0;
-    }
-
     function setUp() public override {
         super.setUp();
-        if (_tradeFeeBps() > 0) {
-            vm.prank(owner);
-            factory.setPlatformTradeFee(_tradeFeeBps());
-        }
         vault = _createVault(TradingMode.Strict);
         _mockOraclePx(HYPE_PERP, HYPE_ORACLE_RAW);
         CoreSimulatorLib.setMarkPx(HYPE_PERP, HYPE_ORACLE_RAW);
@@ -333,17 +328,5 @@ contract StrictInvariantTest is VaultTestBase {
     /// @notice In an emergency the only orders anyone can send are reduce-only IOC within 5% of the oracle.
     function invariant_emergencyOrdersReduceOnlyNearOracle() public view {
         assertFalse(handler.emergencyRuleBroken(), "an emergency order broke the reduce-only / 5% rule");
-    }
-
-    /// @notice Each sent order mints the FeeRouter exactly the platform trade fee in shares, a refused one nothing.
-    function invariant_tradeFeeMatchesNotional() public view {
-        assertFalse(handler.tradeFeeWrong(), "trade fee shares differ from the fee on the order's notional");
-    }
-}
-
-/// @notice The same campaign with the platform trade fee at its cap: the fee never changes which orders pass.
-contract StrictInvariantWithTradeFeeTest is StrictInvariantTest {
-    function _tradeFeeBps() internal pure override returns (uint16) {
-        return 10;
     }
 }

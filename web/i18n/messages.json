@@ -371,7 +371,7 @@
       "withdrawNote": "The amount is fixed at once at the current share price. A withdrawal over 10% of your own position (counting your withdrawals today that closed nothing), or more than the vault's free USDC, closes your share of every position first. You pay the leader's close fee of {fee}% on what is closed, and up to {held}% more is held back for slippage and the exchange fee: what the closes do not actually cost comes back to you as a second payout.",
       "depositNoteWithPlatform": "Shares are minted at once at the current share price. If it moves more than 1% before your transaction lands, the deposit reverts. Entry fee {fee}%, kept in the vault; platform fee {platform}%.",
       "youGetUsdcAfterFees": "You get ≈ {assets} (after performance fee {performance} and close fee ≈ {close})",
-      "leaderCap": "As the leader you keep at least {pct}% of all shares while others are in the vault: at most {max} shares now. To take everything out, close the vault in Settings at the top of the vault page: trading stops, every position is closed and everyone, you included, is paid at the same final price.",
+      "leaderCap": "As the leader you keep at least {pct}% of all shares while others are in the vault: at most {max} shares now. To take everything out, close the vault in Settings at the top of the vault page: trading stops, every position is closed and everyone, you included, is paid the same amount per share.",
       "youGetExact": "You get {assets} at the current price",
       "youGetExactAfterClose": "You get {assets} at the current price; {close} is kept for closing your share of every position, and what the closes do not cost comes back",
       "withdrawError": {
@@ -406,7 +406,7 @@
       "suspicious": "Suspicious use of the API key (see above). We do not recommend depositing.",
       "afterProfitShare": "{value} after the leader's profit share",
       "withdrawNoteApi": "The amount is fixed at once at the current share price. A withdrawal over 10% of your own position (counting your withdrawals today that closed nothing), or more than the vault's free USDC, closes your share of every position first and pays the leader's close fee of {fee}% plus a {taker}% exchange fee on what is closed.",
-      "emergencyWithdrawBlocked": "The vault is stopped: withdrawals are replaced by the distribution, which pays every holder at one final price once the positions are closed (see the stop panel above)."
+      "emergencyWithdrawBlocked": "The vault is stopped: withdrawals are replaced by the distribution, which pays every holder the same amount per share once the positions are closed (see the stop panel above)."
     },
     "CoreAccount": {
       "title": "Hyperliquid account",
@@ -532,7 +532,7 @@
           "points": [
             "Your API key is revoked: no more trading.",
             "New deposits are refused.",
-            "The same transaction closes every position. Once they are closed anyone can run the distribution, which pays every holder, you included, at the same final price.",
+            "The same transaction closes every position. Once they are closed anyone can run the distribution, which pays every holder, you included, the same amount per share.",
             "This cannot be undone."
           ]
         },
@@ -550,14 +550,14 @@
     "SafetyPanel": {
       "title": "Safety",
       "rules": "Anyone can stop the vault if the share price stays more than {drawdown} below its daily checkpoint (or twice that below its highest one) for 10 minutes, seen at least every 2.5 minutes, or if a withdrawal stays unpaid for more than a day and the vault cannot pay it.",
-      "emergencyOn": "The emergency stop is on. Deposits and withdrawal requests are closed, the leader's key is revoked, and the positions are being closed. Once they are, anyone can run the distribution, which pays every holder at one price.",
+      "emergencyOn": "The emergency stop is on. Deposits and withdrawal requests are closed, the leader's key is revoked, and the positions are being closed. Once they are, anyone can run the distribution, which pays every holder the same amount per share.",
       "bringBack": "Bring it back",
       "trigger": "Trigger emergency stop",
       "owed": "{amount} is owed to withdrawers.",
       "confirmTitle": "Stop this vault?",
       "confirmPoints": [
         "Trading stops for good: the leader's API key is revoked.",
-        "The same transaction cancels open orders and closes every position. Deposits and withdrawal requests close; once the positions are closed every holder, the leader too, is paid at the same final price.",
+        "The same transaction cancels open orders and closes every position. Deposits and withdrawal requests close; once the positions are closed every holder, the leader too, is paid the same amount per share.",
         "Allowed to the leader any time; to anyone else on a withdrawal unpaid for a day that the vault cannot pay, or on a drawdown past the vault’s limit seen for 10 minutes if it has one. Cannot be undone."
       ],
       "confirmCancel": "Cancel",
@@ -779,7 +779,7 @@
         "points": [
           "This withdrawal has been unpaid for more than a day, so anyone may turn on the emergency stop.",
           "Trading stops: the leader’s API key is revoked.",
-          "Open orders are cancelled and every position is closed in the same transaction; deposits and withdrawal requests close, and every holder is paid at one final price. Cannot be undone."
+          "Open orders are cancelled and every position is closed in the same transaction; deposits and withdrawal requests close, and every holder is paid the same amount per share. Cannot be undone."
         ]
       }
     },
@@ -1289,7 +1289,7 @@
       "dismiss": "Dismiss",
       "approveUsdc": {
         "title": "Allow USDC for this vault",
-        "note": "Once per vault: lets the vault take the USDC you deposit. Later deposits need one signature."
+        "note": "Lets the vault take exactly the USDC of this deposit, nothing more."
       },
       "deposit": {
         "title": "Deposit",
@@ -1383,7 +1383,10 @@
         "EmergencyConditionNotMet": "The stop is not allowed yet: no withdrawal unpaid for a day, and no drawdown past the vault’s limit if it has one.",
         "MarketNotAllowed": "This market is not allowed in this vault.",
         "PriceOutOfBand": "The price is too far from the oracle.",
-        "OrderTooLarge": "The order is over this vault’s size limit.",
+        "OrderTooLarge": "The order is over this vault’s size limit, or would take its positions past 3 times its value. Orders still resting count until they are cancelled.",
+        "CloidRequired": "A resting order that can open a position needs its own client order id.",
+        "MarkOffOracle": "The market’s price is more than 1% from its oracle. Deposits and withdrawals wait until it is back.",
+        "NotReady": "Not yet: a deposit is still on its way to Hyperliquid, or this needs to wait a few blocks. Try again in a few seconds.",
         "WrongMode": "Not available in this vault’s trading mode."
       },
       "emergencyClose": {
@@ -1423,7 +1426,7 @@
       },
       "distribute": {
         "title": "Distribute",
-        "note": "Brings the vault's USDC over, or pays the next holders at the final price."
+        "note": "Brings the vault's USDC over and pays the next holders their share of it."
       }
     },
     "PlatformStats": {
@@ -1445,7 +1448,7 @@
       "did3": "The stopping transaction cancelled open orders and sent orders closing every position.",
       "notTitle": "What it does not do by itself",
       "not1": "An order that did not fill leaves part of a position open. Anyone can close what is left below.",
-      "not2": "Once nothing is open, anyone runs the distribution: every holder, the leader too, is paid at one final price. Withdrawals requested before the stop are paid first.",
+      "not2": "Once nothing is open, anyone runs the distribution: every holder, the leader too, gets the same amount per share. Withdrawals requested before the stop are paid first. USDC that reaches the vault later is paid out the same way.",
       "open": "{count, plural, one {# position} other {# positions}} still open, {value}",
       "flat": "No open positions.",
       "orders": "{count, plural, one {# open order} other {# open orders}} still in the book",
@@ -1463,10 +1466,11 @@
       "closeStep": "Close remaining",
       "nextStepIn": "Next step in {secs} s",
       "stepBand": "Orders go out at most {band}% away from the price now. The limit starts at 0.5% and widens 0.5% an hour, up to 5%.",
-      "readyToDistribute": "{holders, plural, one {# holder} other {# holders}} to pay. The first calls bring the vault's USDC from Hyperliquid; then the final price is fixed and each call pays up to 25 holders.",
-      "distributing": "{paid} of {holders} holders paid, at {price} per share.",
-      "distributed": "All {holders} holders paid.",
-      "distribute": "Distribute"
+      "readyToDistribute": "{holders, plural, one {# holder} other {# holders}} to pay. A call brings the vault's USDC from Hyperliquid and shares it over all shares; each call pays up to 25 holders.",
+      "distributing": "{paid} of {holders} holders paid in this round. {price} per share so far.",
+      "distributed": "All {holders} holders paid, {price} per share so far. USDC that reaches the vault later goes out in another round.",
+      "distribute": "Distribute",
+      "fundsComing": "This call asked Hyperliquid for the vault's USDC and paid nobody yet. The USDC lands within a few seconds: press Distribute again."
     },
     "Funding": {
       "open": "Add funds to HyperEVM",
@@ -1493,6 +1497,18 @@
       "localRelayOpen": "Look at Relay",
       "relayFrom": "Bridge from Ethereum, Base, Arbitrum and more",
       "relayGas": "A few dollars of HYPE is enough"
+    },
+    "FactoryCheck": {
+      "loading": "Loading vault…",
+      "home": "Go to vaults",
+      "notVault": {
+        "title": "Not a vault from this site",
+        "text": "This site's vault factory did not create the contract at this address. It may copy a vault's name and page and still send deposits anywhere, so deposits and trading are off here. Do not send USDC to it."
+      },
+      "failed": {
+        "title": "Could not check this address",
+        "text": "The vault factory did not answer whether it created this contract. Deposits and trading stay off until it does. Reload the page to try again."
+      }
     },
     "NotFound": {
       "text": "This page does not exist.",
@@ -1589,7 +1605,7 @@
           "lead": "Triggers when the leader closes the vault, the price falls past the vault’s drawdown limit (if it has one), a withdrawal stays unpaid for a day, or recover() finds money only the API key could have moved.",
           "s1": "Triggers the stop",
           "s2": "Key replaced with a dead address, deposits closed",
-          "s3": "The stop closes every position; emergencyClose() closes what did not fill; distribute() pays every holder at one price",
+          "s3": "The stop closes every position; emergencyClose() closes what did not fill; distribute() pays every holder the same amount per share, in rounds as USDC arrives",
           "s4": "Withdrawals keep paying, pro rata"
         }
       },
@@ -1687,9 +1703,9 @@
         "strictCell": {
           "speed": "A few seconds (CoreWriter delay)",
           "checks": "The contract, before sending",
-          "markets": "Perps and allowed spot pairs, chosen at creation",
-          "leverage": "Fixed: CoreWriter can’t change it",
-          "drain": "Blocked by the price band",
+          "markets": "Up to 8 perps and allowed spot pairs, chosen at creation",
+          "leverage": "Default per position (CoreWriter can’t change it); all positions at most 3x the vault",
+          "drain": "Orders outside the price band are refused; a mark pushed on a thin market is not",
           "suits": "Larger deposits that need on-chain checks"
         }
       },
@@ -1764,7 +1780,7 @@
           "stopWait": ["The leader stops the vault while I wait", "Your withdrawal is paid as usual."],
           "overdue": [
             "My withdrawal stays unpaid for a day",
-            "If the vault's free USDC still cannot pay it, anyone can stop the vault. Every position is then closed and every holder paid at one price."
+            "If the vault's free USDC still cannot pay it, anyone can stop the vault. Every position is then closed and every holder paid the same amount per share."
           ],
           "refused": [
             "The USDC contract refuses to pay my address",
@@ -1792,7 +1808,7 @@
           ]
         },
         "hlTitle": "What if the leader uses Hyperliquid against depositors",
-        "hlLead": "An API key can do more on Hyperliquid than place orders, and no contract can limit what it signs. Public vaults have no key, so none of the rows below can happen in them except a bad trade, which their price band refuses.",
+        "hlLead": "An API key can do more on Hyperliquid than place orders, and no contract can limit what it signs. Public vaults have no key, so most rows below cannot happen in them. Two can: a trade against the leader’s own account on a thin market (the price band refuses such orders, but not a mark pushed on the book) and a liquidation.",
         "hl": {
           "send": [
             "The leader tries to send the vault's USDC to their own address",
@@ -1824,11 +1840,11 @@
           ],
           "selfTrade": [
             "The leader buys a token they created, or trades a thin market against their own second account",
-            "That money is gone: it was paid to another account in a trade. Only the leader’s own stake in the vault limits it. In a public vault such an order is refused outside the price band."
+            "That money is gone: it was paid to another account in a trade. Only the leader’s own stake in the vault limits it. In a public vault such an order is refused outside the price band, but a mark pushed on a thin book is not, and it moves the share price. Public vaults pause deposits and withdrawals while a held market’s mark is more than 1% from its oracle."
           ],
           "liquidated": [
             "The leader trades with high leverage and the account is liquidated",
-            "The loss is real: no contract can prevent a liquidation."
+            "The loss is real: no contract can prevent a liquidation. This can happen in a public vault too, also after a mark pushed on a thin market; there all perp positions together are capped at 3x the vault’s value."
           ],
           "resting": [
             "The vault is stopped, but the leader's orders still rest on the book",
@@ -1840,7 +1856,7 @@
           ],
           "exit": [
             "The leader takes their own stake out before a loss",
-            "While others are in, they must keep their minimum share. After a stop they are paid like everyone else, at the same final price."
+            "While others are in, they must keep their minimum share. After a stop they are paid like everyone else, the same amount per share."
           ],
           "gone": [
             "The leader disappears",
@@ -1890,7 +1906,7 @@
         "title": "This also stops the vault",
         "points": [
           "Only the vault's API key could have put money there, so recover() treats it as the key's misuse.",
-          "The vault stops for good: the key is revoked, deposits close, every position is closed and every holder is paid at one final price.",
+          "The vault stops for good: the key is revoked, deposits close, every position is closed and every holder is paid the same amount per share.",
           "The money comes back to the vault's balance, after any lock or unstaking queue."
         ],
         "ok": "Bring back and stop",

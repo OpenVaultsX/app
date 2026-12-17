@@ -118,8 +118,13 @@ contract StrictEdgeCasesTest is VaultTestBase {
 
     /// @dev Documents the current rule: resting orders (Gtc/Alo) are accepted; the band is checked only when placed.
     function test_restingOrdersAreAccepted() public {
-        _place(LOW, 1e8, false, 2);
-        _place(LOW, 1e8, false, 1);
+        vm.startPrank(leader);
+        vault.placeOrder(HYPE_PERP, true, LOW, 1e8, false, 2, 1);
+        vault.placeOrder(HYPE_PERP, true, LOW, 1e8, false, 1, 2);
+        // A resting order that may open needs a client id of its own (the exposure cap releases it by that id).
+        vm.expectRevert(IOpenVault.CloidRequired.selector);
+        vault.placeOrder(HYPE_PERP, true, LOW, 1e8, false, 1, 2);
+        vm.stopPrank();
     }
 
     // --- property ----------------------------------------------------------------------------------------------

@@ -31,8 +31,6 @@ contract VaultFactory is Ownable2Step, ISpotAllowlist {
     uint16 public constant MAX_CLOSE_FEE_BPS = 100;
     /// @dev Highest platform fee on deposits.
     uint16 public constant MAX_PLATFORM_ENTRY_FEE_BPS = 100;
-    /// @dev Highest platform fee on a strict vault's order notional (0.1%, Hyperliquid's own cap on a perp builder fee).
-    uint16 public constant MAX_PLATFORM_TRADE_FEE_BPS = 10;
     /// @dev Widest price band of the orders that close a withdrawer's share; the withdrawer pays the actual cost.
     uint16 public constant MAX_CLOSE_SLIPPAGE_BPS = 300;
     /// @dev Narrowest such band. A close is a reduce-only IOC priced off the worse of oracle and mark; it must still
@@ -66,8 +64,6 @@ contract VaultFactory is Ownable2Step, ISpotAllowlist {
     uint64 public builderMaxFeeRate;
     /// @dev Platform fee on deposits into new vaults, in basis points; 0 until the owner sets it.
     uint16 public platformEntryFeeBps;
-    /// @dev Strict vaults' platform fee on each order's notional, in basis points; 0 until the owner sets it.
-    uint16 public platformTradeFeeBps;
 
     /// @notice When true nobody can create a vault. Existing vaults are unaffected.
     bool public creationPaused;
@@ -99,7 +95,6 @@ contract VaultFactory is Ownable2Step, ISpotAllowlist {
     event ModeEnabledSet(TradingMode mode, bool enabled);
     event LimitsSet(FactoryLimits limits);
     event PlatformEntryFeeSet(uint16 bps);
-    event PlatformTradeFeeSet(uint16 bps);
     event SpotMarketSet(uint64 indexed spotIndex, uint32 oraclePerp, bool allowed);
     event Hip3DexSet(uint32 indexed dex, bool allowed);
 
@@ -168,8 +163,7 @@ contract VaultFactory is Ownable2Step, ISpotAllowlist {
             platformFeeShareBps: platformFeeShareBps,
             builder: builder,
             builderMaxFeeRate: builderMaxFeeRate,
-            platformEntryFeeBps: platformEntryFeeBps,
-            platformTradeFeeBps: platformTradeFeeBps
+            platformEntryFeeBps: platformEntryFeeBps
         });
         IOpenVaultCore(vault).initialize{value: msg.value - creationFee}(params, platform, msg.sender, seed);
 
@@ -224,14 +218,6 @@ contract VaultFactory is Ownable2Step, ISpotAllowlist {
         if (bps > MAX_PLATFORM_ENTRY_FEE_BPS) revert InvalidParams("platformEntryFeeBps");
         platformEntryFeeBps = bps;
         emit PlatformEntryFeeSet(bps);
-    }
-
-    /// @notice Platform fee on each order of strict vaults created from now on, in basis points of the order's notional.
-    ///         Existing vaults keep theirs.
-    function setPlatformTradeFee(uint16 bps) external onlyOwner {
-        if (bps > MAX_PLATFORM_TRADE_FEE_BPS) revert InvalidParams("platformTradeFeeBps");
-        platformTradeFeeBps = bps;
-        emit PlatformTradeFeeSet(bps);
     }
 
     /// @notice Stops (or resumes) vault creation. Existing vaults keep working either way.

@@ -6,7 +6,7 @@ export const vaultConstants = {
   PRICE_SCALE: 1000000000000000000000000000000n,
   INITIAL_PRICE: 1000000000000000000n,
   DEAD_SHARES: 1000000000000000n,
-  MAX_ACTIVATION_CUT: 5000000n,
+  MAX_ACTIVATION_CUT: 1000000n,
   USDC_TOKEN: 0n,
   MIN_WITHDRAWAL: 10000000n,
   WITHDRAWAL_GRACE: 86400n,
@@ -28,9 +28,10 @@ export const vaultConstants = {
   EMERGENCY_PRICE_BAND_BPS: 500n,
   UNCLOSED_WINDOW: 86400n,
   MAX_PER_CALL: 30n,
-  MAX_MARKETS: 32n,
+  MAX_MARKETS: 8n,
   SPOT_ASSET_OFFSET: 10000n,
   HIP3_ASSET_OFFSET: 100000n,
+  MAX_EXPOSURE_BPS: 30000n,
   MAX_PERP_DEXES: 8n,
   HIP3_MAX_SHARE_BPS: 2500n,
   MAX_TRACKED_SPOTS: 8n,
@@ -44,6 +45,8 @@ export const vaultConstants = {
 /** Constants of OpenVaultQueue (seconds for durations). */
 export const queueConstants = {
   ON_THE_SIDE: 5n,
+  MIN_DEPOSIT_PRICE: 1000000000000n,
+  MARK_BAND_BPS: 100n,
 } as const;
 
 /** Constants of VaultFactory (seconds for durations). */
@@ -53,7 +56,6 @@ export const factoryConstants = {
   MAX_ENTRY_FEE_BPS: 100n,
   MAX_CLOSE_FEE_BPS: 100n,
   MAX_PLATFORM_ENTRY_FEE_BPS: 100n,
-  MAX_PLATFORM_TRADE_FEE_BPS: 10n,
   MAX_CLOSE_SLIPPAGE_BPS: 300n,
   MIN_CLOSE_SLIPPAGE_BPS: 50n,
   MAX_MIN_LEADER_SHARE_BPS: 9000n,
@@ -94,7 +96,7 @@ export const constantDocs: Record<string, Record<string, string>> = {
     "PRICE_SCALE": "Share price = USDC per whole share with 18 decimals: assets (6 dec) * PRICE_SCALE / shares (18 dec).",
     "INITIAL_PRICE": "Share price at creation: 1 USDC per share (18 decimals).",
     "DEAD_SHARES": "Burned at creation so the share supply never returns to zero (inflation-attack guard).",
-    "MAX_ACTIVATION_CUT": "At activation the leader's shares are cut by what HyperCore took for opening the account; more than this (USDC) missing means the seed has not landed yet, and activation waits.",
+    "MAX_ACTIVATION_CUT": "At activation the leader's shares are cut by what HyperCore took for opening the account (1 USDC, knowledge X3); more missing means the seed has not landed yet, and activation waits. No more slack than that: an account someone funded in advance could otherwise let the vault activate on a seed still on its way.",
     "USDC_TOKEN": "USDC's token index on HyperCore.",
     "MIN_WITHDRAWAL": "Smallest withdrawal, 10 USDC, unless it takes all of the holder's shares.",
     "WITHDRAWAL_GRACE": "A withdrawal still unpaid this long after its request, with HyperCore unable to free the USDC, lets anyone stop the vault.",
@@ -116,9 +118,10 @@ export const constantDocs: Record<string, Record<string, string>> = {
     "EMERGENCY_PRICE_BAND_BPS": "Widest emergency price band.",
     "UNCLOSED_WINDOW": "A holder's withdrawals that close nothing may take at most UNCLOSED_WITHDRAWAL_BPS of their position within this window in total, so splitting one into many small ones does not get around the rule.",
     "MAX_PER_CALL": "Pays at most this many withdrawals per call, so a long queue fits in a block.",
-    "MAX_MARKETS": "Most markets a strict vault can list.",
+    "MAX_MARKETS": "Most markets a strict vault can list: a withdrawal and the stop close all of them in one transaction, which must fit a small HyperEVM block.",
     "SPOT_ASSET_OFFSET": "Order asset ids: perps below 10000, spot pairs 10000 + spot index, HIP-3 perps from 100000.",
     "HIP3_ASSET_OFFSET": "HIP-3 perps have order asset ids 100000 + dex * 10000 + index.",
+    "MAX_EXPOSURE_BPS": "Strict mode: most perp notional the vault may hold or have on its way, in basis points of its NAV. With no cap, orders each within the per-order limit could add up to the market's top leverage, where a mark pushed a few percent liquidates the account at prices no band checks.",
     "MAX_PERP_DEXES": "Most perp dexes (main and HIP-3) the NAV counts.",
     "HIP3_MAX_SHARE_BPS": "Strict mode: most of the NAV one HIP-3 dex may hold, so a deployer who misbehaves (H3) costs at most this.",
     "MAX_TRACKED_SPOTS": "Most spot tokens the NAV counts.",
@@ -129,7 +132,10 @@ export const constantDocs: Record<string, Record<string, string>> = {
     "EMERGENCY_KEY_MISUSE": "`recover` found money only the API key could have put there (Agent mode)."
   },
   "OpenVaultQueue": {
-    "ON_THE_SIDE": "Withdrawals a deposit pays on the side with the USDC it brings, before the rest goes to HyperCore."
+    "ON_THE_SIDE": "Withdrawals a deposit pays on the side with the USDC it brings, before the rest goes to HyperCore.",
+    "MIN_DEPOSIT_PRICE": "Lowest share price a deposit is taken at (1e-6 USDC): below it the price has too few digits, and a loss of one unit would cost a new depositor a large part of their money.",
+    "UNMEASURED": "`CloseCost.sentBlock` of closes sent in a window that cannot be measured: the worst case is kept.",
+    "MARK_BAND_BPS": "Strict mode: deposits and withdrawals wait while a market the vault holds trades its mark further than this from the oracle, since the share price values positions at the mark."
   },
   "VaultFactory": {
     "MAX_PERFORMANCE_FEE_BPS": "Highest performance fee the platform can let leaders set.",
@@ -137,7 +143,6 @@ export const constantDocs: Record<string, Record<string, string>> = {
     "MAX_ENTRY_FEE_BPS": "Highest leader's entry fee on deposits.",
     "MAX_CLOSE_FEE_BPS": "Highest leader's fee on withdrawals that close positions.",
     "MAX_PLATFORM_ENTRY_FEE_BPS": "Highest platform fee on deposits.",
-    "MAX_PLATFORM_TRADE_FEE_BPS": "Highest platform fee on a strict vault's order notional (0.1%, Hyperliquid's own cap on a perp builder fee).",
     "MAX_CLOSE_SLIPPAGE_BPS": "Widest price band of the orders that close a withdrawer's share; the withdrawer pays the actual cost.",
     "MIN_CLOSE_SLIPPAGE_BPS": "Narrowest such band. A close is a reduce-only IOC priced off the worse of oracle and mark; it must still cross the book after the taker fee (5 bps), the gap between those prices and the best bid or ask, and the price moves of the few seconds a CoreWriter order waits (knowledge W5) while mark and oracle update every ~3 s (M2). A tighter band leaves closes unfilled and withdrawals waiting for retry rounds. The withdrawer pays only the actual cost, so the wider floor costs them nothing when the book is deep.",
     "MAX_MIN_LEADER_SHARE_BPS": "Highest share of the vault a leader may commit to keep: at 100% no one else could ever deposit, and the dead shares alone would put the leader below it.",

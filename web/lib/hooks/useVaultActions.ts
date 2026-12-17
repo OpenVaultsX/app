@@ -1,6 +1,6 @@
 'use client';
 
-import { maxUint256, parseAbi, parseSignature, type Address, type Hash } from 'viem';
+import { parseAbi, parseSignature, type Address, type Hash } from 'viem';
 import { useTranslations } from 'next-intl';
 import { useRef } from 'react';
 import { useConfig } from 'wagmi';
@@ -41,8 +41,8 @@ export function useVaultActions(vault: Address) {
           address: usdcAddress,
           abi: erc20Abi,
           functionName: 'approve',
-          // Once per vault: later deposits into it need one signature. The vault contract is immutable.
-          args: [vault, amount > 0n ? maxUint256 : 0n],
+          // Exactly this deposit, never an open-ended allowance: nothing is left for the vault to take later.
+          args: [vault, amount],
           chainId: chain.id,
         }),
       ),

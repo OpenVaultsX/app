@@ -94,33 +94,27 @@ contract Hip3Test is VaultTestBase {
         vault.placeOrder(ASSET, true, PX, 1e6, false, 3, 3);
     }
 
-    /// @dev The platform trade fee is taken on HIP-3 orders too, at the order's notional.
-    function test_tradeFee_onHip3Order() public {
-        vm.prank(owner);
-        factory.setPlatformTradeFee(10);
-        OpenVault vault = _hip3Vault();
-        _deposit(vault, alice, 1000e6);
-        vm.prank(leader);
-        vault.placeOrder(ASSET, true, PX, 1e6, false, 3, 1);
-        // 0.01 at 26,400 USD = 264 USDC of notional, 0.1% of it.
-        uint256 worth = vault.balanceOf(address(feeRouter)) * vault.sharePrice() / vault.PRICE_SCALE();
-        assertApproxEqAbs(worth, 0.264e6, 1);
-    }
-
     function test_moveDexUsdc_cappedAndOnlyListedDexes() public {
         OpenVault vault = _hip3Vault();
         _deposit(vault, alice, 3000e6);
         int256 nav = vault.netAssets();
         uint64 max = uint64(uint256(nav) * 2500 / 10_000);
 
+        uint64 perpBefore = hyperCore.readPerpBalance(address(vault), 0);
         bytes memory args = abi.encode(address(vault), address(0), uint32(0), DEX, uint64(0), uint256(max) * 100);
         vm.expectEmit(true, false, false, true, CORE_WRITER);
         emit RawAction(address(vault), _action(HLConstants.SEND_ASSET_ACTION, args));
         vm.prank(leader);
         vault.moveDexUsdc(DEX, max, true);
 
+        // The dex balance read is as of the block's start: a second move must wait for the first to show.
+        vm.prank(leader);
+        vm.expectRevert(abi.encodeWithSelector(IOpenVault.NotReady.selector, block.number));
+        vault.moveDexUsdc(DEX, 1e6, true);
+        _nextBlocks(vault.CORE_CREDIT_BLOCKS() + 1);
+
         // HyperCore moved it: the main perp dex has that much less, the dex that much more.
-        _setPerpBalance(vault, hyperCore.readPerpBalance(address(vault), 0) - max);
+        _setPerpBalance(vault, perpBefore - max);
         _mockDex(int64(max), 0);
         vm.prank(leader);
         vm.expectRevert(abi.encodeWithSelector(IOpenVault.Hip3ShareTooHigh.selector, uint256(max) + 1e6, uint256(max)));

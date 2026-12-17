@@ -31,10 +31,9 @@ npm run build
 `output: 'standalone'` — run with `node .next/standalone/server.js` (copy `public/` and `.next/static/` next to it).
 
 ## 4. Treasury
-Creation fees (HYPE), the optional platform fee on deposits (USDC), the platform's performance-fee shares and the
-optional trade-fee shares of public vaults accumulate in `FeeRouter`. The deposit fee is off (0) until the owner calls
-`factory.setPlatformEntryFee(bps)` (max 100 = 1%), the trade fee until `factory.setPlatformTradeFee(bps)` (max 10 =
-0.1% of each order's notional); both apply to vaults created after the call. The owner moves the funds:
+Creation fees (HYPE), the optional platform fee on deposits (USDC) and the platform's performance-fee shares
+accumulate in `FeeRouter`. The deposit fee is off (0) until the owner calls `factory.setPlatformEntryFee(bps)` (max
+100 = 1%); it applies to vaults created after the call. The owner moves the funds:
 `feeRouter.withdrawHype(to, amount)`, `feeRouter.withdraw(token, to, amount)`,
 `feeRouter.redeemVaultShares(vault, shares, minAssets)`.
 

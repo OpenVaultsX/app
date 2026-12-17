@@ -16,6 +16,7 @@ Source: `src/libraries/CoreOrders.sol:19`
 | Function | Restrictions | What it does |
 |---|---|---|
 | `checkOrder(uint32, uint64, uint256, uint256, int256, uint256)` | read-only | Strict-mode order check: the limit within `bandBps` of `oracleAsset`'s oracle and, unless the order only reduces (`notional` 0), the notional at most `maxNotionalBps` of the NAV. |
+| `requireMarksNearOracle()` | read-only | Reverts while a perp of `markets` the vault holds a position in trades its mark further than `bandBps` from its oracle: the share price values positions at the mark (knowledge P1), so a pushed mark would let a deposit or a withdrawal take value from the other holders. |
 | `requireInHip3Band(uint32, uint64, uint256)` | read-only | HIP-3 perps: the dex deployer posts the oracle with no per-update limit (knowledge H1), so `limitPx` must be within `bandBps` of the mark (which also follows the book, H2) and the mark within `bandBps` of the oracle. Moving the price then takes both the deployer's oracle and the book. |
 | `requireInBand(uint32, uint64, uint256)` | read-only | Reverts unless `limitPx` is within `bandBps` of the perp's oracle price. |
 | `closePerp()` | — | Closes `num / den` of the vault's position in perp `asset` with a reduce-only IOC order, at no worse than `bandBps` past both the oracle and the mark price (the NAV values positions at the mark, so the close costs at most `bandBps` of what it was counted at). Returns the notional sent (6 decimals). |

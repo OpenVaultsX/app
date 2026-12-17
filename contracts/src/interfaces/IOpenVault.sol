@@ -40,8 +40,6 @@ interface IOpenVault {
     event CoreGasFunded(uint256 amount);
     event OrderPlaced(uint32 indexed asset, bool isBuy, uint64 limitPx, uint64 sz, bool reduceOnly, uint128 cloid);
     event OrderCancelled(uint32 indexed asset, uint128 cloid);
-    /// @notice The platform's fee on an order: `fee` USDC of `notional`, paid as `shares` minted to the FeeRouter.
-    event TradeFeeTaken(uint256 notional, uint256 fee, uint256 shares);
     event MarketAdded(uint32 indexed asset);
     event PerpDexAdded(uint32 indexed dex);
     event SpotTracked(uint64 indexed token, uint64 spotIndex);
@@ -51,9 +49,10 @@ interface IOpenVault {
     ///         most what was held back); the rest of what was held back is owed to its owner as withdrawal `refundId`
     ///         (none when `refund` is 0).
     event CloseCostSettled(uint256 indexed id, uint256 cost, uint256 refund, uint256 refundId);
-    /// @notice After a stop: every share is paid `price` (USDC per share, 18 decimals) from now on.
-    event DistributionStarted(uint256 price, uint256 holders);
-    /// @notice After a stop: `holder`'s `shares` paid `assets` USDC at the final price.
+    /// @notice After a stop: a distribution round sets `assets` USDC aside for the holders, shared over all shares;
+    ///         each has been given `paidPerShare` (USDC per share, 18 decimals) so far.
+    event DistributionRound(uint256 paidPerShare, uint256 assets);
+    /// @notice After a stop: `holder`'s `shares` were paid `assets` USDC in a distribution round.
     event Distributed(address indexed holder, uint256 shares, uint256 assets);
 
     error NotLeader();
@@ -72,7 +71,7 @@ interface IOpenVault {
     error NothingToClose();
     /// @notice A tracked spot token's oracle cannot be read: deposits wait, since its balance counts as zero meanwhile.
     error OracleUnavailable();
-    /// @notice After a stop: positions (above dust) are still open, so the final price cannot be fixed yet.
+    /// @notice After a stop: positions (above dust) are still open, so the first distribution round cannot start.
     error PositionsOpen();
     error SharesLocked(uint256 until);
     error VaultInsolvent();
@@ -82,6 +81,9 @@ interface IOpenVault {
     error MarketNotAllowed(uint32 asset);
     error PriceOutOfBand(uint64 limitPx, uint256 oraclePx);
     error OrderTooLarge(uint256 notional, uint256 maxNotional);
+    /// @notice Strict mode: a resting order that may open a position needs a client order id of its own, by which
+    ///         `cancelOrder` releases it from the exposure cap.
+    error CloidRequired();
     error EmergencyConditionNotMet();
     error MarketsNotSorted();
     error TooMany();

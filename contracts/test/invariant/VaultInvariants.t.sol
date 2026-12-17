@@ -13,6 +13,7 @@ import {HyperCore} from "@hyper-evm-lib/test/simulation/HyperCore.sol";
 
 import {OpenVault} from "../../src/OpenVault.sol";
 import {VaultFactory} from "../../src/VaultFactory.sol";
+import {IOpenVault} from "../../src/interfaces/IOpenVault.sol";
 import {PlatformParams, TrackedSpot, TradingMode, VaultParams, Withdrawal} from "../../src/types/VaultTypes.sol";
 import {VaultTestBase} from "../utils/VaultTestBase.sol";
 
@@ -140,6 +141,9 @@ contract VaultHandler is Test {
     /// @dev After every action: the FeeRouter never loses anything and gains shares only from performance fees.
     modifier watched() {
         _;
+        if (vault.pendingToCore() != 0) {
+            (inFlightBound, inFlightBlock) = (vault.pendingToCore(), vault.pendingToCoreBlock());
+        }
         uint256 shares = vault.balanceOf(feeRouter);
         if (shares < routerSharesSeen) feeRouterLost = true;
         if (shares > routerSharesSeen) feeOutsideProfit = true;
@@ -172,6 +176,13 @@ contract VaultHandler is Test {
 
     /// @dev A deposit mints its shares at the live price and moves the USDC to HyperCore (after paying waiting
     ///      withdrawals); the price for the others does not fall, and rises only by the entry fee.
+    /// @dev The vault's USDC in flight to HyperCore last seen after a call, and the block it was sent in: until
+    ///      CORE_CREDIT_BLOCKS later a move of over half of it before any call saw it land can make its landing look
+    ///      undone or early, so the NAV may be off by up to that much (the bound the vault accepts, open-risks R5);
+    ///      after that, not at all.
+    uint256 public inFlightBound;
+    uint256 public inFlightBlock;
+
     function _deposit(address actor, uint256 amount) internal {
         bool wasEmergency = vault.emergency();
         (uint256 before, uint256 stayers) = (_crystallizedPrice(), vault.totalSupply());
@@ -187,8 +198,11 @@ contract VaultHandler is Test {
             }
             _afterQueueCall(before, stayers);
             // Until HyperCore shows the deposit the NAV counts it in flight, for at most CORE_CREDIT_BLOCKS; a loss
-            // over half of it within them would hide its landing (a bound the vault accepts, see _inFlight).
-            _nextBlocks(vault.CORE_CREDIT_BLOCKS());
+            // over half of it within them would hide its landing (a bound the vault accepts, see _inFlight); then the
+            // depositor's shares wait one more block before they can be withdrawn. Calls inside that window are
+            // covered by test/audit/C1_InFlightDoubleCount.t.sol: here, a random wait made the NAV ghost drift with
+            // the simulator's credit timing (open-risks R5).
+            _nextBlocks(vault.CORE_CREDIT_BLOCKS() + 1);
         } catch {}
     }
 
@@ -292,8 +306,11 @@ contract VaultHandler is Test {
             if (logs[i].emitter != address(vault) || logs[i].topics[0] != PAID) continue;
             uint256 id = uint256(logs[i].topics[1]);
             uint256 assets = abi.decode(logs[i].data, (uint256));
-            if (assets != settledAssets[id]) payoutMismatch = true;
-            receivedAssets[id] = assets;
+            // After a stop the first unpaid withdrawal may be paid in parts (audit M-10); never more than settled.
+            receivedAssets[id] += assets;
+            if (receivedAssets[id] > settledAssets[id] || (_isPaid(id) && receivedAssets[id] != settledAssets[id])) {
+                payoutMismatch = true;
+            }
             paidTotal += assets;
             // Every earlier withdrawal was paid or cancelled before this one.
             for (uint256 j = 0; j < id; j++) {
@@ -308,6 +325,7 @@ contract VaultHandler is Test {
         if (ids.length == 0) return;
         uint256 id = ids[idSeed % ids.length];
         if (waitSeed % 3 == 0) vm.warp(block.timestamp + vault.CLOSE_RETRY_DELAY());
+        _waitOutDeposits();
         int256 navBefore = vault.netAssets();
         bool charged = vault.withdrawal(id).round > 0;
         vm.prank(stranger);
@@ -379,6 +397,7 @@ contract VaultHandler is Test {
         // size in 1e8 × HYPE; 25 USD each.
         uint256 hype =
             size % 2 == 0 ? (room - notionalNow) * 1e8 / 25e6 : bound(size, 1e8, (room - notionalNow) * 1e8 / 25e6);
+        _waitOutDeposits();
         int256 navBefore = vault.netAssets();
         _sendOrder(true, uint64(hype / 1e6 * 1e6), false);
         _recordTradingCost(navBefore);
@@ -391,9 +410,18 @@ contract VaultHandler is Test {
         if (szi <= 0) return;
         uint256 part = uint256(uint64(szi)) * bound(fractionBps, 1, 10_000) / 10_000;
         if (part == 0) return;
+        _waitOutDeposits();
         int256 navBefore = vault.netAssets();
         _sendOrder(false, uint64(part * 1e6), true);
         _recordTradingCost(navBefore);
+    }
+
+    /// @dev Trades only once the latest deposit is past CORE_CREDIT_BLOCKS: a trade's fees or PnL over half of a deposit
+    ///      still on its way can make its landing look undone or early (open-risks R5), which the trading cost below
+    ///      would then book as if the trade had made or lost it.
+    function _waitOutDeposits() internal {
+        uint256 end = inFlightBlock + vault.CORE_CREDIT_BLOCKS();
+        if (block.number <= end) _nextBlocks(end + 1 - block.number);
     }
 
     function _recordTradingCost(int256 navBefore) internal {
@@ -405,6 +433,9 @@ contract VaultHandler is Test {
     /// @dev Trading PnL on the open position lands in the perp balance: a price move of up to ±10%, so the PnL is
     ///      at most a tenth of the open notional (and within what the simulator's uint margin math can show).
     function pnl(uint256 seed) external watched {
+        // Queued credits land first: forcing the balance below would otherwise overwrite one the simulator still has
+        // to apply.
+        _nextBlocks(1);
         PrecompileLib.AccountMarginSummary memory summary = PrecompileLib.accountMarginSummary(0, address(vault));
         uint64 balance = hyperCore.readPerpBalance(address(vault), 0);
         if (summary.ntlPos == 0) return;
@@ -549,6 +580,7 @@ contract VaultHandler is Test {
             markets.length > 0 && (lastMarket == 0 || block.timestamp >= lastMarket + vault.EMERGENCY_STEP_DELAY());
         bool due =
             vault.emergency() && (marketDue || last == 0 || block.timestamp >= last + vault.EMERGENCY_STEP_DELAY());
+        _waitOutDeposits();
         int256 navBefore = vault.netAssets();
         vm.prank(stranger);
         try vault.emergencyClose(markets) {
@@ -661,7 +693,6 @@ contract VaultHandler is Test {
         if (which == 12) {
             try factory.setPlatformEntryFee(uint16(bound(arg, 0, 100))) {} catch {}
             try factory.setPlatformFeeShare(uint16(bound(arg, 0, 5000))) {} catch {}
-            try factory.setPlatformTradeFee(uint16(bound(arg, 0, 10))) {} catch {}
         } else {
             try factory.setFeeRouter(payable(address(uint160(arg | 1)))) {} catch {}
             try factory.setBuilder(address(uint160(arg >> 8)), uint64(arg % 100)) {} catch {}
@@ -693,7 +724,6 @@ contract VaultHandler is Test {
             vault.builder(),
             vault.builderMaxFeeRate(),
             vault.platformEntryFeeBps(),
-            vault.platformTradeFeeBps(),
             vault.activated(),
             vault.emergency(),
             vault.agent(),
@@ -707,6 +737,8 @@ contract VaultHandler is Test {
     function settleAll() external {
         for (uint256 round = 0; round < 8; round++) {
             vm.warp(block.timestamp + vault.CLOSE_RETRY_DELAY());
+            // The closes' fills and the closing costs kept move the NAV; payouts do not.
+            int256 navBefore = vault.netAssets();
             for (uint256 i = 0; i < ids.length; i++) {
                 if (_isPaid(ids[i])) continue;
                 try vault.processWithdrawal(ids[i], new uint32[](0)) {} catch {}
@@ -715,17 +747,33 @@ contract VaultHandler is Test {
                 }
             }
             _nextBlocks(2);
+            expectedNav += vault.netAssets() - navBefore;
         }
         if (!vault.emergency()) return;
-        // After a stop: close what is left, bring the USDC over and pay every holder at the final price.
-        for (uint256 round = 0; round < 40; round++) {
-            if (vault.finalPrice() != 0 && vault.distributeCursor() >= vault.holderCount()) break;
+        // After a stop: close what is left, bring the USDC over and pay every holder, round after round, until a call
+        // finds every holder paid and nothing left for a new round.
+        for (uint256 round = 0; round < 60 && !distributionDone; round++) {
             vm.warp(block.timestamp + vault.EMERGENCY_STEP_DELAY());
+            // The closes' fills (fees, prices) move the NAV like any trade.
+            int256 navBefore = vault.netAssets();
             try vault.emergencyClose(_openMarkets()) {} catch {}
             _nextBlocks(vault.CORE_CREDIT_BLOCKS() + 1);
-            try vault.distribute(10) {} catch {}
+            expectedNav += vault.netAssets() - navBefore;
+            vm.recordLogs();
+            try vault.distribute(10) returns (uint256 paid) {
+                // A round sets USDC aside for the holders: it leaves the NAV.
+                Vm.Log[] memory logs = vm.getRecordedLogs();
+                for (uint256 j = 0; j < logs.length; j++) {
+                    if (logs[j].emitter == address(vault) && logs[j].topics[0] == IOpenVault.DistributionRound.selector)
+                    {
+                        (, uint256 setAside) = abi.decode(logs[j].data, (uint256, uint256));
+                        expectedNav -= int256(setAside);
+                    }
+                }
+                distributionDone =
+                    paid == 0 && vault.paidPerShare() != 0 && vault.distributeCursor() >= vault.holderCount();
+            } catch {}
         }
-        distributionDone = vault.distributeCursor() >= vault.holderCount() && vault.finalPrice() != 0;
     }
 
     bool public distributionDone;
@@ -877,6 +925,8 @@ contract VaultInvariantTest is VaultTestBase {
     ///         share of the position, the stayers do not pay for it, and it gets paid.
     function test_handlerReachesAClosingWithdrawal() public {
         handler.deposit(0, 10_000e6);
+        // Past the blocks a depositor's shares wait before they can be withdrawn.
+        _nextBlocks(vault.CORE_CREDIT_BLOCKS() + 1);
         handler.openLong(2);
         handler.withdraw(0, 3);
         handler.process(0);
@@ -897,6 +947,8 @@ contract VaultInvariantTest is VaultTestBase {
     ///         steps, and every withdrawal gets paid.
     function test_handlerReachesTheEmergencyPath() public {
         handler.deposit(0, 10_000e6);
+        // Past the blocks a depositor's shares wait before they can be withdrawn.
+        _nextBlocks(vault.CORE_CREDIT_BLOCKS() + 1);
         handler.openLong(2);
         handler.withdraw(0, 1);
         for (uint256 seed = 0; !vault.emergency(); seed++) {
@@ -952,8 +1004,14 @@ contract VaultInvariantTest is VaultTestBase {
     }
 
     /// @notice NAV equals start + deposits + PnL − owed to withdrawers (close fees and entry fees stay in).
+    ///         Within CORE_CREDIT_BLOCKS of a deposit it may be off by at most that deposit (open-risks R5).
     function invariant_navIsConserved() public view {
-        assertApproxEqAbs(vault.netAssets(), handler.expectedNav(), 10, "value appeared or vanished");
+        uint256 window = vault.CORE_CREDIT_BLOCKS();
+        uint256 slack = block.number <= handler.inFlightBlock() + window ? handler.inFlightBound() : 0;
+        if (block.number <= vault.pendingToCoreBlock() + window && vault.pendingToCore() > slack) {
+            slack = vault.pendingToCore();
+        }
+        assertApproxEqAbs(vault.netAssets(), handler.expectedNav(), 10 + slack, "value appeared or vanished");
     }
 
     // ------------------------------------------------------------------------------------------------------------
@@ -984,8 +1042,11 @@ contract VaultInvariantTest is VaultTestBase {
         for (uint256 i = 0; i < handler.idCount(); i++) {
             uint256 id = handler.ids(i);
             Withdrawal memory w = vault.withdrawal(id);
-            assertEq(w.assets, handler.settledAssets(id), "owed changed after the withdrawal");
-            assertEq(handler.receivedAssets(id), w.paid ? w.assets : 0, "received != owed");
+            // After a stop the first unpaid one may have been paid in parts (audit M-10).
+            // After a stop the first unpaid one may have been paid in parts (audit M-10): what it was paid plus what
+            // it is still owed is what was settled.
+            uint256 received = handler.receivedAssets(id);
+            assertEq(received + (w.paid ? 0 : w.assets), handler.settledAssets(id), "received != owed");
         }
         for (uint256 id = 0; id < vault.payHead(); id++) {
             assertTrue(vault.withdrawal(id).paid, "a withdrawal before the pay head is unpaid");
@@ -1064,7 +1125,7 @@ contract VaultInvariantTest is VaultTestBase {
         assertEq(vault.totalOwed(), 0, "a withdrawal is stuck");
         if (vault.emergency()) {
             assertTrue(handler.distributionDone(), "the distribution after the stop is stuck");
-            assertEq(vault.totalSupply(), vault.DEAD_SHARES(), "every holder was paid");
+            assertLt(vault.idleAssets(), vault.DUST_USD(), "every holder was paid");
         }
         emit log_named_uint("withdrawals that closed positions", handler.closingWithdrawals());
         emit log_named_uint("emergency stops", handler.emergencies());

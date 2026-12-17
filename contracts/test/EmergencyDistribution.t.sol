@@ -106,12 +106,13 @@ contract EmergencyDistributionTest is VaultTestBase {
         }
         uint256 calls = _distributeAll(vault, 2);
         assertGe(calls, 3, "six holders, two per call");
-        uint256 price = vault.finalPrice();
+        uint256 paidPerShare = vault.paidPerShare();
         for (uint256 i = 0; i < list.length; i++) {
-            assertEq(usdc.balanceOf(list[i]) - before[i], shares[i] * price / 1e30, "shares x final price");
-            assertEq(vault.balanceOf(list[i]), 0);
+            // One rounding per round.
+            assertApproxEqAbs(usdc.balanceOf(list[i]) - before[i], shares[i] * paidPerShare / 1e30, 3, "pro rata");
+            assertEq(vault.holderPaidPerShare(list[i]), paidPerShare, "paid every round");
         }
-        assertEq(vault.totalSupply(), vault.DEAD_SHARES(), "every share but the dead ones paid");
+        assertLt(vault.idleAssets(), vault.DUST_USD(), "nothing worth a round left");
     }
 
     /// @notice The leader stops the vault at once; the positions close with slippage. Leader and depositor are paid
@@ -131,7 +132,7 @@ contract EmergencyDistributionTest is VaultTestBase {
         _distributeAll(vault, 1);
         uint256 leaderGot = usdc.balanceOf(leader) - leaderBefore;
         uint256 aliceGot = usdc.balanceOf(alice) - aliceBefore;
-        assertLt(vault.finalPrice(), priceBefore, "the closing cost is in the final price");
+        assertLt(vault.paidPerShare(), priceBefore, "the closing cost is in the payout");
         assertApproxEqRel(leaderGot * 1e30 / leaderShares, aliceGot * 1e30 / aliceShares, 1e9, "one price for all");
     }
 
@@ -143,14 +144,15 @@ contract EmergencyDistributionTest is VaultTestBase {
         uint256 bobBefore = usdc.balanceOf(bob);
         _distributeAll(vault, 10);
         vm.clearMockedCalls();
-        uint256 price = vault.finalPrice();
-        assertEq(usdc.balanceOf(bob) - bobBefore, bobShares * price / 1e30, "bob paid");
-        assertEq(vault.unclaimed(alice), aliceShares * price / 1e30, "alice's payout held for her");
+        uint256 price = vault.paidPerShare();
+        assertApproxEqAbs(usdc.balanceOf(bob) - bobBefore, bobShares * price / 1e30, 3, "bob paid");
+        assertApproxEqAbs(vault.unclaimed(alice), aliceShares * price / 1e30, 3, "alice's payout held for her");
 
+        uint256 held = vault.unclaimed(alice);
         address other = makeAddr("aliceOther");
         vm.prank(alice);
         vault.claimHeld(other);
-        assertEq(usdc.balanceOf(other), aliceShares * price / 1e30);
+        assertEq(usdc.balanceOf(other), held);
     }
 
     function test_distribute_refusedWhilePositionsOpen() public {
@@ -163,7 +165,7 @@ contract EmergencyDistributionTest is VaultTestBase {
         _nextBlocks(agentVault.CORE_CREDIT_BLOCKS() + 1);
         vm.expectRevert(IOpenVault.PositionsOpen.selector);
         agentVault.distribute(10);
-        assertEq(agentVault.finalPrice(), 0);
+        assertEq(agentVault.paidPerShare(), 0);
 
         uint32[] memory hype = new uint32[](1);
         hype[0] = HYPE_PERP;
@@ -201,10 +203,11 @@ contract EmergencyDistributionTest is VaultTestBase {
         uint256 bobBefore = usdc.balanceOf(bob);
         _distributeAll(vault, 10);
         assertTrue(vault.withdrawal(id).paid, "paid first");
-        assertEq(
+        assertApproxEqAbs(
             usdc.balanceOf(bob) - bobBefore,
-            owed + vault.balanceOf(bob) + (bobShares - bobShares / 20) * vault.finalPrice() / 1e30,
-            "its fixed amount, then its remaining shares at the final price"
+            owed + vault.balanceOf(bob) * vault.paidPerShare() / 1e30,
+            3,
+            "its fixed amount, then its remaining shares' part of each round"
         );
     }
 
@@ -219,24 +222,25 @@ contract EmergencyDistributionTest is VaultTestBase {
         uint256 aliceBefore = usdc.balanceOf(alice);
         uint256 routerBefore = usdc.balanceOf(address(feeRouter));
         _distributeAll(feeVault, 10);
-        uint256 price = feeVault.finalPrice();
+        uint256 price = feeVault.paidPerShare();
         uint256 entry = feeVault.entryPrice(alice);
-        uint256 fee = shares * ((price - entry) * feeVault.performanceFeeBps()) / (price * 10_000);
-        assertEq(usdc.balanceOf(alice) - aliceBefore, (shares - fee) * price / 1e30, "her value less her fee");
-        uint256 platformShares = fee * feeVault.platformFeeShareBps() / 10_000;
-        assertEq(usdc.balanceOf(address(feeRouter)) - routerBefore, platformShares * price / 1e30, "platform share");
+        // The fee in USDC: performanceFeeBps of her gain above her entry price.
+        uint256 fee = shares * ((price - entry) * feeVault.performanceFeeBps()) / (1e30 * 10_000);
+        assertApproxEqAbs(usdc.balanceOf(alice) - aliceBefore, shares * price / 1e30 - fee, 3, "her value less her fee");
+        uint256 platformFee = fee * feeVault.platformFeeShareBps() / 10_000;
+        assertApproxEqAbs(usdc.balanceOf(address(feeRouter)) - routerBefore, platformFee, 3, "platform share");
     }
 
     /// @notice Gas of one `distribute` batch of 50 holders (the site sends 25 per call).
     function test_distribute_gasPerBatch() public {
         _holders(50, 100e6);
         _stop(vault);
-        // Fix the price first (it brings HyperCore's USDC over).
-        for (uint256 i = 0; i < 4 && vault.finalPrice() == 0; i++) {
+        // Start the first round (it brings HyperCore's USDC over).
+        for (uint256 i = 0; i < 4 && vault.paidPerShare() == 0; i++) {
             _nextBlocks(vault.CORE_CREDIT_BLOCKS() + 1);
             try vault.distribute(0) {} catch {}
         }
-        assertGt(vault.finalPrice(), 0);
+        assertGt(vault.paidPerShare(), 0);
         uint256 gas = gasleft();
         vault.distribute(50);
         gas -= gasleft();

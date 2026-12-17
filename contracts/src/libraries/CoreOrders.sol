@@ -42,19 +42,34 @@ library CoreOrders {
         if (notional > maxNotional) revert IOpenVault.OrderTooLarge(notional, maxNotional);
     }
 
+    /// @notice Reverts while a perp of `markets` the vault holds a position in trades its mark further than `bandBps`
+    ///         from its oracle: the share price values positions at the mark (knowledge P1), so a pushed mark would
+    ///         let a deposit or a withdrawal take value from the other holders.
+    function requireMarksNearOracle(uint32[] storage markets, uint256 bandBps) external view {
+        for (uint256 i = 0; i < markets.length; i++) {
+            if (_isSpot(markets[i])) continue;
+            uint32 perp = CoreValuation.perpIndex(markets[i]);
+            if (PrecompileLib.position(address(this), perp).szi != 0) _markNearOracle(perp, bandBps);
+        }
+    }
+
     /// @notice HIP-3 perps: the dex deployer posts the oracle with no per-update limit (knowledge H1), so `limitPx` must
     ///         be within `bandBps` of the mark (which also follows the book, H2) and the mark within `bandBps` of the
     ///         oracle. Moving the price then takes both the deployer's oracle and the book.
     function requireInHip3Band(uint32 asset, uint64 limitPx, uint256 bandBps) public view {
-        uint32 perp = CoreValuation.perpIndex(asset);
+        uint256 markPx = _markNearOracle(CoreValuation.perpIndex(asset), bandBps);
+        if (limitPx * BPS < markPx * (BPS - bandBps) || limitPx * BPS > markPx * (BPS + bandBps)) {
+            revert IOpenVault.PriceOutOfBand(limitPx, markPx);
+        }
+    }
+
+    /// @dev Reverts unless perp `perp`'s mark is within `bandBps` of its oracle; returns the mark (1e8 × price).
+    function _markNearOracle(uint32 perp, uint256 bandBps) private view returns (uint256 markPx) {
         uint256 scale = 10 ** (2 + PrecompileLib.perpAssetInfo(perp).szDecimals);
-        uint256 markPx = uint256(PrecompileLib.markPx(perp)) * scale;
+        markPx = uint256(PrecompileLib.markPx(perp)) * scale;
         uint256 oraclePx = uint256(PrecompileLib.oraclePx(perp)) * scale;
         if (markPx * BPS < oraclePx * (BPS - bandBps) || markPx * BPS > oraclePx * (BPS + bandBps)) {
             revert IOpenVault.MarkOffOracle(markPx, oraclePx);
-        }
-        if (limitPx * BPS < markPx * (BPS - bandBps) || limitPx * BPS > markPx * (BPS + bandBps)) {
-            revert IOpenVault.PriceOutOfBand(limitPx, markPx);
         }
     }
 
@@ -71,11 +86,12 @@ library CoreOrders {
     ///         close costs at most `bandBps` of what it was counted at). Returns the notional sent (6 decimals).
     /// @param atLeastMinimum Close at least the exchange minimum (or the whole position if smaller) instead of
     ///        skipping a slice below it, so a shortfall of a few dollars cannot get stuck.
-    function closePerp(uint32 asset, uint256 num, uint256 den, uint256 bandBps, bool atLeastMinimum)
+    /// @param atMark Price off the mark alone: a stopped vault whose closes the oracle kept from filling for long.
+    function closePerp(uint32 asset, uint256 num, uint256 den, uint256 bandBps, bool atLeastMinimum, bool atMark)
         external
         returns (uint256 notional)
     {
-        (notional,,) = _closePerp(asset, num, den, bandBps, atLeastMinimum);
+        (notional,,) = _closePerp(asset, num, den, bandBps, atLeastMinimum, atMark);
     }
 
     /// @notice `closePerp` for every perp in `markets` (spot pairs are skipped: `closeRest` sells tracked spot).
@@ -88,7 +104,7 @@ library CoreOrders {
     {
         for (uint256 i = 0; i < markets.length; i++) {
             if (_isSpot(markets[i])) continue;
-            (uint256 sent, int256 gain, int64 left) = _closePerp(markets[i], num, den, bandBps, atLeastMinimum);
+            (uint256 sent, int256 gain, int64 left) = _closePerp(markets[i], num, den, bandBps, atLeastMinimum, false);
             notional += sent;
             expected += gain;
             positions = keccak256(abi.encode(positions, left));
@@ -111,22 +127,30 @@ library CoreOrders {
     /// @return notional Notional sent.
     /// @return expected Realised USD it adds at the mark: + for a sale, - for a buy.
     /// @return left Position size once it fills.
-    function _closePerp(uint32 asset, uint256 num, uint256 den, uint256 bandBps, bool atLeastMinimum)
+    function _closePerp(uint32 asset, uint256 num, uint256 den, uint256 bandBps, bool atLeastMinimum, bool atMark)
         private
         returns (uint256 notional, int256 expected, int64 left)
     {
         uint32 perp = CoreValuation.perpIndex(asset);
-        int64 szi = PrecompileLib.position(address(this), perp).szi;
-        left = szi;
-        if (szi == 0) return (0, 0, 0);
+        left = PrecompileLib.position(address(this), perp).szi;
+        if (left == 0) return (0, 0, 0);
         uint8 szDecimals = PrecompileLib.perpAssetInfo(perp).szDecimals;
-        bool isBuy = szi < 0;
-        uint256 ref = _closeReference(asset, perp, isBuy);
+        // A short (left < 0) is closed by buying.
+        uint256 ref = atMark ? PrecompileLib.normalizedMarkPx(perp) * 100 : _closeReference(asset, perp, left < 0);
         uint256 part;
         (part, notional) =
-            _slice(uint256(uint64(isBuy ? -szi : szi)), num, den, ref, 10 ** szDecimals * 100, atLeastMinimum);
-        if (part == 0) return (0, 0, szi);
-        uint256 limit = isBuy ? ref * (BPS + bandBps) / BPS : ref * (BPS - bandBps) / BPS;
+            _slice(uint256(uint64(left < 0 ? -left : left)), num, den, ref, 10 ** szDecimals * 100, atLeastMinimum);
+        if (part == 0) return (0, 0, left);
+        _sendClose(
+            asset, left < 0, left < 0 ? ref * (BPS + bandBps) / BPS : ref * (BPS - bandBps) / BPS, part, szDecimals
+        );
+        // The NAV valued the position at the mark (knowledge M2): selling at it adds part × mark to realised USD.
+        int256 value = int256(Math.mulDiv(part, PrecompileLib.normalizedMarkPx(perp), 10 ** szDecimals));
+        (expected, left) = left < 0 ? (-value, left + int64(uint64(part))) : (value, left - int64(uint64(part)));
+    }
+
+    /// @dev Sends a reduce-only IOC for `part` (size units) of perp `asset` at no worse than `limit` (1e8 × price).
+    function _sendClose(uint32 asset, bool isBuy, uint256 limit, uint256 part, uint8 szDecimals) private {
         CoreWriterLib.placeLimitOrder(
             asset,
             isBuy,
@@ -136,9 +160,6 @@ library CoreOrders {
             HLConstants.LIMIT_ORDER_TIF_IOC,
             0
         );
-        // The NAV valued the position at the mark (knowledge M2): selling at it adds part × mark to realised USD.
-        int256 atMark = int256(Math.mulDiv(part, PrecompileLib.normalizedMarkPx(perp), 10 ** szDecimals));
-        (expected, left) = isBuy ? (-atMark, szi + int64(uint64(part))) : (atMark, szi - int64(uint64(part)));
     }
 
     /// @dev A long is closed by selling, no lower than the higher of oracle and mark minus the band; a short by

@@ -13,6 +13,11 @@ export const openVaultAbi = [
         "name": "queue",
         "type": "address",
         "internalType": "address"
+      },
+      {
+        "name": "stop",
+        "type": "address",
+        "internalType": "address"
       }
     ],
     "stateMutability": "nonpayable"
@@ -335,6 +340,19 @@ export const openVaultAbi = [
   },
   {
     "type": "function",
+    "name": "MAX_EXPOSURE_BPS",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
     "name": "MAX_MARKETS",
     "inputs": [],
     "outputs": [
@@ -472,6 +490,19 @@ export const openVaultAbi = [
         "name": "",
         "type": "uint32",
         "internalType": "uint32"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "STOP",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "address",
+        "internalType": "address"
       }
     ],
     "stateMutability": "view"
@@ -899,6 +930,25 @@ export const openVaultAbi = [
   },
   {
     "type": "function",
+    "name": "depositBlock",
+    "inputs": [
+      {
+        "name": "holder",
+        "type": "address",
+        "internalType": "address"
+      }
+    ],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint64",
+        "internalType": "uint64"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
     "name": "depositWithPermit",
     "inputs": [
       {
@@ -969,6 +1019,32 @@ export const openVaultAbi = [
         "name": "",
         "type": "uint256",
         "internalType": "uint256"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "distributionOwed",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "drawdownClearBlock",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint64",
+        "internalType": "uint64"
       }
     ],
     "stateMutability": "view"
@@ -1135,7 +1211,14 @@ export const openVaultAbi = [
   },
   {
     "type": "function",
-    "name": "finalPrice",
+    "name": "fundCoreGas",
+    "inputs": [],
+    "outputs": [],
+    "stateMutability": "payable"
+  },
+  {
+    "type": "function",
+    "name": "holderCount",
     "inputs": [],
     "outputs": [
       {
@@ -1148,15 +1231,14 @@ export const openVaultAbi = [
   },
   {
     "type": "function",
-    "name": "fundCoreGas",
-    "inputs": [],
-    "outputs": [],
-    "stateMutability": "payable"
-  },
-  {
-    "type": "function",
-    "name": "holderCount",
-    "inputs": [],
+    "name": "holderPaidPerShare",
+    "inputs": [
+      {
+        "name": "holder",
+        "type": "address",
+        "internalType": "address"
+      }
+    ],
     "outputs": [
       {
         "name": "",
@@ -1294,11 +1376,6 @@ export const openVaultAbi = [
             "name": "platformEntryFeeBps",
             "type": "uint16",
             "internalType": "uint16"
-          },
-          {
-            "name": "platformTradeFeeBps",
-            "type": "uint16",
-            "internalType": "uint16"
           }
         ]
       },
@@ -1338,6 +1415,19 @@ export const openVaultAbi = [
   {
     "type": "function",
     "name": "lastCloseBlock",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint64",
+        "internalType": "uint64"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "lastDexMoveBlock",
     "inputs": [],
     "outputs": [
       {
@@ -1637,6 +1727,19 @@ export const openVaultAbi = [
   },
   {
     "type": "function",
+    "name": "paidPerShare",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
     "name": "payHead",
     "inputs": [],
     "outputs": [
@@ -1728,6 +1831,19 @@ export const openVaultAbi = [
   },
   {
     "type": "function",
+    "name": "perpOutBlock",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint64",
+        "internalType": "uint64"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
     "name": "placeOrder",
     "inputs": [
       {
@@ -1797,19 +1913,6 @@ export const openVaultAbi = [
   },
   {
     "type": "function",
-    "name": "platformTradeFeeBps",
-    "inputs": [],
-    "outputs": [
-      {
-        "name": "",
-        "type": "uint16",
-        "internalType": "uint16"
-      }
-    ],
-    "stateMutability": "view"
-  },
-  {
-    "type": "function",
     "name": "priceBandBps",
     "inputs": [],
     "outputs": [
@@ -1841,6 +1944,45 @@ export const openVaultAbi = [
   },
   {
     "type": "function",
+    "name": "recentOpen",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "recentOpenBase",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "recentOpenBlock",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint64",
+        "internalType": "uint64"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
     "name": "recover",
     "inputs": [
       {
@@ -1856,6 +1998,38 @@ export const openVaultAbi = [
     ],
     "outputs": [],
     "stateMutability": "nonpayable"
+  },
+  {
+    "type": "function",
+    "name": "restingOpen",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "restingOpenOf",
+    "inputs": [
+      {
+        "name": "cloid",
+        "type": "uint128",
+        "internalType": "uint128"
+      }
+    ],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "stateMutability": "view"
   },
   {
     "type": "function",
@@ -2023,6 +2197,19 @@ export const openVaultAbi = [
         "name": "",
         "type": "string",
         "internalType": "string"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "totalHeld",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint256",
+        "internalType": "uint256"
       }
     ],
     "stateMutability": "view"
@@ -2751,16 +2938,16 @@ export const openVaultAbi = [
   },
   {
     "type": "event",
-    "name": "DistributionStarted",
+    "name": "DistributionRound",
     "inputs": [
       {
-        "name": "price",
+        "name": "paidPerShare",
         "type": "uint256",
         "indexed": false,
         "internalType": "uint256"
       },
       {
-        "name": "holders",
+        "name": "assets",
         "type": "uint256",
         "indexed": false,
         "internalType": "uint256"
@@ -3028,31 +3215,6 @@ export const openVaultAbi = [
   },
   {
     "type": "event",
-    "name": "TradeFeeTaken",
-    "inputs": [
-      {
-        "name": "notional",
-        "type": "uint256",
-        "indexed": false,
-        "internalType": "uint256"
-      },
-      {
-        "name": "fee",
-        "type": "uint256",
-        "indexed": false,
-        "internalType": "uint256"
-      },
-      {
-        "name": "shares",
-        "type": "uint256",
-        "indexed": false,
-        "internalType": "uint256"
-      }
-    ],
-    "anonymous": false
-  },
-  {
-    "type": "event",
     "name": "TraderSet",
     "inputs": [
       {
@@ -3225,6 +3387,11 @@ export const openVaultAbi = [
         "internalType": "uint256"
       }
     ]
+  },
+  {
+    "type": "error",
+    "name": "CloidRequired",
+    "inputs": []
   },
   {
     "type": "error",
@@ -3494,6 +3661,11 @@ export const openVaultAbi = [
   {
     "type": "error",
     "name": "PrecompileLib__AccountMarginSummaryPrecompileFailed",
+    "inputs": []
+  },
+  {
+    "type": "error",
+    "name": "PrecompileLib__PerpAssetInfoPrecompileFailed",
     "inputs": []
   },
   {
@@ -3788,19 +3960,6 @@ export const vaultFactoryAbi = [
   {
     "type": "function",
     "name": "MAX_PLATFORM_FEE_SHARE_BPS",
-    "inputs": [],
-    "outputs": [
-      {
-        "name": "",
-        "type": "uint16",
-        "internalType": "uint16"
-      }
-    ],
-    "stateMutability": "view"
-  },
-  {
-    "type": "function",
-    "name": "MAX_PLATFORM_TRADE_FEE_BPS",
     "inputs": [],
     "outputs": [
       {
@@ -4223,19 +4382,6 @@ export const vaultFactoryAbi = [
   },
   {
     "type": "function",
-    "name": "platformTradeFeeBps",
-    "inputs": [],
-    "outputs": [
-      {
-        "name": "",
-        "type": "uint16",
-        "internalType": "uint16"
-      }
-    ],
-    "stateMutability": "view"
-  },
-  {
-    "type": "function",
     "name": "renounceOwnership",
     "inputs": [],
     "outputs": [],
@@ -4400,19 +4546,6 @@ export const vaultFactoryAbi = [
   {
     "type": "function",
     "name": "setPlatformFeeShare",
-    "inputs": [
-      {
-        "name": "bps",
-        "type": "uint16",
-        "internalType": "uint16"
-      }
-    ],
-    "outputs": [],
-    "stateMutability": "nonpayable"
-  },
-  {
-    "type": "function",
-    "name": "setPlatformTradeFee",
     "inputs": [
       {
         "name": "bps",
@@ -4749,19 +4882,6 @@ export const vaultFactoryAbi = [
   {
     "type": "event",
     "name": "PlatformFeeShareSet",
-    "inputs": [
-      {
-        "name": "bps",
-        "type": "uint16",
-        "indexed": false,
-        "internalType": "uint16"
-      }
-    ],
-    "anonymous": false
-  },
-  {
-    "type": "event",
-    "name": "PlatformTradeFeeSet",
     "inputs": [
       {
         "name": "bps",

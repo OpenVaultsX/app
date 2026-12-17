@@ -117,8 +117,14 @@ contract ReviewFixesTest is VaultTestBase {
         vault.triggerEmergency(0, new uint32[](0), new uint32[](0), new uint64[](0));
         assertGt(vault.drawdownSeenAt(), 0);
         _setPerpBalance(vault, perp);
+        // A sync above the limit no longer forgets it (audit C-1: a lift for a moment must not reset the stop).
         vault.checkpoint();
-        assertEq(vault.drawdownSeenAt(), 0, "the recovery was seen");
+        assertGt(vault.drawdownSeenAt(), 0, "one reading is not a recovery");
+        vault.triggerEmergency(0, new uint32[](0), new uint32[](0), new uint64[](0));
+        assertGt(vault.drawdownSeenAt(), 0, "first reading above the limit");
+        _nextBlocks(vault.CORE_CREDIT_BLOCKS());
+        vault.triggerEmergency(0, new uint32[](0), new uint32[](0), new uint64[](0));
+        assertEq(vault.drawdownSeenAt(), 0, "the recovery was seen twice, CORE_CREDIT_BLOCKS apart");
         _setPerpBalance(vault, perp / 2);
         vm.warp(block.timestamp + vault.PRICE_CONFIRM_DELAY());
         vault.triggerEmergency(0, new uint32[](0), new uint32[](0), new uint64[](0));

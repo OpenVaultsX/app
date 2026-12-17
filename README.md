@@ -14,7 +14,7 @@ position. Creation costs a HYPE fee kept in the platform treasury (FeeRouter) in
 
 | | |
 |---|---|
-| `contracts/` | `OpenVault` (with `OpenVaultQueue`, `OpenVaultOps`), `VaultFactory`, `FeeRouter`, `VaultAccount(Factory)`: Foundry tests, including invariant campaigns |
+| `contracts/` | `OpenVault` (with `OpenVaultQueue`, `OpenVaultOps`, `OpenVaultStop`), `VaultFactory`, `FeeRouter`, `VaultAccount(Factory)`: Foundry tests, including invariant campaigns |
 | `web/` | Next.js app: landing, vault list, create flow, vault page, trading terminal, docs at `/docs` |
 | `gitbook/` | public docs (Markdown), rendered at `/docs`; contract reference and test list generated |
 | `deploy/`, `scripts/` | hosted demo (Docker, nginx) and the local devnet |
@@ -59,7 +59,9 @@ and an external audit.
 
 ## Status
 
-Not audited. Contracts are tested against a simulator; Hyperliquid behaviour listed in the testnet checklist is
+Not audited by an outside firm. A security review by a team member (0xKube, December 2026, issue #1) and its fixes are
+listed in [docs/SECURITY_REVIEW.md](docs/SECURITY_REVIEW.md). Contracts are tested against a simulator; Hyperliquid
+behaviour listed in the testnet checklist is
 assumed, not yet confirmed on-chain.
 
 ## Contracts on their own

@@ -112,20 +112,6 @@ contract SpotMarketsTest is VaultTestBase {
         vm.stopPrank();
     }
 
-    /// @dev The platform trade fee is taken on spot orders too: size × limit price, as shares worth the fee.
-    function test_tradeFee_onSpotOrder() public {
-        vm.prank(owner);
-        factory.setPlatformTradeFee(10);
-        _allowHypeSpot();
-        OpenVault vault = _strictWithHypeSpot();
-        _deposit(vault, alice, 1000e6);
-        vm.prank(leader);
-        vault.placeOrder(HYPE_SPOT_ASSET, true, 25e8, 2e8, false, 3, 0);
-        // 2 HYPE at 25 USD = 50 USDC of notional, 0.1% of it.
-        uint256 worth = vault.balanceOf(address(feeRouter)) * vault.sharePrice() / vault.PRICE_SCALE();
-        assertApproxEqAbs(worth, 0.05e6, 1);
-    }
-
     /// @dev A tracked token is valued at its perp oracle only: pushing its spot book up or down moves nothing, so a
     ///      push for the moment of a deposit or withdrawal gains nothing (knowledge R16).
     function test_spotBookPushes_doNotMoveTheNav() public {

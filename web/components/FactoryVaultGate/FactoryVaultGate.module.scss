@@ -1,0 +1,27 @@
+@use '@/styles/variables';
+
+.note {
+  color: variables.$textMuted;
+}
+
+.box {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: variables.$space3;
+  max-width: 640px;
+  padding: variables.$space4;
+  border: 1px solid color-mix(in srgb, variables.$negative 55%, transparent);
+  border-radius: var(--radius-panel);
+  background: color-mix(in srgb, variables.$negative 8%, transparent);
+  font-size: variables.$textSizeS;
+}
+
+.text {
+  margin: 0;
+}
+
+.address {
+  word-break: break-all;
+  color: variables.$textMuted;
+}

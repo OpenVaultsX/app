@@ -145,9 +145,11 @@ contract VaultEdgeCasesTest is VaultTestBase {
         vm.expectRevert(IOpenVault.SharesNotTransferable.selector);
         capped.transfer(bob, leaderShares);
 
+        uint256 leaderBefore = usdc.balanceOf(leader);
         _distributeAll(capped, 10);
-        assertEq(capped.balanceOf(leader), 0);
-        assertEq(capped.balanceOf(alice), 0);
+        assertEq(capped.holderPaidPerShare(leader), capped.paidPerShare(), "the leader is paid with everyone");
+        assertEq(capped.holderPaidPerShare(alice), capped.paidPerShare());
+        assertApproxEqAbs(usdc.balanceOf(leader) - leaderBefore, leaderShares * capped.paidPerShare() / 1e30, 3);
     }
 
     function test_stateView() public {

@@ -52,7 +52,7 @@ contract LeaderStrictAttackTest is VaultTestBase {
     function test_fixed_closeCostFarming_withdrawerPaysOnlyActualCost() public {
         OpenVault vault = _createVault(_strictParams());
         _deposit(vault, alice, 9000e6);
-        _leverUp(vault, 17); // 80,750 USD notional on ~10,000 NAV
+        _leverUp(vault, 6); // 28,500 USD notional on ~10,000 NAV, under the 3x exposure cap
         // No order of the leader's within the measuring window: the cost is measured.
         _nextBlocks(vault.CORE_CREDIT_BLOCKS() + 1);
 
@@ -114,7 +114,7 @@ contract LeaderStrictAttackTest is VaultTestBase {
     }
 
     /// @notice A leader order inside the measuring window could hide a loss-making round trip in the realised USD:
-    ///         then no slippage is charged at all.
+    ///         then a depositor's exit is charged no slippage at all (the leader's own exit pays the worst case).
     function test_fixed_leaderOrderInTheWindow_noSlippageCharged() public {
         OpenVault vault = _createVault(_strictParams());
         _deposit(vault, alice, 9000e6);
@@ -160,7 +160,7 @@ contract LeaderStrictAttackTest is VaultTestBase {
     function test_fixed_leaderConsumesUnclosedQuota() public {
         OpenVault vault = _createVault(_strictParams());
         _deposit(vault, alice, 9000e6);
-        _leverUp(vault, 17);
+        _leverUp(vault, 6);
 
         // Leader takes ~9.9% of the NAV out (the attack step; it now closes the leader's own share).
         uint256 leaderShares = vault.balanceOf(leader) * 990 / 1000;

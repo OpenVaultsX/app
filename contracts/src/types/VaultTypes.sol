@@ -78,9 +78,6 @@ struct PlatformParams {
     uint64 builderMaxFeeRate;
     /// @dev Platform fee on each deposit, in basis points, sent to the FeeRouter in USDC (0 = none).
     uint16 platformEntryFeeBps;
-    /// @dev Strict mode: platform fee on each order's notional, in basis points, paid to the FeeRouter as new shares
-    ///      (0 = none). Stands in for a builder fee, which CoreWriter orders cannot carry.
-    uint16 platformTradeFeeBps;
 }
 
 /// @notice A withdrawal. Its amount is fixed when it is made (shares burned at the live price, minus the close fee

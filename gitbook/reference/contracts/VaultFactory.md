@@ -21,7 +21,6 @@ Source: `src/VaultFactory.sol:20`
 | `setFeeRouter(address)` | owner only | — |
 | `setPlatformFeeShare(uint16)` | owner only | — |
 | `setPlatformEntryFee(uint16)` | owner only | Platform fee on each deposit into vaults created from now on. Existing vaults keep theirs. |
-| `setPlatformTradeFee(uint16)` | owner only | Platform fee on each order of strict vaults created from now on, in basis points of the order's notional. Existing vaults keep theirs. |
 | `setCreationPaused(bool)` | owner only | Stops (or resumes) vault creation. Existing vaults keep working either way. |
 | `setModeEnabled(uint8, bool)` | owner only | Allows or refuses new vaults of one trading mode. |
 | `setLimits(tuple)` | owner only | Bounds for new vaults' parameters. Each must stay within the hard caps above. |
@@ -38,7 +37,6 @@ Source: `src/VaultFactory.sol:20`
 | `MAX_ENTRY_FEE_BPS` | `uint16` | Highest leader's entry fee on deposits. |
 | `MAX_CLOSE_FEE_BPS` | `uint16` | Highest leader's fee on withdrawals that close positions. |
 | `MAX_PLATFORM_ENTRY_FEE_BPS` | `uint16` | Highest platform fee on deposits. |
-| `MAX_PLATFORM_TRADE_FEE_BPS` | `uint16` | Highest platform fee on a strict vault's order notional (0.1%, Hyperliquid's own cap on a perp builder fee). |
 | `MAX_CLOSE_SLIPPAGE_BPS` | `uint16` | Widest price band of the orders that close a withdrawer's share; the withdrawer pays the actual cost. |
 | `MIN_CLOSE_SLIPPAGE_BPS` | `uint16` | Narrowest such band. A close is a reduce-only IOC priced off the worse of oracle and mark; it must still cross the book after the taker fee (5 bps), the gap between those prices and the best bid or ask, and the price moves of the few seconds a CoreWriter order waits (knowledge W5) while mark and oracle update every ~3 s (M2). A tighter band leaves closes unfilled and withdrawals waiting for retry rounds. The withdrawer pays only the actual cost, so the wider floor costs them nothing when the book is deep. |
 | `MAX_MIN_LEADER_SHARE_BPS` | `uint16` | Highest share of the vault a leader may commit to keep: at 100% no one else could ever deposit, and the dead shares alone would put the leader below it. |
@@ -55,7 +53,6 @@ Source: `src/VaultFactory.sol:20`
 | `builder` | `address` | — |
 | `builderMaxFeeRate` | `uint64` | — |
 | `platformEntryFeeBps` | `uint16` | Platform fee on deposits into new vaults, in basis points; 0 until the owner sets it. |
-| `platformTradeFeeBps` | `uint16` | Strict vaults' platform fee on each order's notional, in basis points; 0 until the owner sets it. |
 | `creationPaused` | `bool` | When true nobody can create a vault. Existing vaults are unaffected. |
 | `modeEnabled` | `bool` | — |
 | `isVault` | `bool` | — |
@@ -76,7 +73,6 @@ Source: `src/VaultFactory.sol:20`
 | `ModeEnabledSet(uint8 mode, bool enabled)` |
 | `PlatformEntryFeeSet(uint16 bps)` |
 | `PlatformFeeShareSet(uint16 bps)` |
-| `PlatformTradeFeeSet(uint16 bps)` |
 | `SpotMarketSet(uint64 indexed spotIndex, uint32 oraclePerp, bool allowed)` |
 | `VaultCreated(address indexed vault, address indexed leader, string name, uint8 mode, uint256 seed)` |
 

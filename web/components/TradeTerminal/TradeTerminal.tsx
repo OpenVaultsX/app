@@ -17,6 +17,7 @@ import { useCoreAccount } from '@/lib/hooks/useCoreAccount';
 import { useVaultReadiness } from '@/lib/hooks/useVaultReadiness';
 import { useFills } from '@/lib/hooks/useFills';
 import { usePlaceOrder } from '@/lib/hooks/usePlaceOrder';
+import { useReleaseRestingOrders } from '@/lib/hooks/useReleaseRestingOrders';
 import { formatSize, marketPrice } from '@/lib/hyperliquid/precision';
 import {
   useCandles,
@@ -69,6 +70,13 @@ const TradeTerminal: React.FC<{ vault: Address }> = ({ vault }) => {
   const [closeRequest, setCloseRequest] = useState<CloseRequest | null>(null);
   const orders = usePlaceOrder(vault, details, exchange, agentKey);
   const { traderKey } = orders;
+  const leaderView = !!details && user?.toLowerCase() === details.state.leader.toLowerCase();
+  useReleaseRestingOrders(
+    vault,
+    account.data?.openOrders,
+    traderKey,
+    leaderView && details?.state.mode === TradingMode.Strict,
+  );
   const fills = useFills(vault, markets.data);
 
   // A strict vault trades only the markets listed at creation: search, favourites and the first pick show only those.

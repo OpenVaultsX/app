@@ -14,6 +14,7 @@ import {FeeRouter} from "../../src/FeeRouter.sol";
 import {OpenVault} from "../../src/OpenVault.sol";
 import {OpenVaultOps} from "../../src/OpenVaultOps.sol";
 import {OpenVaultQueue} from "../../src/OpenVaultQueue.sol";
+import {OpenVaultStop} from "../../src/OpenVaultStop.sol";
 import {VaultFactory} from "../../src/VaultFactory.sol";
 import {TrackedSpot, TradingMode, VaultParams, Withdrawal} from "../../src/types/VaultTypes.sol";
 import {MockCoreDepositWallet} from "../mocks/MockCoreDepositWallet.sol";
@@ -70,7 +71,9 @@ abstract contract VaultTestBase is Test {
 
         feeRouter = new FeeRouter(owner);
         factory = new VaultFactory(
-            address(new OpenVault(address(new OpenVaultOps()), address(new OpenVaultQueue()))),
+            address(
+                new OpenVault(address(new OpenVaultOps()), address(new OpenVaultQueue()), address(new OpenVaultStop()))
+            ),
             owner,
             payable(address(feeRouter)),
             CREATION_FEE,
@@ -140,8 +143,9 @@ abstract contract VaultTestBase is Test {
     function _deposit(OpenVault vault, address user, uint256 assets) internal returns (uint256 shares) {
         vm.prank(user);
         shares = vault.deposit(assets, type(uint256).max);
-        // Past the blocks in which the NAV may still count it as in flight (CORE_CREDIT_BLOCKS).
-        _nextBlocks(vault.CORE_CREDIT_BLOCKS());
+        // Past the blocks in which the NAV may still count it as in flight (CORE_CREDIT_BLOCKS), and in which the
+        // depositor's shares wait before they can be withdrawn.
+        _nextBlocks(vault.CORE_CREDIT_BLOCKS() + 1);
     }
 
     /// @dev Withdraws (amount fixed at once), lets USDC asked from HyperCore land, and processes it once.
@@ -227,17 +231,19 @@ abstract contract VaultTestBase is Test {
     }
 
     /// @dev Drives the distribution after a stop the way anyone can: let transfers land, then pay `batch` holders per
-    ///      call until every holder is paid. Returns the number of calls that paid someone.
+    ///      call, round after round, until a call finds every holder paid and nothing left for a new round. Returns
+    ///      the number of calls that paid someone.
     function _distributeAll(OpenVault vault, uint256 batch) internal returns (uint256 calls) {
-        for (uint256 i = 0; i < 40; i++) {
-            if (vault.finalPrice() != 0 && vault.distributeCursor() >= vault.holderCount()) break;
+        bool done;
+        for (uint256 i = 0; i < 60 && !done; i++) {
             _nextBlocks(vault.CORE_CREDIT_BLOCKS() + 1);
             vm.prank(keeper);
             try vault.distribute(batch) returns (uint256 paid) {
                 if (paid > 0) calls++;
+                else done = vault.paidPerShare() != 0 && vault.distributeCursor() >= vault.holderCount();
             } catch {}
         }
-        require(vault.finalPrice() != 0 && vault.distributeCursor() >= vault.holderCount(), "distribution unfinished");
+        require(done, "distribution unfinished");
     }
 
     function _nextBlocks(uint256 count) internal {

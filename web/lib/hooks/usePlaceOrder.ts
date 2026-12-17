@@ -15,6 +15,7 @@ import { useTraderKey } from '@/lib/hooks/useTraderKey';
 import type { AgentKey } from '@/lib/hyperliquid/agentKey';
 import { toCoreWriterUnits } from '@/lib/hyperliquid/precision';
 import { TradingMode } from '@/lib/types/vault';
+import { countsUntilReleased, track } from '@/lib/vaults/restingOrders';
 
 export type Tif = 'Gtc' | 'Ioc' | 'Alo';
 export const CORE_WRITER_TIF: Record<Tif, number> = { Alo: 1, Gtc: 2, Ioc: 3 };
@@ -73,13 +74,21 @@ export function usePlaceOrder(
           tif: CORE_WRITER_TIF[order.tif],
           cloid: randomCloid(),
         };
+        // A resting opening order counts against the 3x exposure cap until released (useReleaseRestingOrders).
+        const remember = () => {
+          if (countsUntilReleased(order.asset, order.reduceOnly, order.tif)) {
+            track(vault, order.asset, strictOrder.cloid, Date.now());
+          }
+        };
         if (isLeader && traderKey.active) {
           const o = strictOrder;
           await traderKey.send('placeOrder', [o.asset, o.isBuy, o.limitPx, o.sz, o.reduceOnly, o.tif, o.cloid]);
+          remember();
           return { kind: 'sentStrict' };
         }
         const receipt = await actions.placeOrder(strictOrder);
         if (!receipt) throw new Error(actions.lastError() ?? t('failed'));
+        remember();
         return { kind: 'sentStrict' };
       }
       if (isLocal && agentKey) {
@@ -124,7 +133,20 @@ export function usePlaceOrder(
       }
       return { kind: 'sent' };
     },
-    [strict, isLeader, actions, traderKey, agentKey, localOrder, exchange, withBuilder, builder, t, requireAccepted],
+    [
+      strict,
+      isLeader,
+      actions,
+      traderKey,
+      agentKey,
+      localOrder,
+      exchange,
+      withBuilder,
+      builder,
+      t,
+      requireAccepted,
+      vault,
+    ],
   );
 
   /** Leverage for `asset` (cross). Strict vaults cannot: no CoreWriter action sets leverage. */

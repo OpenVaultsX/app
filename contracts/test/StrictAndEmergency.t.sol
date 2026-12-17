@@ -223,6 +223,9 @@ contract EmergencyTest is VaultTestBase {
         vault.triggerEmergency(0, new uint32[](0), new uint32[](0), new uint64[](0));
         _setPerpBalance(vault, 1501e6);
         vault.triggerEmergency(0, new uint32[](0), new uint32[](0), new uint64[](0));
+        assertGt(vault.drawdownSeenAt(), 0, "one reading above the limit is not enough");
+        _nextBlocks(vault.CORE_CREDIT_BLOCKS());
+        vault.triggerEmergency(0, new uint32[](0), new uint32[](0), new uint64[](0));
         assertEq(vault.drawdownSeenAt(), 0, "the dip is forgotten");
         vm.warp(block.timestamp + vault.PRICE_CONFIRM_DELAY());
         vm.expectRevert(IOpenVault.EmergencyConditionNotMet.selector);
@@ -373,8 +376,9 @@ contract EmergencyTest is VaultTestBase {
         vault.revokeAgent();
     }
 
-    /// @dev The fresh address the `n`-th revocation registers (OpenVaultBase._revokeAgent).
+    /// @dev The fresh address the `n`-th revocation registers in this block (OpenVaultBase._revokeAgent).
     function _revoked(uint32 n) internal view returns (address) {
-        return address(uint160(uint256(keccak256(abi.encode(address(vault), "revoked", n)))));
+        return
+            address(uint160(uint256(keccak256(abi.encode(address(vault), "revoked", n, blockhash(block.number - 1))))));
     }
 }

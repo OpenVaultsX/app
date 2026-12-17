@@ -39,9 +39,11 @@ contract OpenVaultTest is VaultTestBase {
         params.entryFeeBps = 50;
         OpenVault feeVault = _createVault(params);
         uint256 price = feeVault.sharePrice();
+        (uint256 supply, uint256 nav) = (feeVault.totalSupply(), uint256(feeVault.netAssets()));
 
         uint256 shares = _deposit(feeVault, alice, 1000e6);
-        assertEq(shares, 995e6 * 1e30 / price, "0.5% entry fee");
+        // Priced as if the 5 USDC fee were already in the vault, so all of it goes to those already in.
+        assertEq(shares, 995e6 * supply / (nav + 5e6), "0.5% entry fee");
         assertEq(feeVault.netAssets(), int256(SEED - 1e6 + 1000e6), "full deposit in NAV");
         assertGt(feeVault.sharePrice(), price, "fee raises the price for existing holders");
     }
@@ -49,9 +51,10 @@ contract OpenVaultTest is VaultTestBase {
     function test_deposit_mintsAtTheLivePriceAtOnce() public {
         _setPerpBalance(vault, uint64(999e6 + 200e6)); // the vault gained 200
         uint256 price = vault.sharePrice();
+        (uint256 supply, uint256 nav) = (vault.totalSupply(), uint256(vault.netAssets()));
         vm.prank(alice);
         uint256 shares = vault.deposit(1000e6, type(uint256).max);
-        assertEq(shares, 1000e6 * 1e30 / price);
+        assertEq(shares, 1000e6 * supply / nav);
         assertEq(vault.balanceOf(alice), shares, "minted in the deposit itself");
         assertApproxEqAbs(vault.sharePrice(), price, 1, "existing holders keep their price");
     }
@@ -69,7 +72,8 @@ contract OpenVaultTest is VaultTestBase {
         assertApproxEqAbs(vault.sharePrice(), price, 1, "credited on HyperCore from the next block");
     }
 
-    /// @dev A deposit's USDC first pays withdrawals waiting for theirs; only the rest goes to HyperCore.
+    /// @dev A deposit's USDC first pays withdrawals waiting for theirs. The rest stays on HyperEVM while the USDC the
+    ///      withdrawal asked from HyperCore may still be landing, and becomes margin with a later deposit.
     function test_deposit_paysWaitingWithdrawalsFirst() public {
         uint256 shares = _deposit(vault, alice, 1000e6);
         uint256 id = _requestWithdrawal(vault, alice, shares / 10);
@@ -77,7 +81,14 @@ contract OpenVaultTest is VaultTestBase {
         vm.prank(bob);
         vault.deposit(500e6, type(uint256).max);
         assertTrue(_paid(vault, id));
-        assertEq(vault.pendingToCore(), 500e6 - _owed(vault, id), "the rest became margin");
+        assertEq(vault.pendingToCore(), 0, "USDC just left HyperCore: nothing goes in");
+        uint256 idle = vault.idleAssets();
+        assertGe(idle, 500e6 - _owed(vault, id), "the rest waits on HyperEVM");
+
+        _nextBlocks(vault.CORE_CREDIT_BLOCKS());
+        vm.prank(bob);
+        vault.deposit(100e6, type(uint256).max);
+        assertGe(vault.pendingToCore(), idle + 100e6 - 1e6, "then it becomes margin");
     }
 
     function test_deposit_refusedIfTheVaultHasNothingLeft() public {

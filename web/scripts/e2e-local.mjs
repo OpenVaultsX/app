@@ -462,20 +462,21 @@ const holdersBefore = Object.fromEntries(
   ),
 );
 for (let i = 0; i < 20; i++) {
-  const price = await read(vault, vaultAbi, 'finalPrice');
   const cursor = await read(vault, vaultAbi, 'distributeCursor');
   const holders = await read(vault, vaultAbi, 'holderCount');
-  if (price > 0n && cursor >= holders) break;
+  const perShare = await read(vault, vaultAbi, 'paidPerShare');
+  const idle = await read(vault, vaultAbi, 'idleAssets');
+  if (perShare > 0n && cursor >= holders && idle < 10_000_000n) break;
   await mine(11);
   await tryTx('anyone', vault, vaultAbi, 'distribute', [25n]);
 }
-const finalPrice = await read(vault, vaultAbi, 'finalPrice');
-ok(finalPrice > 0n, 'final price fixed', `${Number(finalPrice) / 1e18}`);
+const paidPerShare = await read(vault, vaultAbi, 'paidPerShare');
+ok(paidPerShare > 0n, 'distribution paid out', `${Number(paidPerShare) / 1e18} per share`);
 for (const who of ['bob', 'leader']) {
   const got = (await read(USDC, erc20, 'balanceOf', [acct[who].address])) - holdersBefore[who];
   ok(
-    (await read(vault, vaultAbi, 'balanceOf', [acct[who].address])) === 0n,
-    `${who} paid ${$(got)} at the final price`,
+    (await read(vault, vaultAbi, 'holderPaidPerShare', [acct[who].address])) === paidPerShare,
+    `${who} paid ${$(got)}, every round`,
   );
 }
 const end = await state(vault);

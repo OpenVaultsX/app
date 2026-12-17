@@ -262,9 +262,9 @@ contract RecoveryTest is VaultTestBase {
     }
 
     function test_opsModule_calledDirectly_doesNothing() public {
-        address ops = vault.OPS();
-        vm.expectRevert(IOpenVault.NotActivated.selector);
-        OpenVault(payable(ops)).recover(ACCOUNT_MODE, "");
+        (address stop, address ops) = (vault.STOP(), vault.OPS());
+        vm.expectRevert(IOpenVault.NotEmergency.selector);
+        OpenVault(payable(stop)).distribute(10);
         vm.expectRevert(IOpenVault.NotLeader.selector);
         OpenVault(payable(ops)).addPerpDex(1);
     }

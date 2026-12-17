@@ -26,9 +26,9 @@ import {OpenVaultBase} from "./OpenVaultBase.sol";
 ///         funds leave HyperCore only through this contract, pro rata to shares.
 /// @dev Deployed as an EIP-1167 clone by VaultFactory. Deposits and withdrawals are priced at once at the live share
 ///      price (NAV read from HyperCore precompiles); a large withdrawal closes its share of every position, and each
-///      is paid once the USDC is on HyperEVM. The deposit and withdrawal queue is forwarded to OpenVaultQueue, and the
-///      leader, trading and recovery functions to OpenVaultOps (both shared by all vaults), by DELEGATECALL; their
-///      code is there.
+///      is paid once the USDC is on HyperEVM. The deposit and withdrawal queue is forwarded to OpenVaultQueue, the
+///      leader and trading functions to OpenVaultOps, and the stop, distribution and recovery to OpenVaultStop (all
+///      shared by every vault), by DELEGATECALL; their code is there.
 contract OpenVault is OpenVaultBase, IOpenVaultCore {
     using SafeERC20 for IERC20;
 
@@ -39,10 +39,14 @@ contract OpenVault is OpenVaultBase, IOpenVaultCore {
     /// @notice Shared OpenVaultQueue the deposit and withdrawal functions run in.
     address public immutable QUEUE;
 
-    constructor(address ops, address queue) {
-        if (ops == address(0) || queue == address(0)) revert ZeroAddress();
+    /// @notice Shared OpenVaultStop the stop, distribution and recovery functions run in.
+    address public immutable STOP;
+
+    constructor(address ops, address queue, address stop) {
+        if (ops == address(0) || queue == address(0) || stop == address(0)) revert ZeroAddress();
         OPS = ops;
         QUEUE = queue;
+        STOP = stop;
     }
 
     /*//////////////////////////////////////////////////////////////
@@ -81,7 +85,6 @@ contract OpenVault is OpenVaultBase, IOpenVaultCore {
         builder = platform.builder;
         builderMaxFeeRate = platform.builderMaxFeeRate;
         platformEntryFeeBps = platform.platformEntryFeeBps;
-        platformTradeFeeBps = platform.platformTradeFeeBps;
 
         if (params.mode == TradingMode.Strict) {
             for (uint256 i = 0; i < params.markets.length; i++) {
@@ -115,8 +118,11 @@ contract OpenVault is OpenVaultBase, IOpenVaultCore {
 
     /// @notice Takes `assets` USDC and mints shares at once at the live share price, minus the leader's entry fee (which stays in the vault); the platform's fee goes to the FeeRouter.
     ///         Reverts above `maxPrice` (the second argument, 18 decimals). The shares are locked for
-    ///         `lockupSeconds`. The USDC first pays withdrawals waiting for theirs, then goes to the perp account as
-    ///         margin, except `liquidityBufferBps` of the NAV kept on HyperEVM.
+    ///         `lockupSeconds`, and for CORE_CREDIT_BLOCKS in any case. The USDC first pays withdrawals waiting for
+    ///         theirs, then goes to the perp account as margin, except `liquidityBufferBps` of the NAV kept on
+    ///         HyperEVM (and all of it within CORE_CREDIT_BLOCKS of USDC leaving HyperCore). Reverts `NotReady` while
+    ///         USDC sent to HyperCore in an earlier block does not show there yet, and `MarkOffOracle` while a held
+    ///         market's mark is more than 1% from its oracle (strict mode); so does `withdraw`.
     function deposit(uint256, uint256) external returns (uint256) {
         _delegate(QUEUE);
     }
@@ -219,14 +225,14 @@ contract OpenVault is OpenVaultBase, IOpenVaultCore {
     }
 
     /// @notice Strict mode: places a limit order (perp, or an allowed spot pair) after checking it against the vault rules.
-    ///         The leader or the trading key (`setTrader`). With a platform trade fee, the vault pays
-    ///         `platformTradeFeeBps` of the order's notional (size × limit price) as shares minted to the FeeRouter.
+    ///         The leader or the trading key (`setTrader`).
     // Spot orders are banded by the oracle of the perp the factory mapped to the same coin.
     function placeOrder(uint32, bool, uint64, uint64, bool, uint8, uint128) external {
         _delegate(OPS);
     }
 
-    /// @notice Strict mode: cancels an order by its client order id. The leader or the trading key.
+    /// @notice Strict mode: cancels an order by its client order id. The leader or the trading key. It also releases a
+    ///         resting opening order from the exposure cap, so cancel one that has filled to free its room.
     function cancelOrder(uint32, uint128) external {
         _delegate(OPS);
     }
@@ -275,7 +281,7 @@ contract OpenVault is OpenVaultBase, IOpenVaultCore {
     ///         `recover` stops it too (Agent mode). After a stop nobody withdraws one by one: `distribute` pays every
     ///         holder at one final price.
     function triggerEmergency(uint256, uint32[] calldata, uint32[] calldata, uint64[] calldata) external {
-        _delegate(OPS);
+        _delegate(STOP);
     }
 
     /// @notice After a stop anyone closes what is left of every position (as `triggerEmergency` does; listed markets
@@ -284,25 +290,31 @@ contract OpenVault is OpenVaultBase, IOpenVaultCore {
     ///         EMERGENCY_BAND_PER_HOUR_BPS an hour up to EMERGENCY_PRICE_BAND_BPS. The contract sizes and prices the
     ///         orders, so nobody can sell the vault's positions into their own order at a discount.
     function emergencyClose(uint32[] calldata) external {
-        _delegate(OPS);
+        _delegate(STOP);
     }
 
-    /// @notice After a stop, once nothing above dust (10 USD) is left to close: the first calls bring HyperCore's USDC
-    ///         to HyperEVM, then one fixes the final price (USDC on HyperEVM not owed to earlier withdrawals, over all
-    ///         shares) and each call pays up to `maxHolders` holders at it, burning their shares, less the
-    ///         performance fee on their own gain (paid to the leader and the platform). Withdrawals requested before
-    ///         the stop are paid first at their fixed amounts. Anyone can call it until every holder is paid.
+    /// @notice After a stop anyone pays the holders, in rounds. Withdrawals requested before the stop are paid first at
+    ///         their fixed amounts (the first unpaid one takes what there is). Once the last round has reached every
+    ///         holder, a call asks HyperCore for its free USDC and starts a new round with the USDC on HyperEVM nobody
+    ///         is owed, shared over all shares (`paidPerShare`); the first round waits until nothing above dust
+    ///         (10 USD) is left to close, later ones need at least 10 USDC. Each call pays up to `maxHolders` holders
+    ///         their part of every round so far, less the performance fee on their own gain (paid to the leader and
+    ///         the platform). Shares are not burned. USDC asked for lands a block later, so call again after a call
+    ///         that paid nothing.
     function distribute(uint256) external returns (uint256) {
-        _delegate(QUEUE);
+        _delegate(STOP);
     }
 
     /// @notice After a stop, anyone sells a quarter of an untracked spot token (one the NAV values at zero) on its
     ///         book, at most once per EMERGENCY_STEP_DELAY per token, within the emergency price band under the spot
     ///         price, or under the highest spot price seen for it if that is higher, so a book pushed down for a
-    ///         moment cannot buy it cheap. Whatever it fetches is a gain for the depositors.
+    ///         moment cannot buy it cheap. Whatever it fetches is a gain for the depositors. A day after the stop it
+    ///         sells tracked tokens too, which the closes price only by their perp's oracle and so cannot sell once
+    ///         that perp is gone.
     function sellUntrackedSpot(uint64 token, uint64 spotIndex) external nonReentrant {
         if (!emergency) revert NotEmergency();
-        if (_isTrackedSpot[token] || CoreValuation.spotToken(spotIndex) != token) {
+        bool tracked = _isTrackedSpot[token] && block.timestamp < emergencyAt + 1 days;
+        if (tracked || CoreValuation.spotToken(spotIndex) != token) {
             revert SpotMismatch(token, spotIndex);
         }
         uint32 asset = SPOT_ASSET_OFFSET + uint32(spotIndex);
@@ -318,7 +330,7 @@ contract OpenVault is OpenVaultBase, IOpenVaultCore {
     /// @notice During an emergency anyone can send the API key revocation again (if HyperCore dropped the first), to a
     ///         fresh address each time.
     function revokeAgent() external {
-        _delegate(OPS);
+        _delegate(STOP);
     }
 
     /// @notice During an emergency anyone can cancel resting orders by their HyperCore order id.
@@ -332,7 +344,7 @@ contract OpenVault is OpenVaultBase, IOpenVaultCore {
     ///         it and withdrawals can reach it. See CoreRecovery for `kind` and `args`. In
     ///         Agent mode, money found where only the API key can put it stops the vault.
     function recover(uint8, bytes calldata) external {
-        _delegate(OPS);
+        _delegate(STOP);
     }
 
     /*//////////////////////////////////////////////////////////////
