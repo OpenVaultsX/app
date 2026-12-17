@@ -10,7 +10,7 @@ import {DevUSDC, LocalCoreWriter, LocalDepositWallet, LocalHypeSink, PrecompileF
 ///         Hyperliquid addresses and deploys the real platform contracts on top.
 contract LocalDevnet is Script {
     /// @dev Precompiles the platform reads (low byte of 0x…0800 + kind).
-    uint8[11] internal KINDS = [0x00, 0x01, 0x02, 0x03, 0x06, 0x07, 0x08, 0x09, 0x0a, 0x0c, 0x0f];
+    uint8[12] internal KINDS = [0x00, 0x01, 0x02, 0x03, 0x06, 0x07, 0x08, 0x09, 0x0a, 0x0b, 0x0c, 0x0f];
 
     function run() external {
         vm.startBroadcast();

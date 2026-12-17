@@ -13,12 +13,14 @@
 cd contracts
 export OWNER=0x…                 # multisig that controls factory fees and FeeRouter
 export CREATION_FEE=1500000000000000       # 0.0015 HYPE (18 decimals), about 0.10 USD at 64 USD per HYPE
-export PLATFORM_ENTRY_FEE_BPS=5            # 0.05% of each deposit into our vaults
-export PLATFORM_FEE_SHARE_BPS=2000
-export BUILDER=0x…               # builder address (needs ≥100 USDC perp account value on Core)
+export PLATFORM_ENTRY_FEE_BPS=1            # 0.01% of each deposit into our vaults
+export PLATFORM_FEE_SHARE_BPS=500          # 5% of the leader's performance fee
+export ACCOUNT_ENTRY_FEE_BPS=1             # 0.01% of each deposit into Hyperliquid's own vaults through us
+export BUILDER=0x…               # builder address (needs ≥100 USDC perp account value on Core); 0x0…0 for none
 export BUILDER_MAX_FEE_RATE=50   # 5 bp, tenths of a basis point
 forge script script/Deploy.s.sol --rpc-url hyperliquid_testnet --broadcast --account hypervaults-deployer
 ```
+Every variable is required: the script has no defaults, so nothing is deployed with a value nobody chose.
 The script writes `deployments/<chainId>.json`. Commit it.
 
 ## 3. Wire the web app

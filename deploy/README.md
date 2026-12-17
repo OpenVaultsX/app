@@ -18,6 +18,11 @@ With a domain, list every name: `DOMAIN="example.com www.example.com <ip-with-da
 covers them all; the first is the site's address and the others redirect to it. Running `setup.sh` again with more
 names adds them to the certificate. Behind Cloudflare, set SSL/TLS to Full (strict).
 
+Settings live in `deploy/.env` on the server, which is not in git: `setup.sh` writes `PUBLIC_URL` there, and the
+devnet reads the platform settings it deploys with (fees, owner, builder) and its simulated markets from it. Copy
+[`.env.example`](.env.example) and fill in every value: nothing has a default, and the devnet stops on a missing one.
+A change takes effect when the demo is next recreated (a `[reset-demo]` commit).
+
 ## Deploy
 
 From a laptop: `git remote add demo root@<server>:/opt/hypervaults` once, then `git push demo master`. The hook

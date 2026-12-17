@@ -932,7 +932,7 @@
       "creationFee": "Vault creation fee",
       "creationFeeHint": "In HYPE, paid by the leader, kept in the FeeRouter.",
       "feeShare": "Platform share of performance fees",
-      "feeShareHint": "The platform’s cut of each leader’s performance fee. Example at 20%: a depositor withdraws with a $1,000 gain, the leader’s 20% fee is $200, of which the platform gets $40 (paid as vault shares to the FeeRouter, redeemable below). Applies to vaults created after a change. Hard cap {cap}.",
+      "feeShareHint": "The platform’s cut of each leader’s performance fee. Example at 5%: a depositor withdraws with a $1,000 gain, the leader’s 20% fee is $200, of which the platform gets $10 (paid as vault shares to the FeeRouter, redeemable below). Applies to vaults created after a change. Hard cap {cap}.",
       "entryFee": "Platform fee on deposits",
       "entryFeeHint": "USDC from each deposit to the FeeRouter. Hard cap {cap}.",
       "builder": "Builder code",

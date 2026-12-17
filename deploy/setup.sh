@@ -10,7 +10,11 @@ read -ra NAMES <<< "$DOMAIN"
 PRIMARY=${NAMES[0]}
 DOMAINS=(); for name in "${NAMES[@]}"; do DOMAINS+=(-d "$name"); done
 if [ -n "${EMAIL:-}" ]; then ACCOUNT=(--email "$EMAIL"); else ACCOUNT=(--register-unsafely-without-email); fi
-echo "PUBLIC_URL=https://$PRIMARY" > .env
+# deploy/.env also holds the platform settings (.env.example): only PUBLIC_URL is (re)written here.
+touch .env
+grep -v '^PUBLIC_URL=' .env > .env.tmp || true
+echo "PUBLIC_URL=https://$PRIMARY" >> .env.tmp
+mv .env.tmp .env
 [ -f nginx/auth.conf ] || echo 'auth_basic off;' > nginx/auth.conf
 touch nginx/htpasswd
 

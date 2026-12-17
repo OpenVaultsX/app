@@ -2,7 +2,7 @@
 
 import { useQuery } from '@tanstack/react-query';
 
-import { isLocal, LOCAL_MARKETS } from '@/lib/config/network';
+import { isLocal, LOCAL_MARKETS, LOCAL_SPOTS } from '@/lib/config/network';
 import { getInfoClient } from '@/lib/hyperliquid/clients';
 import type { Market } from '@/lib/types/market';
 
@@ -71,9 +71,15 @@ export function useMarkets() {
           }),
         )
       ).flat();
-      // The devnet simulates only main-dex perps: spot would be rejected there. HIP-3 stays listed for the market
-      // picker, which greys it out (no dex can be allowed on the devnet), and terminals show it only when listed.
-      if (isLocal) return [...perps.filter((market) => LOCAL_MARKETS.includes(market.coin)), ...hip3];
+      // The devnet simulates some main-dex perps and spot pairs. HIP-3 stays listed for the market picker, which
+      // greys it out (no dex is allowed on the devnet), and terminals show it only when listed.
+      if (isLocal) {
+        return [
+          ...perps.filter((market) => LOCAL_MARKETS.includes(market.coin)),
+          ...spots.filter((market) => LOCAL_SPOTS.includes(market.asset - 10_000)),
+          ...hip3,
+        ];
+      }
       return [...perps, ...spots, ...hip3];
     },
   });

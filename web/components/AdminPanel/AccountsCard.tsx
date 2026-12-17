@@ -73,7 +73,7 @@ const AccountsCard: React.FC<{ send: Send; pending: boolean }> = ({ send, pendin
             canEdit={isAccountOwner}
             pending={pending}
             edit={{
-              placeholder: '0.2%',
+              placeholder: '0.01%',
               save: (i) => withBps(i, (bps) => accountCall('setPlatformEntryFee', [bps])),
             }}
           />

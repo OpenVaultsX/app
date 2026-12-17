@@ -2,16 +2,16 @@
 
 import type { Address } from 'viem';
 
-export type Deployment = { chainId: number; startBlock: number; factory: Address; feeRouter: Address; implementation: Address; accountFactory?: Address; localCore?: Address; localMarkets?: string[] };
+export type Deployment = { chainId: number; startBlock: number; factory: Address; feeRouter: Address; implementation: Address; accountFactory?: Address; localCore?: Address; localMarkets?: string[]; localSpots?: number[] };
 
 export const deployments: Record<number, Deployment> = {
   "31337": {
-    "accountFactory": "0x56fC17a65ccFEC6B7ad0aDe9BD9416CB365B9BE8",
+    "accountFactory": "0x67d269191c92Caf3cD7723F116c85e6E9bf55933",
     "chainId": 31337,
-    "factory": "0x3904b8f5b0F49cD206b7d5AABeE5D1F37eE15D8d",
-    "feeRouter": "0xe039608E695D21aB11675EBBA00261A0e750526c",
-    "implementation": "0xccf1769D8713099172642EB55DDFFC0c5A444FE9",
-    "startBlock": 186,
+    "factory": "0x09635F643e140090A9A8Dcd712eD6285858ceBef",
+    "feeRouter": "0x4ed7c70F96B99c776995fB64377f0d4aB3B0e1C1",
+    "implementation": "0x7a2088a1bFc9d81c55368AE168C2C02570cB814F",
+    "startBlock": 4,
     "localCore": "0x5FbDB2315678afecb367f032d93F642f64180aa3",
     "localMarkets": [
       "BTC",
@@ -192,6 +192,12 @@ export const deployments: Record<number, Deployment> = {
       "PONS",
       "USELESS",
       "XTEN"
+    ],
+    "localSpots": [
+      107,
+      142,
+      151,
+      156
     ]
   }
 };

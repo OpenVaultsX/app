@@ -56,6 +56,8 @@ export const deployment = deployments[chain.id];
 
 /** Perps the devnet simulates: scripts/devnet.sh writes them into the deployment. */
 export const LOCAL_MARKETS: readonly string[] = deployment?.localMarkets ?? ['BTC', 'ETH', 'SOL', 'HYPE'];
+/** Spot pairs (spot index, mainnet ids) the devnet simulates and the factory allows: scripts/devnet.sh. */
+export const LOCAL_SPOTS: readonly number[] = deployment?.localSpots ?? [];
 
 /**
  * Platform referral code (created on app.hyperliquid.xyz/referrals). The vault's API key applies it right after the

@@ -7,6 +7,7 @@ live mainnet prices so the regular price feed carries on without a jump.
 """
 
 import json
+import os
 import math
 import random
 import subprocess
@@ -14,7 +15,7 @@ import sys
 import urllib.request
 from pathlib import Path
 
-RPC = "http://127.0.0.1:8545"
+RPC = os.environ.get("RPC", "http://127.0.0.1:8545")
 ROOT = Path(__file__).resolve().parent.parent
 DEPLOYMENT = json.loads((ROOT / "contracts/deployments/31337.json").read_text())
 FACTORY = DEPLOYMENT["factory"]

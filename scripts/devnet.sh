@@ -11,20 +11,31 @@ set -euo pipefail
 
 export PATH="$PATH:$HOME/.foundry/bin"
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-RPC=http://127.0.0.1:8545
+# Every setting comes from deploy/.env (see deploy/.env.example), on a laptop and on the hosted demo alike; nothing has
+# a default, and a missing one stops the script.
+ENV_FILE="$ROOT/deploy/.env"
+[ -f "$ENV_FILE" ] || { echo "Missing $ENV_FILE: copy deploy/.env.example and fill it in." >&2; exit 1; }
+set -a
+# shellcheck disable=SC1090
+. "$ENV_FILE"
+set +a
+for name in PORT MARKET_COUNT SPOT_COINS OWNER CREATION_FEE PLATFORM_FEE_SHARE_BPS PLATFORM_ENTRY_FEE_BPS \
+  ACCOUNT_ENTRY_FEE_BPS BUILDER BUILDER_MAX_FEE_RATE; do
+  [ -n "${!name:-}" ] || { echo "Set $name in $ENV_FILE (see deploy/.env.example)." >&2; exit 1; }
+done
+RPC=http://127.0.0.1:$PORT
 # anvil's well-known test account #0 (never use outside a local chain)
 PK=0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80
 ADMIN=0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266
 # Perps the simulated HyperCore lists: every listed perp of mainnet's main dex (MARKET_COUNT=N keeps the N most
 # traded; BTC, ETH, SOL and HYPE always included).
-MARKET_COUNT=${MARKET_COUNT:-1000}
 
 cd "$ROOT/contracts"
 mkdir -p deployments
 
 # ANVIL_HOST=0.0.0.0 inside a container so the site's /rpc proxy can reach it.
 # The simulated HyperCore (LocalCore) is over the 24 KB limit; the platform contracts are checked by forge build.
-ANVIL_ARGS=(--chain-id 31337 --port 8545 --host "${ANVIL_HOST:-127.0.0.1}" --silent --disable-code-size-limit)
+ANVIL_ARGS=(--chain-id 31337 --port "$PORT" --host "${ANVIL_HOST:-127.0.0.1}" --silent --disable-code-size-limit)
 rm -f deployments/.ready
 # The demo replays 30 days, so the chain starts 31 days ago and ends near the present.
 [ "${DEMO:-0}" = "1" ] && ANVIL_ARGS+=(--timestamp $(( $(date +%s) - 31 * 86400 )))
@@ -48,6 +59,11 @@ for kind in $(jq -r '.forwarders | keys[]' $MOCKS); do
 done
 CORE=$(jq -r .localCore $MOCKS)
 echo "HyperCore simulated, LocalCore at $CORE"
+
+# The real platform contracts, before anything else the deployer sends: their addresses then never depend on how
+# many markets are listed below, so the demo and the static site agree on them.
+# Platform settings come from deploy/.env (read at the top), no defaults.
+forge script script/Deploy.s.sol --rpc-url "$RPC" --broadcast --private-key "$PK" --silent
 
 # 2. Perp markets with mainnet ids, size decimals and prices.
 prices() {
@@ -74,6 +90,38 @@ while read -r index coin sz lev px; do
 done < <(prices)
 echo "markets: ${LISTED[*]}"
 
+# Spot pairs against USDC with mainnet ids and prices, each priced in the platform by the oracle of the same coin's
+# perp (UBTC -> BTC). Contexts are matched to pairs by coin name: their order is not the universe's.
+spots() {
+  python3 - "$SPOT_COINS" <<'PY'
+import json, sys, urllib.request
+def info(body):
+    req = urllib.request.Request("https://api.hyperliquid.xyz/info", json.dumps(body).encode(), {"Content-Type": "application/json"})
+    return json.load(urllib.request.urlopen(req, timeout=10))
+wanted = dict(pair.split(":") for pair in sys.argv[1].split())
+meta = info({"type": "meta"})
+perp_index = {a["name"]: i for i, a in enumerate(meta["universe"])}
+spot, ctxs = info({"type": "spotMetaAndAssetCtxs"})
+by_coin = {c["coin"]: c for c in ctxs}
+tokens = {t["index"]: t for t in spot["tokens"]}
+for pair in spot["universe"]:
+    base = tokens[pair["tokens"][0]]
+    ctx = by_coin.get(pair["name"], {})
+    if pair["tokens"][1] != 0 or base["name"] not in wanted or not ctx.get("midPx"):
+        continue
+    raw = round(float(ctx["midPx"]) * 10 ** (8 - base["szDecimals"]))
+    print(pair["index"], pair["name"], base["index"], base["name"], base["szDecimals"], base["weiDecimals"], raw,
+          perp_index[wanted[base["name"]]])
+PY
+}
+SPOTS=()
+while read -r index pair token coin sz wei px oracle; do
+  cast send "$CORE" "registerSpot(uint64,string,uint64,string,uint8,uint8,uint64)" "$index" "$pair" "$token" "$coin" \
+    "$sz" "$wei" "$px" --private-key "$PK" --rpc-url "$RPC" >/dev/null
+  SPOTS+=("$index:$oracle")
+done < <(spots)
+echo "spot pairs: ${SPOTS[*]}"
+
 # 3. Test USDC for the first three anvil accounts.
 for account in $ADMIN 0x70997970C51812dc3A010C7d01b50e0d17dc79C8 0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC; do
   cast send 0xb88339CB7199b77E23DB6E890353E22632Ba630f "mint(address,uint256)" "$account" 100000000000 \
@@ -81,12 +129,16 @@ for account in $ADMIN 0x70997970C51812dc3A010C7d01b50e0d17dc79C8 0x3C44CdDdB6a90
 done
 echo "minted 100,000 USDC to anvil accounts #0-#2"
 
-# 4. The real platform contracts.
-# Demo fees as planned for launch: 0.0015 HYPE to create a vault (about 0.10 USD), 0.05% on deposits into our vaults,
-# 0.2% on deposits into Hyperliquid vaults through us.
-OWNER=$ADMIN CREATION_FEE=1500000000000000 PLATFORM_FEE_SHARE_BPS=2000 PLATFORM_ENTRY_FEE_BPS=5 ACCOUNT_ENTRY_FEE_BPS=20 \
-  forge script script/Deploy.s.sol --rpc-url "$RPC" --broadcast --private-key "$PK" --silent
-jq --arg core "$CORE" --arg markets "${LISTED[*]}" '. + {localCore: $core, localMarkets: ($markets | split(" "))}' deployments/31337.json > deployments/31337.tmp && mv deployments/31337.tmp deployments/31337.json
+# 4. Allow the simulated spot pairs on the factory and record the deployment.
+FACTORY=$(jq -r .factory deployments/31337.json)
+for entry in "${SPOTS[@]}"; do
+  cast send "$FACTORY" "setSpotMarket(uint64,uint32,bool)" "${entry%%:*}" "${entry##*:}" true \
+    --private-key "$PK" --rpc-url "$RPC" >/dev/null
+done
+SPOT_IDS=$(for entry in "${SPOTS[@]}"; do echo "${entry%%:*}"; done | paste -sd, -)
+jq --arg core "$CORE" --arg markets "${LISTED[*]}" --argjson spots "[${SPOT_IDS}]" \
+  '. + {localCore: $core, localMarkets: ($markets | split(" ")), localSpots: $spots}' deployments/31337.json \
+  > deployments/31337.tmp && mv deployments/31337.tmp deployments/31337.json
 (cd "$ROOT/web" && node scripts/sync-contracts.mjs)
 echo "platform deployed: factory $(jq -r .factory deployments/31337.json)"
 
@@ -94,7 +146,7 @@ echo "platform deployed: factory $(jq -r .factory deployments/31337.json)"
 AF=$(jq -r .accountFactory deployments/31337.json)
 cast send "$AF" --value 5ether --private-key "$PK" --rpc-url "$RPC" >/dev/null
 
-[ "${DEMO:-0}" = "1" ] && python3 "$ROOT/scripts/devnet-demo.py"
+[ "${DEMO:-0}" = "1" ] && RPC="$RPC" python3 "$ROOT/scripts/devnet-demo.py"
 
 # 5. Keep prices following mainnet (FOLLOW_PRICES=0 keeps them fixed, for tests that compare exact numbers).
 (
@@ -105,6 +157,11 @@ cast send "$AF" --value 5ether --private-key "$PK" --rpc-url "$RPC" >/dev/null
     [ ${#assets[@]} -gt 0 ] || continue
     cast send "$CORE" "setPrices(uint32[],uint64[])" "[$(IFS=,; echo "${assets[*]}")]" "[$(IFS=,; echo "${pxs[*]}")]" \
       --private-key "$PK" --rpc-url "$RPC" >/dev/null 2>&1 || true
+    spot_ids=(); spot_pxs=()
+    while read -r index _ _ _ _ _ px _; do spot_ids+=("$index"); spot_pxs+=("$px"); done < <(spots 2>/dev/null || true)
+    [ ${#spot_ids[@]} -gt 0 ] || continue
+    cast send "$CORE" "setSpotPrices(uint64[],uint64[])" "[$(IFS=,; echo "${spot_ids[*]}")]" \
+      "[$(IFS=,; echo "${spot_pxs[*]}")]" --private-key "$PK" --rpc-url "$RPC" >/dev/null 2>&1 || true
   done
 ) &
 PRICES_PID=$!

@@ -8,14 +8,16 @@ platform, can change a vault after it exists.** That is what lets depositors tru
 
 ## 1. Deployment (`contracts/script/Deploy.s.sol`, environment variables)
 
+Every variable is required: the script has no defaults.
+
 | Variable | Meaning | Example |
 |---|---|---|
 | `OWNER` | Owner of VaultFactory, VaultAccountFactory and FeeRouter. Use a multisig. | Safe address |
 | `CREATION_FEE` | HYPE a leader pays to create a vault (18 decimals). A fixed HYPE amount: its dollar value moves with HYPE. | `1500000000000000` (0.0015 HYPE, about 0.10 USD) |
-| `PLATFORM_ENTRY_FEE_BPS` | Platform fee on each deposit into vaults created afterwards, paid in USDC to the FeeRouter. Max 100. Optional. | `5` (0.05%) |
-| `PLATFORM_FEE_SHARE_BPS` | Platform share of each leader's performance fee. Max 5000. | `2000` (20%) |
-| `BUILDER`, `BUILDER_MAX_FEE_RATE` | Builder code approved by new vaults; max fee in tenths of a bp. Optional. | `0x…`, `50` |
-| `ACCOUNT_ENTRY_FEE_BPS` | Platform fee on deposits into native Hyperliquid vaults through us. Max 100. Optional. | `20` (0.2%) |
+| `PLATFORM_ENTRY_FEE_BPS` | Platform fee on each deposit into vaults created afterwards, paid in USDC to the FeeRouter. Max 100. | `1` (0.01%) |
+| `PLATFORM_FEE_SHARE_BPS` | Platform share of each leader's performance fee. Max 5000. | `500` (5%) |
+| `BUILDER`, `BUILDER_MAX_FEE_RATE` | Builder code approved by new vaults (`0x0…0` for none); max fee in tenths of a bp. | `0x…`, `50` |
+| `ACCOUNT_ENTRY_FEE_BPS` | Platform fee on deposits into native Hyperliquid vaults through us. Max 100. | `1` (0.01%) |
 
 The script deploys FeeRouter, OpenVaultOps, OpenVaultQueue and OpenVaultStop, the OpenVault implementation (pointing at all three), VaultFactory, the VaultAccount implementation and
 VaultAccountFactory, and writes the addresses to `contracts/deployments/<chainId>.json`.

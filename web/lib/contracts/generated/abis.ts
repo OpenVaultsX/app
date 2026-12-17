@@ -6552,6 +6552,19 @@ export const localCoreAbi = [
   },
   {
     "type": "function",
+    "name": "SPOT_TAKER_FEE",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint64",
+        "internalType": "uint64"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
     "name": "TAKER_FEE",
     "inputs": [],
     "outputs": [
@@ -6674,6 +6687,33 @@ export const localCoreAbi = [
               },
               {
                 "name": "liquidationPx",
+                "type": "uint64",
+                "internalType": "uint64"
+              }
+            ]
+          },
+          {
+            "name": "spotBalances",
+            "type": "tuple[]",
+            "internalType": "struct LocalCore.SpotBalanceView[]",
+            "components": [
+              {
+                "name": "token",
+                "type": "uint64",
+                "internalType": "uint64"
+              },
+              {
+                "name": "coin",
+                "type": "string",
+                "internalType": "string"
+              },
+              {
+                "name": "weiDecimals",
+                "type": "uint8",
+                "internalType": "uint8"
+              },
+              {
+                "name": "total",
                 "type": "uint64",
                 "internalType": "uint64"
               }
@@ -7437,6 +7477,49 @@ export const localCoreAbi = [
   },
   {
     "type": "function",
+    "name": "registerSpot",
+    "inputs": [
+      {
+        "name": "spotIndex",
+        "type": "uint64",
+        "internalType": "uint64"
+      },
+      {
+        "name": "pairName",
+        "type": "string",
+        "internalType": "string"
+      },
+      {
+        "name": "base",
+        "type": "uint64",
+        "internalType": "uint64"
+      },
+      {
+        "name": "coin",
+        "type": "string",
+        "internalType": "string"
+      },
+      {
+        "name": "szDecimals",
+        "type": "uint8",
+        "internalType": "uint8"
+      },
+      {
+        "name": "weiDecimals",
+        "type": "uint8",
+        "internalType": "uint8"
+      },
+      {
+        "name": "px",
+        "type": "uint64",
+        "internalType": "uint64"
+      }
+    ],
+    "outputs": [],
+    "stateMutability": "nonpayable"
+  },
+  {
+    "type": "function",
     "name": "setAgent",
     "inputs": [
       {
@@ -7473,6 +7556,24 @@ export const localCoreAbi = [
   },
   {
     "type": "function",
+    "name": "setSpotPrices",
+    "inputs": [
+      {
+        "name": "spotIndexes",
+        "type": "uint64[]",
+        "internalType": "uint64[]"
+      },
+      {
+        "name": "pxs",
+        "type": "uint64[]",
+        "internalType": "uint64[]"
+      }
+    ],
+    "outputs": [],
+    "stateMutability": "nonpayable"
+  },
+  {
+    "type": "function",
     "name": "spot",
     "inputs": [
       {
@@ -7491,6 +7592,102 @@ export const localCoreAbi = [
         "name": "",
         "type": "uint64",
         "internalType": "uint64"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "spotList",
+    "inputs": [
+      {
+        "name": "",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint64",
+        "internalType": "uint64"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "spotPairs",
+    "inputs": [
+      {
+        "name": "spotIndex",
+        "type": "uint64",
+        "internalType": "uint64"
+      }
+    ],
+    "outputs": [
+      {
+        "name": "name",
+        "type": "string",
+        "internalType": "string"
+      },
+      {
+        "name": "base",
+        "type": "uint64",
+        "internalType": "uint64"
+      },
+      {
+        "name": "px",
+        "type": "uint64",
+        "internalType": "uint64"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "tokenList",
+    "inputs": [
+      {
+        "name": "",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint64",
+        "internalType": "uint64"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "tokens",
+    "inputs": [
+      {
+        "name": "token",
+        "type": "uint64",
+        "internalType": "uint64"
+      }
+    ],
+    "outputs": [
+      {
+        "name": "name",
+        "type": "string",
+        "internalType": "string"
+      },
+      {
+        "name": "szDecimals",
+        "type": "uint8",
+        "internalType": "uint8"
+      },
+      {
+        "name": "weiDecimals",
+        "type": "uint8",
+        "internalType": "uint8"
       }
     ],
     "stateMutability": "view"

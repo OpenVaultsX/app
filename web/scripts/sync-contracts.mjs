@@ -98,7 +98,7 @@ fs.writeFileSync(
   path.join(outDir, 'deployments.ts'),
   header +
     "import type { Address } from 'viem';\n\n" +
-    'export type Deployment = { chainId: number; startBlock: number; factory: Address; feeRouter: Address; implementation: Address; accountFactory?: Address; localCore?: Address; localMarkets?: string[] };\n\n' +
+    'export type Deployment = { chainId: number; startBlock: number; factory: Address; feeRouter: Address; implementation: Address; accountFactory?: Address; localCore?: Address; localMarkets?: string[]; localSpots?: number[] };\n\n' +
     `export const deployments: Record<number, Deployment> = ${JSON.stringify(deployments, null, 2)};\n`,
 );
 console.log(`Synced ${Object.keys(artifacts).length} ABIs and ${Object.keys(deployments).length} deployments.`);

@@ -108,6 +108,7 @@ npm run dev
 Local demo, no testnet needed:
 
 ```sh
+cp deploy/.env.example deploy/.env # devnet settings: port, markets, platform fees; every value required
 ./scripts/devnet.sh                # anvil + simulated HyperCore + platform contracts, prices follow mainnet
 DEMO=1 ./scripts/devnet.sh         # the same, plus three vaults with a month of trading history
 cd web && npm run dev:local        # http://localhost:3000

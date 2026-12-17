@@ -8,7 +8,7 @@ import {PrecompileLib} from "@hyper-evm-lib/src/PrecompileLib.sol";
 
 /// @title LocalCore
 /// @notice DEV ONLY. A minimal HyperCore stand-in for a local anvil devnet: balances, perp positions filled at the
-///         mark price, API wallets and HyperCore vault equity. The precompile, CoreWriter, CoreDepositWallet and
+///         mark price, spot pairs against USDC traded at their price, API wallets and HyperCore vault equity. The precompile, CoreWriter, CoreDepositWallet and
 ///         HYPE system addresses are etched with small forwarders that call into this contract, so the production
 ///         vault contracts run unchanged. Never deploy outside a local chain.
 contract LocalCore {
@@ -19,6 +19,11 @@ contract LocalCore {
     /// @dev Hyperliquid's base-tier perp fees, in tenths of a basis point (0.045% taker, 0.015% maker).
     uint64 public constant TAKER_FEE = 450;
     uint64 public constant MAKER_FEE = 150;
+    /// @dev Hyperliquid's base-tier spot taker fee (0.07%), in tenths of a basis point, taken from the USDC side.
+    uint64 public constant SPOT_TAKER_FEE = 700;
+    /// @dev Order asset ids: perps below 10000, spot pairs 10000 + spot index (knowledge P5).
+    uint32 internal constant SPOT_ASSET_OFFSET = 10_000;
+    uint32 internal constant HIP3_ASSET_OFFSET = 100_000;
     /// @dev Highest builder fee an order may carry (0.1%), as on Hyperliquid for perps.
     uint64 public constant MAX_BUILDER_FEE = 100 * 10;
     /// @dev Hyperliquid's vault lockups: HLP 4 days, leaders' vaults 1 day, from each deposit.
@@ -35,6 +40,27 @@ contract LocalCore {
         uint8 maxLeverage;
         /// @dev Raw price as the precompile reports it: (6 - szDecimals) decimals.
         uint64 px;
+    }
+
+    /// @dev A spot token: size and wei decimals as HyperCore's tokenInfo reports them.
+    struct Token {
+        string name;
+        uint8 szDecimals;
+        uint8 weiDecimals;
+    }
+
+    /// @dev A spot pair against USDC: its base token and raw price, (8 - base szDecimals) decimals, as spotPx reports.
+    struct SpotPair {
+        string name;
+        uint64 base;
+        uint64 px;
+    }
+
+    struct SpotBalanceView {
+        uint64 token;
+        string coin;
+        uint8 weiDecimals;
+        uint64 total;
     }
 
     struct Pos {
@@ -101,6 +127,8 @@ contract LocalCore {
         uint64 spotHype;
         address agent;
         PositionView[] positions;
+        /// @dev Every spot token the account holds (USDC and HYPE included).
+        SpotBalanceView[] spotBalances;
     }
 
     event OrderFilled(address indexed account, uint32 indexed asset, bool isBuy, int64 sizeDelta, uint64 px);
@@ -138,6 +166,10 @@ contract LocalCore {
     mapping(address => bool) internal _isTrader;
     /// @dev Builder fees collected per builder (USD, 6 decimals), paid into their perp balance.
     mapping(address => uint64) public builderFees;
+    mapping(uint64 token => Token) public tokens;
+    uint64[] public tokenList;
+    mapping(uint64 spotIndex => SpotPair) public spotPairs;
+    uint64[] public spotList;
 
     modifier onlySystem() {
         require(
@@ -159,6 +191,30 @@ contract LocalCore {
         require(msg.sender == admin, "LocalCore: admin");
         if (bytes(perps[asset].coin).length == 0) perpList.push(asset);
         perps[asset] = Perp(coin, szDecimals, maxLeverage, px);
+    }
+
+    /// @notice Lists spot pair `spotIndex` (base token against USDC) with mainnet ids, decimals and raw price.
+    function registerSpot(
+        uint64 spotIndex,
+        string calldata pairName,
+        uint64 base,
+        string calldata coin,
+        uint8 szDecimals,
+        uint8 weiDecimals,
+        uint64 px
+    ) external {
+        require(msg.sender == admin, "LocalCore: admin");
+        if (bytes(tokens[base].name).length == 0 && base != USDC && base != HYPE) tokenList.push(base);
+        tokens[base] = Token(coin, szDecimals, weiDecimals);
+        if (bytes(spotPairs[spotIndex].name).length == 0) spotList.push(spotIndex);
+        spotPairs[spotIndex] = SpotPair(pairName, base, px);
+    }
+
+    function setSpotPrices(uint64[] calldata spotIndexes, uint64[] calldata pxs) external {
+        require(msg.sender == admin, "LocalCore: admin");
+        for (uint256 i = 0; i < spotIndexes.length; i++) {
+            spotPairs[spotIndexes[i]].px = pxs[i];
+        }
     }
 
     function setPrices(uint32[] calldata assets, uint64[] calldata pxs) external {
@@ -250,11 +306,39 @@ contract LocalCore {
         external
         onlySystem
     {
+        if (_isSpot(asset)) return _spotFill(account, asset - SPOT_ASSET_OFFSET, isBuy, limitPx, sz);
         Perp memory perp = perps[asset];
         require(bytes(perp.coin).length != 0, "LocalCore: unknown market");
         uint256 pxE8 = uint256(perp.px) * 10 ** (2 + perp.szDecimals);
         require(isBuy ? limitPx >= pxE8 : limitPx <= pxE8, "LocalCore: limit does not cross");
         _fill(account, asset, isBuy, sz, perp.px, reduceOnly, TAKER_FEE, address(0), 0);
+    }
+
+    /// @dev A spot order against USDC: fills in full at the pair's price if the limit crosses it (no resting spot
+    ///      book locally). Buys pay USDC from spot plus the taker fee; sells pay the fee out of the USDC received.
+    function _spotFill(address account, uint64 spotIndex, bool isBuy, uint64 limitPx, uint64 sz) internal {
+        SpotPair memory pair = spotPairs[spotIndex];
+        require(bytes(pair.name).length != 0, "LocalCore: unknown spot market");
+        Token memory token = tokens[pair.base];
+        uint256 pxE8 = uint256(pair.px) * 10 ** token.szDecimals;
+        require(isBuy ? limitPx >= pxE8 : limitPx <= pxE8, "LocalCore: limit does not cross");
+        uint64 lot = uint64(10 ** (8 - token.szDecimals));
+        uint64 size = sz - sz % lot;
+        require(size > 0, "LocalCore: size below lot");
+        uint64 baseWei = uint64(uint256(size) * 10 ** token.weiDecimals / 1e8);
+        // USDC has 8 wei decimals: size (1e8 x human) x price (1e8 x human) / 1e8.
+        uint64 quoteWei = uint64(uint256(size) * pxE8 / 1e8);
+        uint64 fee = quoteWei * SPOT_TAKER_FEE / 1e6;
+        if (isBuy) {
+            require(spot[account][USDC] >= quoteWei + fee, "LocalCore: spot USDC");
+            spot[account][USDC] -= quoteWei + fee;
+            spot[account][pair.base] += baseWei;
+        } else {
+            require(spot[account][pair.base] >= baseWei, "LocalCore: spot balance");
+            spot[account][pair.base] -= baseWei;
+            spot[account][USDC] += quoteWei - fee;
+        }
+        emit OrderFilled(account, SPOT_ASSET_OFFSET + uint32(spotIndex), isBuy, int64(size), pair.px);
     }
 
     /// @notice What the Hyperliquid API's updateLeverage does for an API wallet (cross margin), signed by the agent key.
@@ -293,6 +377,12 @@ contract LocalCore {
     function placeAgentOrderV2(AgentOrder calldata order, bytes calldata signature) external returns (uint256 oid) {
         _checkAgent(order.account, agentOrderDigest(order), signature);
         require(order.builderFee <= MAX_BUILDER_FEE, "LocalCore: builder fee too high");
+        if (_isSpot(order.asset)) {
+            // No resting spot book locally: an order that does not cross is refused.
+            require(order.tif != 1, "LocalCore: post-only order would cross");
+            _spotFill(order.account, order.asset - SPOT_ASSET_OFFSET, order.isBuy, order.limitPx, order.sz);
+            return type(uint256).max;
+        }
         Perp memory perp = perps[order.asset];
         require(bytes(perp.coin).length != 0, "LocalCore: unknown market");
         uint256 pxE8 = uint256(perp.px) * 10 ** (2 + perp.szDecimals);
@@ -392,11 +482,17 @@ contract LocalCore {
         }
         if (kind == 0x03) return abi.encode(PrecompileLib.Withdrawable(withdrawableOf(abi.decode(input, (address)))));
         if (kind == 0x06 || kind == 0x07) return abi.encode(perps[abi.decode(input, (uint32))].px);
-        if (kind == 0x08) return abi.encode(uint64(0));
+        if (kind == 0x08) return abi.encode(spotPairs[abi.decode(input, (uint64))].px);
         if (kind == 0x09) return abi.encode(uint64(block.number));
         if (kind == 0x0a) {
             Perp memory perp = perps[abi.decode(input, (uint32))];
             return abi.encode(PrecompileLib.PerpAssetInfo(perp.coin, 0, perp.szDecimals, perp.maxLeverage, false));
+        }
+        if (kind == 0x0b) {
+            uint64 spotIndex = abi.decode(input, (uint64));
+            SpotPair memory pair = spotPairs[spotIndex];
+            require(bytes(pair.name).length != 0, "LocalCore: unknown spot market");
+            return abi.encode(PrecompileLib.SpotInfo(pair.name, [pair.base, USDC]));
         }
         if (kind == 0x0c) return abi.encode(_tokenInfo(abi.decode(input, (uint64))));
         if (kind == 0x0f) {
@@ -424,6 +520,23 @@ contract LocalCore {
         view_.spotHype = spot[user][HYPE];
         view_.agent = agentOf[user];
         view_.positions = _openPositions(user);
+        view_.spotBalances = _spotBalances(user);
+    }
+
+    function _spotBalances(address user) internal view returns (SpotBalanceView[] memory list) {
+        uint256 count = (spot[user][USDC] > 0 ? 1 : 0) + (spot[user][HYPE] > 0 ? 1 : 0);
+        for (uint256 i = 0; i < tokenList.length; i++) {
+            if (spot[user][tokenList[i]] > 0) count++;
+        }
+        list = new SpotBalanceView[](count);
+        uint256 j;
+        if (spot[user][USDC] > 0) list[j++] = SpotBalanceView(USDC, "USDC", 8, spot[user][USDC]);
+        if (spot[user][HYPE] > 0) list[j++] = SpotBalanceView(HYPE, "HYPE", 8, spot[user][HYPE]);
+        for (uint256 i = 0; i < tokenList.length; i++) {
+            uint64 token = tokenList[i];
+            if (spot[user][token] == 0) continue;
+            list[j++] = SpotBalanceView(token, tokens[token].name, tokens[token].weiDecimals, spot[user][token]);
+        }
     }
 
     function _openPositions(address user) internal view returns (PositionView[] memory list) {
@@ -632,11 +745,17 @@ contract LocalCore {
         }
     }
 
-    function _tokenInfo(uint64 token) internal pure returns (PrecompileLib.TokenInfo memory info) {
+    function _tokenInfo(uint64 token) internal view returns (PrecompileLib.TokenInfo memory info) {
         uint64[] memory none = new uint64[](0);
         if (token == USDC) return PrecompileLib.TokenInfo("USDC", none, 0, address(0), USDC_EVM, 8, 8, -2);
         if (token == HYPE) return PrecompileLib.TokenInfo("HYPE", none, 0, address(0), address(0), 2, 8, 0);
-        revert("LocalCore: token not simulated");
+        Token memory t = tokens[token];
+        require(bytes(t.name).length != 0, "LocalCore: token not simulated");
+        return PrecompileLib.TokenInfo(t.name, none, 0, address(0), address(0), t.szDecimals, t.weiDecimals, 0);
+    }
+
+    function _isSpot(uint32 asset) internal pure returns (bool) {
+        return asset >= SPOT_ASSET_OFFSET && asset < HIP3_ASSET_OFFSET;
     }
 
     function _abs(int64 value) internal pure returns (int64) {
