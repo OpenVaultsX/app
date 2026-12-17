@@ -160,7 +160,7 @@ The settlement delay was removed (item 2.1). Fixes for risks in `docs/knowledge/
 
 ## Audit #1 (0xKube, Dec 2026)
 
-Security review of commit `066aded` by a team member, GitHub issue #1 of OpenVaultX/app (not an outside audit). Each Critical and High finding came with a
+Security review of commit `066aded` by a team member, GitHub issue #1 of OpenVaultsX/app (not an outside audit). Each Critical and High finding came with a
 Foundry proof of concept; they are kept as regression tests in `contracts/test/audit/`, rewritten to assert the
 fixed behaviour. Medium findings have no file of their own.
 

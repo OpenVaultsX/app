@@ -25,7 +25,7 @@ Start with **[AGENTS.md](AGENTS.md)** and **[ARCHITECTURE.md](ARCHITECTURE.md)**
 ## Quick start
 
 ```sh
-git clone --recurse-submodules https://github.com/OpenVaultX/app.git && cd app
+git clone --recurse-submodules https://github.com/OpenVaultsX/app.git && cd app
 
 # contracts
 cd contracts
