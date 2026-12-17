@@ -2,7 +2,7 @@
 // build), every URL carries its locale, and the pages live under the repository's name. The 404 page sends
 // /vault/<address> and /hyperliquid/<address> to the page prebuilt for them (components/RouteAddress).
 //
-//   NEXT_PUBLIC_BASE_PATH=/app NEXT_PUBLIC_NETWORK=local NEXT_PUBLIC_LOCAL_RPC_URL=https://openvaults.io/rpc \
+//   NEXT_PUBLIC_BASE_PATH=/app NEXT_PUBLIC_NETWORK=local NEXT_PUBLIC_LOCAL_RPC_URL=<chain's JSON-RPC> \
 //     node scripts/build-pages.mjs
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -18,7 +18,6 @@ const env = {
   NEXT_PUBLIC_STATIC_EXPORT: '1',
   NEXT_PUBLIC_BASE_PATH: base,
   NEXT_PUBLIC_NETWORK: process.env.NEXT_PUBLIC_NETWORK ?? 'local',
-  NEXT_PUBLIC_LOCAL_RPC_URL: process.env.NEXT_PUBLIC_LOCAL_RPC_URL ?? 'https://openvaults.io/rpc',
 };
 
 const proxy = path.join(web, 'proxy.ts');

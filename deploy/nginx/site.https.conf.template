@@ -18,6 +18,12 @@ server {
 
   # Behind Cloudflare with "Always Use HTTPS" the certificate renewal's challenge arrives here, not on port 80.
   location /.well-known/acme-challenge/ { root /var/www/acme; }
+  # Wallets set up with an older address keep their RPC: a wallet does not follow a redirect for JSON-RPC.
+  location = /rpc {
+    proxy_pass http://devnet:8545/;
+    proxy_set_header Host $host;
+    proxy_http_version 1.1;
+  }
   location / { return 301 https://PRIMARY$request_uri; }
 }
 

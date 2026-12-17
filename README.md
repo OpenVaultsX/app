@@ -120,8 +120,8 @@ header mints more. The simulated HyperCore fills orders at the mark price, rests
 them and liquidates accounts below maintenance margin. Market data in the terminal is live from Hyperliquid.
 
 The static site: `cd web && npm run build:pages` writes `web/out/`, which the
-[Pages workflow](.github/workflows/pages.yml) publishes on every push to `main`. Repository variables `PAGES_NETWORK`
-and `PAGES_RPC_URL` point it at another chain.
+[Pages workflow](.github/workflows/pages.yml) publishes on every push to `main`. The chain it talks to comes from the
+repository's Actions variables `PAGES_NETWORK` and `PAGES_RPC_URL`, not from the code.
 
 ## Status
 

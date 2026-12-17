@@ -1,7 +1,9 @@
 name: Pages
 
-# The site as static files on GitHub Pages (https://openvaultsx.github.io/app/), rebuilt on every push to main. It
-# talks to the demo chain behind openvaults.io/rpc; set the repository variables below to point it elsewhere.
+# The site as static files on GitHub Pages, rebuilt on every push to main. Which chain it talks to comes from the
+# repository's Actions variables (Settings -> Secrets and variables -> Actions -> Variables), not from the code:
+#   PAGES_NETWORK   local, testnet or mainnet
+#   PAGES_RPC_URL   the chain's JSON-RPC (the demo chain's for local)
 on:
   push:
     branches: [main]
@@ -30,11 +32,18 @@ jobs:
           cache: npm
           cache-dependency-path: web/package-lock.json
       - run: npm ci
+      - name: Check the Pages variables
+        run: |
+          [ -n "$PAGES_NETWORK" ] || { echo "::error::set the PAGES_NETWORK Actions variable"; exit 1; }
+          [ "$PAGES_NETWORK" != local ] || [ -n "$PAGES_RPC_URL" ] || { echo "::error::set the PAGES_RPC_URL Actions variable"; exit 1; }
+        env:
+          PAGES_NETWORK: ${{ vars.PAGES_NETWORK }}
+          PAGES_RPC_URL: ${{ vars.PAGES_RPC_URL }}
       - run: npm run build:pages
         env:
           NEXT_PUBLIC_BASE_PATH: /${{ github.event.repository.name }}
-          NEXT_PUBLIC_NETWORK: ${{ vars.PAGES_NETWORK || 'local' }}
-          NEXT_PUBLIC_LOCAL_RPC_URL: ${{ vars.PAGES_RPC_URL || 'https://openvaults.io/rpc' }}
+          NEXT_PUBLIC_NETWORK: ${{ vars.PAGES_NETWORK }}
+          NEXT_PUBLIC_LOCAL_RPC_URL: ${{ vars.PAGES_RPC_URL }}
           NEXT_PUBLIC_CONTRACTS_REPO: ${{ github.server_url }}/${{ github.repository }}
       - uses: actions/upload-pages-artifact@v3
         with:
