@@ -46,6 +46,7 @@ The site also puts USDC from HyperEVM into Hyperliquid's own vaults (HLP, a lead
 | Tests and invariants                                   | [Tests and invariants](gitbook/security/tests.md) · [`contracts/test/`](contracts/test)                                                                 |
 | Security review #1 and its fixes                       | [docs/SECURITY_REVIEW.md](docs/SECURITY_REVIEW.md) · [issue #1](https://github.com/OpenVaultsX/app/issues/1) · [regression tests](contracts/test/audit) |
 | Hyperliquid behaviour the code relies on, with sources | [Knowledge base](docs/knowledge/README.md) · [Hyperliquid facts](docs/knowledge/hyperliquid-facts.md)                                                   |
+| Trying the demo: what is simulated, what to check      | [Demo checklist](docs/DEMO_CHECKLIST.md)                                                                                                                |
 | What must be checked on testnet before mainnet         | [Testnet checklist](docs/TESTNET_CHECKLIST.md)                                                                                                          |
 | Deploying contracts and the site                       | [Deploy runbook](docs/DEPLOY.md) · [`deploy/`](deploy)                                                                                                  |
 | Contract reference (functions, events, errors)         | [Contracts](gitbook/reference/contracts/README.md) · [Addresses](gitbook/reference/addresses.md)                                                        |
