@@ -9,6 +9,7 @@ Everything runs on Hyperliquid: the contracts on HyperEVM, the trading on HyperC
 | [`CoreValuation`](../reference/contracts/CoreValuation.md), [`CoreOrders`](../reference/contracts/CoreOrders.md), [`CoreRecovery`](../reference/contracts/CoreRecovery.md) | Libraries: value the Hyperliquid account (perps on every dex, spot, HLP); close a withdrawer's share of each position, or an emergency step; check prices against the oracle; bring money back from places on the account the NAV does not count. | Hold money or keep state. |
 | [`FeeRouter`](../reference/contracts/FeeRouter.md) | Receives platform fees. Only the platform's multisig withdraws from it. | Reach into a vault. Its vault shares are redeemed through the same withdrawal as anyone else's. |
 | [`VaultAccountFactory`](../reference/contracts/VaultAccountFactory.md), [`VaultAccount`](../reference/contracts/VaultAccount.md) | One personal account per user for depositing into Hyperliquid's own vaults. | Pay anyone but the account's owner. |
+| [`VaultProfiles`](../reference/contracts/VaultProfiles.md) | Keeps each vault's [showcase](../leaders/showcase.md) text, written by the vault's leader. | Hold money, or change anything a vault does or shows in its figures: vaults never read it. |
 
 ## Where money can move
 

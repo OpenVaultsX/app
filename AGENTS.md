@@ -2,7 +2,7 @@
 
 ## Overview
 
-OpenVaults lets anyone create a trading vault on Hyperliquid without the 10k USDC legacy-vault fee. Each vault is a
+OpenVaults lets anyone create a trading vault on Hyperliquid without a 10k USDC fee. Each vault is a
 HyperEVM contract that owns its own HyperCore account (same address). Depositors hold ERC-20 shares; the leader trades
 the account but has no way to withdraw it — funds leave HyperCore only through the contract, pro rata to shares.
 
@@ -10,9 +10,9 @@ the account but has no way to withdraw it — funds leave HyperCore only through
 
 ```
 hypervaults/
-├── contracts/   # Solidity (Foundry): OpenVault, VaultFactory, FeeRouter, VaultAccount(Factory) + tests on the
+├── contracts/   # Solidity (Foundry): OpenVault, VaultFactory, FeeRouter, VaultAccount(Factory), VaultProfiles + tests on the
 │                # HyperCore simulator; script/local/ is the devnet's simulated HyperCore (dev only)
-├── web/         # Next.js app: landing, vault list, create flow, vault page, trading terminal, /docs
+├── web/         # Next.js app: landing, vault list, create flow, vault page, showcase, trading terminal, /docs
 ├── gitbook/     # Public docs in Markdown, rendered at /docs; reference/ and security/tests.md are generated
 ├── deploy/      # Hosted demo: Docker, nginx, push-to-deploy hook
 ├── scripts/     # Local devnet (devnet.sh), smoke test, contracts export

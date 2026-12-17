@@ -26,6 +26,7 @@ const CONTRACTS = [
   ['FeeRouter', 'src/FeeRouter.sol'],
   ['VaultAccountFactory', 'src/VaultAccountFactory.sol'],
   ['VaultAccount', 'src/VaultAccount.sol'],
+  ['VaultProfiles', 'src/VaultProfiles.sol'],
   ['CoreValuation', 'src/libraries/CoreValuation.sol'],
   ['CoreOrders', 'src/libraries/CoreOrders.sol'],
   ['CoreRecovery', 'src/libraries/CoreRecovery.sol'],

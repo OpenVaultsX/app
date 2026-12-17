@@ -1,0 +1,20 @@
+@use '@/styles/variables';
+
+// Input's control is one line high; a text area grows with its rows.
+.control {
+  height: auto;
+  padding: variables.$space2 variables.$space3;
+}
+
+.textarea {
+  flex: 1;
+  min-width: 0;
+  min-height: 160px;
+  resize: vertical;
+  background: none;
+  border: none;
+  outline: none;
+  color: inherit;
+  font: inherit;
+  line-height: 1.5;
+}

@@ -121,6 +121,22 @@
   }
 }
 
+// Secondary links and buttons in the hero's corner (showcase, API key): readable over the artwork.
+.ghost {
+  padding: 7px 14px;
+  border: 1px solid var(--hero-muted);
+  border-radius: var(--radius-control);
+  background: var(--hero-pill);
+  color: var(--hero-ink);
+  font-size: variables.$textSizeS;
+  font-weight: variables.$weightSemibold;
+  transition: border-color 160ms ease;
+
+  &:hover {
+    border-color: var(--hero-ink);
+  }
+}
+
 .action {
   padding: 8px 16px;
   border-radius: var(--radius-control);

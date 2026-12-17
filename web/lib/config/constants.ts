@@ -41,6 +41,13 @@ export const ORDER_GAS = 450_000n;
 /** Below this many orders of gas left, the terminal offers a top-up. */
 export const TRADER_LOW_ORDERS = 50;
 
+/** Gas a HyperEVM small block holds (knowledge W9). A showcase save is sent with at most this much (less a margin), so
+ *  a long profile still lands in the next second instead of waiting for a big block. */
+export const SMALL_BLOCK_GAS = 3_000_000n;
+
+/** Public IPFS gateway for showcase avatars given as ipfs:// (browsers cannot open ipfs:// themselves). */
+export const IPFS_GATEWAY = 'https://ipfs.io/ipfs/';
+
 /** HYPE a vault keeps on HyperCore to pay for moving USDC back to HyperEVM: hidden from its trading balances. */
 export const CORE_GAS_HYPE = 0.1;
 

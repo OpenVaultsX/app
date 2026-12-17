@@ -20,7 +20,8 @@ Every variable is required: the script has no defaults.
 | `ACCOUNT_ENTRY_FEE_BPS` | Platform fee on deposits into native Hyperliquid vaults through us. Max 100. | `1` (0.01%) |
 
 The script deploys FeeRouter, OpenVaultOps, OpenVaultQueue and OpenVaultStop, the OpenVault implementation (pointing at all three), VaultFactory, the VaultAccount implementation and
-VaultAccountFactory, and writes the addresses to `contracts/deployments/<chainId>.json`.
+VaultAccountFactory, then VaultProfiles (last, so no other address moved when it was added), and writes the addresses to
+`contracts/deployments/<chainId>.json` (`vaultProfiles` for the showcase registry).
 
 ## 2. VaultFactory: owner settings (apply to vaults created afterwards)
 

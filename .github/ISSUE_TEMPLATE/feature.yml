@@ -1,0 +1,20 @@
+name: Feature or change
+description: Something new, or a change to how something works
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What you are trying to do
+      description: "The situation, not the solution. Who runs into it: a depositor, a leader, the platform?"
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: What would solve it
+  - type: textarea
+    id: hyperliquid
+    attributes:
+      label: Hyperliquid behaviour it depends on
+      description: Links to Hyperliquid's docs or a testnet read, if any. Model memory is not a source.

@@ -53,11 +53,12 @@ const Header: React.FC = () => {
     pathname === href ||
     pathname.startsWith(`${href}/`) ||
     (href === '/app' && (pathname.startsWith('/vault/') || pathname.startsWith('/hyperliquid/')));
-  // The landing page stands on its own, without the app's bar.
+  // The landing page stands on its own, without the app's bar; so does a vault's showcase (it has its own).
   const landing = pathname === '/';
+  const showcase = /^\/vault\/[^/]+\/welcome\/?$/.test(pathname);
   const network = isLocal ? t('local') : isTestnet ? t('testnet') : t('mainnet');
 
-  if (landing) return null;
+  if (landing || showcase) return null;
 
   return (
     <>

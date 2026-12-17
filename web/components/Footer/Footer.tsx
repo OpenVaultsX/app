@@ -2,6 +2,7 @@ import React from 'react';
 import clsx from 'clsx';
 import { useTranslations } from 'next-intl';
 
+import IssuesText from '@/components/IssuesText/IssuesText';
 import { Link } from '@/i18n/routing';
 import { LEGAL_CONTACT } from '@/lib/config/terms';
 import shared from '@/styles/shared.module.scss';
@@ -22,7 +23,9 @@ const Footer: React.FC = () => {
           <Link href="/risks">{t('risks')}</Link>
           <a href={`mailto:${LEGAL_CONTACT}`}>{LEGAL_CONTACT}</a>
         </nav>
-        <p className={styles.note}>{t('note')}</p>
+        <p className={styles.note}>
+          <IssuesText text={t.raw('note') as string} />
+        </p>
       </div>
     </footer>
   );

@@ -1,0 +1,84 @@
+# Issue and pull request labels. CONTRIBUTING.md explains when to use each one.
+# Apply with: gh label create <name> --color <color> --description <description> --force
+
+# Type: exactly one per issue.
+- name: bug
+  color: d73a4a
+  description: Something works differently from the docs or the expected result
+- name: enhancement
+  color: a2eeef
+  description: A new feature or a change to how something works
+- name: documentation
+  color: 0075ca
+  description: Docs, README, NatSpec or comments only
+- name: question
+  color: d876e3
+  description: A question about how something works; no change requested yet
+- name: security
+  color: d91f0b
+  description: A security finding that is already public (report new ones privately, see SECURITY.md)
+
+# Area: one or more.
+- name: "area: contracts"
+  color: 5319e7
+  description: contracts/src, its tests and the deploy script
+- name: "area: web"
+  color: 1d76db
+  description: The site in web/
+- name: "area: devnet"
+  color: c5def5
+  description: The demo chain and the simulated HyperCore (scripts/, contracts/script/local, deploy/)
+- name: "area: hyperliquid"
+  color: 0e8a16
+  description: Depends on how Hyperliquid itself behaves; needs a source in docs/knowledge or a testnet read
+
+# Severity: security findings and bugs that can lose or lock money.
+- name: "severity: critical"
+  color: b60205
+  description: Depositors can lose money without any action on their side
+- name: "severity: high"
+  color: d93f0b
+  description: Loss or lock of money under conditions an attacker or the leader can create
+- name: "severity: medium"
+  color: fbca04
+  description: Loss or lock of money under unlikely conditions, or a broken guarantee without direct loss
+- name: "severity: low"
+  color: fef2c0
+  description: Wrong figures, gas waste or hardening; no money at risk
+
+# Status.
+- name: needs repro
+  color: ededed
+  description: Cannot be reproduced yet; add steps, a vault address or a Foundry test
+- name: needs testnet
+  color: bfdadc
+  description: Can only be settled by a read or a transaction on Hyperliquid testnet
+- name: Partially solved
+  color: 67ed18
+  description: Some items are fixed; the issue lists what is left
+- name: accepted risk
+  color: d4c5f9
+  description: Understood and kept on purpose; the reason is in docs/SECURITY_REVIEW.md or the issue
+- name: blocked
+  color: 000000
+  description: Waits for something outside this repository
+
+# Triage.
+- name: good first issue
+  color: 7057ff
+  description: Small and self-contained, a good way to start
+- name: help wanted
+  color: "008672"
+  description: Open for anyone to pick up
+- name: duplicate
+  color: cfd3d7
+  description: Already reported; the issue links the original
+- name: invalid
+  color: e4e669
+  description: Not a problem in this project
+- name: wontfix
+  color: ffffff
+  description: Will not be changed; the issue says why
+- name: accessibility
+  color: f143ab
+  description: A barrier for people using assistive technology or the keyboard

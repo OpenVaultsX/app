@@ -9,9 +9,11 @@ import HeroFigures from '@/components/VaultHero/HeroFigures';
 import VaultHero, { heroStyles } from '@/components/VaultHero/VaultHero';
 import type { SuspicionLevel } from '@/lib/vaults/suspicion';
 import { hyperliquidAppUrl } from '@/lib/config/network';
+import { Link } from '@/i18n/routing';
 import { useCoreAccount } from '@/lib/hooks/useCoreAccount';
 import type { VaultDetails } from '@/lib/hooks/useVault';
 import type { VaultHistory } from '@/lib/hooks/useVaultHistory';
+import { useVaultProfile } from '@/lib/hooks/useVaultProfile';
 import { returnOver } from '@/lib/performance/metrics';
 import { isEmptyVault } from '@/lib/vaults/empty';
 import { MIN_USEFUL_DEPOSIT } from '@/lib/vaults/math';
@@ -42,6 +44,7 @@ const VaultHeader: React.FC<Props> = ({ vault, details, history, onSettings, onA
   const account = useCoreAccount(vault);
   const { address: user } = useAccount();
   const isLeader = user?.toLowerCase() === state.leader.toLowerCase();
+  const showcase = useVaultProfile(vault);
   const leaderShares = useReadContract({
     address: vault,
     abi: openVaultAbi,
@@ -66,26 +69,45 @@ const VaultHeader: React.FC<Props> = ({ vault, details, history, onSettings, onA
       // Only the leader trades a vault, so only the leader gets the terminal.
       action={isLeader ? { href: `/vault/${vault}/trade`, label: t('openTerminal') } : undefined}
       extra={
-        isLeader && onSettings ? (
-          <>
-            {onApiKey && !strict ? (
+        <>
+          {/* The showcase, for everyone once the leader wrote one; the leader also gets the way to write it. */}
+          {showcase.profile ? (
+            <Link
+              href={`/vault/${vault}/welcome`}
+              className={heroStyles.ghost}
+            >
+              {t('showcase')}
+            </Link>
+          ) : null}
+          {isLeader && showcase.available && showcase.profile !== undefined ? (
+            <Link
+              href={`/vault/${vault}/welcome#edit`}
+              className={heroStyles.ghost}
+            >
+              {showcase.profile ? t('editShowcase') : t('createShowcase')}
+            </Link>
+          ) : null}
+          {isLeader && onSettings ? (
+            <>
+              {onApiKey && !strict ? (
+                <button
+                  type="button"
+                  className={heroStyles.ghost}
+                  onClick={onApiKey}
+                >
+                  {t('apiKey')}
+                </button>
+              ) : null}
               <button
                 type="button"
                 className={heroStyles.ghost}
-                onClick={onApiKey}
+                onClick={onSettings}
               >
-                {t('apiKey')}
+                {t('settings')}
               </button>
-            ) : null}
-            <button
-              type="button"
-              className={heroStyles.ghost}
-              onClick={onSettings}
-            >
-              {t('settings')}
-            </button>
-          </>
-        ) : null
+            </>
+          ) : null}
+        </>
       }
       tags={
         <>

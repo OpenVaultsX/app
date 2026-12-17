@@ -7,6 +7,7 @@ import { BaseError, verifyMessage, type Address } from 'viem';
 import { useConfig } from 'wagmi';
 import { getAccount, getPublicClient, signMessage } from 'wagmi/actions';
 
+import IssuesText from '@/components/IssuesText/IssuesText';
 import { Link } from '@/i18n/routing';
 import { chain } from '@/lib/config/network';
 import { TERMS_VERSION } from '@/lib/config/terms';
@@ -125,7 +126,9 @@ const TermsAcceptanceProvider: React.FC<{ children: ReactNode }> = ({ children }
             <h3 id="terms-dialog-title">{t('dialog.title')}</h3>
             <ul>
               {(t.raw('dialog.summary') as string[]).map((line) => (
-                <li key={line}>{line}</li>
+                <li key={line}>
+                  <IssuesText text={line} />
+                </li>
               ))}
             </ul>
             <p className={styles.links}>

@@ -7,6 +7,7 @@ export {
   vaultFactoryAbi,
   vaultAccountAbi,
   vaultAccountFactoryAbi,
+  vaultProfilesAbi,
 } from './generated/abis';
 export { deployments, type Deployment } from './generated/deployments';
 export { erc20Abi };

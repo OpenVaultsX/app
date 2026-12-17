@@ -8,7 +8,14 @@ import {
   type Hex,
 } from 'viem';
 
-import { feeRouterAbi, openVaultAbi, vaultAccountAbi, vaultAccountFactoryAbi, vaultFactoryAbi } from './index';
+import {
+  feeRouterAbi,
+  openVaultAbi,
+  vaultAccountAbi,
+  vaultAccountFactoryAbi,
+  vaultFactoryAbi,
+  vaultProfilesAbi,
+} from './index';
 
 /** OpenZeppelin v5 token errors, which our ABIs only partly list (USDC is a separate contract). */
 const tokenErrors = parseAbi([
@@ -18,8 +25,8 @@ const tokenErrors = parseAbi([
 
 const knownErrors = [
   ...tokenErrors,
-  ...[openVaultAbi, vaultFactoryAbi, vaultAccountAbi, vaultAccountFactoryAbi, feeRouterAbi].flatMap((abi) =>
-    (abi as Abi).filter((item) => item.type === 'error'),
+  ...[openVaultAbi, vaultFactoryAbi, vaultAccountAbi, vaultAccountFactoryAbi, feeRouterAbi, vaultProfilesAbi].flatMap(
+    (abi) => (abi as Abi).filter((item) => item.type === 'error'),
   ),
 ] as Abi;
 

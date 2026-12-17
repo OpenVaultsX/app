@@ -351,7 +351,10 @@
         "maxOrder": "{share} of the vault's value",
         "hip3": "HIP-3 markets are run by their deployer: it posts the oracle price and can halt a market and settle positions at its mark. The contract checks orders against the mark and the oracle and keeps at most 25% of the vault on one dex."
       },
-      "drawdownOff": "Off"
+      "drawdownOff": "Off",
+      "showcase": "Showcase",
+      "editShowcase": "Edit showcase",
+      "createShowcase": "Add a showcase"
     },
     "InvestPanel": {
       "title": "Your position",
@@ -1388,7 +1391,15 @@
         "CloidRequired": "A resting order that can open a position needs its own client order id.",
         "MarkOffOracle": "The market’s price is more than 1% from its oracle. Deposits and withdrawals wait until it is back.",
         "NotReady": "Not yet: a deposit is still on its way to Hyperliquid, or this needs to wait a few blocks. Try again in a few seconds.",
-        "WrongMode": "Not available in this vault’s trading mode."
+        "WrongMode": "Not available in this vault’s trading mode.",
+        "NotVault": "This contract was not created by the platform's vault factory.",
+        "TooLong": "A field is longer than the contract allows.",
+        "EmptyName": "The name is empty.",
+        "BadCharacter": "A field has a character the contract refuses (a tab or another control character).",
+        "BadLink": "A link must start with https:// (the avatar may also use ipfs://).",
+        "UnknownAccent": "That colour is not in the palette.",
+        "UnknownMetrics": "That figure is not in the list.",
+        "NoProfile": "This vault has no showcase to remove."
       },
       "emergencyClose": {
         "title": "Close what is left of every position"
@@ -1428,6 +1439,12 @@
       "distribute": {
         "title": "Distribute",
         "note": "Brings the vault's USDC over and pays the next holders their share of it."
+      },
+      "saveProfile": {
+        "title": "Save the showcase"
+      },
+      "clearProfile": {
+        "title": "Remove the showcase"
       }
     },
     "PlatformStats": {
@@ -1969,14 +1986,15 @@
         "account": "Deposits into Hyperliquid vaults",
         "orders": "Orders",
         "valuation": "Valuation",
-        "site": "Site"
+        "site": "Site",
+        "profiles": "Vault showcases"
       }
     },
     "Footer": {
       "legal": "Legal",
       "terms": "Terms of Use",
       "risks": "Risk disclosure",
-      "note": "OpenVaults is not affiliated with Hyperliquid. The contracts are not audited."
+      "note": "OpenVaults is not affiliated with Hyperliquid. The contracts have not been audited by a security firm. They are reviewed with frontier AI models and by contributors, findings are tracked in public <issues>GitHub issues</issues>, and every fix comes with a test."
     },
     "Terms": {
       "dialog": {
@@ -1984,7 +2002,7 @@
         "summary": [
           "OpenVaults is a website and a set of contracts on HyperEVM. It is not Hyperliquid and never holds your funds.",
           "Leaders trade with leverage and can lose part or all of a vault. In an API vault the leader’s key can move money where the contract cannot see it.",
-          "The contracts are not audited. Transactions cannot be reversed.",
+          "The contracts have not been audited by a security firm; they are reviewed with frontier AI models, findings are tracked in public <issues>GitHub issues</issues>, and they are tested. Transactions cannot be reversed.",
           "People in the USA, Ontario (Canada) or a sanctioned territory may not use OpenVaults."
         ],
         "terms": "Terms of Use",
@@ -2122,7 +2140,7 @@
           {
             "title": "14. No warranties",
             "body": [
-              "The Interface and the contracts are provided “as is” and “as available”, without warranties of any kind. We do not promise that they are free of errors, secure or always available, or that the data they show (prices, values, performance) is accurate or current. The contracts are not audited."
+              "The Interface and the contracts are provided “as is” and “as available”, without warranties of any kind. We do not promise that they are free of errors, secure or always available, or that the data they show (prices, values, performance) is accurate or current. The contracts have not been audited by a security firm; review findings are tracked in public <issues>GitHub issues</issues>."
             ]
           },
           {
@@ -2188,7 +2206,7 @@
           {
             "title": "4. Smart contract bugs",
             "body": [
-              "The contracts are not audited. They are covered by unit, fuzz and invariant tests run against a simulator of HyperCore, which can behave differently from the real one.",
+              "The contracts have not been audited by a security firm. They are reviewed with frontier AI models and by contributors, and findings are tracked in public <issues>GitHub issues</issues>. They are covered by unit, fuzz and invariant tests run against a simulator of HyperCore, which can behave differently from the real one.",
               "The contracts cannot be upgraded. A bug in a vault cannot be fixed in that vault, and funds in it can be lost or stuck.",
               "The contracts rely on Hyperliquid’s precompiles and CoreWriter as Hyperliquid documents them. If Hyperliquid changes their behaviour, vaults can stop working as described."
             ]
@@ -2246,6 +2264,165 @@
             ]
           }
         ]
+      }
+    },
+    "Showcase": {
+      "bar": "Showcase",
+      "loading": "Loading the vault…",
+      "notFound": "Could not read this vault.",
+      "notDeployed": "Showcases are not available on this network yet: the VaultProfiles contract is not deployed here.",
+      "none": "The leader of this vault has not written a showcase.",
+      "leaderOnly": "Only the vault's leader can edit its showcase. Connect the leader's wallet to edit it.",
+      "leaderHint": "You are this vault's leader.",
+      "leaderHintNone": "You are this vault's leader. A showcase is a page about you and your vault that you can share.",
+      "edit": "Edit showcase",
+      "create": "Write a showcase",
+      "vaultPage": "Vault details",
+      "deposit": "Deposit",
+      "closedStopped": "Deposits are closed: the vault has been stopped.",
+      "closedFull": "Deposits are closed for now: the leader's minimum share leaves no room.",
+      "stopped": "Stopped",
+      "namePlaceholder": "Your name",
+      "avatarAlt": "{name}",
+      "link": {
+        "x": "X",
+        "telegram": "Telegram",
+        "discord": "Discord",
+        "website": "Website"
+      },
+      "figures": {
+        "title": "The vault's figures",
+        "note": "Your browser reads these from the vault contract on HyperEVM and from Hyperliquid, the same way the vault page does. The leader cannot edit them.",
+        "others": "Other figures",
+        "all": "Figures",
+        "history": "History on record: {days, plural, one {# day} other {# days}}.",
+        "historyUnknown": "Reading the vault's history…"
+      },
+      "metric": {
+        "return30d": {
+          "label": "Return, 30 days",
+          "source": "Share price change, sampled from HyperEVM blocks"
+        },
+        "pnl": {
+          "label": "PnL since creation",
+          "source": "Share price moves times shares held, from the vault's history"
+        },
+        "value": {
+          "label": "Value locked",
+          "source": "OpenVault netAssets(): HyperEVM cash and the HyperCore account"
+        },
+        "depositors": {
+          "label": "Depositors",
+          "source": "Addresses holding shares, from the vault's events"
+        },
+        "leaderStake": {
+          "label": "Leader's own stake",
+          "source": "OpenVault balanceOf(leader) over totalSupply()"
+        },
+        "drawdown": {
+          "label": "Max drawdown",
+          "source": "Largest fall of the share price from a peak"
+        },
+        "fees": {
+          "label": "Fees",
+          "source": "Set in the vault contract at creation; they cannot change"
+        },
+        "lockup": {
+          "label": "Lock-up after a deposit",
+          "source": "Set in the vault contract at creation; it cannot change"
+        }
+      },
+      "value": {
+        "performance": "{fee} of profit",
+        "noLockup": "None",
+        "days": "{count, plural, one {# day} other {# days}}"
+      },
+      "note": {
+        "young": "The vault is {days, plural, one {# day} other {# days}} old: this is its whole life.",
+        "minShare": "Committed to keep at least {share}",
+        "fees": "Entry {entry}, close {close}",
+        "feesPlatform": "Entry {entry}, close {close}, platform {platform}"
+      },
+      "byline": {
+        "leader": "Text written by the vault's leader",
+        "stored": "Stored on HyperEVM in",
+        "changed": "last changed {date}",
+        "unchecked": "Nobody checks what a leader writes; the figures above are read from the chain.",
+        "draft": "Preview. Nothing is saved until you send the transaction."
+      }
+    },
+    "ShowcaseEditor": {
+      "titleNew": "Write a showcase",
+      "titleEdit": "Edit the showcase",
+      "lead": "A page about you and this vault that you can share. The preview on the right is the page as visitors will see it.",
+      "public": {
+        "title": "Public and on-chain",
+        "chain": "Everything below is stored on HyperEVM in the VaultProfiles contract. Anyone can read it, with or without this site.",
+        "history": "Each save is also written to the chain's event log. Changing or removing the showcase later does not erase earlier versions.",
+        "figures": "You choose which figures are shown large. You cannot change them, and the others are still listed.",
+        "gas": "Saving is one transaction, paid in HYPE gas. A long pitch costs more to store."
+      },
+      "name": "Name",
+      "namePlaceholder": "How depositors know you",
+      "headline": "Headline",
+      "headlinePlaceholder": "One line about how you trade",
+      "pitch": "Pitch",
+      "pitchHint": "Plain text. An empty line starts a new paragraph.",
+      "bytes": "{used} of {max} bytes",
+      "links": "Links",
+      "linksHint": "Each must start with https://, up to {max} bytes. Leave empty to hide.",
+      "link": {
+        "x": "X",
+        "telegram": "Telegram",
+        "discord": "Discord",
+        "website": "Website"
+      },
+      "linkPlaceholder": {
+        "x": "https://x.com/…",
+        "telegram": "https://t.me/…",
+        "discord": "https://discord.gg/…",
+        "website": "https://…"
+      },
+      "avatar": "Avatar image",
+      "avatarPlaceholder": "https://… or ipfs://…",
+      "avatarHint": "Loaded from that address by each visitor's browser (ipfs:// through ipfs.io). Leave empty to show the vault's art.",
+      "accent": "Accent colour",
+      "accentName": {
+        "theme": "Site theme",
+        "indigo": "Indigo",
+        "ochre": "Ochre",
+        "plum": "Plum",
+        "slate": "Slate",
+        "umber": "Umber"
+      },
+      "featured": "Figures shown large",
+      "featuredHint": "The rest appear in a list under them.",
+      "metric": {
+        "return30d": "Return, 30 days",
+        "pnl": "PnL since creation",
+        "value": "Value locked",
+        "depositors": "Depositors",
+        "leaderStake": "Your own stake",
+        "drawdown": "Max drawdown",
+        "fees": "Fees",
+        "lockup": "Lock-up"
+      },
+      "save": "Save",
+      "cancel": "Cancel",
+      "preview": "Preview",
+      "remove": {
+        "button": "Remove",
+        "title": "Remove the showcase?",
+        "page": "The showcase page shows nothing for this vault until you write a new one.",
+        "history": "Earlier versions stay in the chain's event log.",
+        "confirm": "Remove"
+      },
+      "error": {
+        "required": "Required.",
+        "tooLong": "Too long for the contract.",
+        "badCharacter": "Has a tab or another control character.",
+        "badLink": "Must start with https:// and have no spaces.",
+        "invalid": "Not accepted."
       }
     }
   }

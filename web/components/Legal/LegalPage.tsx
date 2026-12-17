@@ -1,6 +1,7 @@
 import React from 'react';
 import { getTranslations } from 'next-intl/server';
 
+import IssuesText from '@/components/IssuesText/IssuesText';
 import { Link } from '@/i18n/routing';
 import { TERMS_UPDATED, TERMS_VERSION } from '@/lib/config/terms';
 
@@ -28,7 +29,9 @@ const LegalPage = async ({ page }: { page: 'terms' | 'risks' }) => {
         >
           <h2>{section.title}</h2>
           {section.body.map((paragraph) => (
-            <p key={paragraph}>{paragraph}</p>
+            <p key={paragraph}>
+              <IssuesText text={paragraph} />
+            </p>
           ))}
           {section.list ? (
             <ul>

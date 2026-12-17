@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Report a vulnerability privately
+    url: https://github.com/OpenVaultsX/app/security/advisories/new
+    about: Anything that can lose or lock money. Never as a public issue.
+  - name: Demo checklist
+    url: https://github.com/OpenVaultsX/app/blob/main/docs/DEMO_CHECKLIST.md
+    about: What the demo simulates and what it does not, before reporting a demo bug.

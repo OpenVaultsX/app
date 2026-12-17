@@ -8,6 +8,7 @@ import NotFound from '@/app/[locale]/not-found';
 import FactoryVaultGate from '@/components/FactoryVaultGate/FactoryVaultGate';
 import HyperliquidVaultView from '@/components/HyperliquidVaultView/HyperliquidVaultView';
 import TradeTerminal from '@/components/TradeTerminal/TradeTerminal';
+import VaultShowcase from '@/components/VaultShowcase/VaultShowcase';
 import VaultView from '@/components/VaultView/VaultView';
 import { ADDRESS_PLACEHOLDER } from '@/lib/vaults/routeAddress';
 
@@ -19,7 +20,8 @@ function useRouteAddress(param: string): Address | null {
   useEffect(() => {
     if (param !== ADDRESS_PLACEHOLDER || !valid) return;
     const path = window.location.pathname.replace(`/${ADDRESS_PLACEHOLDER}/`, `/${raw}/`);
-    window.history.replaceState(window.history.state, '', path);
+    // The hash stays: #deposit and #edit open a part of the page.
+    window.history.replaceState(window.history.state, '', path + window.location.hash);
   }, [param, raw, valid]);
   return valid ? raw : null;
 }
@@ -41,6 +43,17 @@ export function TradeRoute({ address }: { address: string }) {
   return (
     <FactoryVaultGate vault={vault}>
       <TradeTerminal vault={vault} />
+    </FactoryVaultGate>
+  );
+}
+
+/** A vault's showcase: only for the factory's vaults, so a look-alike contract gets no welcome page. */
+export function ShowcaseRoute({ address }: { address: string }) {
+  const vault = useRouteAddress(address);
+  if (!vault) return <NotFound />;
+  return (
+    <FactoryVaultGate vault={vault}>
+      <VaultShowcase vault={vault} />
     </FactoryVaultGate>
   );
 }

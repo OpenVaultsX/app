@@ -19,6 +19,23 @@ RPC = os.environ.get("RPC", "http://127.0.0.1:8545")
 ROOT = Path(__file__).resolve().parent.parent
 DEPLOYMENT = json.loads((ROOT / "contracts/deployments/31337.json").read_text())
 FACTORY = DEPLOYMENT["factory"]
+VAULT_PROFILES = DEPLOYMENT.get("vaultProfiles")
+PROFILE = "(string,string,string,string,string,string,string,string,uint8,uint16,uint64)"
+# A made-up leader's showcase for the strict demo vault (/vault/<address>/welcome). Plain text: no double quotes.
+SHOWCASE = {
+    "name": "Ines Kowal",
+    "headline": "One market, HYPE. Same entries as my posts, rules you can check on-chain.",
+    "pitch": "\n\n".join([
+        "I trade one market: HYPE perpetuals. I add on strength, cut on a daily close below the prior week's low, "
+        "and keep total exposure under 2x the vault's value.",
+        "Depositing here instead of copying my posts gets you the same entries at the same moment. The vault's "
+        "contract accepts orders only on HYPE, within 1% of the oracle price and 3x the vault's value in total. "
+        "I cannot withdraw your USDC: only you can, at the live share price, whenever you want.",
+        "My own shares stay in the vault, so a losing month costs me first. The figures next to this text are read "
+        "from the chain and I cannot change them.",
+        "This is a demo profile on the OpenVaults test chain. Test money only.",
+    ]),
+}
 CORE = DEPLOYMENT["localCore"]
 USDC = "0xb88339CB7199b77E23DB6E890353E22632Ba630f"
 # anvil's well-known test account #0: market admin and USDC minter (never use outside a local chain)
@@ -233,6 +250,11 @@ def main() -> None:
         if day < DAYS:
             next_day()
         print(f"day {day}/{DAYS}", end="\r", flush=True)
+    if VAULT_PROFILES:
+        links = ["https://x.com/example", "https://t.me/example", "https://discord.gg/example", "https://example.com"]
+        fields = [SHOWCASE["name"], SHOWCASE["headline"], SHOWCASE["pitch"], "", *links]
+        profile = "(" + ",".join(f'"{field}"' for field in fields) + ",1,123,0)"  # indigo; return, PnL, depositors, stake, drawdown, fees
+        send(hype.leader_pk, VAULT_PROFILES, f"setProfile(address,{PROFILE})", hype.address, profile)
     print(f"\ndemo history ready: 3 vaults, {DAYS} days")
 
 

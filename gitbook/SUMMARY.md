@@ -11,6 +11,7 @@
 
 * [Create a vault](leaders/create-a-vault.md)
 * [Public vault or API vault](leaders/trading-modes.md)
+* [Vault showcase](leaders/showcase.md)
 
 ## How it works
 
@@ -32,6 +33,7 @@
   * [FeeRouter](reference/contracts/FeeRouter.md)
   * [VaultAccountFactory](reference/contracts/VaultAccountFactory.md)
   * [VaultAccount](reference/contracts/VaultAccount.md)
+  * [VaultProfiles](reference/contracts/VaultProfiles.md)
   * [CoreValuation](reference/contracts/CoreValuation.md)
   * [CoreOrders](reference/contracts/CoreOrders.md)
   * [CoreRecovery](reference/contracts/CoreRecovery.md)

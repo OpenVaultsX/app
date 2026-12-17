@@ -3672,6 +3672,245 @@ export const CONTRACT_DOCS: DocContract[] = [
     ]
   },
   {
+    "name": "VaultProfiles",
+    "kind": "contract",
+    "file": "src/VaultProfiles.sol",
+    "line": 14,
+    "notice": "Public showcase of the platform's vaults: the leader of a vault the VaultFactory created writes a short profile for it (name, headline, pitch, links, avatar, accent, the live figures to feature) and anyone reads it. It holds text only: every figure the site shows next to it comes from the vault and HyperCore. No owner, no upgrade path, no fee; vaults never read it.",
+    "details": "Text is checked for length and control characters, URLs for their scheme; the site still renders all of it as plain text. A first write with every field at its limit costs ~2.55M gas in all, inside a 3M small block (knowledge W9).",
+    "functions": [
+      {
+        "name": "setProfile",
+        "line": 53,
+        "head": "function setProfile(address vault, Profile calldata next) external onlyLeader(vault)",
+        "mutability": "nonpayable",
+        "access": [
+          "leader only"
+        ],
+        "notice": "Sets the whole profile of `vault`, replacing the previous one. Only the vault's current leader.",
+        "details": "`next.updatedAt` is ignored and set to the block timestamp.",
+        "params": [
+          {
+            "name": "vault",
+            "type": "address",
+            "doc": ""
+          },
+          {
+            "name": "next",
+            "type": "tuple",
+            "doc": ""
+          }
+        ],
+        "returns": []
+      },
+      {
+        "name": "clearProfile",
+        "line": 71,
+        "head": "function clearProfile(address vault) external onlyLeader(vault)",
+        "mutability": "nonpayable",
+        "access": [
+          "leader only"
+        ],
+        "notice": "Removes the profile of `vault`. Only the vault's current leader.",
+        "details": "",
+        "params": [
+          {
+            "name": "vault",
+            "type": "address",
+            "doc": ""
+          }
+        ],
+        "returns": []
+      },
+      {
+        "name": "profile",
+        "line": 80,
+        "head": "function profile(address vault) external view returns (Profile memory)",
+        "mutability": "view",
+        "access": [],
+        "notice": "The profile of `vault`; every field empty (name \"\") when it has none.",
+        "details": "",
+        "params": [
+          {
+            "name": "vault",
+            "type": "address",
+            "doc": ""
+          }
+        ],
+        "returns": [
+          {
+            "name": "",
+            "type": "tuple",
+            "doc": ""
+          }
+        ]
+      },
+      {
+        "name": "hasProfile",
+        "line": 85,
+        "head": "function hasProfile(address vault) external view returns (bool)",
+        "mutability": "view",
+        "access": [],
+        "notice": "Whether `vault` has a profile.",
+        "details": "",
+        "params": [
+          {
+            "name": "vault",
+            "type": "address",
+            "doc": ""
+          }
+        ],
+        "returns": [
+          {
+            "name": "",
+            "type": "bool",
+            "doc": ""
+          }
+        ]
+      }
+    ],
+    "getters": [
+      {
+        "name": "MAX_NAME",
+        "line": 16,
+        "head": "uint256 public constant MAX_NAME = 48",
+        "notice": "Longest display name, in bytes (the factory's limit on a vault name).",
+        "details": "",
+        "type": "uint256"
+      },
+      {
+        "name": "MAX_HEADLINE",
+        "line": 18,
+        "head": "uint256 public constant MAX_HEADLINE = 120",
+        "notice": "Longest headline, in bytes.",
+        "details": "",
+        "type": "uint256"
+      },
+      {
+        "name": "MAX_PITCH",
+        "line": 20,
+        "head": "uint256 public constant MAX_PITCH = 2000",
+        "notice": "Longest pitch, in bytes.",
+        "details": "",
+        "type": "uint256"
+      },
+      {
+        "name": "MAX_URL",
+        "line": 22,
+        "head": "uint256 public constant MAX_URL = 160",
+        "notice": "Longest link or avatar URL, in bytes.",
+        "details": "",
+        "type": "uint256"
+      },
+      {
+        "name": "ACCENT_COUNT",
+        "line": 24,
+        "head": "uint8 public constant ACCENT_COUNT = 6",
+        "notice": "Colours in the site's accent palette; `accent` is an index below it.",
+        "details": "",
+        "type": "uint8"
+      },
+      {
+        "name": "METRIC_COUNT",
+        "line": 26,
+        "head": "uint16 public constant METRIC_COUNT = 8",
+        "notice": "Live figures the site can feature; `metrics` bits at or above it are refused.",
+        "details": "",
+        "type": "uint16"
+      },
+      {
+        "name": "factory",
+        "line": 35,
+        "head": "IVaultRegistry public immutable factory",
+        "notice": "The platform's VaultFactory: only its vaults have a profile.",
+        "details": "",
+        "type": "address"
+      }
+    ],
+    "inherited": [],
+    "events": [
+      {
+        "name": "ProfileCleared",
+        "signature": "ProfileCleared(address indexed vault, address indexed leader)",
+        "notice": "",
+        "file": "src/interfaces/IVaultProfiles.sol",
+        "line": 54
+      },
+      {
+        "name": "ProfileSet",
+        "signature": "ProfileSet(address indexed vault, address indexed leader, tuple profile)",
+        "notice": "",
+        "file": "src/interfaces/IVaultProfiles.sol",
+        "line": 52
+      }
+    ],
+    "errors": [
+      {
+        "name": "BadCharacter",
+        "signature": "BadCharacter(uint8 field, uint256 index)",
+        "notice": "",
+        "file": "src/interfaces/IVaultProfiles.sol",
+        "line": 65
+      },
+      {
+        "name": "BadLink",
+        "signature": "BadLink(uint8 field)",
+        "notice": "",
+        "file": "src/interfaces/IVaultProfiles.sol",
+        "line": 67
+      },
+      {
+        "name": "EmptyName",
+        "signature": "EmptyName()",
+        "notice": "",
+        "file": "src/interfaces/IVaultProfiles.sol",
+        "line": 63
+      },
+      {
+        "name": "NoProfile",
+        "signature": "NoProfile(address vault)",
+        "notice": "",
+        "file": "src/interfaces/IVaultProfiles.sol",
+        "line": 73
+      },
+      {
+        "name": "NotLeader",
+        "signature": "NotLeader(address vault, address leader)",
+        "notice": "",
+        "file": "src/interfaces/IOpenVault.sol",
+        "line": 58
+      },
+      {
+        "name": "NotVault",
+        "signature": "NotVault(address vault)",
+        "notice": "",
+        "file": "src/interfaces/IVaultProfiles.sol",
+        "line": 57
+      },
+      {
+        "name": "TooLong",
+        "signature": "TooLong(uint8 field, uint256 length, uint256 max)",
+        "notice": "",
+        "file": "src/interfaces/IVaultProfiles.sol",
+        "line": 61
+      },
+      {
+        "name": "UnknownAccent",
+        "signature": "UnknownAccent(uint8 accent)",
+        "notice": "",
+        "file": "src/interfaces/IVaultProfiles.sol",
+        "line": 69
+      },
+      {
+        "name": "UnknownMetrics",
+        "signature": "UnknownMetrics(uint16 metrics)",
+        "notice": "",
+        "file": "src/interfaces/IVaultProfiles.sol",
+        "line": 71
+      }
+    ]
+  },
+  {
     "name": "CoreValuation",
     "kind": "library",
     "file": "src/libraries/CoreValuation.sol",

@@ -53,6 +53,11 @@ export const SOURCES: Record<string, SourceRef> = {
     "line": 356,
     "sig": "function _cash() internal view returns (uint256)"
   },
+  "_check": {
+    "file": "src/VaultProfiles.sol",
+    "line": 99,
+    "sig": "function _check(Profile calldata p) internal pure"
+  },
   "_checkOrder": {
     "file": "src/OpenVaultOps.sol",
     "line": 106,
@@ -188,11 +193,6 @@ export const SOURCES: Record<string, SourceRef> = {
     "line": 304,
     "sig": "function _notEmergency() internal view"
   },
-  "_onlyLeader": {
-    "file": "src/OpenVaultBase.sol",
-    "line": 295,
-    "sig": "function _onlyLeader() internal view"
-  },
   "_onlyTrader": {
     "file": "src/OpenVaultBase.sol",
     "line": 300,
@@ -258,6 +258,11 @@ export const SOURCES: Record<string, SourceRef> = {
     "line": 679,
     "sig": "function _revokeAgent() internal"
   },
+  "_scan": {
+    "file": "src/VaultProfiles.sol",
+    "line": 133,
+    "sig": "function _scan(ProfileField field, bytes calldata b, uint256 below, bool lines) internal pure"
+  },
   "_sellSpot": {
     "file": "src/libraries/CoreOrders.sol",
     "line": 232,
@@ -293,6 +298,11 @@ export const SOURCES: Record<string, SourceRef> = {
     "line": 201,
     "sig": "function _slice(uint256 size, uint256 num, uint256 den, uint256 px, uint256 unit, bool atLeastMinimum)"
   },
+  "_startsWith": {
+    "file": "src/VaultProfiles.sol",
+    "line": 159,
+    "sig": "function _startsWith(bytes calldata b, bytes memory prefix) internal pure returns (bool)"
+  },
   "_sweepDexes": {
     "file": "src/OpenVaultBase.sol",
     "line": 566,
@@ -302,6 +312,11 @@ export const SOURCES: Record<string, SourceRef> = {
     "file": "src/OpenVaultBase.sol",
     "line": 425,
     "sig": "function _sync() internal returns (uint256 nav, uint256 supply, uint256 price)"
+  },
+  "_text": {
+    "file": "src/VaultProfiles.sol",
+    "line": 114,
+    "sig": "function _text(ProfileField field, string calldata text, uint256 max, bool lines) internal pure"
   },
   "_through": {
     "file": "src/OpenVaultBase.sol",
@@ -322,6 +337,11 @@ export const SOURCES: Record<string, SourceRef> = {
     "file": "src/OpenVaultBase.sol",
     "line": 613,
     "sig": "function _update(address from, address to, uint256 value) internal override"
+  },
+  "_url": {
+    "file": "src/VaultProfiles.sol",
+    "line": 121,
+    "sig": "function _url(ProfileField field, string calldata url, bool ipfs) internal pure"
   },
   "_validate": {
     "file": "src/VaultFactory.sol",
@@ -512,6 +532,11 @@ export const SOURCES: Record<string, SourceRef> = {
     "file": "src/OpenVault.sol",
     "line": 152,
     "sig": "function claimHeld(address to) external nonReentrant"
+  },
+  "clearProfile": {
+    "file": "src/VaultProfiles.sol",
+    "line": 71,
+    "sig": "function clearProfile(address vault) external onlyLeader(vault)"
   },
   "closableValue": {
     "file": "src/libraries/CoreValuation.sol",
@@ -1063,6 +1088,11 @@ export const SOURCES: Record<string, SourceRef> = {
     "line": 68,
     "sig": "uint256 minSeed;"
   },
+  "FakeVault": {
+    "file": "test/VaultProfiles.t.sol",
+    "line": 11,
+    "sig": "contract FakeVault"
+  },
   "feeRouter": {
     "file": "src/types/VaultTypes.sol",
     "line": 72,
@@ -1537,6 +1567,11 @@ export const SOURCES: Record<string, SourceRef> = {
     "file": "test/audit/H9_PredictableVaultAddress.t.sol",
     "line": 277,
     "sig": "function test_seedCreditedOnTimeGivesNoGain() public"
+  },
+  "hasProfile": {
+    "file": "src/VaultProfiles.sol",
+    "line": 85,
+    "sig": "function hasProfile(address vault) external view returns (bool)"
   },
   "held": {
     "file": "src/types/VaultTypes.sol",
@@ -2773,6 +2808,11 @@ export const SOURCES: Record<string, SourceRef> = {
     "line": 43,
     "sig": "uint16 priceBandBps;"
   },
+  "profile": {
+    "file": "src/VaultProfiles.sol",
+    "line": 80,
+    "sig": "function profile(address vault) external view returns (Profile memory)"
+  },
   "rawBase": {
     "file": "src/types/VaultTypes.sol",
     "line": 117,
@@ -3037,6 +3077,11 @@ export const SOURCES: Record<string, SourceRef> = {
     "file": "src/VaultFactory.sol",
     "line": 210,
     "sig": "function setPlatformFeeShare(uint16 bps) external onlyOwner"
+  },
+  "setProfile": {
+    "file": "src/VaultProfiles.sol",
+    "line": 53,
+    "sig": "function setProfile(address vault, Profile calldata next) external onlyLeader(vault)"
   },
   "setSpotMarket": {
     "file": "src/VaultFactory.sol",
@@ -3313,6 +3358,11 @@ export const SOURCES: Record<string, SourceRef> = {
     "line": 36,
     "sig": "function test_traderKey_tradesOnlyUntilExpiry() public"
   },
+  "test_accent_mustBeInThePalette": {
+    "file": "test/VaultProfiles.t.sol",
+    "line": 313,
+    "sig": "function test_accent_mustBeInThePalette() public"
+  },
   "test_acceptsHype": {
     "file": "test/EdgeCases.t.sol",
     "line": 170,
@@ -3372,6 +3422,11 @@ export const SOURCES: Record<string, SourceRef> = {
     "file": "test/FormDefaults.t.sol",
     "line": 50,
     "sig": "function test_apiVault_formDefaults_depositWithdraw() public"
+  },
+  "test_avatar_httpsOrIpfs": {
+    "file": "test/VaultProfiles.t.sol",
+    "line": 301,
+    "sig": "function test_avatar_httpsOrIpfs() public"
   },
   "test_band_appliesToReduceOnlyToo": {
     "file": "test/StrictEdgeCases.t.sol",
@@ -3433,6 +3488,21 @@ export const SOURCES: Record<string, SourceRef> = {
     "line": 337,
     "sig": "function test_checkpoint_rollsOncePerWindow() public"
   },
+  "test_clearProfile_onlyTheLeader_andEmits": {
+    "file": "test/VaultProfiles.t.sol",
+    "line": 99,
+    "sig": "function test_clearProfile_onlyTheLeader_andEmits() public"
+  },
+  "test_clearProfile_refusesContractsTheFactoryDidNotCreate": {
+    "file": "test/VaultProfiles.t.sol",
+    "line": 126,
+    "sig": "function test_clearProfile_refusesContractsTheFactoryDidNotCreate() public"
+  },
+  "test_clearProfile_withoutOne_reverts": {
+    "file": "test/VaultProfiles.t.sol",
+    "line": 120,
+    "sig": "function test_clearProfile_withoutOne_reverts() public"
+  },
   "test_closeSlippage_hasAFloor": {
     "file": "test/FactoryBounds.t.sol",
     "line": 16,
@@ -3472,6 +3542,16 @@ export const SOURCES: Record<string, SourceRef> = {
     "file": "test/audit/H7_CloseCostVoided.t.sol",
     "line": 175,
     "sig": "function test_control_withdrawerPaysForOwnCloses() public"
+  },
+  "test_controlCharacters_foundInAnyWord": {
+    "file": "test/VaultProfiles.t.sol",
+    "line": 233,
+    "sig": "function test_controlCharacters_foundInAnyWord() public"
+  },
+  "test_controlCharacters_revert": {
+    "file": "test/VaultProfiles.t.sol",
+    "line": 213,
+    "sig": "function test_controlCharacters_revert() public"
   },
   "test_coreVaultEquityCountsInNav": {
     "file": "test/OpenVault.t.sol",
@@ -3647,6 +3727,11 @@ export const SOURCES: Record<string, SourceRef> = {
     "file": "test/ReviewFixes.t.sol",
     "line": 72,
     "sig": "function test_emergencyClose_noRepeatsAndPerMarketTimer() public"
+  },
+  "test_emptyName_reverts": {
+    "file": "test/VaultProfiles.t.sol",
+    "line": 205,
+    "sig": "function test_emptyName_reverts() public"
   },
   "test_entryPrice_averagesDeposits": {
     "file": "test/OpenVault.t.sol",
@@ -4108,6 +4193,11 @@ export const SOURCES: Record<string, SourceRef> = {
     "line": 127,
     "sig": "function test_fixed_withdrawWithNoMarkets_strictClosesItsOwn() public"
   },
+  "test_followsTheLeaderTheVaultReports": {
+    "file": "test/VaultProfiles.t.sol",
+    "line": 135,
+    "sig": "function test_followsTheLeaderTheVaultReports() public"
+  },
   "test_fundCoreGas_bridgesHype": {
     "file": "test/EdgeCases.t.sol",
     "line": 69,
@@ -4183,10 +4273,30 @@ export const SOURCES: Record<string, SourceRef> = {
     "line": 376,
     "sig": "function test_leaderMinShare_capsDepositsAndExits() public"
   },
+  "test_leaderSetsProfile_andAnyoneReadsIt": {
+    "file": "test/VaultProfiles.t.sol",
+    "line": 51,
+    "sig": "function test_leaderSetsProfile_andAnyoneReadsIt() public"
+  },
   "test_lending_isWithdrawnAndStopsTheVault": {
     "file": "test/Recovery.t.sol",
     "line": 90,
     "sig": "function test_lending_isWithdrawnAndStopsTheVault() public"
+  },
+  "test_lengthCaps_atTheLimitPass": {
+    "file": "test/VaultProfiles.t.sol",
+    "line": 164,
+    "sig": "function test_lengthCaps_atTheLimitPass() public"
+  },
+  "test_lengthCaps_overTheLimitRevert": {
+    "file": "test/VaultProfiles.t.sol",
+    "line": 187,
+    "sig": "function test_lengthCaps_overTheLimitRevert() public"
+  },
+  "test_links_mustBeHttps": {
+    "file": "test/VaultProfiles.t.sol",
+    "line": 275,
+    "sig": "function test_links_mustBeHttps() public"
   },
   "test_listLimits": {
     "file": "test/EdgeCases.t.sol",
@@ -4232,6 +4342,11 @@ export const SOURCES: Record<string, SourceRef> = {
     "file": "test/FactoryBounds.t.sol",
     "line": 38,
     "sig": "function test_maxOrderNotional_followsTheMinimumSeed() public"
+  },
+  "test_metrics_onlyKnownBits": {
+    "file": "test/VaultProfiles.t.sol",
+    "line": 323,
+    "sig": "function test_metrics_onlyKnownBits() public"
   },
   "test_minAssetsCoversTheCloseFee": {
     "file": "test/WithdrawalClosing.t.sol",
@@ -4378,6 +4493,11 @@ export const SOURCES: Record<string, SourceRef> = {
     "line": 383,
     "sig": "function test_platformEntryFee_goesToFeeRouterForNewVaultsOnly() public"
   },
+  "test_profilesAreKeptPerVault": {
+    "file": "test/VaultProfiles.t.sol",
+    "line": 155,
+    "sig": "function test_profilesAreKeptPerVault() public"
+  },
   "test_publicVault_formDefaults_depositTradeWithdraw": {
     "file": "test/FormDefaults.t.sol",
     "line": 32,
@@ -4447,6 +4567,26 @@ export const SOURCES: Record<string, SourceRef> = {
     "file": "test/FactoryBounds.t.sol",
     "line": 24,
     "sig": "function test_setLimits_keepsTheFloors() public"
+  },
+  "test_setProfile_emitsTheWholeProfile": {
+    "file": "test/VaultProfiles.t.sol",
+    "line": 72,
+    "sig": "function test_setProfile_emitsTheWholeProfile() public"
+  },
+  "test_setProfile_onlyTheLeader": {
+    "file": "test/VaultProfiles.t.sol",
+    "line": 82,
+    "sig": "function test_setProfile_onlyTheLeader() public"
+  },
+  "test_setProfile_refusesContractsTheFactoryDidNotCreate": {
+    "file": "test/VaultProfiles.t.sol",
+    "line": 88,
+    "sig": "function test_setProfile_refusesContractsTheFactoryDidNotCreate() public"
+  },
+  "test_setProfile_replacesEveryField": {
+    "file": "test/VaultProfiles.t.sol",
+    "line": 345,
+    "sig": "function test_setProfile_replacesEveryField() public"
   },
   "test_setSpotMarket_onlyOwnerAndUsdcQuotedPairs": {
     "file": "test/SpotMarkets.t.sol",
@@ -4633,6 +4773,11 @@ export const SOURCES: Record<string, SourceRef> = {
     "line": 76,
     "sig": "function test_unfilledClose_retryRoundClosesOnlyWhatIsMissing_andChargesNothingMore() public"
   },
+  "test_unicodeText_passes": {
+    "file": "test/VaultProfiles.t.sol",
+    "line": 266,
+    "sig": "function test_unicodeText_passes() public"
+  },
   "test_unlistedMarketIsRefusedEvenReduceOnly": {
     "file": "test/StrictEdgeCases.t.sol",
     "line": 97,
@@ -4773,10 +4918,20 @@ export const SOURCES: Record<string, SourceRef> = {
     "line": 19,
     "sig": "function testFuzz_depositPnlWithdraw_conservesValue(uint96 aliceIn, uint96 bobIn, uint64 coreAfter) public"
   },
+  "testFuzz_metrics": {
+    "file": "test/VaultProfiles.t.sol",
+    "line": 333,
+    "sig": "function testFuzz_metrics(uint16 metrics) public"
+  },
   "testFuzz_orderAcceptedIffInBandAndUnderCap": {
     "file": "test/StrictEdgeCases.t.sol",
     "line": 133,
     "sig": "function testFuzz_orderAcceptedIffInBandAndUnderCap(uint64 px, uint64 sz) public"
+  },
+  "testFuzz_scanMatchesByteByByte": {
+    "file": "test/VaultProfiles.t.sol",
+    "line": 245,
+    "sig": "function testFuzz_scanMatchesByteByByte(bytes memory raw) public"
   },
   "token": {
     "file": "src/types/VaultTypes.sol",
@@ -5437,6 +5592,176 @@ export const SOURCES: Record<string, SourceRef> = {
     "file": "src/types/VaultTypes.sol",
     "line": 28,
     "sig": "string symbol;"
+  },
+  "VaultProfiles": {
+    "file": "src/VaultProfiles.sol",
+    "line": 14,
+    "sig": "contract VaultProfiles is IVaultProfiles"
+  },
+  "VaultProfiles._check": {
+    "file": "src/VaultProfiles.sol",
+    "line": 99,
+    "sig": "function _check(Profile calldata p) internal pure"
+  },
+  "VaultProfiles._onlyLeader": {
+    "file": "src/VaultProfiles.sol",
+    "line": 92,
+    "sig": "function _onlyLeader(address vault) internal view"
+  },
+  "VaultProfiles._scan": {
+    "file": "src/VaultProfiles.sol",
+    "line": 133,
+    "sig": "function _scan(ProfileField field, bytes calldata b, uint256 below, bool lines) internal pure"
+  },
+  "VaultProfiles._startsWith": {
+    "file": "src/VaultProfiles.sol",
+    "line": 159,
+    "sig": "function _startsWith(bytes calldata b, bytes memory prefix) internal pure returns (bool)"
+  },
+  "VaultProfiles._text": {
+    "file": "src/VaultProfiles.sol",
+    "line": 114,
+    "sig": "function _text(ProfileField field, string calldata text, uint256 max, bool lines) internal pure"
+  },
+  "VaultProfiles._url": {
+    "file": "src/VaultProfiles.sol",
+    "line": 121,
+    "sig": "function _url(ProfileField field, string calldata url, bool ipfs) internal pure"
+  },
+  "VaultProfiles.clearProfile": {
+    "file": "src/VaultProfiles.sol",
+    "line": 71,
+    "sig": "function clearProfile(address vault) external onlyLeader(vault)"
+  },
+  "VaultProfiles.hasProfile": {
+    "file": "src/VaultProfiles.sol",
+    "line": 85,
+    "sig": "function hasProfile(address vault) external view returns (bool)"
+  },
+  "VaultProfiles.profile": {
+    "file": "src/VaultProfiles.sol",
+    "line": 80,
+    "sig": "function profile(address vault) external view returns (Profile memory)"
+  },
+  "VaultProfiles.setProfile": {
+    "file": "src/VaultProfiles.sol",
+    "line": 53,
+    "sig": "function setProfile(address vault, Profile calldata next) external onlyLeader(vault)"
+  },
+  "VaultProfilesTest": {
+    "file": "test/VaultProfiles.t.sol",
+    "line": 19,
+    "sig": "contract VaultProfilesTest is VaultTestBase"
+  },
+  "VaultProfilesTest.test_accent_mustBeInThePalette": {
+    "file": "test/VaultProfiles.t.sol",
+    "line": 313,
+    "sig": "function test_accent_mustBeInThePalette() public"
+  },
+  "VaultProfilesTest.test_avatar_httpsOrIpfs": {
+    "file": "test/VaultProfiles.t.sol",
+    "line": 301,
+    "sig": "function test_avatar_httpsOrIpfs() public"
+  },
+  "VaultProfilesTest.test_clearProfile_onlyTheLeader_andEmits": {
+    "file": "test/VaultProfiles.t.sol",
+    "line": 99,
+    "sig": "function test_clearProfile_onlyTheLeader_andEmits() public"
+  },
+  "VaultProfilesTest.test_clearProfile_refusesContractsTheFactoryDidNotCreate": {
+    "file": "test/VaultProfiles.t.sol",
+    "line": 126,
+    "sig": "function test_clearProfile_refusesContractsTheFactoryDidNotCreate() public"
+  },
+  "VaultProfilesTest.test_clearProfile_withoutOne_reverts": {
+    "file": "test/VaultProfiles.t.sol",
+    "line": 120,
+    "sig": "function test_clearProfile_withoutOne_reverts() public"
+  },
+  "VaultProfilesTest.test_controlCharacters_foundInAnyWord": {
+    "file": "test/VaultProfiles.t.sol",
+    "line": 233,
+    "sig": "function test_controlCharacters_foundInAnyWord() public"
+  },
+  "VaultProfilesTest.test_controlCharacters_revert": {
+    "file": "test/VaultProfiles.t.sol",
+    "line": 213,
+    "sig": "function test_controlCharacters_revert() public"
+  },
+  "VaultProfilesTest.test_emptyName_reverts": {
+    "file": "test/VaultProfiles.t.sol",
+    "line": 205,
+    "sig": "function test_emptyName_reverts() public"
+  },
+  "VaultProfilesTest.test_followsTheLeaderTheVaultReports": {
+    "file": "test/VaultProfiles.t.sol",
+    "line": 135,
+    "sig": "function test_followsTheLeaderTheVaultReports() public"
+  },
+  "VaultProfilesTest.test_leaderSetsProfile_andAnyoneReadsIt": {
+    "file": "test/VaultProfiles.t.sol",
+    "line": 51,
+    "sig": "function test_leaderSetsProfile_andAnyoneReadsIt() public"
+  },
+  "VaultProfilesTest.test_lengthCaps_atTheLimitPass": {
+    "file": "test/VaultProfiles.t.sol",
+    "line": 164,
+    "sig": "function test_lengthCaps_atTheLimitPass() public"
+  },
+  "VaultProfilesTest.test_lengthCaps_overTheLimitRevert": {
+    "file": "test/VaultProfiles.t.sol",
+    "line": 187,
+    "sig": "function test_lengthCaps_overTheLimitRevert() public"
+  },
+  "VaultProfilesTest.test_links_mustBeHttps": {
+    "file": "test/VaultProfiles.t.sol",
+    "line": 275,
+    "sig": "function test_links_mustBeHttps() public"
+  },
+  "VaultProfilesTest.test_metrics_onlyKnownBits": {
+    "file": "test/VaultProfiles.t.sol",
+    "line": 323,
+    "sig": "function test_metrics_onlyKnownBits() public"
+  },
+  "VaultProfilesTest.test_profilesAreKeptPerVault": {
+    "file": "test/VaultProfiles.t.sol",
+    "line": 155,
+    "sig": "function test_profilesAreKeptPerVault() public"
+  },
+  "VaultProfilesTest.test_setProfile_emitsTheWholeProfile": {
+    "file": "test/VaultProfiles.t.sol",
+    "line": 72,
+    "sig": "function test_setProfile_emitsTheWholeProfile() public"
+  },
+  "VaultProfilesTest.test_setProfile_onlyTheLeader": {
+    "file": "test/VaultProfiles.t.sol",
+    "line": 82,
+    "sig": "function test_setProfile_onlyTheLeader() public"
+  },
+  "VaultProfilesTest.test_setProfile_refusesContractsTheFactoryDidNotCreate": {
+    "file": "test/VaultProfiles.t.sol",
+    "line": 88,
+    "sig": "function test_setProfile_refusesContractsTheFactoryDidNotCreate() public"
+  },
+  "VaultProfilesTest.test_setProfile_replacesEveryField": {
+    "file": "test/VaultProfiles.t.sol",
+    "line": 345,
+    "sig": "function test_setProfile_replacesEveryField() public"
+  },
+  "VaultProfilesTest.test_unicodeText_passes": {
+    "file": "test/VaultProfiles.t.sol",
+    "line": 266,
+    "sig": "function test_unicodeText_passes() public"
+  },
+  "VaultProfilesTest.testFuzz_metrics": {
+    "file": "test/VaultProfiles.t.sol",
+    "line": 333,
+    "sig": "function testFuzz_metrics(uint16 metrics) public"
+  },
+  "VaultProfilesTest.testFuzz_scanMatchesByteByByte": {
+    "file": "test/VaultProfiles.t.sol",
+    "line": 245,
+    "sig": "function testFuzz_scanMatchesByteByByte(bytes memory raw) public"
   },
   "vaults": {
     "file": "src/VaultFactory.sol",

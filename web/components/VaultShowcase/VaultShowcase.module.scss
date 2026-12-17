@@ -1,0 +1,441 @@
+@use '@/styles/variables';
+@use '@/styles/mixins';
+
+// A vault's showcase: the whole screen without the site's header (like the landing page), the leader's text on the
+// left and the vault's figures on the right; one column on phones.
+.screen {
+  display: flex;
+  flex-direction: column;
+  gap: variables.$space4;
+  min-height: calc(100vh - 2 * #{variables.$space6});
+}
+
+.bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: variables.$space3;
+}
+
+.barRight {
+  display: flex;
+  align-items: center;
+  gap: variables.$space2;
+}
+
+.logo {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font-size: variables.$textSizeML;
+  font-weight: variables.$weightSemibold;
+  letter-spacing: -0.02em;
+  white-space: nowrap;
+
+  i {
+    font-family: variables.$fontAccent;
+    font-size: variables.$textSizeL;
+    font-weight: variables.$weightRegular;
+    letter-spacing: 0;
+  }
+}
+
+.mark {
+  width: 28px;
+  height: 28px;
+  flex: none;
+  border-radius: var(--radius-control);
+}
+
+.note {
+  color: variables.$textMuted;
+}
+
+.leaderBar,
+.leaderOnly {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: variables.$space3;
+  padding: variables.$space2 variables.$space3;
+  border: 1px dashed variables.$border;
+  border-radius: variables.$radiusS;
+  font-size: variables.$textSizeS;
+  color: variables.$textMuted;
+}
+
+.none {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: variables.$space3;
+  max-width: 62ch;
+
+  h1 {
+    @include mixins.display;
+    font-size: variables.$textSizeXL;
+  }
+
+  p {
+    color: variables.$textMuted;
+  }
+}
+
+/* The page */
+
+.page {
+  // ModePill draws with the vault hero's colours; here they follow the theme.
+  --hero-ink: #{variables.$text};
+  --hero-muted: #{variables.$textMuted};
+  --hero-pill: color-mix(in srgb, #{variables.$text} 7%, transparent);
+  --showcase-accent: #{variables.$accent};
+
+  @include mixins.glass;
+  display: grid;
+  flex: 1;
+  grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+  grid-template-areas:
+    'pitch figures'
+    'byline byline';
+  // Content in the middle of the screen; the panel itself fills it.
+  align-content: center;
+  gap: variables.$space6 48px;
+  padding: 48px;
+  // The leader's accent: one rule along the top, nothing else on the page carries it but the avatar's ring.
+  border-top: 3px solid var(--showcase-accent);
+
+  @include mixins.tablet {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas:
+      'pitch'
+      'figures'
+      'byline';
+    padding: variables.$space6;
+  }
+
+  @include mixins.mobile {
+    gap: variables.$space5;
+    padding: variables.$space5 variables.$space4;
+  }
+}
+
+@each $name, $colour in variables.$showcaseAccents {
+  .page[data-accent='#{$name}'] {
+    --showcase-accent: #{$colour};
+  }
+}
+
+.preview {
+  padding: variables.$space6;
+  gap: variables.$space5;
+  // The editor's preview is narrower than the screen: one column at any width.
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-areas:
+    'pitch'
+    'figures'
+    'byline';
+}
+
+.pitchColumn {
+  grid-area: pitch;
+  display: flex;
+  flex-direction: column;
+  gap: variables.$space5;
+  min-width: 0;
+}
+
+.who {
+  display: flex;
+  align-items: center;
+  gap: variables.$space4;
+  min-width: 0;
+}
+
+.avatar {
+  position: relative;
+  flex: none;
+  width: 72px;
+  height: 72px;
+  overflow: hidden;
+  isolation: isolate;
+  border-radius: 50%;
+  border: 2px solid var(--showcase-accent);
+  background: variables.$surfaceRaised;
+
+  img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+
+  @include mixins.mobile {
+    width: 56px;
+    height: 56px;
+  }
+}
+
+.whoText {
+  display: flex;
+  flex-direction: column;
+  gap: variables.$space1;
+  min-width: 0;
+}
+
+.kicker {
+  @include mixins.label;
+}
+
+.symbol {
+  margin-left: variables.$space1;
+  @include mixins.mono;
+}
+
+.name {
+  @include mixins.display;
+  font-size: clamp(variables.$textSizeXL, 4vw, variables.$textSizeHero);
+  line-height: 1.1;
+  overflow-wrap: anywhere;
+}
+
+.headline {
+  max-width: 48ch;
+  font-size: variables.$textSizeL;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+
+  @include mixins.mobile {
+    font-size: variables.$textSizeML;
+  }
+}
+
+.tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: variables.$space2;
+}
+
+.tag {
+  padding: 4px 10px;
+  border-radius: var(--radius-chip);
+  font-size: variables.$textSizeXS;
+  font-weight: variables.$weightSemibold;
+}
+
+.danger {
+  color: variables.$negative;
+  background: color-mix(in srgb, variables.$negative 12%, transparent);
+}
+
+.pitch {
+  display: flex;
+  flex-direction: column;
+  gap: variables.$space3;
+  max-width: 64ch;
+  line-height: 1.6;
+  // Single line breaks inside a paragraph stay as the leader typed them.
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+.links {
+  display: flex;
+  flex-direction: column;
+  gap: variables.$space1;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+
+  a {
+    display: inline-flex;
+    align-items: baseline;
+    gap: variables.$space2;
+    max-width: 100%;
+    font-size: variables.$textSizeS;
+    color: variables.$text;
+
+    &:hover .linkUrl {
+      text-decoration: underline;
+    }
+  }
+}
+
+.linkLabel {
+  flex: none;
+  min-width: 72px;
+  color: variables.$textMuted;
+}
+
+.linkUrl {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: variables.$space3;
+  margin-top: variables.$space2;
+}
+
+.deposit {
+  min-width: 160px;
+}
+
+.closed {
+  font-size: variables.$textSizeS;
+  color: variables.$warning;
+}
+
+/* Figures */
+
+.figures {
+  grid-area: figures;
+  display: flex;
+  flex-direction: column;
+  gap: variables.$space4;
+  min-width: 0;
+}
+
+.figuresHead {
+  display: flex;
+  flex-direction: column;
+  gap: variables.$space1;
+  padding-bottom: variables.$space3;
+  border-bottom: 1px solid variables.$border;
+
+  h2 {
+    font-size: variables.$textSizeML;
+    font-weight: variables.$weightSemibold;
+  }
+
+  p {
+    font-size: variables.$textSizeXS;
+    color: variables.$textMuted;
+    line-height: 1.5;
+  }
+}
+
+.featured {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: variables.$space4 variables.$space5;
+  margin: 0;
+
+  @include mixins.mobile {
+    gap: variables.$space4;
+  }
+}
+
+.tile {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+
+  dt {
+    @include mixins.label;
+  }
+
+  dd {
+    margin: 0;
+  }
+}
+
+.big {
+  font-size: variables.$textSize2XL;
+  font-weight: variables.$weightSemibold;
+  letter-spacing: -0.02em;
+  line-height: 1.15;
+  @include mixins.mono;
+
+  @include mixins.mobile {
+    font-size: variables.$textSizeXL;
+  }
+}
+
+.tileNote {
+  font-size: variables.$textSizeXS;
+  color: variables.$text;
+}
+
+.source {
+  font-size: variables.$textSize2XS;
+  color: variables.$textMuted;
+  line-height: 1.4;
+}
+
+.othersTitle {
+  margin-top: variables.$space2;
+  @include mixins.label;
+}
+
+.others {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+}
+
+.row {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: variables.$space3;
+  padding: variables.$space2 0;
+  border-bottom: 1px solid variables.$border;
+  font-size: variables.$textSizeS;
+
+  &:last-child {
+    border-bottom: none;
+  }
+
+  dt {
+    color: variables.$textMuted;
+  }
+
+  dd {
+    margin: 0;
+    text-align: right;
+    font-weight: variables.$weightSemibold;
+    @include mixins.mono;
+  }
+}
+
+.rowNote {
+  display: block;
+  font-size: variables.$textSizeXS;
+  font-weight: variables.$weightRegular;
+  color: variables.$textMuted;
+}
+
+.history {
+  font-size: variables.$textSizeXS;
+  color: variables.$textMuted;
+}
+
+.up {
+  color: variables.$positive;
+}
+
+.down {
+  color: variables.$negative;
+}
+
+.byline {
+  grid-area: byline;
+  padding-top: variables.$space4;
+  border-top: 1px solid variables.$border;
+  font-size: variables.$textSizeXS;
+  color: variables.$textMuted;
+  line-height: 1.6;
+
+  a {
+    color: inherit;
+    text-decoration: underline;
+    text-underline-offset: 2px;
+  }
+}

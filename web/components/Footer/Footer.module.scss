@@ -36,5 +36,15 @@
 }
 
 .note {
+  max-width: 64ch;
   font-size: variables.$textSizeXS;
+
+  a {
+    color: variables.$text;
+    text-decoration: underline;
+
+    &:hover {
+      color: variables.$accent;
+    }
+  }
 }

@@ -11,9 +11,11 @@ import {OpenVaultStop} from "../src/OpenVaultStop.sol";
 import {VaultAccount} from "../src/VaultAccount.sol";
 import {VaultAccountFactory} from "../src/VaultAccountFactory.sol";
 import {VaultFactory} from "../src/VaultFactory.sol";
+import {VaultProfiles} from "../src/VaultProfiles.sol";
 
-/// @notice Deploys FeeRouter, the OpenVault implementation and VaultFactory, then writes the addresses to
-///         `deployments/<chainId>.json` for the web app.
+/// @notice Deploys FeeRouter, the OpenVault implementation, VaultFactory, VaultAccountFactory and VaultProfiles, then
+///         writes the addresses to `deployments/<chainId>.json` for the web app. VaultProfiles comes last, so adding it
+///         moved no other address.
 /// @dev Config comes from the environment, every value required (no defaults, so nothing is deployed with a value
 ///      nobody chose): OWNER (multisig), CREATION_FEE (HYPE, 18 decimals, e.g. 1.5e15), PLATFORM_FEE_SHARE_BPS,
 ///      PLATFORM_ENTRY_FEE_BPS (platform fee on deposits into our vaults), BUILDER (0x0 for none),
@@ -21,31 +23,39 @@ import {VaultFactory} from "../src/VaultFactory.sol";
 ///      Run: forge script script/Deploy.s.sol --rpc-url hyperliquid_testnet --broadcast --account <keystore>
 contract Deploy is Script {
     function run() external returns (VaultFactory factory) {
-        address owner = vm.envAddress("OWNER");
-        uint256 creationFee = vm.envUint("CREATION_FEE");
-        uint16 platformFeeShareBps = uint16(vm.envUint("PLATFORM_FEE_SHARE_BPS"));
-        uint16 platformEntryFeeBps = uint16(vm.envUint("PLATFORM_ENTRY_FEE_BPS"));
-        address builder = vm.envAddress("BUILDER");
-        uint64 builderMaxFeeRate = uint64(vm.envUint("BUILDER_MAX_FEE_RATE"));
-        uint16 accountEntryFeeBps = uint16(vm.envUint("ACCOUNT_ENTRY_FEE_BPS"));
+        FeeRouter feeRouter;
+        OpenVault implementation;
+        VaultAccountFactory accountFactory;
+        VaultProfiles vaultProfiles;
+        // The settings live only in this block, so the stack has room for the addresses written below.
+        {
+            address owner = vm.envAddress("OWNER");
+            uint256 creationFee = vm.envUint("CREATION_FEE");
+            uint16 platformFeeShareBps = uint16(vm.envUint("PLATFORM_FEE_SHARE_BPS"));
+            uint16 platformEntryFeeBps = uint16(vm.envUint("PLATFORM_ENTRY_FEE_BPS"));
+            address builder = vm.envAddress("BUILDER");
+            uint64 builderMaxFeeRate = uint64(vm.envUint("BUILDER_MAX_FEE_RATE"));
+            uint16 accountEntryFeeBps = uint16(vm.envUint("ACCOUNT_ENTRY_FEE_BPS"));
 
-        vm.startBroadcast();
-        FeeRouter feeRouter = new FeeRouter(owner);
-        OpenVault implementation =
-            new OpenVault(address(new OpenVaultOps()), address(new OpenVaultQueue()), address(new OpenVaultStop()));
-        factory = new VaultFactory(
-            address(implementation),
-            owner,
-            payable(address(feeRouter)),
-            creationFee,
-            platformFeeShareBps,
-            platformEntryFeeBps,
-            builder,
-            builderMaxFeeRate
-        );
-        VaultAccountFactory accountFactory =
-            new VaultAccountFactory(address(new VaultAccount()), owner, address(feeRouter), accountEntryFeeBps);
-        vm.stopBroadcast();
+            vm.startBroadcast();
+            feeRouter = new FeeRouter(owner);
+            implementation =
+                new OpenVault(address(new OpenVaultOps()), address(new OpenVaultQueue()), address(new OpenVaultStop()));
+            factory = new VaultFactory(
+                address(implementation),
+                owner,
+                payable(address(feeRouter)),
+                creationFee,
+                platformFeeShareBps,
+                platformEntryFeeBps,
+                builder,
+                builderMaxFeeRate
+            );
+            accountFactory =
+                new VaultAccountFactory(address(new VaultAccount()), owner, address(feeRouter), accountEntryFeeBps);
+            vaultProfiles = new VaultProfiles(address(factory));
+            vm.stopBroadcast();
+        }
 
         string memory key = "deployment";
         vm.serializeUint(key, "chainId", block.chainid);
@@ -53,6 +63,7 @@ contract Deploy is Script {
         vm.serializeAddress(key, "feeRouter", address(feeRouter));
         vm.serializeAddress(key, "implementation", address(implementation));
         vm.serializeAddress(key, "accountFactory", address(accountFactory));
+        vm.serializeAddress(key, "vaultProfiles", address(vaultProfiles));
         string memory json = vm.serializeAddress(key, "factory", address(factory));
         string memory path = string.concat(vm.projectRoot(), "/deployments/", vm.toString(block.chainid), ".json");
         vm.writeJson(json, path);
@@ -60,6 +71,7 @@ contract Deploy is Script {
         console.log("VaultFactory", address(factory));
         console.log("FeeRouter", address(feeRouter));
         console.log("VaultAccountFactory", address(accountFactory));
+        console.log("VaultProfiles", address(vaultProfiles));
         console.log("Written to", path);
     }
 }

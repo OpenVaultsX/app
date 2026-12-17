@@ -1,0 +1,39 @@
+name: Bug
+description: Something works differently from the docs or from what you expected
+labels: [bug]
+body:
+  - type: dropdown
+    id: where
+    attributes:
+      label: Where
+      options:
+        - Demo site (openvaultsx.github.io/app or openvaults.io)
+        - Contracts
+        - Local devnet
+        - Docs
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps
+      description: What you did, in order. A vault address and transaction hashes help.
+      placeholder: |
+        1. Created a public vault with HYPE-PERP and HYPE/USDC
+        2. Bought 2 HYPE spot from the terminal
+        3. Opened the vault page, Positions tab
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected and actual result
+      placeholder: |
+        Expected: HYPE listed under spot holdings.
+        Actual: the Positions tab is empty.
+    validations:
+      required: true
+  - type: textarea
+    id: extra
+    attributes:
+      label: Screenshots, console errors, a failing Foundry test

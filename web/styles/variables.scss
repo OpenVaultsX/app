@@ -24,6 +24,17 @@ $inkMuted: #5a6276;
 $inkGreen: #2f6b4f;
 $inkVermilion: #b8432c;
 
+// A leader's showcase accent (VaultProfiles.accent, lib/types/profile.ts ACCENTS; index 0 is the theme's $accent).
+// Decoration only (a rule, the avatar's ring): never a figure, a gain or a button. No green or red: those mean gain
+// and loss. Mid-tones that read on paper and on dark themes alike.
+$showcaseAccents: (
+  'indigo': #5a64c8,
+  'ochre': #c0902f,
+  'plum': #93548c,
+  'slate': #6b7f91,
+  'umber': #8c6a4b,
+);
+
 // Shape tokens: every corner on the site is one of four sizes, set together by the corners setting (html[data-corners],
 // styles/themes.scss). Use these, never raw px (scripts/design-check.mjs fails on a raw radius); 50% and 0 are fine.
 // panel: cards, panels, dialogs. control: buttons, inputs, tabs, menus. chip: badges, tags, small boxes.

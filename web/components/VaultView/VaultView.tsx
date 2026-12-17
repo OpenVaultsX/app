@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useRef } from 'react';
+import React, { useEffect, useRef } from 'react';
 import clsx from 'clsx';
 import { useTranslations } from 'next-intl';
 import type { Address } from 'viem';
@@ -51,6 +51,17 @@ const VaultView: React.FC<{ vault: Address }> = ({ vault }) => {
     trackedVaults: outside.trackedVaults,
     outside: outside.items,
   });
+
+  // From a showcase's Deposit link (#deposit): the deposit form exists only once the vault has loaded, so the
+  // browser's own jump to the anchor misses it; go there once it is on the page.
+  const jumped = useRef(false);
+  const loaded = Boolean(details);
+  useEffect(() => {
+    if (!loaded || jumped.current || window.location.hash !== '#deposit') return;
+    jumped.current = true;
+    document.getElementById('deposit')?.scrollIntoView({ block: 'start' });
+    document.getElementById('invest-amount')?.focus({ preventScroll: true });
+  }, [loaded]);
 
   if (isLoading) return <p className={styles.note}>{t('loading')}</p>;
   if (error || !details) return <p className={styles.note}>{t('notFound')}</p>;
@@ -216,7 +227,10 @@ const VaultView: React.FC<{ vault: Address }> = ({ vault }) => {
             ]}
           />
         </div>
-        <aside className={styles.side}>
+        <aside
+          id="deposit"
+          className={styles.side}
+        >
           <InvestPanel
             vault={vault}
             details={details}

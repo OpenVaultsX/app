@@ -4,8 +4,9 @@
 [![Pages](https://github.com/OpenVaultsX/app/actions/workflows/pages.yml/badge.svg)](https://github.com/OpenVaultsX/app/actions/workflows/pages.yml)
 [![License: BUSL-1.1](https://img.shields.io/badge/license-BUSL--1.1-blue)](LICENSE)
 
-Trading vaults on [Hyperliquid](https://hyperliquid.xyz), held by HyperEVM contracts. Anyone can open a vault without
-the 10,000 USDC fee of a [legacy Hyperliquid vault](https://hyperliquid.gitbook.io/hyperliquid-docs/hypercore/vaults/for-vault-leaders-legacy).
+Trading vaults on [Hyperliquid](https://hyperliquid.xyz), held by HyperEVM contracts as
+[Hyperliquid's vault docs](https://hyperliquid.gitbook.io/hyperliquid-docs/hypercore/vaults) describe: spot and perps,
+accounting on-chain. Anyone can open a vault, with no 10,000 USDC fee.
 
 **Site:** [openvaultsx.github.io/app](https://openvaultsx.github.io/app/) · **Docs:**
 [on the site](https://openvaultsx.github.io/app/en/docs/) or [in this repo](gitbook/README.md) · **Security:**
@@ -13,6 +14,17 @@ the 10,000 USDC fee of a [legacy Hyperliquid vault](https://hyperliquid.gitbook.
 
 The site on GitHub Pages runs against our demo chain: a local HyperEVM with a simulated HyperCore, test money only.
 Contracts are not deployed on Hyperliquid testnet or mainnet yet.
+
+![Vault list: OpenVaults vaults next to Hyperliquid's own, with 30-day return, value locked and the leader's stake](docs/images/vaults.jpg)
+
+| A vault                                                                                         | The leader's terminal                                                                                               |
+| ----------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| ![Vault page: value, PnL, exposure, margin and fees read from the chain](docs/images/vault.jpg) | ![Trading terminal: Hyperliquid's chart and order book, the vault's positions and margin](docs/images/terminal.jpg) |
+
+| The leader's showcase                                                                                                                                                                 |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| ![Showcase: the leader's own text, stored in a contract, next to figures the site reads from the chain and the leader cannot edit](docs/images/showcase.jpg)                          |
+| A full-screen page a leader can share. The text is theirs, kept on-chain in `VaultProfiles`; the figures are read from the vault and Hyperliquid. [More](gitbook/leaders/showcase.md) |
 
 ## How a vault works
 
@@ -69,7 +81,7 @@ and precompile reads), USDC through Circle's
 [CoreDepositWallet](https://github.com/circlefin/hyperevm-circle-contracts/blob/master/src/CoreDepositWallet.sol).
 
 Hyperliquid documentation the design follows:
-[vaults for depositors](https://hyperliquid.gitbook.io/hyperliquid-docs/hypercore/vaults/for-vault-depositors-legacy),
+[vaults](https://hyperliquid.gitbook.io/hyperliquid-docs/hypercore/vaults),
 [transfers between HyperCore and HyperEVM](https://hyperliquid.gitbook.io/hyperliquid-docs/for-developers/hyperevm/hypercore-less-than-greater-than-hyperevm-transfers),
 [interaction timings](https://hyperliquid.gitbook.io/hyperliquid-docs/for-developers/hyperevm/interaction-timings),
 [oracle](https://hyperliquid.gitbook.io/hyperliquid-docs/hypercore/oracle),
@@ -86,7 +98,8 @@ Hyperliquid documentation the design follows:
 | [`docs/`](docs)                            | engineering docs: parameters, deploy runbook, testnet checklist, security review, knowledge base                                                                          |
 | [`deploy/`](deploy), [`scripts/`](scripts) | hosted demo (Docker, nginx) and the local devnet                                                                                                                          |
 
-Contributors and coding agents start with [AGENTS.md](AGENTS.md) and [ARCHITECTURE.md](ARCHITECTURE.md).
+Contributors start with [CONTRIBUTING.md](CONTRIBUTING.md): issues, labels, pull requests. Coding agents also read
+[AGENTS.md](AGENTS.md) and [ARCHITECTURE.md](ARCHITECTURE.md).
 
 ## Run it
 

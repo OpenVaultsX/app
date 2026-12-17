@@ -73,6 +73,16 @@ export const accountConstants = {
   MIN_FIRST_DEPOSIT: 10000000n,
 } as const;
 
+/** Constants of VaultProfiles (seconds for durations). */
+export const profileConstants = {
+  MAX_NAME: 48n,
+  MAX_HEADLINE: 120n,
+  MAX_PITCH: 2000n,
+  MAX_URL: 160n,
+  ACCENT_COUNT: 6n,
+  METRIC_COUNT: 8n,
+} as const;
+
 /** Constants of CoreOrders (seconds for durations). */
 export const ordersConstants = {
   BPS: 10000n,
@@ -156,6 +166,14 @@ export const constantDocs: Record<string, Record<string, string>> = {
     "MAX_PLATFORM_ENTRY_FEE_BPS": "Highest platform fee on deposits into Hyperliquid vaults made through a depositor's account.",
     "BPS": "Basis points: 10,000 = 100%.",
     "MIN_FIRST_DEPOSIT": "The first deposit must cover HyperCore's 1 USDC account fee with room to spare."
+  },
+  "VaultProfiles": {
+    "MAX_NAME": "Longest display name, in bytes (the factory's limit on a vault name).",
+    "MAX_HEADLINE": "Longest headline, in bytes.",
+    "MAX_PITCH": "Longest pitch, in bytes.",
+    "MAX_URL": "Longest link or avatar URL, in bytes.",
+    "ACCENT_COUNT": "Colours in the site's accent palette; `accent` is an index below it.",
+    "METRIC_COUNT": "Live figures the site can feature; `metrics` bits at or above it are refused."
   },
   "CoreOrders": {
     "BPS": "Basis points: 10,000 = 100%.",

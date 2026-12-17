@@ -65,7 +65,7 @@ export const THEMES = [
   'charcoal-paper-hl',
 ] as const;
 export type ThemeName = (typeof THEMES)[number];
-export const DEFAULT_THEME: ThemeName = 'hl-night';
+export const DEFAULT_THEME: ThemeName = 'graphite';
 export const THEME_STORAGE_KEY = 'hypervaults:theme';
 
 /** How panels are drawn (styles/themes.scss, html[data-surface]). */
@@ -124,10 +124,10 @@ export const STYLE_DEFAULTS = {
   surface: 'board',
   hero: 'aura',
   cards: 'aura',
-  art: 'inkSoft',
+  art: 'ink',
   print: 'bleed',
   corners: 'round',
-  font: 'zilla-slab',
+  font: 'dm-sans',
 } as const;
 const SURFACE_STORAGE_KEY = 'hypervaults:surface';
 const HERO_STORAGE_KEY = 'hypervaults:hero';

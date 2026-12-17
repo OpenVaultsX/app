@@ -26,6 +26,8 @@
 }
 
 .side {
+  // A showcase's Deposit link scrolls here (#deposit): clear of the sticky header.
+  scroll-margin-top: 80px;
   display: flex;
   flex-direction: column;
   gap: variables.$space4;

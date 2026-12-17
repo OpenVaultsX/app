@@ -6,6 +6,7 @@ import {
   constantDocs,
   factoryConstants,
   ordersConstants,
+  profileConstants,
   queueConstants,
   valuationConstants,
   vaultConstants,
@@ -54,6 +55,7 @@ export function constantGroups(): ConstantGroup[] {
     contract('queue', 'OpenVaultQueue', queueConstants),
     contract('factory', 'VaultFactory', factoryConstants),
     contract('account', 'VaultAccountFactory', accountConstants),
+    contract('profiles', 'VaultProfiles', profileConstants),
     contract('orders', 'libraries/CoreOrders', ordersConstants),
     contract('valuation', 'libraries/CoreValuation', valuationConstants),
     {
@@ -130,6 +132,16 @@ export function constantGroups(): ConstantGroup[] {
           name: 'CORE_GAS_HYPE',
           value: `${site.CORE_GAS_HYPE} HYPE`,
           meaning: 'HYPE a vault keeps on HyperCore for transfer gas, hidden from its trading balances.',
+        },
+        {
+          name: 'SMALL_BLOCK_GAS',
+          value: `${Number(site.SMALL_BLOCK_GAS).toLocaleString('en-US')} gas`,
+          meaning: 'Gas a HyperEVM small block holds; a showcase save is sent with less than this.',
+        },
+        {
+          name: 'IPFS_GATEWAY',
+          value: site.IPFS_GATEWAY,
+          meaning: 'Public gateway that loads a showcase avatar given as an ipfs:// address.',
         },
         {
           name: 'allowlist.maxDeviation',

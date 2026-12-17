@@ -13,7 +13,8 @@
 ## Structure (App Router, Next 16 / React 19)
 
 ```
-app/[locale]/            pages: / (vaults), /create, /vault/[address], /vault/[address]/trade
+app/[locale]/            pages: / (vaults), /create, /vault/[address], /vault/[address]/trade,
+                         /vault/[address]/welcome (showcase)
 components/{Name}/       {Name}.tsx + {Name}.module.scss — features
 ui/{Name}/               primitives: Button, Card, Input, Tabs, Stat, Badge
 lib/
