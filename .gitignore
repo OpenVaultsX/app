@@ -22,3 +22,4 @@ deploy/nginx/site.conf
 deploy/nginx/auth.conf
 deploy/nginx/htpasswd
 contracts/deployments/.ready
+rehearsal/

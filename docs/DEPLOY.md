@@ -40,7 +40,8 @@ accumulate in `FeeRouter`. The deposit fee is off (0) until the owner calls `fac
 `feeRouter.redeemVaultShares(vault, shares, minAssets)`.
 
 ## 5. After deploy
-- Run `docs/TESTNET_CHECKLIST.md` end to end.
+- Run `docs/TESTNET_CHECKLIST.md` end to end, then the mainnet rehearsal in `docs/MAINNET_RUN.md` on a separate
+  rehearsal deployment.
 - Transfer factory and FeeRouter ownership checks: `factory.owner()` and `feeRouter.owner()` must equal `OWNER`.
 - Allow the markets strict vaults may list. `python3 -I scripts/allowlist.py mainnet` (or `testnet`) writes
   `contracts/script/allowlist/<network>.json` and prints what it kept and skipped; review it (spot pairs must be the
