@@ -11,8 +11,7 @@ import {TradingMode, VaultParams} from "../src/types/VaultTypes.sol";
 import {VaultTestBase} from "./utils/VaultTestBase.sol";
 
 /// @notice Strict vaults on HIP-3 perps (knowledge H1-H8): only dexes the platform allows; orders banded by the mark,
-///         and the mark by the deployer's oracle; at most HIP3_MAX_SHARE_BPS of the NAV on one dex; payouts sweep
-///         free USDC back from it.
+///         and the mark by the deployer's oracle; payouts sweep free USDC back from it.
 contract Hip3Test is VaultTestBase {
     uint32 internal constant DEX = 1;
     /// @dev xyz:XYZ100: precompile index dex*10000 + 0, order asset id 100000 + that.
@@ -94,34 +93,26 @@ contract Hip3Test is VaultTestBase {
         vault.placeOrder(ASSET, true, PX, 1e6, false, 3, 3);
     }
 
-    function test_moveDexUsdc_cappedAndOnlyListedDexes() public {
+    function test_moveDexUsdc_anyAmountOnlyListedDexes() public {
         OpenVault vault = _hip3Vault();
         _deposit(vault, alice, 3000e6);
-        int256 nav = vault.netAssets();
-        uint64 max = uint64(uint256(nav) * 2500 / 10_000);
+        uint64 usd = uint64(uint256(vault.netAssets()) * 9 / 10);
 
-        uint64 perpBefore = hyperCore.readPerpBalance(address(vault), 0);
-        bytes memory args = abi.encode(address(vault), address(0), uint32(0), DEX, uint64(0), uint256(max) * 100);
+        // No share cap: the platform's dex allowlist is the guard, so most of the vault may go to a listed dex.
+        bytes memory args = abi.encode(address(vault), address(0), uint32(0), DEX, uint64(0), uint256(usd) * 100);
         vm.expectEmit(true, false, false, true, CORE_WRITER);
         emit RawAction(address(vault), _action(HLConstants.SEND_ASSET_ACTION, args));
         vm.prank(leader);
-        vault.moveDexUsdc(DEX, max, true);
+        vault.moveDexUsdc(DEX, usd, true);
 
-        // The dex balance read is as of the block's start: a second move must wait for the first to show.
+        // A second move in the same block is fine too, and so is the way back.
         vm.prank(leader);
-        vm.expectRevert(abi.encodeWithSelector(IOpenVault.NotReady.selector, block.number));
         vault.moveDexUsdc(DEX, 1e6, true);
-        _nextBlocks(vault.CORE_CREDIT_BLOCKS() + 1);
-
-        // HyperCore moved it: the main perp dex has that much less, the dex that much more.
-        _setPerpBalance(vault, perpBefore - max);
-        _mockDex(int64(max), 0);
+        args = abi.encode(address(vault), address(0), DEX, uint32(0), uint64(0), uint256(usd) * 100);
+        vm.expectEmit(true, false, false, true, CORE_WRITER);
+        emit RawAction(address(vault), _action(HLConstants.SEND_ASSET_ACTION, args));
         vm.prank(leader);
-        vm.expectRevert(abi.encodeWithSelector(IOpenVault.Hip3ShareTooHigh.selector, uint256(max) + 1e6, uint256(max)));
-        vault.moveDexUsdc(DEX, 1e6, true);
-
-        vm.prank(leader);
-        vault.moveDexUsdc(DEX, max, false);
+        vault.moveDexUsdc(DEX, usd, false);
 
         vm.prank(leader);
         vm.expectRevert(abi.encodeWithSelector(IOpenVault.MarketNotAllowed.selector, uint32(2)));

@@ -154,20 +154,8 @@ contract OpenVaultOps is OpenVaultBase {
         // Only a HIP-3 dex one of the vault's markets is on (listed at creation, so the platform allowed it).
         if (dex == 0 || !_isPerpDex[dex]) revert MarketNotAllowed(dex);
         if (usd == 0) revert ZeroAmount();
-        if (toDex) {
-            // The dex balance below is as of the block's start, and a move takes a few seconds to show: one move
-            // per CORE_CREDIT_BLOCKS, so several cannot each pass the cap.
-            if (block.number <= lastDexMoveBlock + CORE_CREDIT_BLOCKS) revert NotReady(lastDexMoveBlock);
-            lastDexMoveBlock = uint64(block.number);
-            int256 nav = _netAssets();
-            uint256 max = nav > 0 ? uint256(nav) * HIP3_MAX_SHARE_BPS / BPS : 0;
-            int64 onDex = PrecompileLib.accountMarginSummary(dex, address(this)).accountValue;
-            uint256 after_ = (onDex > 0 ? uint256(uint64(onDex)) : 0) + usd;
-            if (after_ > max) revert Hip3ShareTooHigh(after_, max);
-            CoreWriterLib.sendAsset(address(this), address(0), 0, dex, USDC_TOKEN, usd * 100);
-        } else {
-            CoreWriterLib.sendAsset(address(this), address(0), dex, 0, USDC_TOKEN, usd * 100);
-        }
+        (uint32 from, uint32 to) = toDex ? (uint32(0), dex) : (dex, uint32(0));
+        CoreWriterLib.sendAsset(address(this), address(0), from, to, USDC_TOKEN, usd * 100);
         emit DexUsdcMoved(dex, usd, toDex);
     }
 

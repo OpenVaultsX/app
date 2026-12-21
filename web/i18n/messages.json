@@ -260,7 +260,7 @@
         "loading": "Loading…",
         "none": "No markets.",
         "noMatch": "No market matches.",
-        "hip3Trust": "HIP-3 markets are run by their deployer, not Hyperliquid's validators: the deployer posts the oracle price, can halt a market and settle positions at its mark price, and changes funding and margin settings. The contract checks each order against both the mark and the oracle and keeps at most 25% of the vault on one dex; beyond that, depositors trust the deployer. Only dexes the platform allows can be picked.",
+        "hip3Trust": "HIP-3 markets are run by their deployer, not Hyperliquid's validators: the deployer posts the oracle price, can halt a market and settle positions at its mark price, and changes funding and margin settings. The contract checks each order against both the mark and the oracle; beyond that, depositors trust the deployer, for whatever share of the vault the leader moves to that dex. Only dexes the platform allows can be picked.",
         "hip3NotAllowed": "{dex}, not allowed by the platform"
       },
       "modePublic": "Public vault",
@@ -349,7 +349,7 @@
         "markets": "Markets the leader can trade",
         "band": "within ±{band} of the oracle",
         "maxOrder": "{share} of the vault's value",
-        "hip3": "HIP-3 markets are run by their deployer: it posts the oracle price and can halt a market and settle positions at its mark. The contract checks orders against the mark and the oracle and keeps at most 25% of the vault on one dex."
+        "hip3": "HIP-3 markets are run by their deployer: it posts the oracle price and can halt a market and settle positions at its mark. The contract checks orders against the mark and the oracle; the leader decides how much of the vault goes there."
       },
       "drawdownOff": "Off",
       "showcase": "Showcase",

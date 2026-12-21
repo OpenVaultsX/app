@@ -15,8 +15,7 @@ import styles from './DexFunds.module.scss';
 
 /**
  * Strict mode, HIP-3 market: a builder dex keeps its own USDC balance, so margin is moved there from the main perp
- * dex (and back) with OpenVault.moveDexUsdc, signed by the trading key. The contract keeps at most 25% of the vault
- * on one dex.
+ * dex (and back) with OpenVault.moveDexUsdc, signed by the trading key. Any amount, to a dex the vault lists.
  */
 const DexFunds: React.FC<{ vault: Address; market: Market; traderKey: TraderKey }> = ({ vault, market, traderKey }) => {
   const t = useTranslations('DexFunds');

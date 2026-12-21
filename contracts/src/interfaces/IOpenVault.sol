@@ -89,7 +89,6 @@ interface IOpenVault {
     error TooMany();
     error ZeroAddress();
     error InvalidTraderExpiry(uint64 expiry);
-    error Hip3ShareTooHigh(uint256 value, uint256 max);
     error MarkOffOracle(uint256 markPx, uint256 oraclePx);
     error TransferFailed();
     /// @notice Shares cannot move between addresses: only a deposit mints them and only a withdrawal burns them.

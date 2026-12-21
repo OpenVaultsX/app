@@ -244,8 +244,8 @@ contract OpenVault is OpenVaultBase, IOpenVaultCore {
     }
 
     /// @notice Strict mode: moves `usd` USDC (6 decimals) from the main perp dex to HIP-3 dex `dex` (`toDex`), or back.
-    ///         Only a dex one of the vault's markets is on; the dex may hold at most HIP3_MAX_SHARE_BPS of the NAV
-    ///         after the move. The leader or the trading key.
+    ///         Only a dex one of the vault's markets is on, so only one the platform allowed. The leader or the
+    ///         trading key.
     function moveDexUsdc(uint32, uint64, bool) external {
         _delegate(OPS);
     }

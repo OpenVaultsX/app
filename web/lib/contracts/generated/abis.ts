@@ -288,19 +288,6 @@ export const openVaultAbi = [
   },
   {
     "type": "function",
-    "name": "HIP3_MAX_SHARE_BPS",
-    "inputs": [],
-    "outputs": [
-      {
-        "name": "",
-        "type": "uint256",
-        "internalType": "uint256"
-      }
-    ],
-    "stateMutability": "view"
-  },
-  {
-    "type": "function",
     "name": "INITIAL_PRICE",
     "inputs": [],
     "outputs": [
@@ -1415,19 +1402,6 @@ export const openVaultAbi = [
   {
     "type": "function",
     "name": "lastCloseBlock",
-    "inputs": [],
-    "outputs": [
-      {
-        "name": "",
-        "type": "uint64",
-        "internalType": "uint64"
-      }
-    ],
-    "stateMutability": "view"
-  },
-  {
-    "type": "function",
-    "name": "lastDexMoveBlock",
     "inputs": [],
     "outputs": [
       {
@@ -3518,22 +3492,6 @@ export const openVaultAbi = [
         "name": "token",
         "type": "uint64",
         "internalType": "uint64"
-      }
-    ]
-  },
-  {
-    "type": "error",
-    "name": "Hip3ShareTooHigh",
-    "inputs": [
-      {
-        "name": "value",
-        "type": "uint256",
-        "internalType": "uint256"
-      },
-      {
-        "name": "max",
-        "type": "uint256",
-        "internalType": "uint256"
       }
     ]
   },

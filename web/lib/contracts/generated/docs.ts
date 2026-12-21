@@ -461,7 +461,7 @@ export const CONTRACT_DOCS: DocContract[] = [
           "not in emergency",
           "after activation"
         ],
-        "notice": "Strict mode: moves `usd` USDC (6 decimals) from the main perp dex to HIP-3 dex `dex` (`toDex`), or back. Only a dex one of the vault's markets is on; the dex may hold at most HIP3_MAX_SHARE_BPS of the NAV after the move. The leader or the trading key.",
+        "notice": "Strict mode: moves `usd` USDC (6 decimals) from the main perp dex to HIP-3 dex `dex` (`toDex`), or back. Only a dex one of the vault's markets is on, so only one the platform allowed. The leader or the trading key.",
         "details": "",
         "params": [
           {
@@ -1115,16 +1115,8 @@ export const CONTRACT_DOCS: DocContract[] = [
         "type": "uint256"
       },
       {
-        "name": "HIP3_MAX_SHARE_BPS",
-        "line": 114,
-        "head": "uint256 public constant HIP3_MAX_SHARE_BPS = 2500",
-        "notice": "",
-        "details": "Strict mode: most of the NAV one HIP-3 dex may hold, so a deployer who misbehaves (H3) costs at most this.",
-        "type": "uint256"
-      },
-      {
         "name": "MAX_TRACKED_SPOTS",
-        "line": 116,
+        "line": 114,
         "head": "uint256 public constant MAX_TRACKED_SPOTS = 8",
         "notice": "",
         "details": "Most spot tokens the NAV counts.",
@@ -1132,7 +1124,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "MAX_CORE_VAULTS",
-        "line": 118,
+        "line": 116,
         "head": "uint256 public constant MAX_CORE_VAULTS = 4",
         "notice": "",
         "details": "Most Hyperliquid vaults (such as HLP) the NAV counts.",
@@ -1140,7 +1132,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "EMERGENCY_LEADER",
-        "line": 121,
+        "line": 119,
         "head": "uint8 public constant EMERGENCY_LEADER = 1",
         "notice": "",
         "details": "Emergency reason: the leader stopped the vault.",
@@ -1148,7 +1140,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "EMERGENCY_DRAWDOWN",
-        "line": 123,
+        "line": 121,
         "head": "uint8 public constant EMERGENCY_DRAWDOWN = 2",
         "notice": "",
         "details": "Emergency reason: a drawdown past the limit held for PRICE_CONFIRM_DELAY.",
@@ -1156,7 +1148,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "EMERGENCY_OVERDUE",
-        "line": 125,
+        "line": 123,
         "head": "uint8 public constant EMERGENCY_OVERDUE = 3",
         "notice": "",
         "details": "Emergency reason: a withdrawal stayed unpaid for WITHDRAWAL_GRACE.",
@@ -1164,7 +1156,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "EMERGENCY_KEY_MISUSE",
-        "line": 127,
+        "line": 125,
         "head": "uint8 public constant EMERGENCY_KEY_MISUSE = 4",
         "notice": "",
         "details": "`recover` found money only the API key could have put there (Agent mode).",
@@ -1172,7 +1164,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "usdc",
-        "line": 129,
+        "line": 127,
         "head": "IERC20 public usdc",
         "notice": "",
         "details": "",
@@ -1180,7 +1172,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "factory",
-        "line": 130,
+        "line": 128,
         "head": "address public factory",
         "notice": "",
         "details": "",
@@ -1188,7 +1180,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "leader",
-        "line": 131,
+        "line": 129,
         "head": "address public leader",
         "notice": "",
         "details": "",
@@ -1196,7 +1188,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "mode",
-        "line": 136,
+        "line": 134,
         "head": "TradingMode public mode",
         "notice": "",
         "details": "",
@@ -1204,7 +1196,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "performanceFeeBps",
-        "line": 137,
+        "line": 135,
         "head": "uint16 public performanceFeeBps",
         "notice": "",
         "details": "",
@@ -1212,7 +1204,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "entryFeeBps",
-        "line": 138,
+        "line": 136,
         "head": "uint16 public entryFeeBps",
         "notice": "",
         "details": "",
@@ -1220,7 +1212,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "closeFeeBps",
-        "line": 139,
+        "line": 137,
         "head": "uint16 public closeFeeBps",
         "notice": "",
         "details": "",
@@ -1228,7 +1220,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "minLeaderShareBps",
-        "line": 140,
+        "line": 138,
         "head": "uint16 public minLeaderShareBps",
         "notice": "",
         "details": "",
@@ -1236,7 +1228,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "maxDrawdownBps",
-        "line": 141,
+        "line": 139,
         "head": "uint16 public maxDrawdownBps",
         "notice": "",
         "details": "",
@@ -1244,7 +1236,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "closeSlippageBps",
-        "line": 142,
+        "line": 140,
         "head": "uint16 public closeSlippageBps",
         "notice": "",
         "details": "",
@@ -1252,7 +1244,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "priceBandBps",
-        "line": 143,
+        "line": 141,
         "head": "uint16 public priceBandBps",
         "notice": "",
         "details": "",
@@ -1260,7 +1252,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "maxOrderNotionalBps",
-        "line": 144,
+        "line": 142,
         "head": "uint16 public maxOrderNotionalBps",
         "notice": "",
         "details": "",
@@ -1268,7 +1260,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "feeRouter",
-        "line": 146,
+        "line": 144,
         "head": "address public feeRouter",
         "notice": "",
         "details": "",
@@ -1276,7 +1268,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "platformFeeShareBps",
-        "line": 147,
+        "line": 145,
         "head": "uint16 public platformFeeShareBps",
         "notice": "",
         "details": "",
@@ -1284,7 +1276,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "builder",
-        "line": 148,
+        "line": 146,
         "head": "address public builder",
         "notice": "",
         "details": "",
@@ -1292,7 +1284,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "builderMaxFeeRate",
-        "line": 149,
+        "line": 147,
         "head": "uint64 public builderMaxFeeRate",
         "notice": "",
         "details": "",
@@ -1300,7 +1292,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "platformEntryFeeBps",
-        "line": 150,
+        "line": 148,
         "head": "uint16 public platformEntryFeeBps",
         "notice": "",
         "details": "",
@@ -1308,7 +1300,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "activated",
-        "line": 152,
+        "line": 150,
         "head": "bool public activated",
         "notice": "",
         "details": "",
@@ -1316,7 +1308,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "emergency",
-        "line": 153,
+        "line": 151,
         "head": "bool public emergency",
         "notice": "",
         "details": "",
@@ -1324,7 +1316,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "agent",
-        "line": 154,
+        "line": 152,
         "head": "address public agent",
         "notice": "",
         "details": "",
@@ -1332,7 +1324,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "usedAgent",
-        "line": 155,
+        "line": 153,
         "head": "mapping(address => bool) public usedAgent",
         "notice": "",
         "details": "",
@@ -1340,7 +1332,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "trader",
-        "line": 158,
+        "line": 156,
         "head": "address public trader",
         "notice": "",
         "details": "Strict mode: a key the leader lets place and cancel orders (and move USDC between perp and spot) until `traderExpiry`, so the site can trade without a wallet prompt per order. It can do nothing else.",
@@ -1348,7 +1340,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "traderExpiry",
-        "line": 159,
+        "line": 157,
         "head": "uint64 public traderExpiry",
         "notice": "",
         "details": "",
@@ -1356,7 +1348,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "entryPrice",
-        "line": 163,
+        "line": 161,
         "head": "mapping(address => uint256) public entryPrice",
         "notice": "",
         "details": "Average price each holder paid per share, over their deposits. The performance fee is taken at withdrawal from the holder's own gain above it, as on Hyperliquid's vaults.",
@@ -1364,7 +1356,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "checkpointPrice",
-        "line": 164,
+        "line": 162,
         "head": "uint256 public checkpointPrice",
         "notice": "",
         "details": "",
@@ -1372,7 +1364,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "checkpointAt",
-        "line": 165,
+        "line": 163,
         "head": "uint256 public checkpointAt",
         "notice": "",
         "details": "",
@@ -1380,7 +1372,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "peakPrice",
-        "line": 167,
+        "line": 165,
         "head": "uint256 public peakPrice",
         "notice": "",
         "details": "Highest daily checkpoint price: the long-horizon drawdown is measured from it.",
@@ -1388,7 +1380,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "drawdownSeenAt",
-        "line": 169,
+        "line": 167,
         "head": "uint64 public drawdownSeenAt",
         "notice": "",
         "details": "When a drawdown past the limit was first seen (0: none).",
@@ -1396,7 +1388,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "emergencyAt",
-        "line": 170,
+        "line": 168,
         "head": "uint64 public emergencyAt",
         "notice": "",
         "details": "",
@@ -1404,7 +1396,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "lastEmergencyCloseAt",
-        "line": 172,
+        "line": 170,
         "head": "uint64 public lastEmergencyCloseAt",
         "notice": "",
         "details": "Last emergency step for tracked spot and HyperCore vault balances, and per perp market.",
@@ -1412,7 +1404,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "emergencyClosedAt",
-        "line": 173,
+        "line": 171,
         "head": "mapping(uint32 asset => uint64) public emergencyClosedAt",
         "notice": "",
         "details": "",
@@ -1420,7 +1412,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "lastFundsRequestAt",
-        "line": 174,
+        "line": 172,
         "head": "uint64 public lastFundsRequestAt",
         "notice": "",
         "details": "",
@@ -1428,7 +1420,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "lastFundsRequestBlock",
-        "line": 177,
+        "line": 175,
         "head": "uint64 public lastFundsRequestBlock",
         "notice": "",
         "details": "Block of the queue's last request for USDC from HyperCore: the precompiles still show the balances from before it, so a second request in the same block would count the same free USDC again.",
@@ -1436,7 +1428,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "unclosedOut",
-        "line": 180,
+        "line": 178,
         "head": "mapping(address holder => uint256) public unclosedOut",
         "notice": "",
         "details": "Each holder's withdrawals made without closing within their current UNCLOSED_WINDOW (USDC), and when it started.",
@@ -1444,7 +1436,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "unclosedSince",
-        "line": 181,
+        "line": 179,
         "head": "mapping(address holder => uint64) public unclosedSince",
         "notice": "",
         "details": "",
@@ -1452,7 +1444,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "unclaimed",
-        "line": 184,
+        "line": 182,
         "head": "mapping(address owner => uint256) public unclaimed",
         "notice": "",
         "details": "Payouts and refunds the USDC contract refused to send (e.g. a blacklisted owner): kept for the owner to claim, so one cannot hold up the queue.",
@@ -1460,7 +1452,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "totalUnclaimed",
-        "line": 185,
+        "line": 183,
         "head": "uint256 public totalUnclaimed",
         "notice": "",
         "details": "",
@@ -1468,7 +1460,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "pendingToCore",
-        "line": 190,
+        "line": 188,
         "head": "uint256 public pendingToCore",
         "notice": "",
         "details": "USDC sent to HyperCore, last in `pendingToCoreBlock`, and the HyperCore value before it was sent. Until HyperCore shows it (its value up by at least half of it), for at most CORE_CREDIT_BLOCKS, the money is on neither side and is counted from here.",
@@ -1476,7 +1468,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "pendingToCoreBlock",
-        "line": 191,
+        "line": 189,
         "head": "uint256 public pendingToCoreBlock",
         "notice": "",
         "details": "",
@@ -1484,7 +1476,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "pendingCoreBase",
-        "line": 192,
+        "line": 190,
         "head": "int256 public pendingCoreBase",
         "notice": "",
         "details": "",
@@ -1492,7 +1484,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "totalOwed",
-        "line": 195,
+        "line": 193,
         "head": "uint256 public totalOwed",
         "notice": "",
         "details": "Withdrawals made but not yet paid.",
@@ -1500,7 +1492,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "nextWithdrawalId",
-        "line": 196,
+        "line": 194,
         "head": "uint256 public nextWithdrawalId",
         "notice": "",
         "details": "",
@@ -1508,7 +1500,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "payHead",
-        "line": 198,
+        "line": 196,
         "head": "uint256 public payHead",
         "notice": "",
         "details": "First withdrawal not yet paid.",
@@ -1516,7 +1508,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "cumOwed",
-        "line": 200,
+        "line": 198,
         "head": "uint256 public cumOwed",
         "notice": "",
         "details": "All USDC ever owed to and paid to withdrawers.",
@@ -1524,7 +1516,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "cumPaid",
-        "line": 201,
+        "line": 199,
         "head": "uint256 public cumPaid",
         "notice": "",
         "details": "",
@@ -1532,7 +1524,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "withdrawals",
-        "line": 202,
+        "line": 200,
         "head": "mapping(uint256 id => Withdrawal) public withdrawals",
         "notice": "",
         "details": "",
@@ -1540,7 +1532,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "lockupSeconds",
-        "line": 207,
+        "line": 205,
         "head": "uint32 public lockupSeconds",
         "notice": "",
         "details": "Share lock-up (seconds after a deposit) and the HyperEVM liquidity buffer (bps of the NAV), set at creation.",
@@ -1548,7 +1540,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "liquidityBufferBps",
-        "line": 208,
+        "line": 206,
         "head": "uint16 public liquidityBufferBps",
         "notice": "",
         "details": "",
@@ -1556,7 +1548,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "lockedUntil",
-        "line": 210,
+        "line": 208,
         "head": "mapping(address holder => uint64) public lockedUntil",
         "notice": "",
         "details": "Until when a holder's shares cannot be withdrawn or moved (their latest deposit plus the lock-up).",
@@ -1564,7 +1556,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "depositBlock",
-        "line": 213,
+        "line": 211,
         "head": "mapping(address holder => uint64) public depositBlock",
         "notice": "",
         "details": "Block of each holder's latest deposit: shares wait CORE_CREDIT_BLOCKS before they can be withdrawn, so nobody leaves while their own deposit may still be on its way to HyperCore.",
@@ -1572,7 +1564,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "revocations",
-        "line": 215,
+        "line": 213,
         "head": "uint32 public revocations",
         "notice": "",
         "details": "Revocations so far: each emergency revocation registers a fresh, never-used address as the agent.",
@@ -1580,7 +1572,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "isMarket",
-        "line": 221,
+        "line": 219,
         "head": "mapping(uint32 asset => bool) public isMarket",
         "notice": "",
         "details": "",
@@ -1588,7 +1580,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "drawdownLastSeenAt",
-        "line": 230,
+        "line": 228,
         "head": "uint64 public drawdownLastSeenAt",
         "notice": "",
         "details": "Last sighting of the drawdown (`triggerEmergency`): sightings more than PRICE_CONFIRM_DELAY / 4 apart start the confirmation again.",
@@ -1596,23 +1588,15 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "drawdownClearBlock",
-        "line": 233,
+        "line": 231,
         "head": "uint64 public drawdownClearBlock",
         "notice": "",
         "details": "First block a confirmation in progress saw the price back above the limit: only a price that stays up for CORE_CREDIT_BLOCKS forgets the drawdown, so a moment's lift cannot.",
         "type": "uint64"
       },
       {
-        "name": "lastDexMoveBlock",
-        "line": 235,
-        "head": "uint64 public lastDexMoveBlock",
-        "notice": "",
-        "details": "Block of the last move of USDC to a HIP-3 dex (`moveDexUsdc`).",
-        "type": "uint64"
-      },
-      {
         "name": "recentOpen",
-        "line": 240,
+        "line": 236,
         "head": "uint256 public recentOpen",
         "notice": "",
         "details": "Strict mode: notional of the opening perp IOCs sent within CORE_CREDIT_BLOCKS of `recentOpenBlock` and the perp notional when the first of them was sent (what the positions grew by since shows what landed), and of each resting opening order by its client id until `cancelOrder` releases it (filled or not, so a filled one counts twice until then). Both count towards MAX_EXPOSURE_BPS.",
@@ -1620,7 +1604,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "recentOpenBase",
-        "line": 241,
+        "line": 237,
         "head": "uint256 public recentOpenBase",
         "notice": "",
         "details": "",
@@ -1628,7 +1612,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "recentOpenBlock",
-        "line": 242,
+        "line": 238,
         "head": "uint64 public recentOpenBlock",
         "notice": "",
         "details": "",
@@ -1636,7 +1620,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "restingOpen",
-        "line": 243,
+        "line": 239,
         "head": "uint256 public restingOpen",
         "notice": "",
         "details": "",
@@ -1644,7 +1628,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "restingOpenOf",
-        "line": 244,
+        "line": 240,
         "head": "mapping(uint128 cloid => uint256) public restingOpenOf",
         "notice": "",
         "details": "",
@@ -1652,7 +1636,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "createdBlock",
-        "line": 246,
+        "line": 242,
         "head": "uint64 public createdBlock",
         "notice": "",
         "details": "Block the vault was created in: Agent-mode `trackSpot` takes only spot pairs the factory set before it.",
@@ -1660,7 +1644,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "lastOrderBlock",
-        "line": 250,
+        "line": 246,
         "head": "uint64 public lastOrderBlock",
         "notice": "",
         "details": "For measuring closing costs (Strict mode): the blocks of the last strict order and of the last closing orders, a count of closing sends, and perp USD the contract moved from the perp dexes to spot.",
@@ -1668,7 +1652,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "lastCloseBlock",
-        "line": 251,
+        "line": 247,
         "head": "uint64 public lastCloseBlock",
         "notice": "",
         "details": "",
@@ -1676,7 +1660,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "closeSends",
-        "line": 252,
+        "line": 248,
         "head": "uint64 public closeSends",
         "notice": "",
         "details": "",
@@ -1684,7 +1668,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "perpOut",
-        "line": 253,
+        "line": 249,
         "head": "uint256 public perpOut",
         "notice": "",
         "details": "",
@@ -1692,7 +1676,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "perpOutBlock",
-        "line": 257,
+        "line": 253,
         "head": "uint64 public perpOutBlock",
         "notice": "",
         "details": "Block of the last move of perp USD to spot, the one before it, and `perpOut` before that block's moves: precompiles show the account as of the block's start, so a closing cost is measured against `perpOut` as of then too.",
@@ -1700,7 +1684,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "totalHeld",
-        "line": 262,
+        "line": 258,
         "head": "uint256 public totalHeld",
         "notice": "",
         "details": "",
@@ -1708,7 +1692,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "untrackedPeakPx",
-        "line": 265,
+        "line": 261,
         "head": "mapping(uint64 token => uint256) public untrackedPeakPx",
         "notice": "",
         "details": "Highest spot price seen for each untracked token sold after a stop (1e8 x USD).",
@@ -1716,7 +1700,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "paidPerShare",
-        "line": 274,
+        "line": 270,
         "head": "uint256 public paidPerShare",
         "notice": "",
         "details": "Distribution after a stop, in rounds: USDC paid per share so far (18 decimals, as a share price), what each holder has been paid per share, the next holder of the current round, and USDC set aside for holders and not yet sent.",
@@ -1724,7 +1708,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "holderPaidPerShare",
-        "line": 275,
+        "line": 271,
         "head": "mapping(address holder => uint256) public holderPaidPerShare",
         "notice": "",
         "details": "",
@@ -1732,7 +1716,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "distributeCursor",
-        "line": 276,
+        "line": 272,
         "head": "uint256 public distributeCursor",
         "notice": "",
         "details": "",
@@ -1740,7 +1724,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "distributionOwed",
-        "line": 277,
+        "line": 273,
         "head": "uint256 public distributionOwed",
         "notice": "",
         "details": "",
@@ -2008,13 +1992,6 @@ export const CONTRACT_DOCS: DocContract[] = [
         "line": 87
       },
       {
-        "name": "Hip3ShareTooHigh",
-        "signature": "Hip3ShareTooHigh(uint256 value, uint256 max)",
-        "notice": "",
-        "file": "src/interfaces/IOpenVault.sol",
-        "line": 92
-      },
-      {
         "name": "InvalidTraderExpiry",
         "signature": "InvalidTraderExpiry(uint64 expiry)",
         "notice": "",
@@ -2033,7 +2010,7 @@ export const CONTRACT_DOCS: DocContract[] = [
         "signature": "MarkOffOracle(uint256 markPx, uint256 oraclePx)",
         "notice": "",
         "file": "src/interfaces/IOpenVault.sol",
-        "line": 93
+        "line": 92
       },
       {
         "name": "MarketNotAllowed",
@@ -2124,7 +2101,7 @@ export const CONTRACT_DOCS: DocContract[] = [
         "signature": "SharesNotTransferable()",
         "notice": "",
         "file": "src/interfaces/IOpenVault.sol",
-        "line": 96
+        "line": 95
       },
       {
         "name": "Slippage",
@@ -4338,7 +4315,7 @@ export const CONTRACT_DOCS: DocContract[] = [
         "signature": "MarkOffOracle(uint256 markPx, uint256 oraclePx)",
         "notice": "",
         "file": "src/interfaces/IOpenVault.sol",
-        "line": 93
+        "line": 92
       },
       {
         "name": "OrderTooLarge",

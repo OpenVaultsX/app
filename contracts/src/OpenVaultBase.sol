@@ -110,8 +110,6 @@ abstract contract OpenVaultBase is IOpenVault, ERC20, Initializable, ReentrancyG
     uint256 public constant MAX_EXPOSURE_BPS = 30_000;
     /// @dev Most perp dexes (main and HIP-3) the NAV counts.
     uint256 public constant MAX_PERP_DEXES = 8;
-    /// @dev Strict mode: most of the NAV one HIP-3 dex may hold, so a deployer who misbehaves (H3) costs at most this.
-    uint256 public constant HIP3_MAX_SHARE_BPS = 2500;
     /// @dev Most spot tokens the NAV counts.
     uint256 public constant MAX_TRACKED_SPOTS = 8;
     /// @dev Most Hyperliquid vaults (such as HLP) the NAV counts.
@@ -231,8 +229,6 @@ abstract contract OpenVaultBase is IOpenVault, ERC20, Initializable, ReentrancyG
     /// @dev First block a confirmation in progress saw the price back above the limit: only a price that stays up for
     ///      CORE_CREDIT_BLOCKS forgets the drawdown, so a moment's lift cannot.
     uint64 public drawdownClearBlock;
-    /// @dev Block of the last move of USDC to a HIP-3 dex (`moveDexUsdc`).
-    uint64 public lastDexMoveBlock;
     /// @dev Strict mode: notional of the opening perp IOCs sent within CORE_CREDIT_BLOCKS of `recentOpenBlock` and the
     ///      perp notional when the first of them was sent (what the positions grew by since shows what landed), and
     ///      of each resting opening order by its client id until `cancelOrder` releases it (filled or not, so a filled

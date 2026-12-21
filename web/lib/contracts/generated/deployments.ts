@@ -11,7 +11,7 @@ export const deployments: Record<number, Deployment> = {
     "factory": "0x09635F643e140090A9A8Dcd712eD6285858ceBef",
     "feeRouter": "0x4ed7c70F96B99c776995fB64377f0d4aB3B0e1C1",
     "implementation": "0x7a2088a1bFc9d81c55368AE168C2C02570cB814F",
-    "startBlock": 5,
+    "startBlock": 7,
     "vaultProfiles": "0xE6E340D132b5f46d1e472DebcD681B2aBc16e57E",
     "localCore": "0x5FbDB2315678afecb367f032d93F642f64180aa3",
     "localMarkets": [

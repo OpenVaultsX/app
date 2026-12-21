@@ -30,7 +30,7 @@ Source: `src/OpenVault.sol:32`
 | `placeOrder(uint32, bool, uint64, uint64, bool, uint8, uint128)` | not in emergency, after activation | Strict mode: places a limit order (perp, or an allowed spot pair) after checking it against the vault rules. The leader or the trading key (`setTrader`). |
 | `cancelOrder(uint32, uint128)` | after activation | Strict mode: cancels an order by its client order id. The leader or the trading key. It also releases a resting opening order from the exposure cap, so cancel one that has filled to free its room. |
 | `moveUsdc(uint64, bool)` | not in emergency, after activation | Moves USDC between the vault's perp and spot balances on HyperCore (spot orders pay from spot). The leader or, in strict mode, the trading key. |
-| `moveDexUsdc(uint32, uint64, bool)` | not in emergency, after activation | Strict mode: moves `usd` USDC (6 decimals) from the main perp dex to HIP-3 dex `dex` (`toDex`), or back. Only a dex one of the vault's markets is on; the dex may hold at most HIP3_MAX_SHARE_BPS of the NAV after the move. The leader or the trading key. |
+| `moveDexUsdc(uint32, uint64, bool)` | not in emergency, after activation | Strict mode: moves `usd` USDC (6 decimals) from the main perp dex to HIP-3 dex `dex` (`toDex`), or back. Only a dex one of the vault's markets is on, so only one the platform allowed. The leader or the trading key. |
 | `addPerpDex(uint32)` | leader only, not in emergency | Counts another perp dex (HIP-3) in the NAV. Append-only, so the NAV can only become more complete. |
 | `trackSpot(uint64, uint64)` | leader only, not in emergency | Counts a non-USDC spot token in the NAV at the oracle of the same coin's perp. Only pairs the factory allows. Append-only. |
 | `trackCoreVault(address)` | leader only, not in emergency | Counts the vault's equity in a HyperCore vault (e.g. HLP) in the NAV. Append-only. |
@@ -88,7 +88,6 @@ Source: `src/OpenVault.sol:32`
 | `HIP3_ASSET_OFFSET` | `uint32` | HIP-3 perps have order asset ids 100000 + dex * 10000 + index. |
 | `MAX_EXPOSURE_BPS` | `uint256` | Strict mode: most perp notional the vault may hold or have on its way, in basis points of its NAV. With no cap, orders each within the per-order limit could add up to the market's top leverage, where a mark pushed a few percent liquidates the account at prices no band checks. |
 | `MAX_PERP_DEXES` | `uint256` | Most perp dexes (main and HIP-3) the NAV counts. |
-| `HIP3_MAX_SHARE_BPS` | `uint256` | Strict mode: most of the NAV one HIP-3 dex may hold, so a deployer who misbehaves (H3) costs at most this. |
 | `MAX_TRACKED_SPOTS` | `uint256` | Most spot tokens the NAV counts. |
 | `MAX_CORE_VAULTS` | `uint256` | Most Hyperliquid vaults (such as HLP) the NAV counts. |
 | `EMERGENCY_LEADER` | `uint8` | Emergency reason: the leader stopped the vault. |
@@ -149,7 +148,6 @@ Source: `src/OpenVault.sol:32`
 | `isMarket` | `bool` | — |
 | `drawdownLastSeenAt` | `uint64` | Last sighting of the drawdown (`triggerEmergency`): sightings more than PRICE_CONFIRM_DELAY / 4 apart start the confirmation again. |
 | `drawdownClearBlock` | `uint64` | First block a confirmation in progress saw the price back above the limit: only a price that stays up for CORE_CREDIT_BLOCKS forgets the drawdown, so a moment's lift cannot. |
-| `lastDexMoveBlock` | `uint64` | Block of the last move of USDC to a HIP-3 dex (`moveDexUsdc`). |
 | `recentOpen` | `uint256` | Strict mode: notional of the opening perp IOCs sent within CORE_CREDIT_BLOCKS of `recentOpenBlock` and the perp notional when the first of them was sent (what the positions grew by since shows what landed), and of each resting opening order by its client id until `cancelOrder` releases it (filled or not, so a filled one counts twice until then). Both count towards MAX_EXPOSURE_BPS. |
 | `recentOpenBase` | `uint256` | — |
 | `recentOpenBlock` | `uint64` | — |
@@ -212,7 +210,6 @@ Source: `src/OpenVault.sol:32`
 | `CoreAccountMissing()` |
 | `EmergencyActive()` |
 | `EmergencyConditionNotMet()` |
-| `Hip3ShareTooHigh(uint256 value, uint256 max)` |
 | `InvalidTraderExpiry(uint64 expiry)` |
 | `LeaderShareTooLow(uint256 minShareBps)` |
 | `MarkOffOracle(uint256 markPx, uint256 oraclePx)` |
