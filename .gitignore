@@ -23,3 +23,9 @@ deploy/nginx/auth.conf
 deploy/nginx/htpasswd
 contracts/deployments/.ready
 rehearsal/
+
+# mainnet rehearsal (docs/MAINNET_RUN.md): settings with API keys, logs, the local chain
+web/scripts/mainnet-run/*.env
+web/scripts/mainnet-run/*.log
+web/scripts/mainnet-run/local.json
+__pycache__/
