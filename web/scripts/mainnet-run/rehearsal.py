@@ -8,35 +8,47 @@
   python3 rehearsal.py watch VAULT [S]   only reads: a line for every change of the vault during S seconds
   python3 rehearsal.py --local A1 ...    the same on the chain of local.py
 
-It takes its settings from rehearsal.env beside it (--local: local.env, written by local.py).
+It takes every setting from rehearsal.env beside it (--local: local.env, written by local.py) and nothing from the
+shell; it stops if one is missing, the RPC is another chain, or W1 does not own the factory. The vaults A1 and B1 create
+are kept in rehearsal.vaults.json.
 Everything printed also goes to rehearsal.log.
 """
 import collections, http.client, json, os, shlex, subprocess, sys, threading, time, urllib.request
 from types import SimpleNamespace as Record
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-ENV = os.environ
-SETTINGS = os.path.join(HERE, "local.env" if "--local" in sys.argv else "rehearsal.env")
-if os.path.exists(SETTINGS):
-    with open(SETTINGS) as settings:
-        for name, _, value in (row.partition("=") for row in settings if row[:1].isalpha()):
-            ENV[name] = os.path.expandvars(" ".join(shlex.split(value, comments=True)))
-RPC = ENV.get("RPC", "https://rpc.hyperliquid.xyz/evm")
-INFO = ENV.get("INFO", "https://api.hyperliquid.xyz/info")
-DEPLOYMENT = ENV.get("DEPLOYMENT", os.path.join(HERE, "../../../contracts/deployments/999.json"))
-SIGNER = {name: ENV.get(f"SIGNER_{name.upper()}", f"--account {name}").split() for name in ("w1", "w2")}
-CLIENT = shlex.split(ENV.get("CLIENT", f"node {shlex.quote(HERE + '/keys.mjs')}"))
-GAS_CAP = int(ENV.get("GAS_CAP", 2_900_000))  # a small block holds 3M
-MAX_GWEI = 2
+LOCAL = "--local" in sys.argv
+SETTINGS = os.path.join(HERE, "local.env" if LOCAL else "rehearsal.env")
+# Every setting comes from the file, none from a default or the shell: a missing local.env must not fall back to
+# mainnet with whatever is still exported.
+if not os.path.exists(SETTINGS):
+    sys.exit(f"{SETTINGS} is missing" + (": start local.py first" if LOCAL else ": see docs/MAINNET_RUN.md section 3"))
+ENV = {}
+with open(SETTINGS) as settings:
+    for name, _, value in (row.partition("=") for row in settings if row[:1].isalpha()):
+        ENV[name] = os.path.expandvars(" ".join(shlex.split(value, comments=True)))
+NEEDED = ("CHAIN_ID", "RPC", "INFO", "EXCHANGE", "DEPLOYMENT", "SIGNER_W1", "SIGNER_W2", "CLIENT", "GAS_CAP", "MAX_GWEI",
+          "W1", "W2", "K1", "K1_KEY", "K2", "K2_KEY", "TARGET")
+if missing := [n for n in NEEDED if not ENV.get(n)]:
+    sys.exit(f"set {', '.join(missing)} in {SETTINGS}")
+if LOCAL and not ENV["RPC"].startswith("http://127.0.0.1:"):
+    sys.exit(f"--local, but RPC is {ENV['RPC']}")
+RPC, INFO, DEPLOYMENT = ENV["RPC"], ENV["INFO"], ENV["DEPLOYMENT"]
+SIGNER = {name: ENV[f"SIGNER_{name.upper()}"].split() for name in ("w1", "w2")}
+CLIENT = shlex.split(ENV["CLIENT"])
+GAS_CAP = int(ENV["GAS_CAP"])  # a small block holds 3M
+MAX_GWEI = float(ENV["MAX_GWEI"])
+CHAIN_ID = int(ENV["CHAIN_ID"])
 
 USDC = "0xb88339CB7199b77E23DB6E890353E22632Ba630f"
 MULTICALL = "0xcA11bde05977b3631167028862bE2a173976CA11"
-ZERO, MAX = "0x" + "0" * 40, 2**256 - 1
+ZERO = "0x" + "0" * 40
 U = 10**6  # one USDC
 HYPE_TOKEN, HYPE_PAIR = 150, 107
 # Perps: asset id, size decimals. The precompiles know a HIP-3 perp by its asset id less 100000.
 PERPS = {"BTC": (0, 5), "ETH": (1, 4), "SOL": (5, 2), "HYPE": (159, 2), "NVDA": (110002, 3)}
 CREATE = "createVault((string,string,uint8,uint16,uint16,uint16,uint16,uint16,uint16,uint16,uint16,address,uint32[],uint32,uint16),uint256)"
+VAULT_CREATED = "0xadd56275a85d666eab60f087c890fa45e08e81e31ebfa0466557618c64e5c48b"  # VaultCreated(address,address,string,uint8,uint256)
 COST_SETTLED = "0x20f3b16d867beae43a387d4ae5bf8016398007452dd82b89739db4c16709b028"  # CloseCostSettled
 WITHDRAWAL = "835fc6ca"  # withdrawal(uint256)
 SPENT, FAILED, REQUESTS, LOCK, LAST = [], [], collections.deque(), threading.Lock(), Record(block=0, time=0.0)
@@ -158,10 +170,13 @@ def snap(vault):
         (USDC, "70a08231" + word(vault)), core(0x801, vault, 0), core(0x801, vault, HYPE_TOKEN), core(0x803, vault),
         core(0x80F, 0, vault), core(0x80F, 1, vault), core(0x808, HYPE_PAIR), (MULTICALL, "42cbb15c")]
     r = read(calls + [core(0x800, vault, asset % 100000) for asset, _ in PERPS.values()])
-    nav, price, owed, held, stopped, evm = (None if x is None else signed(x[0]) for x in r[:6])
-    spot, hype, free, main, dex = (x or [0, 0, 0] for x in r[6:11])
-    position = {coin: signed(x[0]) if x else 0 for coin, x in zip(PERPS, r[13:])}
-    return Record(block=r[12][0], nav=nav or 0, price=price or 0, owed=owed, held=held, stopped=bool(stopped),
+    # A failed read is not a zero: "no positions" or "everything paid out" must not pass on it.
+    if None in r:
+        raise Stop(f"reading the vault: call {r.index(None)} failed")
+    nav, price, owed, held, stopped, evm = (signed(x[0]) for x in r[:6])
+    spot, hype, free, main, dex = r[6:11]
+    position = {coin: signed(x[0]) for coin, x in zip(PERPS, r[13:])}
+    return Record(block=r[12][0], nav=nav, price=price, owed=owed, held=held, stopped=bool(stopped),
                   evm=evm, spot=spot[0] // 100, hype=hype[0], hype_usd=hype[0] * r[11][0] // 10**8, free=free[0],
                   perp=signed(main[0]), dex=signed(dex[0]), position=position)
 
@@ -185,7 +200,8 @@ def during(action=lambda: None, after=8, vault=None, every=2.0):
                 continue
             try:
                 samples.append(snap(vault))
-            except Stop:
+            except Stop as e:
+                say(f"  (a reading failed: {e})")
                 continue
             if line(samples[-1]) != line(samples[-2]):
                 say(f"  {samples[-1].block}  {line(samples[-1])}")
@@ -241,7 +257,7 @@ def send(who, to, signature="", *args, value=0):
     # by its gas limit, and others fill half of a busy small block. Signed once, so sending it again after a lost answer
     # cannot spend twice.
     limit, price, tip = min(gas + max(gas // 4, 400_000), GAS_CAP), int(rpc("eth_gasPrice"), 16), 2 * 10**8
-    flags = ["--chain", 999, "--nonce", int(rpc("eth_getTransactionCount", call["from"], "latest"), 16), "--value", value,
+    flags = ["--chain", CHAIN_ID, "--nonce", int(rpc("eth_getTransactionCount", call["from"], "latest"), 16), "--value", value,
              "--gas-limit", limit, "--gas-price", 3 * price + tip, "--priority-gas-price", tip, *SIGNER[who]]
     raw = cast("mktx", *flags, to, *data)
     tx = cast("keccak", raw)
@@ -267,10 +283,14 @@ def send(who, to, signature="", *args, value=0):
 
 
 def key(number, *args):
-    """An action signed by API key K1 or K2. Returns whether HyperCore took it."""
-    env = {**ENV, "KEY": ENV[f"K{number}_KEY"], "VAULT": V()}
+    """An action signed by API key K1 or K2. Returns whether HyperCore took it: exit 0 took, 1 HyperCore answered
+    with a refusal. Anything else (no answer, a 429, a bug) stops the step: it says nothing about the key."""
+    env = {"PATH": os.environ["PATH"], "KEY": ENV[f"K{number}_KEY"], "VAULT": V(), "EXCHANGE": ENV["EXCHANGE"],
+           "CHAIN_ID": str(CHAIN_ID)}
     run = subprocess.run([*CLIENT, *map(str, args)], capture_output=True, text=True, env=env)
     say(f"  K{number} {' '.join(map(str, args))}:", " ".join((run.stdout or run.stderr).split())[:300])
+    if run.returncode not in (0, 1):
+        raise Stop(f"K{number} {args[0]}: no answer from HyperCore ({run.returncode})")
     return run.returncode == 0
 
 
@@ -307,7 +327,10 @@ def key_order(number, buy, usd, *flags, lots=None):
 
 # ---------------------------------------------------------------- the platform
 
-CREATED = {}
+# The vaults this run created, by part, taken from their VaultCreated events: anyone can create a vault, so the newest
+# one on the factory need not be ours.
+CREATED_FILE = os.path.join(HERE, "local.vaults.json" if LOCAL else "rehearsal.vaults.json")
+CHECKED = {}
 
 
 def platform(name):
@@ -315,27 +338,41 @@ def platform(name):
 
 
 def V():
-    """The newest vault of the current part: Strict in A, Agent in B. VAULT=0x... names another."""
-    if "VAULT" in ENV:
-        return ENV["VAULT"]
-    if PART not in CREATED:
-        found = cast("call", "--rpc-url", RPC, platform("factory"), "vaults()(address[])").strip("[]").replace(" ", "").split(",")
-        for vault in reversed([v for v in found if v]):
-            if get(vault, "mode()") == (PART == "A"):
-                CREATED[PART] = vault
-                break
-        else:
-            raise Stop(f"no vault {PART} yet")
-    return CREATED[PART]
+    """Vault A in part A, vault B in part B, as A1 and B1 created them; checked to be led by W1."""
+    created = json.load(open(CREATED_FILE)) if os.path.exists(CREATED_FILE) else {}
+    if PART not in created:
+        raise Stop(f"no vault {PART} yet: run {PART}1 first")
+    vault = created[PART]
+    if CHECKED.get(PART) != vault:
+        if f"0x{get(vault, 'leader()'):040x}" != ENV["W1"].lower():
+            raise Stop(f"{vault} is not led by W1")
+        CHECKED[PART] = vault
+    return vault
 
 
 def create(name, mode, agent, markets, hype):
     settings = f"({name},{name},{mode},2000,0,0,0,10000,100,100,5000,{agent},{markets},0,0)"
-    fee = get(platform("factory"), "creationFee()")
-    send("w1", USDC, "approve(address,uint256)", platform("factory"), 100 * U)
-    send("w1", platform("factory"), CREATE, settings, 100 * U, value=fee + hype)
-    CREATED.clear()
+    factory = platform("factory")
+    fee = get(factory, "creationFee()")
+    send("w1", USDC, "approve(address,uint256)", factory, 100 * U)
+    receipt = send("w1", factory, CREATE, settings, 100 * U, value=fee + hype)
+    vault = next("0x" + e["topics"][1][-40:] for e in receipt["logs"]
+                 if e["address"].lower() == factory.lower() and e["topics"][0] == VAULT_CREATED)
+    created = json.load(open(CREATED_FILE)) if os.path.exists(CREATED_FILE) else {}
+    json.dump({**created, PART: vault}, open(CREATED_FILE, "w"))
     say("  vault", V())
+
+
+# The guards as the site sets them (web/lib/config/constants.ts): a deposit refuses a share price more than 1% above the
+# quote, a withdrawal pays at least the simulated amount less 0.5%.
+DEPOSIT_PRICE_ROOM_BPS, WITHDRAW_SLIPPAGE_BPS = 100, 50
+
+
+def deposit(usd):
+    """W2 deposits `usd`: approves exactly that, with the site's price guard."""
+    send("w2", USDC, "approve(address,uint256)", V(), usd * U)
+    most = get(V(), "sharePrice()") * (10_000 + DEPOSIT_PRICE_ROOM_BPS) // 10_000
+    send("w2", V(), "deposit(uint256,uint256)", usd * U, most)
 
 
 def shares(usd):
@@ -356,7 +393,12 @@ def withdraw(who, amount, by, markets="[]"):
 
     def act():
         nonlocal calls
-        send(who, V(), "withdraw(uint256,uint256,uint32[])", amount(), 0, markets)
+        n = amount()
+        # The least it accepts, as the site: the amount the same call pays now (less the worst-case closing cost the
+        # contract holds back), less 0.5%.
+        call = {"from": ENV[who.upper()], "to": V(), "data": cast("calldata", "withdraw(uint256,uint256,uint32[])", n, 0, markets)}
+        least = int(rpc("eth_call", call, "latest"), 16) * (10_000 - WITHDRAW_SLIPPAGE_BPS) // 10_000
+        send(who, V(), "withdraw(uint256,uint256,uint32[])", n, least, markets)
         r.held = get(V(), "totalHeld()") / U
         for _ in range(20):
             left = [i for i, (paid, _) in enumerate(records()) if not paid]
@@ -397,8 +439,10 @@ def resting():
 
 def stop():
     """triggerEmergency by W1, with a cancel for every resting order. Works at any moment of either vault."""
-    asset = {"@107": 10107, **{coin: PERPS[coin][0] for coin in PERPS}}
+    asset = {"@107": 10107, "xyz:NVDA": PERPS["NVDA"][0], **{coin: PERPS[coin][0] for coin in PERPS}}
     orders = resting()
+    if unknown := [coin for coin in orders if coin not in asset]:
+        raise Stop(f"resting orders on {unknown}: cancel them by hand with the vault's cancelOrder, then run the step again")
     send("w1", V(), "triggerEmergency(uint256,uint32[],uint32[],uint64[])", 0, "[159]" if PART == "B" else "[]",
          json.dumps([asset[coin] for coin in orders]), json.dumps(list(orders.values())))
 
@@ -439,9 +483,8 @@ def A1():
 
 def A2():
     "W2 deposits 100"
-    send("w2", USDC, "approve(address,uint256)", V(), MAX)
     price = snap(V()).price
-    s = during(lambda: send("w2", V(), "deposit(uint256,uint256)", 100 * U, MAX), 12, every=1.1)
+    s = during(lambda: deposit(100), 12, every=1.1)
     steady("deposit", s, price, 0.1)
     worth = get(V(), "balanceOf(address)", ENV["W2"]) * price / 1e36
     ok("shares worth 99.99 at the price before", abs(worth - 99.99) < 0.1, f"{worth:.4f}")
@@ -509,7 +552,7 @@ def A8():
 def A9():
     "W2 deposits 60 while positions are open"
     price = snap(V()).price
-    s = during(lambda: send("w2", V(), "deposit(uint256,uint256)", 60 * U, MAX), 12, every=1.1)
+    s = during(lambda: deposit(60), 12, every=1.1)
     steady("deposit", s, price, 0.5)
 
 
@@ -529,7 +572,10 @@ def A10():
 
 def A11():
     "W1 stops the vault: two cancels and six closes in one transaction"
-    ok("stopped", during(stop)[-1].stopped)
+    s = during(stop, 6)[-1]
+    ok("stopped", s.stopped)
+    # Checklist item 46 is whether the stop's own transaction does it all; noted, not failed: the way out goes on.
+    say(f"  NOTE item 46: after the stop transaction, positions {s.position}, resting orders {resting()}")
     s = close_rest()
     ok("HYPE sold, less than 10 USD of it left", s.hype_usd < 10 * U, f"{s.hype / 1e8} HYPE")
     ok("no resting orders", not resting(), resting())
@@ -674,14 +720,23 @@ def where():
     return equity, free, claimable
 
 
+def until(what, test, seconds=60):
+    """Reads the account every 2 s until `test` holds: HyperCore runs a vault transfer seconds after the block."""
+    for _ in range(seconds // 2):
+        position = where()
+        if test(*position):
+            return position
+        time.sleep(2)
+    raise Stop(f"{what} after {seconds} s")
+
+
 def take_out(usd):
     b = usdc(ENV["W2"])
+    on_core = where()[1]
     send("w2", account(), "withdraw(address,uint64)", ENV["TARGET"], usd * U)
-    time.sleep(8)  # HyperCore runs a vault transfer 4 s after the block
-    where()
+    until("nothing out of the vault", lambda equity, free, claimable: free > on_core)
     send("w2", account(), "collect()")
-    time.sleep(3)
-    where()
+    until("nothing on HyperEVM", lambda equity, free, claimable: claimable > 0 and free == 0)
     send("w1", account(), "claim()")
     return got("W2", b)
 
@@ -696,10 +751,9 @@ def C1():
     send("w1", platform("accountFactory"), value=3 * 10**16)
     send("w2", USDC, "approve(address,uint256)", platform("accountFactory"), 20 * U)
     send("w2", platform("accountFactory"), "deposit(address,uint256)", ENV["TARGET"], 20 * U)
-    time.sleep(3)
+    until("the deposit has not arrived", lambda equity, free, claimable: free > 0)
     send("w1", account(), "investPending()")
-    time.sleep(8)
-    equity = where()[0]
+    equity = until("nothing in the vault", lambda equity, free, claimable: equity > 0)[0]
     ok("20 USDC in the vault", abs(equity - 20 * U) < U / 5, equity / U)
 
 
@@ -760,6 +814,18 @@ def balances():
     say("  " + ", ".join(f"{name} {r[2 * i][0] / U:.6f} USDC {r[2 * i + 1][0] / 1e18:.6f} HYPE" for i, name in enumerate(who)))
 
 
+def platform_check():
+    """The chain and the platform are the ones the settings name: the chain id, code at the factory, W1 its owner."""
+    chain = int(rpc("eth_chainId"), 16)
+    if chain != CHAIN_ID:
+        raise Stop(f"RPC is chain {chain}, the settings say {CHAIN_ID}")
+    factory = platform("factory")
+    if rpc("eth_getCode", factory, "latest") in ("0x", ""):
+        raise Stop(f"no factory at {factory} ({DEPLOYMENT})")
+    if f"0x{get(factory, 'owner()'):040x}" != ENV["W1"].lower():
+        raise Stop(f"W1 does not own the factory at {factory}")
+
+
 def main():
     global PART
     steps = {n: f for n, f in globals().items() if (n[0] in "ABC" and n[1:].isdigit()) or n == "end"}
@@ -773,6 +839,7 @@ def main():
     names = [n for a in names for n in ([s for s in steps if s[0] == a] if a in ("A", "B") else [a])]
     if not names or any(n not in steps for n in names):
         sys.exit(__doc__)
+    platform_check()
     for name in names:
         PART = name[0]
         say(f"\n{name}  {time.strftime('%Y-%m-%d %H:%M:%S', time.gmtime())} UTC  {steps[name].__doc__}")

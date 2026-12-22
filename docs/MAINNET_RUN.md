@@ -86,9 +86,20 @@ cast wallet new ~/.foundry/keystores w1    # the same for w2, with the same pass
 cast wallet new                            # K1; once more for K2. These are API keys, they hold no money
 ```
 
-`web/scripts/mainnet-run/rehearsal.env` (git-ignored):
+`web/scripts/mainnet-run/rehearsal.env` (git-ignored). The script takes every setting from it and none from the shell
+or a default; it stops if one is missing, if `RPC` answers with another chain id, or if W1 does not own the factory.
 
 ```sh
+CHAIN_ID=999
+RPC=https://rpc.hyperliquid.xyz/evm
+INFO=https://api.hyperliquid.xyz/info
+EXCHANGE=https://api.hyperliquid.xyz                 # keys.mjs signs to $EXCHANGE/exchange
+DEPLOYMENT=../../../contracts/deployments/999.json
+SIGNER_W1="--account w1"
+SIGNER_W2="--account w2"
+CLIENT="node keys.mjs"
+GAS_CAP=2900000                                      # a small block holds 3M
+MAX_GWEI=2                                           # steps other than the ways out wait above this gas price
 W1=0x…
 W2=0x…
 K1=0x…
@@ -107,10 +118,10 @@ minute:
 
 ```sh
 set -a; . web/scripts/mainnet-run/rehearsal.env; set +a; cd contracts
-bigblocks() { KEY=$(cast wallet decrypt-keystore w1 | grep -o '0x[0-9a-fA-F]\{64\}') node ../web/scripts/mainnet-run/keys.mjs bigblocks $1; }
+bigblocks() { KEY=$(cast wallet decrypt-keystore w1 | grep -o '0x[0-9a-fA-F]\{64\}') EXCHANGE=$EXCHANGE CHAIN_ID=$CHAIN_ID node ../web/scripts/mainnet-run/keys.mjs bigblocks $1; }
 
 # W1's HyperCore account: big blocks cannot be switched on without it. Takes more than $1 of HYPE
-cast send 0x2222222222222222222222222222222222222222 --value 0.02ether --account w1 --rpc-url https://rpc.hyperliquid.xyz/evm
+cast send 0x2222222222222222222222222222222222222222 --value 0.02ether --account w1 --rpc-url $RPC
 bigblocks on
 OWNER=$W1 CREATION_FEE=1500000000000000 PLATFORM_ENTRY_FEE_BPS=1 PLATFORM_FEE_SHARE_BPS=500 ACCOUNT_ENTRY_FEE_BPS=1 \
   BUILDER=0x0000000000000000000000000000000000000000 BUILDER_MAX_FEE_RATE=50 \
@@ -162,17 +173,17 @@ from the prices of the moment. On the model the same amounts also work with pric
 
 ### B. Agent vault: keys K1 and K2
 
-| Step | Action                                                                  | Expected                                              | What it proves                                      |
-| ---- | ----------------------------------------------------------------------- | ----------------------------------------------------- | --------------------------------------------------- |
-| B1   | W1 creates the vault: 100 USDC, 0.03 HYPE, key K1; W2 calls `activate`  | share price 1.00                                      | the contract registers the key, anyone can activate |
-| B2   | K1 sets 1x and buys $85 of the HYPE perp                                | 1.33 HYPE, 15.6 USDC free                             | a key registered by the contract trades             |
-| B3   | W1 withdraws 40                                                         | 0.53 HYPE closed, 39.98 received                      | a withdrawal larger than the free margin            |
-| B4   | W1 replaces K1 with K2                                                  | K1 is refused, K2 sells 0.39 HYPE                     | key rotation                                        |
-| B5   | K2 tries to send 1 USDC to W2: `agentSendAsset`, `withdraw3`, `usdSend` | all three refused                                     | the key cannot take money out                       |
-| B6   | K2 switches to unified mode, W2 calls `recover(5)`                      | NAV unchanged, standard mode again                    | unified mode counts nothing twice                   |
-| B7   | K2 hides 12 USDC on dex xyz, W2 calls `recover(1)`                      | NAV 60 → 48 → 60, the vault works on                  | anyone can bring hidden money back                  |
-| B8   | K2 lends 10 USDC, W2 calls `recover(4)`                                 | NAV 60 → 50 → 60, the vault is stopped, K2 is refused | automatic stop and key revocation                   |
-| B9   | W2 calls `emergencyClose` and `distribute`                              | 59.94 to W1                                           | payout without the leader or a key                  |
+| Step | Action                                                                  | Expected                                              | What it proves                                                                                                                                                                                   |
+| ---- | ----------------------------------------------------------------------- | ----------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| B1   | W1 creates the vault: 100 USDC, 0.03 HYPE, key K1; W2 calls `activate`  | share price 1.00                                      | the contract registers the key, anyone can activate                                                                                                                                              |
+| B2   | K1 sets 1x and buys $85 of the HYPE perp                                | 1.33 HYPE, 15.6 USDC free                             | a key registered by the contract trades                                                                                                                                                          |
+| B3   | W1 withdraws 40                                                         | 0.53 HYPE closed, 39.98 received                      | a withdrawal larger than the free margin                                                                                                                                                         |
+| B4   | W1 replaces K1 with K2                                                  | K1 is refused, K2 sells 0.39 HYPE                     | key rotation                                                                                                                                                                                     |
+| B5   | K2 tries to send 1 USDC to W2: `agentSendAsset`, `withdraw3`, `usdSend` | all three refused                                     | the key cannot send the vault's money with `agentSendAsset`; `withdraw3` and `usdSend` are user-signed, so HyperCore reads them as K2's own (empty) account and they say nothing about the vault |
+| B6   | K2 switches to unified mode, W2 calls `recover(5)`                      | NAV unchanged, standard mode again                    | unified mode counts nothing twice                                                                                                                                                                |
+| B7   | K2 hides 12 USDC on dex xyz, W2 calls `recover(1)`                      | NAV 60 → 48 → 60, the vault works on                  | anyone can bring hidden money back                                                                                                                                                               |
+| B8   | K2 lends 10 USDC, W2 calls `recover(4)`                                 | NAV 60 → 50 → 60, the vault is stopped, K2 is refused | automatic stop and key revocation                                                                                                                                                                |
+| B9   | W2 calls `emergencyClose` and `distribute`                              | 59.94 to W1                                           | payout without the leader or a key                                                                                                                                                               |
 
 ### C. A Hyperliquid vault through `VaultAccountFactory`
 
@@ -198,27 +209,28 @@ Do not repeat a step that has already sent a transaction. Look at the state with
 `python3 rehearsal.py watch <vault> 30`. The money can be taken out at any moment: `A11 A12` for vault A, `B9` for vault
 B, `C3` a day after the deposit for C. Then start the part over.
 
-| What you see                                                        | What it is                                                                          | What to do                                                                                                                     |
-| ------------------------------------------------------------------- | ----------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
-| `FAIL` before the first transaction: gas, mark against oracle, time | an outside condition                                                                | wait, run the same step                                                                                                        |
-| `STOPPED: … MarkOffOracle` or `Locked`                              | the contract asks to wait, nothing was sent                                         | the same                                                                                                                       |
-| An order did not fill, or only in part                              | HyperCore refused it                                                                | find the reason (command 1). `iocCancelRejected`: the price moved, start the part over. Anything else is a bug in the contract |
-| `price within …`                                                    | the share price jumped in two readings in a row                                     | compare with the market. If the market stood still, the NAV is wrong and the part has failed                                   |
-| `every withdrawal record paid`                                      | a payout did not arrive                                                             | the vault has almost no HYPE: command 2. Otherwise command 3 every 30 s                                                        |
-| `no positions`                                                      | the stop did not close everything                                                   | command 4 once a minute: the price tolerance grows by 0.5% an hour                                                             |
-| `charged the measured closing cost`                                 | the contract could not measure the closing cost and kept the worst case, up to $0.4 | repeat the part. Twice in a row is a bug in the measurement                                                                    |
-| `nothing moved` in A6                                               | HyperCore moved part of the amount                                                  | the withdrawal queue rests on a wrong assumption, A has failed                                                                 |
-| `ACCEPTED` in B5, `K1 is refused`, `K2 is refused`                  | the key takes money out, or trades after it was revoked                             | do not launch Agent mode                                                                                                       |
-| `TARGET takes deposits`                                             | the Hyperliquid vault is closed for deposits                                        | put another one from app.hyperliquid.xyz/vaults into `TARGET`, not HLP                                                         |
-| `is not in a block after 60 s`                                      | blocks are full                                                                     | `cast receipt <tx>`: if it went through, look at the state; if not, wait                                                       |
-| `429`, timeouts                                                     | the RPC's limit, 100 requests a minute                                              | add `RPC=https://hyperliquid.drpc.org` to `rehearsal.env`                                                                      |
-| The deploy broke off                                                |                                                                                     | the same command with `--resume`                                                                                               |
+| What you see                                                        | What it is                                                                                       | What to do                                                                                                                     |
+| ------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------ |
+| `FAIL` before the first transaction: gas, mark against oracle, time | an outside condition                                                                             | wait, run the same step                                                                                                        |
+| `STOPPED: … MarkOffOracle` or `Locked`                              | the contract asks to wait; this transaction was not sent, earlier ones of the step may have been | check `rehearsal.log` for what went through before repeating the step: C1, A7 and A10 send several                             |
+| An order did not fill, or only in part                              | HyperCore refused it                                                                             | find the reason (command 1). `iocCancelRejected`: the price moved, start the part over. Anything else is a bug in the contract |
+| `price within …`                                                    | the share price jumped in two readings in a row                                                  | compare with the market. If the market stood still, the NAV is wrong and the part has failed                                   |
+| `every withdrawal record paid`                                      | a payout did not arrive                                                                          | the vault has almost no HYPE: command 2. Otherwise command 3 every 30 s                                                        |
+| `no positions`                                                      | the stop did not close everything                                                                | command 4 once a minute: the price tolerance grows by 0.5% an hour                                                             |
+| `charged the measured closing cost`                                 | the contract could not measure the closing cost and kept the worst case, up to $0.4              | repeat the part. Twice in a row is a bug in the measurement                                                                    |
+| `nothing moved` in A6                                               | HyperCore moved part of the amount                                                               | the withdrawal queue rests on a wrong assumption, A has failed                                                                 |
+| `ACCEPTED` in B5, `K1 is refused`, `K2 is refused`                  | the key takes money out, or trades after it was revoked                                          | do not launch Agent mode                                                                                                       |
+| `TARGET takes deposits`                                             | the Hyperliquid vault is closed for deposits                                                     | put another one from app.hyperliquid.xyz/vaults into `TARGET`, not HLP                                                         |
+| `is not in a block after 60 s`                                      | blocks are full                                                                                  | `cast receipt <tx>`: if it went through, look at the state; if not, wait                                                       |
+| `429`, timeouts, `no answer from HyperCore`                         | the RPC's or the API's limit, 100 requests a minute                                              | set `RPC=https://hyperliquid.drpc.org` in `rehearsal.env`; for the API, wait a minute                                          |
+| `STOPPED: … is not led by W1`, `W1 does not own the factory`        | `rehearsal.vaults.json` or `DEPLOYMENT` points at someone else's contract                        | stop: nothing was sent. Fix the file; never point the script at a vault it did not create                                      |
+| The deploy broke off                                                |                                                                                                  | the same command with `--resume`                                                                                               |
 
 ```sh
-send() { cast send --rpc-url https://rpc.hyperliquid.xyz/evm "$@"; }
+send() { cast send --rpc-url $RPC "$@"; }
 
 # 1. the vault's last orders and why they were refused
-curl -s https://api.hyperliquid.xyz/info -H 'Content-Type: application/json' \
+curl -s $INFO -H 'Content-Type: application/json' \
   -d '{"type":"historicalOrders","user":"<vault>"}' | jq -c '.[:5][] | [.order.coin, .order.side, .order.limitPx, .status]'
 # 2. HYPE to pay for transfers
 send <vault> 'fundCoreGas()' --value 0.02ether --account w1
@@ -242,9 +254,9 @@ Keep `rehearsal.log`: it has the transaction hashes for the "Result" column of
 [TESTNET_CHECKLIST.md](TESTNET_CHECKLIST.md). Do not commit `contracts/deployments/999.json` and `contracts/broadcast/`
 from this clone: production will have its own.
 
-**Checklist items the run answers:** 3 (B5), 10 (deploy), 13 and 39 (C2, C3), 16 (A6), 20 (the gas of every transaction
-is in the log), 21 (B7), 27 and 35 (B6–B8, without vaults, staking and sub-accounts), 28 (`recover` 1, 4, 5), 30 (C1),
-32 and 37 (B8), 46 (A11), 51 (C1, C2).
+**Checklist items the run answers:** 3 (B5), 10 (deploy), 13 and 39 (C2, C3), 16 (A6), 20 in part (the gas of every
+transaction is in the log, up to 6 markets; 10 and 20 markets and 30 payouts stay open), 21 (B7), 27 and 35 (B6–B8, without vaults, staking and sub-accounts), 28 (`recover` 1, 4, 5), 30 (C1),
+32 and 37 (B8), 46 (A11: the log notes what the stop transaction left), 51 (C1, C2).
 
 ## 8. What the run does not check
 

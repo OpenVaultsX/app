@@ -23,11 +23,14 @@ MULTICALL = "0xcA11bde05977b3631167028862bE2a173976CA11"
 # anvil's published test accounts #0 - #3 and the keys of #1 and #2: worthless outside a local chain.
 ADMIN, W1, W2, API = ("0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266", "0x70997970C51812dc3A010C7d01b50e0d17dc79C8",
                       "0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC", "0x90F79bf6EB2c4f870365E785982E1f101E93b906")
-ENV_FILE = f"""RPC={RPC}
+ENV_FILE = f"""CHAIN_ID=999
+RPC={RPC}
 INFO={INFO}
+EXCHANGE={INFO.rsplit("/", 1)[0]}
 DEPLOYMENT={HERE}/local.json
 CLIENT="python3 {HERE}/local.py key"
 GAS_CAP=100000000
+MAX_GWEI=2
 W1={W1}
 W2={W2}
 SIGNER_W1="--private-key 0x59c6995e998f97a5a0044966f0945389dc9e86dae88c7a8412f4603b6b78690d"

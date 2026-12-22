@@ -10,7 +10,7 @@
 //   steal 0x<W2> 1                 tries agentSendAsset to W2, withdraw3 and usdSend: all must fail and the vault must
 //                                  not change. Only the first is signed for the vault; the other two are user-signed,
 //                                  HyperCore reads them as the key's own account
-import { ExchangeClient, HttpTransport } from '@nktkas/hyperliquid';
+import { ApiRequestError, ExchangeClient, HttpTransport } from '@nktkas/hyperliquid';
 import { privateKeyToAccount } from 'viem/accounts';
 
 const USDC = 'USDC:0x6d1e7cde53ba9467b783cb7c530ce054';
@@ -72,13 +72,22 @@ export async function run(exchange, vault, [command, ...args]) {
   }
 }
 
+// Exit 0: HyperCore took it; 1: HyperCore answered with a refusal; 2: no answer (network, rate limit, a bug), which
+// says nothing about the key. The endpoint comes from the rehearsal's settings, never a default.
 if (process.argv[1]?.endsWith('keys.mjs')) {
-  const exchange = new ExchangeClient({ transport: new HttpTransport(), wallet: privateKeyToAccount(process.env.KEY) });
-  run(exchange, process.env.VAULT, process.argv.slice(2)).then(
+  const { EXCHANGE, CHAIN_ID, KEY, VAULT } = process.env;
+  if (!EXCHANGE || !CHAIN_ID) {
+    console.error('EXCHANGE and CHAIN_ID must be set');
+    process.exit(2);
+  }
+  const transport = new HttpTransport({ apiUrl: EXCHANGE, isTestnet: CHAIN_ID !== '999' });
+  const exchange = new ExchangeClient({ transport, wallet: privateKeyToAccount(KEY) });
+  run(exchange, VAULT, process.argv.slice(2)).then(
     (answer) => console.log(JSON.stringify(answer)),
     (e) => {
-      console.error(`refused: ${e.message}`);
-      process.exit(1);
+      const refused = e instanceof ApiRequestError;
+      console.error(`${refused ? 'refused' : 'no answer'}: ${e.message}`);
+      process.exit(refused ? 1 : 2);
     },
   );
 }
