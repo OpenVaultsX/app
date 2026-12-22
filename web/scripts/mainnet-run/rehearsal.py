@@ -7,6 +7,8 @@
                                          failed check ends the run
   python3 rehearsal.py watch VAULT [S]   only reads: a line for every change of the vault during S seconds
   python3 rehearsal.py --local A1 ...    the same on the chain of local.py
+  python3 rehearsal.py --wait A1 ...     a step whose start checks fail (gas, the full hour, mark against oracle)
+                                         waits for them, up to an hour, instead of failing
 
 It takes every setting from rehearsal.env beside it (--local: local.env, written by local.py) and nothing from the
 shell; it stops if one is missing, the RPC is another chain, or W1 does not own the factory. The vaults A1 and B1 create
@@ -829,7 +831,7 @@ def platform_check():
 def main():
     global PART
     steps = {n: f for n, f in globals().items() if (n[0] in "ABC" and n[1:].isdigit()) or n == "end"}
-    names = [a for a in sys.argv[1:] if a != "--local"]
+    names = [a for a in sys.argv[1:] if a not in ("--local", "--wait")]
     if names[:1] == ["watch"] and len(names) > 1:
         PART = "A"
         return during(after=float(names[2]) if len(names) > 2 else 20, vault=names[1])
@@ -844,6 +846,14 @@ def main():
         PART = name[0]
         say(f"\n{name}  {time.strftime('%Y-%m-%d %H:%M:%S', time.gmtime())} UTC  {steps[name].__doc__}")
         check(name)
+        # The checks send nothing: waiting on them is safe.
+        for _ in range(60 if "--wait" in sys.argv else 0):
+            if not FAILED:
+                break
+            say(f"  waiting a minute: {'; '.join(FAILED)}")
+            FAILED.clear()
+            time.sleep(60)
+            check(name)
         if not FAILED:
             steps[name]()
             balances()
