@@ -13,13 +13,14 @@ import { formatUsd } from '@/lib/utils/format';
 import Button from '@/ui/Button/Button';
 
 import VaultPreview from './VaultPreview';
-import { hypeAmount, parseEtherSafe, parseUnitsSafe, type Step } from './formMath';
+import { coreGasWei, hypeAmount, parseUnitsSafe, type Step } from './formMath';
 import styles from './CreateVaultForm.module.scss';
 
 type Props = {
   form: UseFormReturn<CreateVaultFormValues>;
   strict: boolean;
   creationFee: bigint | undefined;
+  minCoreGas: bigint | undefined;
   /** VaultFactory.platformFeeShareBps; undefined until it loads. */
   platformShare: number | undefined;
   balances: { usdc?: bigint; hype?: bigint };
@@ -33,6 +34,7 @@ const SubmitPanel: React.FC<Props> = ({
   form,
   strict,
   creationFee,
+  minCoreGas,
   platformShare,
   balances,
   step,
@@ -46,7 +48,8 @@ const SubmitPanel: React.FC<Props> = ({
   const wrongChain = chainId !== chain.id;
   // What the wallet can pay: the seed in USDC, the creation fee and the vault's gas in HYPE.
   const seedValue = parseUnitsSafe(watch('seedUsdc'));
-  const hypeNeeded = (creationFee ?? 0n) + parseEtherSafe(watch('gasHype'));
+  const gas = coreGasWei(watch('gasHype'), minCoreGas);
+  const hypeNeeded = (creationFee ?? 0n) + gas;
   // What the vault still needs before it can be created, named under the button instead of a dead click.
   const draft = watch();
   const missing = [
@@ -80,7 +83,7 @@ const SubmitPanel: React.FC<Props> = ({
             })}
           </strong>
         </div>
-        <p className={styles.note}>{t('payHint', { fee: formatEther(creationFee ?? 0n), gas: watch('gasHype') })}</p>
+        <p className={styles.note}>{t('payHint', { fee: formatEther(creationFee ?? 0n), gas: formatEther(gas) })}</p>
         {shortUsdc ? (
           <div className={styles.error}>
             {t('seedShort', { balance: formatUsd(balances.usdc ?? 0n) })} <FundWallet variant="link" />

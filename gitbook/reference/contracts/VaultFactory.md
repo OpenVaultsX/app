@@ -18,6 +18,7 @@ Source: `src/VaultFactory.sol:20`
 | `spotMarkets()` | read-only | Every spot market ever allowed; `spotOracle` tells which still are. |
 | `hip3Dexes()` | read-only | Every HIP-3 dex ever allowed; `hip3Dex` tells which still are. |
 | `setCreationFee(uint256)` | owner only | — |
+| `setMinCoreGas(uint256)` | owner only | — |
 | `setFeeRouter(address)` | owner only | — |
 | `setPlatformFeeShare(uint16)` | owner only | — |
 | `setPlatformEntryFee(uint16)` | owner only | Platform fee on each deposit into vaults created from now on. Existing vaults keep theirs. |
@@ -49,6 +50,7 @@ Source: `src/VaultFactory.sol:20`
 | `usdc` | `address` | — |
 | `feeRouter` | `address` | — |
 | `creationFee` | `uint256` | Creation fee in HYPE (18 decimals), e.g. 10e18. |
+| `minCoreGas` | `uint256` | Least HYPE (18 decimals) a new vault must get for its HyperCore gas, on top of the creation fee. HyperCore takes its new-account fee (about 1 USD) from the first HYPE that arrives (knowledge X3a); the rest pays the gas of payouts to HyperEVM, 200k gas each at the base fee (knowledge W10). Without HYPE the fee is taken in USDC, so a transfer of the whole free USDC (a payout round after a stop) is refused until someone calls `fundCoreGas`. |
 | `platformFeeShareBps` | `uint16` | — |
 | `builder` | `address` | — |
 | `builderMaxFeeRate` | `uint64` | — |
@@ -70,6 +72,7 @@ Source: `src/VaultFactory.sol:20`
 | `FeeRouterSet(address feeRouter)` |
 | `Hip3DexSet(uint32 indexed dex, bool allowed)` |
 | `LimitsSet(tuple limits)` |
+| `MinCoreGasSet(uint256 amount)` |
 | `ModeEnabledSet(uint8 mode, bool enabled)` |
 | `PlatformEntryFeeSet(uint16 bps)` |
 | `PlatformFeeShareSet(uint16 bps)` |
@@ -81,6 +84,7 @@ Source: `src/VaultFactory.sol:20`
 | Error |
 |---|
 | `CreationPaused()` |
+| `InsufficientCoreGas(uint256 required)` |
 | `InsufficientFee(uint256 required)` |
 | `InvalidParams(string field)` |
 | `ModeDisabled(uint8 mode)` |

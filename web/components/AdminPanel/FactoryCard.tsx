@@ -95,6 +95,20 @@ const FactoryCard: React.FC<{ factory: Address; send: Send; pending: boolean }> 
         }}
       />
       <AdminRow
+        label={t('minCoreGas')}
+        hint={t('minCoreGasHint')}
+        current={`${formatEther(s.minCoreGas)} HYPE`}
+        canEdit={isOwner}
+        pending={pending}
+        edit={{
+          placeholder: '0.02',
+          save: (input) => {
+            const amount = parseHype(input);
+            return amount === null ? null : factoryCall('setMinCoreGas', [amount]);
+          },
+        }}
+      />
+      <AdminRow
         label={t('feeShare')}
         hint={t('feeShareHint', { cap: formatBps(s.caps.feeShare) })}
         current={formatBps(s.feeShare)}

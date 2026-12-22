@@ -34,6 +34,7 @@ abstract contract RehearsalBase is Test {
     uint32 internal constant HYPE_SPOT = 10_107;
     uint64 internal constant HYPE_TOKEN = 150;
     uint256 internal constant CREATION_FEE = 0.0015 ether;
+    uint256 internal constant MIN_CORE_GAS = 0.05 ether;
     uint256 internal constant MAX = type(uint256).max;
 
     CoreModel internal core;
@@ -76,8 +77,9 @@ abstract contract RehearsalBase is Test {
         address implementation = address(
             new OpenVault(address(new OpenVaultOps()), address(new OpenVaultQueue()), address(new OpenVaultStop()))
         );
-        factory =
-            new VaultFactory(implementation, w1, payable(address(feeRouter)), CREATION_FEE, 500, 1, address(0), 50);
+        factory = new VaultFactory(
+            implementation, w1, payable(address(feeRouter)), CREATION_FEE, MIN_CORE_GAS, 500, 1, address(0), 50
+        );
         accounts = new VaultAccountFactory(address(new VaultAccount()), w1, address(feeRouter), 1);
         vm.startPrank(w1);
         factory.setSpotMarket(107, HYPE, true);

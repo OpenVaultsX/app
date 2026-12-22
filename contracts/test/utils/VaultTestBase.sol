@@ -80,6 +80,7 @@ abstract contract VaultTestBase is Test {
             owner,
             payable(address(feeRouter)),
             CREATION_FEE,
+            0,
             PLATFORM_FEE_SHARE_BPS,
             0,
             builder,

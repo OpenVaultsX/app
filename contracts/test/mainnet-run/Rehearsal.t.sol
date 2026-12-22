@@ -260,8 +260,8 @@ contract RehearsalB is RehearsalBase {
     }
 
     function _run() internal {
-        _step("B1 create: seed 100, key K1, 0.03 HYPE; activate");
-        v = _create(TradingMode.Agent, _none(), k1, 0.03 ether);
+        _step("B1 create: seed 100, key K1, 0.05 HYPE; activate");
+        v = _create(TradingMode.Agent, _none(), k1, 0.05 ether);
         address a = address(v);
         _next(1);
         v.activate();
@@ -438,9 +438,11 @@ contract RehearsalC is RehearsalBase {
 contract RehearsalIncidents is RehearsalBase {
     OpenVault internal v;
 
-    /// @dev A vault created without HYPE: the first payout costs it 1 USDC, and once everything is to be sent there is
-    ///      nothing to pay the transfer from, so HyperCore refuses it until someone sends HYPE.
+    /// @dev A vault without HYPE (the owner set minCoreGas to 0): the first payout costs it 1 USDC, and once everything is
+    ///      to be sent there is nothing to pay the transfer from, so HyperCore refuses it until someone sends HYPE.
     function test_noHypeOnCore_payoutWaitsForFundCoreGas() public {
+        vm.prank(w1);
+        factory.setMinCoreGas(0);
         v = _create(TradingMode.Strict, _list(HYPE), address(0), 0);
         _next(15);
         vm.prank(w2);

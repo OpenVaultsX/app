@@ -596,8 +596,8 @@ def A12():
 
 
 def B1():
-    "W1 creates vault B: Agent, key K1, seed 100 USDC, 0.03 HYPE; anyone activates it"
-    create("RHB", 0, ENV["K1"], "[]", 3 * 10**16)
+    "W1 creates vault B: Agent, key K1, seed 100 USDC, 0.05 HYPE; anyone activates it"
+    create("RHB", 0, ENV["K1"], "[]", 5 * 10**16)
     during(after=5)
     s = during(lambda: send("w2", V(), "activate()"))
     ok("price is exactly 1", s[-1].price == 10**18, s[-1].price / 1e18)
