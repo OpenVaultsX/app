@@ -3789,6 +3789,11 @@ export const vaultFactoryAbi = [
         "internalType": "uint256"
       },
       {
+        "name": "minCoreGas_",
+        "type": "uint256",
+        "internalType": "uint256"
+      },
+      {
         "name": "platformFeeShareBps_",
         "type": "uint16",
         "internalType": "uint16"
@@ -4269,6 +4274,19 @@ export const vaultFactoryAbi = [
   },
   {
     "type": "function",
+    "name": "minCoreGas",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
     "name": "modeEnabled",
     "inputs": [
       {
@@ -4465,6 +4483,19 @@ export const vaultFactoryAbi = [
             "internalType": "uint256"
           }
         ]
+      }
+    ],
+    "outputs": [],
+    "stateMutability": "nonpayable"
+  },
+  {
+    "type": "function",
+    "name": "setMinCoreGas",
+    "inputs": [
+      {
+        "name": "amount",
+        "type": "uint256",
+        "internalType": "uint256"
       }
     ],
     "outputs": [],
@@ -4769,6 +4800,19 @@ export const vaultFactoryAbi = [
   },
   {
     "type": "event",
+    "name": "MinCoreGasSet",
+    "inputs": [
+      {
+        "name": "amount",
+        "type": "uint256",
+        "indexed": false,
+        "internalType": "uint256"
+      }
+    ],
+    "anonymous": false
+  },
+  {
+    "type": "event",
     "name": "ModeEnabledSet",
     "inputs": [
       {
@@ -4933,6 +4977,17 @@ export const vaultFactoryAbi = [
       },
       {
         "name": "needed",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ]
+  },
+  {
+    "type": "error",
+    "name": "InsufficientCoreGas",
+    "inputs": [
+      {
+        "name": "required",
         "type": "uint256",
         "internalType": "uint256"
       }

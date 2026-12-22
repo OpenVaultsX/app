@@ -43,7 +43,11 @@ const CreateVaultForm: React.FC = () => {
     getFieldState,
     formState: { errors },
   } = form;
-  const { step, agentKey, generateKey, onSubmit, txError } = useCreateVault(setValue, factoryReads.creationFee);
+  const { step, agentKey, generateKey, onSubmit, txError } = useCreateVault(
+    setValue,
+    factoryReads.creationFee,
+    factoryReads.minCoreGas,
+  );
 
   // The leader's minimum share starts at what the platform requires (Platform settings); the leader may raise it.
   useEffect(() => {
@@ -135,6 +139,7 @@ const CreateVaultForm: React.FC = () => {
         form={form}
         strict={strict}
         creationFee={factoryReads.creationFee}
+        minCoreGas={factoryReads.minCoreGas}
         platformShare={factoryReads.platformShare}
         balances={balances}
         step={step}

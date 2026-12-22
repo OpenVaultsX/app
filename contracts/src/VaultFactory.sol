@@ -59,6 +59,11 @@ contract VaultFactory is Ownable2Step, ISpotAllowlist {
     address payable public feeRouter;
     /// @dev Creation fee in HYPE (18 decimals), e.g. 10e18.
     uint256 public creationFee;
+    /// @notice Least HYPE (18 decimals) a new vault must get for its HyperCore gas, on top of the creation fee. Every
+    ///         payout from HyperCore to HyperEVM costs 200k gas at the next block's base fee, paid by the vault's
+    ///         HyperCore account (knowledge W10); a vault without HYPE there cannot pay withdrawers or distribute
+    ///         after a stop until someone calls `fundCoreGas`.
+    uint256 public minCoreGas;
     uint16 public platformFeeShareBps;
     address public builder;
     uint64 public builderMaxFeeRate;
@@ -88,6 +93,7 @@ contract VaultFactory is Ownable2Step, ISpotAllowlist {
 
     event VaultCreated(address indexed vault, address indexed leader, string name, TradingMode mode, uint256 seed);
     event CreationFeeSet(uint256 fee);
+    event MinCoreGasSet(uint256 amount);
     event FeeRouterSet(address feeRouter);
     event PlatformFeeShareSet(uint16 bps);
     event BuilderSet(address builder, uint64 maxFeeRate);
@@ -100,6 +106,7 @@ contract VaultFactory is Ownable2Step, ISpotAllowlist {
 
     error InvalidParams(string field);
     error InsufficientFee(uint256 required);
+    error InsufficientCoreGas(uint256 required);
     error ZeroAddress();
     error TransferFailed();
     error CreationPaused();
@@ -110,18 +117,22 @@ contract VaultFactory is Ownable2Step, ISpotAllowlist {
         address owner_,
         address payable feeRouter_,
         uint256 creationFee_,
+        uint256 minCoreGas_,
         uint16 platformFeeShareBps_,
         uint16 platformEntryFeeBps_,
         address builder_,
         uint64 builderMaxFeeRate_
     ) Ownable(owner_) {
-        if (implementation_ == address(0) || feeRouter_ == address(0)) revert ZeroAddress();
+        if (implementation_ == address(0) || feeRouter_ == address(0)) {
+            revert ZeroAddress();
+        }
         if (platformFeeShareBps_ > MAX_PLATFORM_FEE_SHARE_BPS) revert InvalidParams("platformFeeShareBps");
         if (platformEntryFeeBps_ > MAX_PLATFORM_ENTRY_FEE_BPS) revert InvalidParams("platformEntryFeeBps");
         implementation = implementation_;
         usdc = IERC20(HLConstants.usdc());
         feeRouter = feeRouter_;
         creationFee = creationFee_;
+        minCoreGas = minCoreGas_;
         platformFeeShareBps = platformFeeShareBps_;
         platformEntryFeeBps = platformEntryFeeBps_;
         builder = builder_;
@@ -140,12 +151,13 @@ contract VaultFactory is Ownable2Step, ISpotAllowlist {
     }
 
     /// @notice Creates a vault led by the caller. Pulls `seed` USDC from the caller.
-    /// @dev msg.value = creationFee (HYPE, kept in the FeeRouter) + optional HYPE for the vault's HyperCore gas
-    ///      (Core -> EVM transfers pay gas from it). From the next block the vault activates itself on its first call (or anyone calls `activate()`).
+    /// @dev msg.value = creationFee (HYPE, kept in the FeeRouter) + at least `minCoreGas` HYPE for the vault's
+    ///      HyperCore gas (Core -> EVM transfers pay gas from it). From the next block the vault activates itself on its first call (or anyone calls `activate()`).
     function createVault(VaultParams calldata params, uint256 seed) external payable returns (address vault) {
         if (creationPaused) revert CreationPaused();
         if (!modeEnabled[params.mode]) revert ModeDisabled(params.mode);
         if (msg.value < creationFee) revert InsufficientFee(creationFee);
+        if (msg.value - creationFee < minCoreGas) revert InsufficientCoreGas(creationFee + minCoreGas);
         _validate(params, seed);
 
         vault = Clones.clone(implementation);
@@ -199,6 +211,11 @@ contract VaultFactory is Ownable2Step, ISpotAllowlist {
     function setCreationFee(uint256 fee) external onlyOwner {
         creationFee = fee;
         emit CreationFeeSet(fee);
+    }
+
+    function setMinCoreGas(uint256 amount) external onlyOwner {
+        minCoreGas = amount;
+        emit MinCoreGasSet(amount);
     }
 
     function setFeeRouter(address payable feeRouter_) external onlyOwner {

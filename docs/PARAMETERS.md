@@ -14,6 +14,7 @@ Every variable is required: the script has no defaults.
 | --------------------------------- | ---------------------------------------------------------------------------------------------------------- | ------------------------------------------------ |
 | `OWNER`                           | Owner of VaultFactory, VaultAccountFactory and FeeRouter. Use a multisig.                                  | Safe address                                     |
 | `CREATION_FEE`                    | HYPE a leader pays to create a vault (18 decimals). A fixed HYPE amount: its dollar value moves with HYPE. | `1500000000000000` (0.0015 HYPE, about 0.10 USD) |
+| `MIN_CORE_GAS` | Least HYPE a new vault must get for its HyperCore gas, on top of `CREATION_FEE` (18 decimals). Each payout from HyperCore costs 200k gas at the base fee (knowledge W10). Owner: `setMinCoreGas`. | `20000000000000000` (0.02 HYPE, about 1000 payouts at 0.1 gwei) |
 | `PLATFORM_ENTRY_FEE_BPS`          | Platform fee on each deposit into vaults created afterwards, paid in USDC to the FeeRouter. Max 100.       | `1` (0.01%)                                      |
 | `PLATFORM_FEE_SHARE_BPS`          | Platform share of each leader's performance fee. Max 5000.                                                 | `500` (5%)                                       |
 | `BUILDER`, `BUILDER_MAX_FEE_RATE` | Builder code approved by new vaults (`0x0…0` for none); max fee in tenths of a bp.                         | `0x…`, `50`                                      |

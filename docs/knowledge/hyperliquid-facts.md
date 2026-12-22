@@ -74,6 +74,7 @@ account). It is not the read-only info API.
 | W7 | "The account performing the CoreWriter action must exist on HyperCore before the EVM block is built." An EVM→Core transfer in the same block does not help. | IT; AF | C |
 | W8 | The order in which several actions from one transaction run is not documented. Observed: a vault transfer runs last. In TX5 the contract sent action 2 (out of a vault) and then action 7 (perp to spot); the ledger shows the class transfer at 22:00:33.404 and the vault withdrawal at 22:00:37.097, 3.7 s later. So an action that needs money a vault transfer of the same transaction brings (or takes away) finds the balance as it was. | TX5 | C (one transaction; vault deposits assumed the same) |
 | W9 | Cost: CoreWriter burns ~25k gas, ~47k a basic call; small blocks hold 3M gas (1 s), big blocks 30M (1 min, opt-in per user with `evmUserModify`). | I; DB | C |
+| W10 | "A transfer from HyperCore to HyperEVM costs 200k gas at the base gas price of the next HyperEVM block." Live read 2026-12-22: base fee 0.0875–0.1 gwei over the last 1024 blocks, so about 0.00002 HYPE per transfer. Not stated: which balance pays it (presumably the sender's HyperCore HYPE) and what happens without HYPE there. | T; mainnet `eth_feeHistory` | C (cost); U (no HYPE) |
 
 ## Read precompiles
 

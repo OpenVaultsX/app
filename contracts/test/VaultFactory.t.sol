@@ -44,6 +44,25 @@ contract VaultFactoryTest is VaultTestBase {
         assertEq(hyperCore.readSpotBalance(address(vault), 150).total, 1e8, "1 HYPE on the vault's Core spot");
     }
 
+    function test_createVault_requiresMinCoreGas() public {
+        vm.prank(leader);
+        vm.expectRevert();
+        factory.setMinCoreGas(0.02e18);
+        vm.prank(owner);
+        factory.setMinCoreGas(0.02e18);
+        assertEq(factory.minCoreGas(), 0.02e18);
+
+        VaultParams memory params = _params(TradingMode.Agent);
+        vm.prank(leader);
+        vm.expectRevert(abi.encodeWithSelector(VaultFactory.InsufficientCoreGas.selector, CREATION_FEE + 0.02e18));
+        factory.createVault{value: CREATION_FEE + 0.02e18 - 1}(params, SEED);
+
+        vm.prank(leader);
+        OpenVault vault = OpenVault(payable(factory.createVault{value: CREATION_FEE + 0.02e18}(params, SEED)));
+        _nextBlocks(1);
+        assertEq(hyperCore.readSpotBalance(address(vault), 150).total, 0.02e8, "0.02 HYPE on the vault's Core spot");
+    }
+
     function test_createVault_activatesCoreAccount() public {
         vm.prank(leader);
         OpenVault vault = OpenVault(payable(factory.createVault{value: CREATION_FEE}(_params(TradingMode.Agent), SEED)));

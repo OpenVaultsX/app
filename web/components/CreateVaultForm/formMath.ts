@@ -119,6 +119,12 @@ export function parseUnitsSafe(value: number): bigint {
 export const hypeAmount = (wei: bigint) =>
   Number(formatEther(wei)).toLocaleString('en-US', { maximumFractionDigits: 4 });
 
+/** HYPE sent for the vault's HyperCore gas: the form's amount, at least the factory's `minCoreGas`. */
+export const coreGasWei = (gasHype: number, minCoreGas: bigint | undefined) => {
+  const wanted = parseEtherSafe(gasHype);
+  return minCoreGas !== undefined && minCoreGas > wanted ? minCoreGas : wanted;
+};
+
 export function parseEtherSafe(value: number): bigint {
   return Number.isFinite(value) && value >= 0 ? parseEther(value.toString()) : 0n;
 }
