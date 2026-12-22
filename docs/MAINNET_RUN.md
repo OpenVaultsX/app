@@ -123,7 +123,7 @@ bigblocks() { KEY=$(cast wallet decrypt-keystore w1 | grep -o '0x[0-9a-fA-F]\{64
 # W1's HyperCore account: big blocks cannot be switched on without it. Takes more than $1 of HYPE
 cast send 0x2222222222222222222222222222222222222222 --value 0.02ether --account w1 --rpc-url $RPC
 bigblocks on
-OWNER=$W1 CREATION_FEE=1500000000000000 PLATFORM_ENTRY_FEE_BPS=1 PLATFORM_FEE_SHARE_BPS=500 ACCOUNT_ENTRY_FEE_BPS=1 \
+OWNER=$W1 CREATION_FEE=1500000000000000 MIN_CORE_GAS=50000000000000000 PLATFORM_ENTRY_FEE_BPS=1 PLATFORM_FEE_SHARE_BPS=500 ACCOUNT_ENTRY_FEE_BPS=1 \
   BUILDER=0x0000000000000000000000000000000000000000 BUILDER_MAX_FEE_RATE=50 \
   forge script script/Deploy.s.sol --rpc-url hyperliquid --broadcast --slow --account w1 --sender $W1
 bigblocks off
