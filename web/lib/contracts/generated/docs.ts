@@ -3368,7 +3368,7 @@ export const CONTRACT_DOCS: DocContract[] = [
     "functions": [
       {
         "name": "initialize",
-        "line": 48,
+        "line": 49,
         "head": "function initialize(address owner_) external payable initializer",
         "mutability": "payable",
         "access": [
@@ -3387,7 +3387,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "invest",
-        "line": 58,
+        "line": 59,
         "head": "function invest(address target, uint256 bridged, bool firstCredit) external",
         "mutability": "nonpayable",
         "access": [],
@@ -3414,7 +3414,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "setPending",
-        "line": 67,
+        "line": 68,
         "head": "function setPending(address target) external",
         "mutability": "nonpayable",
         "access": [],
@@ -3431,7 +3431,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "investPending",
-        "line": 75,
+        "line": 76,
         "head": "function investPending() external",
         "mutability": "nonpayable",
         "access": [],
@@ -3442,11 +3442,11 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "withdraw",
-        "line": 88,
+        "line": 90,
         "head": "function withdraw(address target, uint64 fromVault) external",
         "mutability": "nonpayable",
         "access": [],
-        "notice": "Takes `fromVault` USD (6 decimals; 0 = everything) out of `target` and sends it, with any free USDC already on HyperCore, to this contract on HyperEVM in the same block. A few seconds later `claim` pays it to the owner. Reverts while Hyperliquid still locks the deposit.",
+        "notice": "Takes `fromVault` USD (6 decimals; 0 = everything) out of `target` into this account's perp balance. HyperCore runs a vault transfer a few seconds after the block, behind the block's other actions, so nothing here can move that money on: once it shows in `position`, `collect` sends it to HyperEVM. Reverts while Hyperliquid still locks the deposit.",
         "details": "",
         "params": [
           {
@@ -3463,8 +3463,19 @@ export const CONTRACT_DOCS: DocContract[] = [
         "returns": []
       },
       {
+        "name": "collect",
+        "line": 105,
+        "head": "function collect() external",
+        "mutability": "nonpayable",
+        "access": [],
+        "notice": "Sends this account's free USDC on HyperCore to this contract on HyperEVM; a block later `claim` pays it to the owner. Only the owner: a deposit on its way into a vault is free USDC too until its vault transfer runs, and anyone else could send it back.",
+        "details": "",
+        "params": [],
+        "returns": []
+      },
+      {
         "name": "claim",
-        "line": 110,
+        "line": 118,
         "head": "function claim() external returns (uint256 amount)",
         "mutability": "nonpayable",
         "access": [],
@@ -3481,7 +3492,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "fundCoreGas",
-        "line": 118,
+        "line": 126,
         "head": "function fundCoreGas() external payable",
         "mutability": "payable",
         "access": [],
@@ -3492,7 +3503,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "position",
-        "line": 124,
+        "line": 132,
         "head": "function position(address target) external view returns (uint64 equity, uint64 lockedUntil, uint64 onCore, uint256 claimable)",
         "mutability": "view",
         "access": [],
@@ -3586,6 +3597,13 @@ export const CONTRACT_DOCS: DocContract[] = [
         "signature": "Claimed(uint256 amount)",
         "notice": "",
         "file": "src/VaultAccount.sol",
+        "line": 37
+      },
+      {
+        "name": "Collected",
+        "signature": "Collected(uint64 usd)",
+        "notice": "",
+        "file": "src/VaultAccount.sol",
         "line": 36
       },
       {
@@ -3604,7 +3622,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "WithdrawalStarted",
-        "signature": "WithdrawalStarted(address indexed target, uint64 fromVault, uint64 toEvm)",
+        "signature": "WithdrawalStarted(address indexed target, uint64 fromVault)",
         "notice": "",
         "file": "src/VaultAccount.sol",
         "line": 35
@@ -3616,35 +3634,35 @@ export const CONTRACT_DOCS: DocContract[] = [
         "signature": "Locked(uint64 until)",
         "notice": "",
         "file": "src/VaultAccount.sol",
-        "line": 40
+        "line": 41
       },
       {
         "name": "NothingPending",
         "signature": "NothingPending()",
         "notice": "",
         "file": "src/VaultAccount.sol",
-        "line": 42
+        "line": 43
       },
       {
         "name": "NothingToWithdraw",
         "signature": "NothingToWithdraw()",
         "notice": "",
         "file": "src/VaultAccount.sol",
-        "line": 41
+        "line": 42
       },
       {
         "name": "OnlyFactory",
         "signature": "OnlyFactory()",
         "notice": "",
         "file": "src/VaultAccount.sol",
-        "line": 39
+        "line": 40
       },
       {
         "name": "OnlyOwner",
         "signature": "OnlyOwner()",
         "notice": "",
         "file": "src/VaultAccount.sol",
-        "line": 38
+        "line": 39
       }
     ]
   },

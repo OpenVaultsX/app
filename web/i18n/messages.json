@@ -897,11 +897,13 @@
       "firstMinimum": "The first deposit is at least 10 USDC (Hyperliquid keeps 1 USDC to open your account).",
       "quoteDeposit": "{amount} goes into the vault; platform fee {fee}.",
       "quoteLocked": "Hyperliquid still locks your deposit: withdrawable in {time}.",
-      "quoteWithdraw": "Leaves the vault now and reaches your wallet in a few seconds.",
+      "quoteWithdraw": "Leaves the vault a few seconds after you confirm. Then confirm once more to send it to your wallet.",
       "approveAndDeposit": "Approve and deposit",
       "directNote": "Deposit from your own Hyperliquid account on app.hyperliquid.xyz. Locked for {days, plural, one {# day} other {# days}} after each deposit.",
       "directAction": "Deposit on Hyperliquid",
       "claim": "Claim {amount}",
+      "collect": "Send {amount} to your wallet",
+      "collectNote": "Out of the vault and on your Hyperliquid account. Hyperliquid runs a vault withdrawal a few seconds after the transaction, so sending it on takes one more confirmation.",
       "max": "Max",
       "tooMuch": "More than you can use",
       "notDeployed": "Personal accounts are not deployed on this network yet.",
@@ -1354,7 +1356,11 @@
       },
       "hlWithdraw": {
         "title": "Withdraw from the Hyperliquid vault",
-        "note": "Brings it to your account; it is sent to your wallet a moment later."
+        "note": "Brings it to your account on Hyperliquid in a few seconds; then you send it to your wallet."
+      },
+      "collect": {
+        "title": "Send to your wallet",
+        "note": "Moves the USDC that left the vault from your account on Hyperliquid to HyperEVM; it reaches your wallet with the next step."
       },
       "claim": {
         "title": "Receive your USDC",

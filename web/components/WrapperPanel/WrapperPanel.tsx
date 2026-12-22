@@ -74,9 +74,10 @@ const WrapperPanel: React.FC<Props> = ({ target, lockDays }) => {
   const investAddress = account?.pendingHere && account.onCore > 0n ? account.address : null;
   const investTx = useTx();
   const { run: runInvest, pending: investing } = investTx;
-  const invest = useCallback(() => {
+  const invest = useCallback(async () => {
     if (!investAddress) return;
-    void runInvest(
+    const equity = account?.equity ?? 0n;
+    const sent = await runInvest(
       () =>
         writeContract(config, {
           address: investAddress,
@@ -86,13 +87,48 @@ const WrapperPanel: React.FC<Props> = ({ target, lockDays }) => {
         }),
       { title: tx2('investPending.title'), note: tx2('investPending.note') },
     );
-  }, [investAddress, runInvest, config, tx2]);
+    if (sent) setDepositedAt(equity);
+  }, [investAddress, account?.equity, runInvest, config, tx2]);
   useEffect(() => {
     if (!investAddress || investing) return;
     if (asked.current.has(`invest:${investAddress}`)) return;
     asked.current.add(`invest:${investAddress}`);
-    invest();
+    void invest();
   }, [investAddress, investing, invest]);
+
+  // Out of the vault, the money waits on HyperCore: HyperCore runs a vault transfer seconds after its block, so
+  // `withdraw` cannot send it on. Ask the wallet once per amount to send it (owner only). A deposit from this page is
+  // free USDC on HyperCore too until it reaches the vault, so nothing is offered until the equity shows it.
+  const [depositedAt, setDepositedAt] = useState<bigint | null>(null);
+  const equityNow = account?.equity;
+  useEffect(() => {
+    if (depositedAt !== null && equityNow !== undefined && equityNow !== depositedAt) setDepositedAt(null);
+  }, [equityNow, depositedAt]);
+  const collectAddress =
+    account && account.onCore > 0n && !account.pendingHere && depositedAt === null ? account.address : null;
+  const collectAmount = account?.onCore ?? 0n;
+  const collectTx = useTx();
+  const { run: runCollect, pending: collecting } = collectTx;
+  const collect = useCallback(() => {
+    if (!collectAddress) return;
+    void runCollect(
+      () =>
+        writeContract(config, {
+          address: collectAddress,
+          abi: vaultAccountAbi,
+          functionName: 'collect',
+          chainId: chain.id,
+        }),
+      { title: tx2('collect.title'), note: tx2('collect.note') },
+    );
+  }, [collectAddress, runCollect, config, tx2]);
+  useEffect(() => {
+    if (!collectAddress || collecting) return;
+    const key = `collect:${collectAddress}:${collectAmount}`;
+    if (asked.current.has(key)) return;
+    asked.current.add(key);
+    collect();
+  }, [collectAddress, collectAmount, collecting, collect]);
 
   const activeSide: Side = account && account.equity > 0n ? side : 'deposit';
   const value = parseAmount(amount, USDC_DECIMALS);
@@ -121,6 +157,7 @@ const WrapperPanel: React.FC<Props> = ({ target, lockDays }) => {
         );
         if (!approved) return;
       }
+      const equity = account?.equity ?? 0n;
       const sent = await tx.run(
         () =>
           writeContract(config, {
@@ -132,7 +169,10 @@ const WrapperPanel: React.FC<Props> = ({ target, lockDays }) => {
           }),
         { title: tx2('hlDeposit.title'), note: tx2('hlDeposit.note') },
       );
-      if (sent) setAmount('');
+      if (sent) {
+        setAmount('');
+        if (account) setDepositedAt(equity);
+      }
     } else if (account) {
       const all = value >= account.equity;
       const sent = await tx.run(
@@ -196,6 +236,19 @@ const WrapperPanel: React.FC<Props> = ({ target, lockDays }) => {
               </div>
             ) : null}
           </dl>
+        ) : null}
+        {collectAddress ? (
+          <>
+            <p className={styles.muted}>{t('collectNote')}</p>
+            <Button
+              fullwidth
+              loading={collecting}
+              onClick={collect}
+            >
+              {t('collect', { amount: formatUsd(collectAmount) })}
+            </Button>
+            {collectTx.error ? <p className={styles.error}>{collectTx.error}</p> : null}
+          </>
         ) : null}
         {claimAddress ? (
           <>

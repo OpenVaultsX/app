@@ -28,6 +28,8 @@ Sources (short names used below):
   `executeUserSignedAction`
 - FE: the app.hyperliquid.xyz frontend bundles (downloaded 2026-12-12): which actions it signs with the agent key
 - CDW: https://github.com/circlefin/hyperevm-circle-contracts/blob/master/src/CoreDepositWallet.sol
+- TX5: mainnet tx `0xbeb4ff741eab84f4c0f2d2a5ca7cf2047c1bafb33b9be7e5abd2f02314994afa` (block 52770452, 1 Dec 2026)
+  and `userNonFundingLedgerUpdates` for its sender `0xf8f7…125d`, read 2026-12-22 (GitHub issue #5)
 - LIB: https://github.com/hyperliquid-dev/hyper-evm-lib (vendored at contracts/lib/hyper-evm-lib, commit e3cc676 = HEAD)
 - TG/n: https://t.me/hyperliquid_announcements/n
 - RPI: https://hyperliquid.gitbook.io/hyperliquid-docs/trading/robust-price-indices
@@ -70,7 +72,7 @@ account). It is not the read-only info API.
 | W5 | Actions run after the EVM block ("EVM -> Core transfers are processed, then CoreWriter actions are processed") and "are delayed onchain for up to a few seconds". | IT; I | C (the two pages differ on the delay) |
 | W6 | A failed action is silent to the EVM: the only event is `RawAction`, emitted before HyperCore runs it. Contracts must "assume that any CoreWriter action might be fallible". | I; official CoreWriter.sol | C |
 | W7 | "The account performing the CoreWriter action must exist on HyperCore before the EVM block is built." An EVM→Core transfer in the same block does not help. | IT; AF | C |
-| W8 | The order in which several actions from one transaction run is not documented. | — | U |
+| W8 | The order in which several actions from one transaction run is not documented. Observed: a vault transfer runs last. In TX5 the contract sent action 2 (out of a vault) and then action 7 (perp to spot); the ledger shows the class transfer at 22:00:33.404 and the vault withdrawal at 22:00:37.097, 3.7 s later. So an action that needs money a vault transfer of the same transaction brings (or takes away) finds the balance as it was. | TX5 | C (one transaction; vault deposits assumed the same) |
 | W9 | Cost: CoreWriter burns ~25k gas, ~47k a basic call; small blocks hold 3M gas (1 s), big blocks 30M (1 min, opt-in per user with `evmUserModify`). | I; DB | C |
 
 ## Read precompiles

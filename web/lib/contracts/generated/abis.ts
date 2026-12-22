@@ -5362,6 +5362,13 @@ export const vaultAccountAbi = [
   },
   {
     "type": "function",
+    "name": "collect",
+    "inputs": [],
+    "outputs": [],
+    "stateMutability": "nonpayable"
+  },
+  {
+    "type": "function",
     "name": "factory",
     "inputs": [],
     "outputs": [
@@ -5542,6 +5549,19 @@ export const vaultAccountAbi = [
   },
   {
     "type": "event",
+    "name": "Collected",
+    "inputs": [
+      {
+        "name": "usd",
+        "type": "uint64",
+        "indexed": false,
+        "internalType": "uint64"
+      }
+    ],
+    "anonymous": false
+  },
+  {
+    "type": "event",
     "name": "Initialized",
     "inputs": [
       {
@@ -5597,12 +5617,6 @@ export const vaultAccountAbi = [
       },
       {
         "name": "fromVault",
-        "type": "uint64",
-        "indexed": false,
-        "internalType": "uint64"
-      },
-      {
-        "name": "toEvm",
         "type": "uint64",
         "indexed": false,
         "internalType": "uint64"

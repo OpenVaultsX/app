@@ -7,7 +7,7 @@ The contracts are tested with Foundry against a simulator of HyperCore: unit tes
 
 | | Default run | Deep run (`FOUNDRY_PROFILE=deep`) |
 |---|---|---|
-| Test functions (each invariant counted on its own; forge reports a campaign as one test) | 339 | 339 |
+| Test functions (each invariant counted on its own; forge reports a campaign as one test) | 341 | 341 |
 | Random inputs per fuzz test | 256 | 50,000 |
 | Random calls per invariant campaign | 1,280 | 1,000,000 |
 
@@ -18,9 +18,9 @@ The contracts are tested with Foundry against a simulator of HyperCore: unit tes
 | `invariant_strictOrdersFollowTheRules` | — | `test/invariant/StrictInvariants.t.sol:319` |
 | `invariant_validStrictOrdersGoThrough` | — | `test/invariant/StrictInvariants.t.sol:324` |
 | `invariant_emergencyOrdersReduceOnlyNearOracle` | — | `test/invariant/StrictInvariants.t.sol:329` |
-| `invariant_accountMoneyIsConserved` | — | `test/invariant/VaultAccountInvariants.t.sol:218` |
-| `invariant_onlyOwnerGetsPaid` | — | `test/invariant/VaultAccountInvariants.t.sol:229` |
-| `invariant_lockIsRespected` | — | `test/invariant/VaultAccountInvariants.t.sol:235` |
+| `invariant_accountMoneyIsConserved` | — | `test/invariant/VaultAccountInvariants.t.sol:242` |
+| `invariant_onlyOwnerGetsPaid` | — | `test/invariant/VaultAccountInvariants.t.sol:253` |
+| `invariant_lockIsRespected` | — | `test/invariant/VaultAccountInvariants.t.sol:259` |
 | `invariant_totalOwedMatchesUnpaid` | — | `test/invariant/VaultInvariants.t.sol:975` |
 | `invariant_supplyIsAccountedFor` | — | `test/invariant/VaultInvariants.t.sol:986` |
 | `invariant_noDilutionNoOverpayment` | — | `test/invariant/VaultInvariants.t.sol:999` |

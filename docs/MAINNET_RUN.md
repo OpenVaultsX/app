@@ -180,15 +180,15 @@ Settings: as A, markets BTC, HYPE perps and HYPE/USDC spot, maximum drawdown 3%.
 
 ## 7. Hyperliquid's own vaults through us
 
-| Step | Action                                                                  | Expected                                                                    | Covers   |
-| ---- | ----------------------------------------------------------------------- | --------------------------------------------------------------------------- | -------- |
-| 7.1  | `U1` deposits 20 into HLP through VaultAccountFactory                   | account created; 1 USDC fee; `investPending` from the next block puts it in | #30      |
-| 7.2  | `U1` deposits 10 more                                                   | goes in the same transaction                                                | —        |
-| 7.3  | `U1` withdraws during the 4-day lock                                    | reverts with the lock's end                                                 | —        |
-| 7.4  | After 4 days, `U1` withdraws all                                        | paid to `U1`'s wallet only; compare `userVaultEquity` with what arrives     | #13, #39 |
-| 7.5  | `U2` deposits 10 into a user vault with a profit, withdraws after 1 day | leader's 10% profit share visible in the difference                         | #39      |
-| 7.6  | `X` calls `withdraw` on `U1`'s VaultAccount                             | reverts `OnlyOwner`                                                         | —        |
-| 7.7  | `O` pauses deposits into HLP; `U2` deposits; `U1` withdraws             | deposit refused, withdrawal allowed                                         | —        |
+| Step | Action                                                                  | Expected                                                                                                                                                     | Covers        |
+| ---- | ----------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------- |
+| 7.1  | `U1` deposits 20 into HLP through VaultAccountFactory                   | account created; 1 USDC fee; `investPending` from the next block puts it in                                                                                  | #30           |
+| 7.2  | `U1` deposits 10 more                                                   | goes in the same transaction                                                                                                                                 | —             |
+| 7.3  | `U1` withdraws during the 4-day lock                                    | reverts with the lock's end                                                                                                                                  | —             |
+| 7.4  | After 4 days, `U1` withdraws all, then `collect` once `onCore` shows it | `withdraw` leaves `onCore` = equity a few seconds later; after `collect` and `claim` paid to `U1`'s wallet only; compare `userVaultEquity` with what arrives | #13, #39, #51 |
+| 7.5  | `U2` deposits 10 into a user vault with a profit, withdraws after 1 day | leader's 10% profit share visible in the difference                                                                                                          | #39           |
+| 7.6  | `X` calls `withdraw` and `collect` on `U1`'s VaultAccount               | both revert `OnlyOwner`                                                                                                                                      | —             |
+| 7.7  | `O` pauses deposits into HLP; `U2` deposits; `U1` withdraws             | deposit refused, withdrawal allowed                                                                                                                          | —             |
 
 ## 8. Showcase, fees, wind-down
 

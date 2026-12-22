@@ -8,14 +8,17 @@ import {PrecompileLib} from "@hyper-evm-lib/src/PrecompileLib.sol";
 import {HLConstants} from "@hyper-evm-lib/src/common/HLConstants.sol";
 import {CoreSimulatorLib} from "@hyper-evm-lib/test/simulation/CoreSimulatorLib.sol";
 
+import {VAULT_TRANSFER_BLOCKS} from "../mocks/LateVaultCoreWriter.sol";
 import {MockCoreDepositWallet} from "../mocks/MockCoreDepositWallet.sol";
 
 import {VaultAccount} from "../../src/VaultAccount.sol";
 import {VaultAccountFactory} from "../../src/VaultAccountFactory.sol";
 import {VaultTestBase} from "../utils/VaultTestBase.sol";
 
-/// @notice Random deposits into native Hyperliquid vaults through personal VaultAccounts, withdrawals (by the owner
-///         and by others, before and after Hyperliquid's lock), claims by anyone and time passing.
+/// @notice Random deposits into native Hyperliquid vaults through personal VaultAccounts, withdrawals and collects (by
+///         the owner and by others, before and after Hyperliquid's lock), claims by anyone and time passing. Vault
+///         transfers run late (LateVaultCoreWriter); a deposit is sometimes still on its way into the vault when the
+///         next call comes.
 contract VaultAccountHandler is Test {
     VaultAccountFactory public immutable accounts;
     IERC20 internal immutable usdc;
@@ -35,9 +38,11 @@ contract VaultAccountHandler is Test {
     bool public paidSomeoneElse;
     /// @dev Set if money left a Hyperliquid vault while it was still locked.
     bool public lockBroken;
-    /// @dev Set if an owner's withdrawal after the lock was refused although there was something to take.
+    /// @dev Set if an owner's withdrawal after the lock, or an owner's collect, was refused although there was
+    ///      something to take.
     bool public unlockedWithdrawalRefused;
     uint256 public withdrawals;
+    uint256 public collects;
     uint256 public claims;
 
     constructor(VaultAccountFactory accounts_, IERC20 usdc_, address feeRouter_, address[] memory users_) {
@@ -90,7 +95,7 @@ contract VaultAccountHandler is Test {
         }
     }
 
-    /// @dev The owner (or, on odd seeds, someone else) asks for part or all of a vault position back.
+    /// @dev The owner (or, on odd seeds, someone else) takes part or all of a vault position out to HyperCore.
     function withdraw(uint256 userSeed, uint256 targetSeed, uint256 amountSeed, uint256 callerSeed) external {
         address user = users[userSeed % users.length];
         VaultAccount account = VaultAccount(payable(accounts.accountOf(user)));
@@ -99,9 +104,7 @@ contract VaultAccountHandler is Test {
         PrecompileLib.UserVaultEquity memory eq = PrecompileLib.userVaultEquity(address(account), target);
         uint64 amount = amountSeed % 3 == 0 ? 0 : uint64(bound(amountSeed, 1, uint256(eq.equity) + 1));
         address caller = callerSeed % 2 == 0 ? user : _other(user, callerSeed);
-        uint64 fromVault = amount == 0 || amount > eq.equity ? eq.equity : amount;
-        bool locked = fromVault > 0 && block.timestamp * 1000 <= eq.lockedUntilTimestamp;
-        bool something = fromVault > 0 || _freeOnCore(address(account)) > 0;
+        bool locked = eq.equity > 0 && block.timestamp * 1000 <= eq.lockedUntilTimestamp;
 
         vm.prank(caller);
         try account.withdraw(target, amount) {
@@ -109,11 +112,29 @@ contract VaultAccountHandler is Test {
             if (caller != user) paidSomeoneElse = true;
             if (locked) lockBroken = true;
         } catch {
-            if (caller == user && !locked && something) unlockedWithdrawalRefused = true;
+            if (caller == user && !locked && eq.equity > 0) unlockedWithdrawalRefused = true;
         }
-        _nextBlocks(2);
+        _nextBlocks(VAULT_TRANSFER_BLOCKS);
         PrecompileLib.UserVaultEquity memory left = PrecompileLib.userVaultEquity(address(account), target);
         if (locked && left.equity < eq.equity) lockBroken = true;
+    }
+
+    /// @dev The owner (or, on odd seeds, someone else) sends the account's free USDC on HyperCore to HyperEVM.
+    function collect(uint256 userSeed, uint256 callerSeed) external {
+        address user = users[userSeed % users.length];
+        VaultAccount account = VaultAccount(payable(accounts.accountOf(user)));
+        if (address(account) == address(0)) return;
+        address caller = callerSeed % 2 == 0 ? user : _other(user, callerSeed);
+        bool something = _freeOnCore(address(account)) > 0;
+
+        vm.prank(caller);
+        try account.collect() {
+            collects++;
+            if (caller != user) paidSomeoneElse = true;
+        } catch {
+            if (caller == user && something) unlockedWithdrawalRefused = true;
+        }
+        _nextBlocks(2);
     }
 
     /// @dev Anyone pays out what an account holds on HyperEVM; it may only go to the owner.
@@ -189,22 +210,25 @@ contract VaultAccountInvariantTest is VaultTestBase {
         }
         handler = new VaultAccountHandler(accounts, usdc, address(feeRouter), users);
 
-        bytes4[] memory selectors = new bytes4[](4);
+        bytes4[] memory selectors = new bytes4[](5);
         selectors[0] = VaultAccountHandler.deposit.selector;
         selectors[1] = VaultAccountHandler.withdraw.selector;
-        selectors[2] = VaultAccountHandler.claim.selector;
-        selectors[3] = VaultAccountHandler.warp.selector;
+        selectors[2] = VaultAccountHandler.collect.selector;
+        selectors[3] = VaultAccountHandler.claim.selector;
+        selectors[4] = VaultAccountHandler.warp.selector;
         targetSelector(FuzzSelector({addr: address(handler), selectors: selectors}));
         targetContract(address(handler));
     }
 
-    /// @notice The handler path the invariants depend on: deposit, wait out the lock, withdraw, claim.
+    /// @notice The handler path the invariants depend on: deposit, wait out the lock, withdraw, collect, claim.
     function test_handlerRoundTrip() public {
         handler.deposit(0, 0, 1000e6);
+        handler.warp(1);
         handler.withdraw(0, 0, 0, 0);
         assertEq(handler.withdrawals(), 0, "locked");
         handler.warp(25);
         handler.withdraw(0, 0, 0, 0);
+        handler.collect(0, 0);
         handler.claim(0, 1);
         assertEq(handler.claimed(alice), 1000e6 - 2e6 - 1e6);
         assertFalse(handler.lockBroken());
@@ -225,13 +249,13 @@ contract VaultAccountInvariantTest is VaultTestBase {
         assertEq(usdc.balanceOf(address(accounts)), 0, "the factory keeps no USDC");
     }
 
-    /// @notice Only the owner can withdraw from their account, and claimed USDC only ever goes to the owner.
+    /// @notice Only the owner can withdraw or collect, and claimed USDC only ever goes to the owner.
     function invariant_onlyOwnerGetsPaid() public view {
         assertFalse(handler.paidSomeoneElse(), "money went to or was moved by someone other than the owner");
     }
 
     /// @notice Money never leaves a Hyperliquid vault while Hyperliquid's lock on the owner's deposit is running, and
-    ///         an owner's withdrawal after the lock always goes through.
+    ///         an owner's withdrawal after the lock, or collect of free USDC, always goes through.
     function invariant_lockIsRespected() public view {
         assertFalse(handler.lockBroken(), "money left a vault while locked");
         assertFalse(handler.unlockedWithdrawalRefused(), "an unlocked withdrawal was refused");
