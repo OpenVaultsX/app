@@ -28,4 +28,5 @@ rehearsal/
 web/scripts/mainnet-run/*.env
 web/scripts/mainnet-run/*.log
 web/scripts/mainnet-run/local.json
+web/scripts/mainnet-run/*.vaults.json
 __pycache__/
