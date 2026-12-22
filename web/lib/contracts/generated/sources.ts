@@ -628,6 +628,11 @@ export const SOURCES: Record<string, SourceRef> = {
     "line": 105,
     "sig": "function collect() external"
   },
+  "CoreModel": {
+    "file": "test/mainnet-run/CoreModel.t.sol",
+    "line": 57,
+    "sig": "contract CoreModel"
+  },
   "CoreOrders": {
     "file": "src/libraries/CoreOrders.sol",
     "line": 19,
@@ -828,6 +833,11 @@ export const SOURCES: Record<string, SourceRef> = {
     "line": 45,
     "sig": "function coreValue(uint32[] storage dexes, TrackedSpot[] storage spots, address[] storage vaults)"
   },
+  "CoreWriterPort": {
+    "file": "test/mainnet-run/CoreModel.t.sol",
+    "line": 19,
+    "sig": "contract CoreWriterPort"
+  },
   "createVault": {
     "file": "src/VaultFactory.sol",
     "line": 157,
@@ -837,6 +847,11 @@ export const SOURCES: Record<string, SourceRef> = {
     "file": "src/types/VaultTypes.sol",
     "line": 100,
     "sig": "uint256 cumAssets;"
+  },
+  "DepositWalletPort": {
+    "file": "test/mainnet-run/CoreModel.t.sol",
+    "line": 28,
+    "sig": "contract DepositWalletPort"
   },
   "emergency": {
     "file": "src/types/VaultTypes.sol",
@@ -1617,6 +1632,11 @@ export const SOURCES: Record<string, SourceRef> = {
     "file": "src/OpenVault.sol",
     "line": 379,
     "sig": "function holderCount() external view returns (uint256)"
+  },
+  "HypePort": {
+    "file": "test/mainnet-run/CoreModel.t.sol",
+    "line": 43,
+    "sig": "contract HypePort"
   },
   "initialAgent": {
     "file": "src/types/VaultTypes.sol",
@@ -2803,6 +2823,11 @@ export const SOURCES: Record<string, SourceRef> = {
     "line": 115,
     "sig": "function positionsHash(uint32[] storage markets) external view returns (bytes32 positions)"
   },
+  "PrecompilePort": {
+    "file": "test/mainnet-run/CoreModel.t.sol",
+    "line": 13,
+    "sig": "contract PrecompilePort"
+  },
   "price": {
     "file": "src/types/VaultTypes.sol",
     "line": 96,
@@ -2927,6 +2952,81 @@ export const SOURCES: Record<string, SourceRef> = {
     "file": "src/FeeRouter.sol",
     "line": 43,
     "sig": "function redeemVaultShares(IOpenVaultCore vault, uint256 shares, uint256 minAssets)"
+  },
+  "RehearsalA": {
+    "file": "test/mainnet-run/Rehearsal.t.sol",
+    "line": 12,
+    "sig": "contract RehearsalA is RehearsalBase"
+  },
+  "RehearsalA.test_A": {
+    "file": "test/mainnet-run/Rehearsal.t.sol",
+    "line": 15,
+    "sig": "function test_A() public"
+  },
+  "RehearsalA.test_A_pricesDown40": {
+    "file": "test/mainnet-run/Rehearsal.t.sol",
+    "line": 20,
+    "sig": "function test_A_pricesDown40() public"
+  },
+  "RehearsalA.test_A_pricesUp100": {
+    "file": "test/mainnet-run/Rehearsal.t.sol",
+    "line": 25,
+    "sig": "function test_A_pricesUp100() public"
+  },
+  "RehearsalB": {
+    "file": "test/mainnet-run/Rehearsal.t.sol",
+    "line": 244,
+    "sig": "contract RehearsalB is RehearsalBase"
+  },
+  "RehearsalB.test_B": {
+    "file": "test/mainnet-run/Rehearsal.t.sol",
+    "line": 248,
+    "sig": "function test_B() public"
+  },
+  "RehearsalB.test_B_pricesDown40": {
+    "file": "test/mainnet-run/Rehearsal.t.sol",
+    "line": 252,
+    "sig": "function test_B_pricesDown40() public"
+  },
+  "RehearsalB.test_B_pricesUp100": {
+    "file": "test/mainnet-run/Rehearsal.t.sol",
+    "line": 257,
+    "sig": "function test_B_pricesUp100() public"
+  },
+  "RehearsalBase": {
+    "file": "test/mainnet-run/RehearsalBase.t.sol",
+    "line": 28,
+    "sig": "abstract contract RehearsalBase is Test"
+  },
+  "RehearsalC": {
+    "file": "test/mainnet-run/Rehearsal.t.sol",
+    "line": 363,
+    "sig": "contract RehearsalC is RehearsalBase"
+  },
+  "RehearsalC.test_C": {
+    "file": "test/mainnet-run/Rehearsal.t.sol",
+    "line": 367,
+    "sig": "function test_C() public"
+  },
+  "RehearsalC.test_C_noHypeOnCore_collectWaitsForFundCoreGas": {
+    "file": "test/mainnet-run/Rehearsal.t.sol",
+    "line": 382,
+    "sig": "function test_C_noHypeOnCore_collectWaitsForFundCoreGas() public"
+  },
+  "RehearsalIncidents": {
+    "file": "test/mainnet-run/Rehearsal.t.sol",
+    "line": 438,
+    "sig": "contract RehearsalIncidents is RehearsalBase"
+  },
+  "RehearsalIncidents.test_noHypeOnCore_payoutWaitsForFundCoreGas": {
+    "file": "test/mainnet-run/Rehearsal.t.sol",
+    "line": 443,
+    "sig": "function test_noHypeOnCore_payoutWaitsForFundCoreGas() public"
+  },
+  "RehearsalIncidents.test_partialFill_processAgainAfter30s": {
+    "file": "test/mainnet-run/Rehearsal.t.sol",
+    "line": 476,
+    "sig": "function test_partialFill_processAgainAfter30s() public"
   },
   "requestedAt": {
     "file": "src/types/VaultTypes.sol",
@@ -3368,6 +3468,21 @@ export const SOURCES: Record<string, SourceRef> = {
     "line": 36,
     "sig": "function test_traderKey_tradesOnlyUntilExpiry() public"
   },
+  "test_A": {
+    "file": "test/mainnet-run/Rehearsal.t.sol",
+    "line": 15,
+    "sig": "function test_A() public"
+  },
+  "test_A_pricesDown40": {
+    "file": "test/mainnet-run/Rehearsal.t.sol",
+    "line": 20,
+    "sig": "function test_A_pricesDown40() public"
+  },
+  "test_A_pricesUp100": {
+    "file": "test/mainnet-run/Rehearsal.t.sol",
+    "line": 25,
+    "sig": "function test_A_pricesUp100() public"
+  },
   "test_accent_mustBeInThePalette": {
     "file": "test/VaultProfiles.t.sol",
     "line": 313,
@@ -3438,6 +3553,21 @@ export const SOURCES: Record<string, SourceRef> = {
     "line": 301,
     "sig": "function test_avatar_httpsOrIpfs() public"
   },
+  "test_B": {
+    "file": "test/mainnet-run/Rehearsal.t.sol",
+    "line": 248,
+    "sig": "function test_B() public"
+  },
+  "test_B_pricesDown40": {
+    "file": "test/mainnet-run/Rehearsal.t.sol",
+    "line": 252,
+    "sig": "function test_B_pricesDown40() public"
+  },
+  "test_B_pricesUp100": {
+    "file": "test/mainnet-run/Rehearsal.t.sol",
+    "line": 257,
+    "sig": "function test_B_pricesUp100() public"
+  },
   "test_band_appliesToReduceOnlyToo": {
     "file": "test/StrictEdgeCases.t.sol",
     "line": 47,
@@ -3462,6 +3592,16 @@ export const SOURCES: Record<string, SourceRef> = {
     "file": "test/Recovery.t.sol",
     "line": 215,
     "sig": "function test_borrowedUsdcDoesNotRaiseTheNav() public"
+  },
+  "test_C": {
+    "file": "test/mainnet-run/Rehearsal.t.sol",
+    "line": 367,
+    "sig": "function test_C() public"
+  },
+  "test_C_noHypeOnCore_collectWaitsForFundCoreGas": {
+    "file": "test/mainnet-run/Rehearsal.t.sol",
+    "line": 382,
+    "sig": "function test_C_noHypeOnCore_collectWaitsForFundCoreGas() public"
   },
   "test_cancelOrder_strictOnly": {
     "file": "test/EdgeCases.t.sol",
@@ -4383,6 +4523,11 @@ export const SOURCES: Record<string, SourceRef> = {
     "line": 131,
     "sig": "function test_moveUsdc_onlyLeader() public"
   },
+  "test_noHypeOnCore_payoutWaitsForFundCoreGas": {
+    "file": "test/mainnet-run/Rehearsal.t.sol",
+    "line": 443,
+    "sig": "function test_noHypeOnCore_payoutWaitsForFundCoreGas() public"
+  },
   "test_noPrefundCreationBlockCannotActivate": {
     "file": "test/audit/H9_PredictableVaultAddress.t.sol",
     "line": 237,
@@ -4462,6 +4607,11 @@ export const SOURCES: Record<string, SourceRef> = {
     "file": "test/VaultFactory.t.sol",
     "line": 180,
     "sig": "function test_ownerWithdrawsTokens() public"
+  },
+  "test_partialFill_processAgainAfter30s": {
+    "file": "test/mainnet-run/Rehearsal.t.sol",
+    "line": 476,
+    "sig": "function test_partialFill_processAgainAfter30s() public"
   },
   "test_partialWithdrawals_eachOnePaysOut": {
     "file": "test/VaultAccount.t.sol",
