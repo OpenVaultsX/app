@@ -2178,7 +2178,7 @@ export const CONTRACT_DOCS: DocContract[] = [
     "functions": [
       {
         "name": "createVault",
-        "line": 156,
+        "line": 157,
         "head": "function createVault(VaultParams calldata params, uint256 seed) external payable returns (address vault)",
         "mutability": "payable",
         "access": [],
@@ -2206,7 +2206,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "vaults",
-        "line": 185,
+        "line": 186,
         "head": "function vaults() external view returns (address[] memory)",
         "mutability": "view",
         "access": [],
@@ -2223,7 +2223,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "vaultCount",
-        "line": 189,
+        "line": 190,
         "head": "function vaultCount() external view returns (uint256)",
         "mutability": "view",
         "access": [],
@@ -2240,7 +2240,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "limits",
-        "line": 193,
+        "line": 194,
         "head": "function limits() external view returns (FactoryLimits memory)",
         "mutability": "view",
         "access": [],
@@ -2257,7 +2257,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "spotMarkets",
-        "line": 198,
+        "line": 199,
         "head": "function spotMarkets() external view returns (uint64[] memory)",
         "mutability": "view",
         "access": [],
@@ -2274,7 +2274,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "hip3Dexes",
-        "line": 203,
+        "line": 204,
         "head": "function hip3Dexes() external view returns (uint32[] memory)",
         "mutability": "view",
         "access": [],
@@ -2291,7 +2291,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "setCreationFee",
-        "line": 211,
+        "line": 212,
         "head": "function setCreationFee(uint256 fee) external onlyOwner",
         "mutability": "nonpayable",
         "access": [
@@ -2310,7 +2310,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "setMinCoreGas",
-        "line": 216,
+        "line": 217,
         "head": "function setMinCoreGas(uint256 amount) external onlyOwner",
         "mutability": "nonpayable",
         "access": [
@@ -2329,7 +2329,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "setFeeRouter",
-        "line": 221,
+        "line": 222,
         "head": "function setFeeRouter(address payable feeRouter_) external onlyOwner",
         "mutability": "nonpayable",
         "access": [
@@ -2348,7 +2348,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "setPlatformFeeShare",
-        "line": 227,
+        "line": 228,
         "head": "function setPlatformFeeShare(uint16 bps) external onlyOwner",
         "mutability": "nonpayable",
         "access": [
@@ -2367,7 +2367,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "setPlatformEntryFee",
-        "line": 234,
+        "line": 235,
         "head": "function setPlatformEntryFee(uint16 bps) external onlyOwner",
         "mutability": "nonpayable",
         "access": [
@@ -2386,7 +2386,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "setCreationPaused",
-        "line": 241,
+        "line": 242,
         "head": "function setCreationPaused(bool paused) external onlyOwner",
         "mutability": "nonpayable",
         "access": [
@@ -2405,7 +2405,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "setModeEnabled",
-        "line": 247,
+        "line": 248,
         "head": "function setModeEnabled(TradingMode mode, bool enabled) external onlyOwner",
         "mutability": "nonpayable",
         "access": [
@@ -2429,7 +2429,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "setLimits",
-        "line": 253,
+        "line": 254,
         "head": "function setLimits(FactoryLimits calldata limits_) external onlyOwner",
         "mutability": "nonpayable",
         "access": [
@@ -2448,7 +2448,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "setSpotMarket",
-        "line": 275,
+        "line": 276,
         "head": "function setSpotMarket(uint64 spotIndex, uint32 oraclePerp, bool allowed) external onlyOwner",
         "mutability": "nonpayable",
         "access": [
@@ -2477,7 +2477,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "setHip3Dex",
-        "line": 292,
+        "line": 293,
         "head": "function setHip3Dex(uint32 dex, bool allowed) external onlyOwner",
         "mutability": "nonpayable",
         "access": [
@@ -2501,7 +2501,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "setBuilder",
-        "line": 305,
+        "line": 306,
         "head": "function setBuilder(address builder_, uint64 maxFeeRate) external onlyOwner",
         "mutability": "nonpayable",
         "access": [
@@ -2663,15 +2663,15 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "minCoreGas",
-        "line": 66,
+        "line": 67,
         "head": "uint256 public minCoreGas",
-        "notice": "Least HYPE (18 decimals) a new vault must get for its HyperCore gas, on top of the creation fee. Every payout from HyperCore to HyperEVM costs 200k gas at the next block's base fee, paid by the vault's HyperCore account (knowledge W10); a vault without HYPE there cannot pay withdrawers or distribute after a stop until someone calls `fundCoreGas`.",
+        "notice": "Least HYPE (18 decimals) a new vault must get for its HyperCore gas, on top of the creation fee. HyperCore takes its new-account fee (about 1 USD) from the first HYPE that arrives (knowledge X3a); the rest pays the gas of payouts to HyperEVM, 200k gas each at the base fee (knowledge W10). Without HYPE the fee is taken in USDC, so a transfer of the whole free USDC (a payout round after a stop) is refused until someone calls `fundCoreGas`.",
         "details": "",
         "type": "uint256"
       },
       {
         "name": "platformFeeShareBps",
-        "line": 67,
+        "line": 68,
         "head": "uint16 public platformFeeShareBps",
         "notice": "",
         "details": "",
@@ -2679,7 +2679,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "builder",
-        "line": 68,
+        "line": 69,
         "head": "address public builder",
         "notice": "",
         "details": "",
@@ -2687,7 +2687,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "builderMaxFeeRate",
-        "line": 69,
+        "line": 70,
         "head": "uint64 public builderMaxFeeRate",
         "notice": "",
         "details": "",
@@ -2695,7 +2695,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "platformEntryFeeBps",
-        "line": 71,
+        "line": 72,
         "head": "uint16 public platformEntryFeeBps",
         "notice": "",
         "details": "Platform fee on deposits into new vaults, in basis points; 0 until the owner sets it.",
@@ -2703,7 +2703,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "creationPaused",
-        "line": 74,
+        "line": 75,
         "head": "bool public creationPaused",
         "notice": "When true nobody can create a vault. Existing vaults are unaffected.",
         "details": "",
@@ -2711,7 +2711,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "modeEnabled",
-        "line": 75,
+        "line": 76,
         "head": "mapping(TradingMode mode => bool) public modeEnabled",
         "notice": "",
         "details": "",
@@ -2719,7 +2719,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "isVault",
-        "line": 79,
+        "line": 80,
         "head": "mapping(address vault => bool) public isVault",
         "notice": "",
         "details": "",
@@ -2727,7 +2727,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "spotOracle",
-        "line": 83,
+        "line": 84,
         "head": "mapping(uint64 spotIndex => uint32 oracle) public spotOracle",
         "notice": "",
         "details": "Read by each strict vault once, at creation: removing a market later does not affect vaults that list it.",
@@ -2735,7 +2735,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "hip3Dex",
-        "line": 87,
+        "line": 88,
         "head": "mapping(uint32 dex => bool) public hip3Dex",
         "notice": "",
         "details": "Read by each strict vault once, at creation, like `spotOracle`.",
@@ -2743,7 +2743,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "spotMarketSetAt",
-        "line": 90,
+        "line": 91,
         "head": "mapping(uint64 spotIndex => uint64 blockNumber) public spotMarketSetAt",
         "notice": "",
         "details": "Agent-mode vaults take only pairs set before they were created, so a later change never reaches them.",
@@ -2763,21 +2763,21 @@ export const CONTRACT_DOCS: DocContract[] = [
         "signature": "BuilderSet(address builder, uint64 maxFeeRate)",
         "notice": "",
         "file": "src/VaultFactory.sol",
-        "line": 99
+        "line": 100
       },
       {
         "name": "CreationFeeSet",
         "signature": "CreationFeeSet(uint256 fee)",
         "notice": "",
         "file": "src/VaultFactory.sol",
-        "line": 95
+        "line": 96
       },
       {
         "name": "CreationPausedSet",
         "signature": "CreationPausedSet(bool paused)",
         "notice": "",
         "file": "src/VaultFactory.sol",
-        "line": 100
+        "line": 101
       },
       {
         "name": "FeeRouterSet",
@@ -2791,28 +2791,28 @@ export const CONTRACT_DOCS: DocContract[] = [
         "signature": "Hip3DexSet(uint32 indexed dex, bool allowed)",
         "notice": "",
         "file": "src/VaultFactory.sol",
-        "line": 105
+        "line": 106
       },
       {
         "name": "LimitsSet",
         "signature": "LimitsSet(tuple limits)",
         "notice": "",
         "file": "src/VaultFactory.sol",
-        "line": 102
+        "line": 103
       },
       {
         "name": "MinCoreGasSet",
         "signature": "MinCoreGasSet(uint256 amount)",
         "notice": "",
         "file": "src/VaultFactory.sol",
-        "line": 96
+        "line": 97
       },
       {
         "name": "ModeEnabledSet",
         "signature": "ModeEnabledSet(uint8 mode, bool enabled)",
         "notice": "",
         "file": "src/VaultFactory.sol",
-        "line": 101
+        "line": 102
       },
       {
         "name": "PlatformEntryFeeSet",
@@ -2826,21 +2826,21 @@ export const CONTRACT_DOCS: DocContract[] = [
         "signature": "PlatformFeeShareSet(uint16 bps)",
         "notice": "",
         "file": "src/VaultFactory.sol",
-        "line": 98
+        "line": 99
       },
       {
         "name": "SpotMarketSet",
         "signature": "SpotMarketSet(uint64 indexed spotIndex, uint32 oraclePerp, bool allowed)",
         "notice": "",
         "file": "src/VaultFactory.sol",
-        "line": 104
+        "line": 105
       },
       {
         "name": "VaultCreated",
         "signature": "VaultCreated(address indexed vault, address indexed leader, string name, uint8 mode, uint256 seed)",
         "notice": "",
         "file": "src/VaultFactory.sol",
-        "line": 94
+        "line": 95
       }
     ],
     "errors": [
@@ -2849,21 +2849,21 @@ export const CONTRACT_DOCS: DocContract[] = [
         "signature": "CreationPaused()",
         "notice": "",
         "file": "src/VaultFactory.sol",
-        "line": 112
+        "line": 113
       },
       {
         "name": "InsufficientCoreGas",
         "signature": "InsufficientCoreGas(uint256 required)",
         "notice": "",
         "file": "src/VaultFactory.sol",
-        "line": 109
+        "line": 110
       },
       {
         "name": "InsufficientFee",
         "signature": "InsufficientFee(uint256 required)",
         "notice": "",
         "file": "src/VaultFactory.sol",
-        "line": 108
+        "line": 109
       },
       {
         "name": "InvalidParams",
@@ -2877,7 +2877,7 @@ export const CONTRACT_DOCS: DocContract[] = [
         "signature": "ModeDisabled(uint8 mode)",
         "notice": "",
         "file": "src/VaultFactory.sol",
-        "line": 113
+        "line": 114
       },
       {
         "name": "TransferFailed",

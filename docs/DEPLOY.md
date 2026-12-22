@@ -13,7 +13,7 @@
 cd contracts
 export OWNER=0x…                 # multisig that controls factory fees and FeeRouter
 export CREATION_FEE=1500000000000000       # 0.0015 HYPE (18 decimals), about 0.10 USD at 64 USD per HYPE
-export MIN_CORE_GAS=20000000000000000      # 0.02 HYPE a new vault must get for HyperCore gas: ~1000 payouts at 0.1 gwei
+export MIN_CORE_GAS=50000000000000000      # 0.05 HYPE for a new vault's HyperCore gas: ~1 USD opens the account, ~1700 payouts left
 export PLATFORM_ENTRY_FEE_BPS=1            # 0.01% of each deposit into our vaults
 export PLATFORM_FEE_SHARE_BPS=500          # 5% of the leader's performance fee
 export ACCOUNT_ENTRY_FEE_BPS=1             # 0.01% of each deposit into Hyperliquid's own vaults through us

@@ -59,10 +59,11 @@ contract VaultFactory is Ownable2Step, ISpotAllowlist {
     address payable public feeRouter;
     /// @dev Creation fee in HYPE (18 decimals), e.g. 10e18.
     uint256 public creationFee;
-    /// @notice Least HYPE (18 decimals) a new vault must get for its HyperCore gas, on top of the creation fee. Every
-    ///         payout from HyperCore to HyperEVM costs 200k gas at the next block's base fee, paid by the vault's
-    ///         HyperCore account (knowledge W10); a vault without HYPE there cannot pay withdrawers or distribute
-    ///         after a stop until someone calls `fundCoreGas`.
+    /// @notice Least HYPE (18 decimals) a new vault must get for its HyperCore gas, on top of the creation fee.
+    ///         HyperCore takes its new-account fee (about 1 USD) from the first HYPE that arrives (knowledge X3a); the
+    ///         rest pays the gas of payouts to HyperEVM, 200k gas each at the base fee (knowledge W10). Without HYPE the
+    ///         fee is taken in USDC, so a transfer of the whole free USDC (a payout round after a stop) is refused
+    ///         until someone calls `fundCoreGas`.
     uint256 public minCoreGas;
     uint16 public platformFeeShareBps;
     address public builder;

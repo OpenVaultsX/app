@@ -938,7 +938,7 @@
       "creationFee": "Vault creation fee",
       "creationFeeHint": "In HYPE, paid by the leader, kept in the FeeRouter.",
       "minCoreGas": "HYPE for a new vault's gas",
-      "minCoreGasHint": "Least HYPE a leader sends with a new vault for its Hyperliquid account. Each payout to HyperEVM costs 200k gas at the block's base fee; a vault without HYPE cannot pay out.",
+      "minCoreGasHint": "Least HYPE a leader sends with a new vault for its Hyperliquid account. Hyperliquid takes about 1 USD of it to open the account; the rest pays for payouts to HyperEVM. Without HYPE the vault pays that fee in USDC and cannot send its whole balance in one payout.",
       "feeShare": "Platform share of performance fees",
       "feeShareHint": "The platform’s cut of each leader’s performance fee. Example at 5%: a depositor withdraws with a $1,000 gain, the leader’s 20% fee is $200, of which the platform gets $10 (paid as vault shares to the FeeRouter, redeemable below). Applies to vaults created after a change. Hard cap {cap}.",
       "entryFee": "Platform fee on deposits",
