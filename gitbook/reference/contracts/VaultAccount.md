@@ -17,7 +17,8 @@ Source: `src/VaultAccount.sol:19`
 | `invest(address, uint256, bool)` | — | Called by the factory in the same transaction that bridged `bridged` USDC to this account's perp balance. EVM->Core transfers land before CoreWriter actions of the same block, so the money goes into the vault right away (less HyperCore's account fee the first time). |
 | `setPending(address)` | — | First deposit: the factory bridged USDC that creates this account on HyperCore; it is put into `target` by `investPending` from the next block. |
 | `investPending()` | — | Puts the first deposit into the vault it was made for. Anyone can call it: the vault was chosen by the owner, and the money stays in the owner's account. |
-| `withdraw(address, uint64)` | — | Takes `fromVault` USD (6 decimals; 0 = everything) out of `target` and sends it, with any free USDC already on HyperCore, to this contract on HyperEVM in the same block. A few seconds later `claim` pays it to the owner. Reverts while Hyperliquid still locks the deposit. |
+| `withdraw(address, uint64)` | — | Takes `fromVault` USD (6 decimals; 0 = everything) out of `target` into this account's perp balance. HyperCore runs a vault transfer a few seconds after the block, behind the block's other actions, so nothing here can move that money on: once it shows in `position`, `collect` sends it to HyperEVM. Reverts while Hyperliquid still locks the deposit. |
+| `collect()` | — | Sends this account's free USDC on HyperCore to this contract on HyperEVM; a block later `claim` pays it to the owner. Only the owner: a deposit on its way into a vault is free USDC too until its vault transfer runs, and anyone else could send it back. |
 | `claim()` | — | Pays every USDC this contract holds on HyperEVM to the owner. Anyone can call it; the money can only go to the owner. |
 | `fundCoreGas()` | takes HYPE | Sends HYPE to this account on HyperCore, for Core -> EVM transfer gas. |
 | `position(address)` | read-only | The owner's equity in `target`, when Hyperliquid's lock on it ends (unix seconds), USDC on HyperCore outside any vault, and USDC waiting on HyperEVM to be claimed (all 6 decimals). |
@@ -38,9 +39,10 @@ Source: `src/VaultAccount.sol:19`
 | Event |
 |---|
 | `Claimed(uint256 amount)` |
+| `Collected(uint64 usd)` |
 | `InvestPending(address indexed target)` |
 | `Invested(address indexed target, uint64 usd)` |
-| `WithdrawalStarted(address indexed target, uint64 fromVault, uint64 toEvm)` |
+| `WithdrawalStarted(address indexed target, uint64 fromVault)` |
 
 ## Errors
 

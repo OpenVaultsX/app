@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useTranslations } from 'next-intl';
-import { parseEventLogs, parseEther, parseUnits, type Address } from 'viem';
+import { parseEventLogs, parseUnits, type Address } from 'viem';
 import { useAccount, useConfig } from 'wagmi';
 import { readContract } from 'wagmi/actions';
 import type { UseFormSetValue } from 'react-hook-form';
@@ -16,10 +16,14 @@ import { createAgentKey, saveAgentKey, type AgentKey } from '@/lib/hyperliquid/a
 import { toVaultParams, TradingMode, type CreateVaultFormValues } from '@/lib/types/vault';
 import { USDC_DECIMALS } from '@/lib/utils/format';
 
-import type { Step } from './formMath';
+import { coreGasWei, type Step } from './formMath';
 
 /** The create flow: Terms, API key, USDC approval, createVault, then on to the new vault's page. */
-export function useCreateVault(setValue: UseFormSetValue<CreateVaultFormValues>, creationFee: bigint | undefined) {
+export function useCreateVault(
+  setValue: UseFormSetValue<CreateVaultFormValues>,
+  creationFee: bigint | undefined,
+  minCoreGas: bigint | undefined,
+) {
   const tt = useTranslations('Tx');
   const router = useRouter();
   const config = useConfig();
@@ -81,7 +85,7 @@ export function useCreateVault(setValue: UseFormSetValue<CreateVaultFormValues>,
           abi: vaultFactoryAbi,
           functionName: 'createVault',
           args: [toVaultParams(values), seed],
-          value: (creationFee ?? 0n) + parseEther(values.gasHype.toString()),
+          value: (creationFee ?? 0n) + coreGasWei(values.gasHype, minCoreGas),
           chainId: chain.id,
         }),
       { title: tt('createVault.title'), note: tt('createVault.note') },

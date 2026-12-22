@@ -7,6 +7,7 @@ import {CoreSimulatorLib} from "@hyper-evm-lib/test/simulation/CoreSimulatorLib.
 
 import {OpenVault} from "../../src/OpenVault.sol";
 import {TradingMode, VaultParams} from "../../src/types/VaultTypes.sol";
+import {VAULT_TRANSFER_BLOCKS} from "../mocks/LateVaultCoreWriter.sol";
 import {VaultTestBase} from "../utils/VaultTestBase.sol";
 
 /// @title H-2 regression: USDC that reaches the vault after the first distribution round is paid to the holders
@@ -282,7 +283,7 @@ contract H2FinalPriceLateUsdcTest is VaultTestBase {
         vm.warp(block.timestamp + 1 days + 1);
         vm.prank(keeper);
         vault.recover(RECOVER_CORE_VAULT, abi.encode(hlVault));
-        _nextBlocks(2);
+        _nextBlocks(VAULT_TRANSFER_BLOCKS);
         assertEq(hyperCore.readPerpBalance(address(vault), 0), parked, "the 8,000 is back on the perp account");
         vm.prank(keeper);
         vault.withdrawFromCore(parked);

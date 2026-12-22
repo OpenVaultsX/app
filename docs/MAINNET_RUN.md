@@ -1,224 +1,273 @@
 # Mainnet rehearsal
 
-A run of every flow and edge case on HyperEVM mainnet (chain 999) with small real amounts, before the production
-deploy. It settles the items of [TESTNET_CHECKLIST.md](TESTNET_CHECKLIST.md) on the real HyperCore, where testnet
-lacks liquidity, HIP-3 dexes and HLP's real behaviour.
+## 1. What the run decides
 
-The run starts from one funded wallet. That wallet funds every other role, and everything comes back to it at the
-end, so the run has a single ledger: money in, money out, fees and trading losses, reconciled to the cent.
+HyperCore runs a contract's actions after the block and does not tell the contract when it refuses one. Unit tests, the
+simulator and `eth_call` do not show that. The run uses small real amounts on HyperEVM mainnet (chain 999), before the
+production deploy, to find out whether the contracts work with the real HyperCore. It gives three separate answers:
 
-## 0. Ground rules
+| Part                                    | What it checks                                                                                  | If it fails                                                                          |
+| --------------------------------------- | ----------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
+| **A.** Public vault (Strict)            | deposit, withdrawal, trading on three venues, stop, payout                                      | no production deploy: both modes share the withdrawal queue, the stop and the payout |
+| **B.** API vault (Agent)                | trading with a key, replacing and revoking it, bringing back money the key moved out of the NAV | deploy without Agent mode: `factory.setModeEnabled(0, false)`                        |
+| **C.** Deposit into a Hyperliquid vault | deposit, partial and full exit through `VaultAccount`                                           | deploy with `accountFactory.setDepositsPaused(true)`                                 |
 
-- **A rehearsal deployment, not production.** Deploy a separate factory owned by a rehearsal key. Production is
-  deployed later, owned by the multisig. Nothing from the rehearsal is listed on the site.
-- **Small amounts.** About 900 USDC and 6.5 HYPE in total (section 2). Every vault uses the factory's minimum seed.
-- **Keys.** Each role is a Foundry keystore (`cast wallet new` then `cast wallet import`), never a key in a file or a
-  shell history. API keys and trader keys are fresh addresses that are never reused (knowledge A14).
-- **Chain time.** Lock-ups and deadlines are checked against block timestamps, not the wall clock.
-- **A record per step.** Each step writes a row to `rehearsal/ledger.csv` (git-ignored): time, block, role, action,
-  tx hash, amounts, `netAssets()`, share price, and the vault's `clearinghouseState` from the info API. The tx hash and
-  the result also go into the "Result" column of the testnet checklist item the step covers (`#n` below).
-- **Stop the run** if any step loses money that the docs say it should not, if a precompile reads differently from
-  the info API by more than rounding, or if a transaction reverts with an error no step expects. Write down the state,
-  stop the vaults with `triggerEmergency`, distribute, and look into it before going on.
+B or C can be skipped if the feature is not needed at launch. Each costs about $2.
 
-## 1. Roles
+The run costs about $7.5, needs $239 up front and takes two days. Day one: the deploy, about 12 minutes, then A, B and
+C1, about 8 minutes of script time. Day two: C2, C3 and closing, 2 minutes. The day between them is Hyperliquid's lock
+on a vault deposit.
 
-| Role                 | Holds                                        | Used for                                                               |
-| -------------------- | -------------------------------------------- | ---------------------------------------------------------------------- |
-| `F` funder           | all HYPE at the start, everything at the end | funds the others, owns nothing on-chain                                |
-| `D` deployer         | HYPE for gas, 2 USDC on HyperCore            | deploys with big blocks (#10)                                          |
-| `O` owner            | HYPE for gas                                 | factory, FeeRouter and VaultAccountFactory owner in the rehearsal      |
-| `B` builder          | 100 USDC on HyperCore                        | builder code: needs 100 USDC of perp account value                     |
-| `L1` leader          | HYPE, USDC                                   | public vault A (stays open)                                            |
-| `L2` leader          | HYPE, USDC                                   | API vault B                                                            |
-| `L3` leader          | HYPE, USDC                                   | public vault C (stopped and distributed)                               |
-| `T1` trader key      | nothing                                      | `setTrader` key for vault A                                            |
-| `K1`, `K2` API keys  | nothing                                      | vault B's key and its replacement                                      |
-| `U1`…`U4` depositors | HYPE, USDC                                   | deposits and withdrawals                                               |
-| `X` outsider         | HYPE, a little USDC                          | calls that only the right role may make, and anyone-callable functions |
+The run does not replace a review of the NAV accounting.
 
-## 2. Funding: from one wallet
+## 2. Money
 
-Start: `F` holds HYPE on HyperEVM.
+**Up front: 220 USDC and 0.3 HYPE, about $239** (HYPE at $64), all on HyperEVM.
 
-1. **HYPE to HyperCore.** `F` sends the HYPE to sell to `0x2222…2222` on HyperEVM; it is credited to `F`'s HyperCore
-   spot balance (knowledge X1).
-2. **HYPE to USDC.** `F` sells that HYPE for USDC on the HYPE/USDC spot book (app.hyperliquid.xyz, `F`'s own wallet).
-3. **USDC on HyperCore.** `F` sends USDC on HyperCore to `D` (2) and to `B` (100, then moves it to perp). Each new
-   account pays HyperCore's 1 USDC fee on its first incoming transfer (X3), so send 1 more.
-4. **USDC to HyperEVM.** `F` moves the rest of the USDC to HyperEVM (the app's EVM transfer, a `spotSend` to the
-   USDC system address, T).
-5. **Distribute on HyperEVM.** `F` sends HYPE and USDC to every role. The script reads the plan below, sends, and
-   checks each balance before the next phase.
+| Wallet | Who it is                             | USDC                                       | HYPE                                                                                                      |
+| ------ | ------------------------------------- | ------------------------------------------ | --------------------------------------------------------------------------------------------------------- |
+| W1     | platform owner, leader of both vaults | 110: 100 into A and, once back, 100 into B | 0.25: 0.05 for A, 0.05 for B, 0.03 for C, 0.02 for its own HyperCore account, the rest is gas and reserve |
+| W2     | depositor and "anyone"                | 110: up to 100 into A, 20 into C           | 0.05: gas                                                                                                 |
 
-| Role               | HYPE     | USDC on HyperEVM |
-| ------------------ | -------- | ---------------- |
-| `D`                | 2.0      | —                |
-| `O`                | 0.3      | —                |
-| `L1`, `L2`, `L3`   | 0.5 each | 120 each         |
-| `U1`               | 0.3      | 150              |
-| `U2`               | 0.3      | 100              |
-| `U3`, `U4`         | 0.3 each | 60 each          |
-| `X`                | 0.3      | 30               |
-| Buffer kept by `F` | 1.0      | 50               |
+100 USDC is the contract's minimum seed. The depositor has as much, so that its share of every position is above $10:
+HyperCore takes no smaller order.
 
-The HYPE amounts are a budget, not a measured cost: measure the real gas of each phase and correct the table for
-production.
+**Spent for good: about $7.5.**
 
-## 3. Deploy and configure
+| Item                              | How it adds up                                                     | $   |
+| --------------------------------- | ------------------------------------------------------------------ | --- |
+| HyperCore's fee for a new account | W1, vault A, vault B, `VaultAccount`: 4 × $1                       | 4.0 |
+| HYPE that stays on HyperCore      | 0.004 + 0.004 + 0.014 + 0.014 = 0.036 HYPE                         | 2.3 |
+| Gas                               | deploy 33M × 0.1 gwei, everything else 25M × 0.35 gwei: 0.012 HYPE | 0.8 |
+| Trading fees and spread           | A 0.25, B 0.08                                                     | 0.3 |
 
-| Step | Action                                                                                                       | Expected                                              | Covers |
-| ---- | ------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------- | ------ |
-| 3.1  | Read-only checks before spending: `position` (0x800) and `perpAssetInfo` (0x80A) with perp id 9999           | both revert                                           | #47    |
-| 3.2  | `normalizedMarkPx` (0x806) against the API mark for BTC, HYPE                                                | same value, 6 decimals                                | #31    |
-| 3.3  | Start a sampler: mark and oracle of BTC, ETH, HYPE and one thin perp every block for the whole run           | log of gaps over 1% and how long they last            | #50    |
-| 3.4  | `D` turns on big blocks (`evmUserModify`), deploys with `OWNER=O`, turns big blocks off                      | all contracts deployed; `owner()` is `O` on all three | #10    |
-| 3.5  | `O` runs the allowlist: BTC, ETH, HYPE perps; HYPE/USDC spot banded by the HYPE perp oracle; HIP-3 dex `xyz` | `spotMarkets()`, `hip3Dexes()` list them              | —      |
-| 3.6  | `O` sets the builder to `B` with max fee 5 bp                                                                | `builder()` returns it                                | #4     |
-| 3.7  | `X` calls every owner setter                                                                                 | each reverts `OwnableUnauthorizedAccount`             | —      |
-| 3.8  | `O` pauses creation, `L1` tries to create a vault, `O` unpauses                                              | reverts `CreationPaused` while paused                 | —      |
+**Comes back: about $232**, as 221.6 USDC and 0.16 HYPE. There is more USDC than at the start because the stop of vault
+A sells its HYPE.
 
-## 4. Public vault A: create, deposit, trade, withdraw
+What can make it cost more:
 
-Settings: markets BTC, ETH, HYPE perps, HYPE/USDC spot, one `xyz` market; price band 2%; lock-up 1 hour; liquidity
-buffer 10%; performance fee 20%; entry fee 0.1%; close fee 0.1%; minimum leader share 30%.
+- **Price.** The net position is at most $85 and is open for minutes. A 3% move is ±$2.6.
+- **Gas.** The script starts no step while gas is above 2 gwei. At 2 gwei the gas of the whole run is $7 instead of $0.8.
+- **A bug in a contract.** The contracts have no upgrade and no rescue function. If a payout does not work, the money
+  stays in the vault for good: up to 200 USDC in A, 100 in B, 20 in C.
 
-**Create and activate**
+## 3. Setup
 
-| Step | Action                                                                                  | Expected                                                                                | Covers   |
-| ---- | --------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- | -------- |
-| 4.1  | `L1` creates A with a seed of 100 USDC and the creation fee                             | vault in `vaults()`; FeeRouter got the HYPE                                             | #5       |
-| 4.2  | Read `coreUserExists`, `accountMarginSummary` and `coreValue` every block from creation | when the account exists and when the seed lands                                         | #38, #49 |
-| 4.3  | `X` calls `activate()` in the creation block                                            | reverts                                                                                 | H-9      |
-| 4.4  | Anyone calls `activate()` once the seed shows                                           | share price 1.00, leader shares = seed − 1 USDC                                         | #5       |
-| 4.5  | `fundCoreGas` with 0.05 HYPE                                                            | HYPE on the vault's HyperCore account                                                   | 5.2      |
-| 4.5a | `L1` calls `withdrawFromCore` for 10 USDC, then `deployToCore`                          | USDC lands on the vault's HyperEVM address the next block and goes back; HYPE gas spent | #6, #34  |
+| File                                   | What it is                                                          |
+| -------------------------------------- | ------------------------------------------------------------------- |
+| `web/scripts/mainnet-run/rehearsal.py` | the steps, with their checks                                        |
+| `web/scripts/mainnet-run/keys.mjs`     | what the API keys do; the big-block switch                          |
+| `web/scripts/mainnet-run/local.py`     | a local chain with a model of HyperCore: the same run without money |
+| `contracts/test/mainnet-run/`          | the model, and the run as Foundry tests                             |
 
-**Deposits**
+Needs Foundry, Node, Python 3 and `jq`. Use a separate clone, on the release commit:
 
-| Step | Action                                                              | Expected                                                                       | Covers  |
-| ---- | ------------------------------------------------------------------- | ------------------------------------------------------------------------------ | ------- |
-| 4.6  | `U1` deposits 100 with `depositWithPermit`                          | one transaction; shares at the live price; entry fees to holders and FeeRouter | #33     |
-| 4.7  | `netAssets()` every block after 4.6                                 | the deposit counts in flight, then on HyperCore within 10 blocks               | #9, #45 |
-| 4.8  | `U2` deposits 80 in the block after 4.6                             | `NotReady` until the credit shows, then accepted                               | —       |
-| 4.9  | `U2` deposits with `maxPrice` below the price                       | reverts                                                                        | —       |
-| 4.10 | `U3` deposits 60, which would put the leader under 30% of the vault | reverts `LeaderShareTooLow`                                                    | —       |
+```sh
+git clone --recurse-submodules https://github.com/OpenVaultsX/app.git openvaults-rehearsal
+cd openvaults-rehearsal && git checkout <release commit> && git submodule update --recursive
+(cd web && npm install)
+(cd contracts && forge build && forge test --match-path 'test/mainnet-run/*')
+```
 
-**Trading (`T1` signs through `setTrader`)**
+**The run without money,** about 9 minutes:
 
-| Step | Action                                                                          | Expected                                                            | Covers   |
-| ---- | ------------------------------------------------------------------------------- | ------------------------------------------------------------------- | -------- |
-| 4.11 | `L1` sets `T1` as trader for 1 day                                              | `T1` can call `placeOrder`                                          | —        |
-| 4.12 | IOC buy of BTC, 15 USD                                                          | filled; position in the precompile and the API agree                | #7       |
-| 4.13 | GTC limit on ETH with a client order id, away from the mark, then `cancelOrder` | rests, cancelled, `restingOpen` released                            | —        |
-| 4.14 | GTC opening order without a client order id                                     | reverts `CloidRequired`                                             | —        |
-| 4.15 | Limit price 3% from the oracle                                                  | reverts (outside the 2% band)                                       | —        |
-| 4.16 | Orders adding up to more than 3x the NAV                                        | the one crossing 3x reverts                                         | H-12     |
-| 4.17 | Order on a perp not in the vault's markets                                      | reverts                                                             | —        |
-| 4.18 | Order with a size the lot does not allow                                        | the EVM transaction succeeds, HyperCore refuses it, nothing changes | #7       |
-| 4.19 | `moveUsdc` 20 to spot, buy HYPE spot, sell half                                 | fills; spot balance in the NAV at the HYPE perp oracle              | #26      |
-| 4.20 | `moveDexUsdc` 15 to `xyz`, trade one contract, move the rest back               | fills; NAV counts the dex                                           | #17, #43 |
-| 4.21 | 30 small orders in a minute                                                     | whether HyperCore's per-address limits refuse any                   | #22      |
+```sh
+cd web/scripts/mainnet-run
+python3 local.py                                                # first terminal, wait for "ready"
+python3 rehearsal.py --local A B C1                             # second terminal
+python3 local.py day && python3 rehearsal.py --local C2 C3 end
+```
 
-**Withdrawals**
+**Wallets and keys:**
 
-| Step | Action                                                                          | Expected                                                                      | Covers             |
-| ---- | ------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- | ------------------ |
-| 4.22 | `U1` withdraws within 10 blocks of the deposit                                  | reverts                                                                       | —                  |
-| 4.23 | `U1` withdraws within the 1-hour lock-up                                        | reverts `SharesLocked`                                                        | —                  |
-| 4.24 | After the lock-up, `U1` withdraws 15 USDC worth (inside the buffer)             | paid in the same transaction, nothing closed                                  | —                  |
-| 4.25 | `U1` withdraws 5 USDC worth                                                     | reverts `BelowMinimum` (10 USDC minimum)                                      | —                  |
-| 4.26 | `U2` withdraws half, with positions open and margin used                        | closes half of every position; paid a block later through `processWithdrawal` | #11, #12, #15, #34 |
-| 4.27 | Compare the closing cost kept with the fills in `userFills`                     | `CloseCostSettled.cost` equals the fills' cost                                | #44                |
-| 4.28 | A withdrawal whose closing IOC cannot fill (thin moment, or band 0.5%)          | the move above `withdrawable` is refused whole; retry 30 s later fills        | #16                |
-| 4.29 | `X` calls `processWithdrawal` and `closeFor` for `U2`'s request                 | allowed; money goes to `U2`, never to `X`                                     | —                  |
-| 4.30 | `processWithdrawal` sends `usdClassTransfer` and `sendAsset` in one transaction | both land, in order                                                           | #24, #40           |
-| 4.31 | Close a position down to less than 10 USD with a withdrawal                     | the small reduce-only close is accepted                                       | #18                |
-| 4.32 | `L1` withdraws below the 30% leader share                                       | reverts `LeaderShareTooLow`                                                   | —                  |
-| 4.33 | `checkpoint()` from `X` daily                                                   | the daily checkpoint rolls                                                    | —                  |
+```sh
+mkdir -p ~/.foundry/keystores
+cast wallet new ~/.foundry/keystores w1    # the same for w2, with the same password
+cast wallet new                            # K1; once more for K2. These are API keys, they hold no money
+```
 
-## 5. API vault B: the key's powers
+`web/scripts/mainnet-run/rehearsal.env` (git-ignored). The script takes every setting from it and none from the shell
+or a default; it stops if one is missing, if `RPC` answers with another chain id, or if W1 does not own the factory.
 
-Settings: API mode, `K1` as the key, markets free, lock-up 0.
+```sh
+CHAIN_ID=999
+RPC=https://rpc.hyperliquid.xyz/evm
+INFO=https://api.hyperliquid.xyz/info
+EXCHANGE=https://api.hyperliquid.xyz                 # keys.mjs signs to $EXCHANGE/exchange
+DEPLOYMENT=../../../contracts/deployments/999.json
+SIGNER_W1="--account w1"
+SIGNER_W2="--account w2"
+CLIENT="node keys.mjs"
+GAS_CAP=2900000                                      # a small block holds 3M
+MAX_GWEI=2                                           # steps other than the ways out wait above this gas price
+W1=0x…
+W2=0x…
+K1=0x…
+K1_KEY=0x…
+K2=0x…
+K2_KEY=0x…
+TARGET=0x07fd993f0fa3a185f7207adccd29f7a87404689d   # the Hyperliquid vault of part C, "L/S Grids", lock 1 day
+ETH_PASSWORD=$HOME/rehearsal.pass                   # a file with the password of w1 and w2
+```
 
-| Step  | Action                                                                                                                                                                                                                                                   | Expected                                                                                                                                           | Covers        |
-| ----- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- | ------------- |
-| 5.1   | `L2` creates B with `K1`, a seed of 100; `U3` deposits 50                                                                                                                                                                                                | as 4.1–4.6                                                                                                                                         | #1            |
-| 5.2   | `K1` places and cancels orders through the API                                                                                                                                                                                                           | fills on B's account                                                                                                                               | #1            |
-| 5.3   | `K1` signs `setReferrer` with the platform code                                                                                                                                                                                                          | `info.referral` shows it                                                                                                                           | #19           |
-| 5.4   | `K1` order with `builder: {b: B, f: 1}`                                                                                                                                                                                                                  | builder fee charged                                                                                                                                | #4            |
-| 5.5   | `K1` tries `withdraw3`, `usdSend`, `spotSend`, `usdClassTransfer`                                                                                                                                                                                        | each refused                                                                                                                                       | #3            |
-| 5.6   | `K1` spot buy, transfer to a HIP-3 dex                                                                                                                                                                                                                   | record what is accepted                                                                                                                            | #21           |
-| 5.7   | `K1` deposits 5 USDC into a user vault (`vaultTransfer`)                                                                                                                                                                                                 | accepted (trust-based); `trackCoreVault` + `recover` bring it back after 1 day                                                                     | #25, #35, #28 |
-| 5.8   | `K1` supplies 10 USDC and borrows 2 USDC (`borrowLend`)                                                                                                                                                                                                  | NAV counts supply minus borrow; units as assumed                                                                                                   | #29, #42      |
-| 5.9   | `K1` switches the account to unified mode                                                                                                                                                                                                                | read every precompile the NAV uses; `recover(ACCOUNT_MODE)` sets standard back                                                                     | #23, #41      |
-| 5.10  | `K1` opens an isolated position                                                                                                                                                                                                                          | 0x80F against `clearinghouseState`: is isolated margin included                                                                                    | #48 (M-13)    |
-| 5.11  | `K1` tries `createSubAccount`, `agentSendAsset`, `cDeposit2`                                                                                                                                                                                             | record what is accepted; sub-accounts need 100k USDC volume, skip if refused for that                                                              | #27, #35, #36 |
-| 5.11a | `L2` calls `addPerpDex` for a dex B never used, reads `netAssets()`                                                                                                                                                                                      | zeros, no revert                                                                                                                                   | #8            |
-| 5.11b | For each place the key put money (5.6 dex, 5.7 vault, 5.8 lending, 5.9 mode, 5.11 stake and sub-account if accepted), anyone calls `recover` with that kind: `PERP_DEX`, `CORE_VAULT`, `LEND`, `ACCOUNT_MODE`, `STAKE`, `SUB_ACCOUNT`, `SUB_ACCOUNT_DEX` | the money returns to the main account; amounts and units in `Recovered` match the API; money found where only the key could put it stops the vault | #28           |
-| 5.12  | `L2` replaces `K1` with `K2`; `K1` places an order                                                                                                                                                                                                       | refused; `K2` trades                                                                                                                               | #2, #14       |
-| 5.13  | `L2` tries `setAgent(K1)` again                                                                                                                                                                                                                          | reverts `AgentReused`                                                                                                                              | —             |
-| 5.14  | B with positions on 5 and 10 markets, margin fully used; `U3` withdraws                                                                                                                                                                                  | gas of `closeFor` and `processWithdrawal` per market count                                                                                         | #20           |
+**Money:** on HyperEVM, send 110 USDC and 0.25 HYPE to W1, 110 USDC and 0.05 HYPE to W2. USDC is
+`0xb88339CB7199b77E23DB6E890353E22632Ba630f`.
 
-## 6. Public vault C: the stop
+**Deploy,** from the root of the clone. The deploy is 12 transactions, each waits for its own big block, one a
+minute:
 
-Settings: as A, markets BTC, HYPE perps and HYPE/USDC spot, maximum drawdown 3%.
+```sh
+set -a; . web/scripts/mainnet-run/rehearsal.env; set +a; cd contracts
+bigblocks() { KEY=$(cast wallet decrypt-keystore w1 | grep -o '0x[0-9a-fA-F]\{64\}') EXCHANGE=$EXCHANGE CHAIN_ID=$CHAIN_ID node ../web/scripts/mainnet-run/keys.mjs bigblocks $1; }
 
-| Step | Action                                                                                                                   | Expected                                                    | Covers        |
-| ---- | ------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------- | ------------- |
-| 6.1  | `L3` creates C, seed 100; `U4` deposits 30; open BTC and HYPE positions, a resting GTC, some HYPE spot                   | —                                                           | —             |
-| 6.2  | `U4` asks a withdrawal that waits (no buffer, closes pending)                                                            | queued                                                      | —             |
-| 6.3  | `L3` calls `triggerEmergency` with the resting order                                                                     | in one transaction: cancel, 100% closes, the key revoked    | #32, #37, #46 |
-| 6.4  | `K`/`T` key of C places an order                                                                                         | refused                                                     | #32           |
-| 6.5  | `X` deposits into C; `U4` asks a new withdrawal                                                                          | both refused                                                | —             |
-| 6.6  | `X` calls `emergencyClose` for what is left, twice in a minute                                                           | second call refused per market                              | —             |
-| 6.7  | `X` calls `distribute(25)`                                                                                               | `U4`'s queued withdrawal paid first, then a round per share | H-2           |
-| 6.8  | HYPE spot left: `X` calls `sellUntrackedSpot` in steps                                                                   | 25% per step, a minute apart                                | R11, R19      |
-| 6.9  | Some USDC arrives late (a fill after the round)                                                                          | paid in a later round                                       | —             |
-| 6.10 | Drawdown path on a second small vault, if a 3% fall happens during the run: sightings 10 min apart, then anyone stops it | stop allowed only after 10 minutes of sightings             | —             |
+# W1's HyperCore account: big blocks cannot be switched on without it. Takes more than $1 of HYPE
+cast send 0x2222222222222222222222222222222222222222 --value 0.02ether --account w1 --rpc-url $RPC
+bigblocks on
+OWNER=$W1 CREATION_FEE=1500000000000000 PLATFORM_ENTRY_FEE_BPS=1 PLATFORM_FEE_SHARE_BPS=500 ACCOUNT_ENTRY_FEE_BPS=1 \
+  BUILDER=0x0000000000000000000000000000000000000000 BUILDER_MAX_FEE_RATE=50 \
+  forge script script/Deploy.s.sol --rpc-url hyperliquid --broadcast --slow --account w1 --sender $W1
+bigblocks off
+FACTORY=$(jq -r .factory deployments/999.json) ALLOWLIST=script/allowlist/mainnet.json \
+  forge script script/Allowlist.s.sol --rpc-url hyperliquid --broadcast --slow --account w1 --sender $W1
 
-## 7. Hyperliquid's own vaults through us
+cd ../web/scripts/mainnet-run && python3 rehearsal.py check     # every line OK, balances of W1 and W2
+```
 
-| Step | Action                                                                  | Expected                                                                    | Covers   |
-| ---- | ----------------------------------------------------------------------- | --------------------------------------------------------------------------- | -------- |
-| 7.1  | `U1` deposits 20 into HLP through VaultAccountFactory                   | account created; 1 USDC fee; `investPending` from the next block puts it in | #30      |
-| 7.2  | `U1` deposits 10 more                                                   | goes in the same transaction                                                | —        |
-| 7.3  | `U1` withdraws during the 4-day lock                                    | reverts with the lock's end                                                 | —        |
-| 7.4  | After 4 days, `U1` withdraws all                                        | paid to `U1`'s wallet only; compare `userVaultEquity` with what arrives     | #13, #39 |
-| 7.5  | `U2` deposits 10 into a user vault with a profit, withdraws after 1 day | leader's 10% profit share visible in the difference                         | #39      |
-| 7.6  | `X` calls `withdraw` on `U1`'s VaultAccount                             | reverts `OnlyOwner`                                                         | —        |
-| 7.7  | `O` pauses deposits into HLP; `U2` deposits; `U1` withdraws             | deposit refused, withdrawal allowed                                         | —        |
+## 4. Steps
 
-## 8. Showcase, fees, wind-down
+When: a weekday, 14:30–21:00 UTC (NVDA trades in the US), not 24 or 25 December or 1 January. C2, C3 and closing come a
+day after C1.
 
-| Step | Action                                                                           | Expected                                                                                   | Covers |
-| ---- | -------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ | ------ |
-| 8.1  | `L1` sets A's showcase profile; `X` tries to set it                              | `X` reverts; page shows the live figures                                                   | —      |
-| 8.2  | `O` withdraws FeeRouter's HYPE and USDC, redeems its performance-fee shares of A | amounts match the fee events                                                               | —      |
-| 8.3  | Every depositor withdraws everything; leaders stop A and B and distribute        | each vault's HyperCore account near zero                                                   | —      |
-| 8.4  | Every role sends its HYPE and USDC back to `F`                                   | —                                                                                          | —      |
-| 8.5  | Reconcile                                                                        | start balance = end balance + fees paid to HyperCore + gas + trading result, within 1 USDC | —      |
+```sh
+python3 rehearsal.py A1          # one step
+python3 rehearsal.py A B C1      # in a row, up to the first failure
+```
 
-## 9. What this run cannot show
+A step sends its transactions and reads the vault every 2 s in one Multicall3 call: NAV, share price, USDC on HyperEVM,
+spot, main dex and xyz, HYPE, positions and what withdrawals are owed. Amounts received are taken from the balances of
+W1 and W2. The script prints `OK` or `FAIL` for every check, `passed` at the end, and writes it all to `rehearsal.log`.
 
-A run with small amounts and honest roles covers the paths and Hyperliquid's real behaviour. It does not cover:
+Before a step it checks the gas price, the gap between mark and oracle (at most 0.3%) and, where it matters, that the
+full hour is more than 3 minutes away. After a step it waits 12 blocks: some of the contract's rules look 10 blocks
+back, and a closing cost is measured only if nothing else happened meanwhile.
 
-| Gap                                                                                       | Why                                                          | Where it is covered instead                                     |
-| ----------------------------------------------------------------------------------------- | ------------------------------------------------------------ | --------------------------------------------------------------- |
-| Liquidation of a vault                                                                    | needs a 30% move against a 3x position, or deliberate losses | simulator tests (`contracts/test`), audit H-12                  |
-| A pushed mark on a thin market (H-11, 7.1)                                                | needs capital to move a book; allowed markets are liquid     | accepted risk; sampler 3.3 measures normal gaps                 |
-| A HIP-3 deployer halting or moving its oracle                                             | outside our control                                          | R17: only dexes the platform allows                             |     |
-| Many holders at once                                                                      | four depositors; `processWithdrawal` pays 30 per call        | gas measured in 5.14, scale in simulator tests                  |
-| Long timers: 180-day trader key, a day's unpaid withdrawal, drawdown after a real 3% fall | the run lasts about a week                                   | simulator tests with warped time; 6.10 only if the market falls |
-| Performance fee on a real profit                                                          | needs the vault to make money                                | simulator tests; check on the first vault that does             |
-| Same-block races and front-running (M-12)                                                 | needs a bot competing for block order                        | simulator tests; M-12 accepted                                  |
-| Bugs nobody thought of                                                                    | a plan only checks what it names                             | an outside audit and a bug bounty before large deposits         |
+The numbers below come from the model at the prices of 2026-12-22. In the run the script sizes orders and expectations
+from the prices of the moment. On the model the same amounts also work with prices 40% lower and twice as high.
 
-## 10. After the run
+### A. Strict vault: W1 leads, W2 deposits
 
-- Fill the Result column of [TESTNET_CHECKLIST.md](TESTNET_CHECKLIST.md) with the tx hashes, and update
-  [docs/knowledge](knowledge/README.md): every U fact the run settled becomes C-live with the date.
-- Open an issue for each surprise, with the ledger rows.
-- Correct the HYPE budget and the gas limits (#20) in `docs/PARAMETERS.md`.
-- Only then deploy production with the multisig as owner.
+| Step | Action                                                                                                                 | Expected                                                               | What it proves                                                                  |
+| ---- | ---------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------- | ------------------------------------------------------------------------------- |
+| A1   | W1 creates the vault: 100 USDC, 0.05 HYPE; markets BTC, ETH, SOL, HYPE, NVDA (xyz), HYPE/USDC; the rest as on the site | 100.00 USDC of margin, 0.034 HYPE, share price 1.02                    | the seed arrives whole, the account fee is paid in HYPE                         |
+| A2   | W2 deposits 100                                                                                                        | share price unchanged, margin 199.99                                   | money on its way to HyperCore is neither missing from the NAV nor counted twice |
+| A3   | W2 withdraws 20, no positions                                                                                          | 20.00 to W2 with one `processWithdrawal`                               | the way from HyperCore to HyperEVM                                              |
+| A4   | short $60 of the HYPE perp                                                                                             | −0.94 HYPE                                                             | a contract's order fills whole                                                  |
+| A5   | W2 withdraws 40                                                                                                        | 0.20 HYPE closed, 39.99 received; 0.14 held back, 0.006 charged        | the leaver's share is closed at its measured cost                               |
+| A6   | W1 moves 5 USDC more than is free to spot                                                                              | nothing changes                                                        | HyperCore refuses such a transfer whole; the withdrawal queue relies on it      |
+| A7   | 47 USDC to spot, 75 to dex xyz; buy $45 of HYPE spot and $46 of NVDA                                                   | the transfers leave the NAV unchanged, both orders fill                | transfers between dexes, accounting on three venues                             |
+| A8   | W2 withdraws everything                                                                                                | 39.94 in 2–3 `processWithdrawal` calls                                 | closing in three markets, collecting from two dexes and spot                    |
+| A9   | W2 deposits 60 while positions are open                                                                                | share price unchanged                                                  | a fair entry price                                                              |
+| A10  | BTC, ETH and SOL, $12.4 each; resting orders: buy BTC, sell HYPE spot                                                  | three positions, two resting orders                                    | sets up the stop                                                                |
+| A11  | W1 stops the vault                                                                                                     | 2 cancels and 6 closes in one transaction; no positions or orders left | the whole vault stops in one block                                              |
+| A12  | W2 calls `distribute`                                                                                                  | W1 and W2 receive the same per share, 1.02; $0.23 stays in the vault   | everyone is paid without the leader                                             |
+
+### B. Agent vault: keys K1 and K2
+
+| Step | Action                                                                  | Expected                                              | What it proves                                                                                                                                                                                   |
+| ---- | ----------------------------------------------------------------------- | ----------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| B1   | W1 creates the vault: 100 USDC, 0.05 HYPE, key K1; W2 calls `activate`  | share price 1.00                                      | the contract registers the key, anyone can activate                                                                                                                                              |
+| B2   | K1 sets 1x and buys $85 of the HYPE perp                                | 1.33 HYPE, 15.6 USDC free                             | a key registered by the contract trades                                                                                                                                                          |
+| B3   | W1 withdraws 40                                                         | 0.53 HYPE closed, 39.98 received                      | a withdrawal larger than the free margin                                                                                                                                                         |
+| B4   | W1 replaces K1 with K2                                                  | K1 is refused, K2 sells 0.39 HYPE                     | key rotation                                                                                                                                                                                     |
+| B5   | K2 tries to send 1 USDC to W2: `agentSendAsset`, `withdraw3`, `usdSend` | all three refused                                     | the key cannot send the vault's money with `agentSendAsset`; `withdraw3` and `usdSend` are user-signed, so HyperCore reads them as K2's own (empty) account and they say nothing about the vault |
+| B6   | K2 switches to unified mode, W2 calls `recover(5)`                      | NAV unchanged, standard mode again                    | unified mode counts nothing twice                                                                                                                                                                |
+| B7   | K2 hides 12 USDC on dex xyz, W2 calls `recover(1)`                      | NAV 60 → 48 → 60, the vault works on                  | anyone can bring hidden money back                                                                                                                                                               |
+| B8   | K2 lends 10 USDC, W2 calls `recover(4)`                                 | NAV 60 → 50 → 60, the vault is stopped, K2 is refused | automatic stop and key revocation                                                                                                                                                                |
+| B9   | W2 calls `emergencyClose` and `distribute`                              | 59.94 to W1                                           | payout without the leader or a key                                                                                                                                                               |
+
+### C. A Hyperliquid vault through `VaultAccountFactory`
+
+| Step | Action                                                             | Expected                                              | What it proves                             |
+| ---- | ------------------------------------------------------------------ | ----------------------------------------------------- | ------------------------------------------ |
+| C1   | W2 deposits 20                                                     | 19.998 in the vault a few seconds later               | the first deposit, through `investPending` |
+| C2   | a day later W2 takes out 10 with `withdraw`, `collect` and `claim` | 10.00 to W2                                           | a partial exit                             |
+| C3   | W2 takes out the rest                                              | the rest with the vault's result, 0 left on HyperCore | a full exit                                |
+
+## 5. When the run has passed
+
+- A part has passed when all its steps ended with `passed` on one deployment, on the commit that goes to production. A
+  `NOTE` in B7 or B8 means that HyperCore did not let the key hide money; the step still passes.
+- A step failed for an outside reason (price, gas, RPC): repeat the part from its first step on a new vault, about $2.
+- A step failed because of a contract: fix it, deploy again, repeat A and B. About $4 more.
+- After any change to `OpenVault*` or `VaultFactory` repeat A and B, after a change to `VaultAccount*` repeat C.
+- Only NVDA or only HYPE spot failed in A: production can go without that venue in the allowlist, once A has passed
+  without it (take the market out of A1, A7 and A10).
+
+## 6. When a step fails
+
+Do not repeat a step that has already sent a transaction. Look at the state with
+`python3 rehearsal.py watch <vault> 30`. The money can be taken out at any moment: `A11 A12` for vault A, `B9` for vault
+B, `C3` a day after the deposit for C. Then start the part over.
+
+| What you see                                                        | What it is                                                                                       | What to do                                                                                                                     |
+| ------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------ |
+| `FAIL` before the first transaction: gas, mark against oracle, time | an outside condition                                                                             | wait, run the same step                                                                                                        |
+| `STOPPED: … MarkOffOracle` or `Locked`                              | the contract asks to wait; this transaction was not sent, earlier ones of the step may have been | check `rehearsal.log` for what went through before repeating the step: C1, A7 and A10 send several                             |
+| An order did not fill, or only in part                              | HyperCore refused it                                                                             | find the reason (command 1). `iocCancelRejected`: the price moved, start the part over. Anything else is a bug in the contract |
+| `price within …`                                                    | the share price jumped in two readings in a row                                                  | compare with the market. If the market stood still, the NAV is wrong and the part has failed                                   |
+| `every withdrawal record paid`                                      | a payout did not arrive                                                                          | the vault has almost no HYPE: command 2. Otherwise command 3 every 30 s                                                        |
+| `no positions`                                                      | the stop did not close everything                                                                | command 4 once a minute: the price tolerance grows by 0.5% an hour                                                             |
+| `charged the measured closing cost`                                 | the contract could not measure the closing cost and kept the worst case, up to $0.4              | repeat the part. Twice in a row is a bug in the measurement                                                                    |
+| `nothing moved` in A6                                               | HyperCore moved part of the amount                                                               | the withdrawal queue rests on a wrong assumption, A has failed                                                                 |
+| `ACCEPTED` in B5, `K1 is refused`, `K2 is refused`                  | the key takes money out, or trades after it was revoked                                          | do not launch Agent mode                                                                                                       |
+| `TARGET takes deposits`                                             | the Hyperliquid vault is closed for deposits                                                     | put another one from app.hyperliquid.xyz/vaults into `TARGET`, not HLP                                                         |
+| `is not in a block after 60 s`                                      | blocks are full                                                                                  | `cast receipt <tx>`: if it went through, look at the state; if not, wait                                                       |
+| `429`, timeouts, `no answer from HyperCore`                         | the RPC's or the API's limit, 100 requests a minute                                              | set `RPC=https://hyperliquid.drpc.org` in `rehearsal.env`; for the API, wait a minute                                          |
+| `STOPPED: … is not led by W1`, `W1 does not own the factory`        | `rehearsal.vaults.json` or `DEPLOYMENT` points at someone else's contract                        | stop: nothing was sent. Fix the file; never point the script at a vault it did not create                                      |
+| The deploy broke off                                                |                                                                                                  | the same command with `--resume`                                                                                               |
+
+```sh
+send() { cast send --rpc-url $RPC "$@"; }
+
+# 1. the vault's last orders and why they were refused
+curl -s $INFO -H 'Content-Type: application/json' \
+  -d '{"type":"historicalOrders","user":"<vault>"}' | jq -c '.[:5][] | [.order.coin, .order.side, .order.limitPx, .status]'
+# 2. HYPE to pay for transfers
+send <vault> 'fundCoreGas()' --value 0.02ether --account w1
+# 3. run a payout again; <id> counts withdrawals from zero; for vault B write '[159]' instead of '[]'
+send <vault> 'processWithdrawal(uint256,uint32[])' <id> '[]' --account w1
+# 4. one more round of closes after the stop; for vault B '[159]'
+send <vault> 'emergencyClose(uint32[])' '[]' --account w2
+```
+
+## 7. Closing and getting the money back
+
+`python3 rehearsal.py end` stops new vaults and deposits, takes the platform's fees and leftover HYPE to W1 and prints
+the balances. Then W1 and W2 send everything back (`send` from section 6):
+
+```sh
+send 0xb88339CB7199b77E23DB6E890353E22632Ba630f 'transfer(address,uint256)' <address> <USDC × 1000000> --account w1
+send <address> --value <HYPE less 0.001>ether --account w1
+```
+
+Keep `rehearsal.log`: it has the transaction hashes for the "Result" column of
+[TESTNET_CHECKLIST.md](TESTNET_CHECKLIST.md). Do not commit `contracts/deployments/999.json` and `contracts/broadcast/`
+from this clone: production will have its own.
+
+**Checklist items the run answers:** 3 (B5), 10 (deploy), 13 and 39 (C2, C3), 16 (A6), 20 in part (the gas of every
+transaction is in the log, up to 6 markets; 10 and 20 markets and 30 payouts stay open), 21 (B7), 27 and 35 (B6–B8, without vaults, staking and sub-accounts), 28 (`recover` 1, 4, 5), 30 (C1),
+32 and 37 (B8), 46 (A11: the log notes what the stop transaction left), 51 (C1, C2).
+
+## 8. What the run does not check
+
+| What                                                           | Why                                                                                                                                 |
+| -------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| Drawdown stop, performance fee, lock-up, limits, access rights | EVM logic, covered by the test suite. On HyperCore it sends the same actions as A and B                                             |
+| Partly filled closes, a vault without HYPE                     | covered on the model in `contracts/test/mainnet-run/Rehearsal.t.sol`. A partial fill cannot be forced with $200                     |
+| Liquidation, slippage of large positions                       | cannot be checked with $200. The contract caps the closing price: 1% for a withdrawal, 0.5% to 5% after a stop                      |
+| HLP                                                            | the same code as C; the lock is 4 days instead of one                                                                               |
+| `recover` for staking, Hyperliquid vaults and sub-accounts     | staking returns HYPE after 7 days, sub-accounts open after $100k of volume, C checks leaving a Hyperliquid vault                    |
+| Builder fee, referrer                                          | off at launch                                                                                                                       |
+| Multisig as the owner                                          | `Allowlist.s.sol` with `DRY_RUN=true` prints the calls; checked at the production deploy                                            |
+| The site                                                       | can change without a deploy. To see it on this deployment: `npm run contracts:sync`, then `NEXT_PUBLIC_NETWORK=mainnet npm run dev` |
+| Testnet                                                        | other market ids and empty books; the question is how mainnet behaves                                                               |

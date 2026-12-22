@@ -1,10 +1,13 @@
 // SPDX-License-Identifier: BUSL-1.1
 pragma solidity 0.8.28;
 
+import {Vm} from "forge-std/Vm.sol";
+
 import {CoreSimulatorLib} from "@hyper-evm-lib/test/simulation/CoreSimulatorLib.sol";
 
 import {VaultAccount} from "../src/VaultAccount.sol";
 import {VaultAccountFactory} from "../src/VaultAccountFactory.sol";
+import {VAULT_TRANSFER_BLOCKS} from "./mocks/LateVaultCoreWriter.sol";
 import {VaultTestBase} from "./utils/VaultTestBase.sol";
 
 contract VaultAccountTest is VaultTestBase {
@@ -27,12 +30,23 @@ contract VaultAccountTest is VaultTestBase {
     function _deposit(address user, address target, uint256 assets) internal returns (VaultAccount account) {
         vm.prank(user);
         account = VaultAccount(payable(accounts.deposit(target, assets)));
-        _nextBlocks(2);
+        _nextBlocks(VAULT_TRANSFER_BLOCKS);
         if (account.pendingTarget() != address(0)) {
             vm.prank(keeper);
             account.investPending();
-            _nextBlocks(2);
+            _nextBlocks(VAULT_TRANSFER_BLOCKS);
         }
+    }
+
+    /// @dev The owner's exit: out of the vault, then, once that has run, on to HyperEVM. Returns what `claim` paid.
+    function _exit(VaultAccount account, address target, uint64 fromVault) internal returns (uint256) {
+        vm.startPrank(account.owner());
+        account.withdraw(target, fromVault);
+        _nextBlocks(VAULT_TRANSFER_BLOCKS);
+        account.collect();
+        vm.stopPrank();
+        _nextBlocks(2);
+        return account.claim();
     }
 
     function _equity(VaultAccount account) internal view returns (uint64 equity, uint64 lockedUntil) {
@@ -50,7 +64,7 @@ contract VaultAccountTest is VaultTestBase {
         assertEq(none, 0, "arrived, not invested yet");
         vm.prank(keeper);
         first.investPending();
-        _nextBlocks(1);
+        _nextBlocks(VAULT_TRANSFER_BLOCKS);
         (uint64 invested,) = _equity(first);
         assertEq(invested, 998e6 - 1e6);
         assertEq(first.pendingTarget(), address(0));
@@ -86,10 +100,7 @@ contract VaultAccountTest is VaultTestBase {
         // Locks are per vault: a new deposit into one vault leaves the other withdrawable on its own schedule.
         vm.warp(block.timestamp + 1 days + 1);
         _deposit(alice, other, 100e6);
-        vm.prank(alice);
-        account.withdraw(hlp, 0);
-        _nextBlocks(2);
-        assertEq(account.claim(), 997e6);
+        assertEq(_exit(account, hlp, 0), 997e6);
     }
 
     function test_eachDepositorHasTheirOwnLock() public {
@@ -98,11 +109,8 @@ contract VaultAccountTest is VaultTestBase {
         _deposit(bob, hlp, 1000e6);
 
         // Bob's fresh deposit does not touch Alice's lock.
-        vm.prank(alice);
-        aliceAccount.withdraw(hlp, 0);
-        _nextBlocks(2);
         uint256 before = usdc.balanceOf(alice);
-        aliceAccount.claim();
+        _exit(aliceAccount, hlp, 0);
         assertEq(usdc.balanceOf(alice) - before, 997e6, "everything back to Alice's wallet");
         (uint64 equity,) = _equity(aliceAccount);
         assertEq(equity, 0);
@@ -124,6 +132,12 @@ contract VaultAccountTest is VaultTestBase {
         CoreSimulatorLib.setVaultMultiplier(hlp, 1.1e18);
         vm.prank(alice);
         account.withdraw(hlp, 500e6);
+        _nextBlocks(VAULT_TRANSFER_BLOCKS);
+        vm.prank(bob);
+        vm.expectRevert(VaultAccount.OnlyOwner.selector);
+        account.collect();
+        vm.prank(alice);
+        account.collect();
         _nextBlocks(2);
 
         // Anyone may trigger the payout; it only goes to Alice.
@@ -132,6 +146,62 @@ contract VaultAccountTest is VaultTestBase {
         assertEq(paid, 500e6);
         (uint64 rest,) = _equity(account);
         assertApproxEqAbs(rest, uint256(997e6) * 11 / 10 - 500e6, 1, "the vault's profit stays hers");
+    }
+
+    /// @dev Issue #5: HyperCore runs the vault transfer seconds after the block, behind the block's other actions, so
+    ///      a perp -> spot -> HyperEVM transfer sent with it found nothing and was refused. `withdraw` now sends the
+    ///      vault transfer alone; `collect` moves the money once it is out.
+    function test_withdraw_sendsOnlyTheVaultTransfer_collectMovesTheMoneyOnceOut() public {
+        VaultAccount account = _deposit(alice, hlp, 1000e6);
+        vm.warp(block.timestamp + 1 days + 1);
+
+        vm.recordLogs();
+        vm.prank(alice);
+        account.withdraw(hlp, 0);
+        Vm.Log[] memory logs = vm.getRecordedLogs();
+        uint256 actions;
+        for (uint256 i = 0; i < logs.length; i++) {
+            if (logs[i].emitter == 0x3333333333333333333333333333333333333333) actions++;
+        }
+        assertEq(actions, 1, "one CoreWriter action: out of the vault");
+        vm.recordLogs();
+
+        vm.prank(alice);
+        vm.expectRevert(VaultAccount.NothingToWithdraw.selector);
+        account.collect();
+        _nextBlocks(1);
+        (uint64 equity,, uint64 onCore,) = account.position(hlp);
+        assertEq(equity, 997e6, "the vault transfer has not run yet");
+        assertEq(onCore, 0);
+
+        _nextBlocks(VAULT_TRANSFER_BLOCKS);
+        uint256 claimable;
+        (equity,, onCore, claimable) = account.position(hlp);
+        assertEq(equity, 0);
+        assertEq(onCore, 997e6, "out of the vault, on HyperCore");
+        assertEq(claimable, 0);
+        vm.expectRevert(VaultAccount.NothingToWithdraw.selector);
+        account.claim();
+
+        vm.prank(alice);
+        account.collect();
+        _nextBlocks(2);
+        (,, onCore, claimable) = account.position(hlp);
+        assertEq(onCore, 0);
+        assertEq(claimable, 997e6);
+        assertEq(account.claim(), 997e6);
+
+        vm.prank(alice);
+        vm.expectRevert(VaultAccount.NothingToWithdraw.selector);
+        account.withdraw(hlp, 0);
+    }
+
+    function test_partialWithdrawals_eachOnePaysOut() public {
+        VaultAccount account = _deposit(alice, hlp, 1000e6);
+        vm.warp(block.timestamp + 1 days + 1);
+        assertEq(_exit(account, hlp, 300e6), 300e6);
+        assertEq(_exit(account, hlp, 300e6), 300e6);
+        assertEq(_exit(account, hlp, 0), 397e6, "the rest");
     }
 
     function test_owner_pausesDepositsButNeverWithdrawals() public {
@@ -155,10 +225,7 @@ contract VaultAccountTest is VaultTestBase {
         accounts.deposit(makeAddr("otherVault"), 100e6);
 
         vm.warp(block.timestamp + 1 days + 1);
-        vm.prank(alice);
-        account.withdraw(hlp, 0);
-        _nextBlocks(2);
-        assertEq(account.claim(), 997e6, "exits work while deposits are paused");
+        assertEq(_exit(account, hlp, 0), 997e6, "exits work while deposits are paused");
     }
 
     function test_factory_guards() public {

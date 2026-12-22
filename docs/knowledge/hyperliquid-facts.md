@@ -28,6 +28,8 @@ Sources (short names used below):
   `executeUserSignedAction`
 - FE: the app.hyperliquid.xyz frontend bundles (downloaded 2026-12-12): which actions it signs with the agent key
 - CDW: https://github.com/circlefin/hyperevm-circle-contracts/blob/master/src/CoreDepositWallet.sol
+- TX5: mainnet tx `0xbeb4ff741eab84f4c0f2d2a5ca7cf2047c1bafb33b9be7e5abd2f02314994afa` (block 52770452, 1 Dec 2026)
+  and `userNonFundingLedgerUpdates` for its sender `0xf8f7…125d`, read 2026-12-22 (GitHub issue #5)
 - LIB: https://github.com/hyperliquid-dev/hyper-evm-lib (vendored at contracts/lib/hyper-evm-lib, commit e3cc676 = HEAD)
 - TG/n: https://t.me/hyperliquid_announcements/n
 - RPI: https://hyperliquid.gitbook.io/hyperliquid-docs/trading/robust-price-indices
@@ -70,8 +72,9 @@ account). It is not the read-only info API.
 | W5 | Actions run after the EVM block ("EVM -> Core transfers are processed, then CoreWriter actions are processed") and "are delayed onchain for up to a few seconds". | IT; I | C (the two pages differ on the delay) |
 | W6 | A failed action is silent to the EVM: the only event is `RawAction`, emitted before HyperCore runs it. Contracts must "assume that any CoreWriter action might be fallible". | I; official CoreWriter.sol | C |
 | W7 | "The account performing the CoreWriter action must exist on HyperCore before the EVM block is built." An EVM→Core transfer in the same block does not help. | IT; AF | C |
-| W8 | The order in which several actions from one transaction run is not documented. | — | U |
+| W8 | The order in which several actions from one transaction run is not documented. Observed: a vault transfer runs last. In TX5 the contract sent action 2 (out of a vault) and then action 7 (perp to spot); the ledger shows the class transfer at 22:00:33.404 and the vault withdrawal at 22:00:37.097, 3.7 s later. So an action that needs money a vault transfer of the same transaction brings (or takes away) finds the balance as it was. | TX5 | C (one transaction; vault deposits assumed the same) |
 | W9 | Cost: CoreWriter burns ~25k gas, ~47k a basic call; small blocks hold 3M gas (1 s), big blocks 30M (1 min, opt-in per user with `evmUserModify`). | I; DB | C |
+| W10 | "A transfer from HyperCore to HyperEVM costs 200k gas at the base gas price of the next HyperEVM block." Live read 2026-12-22: base fee 0.0875–0.1 gwei over the last 1024 blocks, so about 0.00002 HYPE per transfer. Without HYPE the account pays it in USDC: `0x8f38…d9f6` sent USDC to HyperEVM on 2026-12-22 with `fee` 1.001835 USDC (new-account fee included) and then 0.001308 USDC, `nativeTokenFee` 0, `feeToken` USDC. A transfer of the whole USDC balance then has nothing left for the fee (not checked on mainnet). | T; mainnet `eth_feeHistory`; `userNonFundingLedgerUpdates` of `0x8f38cc34603eda2bc4a856230586bc823654d9f6` | C |
 
 ## Read precompiles
 
@@ -91,6 +94,7 @@ account). It is not the read-only info API.
 | X1 | EVM→Core transfers are credited in the same L1 block, right after the EVM block. Core→EVM transfers are "queued on the L1 until the next HyperEVM block". | IT; T | C |
 | X2 | USDC sent through Circle's CoreDepositWallet (`depositFor(..., dex 0)`) is credited by the wallet's own CoreWriter `sendAsset`, i.e. as an action (W5), not as a plain transfer. Measured 0.35–0.43 s after the EVM block on mainnet. | CDW source; live mainnet | C |
 | X3 | A new account pays 1 quote token on its first incoming transfer. | AF | C |
+| X3a | The new-account fee is taken from the first credit, in that token: a 64 HYPE transfer from `0x2222…2222` opened `0xb072…4809` on 2026-11-13 with `accountActivationGas` 0.0137686 HYPE (about 1 USD). A vault whose gas HYPE lands before its seed pays the fee in HYPE. | `userNonFundingLedgerUpdates` of `0xb0720157ce133519bcba208d12edd0a90d904809` (PR #8 review) | C |
 | X4 | HYPE sent from HyperEVM to an account that does not exist yet can be held in escrow until the account is activated. | TG/337 | C (that it can); U (whether it makes `coreUserExists` true) |
 | X5 | Sub-accounts: up to 10 after $100k volume, +1 per $100M, at most 80. Same fee tier as the master; referral discounts do not apply. | SA | C |
 | X13 | A sub-account's address is returned by the server on creation (`created.new.sub.account` with `response.data`); no doc or SDK derives it, and the Python example looks it up with `query_sub_accounts`. No precompile (0x800–0x814) lists sub-accounts; only the info API (`subAccounts`, `userRole`) does. So a contract cannot find its sub-accounts or count them in its NAV on its own. | FE SubAccounts chunk; PY examples/basic_sub_account.py; L1Read.sol | C (no precompile); I (not derivable) |

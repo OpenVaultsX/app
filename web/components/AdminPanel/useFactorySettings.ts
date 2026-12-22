@@ -32,6 +32,7 @@ export const useFactorySettings = (factory: Address | undefined) => {
       { ...f, functionName: 'MAX_PLATFORM_FEE_SHARE_BPS' },
       { ...f, functionName: 'MAX_PLATFORM_ENTRY_FEE_BPS' },
       { ...f, functionName: 'MIN_SEED' },
+      { ...f, functionName: 'minCoreGas' },
     ],
     query: { enabled: Boolean(factory) },
   });
@@ -63,6 +64,7 @@ export const useFactorySettings = (factory: Address | undefined) => {
       platformEntry: v(19, 0),
       seed: v(20, 0n),
     },
+    minCoreGas: v(21, 0n),
   };
 };
 

@@ -345,7 +345,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "_validate": {
     "file": "src/VaultFactory.sol",
-    "line": 298,
+    "line": 316,
     "sig": "function _validate(VaultParams calldata params, uint256 seed) internal view"
   },
   "_whenActivated": {
@@ -525,7 +525,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "claim": {
     "file": "src/VaultAccount.sol",
-    "line": 110,
+    "line": 118,
     "sig": "function claim() external returns (uint256 amount)"
   },
   "claimHeld": {
@@ -622,6 +622,16 @@ export const SOURCES: Record<string, SourceRef> = {
     "file": "src/types/VaultTypes.sol",
     "line": 41,
     "sig": "uint16 closeSlippageBps;"
+  },
+  "collect": {
+    "file": "src/VaultAccount.sol",
+    "line": 105,
+    "sig": "function collect() external"
+  },
+  "CoreModel": {
+    "file": "test/mainnet-run/CoreModel.t.sol",
+    "line": 57,
+    "sig": "contract CoreModel"
   },
   "CoreOrders": {
     "file": "src/libraries/CoreOrders.sol",
@@ -823,15 +833,25 @@ export const SOURCES: Record<string, SourceRef> = {
     "line": 45,
     "sig": "function coreValue(uint32[] storage dexes, TrackedSpot[] storage spots, address[] storage vaults)"
   },
+  "CoreWriterPort": {
+    "file": "test/mainnet-run/CoreModel.t.sol",
+    "line": 19,
+    "sig": "contract CoreWriterPort"
+  },
   "createVault": {
     "file": "src/VaultFactory.sol",
-    "line": 145,
+    "line": 157,
     "sig": "function createVault(VaultParams calldata params, uint256 seed) external payable returns (address vault)"
   },
   "cumAssets": {
     "file": "src/types/VaultTypes.sol",
     "line": 100,
     "sig": "uint256 cumAssets;"
+  },
+  "DepositWalletPort": {
+    "file": "test/mainnet-run/CoreModel.t.sol",
+    "line": 28,
+    "sig": "contract DepositWalletPort"
   },
   "emergency": {
     "file": "src/types/VaultTypes.sol",
@@ -1120,27 +1140,27 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "FeeRouterTest": {
     "file": "test/VaultFactory.t.sol",
-    "line": 136,
+    "line": 155,
     "sig": "contract FeeRouterTest is VaultTestBase"
   },
   "FeeRouterTest.test_onlyOwnerWithdraws": {
     "file": "test/VaultFactory.t.sol",
-    "line": 150,
+    "line": 169,
     "sig": "function test_onlyOwnerWithdraws() public"
   },
   "FeeRouterTest.test_ownerWithdrawsCollectedHype": {
     "file": "test/VaultFactory.t.sol",
-    "line": 137,
+    "line": 156,
     "sig": "function test_ownerWithdrawsCollectedHype() public"
   },
   "FeeRouterTest.test_ownerWithdrawsTokens": {
     "file": "test/VaultFactory.t.sol",
-    "line": 161,
+    "line": 180,
     "sig": "function test_ownerWithdrawsTokens() public"
   },
   "FeeRouterTest.test_withdrawHype_revertsIfRecipientRejects": {
     "file": "test/VaultFactory.t.sol",
-    "line": 168,
+    "line": 187,
     "sig": "function test_withdrawHype_revertsIfRecipientRejects() public"
   },
   "FormDefaultsTest": {
@@ -1315,27 +1335,27 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "H2FinalPriceLateUsdcTest": {
     "file": "test/audit/H2_FinalPriceLateUsdc.t.sol",
-    "line": 31,
+    "line": 32,
     "sig": "contract H2FinalPriceLateUsdcTest is VaultTestBase"
   },
   "H2FinalPriceLateUsdcTest.test_fixed_recoveredVaultEquityPaidInLaterRound": {
     "file": "test/audit/H2_FinalPriceLateUsdc.t.sol",
-    "line": 251,
+    "line": 252,
     "sig": "function test_fixed_recoveredVaultEquityPaidInLaterRound() public"
   },
   "H2FinalPriceLateUsdcTest.test_fixed_restingBidsUsdcPaidAfterStopAndDistributeInOneBlock": {
     "file": "test/audit/H2_FinalPriceLateUsdc.t.sol",
-    "line": 144,
+    "line": 145,
     "sig": "function test_fixed_restingBidsUsdcPaidAfterStopAndDistributeInOneBlock() public"
   },
   "H2FinalPriceLateUsdcTest.test_fixed_untrackedSpotSoldLaterPaidInLaterRound": {
     "file": "test/audit/H2_FinalPriceLateUsdc.t.sol",
-    "line": 310,
+    "line": 311,
     "sig": "function test_fixed_untrackedSpotSoldLaterPaidInLaterRound() public"
   },
   "H2FinalPriceLateUsdcTest.test_fixed_usdcInRestingBidsPaidInLaterRound": {
     "file": "test/audit/H2_FinalPriceLateUsdc.t.sol",
-    "line": 196,
+    "line": 197,
     "sig": "function test_fixed_usdcInRestingBidsPaidInLaterRound() public"
   },
   "H3CloneDeployer": {
@@ -1580,7 +1600,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "hip3Dexes": {
     "file": "src/VaultFactory.sol",
-    "line": 191,
+    "line": 204,
     "sig": "function hip3Dexes() external view returns (uint32[] memory)"
   },
   "Hip3Test": {
@@ -1613,6 +1633,11 @@ export const SOURCES: Record<string, SourceRef> = {
     "line": 379,
     "sig": "function holderCount() external view returns (uint256)"
   },
+  "HypePort": {
+    "file": "test/mainnet-run/CoreModel.t.sol",
+    "line": 43,
+    "sig": "contract HypePort"
+  },
   "initialAgent": {
     "file": "src/types/VaultTypes.sol",
     "line": 47,
@@ -1620,7 +1645,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "invariant_accountMoneyIsConserved": {
     "file": "test/invariant/VaultAccountInvariants.t.sol",
-    "line": 218,
+    "line": 242,
     "sig": "function invariant_accountMoneyIsConserved() public view"
   },
   "invariant_apiKeysNeverReused": {
@@ -1665,7 +1690,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "invariant_lockIsRespected": {
     "file": "test/invariant/VaultAccountInvariants.t.sol",
-    "line": 235,
+    "line": 259,
     "sig": "function invariant_lockIsRespected() public view"
   },
   "invariant_navIsConserved": {
@@ -1680,7 +1705,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "invariant_onlyOwnerGetsPaid": {
     "file": "test/invariant/VaultAccountInvariants.t.sol",
-    "line": 229,
+    "line": 253,
     "sig": "function invariant_onlyOwnerGetsPaid() public view"
   },
   "invariant_outsidersChangeNothing": {
@@ -1730,12 +1755,12 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "invest": {
     "file": "src/VaultAccount.sol",
-    "line": 58,
+    "line": 59,
     "sig": "function invest(address target, uint256 bridged, bool firstCredit) external"
   },
   "investPending": {
     "file": "src/VaultAccount.sol",
-    "line": 75,
+    "line": 76,
     "sig": "function investPending() external"
   },
   "leader": {
@@ -1800,7 +1825,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "limits": {
     "file": "src/VaultFactory.sol",
-    "line": 181,
+    "line": 194,
     "sig": "function limits() external view returns (FactoryLimits memory)"
   },
   "liquidityBufferBps": {
@@ -2785,7 +2810,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "position": {
     "file": "src/VaultAccount.sol",
-    "line": 124,
+    "line": 132,
     "sig": "function position(address target)"
   },
   "positions": {
@@ -2797,6 +2822,11 @@ export const SOURCES: Record<string, SourceRef> = {
     "file": "src/libraries/CoreOrders.sol",
     "line": 115,
     "sig": "function positionsHash(uint32[] storage markets) external view returns (bytes32 positions)"
+  },
+  "PrecompilePort": {
+    "file": "test/mainnet-run/CoreModel.t.sol",
+    "line": 13,
+    "sig": "contract PrecompilePort"
   },
   "price": {
     "file": "src/types/VaultTypes.sol",
@@ -2923,6 +2953,81 @@ export const SOURCES: Record<string, SourceRef> = {
     "line": 43,
     "sig": "function redeemVaultShares(IOpenVaultCore vault, uint256 shares, uint256 minAssets)"
   },
+  "RehearsalA": {
+    "file": "test/mainnet-run/Rehearsal.t.sol",
+    "line": 12,
+    "sig": "contract RehearsalA is RehearsalBase"
+  },
+  "RehearsalA.test_A": {
+    "file": "test/mainnet-run/Rehearsal.t.sol",
+    "line": 15,
+    "sig": "function test_A() public"
+  },
+  "RehearsalA.test_A_pricesDown40": {
+    "file": "test/mainnet-run/Rehearsal.t.sol",
+    "line": 20,
+    "sig": "function test_A_pricesDown40() public"
+  },
+  "RehearsalA.test_A_pricesUp100": {
+    "file": "test/mainnet-run/Rehearsal.t.sol",
+    "line": 25,
+    "sig": "function test_A_pricesUp100() public"
+  },
+  "RehearsalB": {
+    "file": "test/mainnet-run/Rehearsal.t.sol",
+    "line": 244,
+    "sig": "contract RehearsalB is RehearsalBase"
+  },
+  "RehearsalB.test_B": {
+    "file": "test/mainnet-run/Rehearsal.t.sol",
+    "line": 248,
+    "sig": "function test_B() public"
+  },
+  "RehearsalB.test_B_pricesDown40": {
+    "file": "test/mainnet-run/Rehearsal.t.sol",
+    "line": 252,
+    "sig": "function test_B_pricesDown40() public"
+  },
+  "RehearsalB.test_B_pricesUp100": {
+    "file": "test/mainnet-run/Rehearsal.t.sol",
+    "line": 257,
+    "sig": "function test_B_pricesUp100() public"
+  },
+  "RehearsalBase": {
+    "file": "test/mainnet-run/RehearsalBase.t.sol",
+    "line": 28,
+    "sig": "abstract contract RehearsalBase is Test"
+  },
+  "RehearsalC": {
+    "file": "test/mainnet-run/Rehearsal.t.sol",
+    "line": 363,
+    "sig": "contract RehearsalC is RehearsalBase"
+  },
+  "RehearsalC.test_C": {
+    "file": "test/mainnet-run/Rehearsal.t.sol",
+    "line": 367,
+    "sig": "function test_C() public"
+  },
+  "RehearsalC.test_C_noHypeOnCore_collectWaitsForFundCoreGas": {
+    "file": "test/mainnet-run/Rehearsal.t.sol",
+    "line": 382,
+    "sig": "function test_C_noHypeOnCore_collectWaitsForFundCoreGas() public"
+  },
+  "RehearsalIncidents": {
+    "file": "test/mainnet-run/Rehearsal.t.sol",
+    "line": 438,
+    "sig": "contract RehearsalIncidents is RehearsalBase"
+  },
+  "RehearsalIncidents.test_noHypeOnCore_payoutWaitsForFundCoreGas": {
+    "file": "test/mainnet-run/Rehearsal.t.sol",
+    "line": 443,
+    "sig": "function test_noHypeOnCore_payoutWaitsForFundCoreGas() public"
+  },
+  "RehearsalIncidents.test_partialFill_processAgainAfter30s": {
+    "file": "test/mainnet-run/Rehearsal.t.sol",
+    "line": 476,
+    "sig": "function test_partialFill_processAgainAfter30s() public"
+  },
   "requestedAt": {
     "file": "src/types/VaultTypes.sol",
     "line": 89,
@@ -3030,17 +3135,17 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "setBuilder": {
     "file": "src/VaultFactory.sol",
-    "line": 288,
+    "line": 306,
     "sig": "function setBuilder(address builder_, uint64 maxFeeRate) external onlyOwner"
   },
   "setCreationFee": {
     "file": "src/VaultFactory.sol",
-    "line": 199,
+    "line": 212,
     "sig": "function setCreationFee(uint256 fee) external onlyOwner"
   },
   "setCreationPaused": {
     "file": "src/VaultFactory.sol",
-    "line": 224,
+    "line": 242,
     "sig": "function setCreationPaused(bool paused) external onlyOwner"
   },
   "setDepositsPaused": {
@@ -3055,27 +3160,32 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "setHip3Dex": {
     "file": "src/VaultFactory.sol",
-    "line": 275,
+    "line": 293,
     "sig": "function setHip3Dex(uint32 dex, bool allowed) external onlyOwner"
   },
   "setLimits": {
     "file": "src/VaultFactory.sol",
-    "line": 236,
+    "line": 254,
     "sig": "function setLimits(FactoryLimits calldata limits_) external onlyOwner"
+  },
+  "setMinCoreGas": {
+    "file": "src/VaultFactory.sol",
+    "line": 217,
+    "sig": "function setMinCoreGas(uint256 amount) external onlyOwner"
   },
   "setModeEnabled": {
     "file": "src/VaultFactory.sol",
-    "line": 230,
+    "line": 248,
     "sig": "function setModeEnabled(TradingMode mode, bool enabled) external onlyOwner"
   },
   "setPending": {
     "file": "src/VaultAccount.sol",
-    "line": 67,
+    "line": 68,
     "sig": "function setPending(address target) external"
   },
   "setPlatformFeeShare": {
     "file": "src/VaultFactory.sol",
-    "line": 210,
+    "line": 228,
     "sig": "function setPlatformFeeShare(uint16 bps) external onlyOwner"
   },
   "setProfile": {
@@ -3085,7 +3195,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "setSpotMarket": {
     "file": "src/VaultFactory.sol",
-    "line": 258,
+    "line": 276,
     "sig": "function setSpotMarket(uint64 spotIndex, uint32 oraclePerp, bool allowed) external onlyOwner"
   },
   "setTargetPaused": {
@@ -3110,7 +3220,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "spotMarkets": {
     "file": "src/VaultFactory.sol",
-    "line": 186,
+    "line": 199,
     "sig": "function spotMarkets() external view returns (uint64[] memory)"
   },
   "SpotMarketsTest": {
@@ -3358,6 +3468,21 @@ export const SOURCES: Record<string, SourceRef> = {
     "line": 36,
     "sig": "function test_traderKey_tradesOnlyUntilExpiry() public"
   },
+  "test_A": {
+    "file": "test/mainnet-run/Rehearsal.t.sol",
+    "line": 15,
+    "sig": "function test_A() public"
+  },
+  "test_A_pricesDown40": {
+    "file": "test/mainnet-run/Rehearsal.t.sol",
+    "line": 20,
+    "sig": "function test_A_pricesDown40() public"
+  },
+  "test_A_pricesUp100": {
+    "file": "test/mainnet-run/Rehearsal.t.sol",
+    "line": 25,
+    "sig": "function test_A_pricesUp100() public"
+  },
   "test_accent_mustBeInThePalette": {
     "file": "test/VaultProfiles.t.sol",
     "line": 313,
@@ -3380,7 +3505,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "test_activate_approvesBuilderAndRegistersAgent": {
     "file": "test/VaultFactory.t.sol",
-    "line": 62,
+    "line": 81,
     "sig": "function test_activate_approvesBuilderAndRegistersAgent() public"
   },
   "test_activate_setsStandardAccountMode": {
@@ -3428,6 +3553,21 @@ export const SOURCES: Record<string, SourceRef> = {
     "line": 301,
     "sig": "function test_avatar_httpsOrIpfs() public"
   },
+  "test_B": {
+    "file": "test/mainnet-run/Rehearsal.t.sol",
+    "line": 248,
+    "sig": "function test_B() public"
+  },
+  "test_B_pricesDown40": {
+    "file": "test/mainnet-run/Rehearsal.t.sol",
+    "line": 252,
+    "sig": "function test_B_pricesDown40() public"
+  },
+  "test_B_pricesUp100": {
+    "file": "test/mainnet-run/Rehearsal.t.sol",
+    "line": 257,
+    "sig": "function test_B_pricesUp100() public"
+  },
   "test_band_appliesToReduceOnlyToo": {
     "file": "test/StrictEdgeCases.t.sol",
     "line": 47,
@@ -3452,6 +3592,16 @@ export const SOURCES: Record<string, SourceRef> = {
     "file": "test/Recovery.t.sol",
     "line": 215,
     "sig": "function test_borrowedUsdcDoesNotRaiseTheNav() public"
+  },
+  "test_C": {
+    "file": "test/mainnet-run/Rehearsal.t.sol",
+    "line": 367,
+    "sig": "function test_C() public"
+  },
+  "test_C_noHypeOnCore_collectWaitsForFundCoreGas": {
+    "file": "test/mainnet-run/Rehearsal.t.sol",
+    "line": 382,
+    "sig": "function test_C_noHypeOnCore_collectWaitsForFundCoreGas() public"
   },
   "test_cancelOrder_strictOnly": {
     "file": "test/EdgeCases.t.sol",
@@ -3560,7 +3710,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "test_createVault_activatesCoreAccount": {
     "file": "test/VaultFactory.t.sol",
-    "line": 47,
+    "line": 66,
     "sig": "function test_createVault_activatesCoreAccount() public"
   },
   "test_createVault_extraHypeGoesToCoreGas": {
@@ -3570,8 +3720,13 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "test_createVault_rejectsBadParams": {
     "file": "test/VaultFactory.t.sol",
-    "line": 85,
+    "line": 104,
     "sig": "function test_createVault_rejectsBadParams() public"
+  },
+  "test_createVault_requiresMinCoreGas": {
+    "file": "test/VaultFactory.t.sol",
+    "line": 47,
+    "sig": "function test_createVault_requiresMinCoreGas() public"
   },
   "test_createVault_requiresTheFee": {
     "file": "test/VaultFactory.t.sol",
@@ -3705,7 +3860,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "test_eachDepositorHasTheirOwnLock": {
     "file": "test/VaultAccount.t.sol",
-    "line": 95,
+    "line": 106,
     "sig": "function test_eachDepositorHasTheirOwnLock() public"
   },
   "test_emergency_everyoneExitsWithoutLeader": {
@@ -3740,7 +3895,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "test_factory_guards": {
     "file": "test/VaultAccount.t.sol",
-    "line": 164,
+    "line": 231,
     "sig": "function test_factory_guards() public"
   },
   "test_factoryRefusesTinyDrawdownLimit": {
@@ -3755,12 +3910,12 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "test_firstDeposit_arrivesThenGoesIntoTheVaultFromTheNextBlock": {
     "file": "test/VaultAccount.t.sol",
-    "line": 42,
+    "line": 56,
     "sig": "function test_firstDeposit_arrivesThenGoesIntoTheVaultFromTheNextBlock() public"
   },
   "test_firstDeposit_createsTheAccountAndGoesIntoTheVault": {
     "file": "test/VaultAccount.t.sol",
-    "line": 61,
+    "line": 75,
     "sig": "function test_firstDeposit_createsTheAccountAndGoesIntoTheVault() public"
   },
   "test_firstDepositActivates": {
@@ -4030,12 +4185,12 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "test_fixed_recoveredVaultEquityPaidInLaterRound": {
     "file": "test/audit/H2_FinalPriceLateUsdc.t.sol",
-    "line": 251,
+    "line": 252,
     "sig": "function test_fixed_recoveredVaultEquityPaidInLaterRound() public"
   },
   "test_fixed_restingBidsUsdcPaidAfterStopAndDistributeInOneBlock": {
     "file": "test/audit/H2_FinalPriceLateUsdc.t.sol",
-    "line": 144,
+    "line": 145,
     "sig": "function test_fixed_restingBidsUsdcPaidAfterStopAndDistributeInOneBlock() public"
   },
   "test_fixed_restingOrdersCountedUntilReleased": {
@@ -4140,12 +4295,12 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "test_fixed_untrackedSpotSoldLaterPaidInLaterRound": {
     "file": "test/audit/H2_FinalPriceLateUsdc.t.sol",
-    "line": 310,
+    "line": 311,
     "sig": "function test_fixed_untrackedSpotSoldLaterPaidInLaterRound() public"
   },
   "test_fixed_usdcInRestingBidsPaidInLaterRound": {
     "file": "test/audit/H2_FinalPriceLateUsdc.t.sol",
-    "line": 196,
+    "line": 197,
     "sig": "function test_fixed_usdcInRestingBidsPaidInLaterRound() public"
   },
   "test_fixed_usdcMarginedDexIsSweptAndEveryoneIsPaid": {
@@ -4220,7 +4375,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "test_handlerRoundTrip": {
     "file": "test/invariant/VaultAccountInvariants.t.sol",
-    "line": 202,
+    "line": 224,
     "sig": "function test_handlerRoundTrip() public"
   },
   "test_handlerSendsAndRefusesOrders": {
@@ -4240,7 +4395,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "test_implementationCannotBeUsed": {
     "file": "test/VaultFactory.t.sol",
-    "line": 112,
+    "line": 131,
     "sig": "function test_implementationCannotBeUsed() public"
   },
   "test_inFlightUsdcCountsAsFree_noForcedClose": {
@@ -4368,6 +4523,11 @@ export const SOURCES: Record<string, SourceRef> = {
     "line": 131,
     "sig": "function test_moveUsdc_onlyLeader() public"
   },
+  "test_noHypeOnCore_payoutWaitsForFundCoreGas": {
+    "file": "test/mainnet-run/Rehearsal.t.sol",
+    "line": 443,
+    "sig": "function test_noHypeOnCore_payoutWaitsForFundCoreGas() public"
+  },
   "test_noPrefundCreationBlockCannotActivate": {
     "file": "test/audit/H9_PredictableVaultAddress.t.sol",
     "line": 237,
@@ -4385,7 +4545,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "test_oneAccountForEveryVault_accountFeeOnlyOnce": {
     "file": "test/VaultAccount.t.sol",
-    "line": 77,
+    "line": 91,
     "sig": "function test_oneAccountForEveryVault_accountFeeOnlyOnce() public"
   },
   "test_onlyDexesThePlatformAllows": {
@@ -4400,7 +4560,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "test_onlyOwnerWithdraws": {
     "file": "test/VaultFactory.t.sol",
-    "line": 150,
+    "line": 169,
     "sig": "function test_onlyOwnerWithdraws() public"
   },
   "test_onlyTheLeaderPlacesOrders": {
@@ -4420,7 +4580,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "test_owner_pausesDepositsButNeverWithdrawals": {
     "file": "test/VaultAccount.t.sol",
-    "line": 137,
+    "line": 207,
     "sig": "function test_owner_pausesDepositsButNeverWithdrawals() public"
   },
   "test_ownerPausesCreationAndModes": {
@@ -4430,7 +4590,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "test_ownerSetters": {
     "file": "test/VaultFactory.t.sol",
-    "line": 119,
+    "line": 138,
     "sig": "function test_ownerSetters() public"
   },
   "test_ownerTightensLimitsWithinHardCaps": {
@@ -4440,13 +4600,23 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "test_ownerWithdrawsCollectedHype": {
     "file": "test/VaultFactory.t.sol",
-    "line": 137,
+    "line": 156,
     "sig": "function test_ownerWithdrawsCollectedHype() public"
   },
   "test_ownerWithdrawsTokens": {
     "file": "test/VaultFactory.t.sol",
-    "line": 161,
+    "line": 180,
     "sig": "function test_ownerWithdrawsTokens() public"
+  },
+  "test_partialFill_processAgainAfter30s": {
+    "file": "test/mainnet-run/Rehearsal.t.sol",
+    "line": 476,
+    "sig": "function test_partialFill_processAgainAfter30s() public"
+  },
+  "test_partialWithdrawals_eachOnePaysOut": {
+    "file": "test/VaultAccount.t.sol",
+    "line": 199,
+    "sig": "function test_partialWithdrawals_eachOnePaysOut() public"
   },
   "test_payoutSweepsFreeUsdcFromTheDex": {
     "file": "test/Hip3.t.sol",
@@ -4840,7 +5010,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "test_withdraw_onlyOwner_afterLock_paysOnlyTheOwner": {
     "file": "test/VaultAccount.t.sol",
-    "line": 111,
+    "line": 119,
     "sig": "function test_withdraw_onlyOwner_afterLock_paysOnlyTheOwner() public"
   },
   "test_withdraw_paidAtOnceWhenUsdcIsOnEvm": {
@@ -4873,6 +5043,11 @@ export const SOURCES: Record<string, SourceRef> = {
     "line": 184,
     "sig": "function test_withdraw_sameBlock_allPaid() public"
   },
+  "test_withdraw_sendsOnlyTheVaultTransfer_collectMovesTheMoneyOnceOut": {
+    "file": "test/VaultAccount.t.sol",
+    "line": 154,
+    "sig": "function test_withdraw_sendsOnlyTheVaultTransfer_collectMovesTheMoneyOnceOut() public"
+  },
   "test_withdraw_smallOneLeavesPositionsAloneAndPaysNoFee": {
     "file": "test/OpenVault.t.sol",
     "line": 143,
@@ -4895,7 +5070,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "test_withdrawHype_revertsIfRecipientRejects": {
     "file": "test/VaultFactory.t.sol",
-    "line": 168,
+    "line": 187,
     "sig": "function test_withdrawHype_revertsIfRecipientRejects() public"
   },
   "test_withdrawRightAfterDeposit": {
@@ -5055,42 +5230,47 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "VaultAccount.claim": {
     "file": "src/VaultAccount.sol",
-    "line": 110,
+    "line": 118,
     "sig": "function claim() external returns (uint256 amount)"
+  },
+  "VaultAccount.collect": {
+    "file": "src/VaultAccount.sol",
+    "line": 105,
+    "sig": "function collect() external"
   },
   "VaultAccount.fundCoreGas": {
     "file": "src/VaultAccount.sol",
-    "line": 118,
+    "line": 126,
     "sig": "function fundCoreGas() external payable"
   },
   "VaultAccount.initialize": {
     "file": "src/VaultAccount.sol",
-    "line": 48,
+    "line": 49,
     "sig": "function initialize(address owner_) external payable initializer"
   },
   "VaultAccount.invest": {
     "file": "src/VaultAccount.sol",
-    "line": 58,
+    "line": 59,
     "sig": "function invest(address target, uint256 bridged, bool firstCredit) external"
   },
   "VaultAccount.investPending": {
     "file": "src/VaultAccount.sol",
-    "line": 75,
+    "line": 76,
     "sig": "function investPending() external"
   },
   "VaultAccount.position": {
     "file": "src/VaultAccount.sol",
-    "line": 124,
+    "line": 132,
     "sig": "function position(address target)"
   },
   "VaultAccount.setPending": {
     "file": "src/VaultAccount.sol",
-    "line": 67,
+    "line": 68,
     "sig": "function setPending(address target) external"
   },
   "VaultAccount.withdraw": {
     "file": "src/VaultAccount.sol",
-    "line": 88,
+    "line": 90,
     "sig": "function withdraw(address target, uint64 fromVault) external"
   },
   "VaultAccountFactory": {
@@ -5150,77 +5330,87 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "VaultAccountHandler": {
     "file": "test/invariant/VaultAccountInvariants.t.sol",
-    "line": 19,
+    "line": 22,
     "sig": "contract VaultAccountHandler is Test"
   },
   "VaultAccountInvariantTest": {
     "file": "test/invariant/VaultAccountInvariants.t.sol",
-    "line": 171,
+    "line": 192,
     "sig": "contract VaultAccountInvariantTest is VaultTestBase"
   },
   "VaultAccountInvariantTest.invariant_accountMoneyIsConserved": {
     "file": "test/invariant/VaultAccountInvariants.t.sol",
-    "line": 218,
+    "line": 242,
     "sig": "function invariant_accountMoneyIsConserved() public view"
   },
   "VaultAccountInvariantTest.invariant_lockIsRespected": {
     "file": "test/invariant/VaultAccountInvariants.t.sol",
-    "line": 235,
+    "line": 259,
     "sig": "function invariant_lockIsRespected() public view"
   },
   "VaultAccountInvariantTest.invariant_onlyOwnerGetsPaid": {
     "file": "test/invariant/VaultAccountInvariants.t.sol",
-    "line": 229,
+    "line": 253,
     "sig": "function invariant_onlyOwnerGetsPaid() public view"
   },
   "VaultAccountInvariantTest.test_handlerRoundTrip": {
     "file": "test/invariant/VaultAccountInvariants.t.sol",
-    "line": 202,
+    "line": 224,
     "sig": "function test_handlerRoundTrip() public"
   },
   "VaultAccountTest": {
     "file": "test/VaultAccount.t.sol",
-    "line": 10,
+    "line": 13,
     "sig": "contract VaultAccountTest is VaultTestBase"
   },
   "VaultAccountTest.test_eachDepositorHasTheirOwnLock": {
     "file": "test/VaultAccount.t.sol",
-    "line": 95,
+    "line": 106,
     "sig": "function test_eachDepositorHasTheirOwnLock() public"
   },
   "VaultAccountTest.test_factory_guards": {
     "file": "test/VaultAccount.t.sol",
-    "line": 164,
+    "line": 231,
     "sig": "function test_factory_guards() public"
   },
   "VaultAccountTest.test_firstDeposit_arrivesThenGoesIntoTheVaultFromTheNextBlock": {
     "file": "test/VaultAccount.t.sol",
-    "line": 42,
+    "line": 56,
     "sig": "function test_firstDeposit_arrivesThenGoesIntoTheVaultFromTheNextBlock() public"
   },
   "VaultAccountTest.test_firstDeposit_createsTheAccountAndGoesIntoTheVault": {
     "file": "test/VaultAccount.t.sol",
-    "line": 61,
+    "line": 75,
     "sig": "function test_firstDeposit_createsTheAccountAndGoesIntoTheVault() public"
   },
   "VaultAccountTest.test_oneAccountForEveryVault_accountFeeOnlyOnce": {
     "file": "test/VaultAccount.t.sol",
-    "line": 77,
+    "line": 91,
     "sig": "function test_oneAccountForEveryVault_accountFeeOnlyOnce() public"
   },
   "VaultAccountTest.test_owner_pausesDepositsButNeverWithdrawals": {
     "file": "test/VaultAccount.t.sol",
-    "line": 137,
+    "line": 207,
     "sig": "function test_owner_pausesDepositsButNeverWithdrawals() public"
+  },
+  "VaultAccountTest.test_partialWithdrawals_eachOnePaysOut": {
+    "file": "test/VaultAccount.t.sol",
+    "line": 199,
+    "sig": "function test_partialWithdrawals_eachOnePaysOut() public"
   },
   "VaultAccountTest.test_withdraw_onlyOwner_afterLock_paysOnlyTheOwner": {
     "file": "test/VaultAccount.t.sol",
-    "line": 111,
+    "line": 119,
     "sig": "function test_withdraw_onlyOwner_afterLock_paysOnlyTheOwner() public"
+  },
+  "VaultAccountTest.test_withdraw_sendsOnlyTheVaultTransfer_collectMovesTheMoneyOnceOut": {
+    "file": "test/VaultAccount.t.sol",
+    "line": 154,
+    "sig": "function test_withdraw_sendsOnlyTheVaultTransfer_collectMovesTheMoneyOnceOut() public"
   },
   "vaultCount": {
     "file": "src/VaultFactory.sol",
-    "line": 177,
+    "line": 190,
     "sig": "function vaultCount() external view returns (uint256)"
   },
   "VaultEdgeCasesTest": {
@@ -5285,87 +5475,92 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "VaultFactory._validate": {
     "file": "src/VaultFactory.sol",
-    "line": 298,
+    "line": 316,
     "sig": "function _validate(VaultParams calldata params, uint256 seed) internal view"
   },
   "VaultFactory.createVault": {
     "file": "src/VaultFactory.sol",
-    "line": 145,
+    "line": 157,
     "sig": "function createVault(VaultParams calldata params, uint256 seed) external payable returns (address vault)"
   },
   "VaultFactory.hip3Dexes": {
     "file": "src/VaultFactory.sol",
-    "line": 191,
+    "line": 204,
     "sig": "function hip3Dexes() external view returns (uint32[] memory)"
   },
   "VaultFactory.limits": {
     "file": "src/VaultFactory.sol",
-    "line": 181,
+    "line": 194,
     "sig": "function limits() external view returns (FactoryLimits memory)"
   },
   "VaultFactory.setBuilder": {
     "file": "src/VaultFactory.sol",
-    "line": 288,
+    "line": 306,
     "sig": "function setBuilder(address builder_, uint64 maxFeeRate) external onlyOwner"
   },
   "VaultFactory.setCreationFee": {
     "file": "src/VaultFactory.sol",
-    "line": 199,
+    "line": 212,
     "sig": "function setCreationFee(uint256 fee) external onlyOwner"
   },
   "VaultFactory.setCreationPaused": {
     "file": "src/VaultFactory.sol",
-    "line": 224,
+    "line": 242,
     "sig": "function setCreationPaused(bool paused) external onlyOwner"
   },
   "VaultFactory.setFeeRouter": {
     "file": "src/VaultFactory.sol",
-    "line": 204,
+    "line": 222,
     "sig": "function setFeeRouter(address payable feeRouter_) external onlyOwner"
   },
   "VaultFactory.setHip3Dex": {
     "file": "src/VaultFactory.sol",
-    "line": 275,
+    "line": 293,
     "sig": "function setHip3Dex(uint32 dex, bool allowed) external onlyOwner"
   },
   "VaultFactory.setLimits": {
     "file": "src/VaultFactory.sol",
-    "line": 236,
+    "line": 254,
     "sig": "function setLimits(FactoryLimits calldata limits_) external onlyOwner"
+  },
+  "VaultFactory.setMinCoreGas": {
+    "file": "src/VaultFactory.sol",
+    "line": 217,
+    "sig": "function setMinCoreGas(uint256 amount) external onlyOwner"
   },
   "VaultFactory.setModeEnabled": {
     "file": "src/VaultFactory.sol",
-    "line": 230,
+    "line": 248,
     "sig": "function setModeEnabled(TradingMode mode, bool enabled) external onlyOwner"
   },
   "VaultFactory.setPlatformEntryFee": {
     "file": "src/VaultFactory.sol",
-    "line": 217,
+    "line": 235,
     "sig": "function setPlatformEntryFee(uint16 bps) external onlyOwner"
   },
   "VaultFactory.setPlatformFeeShare": {
     "file": "src/VaultFactory.sol",
-    "line": 210,
+    "line": 228,
     "sig": "function setPlatformFeeShare(uint16 bps) external onlyOwner"
   },
   "VaultFactory.setSpotMarket": {
     "file": "src/VaultFactory.sol",
-    "line": 258,
+    "line": 276,
     "sig": "function setSpotMarket(uint64 spotIndex, uint32 oraclePerp, bool allowed) external onlyOwner"
   },
   "VaultFactory.spotMarkets": {
     "file": "src/VaultFactory.sol",
-    "line": 186,
+    "line": 199,
     "sig": "function spotMarkets() external view returns (uint64[] memory)"
   },
   "VaultFactory.vaultCount": {
     "file": "src/VaultFactory.sol",
-    "line": 177,
+    "line": 190,
     "sig": "function vaultCount() external view returns (uint256)"
   },
   "VaultFactory.vaults": {
     "file": "src/VaultFactory.sol",
-    "line": 173,
+    "line": 186,
     "sig": "function vaults() external view returns (address[] memory)"
   },
   "VaultFactoryTest": {
@@ -5375,12 +5570,12 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "VaultFactoryTest.test_activate_approvesBuilderAndRegistersAgent": {
     "file": "test/VaultFactory.t.sol",
-    "line": 62,
+    "line": 81,
     "sig": "function test_activate_approvesBuilderAndRegistersAgent() public"
   },
   "VaultFactoryTest.test_createVault_activatesCoreAccount": {
     "file": "test/VaultFactory.t.sol",
-    "line": 47,
+    "line": 66,
     "sig": "function test_createVault_activatesCoreAccount() public"
   },
   "VaultFactoryTest.test_createVault_extraHypeGoesToCoreGas": {
@@ -5390,8 +5585,13 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "VaultFactoryTest.test_createVault_rejectsBadParams": {
     "file": "test/VaultFactory.t.sol",
-    "line": 85,
+    "line": 104,
     "sig": "function test_createVault_rejectsBadParams() public"
+  },
+  "VaultFactoryTest.test_createVault_requiresMinCoreGas": {
+    "file": "test/VaultFactory.t.sol",
+    "line": 47,
+    "sig": "function test_createVault_requiresMinCoreGas() public"
   },
   "VaultFactoryTest.test_createVault_requiresTheFee": {
     "file": "test/VaultFactory.t.sol",
@@ -5405,12 +5605,12 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "VaultFactoryTest.test_implementationCannotBeUsed": {
     "file": "test/VaultFactory.t.sol",
-    "line": 112,
+    "line": 131,
     "sig": "function test_implementationCannotBeUsed() public"
   },
   "VaultFactoryTest.test_ownerSetters": {
     "file": "test/VaultFactory.t.sol",
-    "line": 119,
+    "line": 138,
     "sig": "function test_ownerSetters() public"
   },
   "VaultHandler": {
@@ -5765,7 +5965,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "vaults": {
     "file": "src/VaultFactory.sol",
-    "line": 173,
+    "line": 186,
     "sig": "function vaults() external view returns (address[] memory)"
   },
   "VaultState": {

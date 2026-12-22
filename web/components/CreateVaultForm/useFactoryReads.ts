@@ -16,6 +16,13 @@ export function useFactoryReads() {
     query: { enabled: Boolean(factory) },
   });
 
+  const minCoreGas = useReadContract({
+    address: factory,
+    abi: vaultFactoryAbi,
+    functionName: 'minCoreGas',
+    query: { enabled: Boolean(factory) },
+  });
+
   const platformShare = useReadContract({
     address: factory,
     abi: vaultFactoryAbi,
@@ -72,6 +79,7 @@ export function useFactoryReads() {
   return {
     factory,
     creationFee: creationFee.data,
+    minCoreGas: minCoreGas.data,
     platformShare: platformShare.data,
     // Ranges follow what the platform currently allows new vaults (VaultFactory.limits).
     limit: readLimits(limits.data),

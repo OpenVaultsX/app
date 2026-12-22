@@ -79,8 +79,9 @@ export function useMyDeposits(ourVaults: readonly Address[]) {
       targets.forEach((target, i) => {
         const result = positions[i]?.result as readonly [bigint, bigint, bigint, bigint] | undefined;
         if (!result) return;
-        const [equity, , , claimable] = result;
-        const usd = Number(equity + claimable) / 1e6;
+        // Out of a vault but not yet sent on (`collect`) or paid (`claim`) still counts, so the vault page stays listed.
+        const [equity, , onCore, claimable] = result;
+        const usd = Number(equity + onCore + claimable) / 1e6;
         if (usd > 0) mine.set(target, usd);
       });
       return mine;

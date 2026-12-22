@@ -17,6 +17,7 @@ import {OpenVaultQueue} from "../../src/OpenVaultQueue.sol";
 import {OpenVaultStop} from "../../src/OpenVaultStop.sol";
 import {VaultFactory} from "../../src/VaultFactory.sol";
 import {TrackedSpot, TradingMode, VaultParams, Withdrawal} from "../../src/types/VaultTypes.sol";
+import {LateVaultCoreWriter, VAULT_TRANSFER_BLOCKS} from "../mocks/LateVaultCoreWriter.sol";
 import {MockCoreDepositWallet} from "../mocks/MockCoreDepositWallet.sol";
 import {MockUSDC} from "../mocks/MockUSDC.sol";
 
@@ -49,6 +50,8 @@ abstract contract VaultTestBase is Test {
     function setUp() public virtual {
         hyperCore = CoreSimulatorLib.init();
         hyperCore.setUseRealL1Read(false);
+        // Vault transfers run late, as on mainnet (issue #5).
+        vm.etch(0x3333333333333333333333333333333333333333, type(LateVaultCoreWriter).runtimeCode);
 
         vm.etch(HLConstants.USDC_EVM_CONTRACT, address(new MockUSDC()).code);
         vm.etch(HLConstants.CORE_DEPOSIT_WALLET, address(new MockCoreDepositWallet()).code);
@@ -77,6 +80,7 @@ abstract contract VaultTestBase is Test {
             owner,
             payable(address(feeRouter)),
             CREATION_FEE,
+            0,
             PLATFORM_FEE_SHARE_BPS,
             0,
             builder,

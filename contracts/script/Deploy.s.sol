@@ -17,7 +17,8 @@ import {VaultProfiles} from "../src/VaultProfiles.sol";
 ///         writes the addresses to `deployments/<chainId>.json` for the web app. VaultProfiles comes last, so adding it
 ///         moved no other address.
 /// @dev Config comes from the environment, every value required (no defaults, so nothing is deployed with a value
-///      nobody chose): OWNER (multisig), CREATION_FEE (HYPE, 18 decimals, e.g. 1.5e15), PLATFORM_FEE_SHARE_BPS,
+///      nobody chose): OWNER (multisig), CREATION_FEE (HYPE, 18 decimals, e.g. 1.5e15), MIN_CORE_GAS (HYPE a new
+///      vault must get for its HyperCore gas, 18 decimals), PLATFORM_FEE_SHARE_BPS,
 ///      PLATFORM_ENTRY_FEE_BPS (platform fee on deposits into our vaults), BUILDER (0x0 for none),
 ///      BUILDER_MAX_FEE_RATE, ACCOUNT_ENTRY_FEE_BPS (platform fee on deposits into native Hyperliquid vaults through us).
 ///      Run: forge script script/Deploy.s.sol --rpc-url hyperliquid_testnet --broadcast --account <keystore>
@@ -31,6 +32,7 @@ contract Deploy is Script {
         {
             address owner = vm.envAddress("OWNER");
             uint256 creationFee = vm.envUint("CREATION_FEE");
+            uint256 minCoreGas = vm.envUint("MIN_CORE_GAS");
             uint16 platformFeeShareBps = uint16(vm.envUint("PLATFORM_FEE_SHARE_BPS"));
             uint16 platformEntryFeeBps = uint16(vm.envUint("PLATFORM_ENTRY_FEE_BPS"));
             address builder = vm.envAddress("BUILDER");
@@ -46,6 +48,7 @@ contract Deploy is Script {
                 owner,
                 payable(address(feeRouter)),
                 creationFee,
+                minCoreGas,
                 platformFeeShareBps,
                 platformEntryFeeBps,
                 builder,

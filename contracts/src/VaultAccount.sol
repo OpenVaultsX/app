@@ -32,7 +32,8 @@ contract VaultAccount is Initializable {
     address public pendingTarget;
     event Invested(address indexed target, uint64 usd);
     event InvestPending(address indexed target);
-    event WithdrawalStarted(address indexed target, uint64 fromVault, uint64 toEvm);
+    event WithdrawalStarted(address indexed target, uint64 fromVault);
+    event Collected(uint64 usd);
     event Claimed(uint256 amount);
 
     error OnlyOwner();
@@ -82,27 +83,34 @@ contract VaultAccount is Initializable {
         emit Invested(target, usd);
     }
 
-    /// @notice Takes `fromVault` USD (6 decimals; 0 = everything) out of `target` and sends it, with any free USDC
-    ///         already on HyperCore, to this contract on HyperEVM in the same block. A few seconds later `claim`
-    ///         pays it to the owner. Reverts while Hyperliquid still locks the deposit.
+    /// @notice Takes `fromVault` USD (6 decimals; 0 = everything) out of `target` into this account's perp balance.
+    ///         HyperCore runs a vault transfer a few seconds after the block, behind the block's other actions, so
+    ///         nothing here can move that money on: once it shows in `position`, `collect` sends it to HyperEVM.
+    ///         Reverts while Hyperliquid still locks the deposit.
     function withdraw(address target, uint64 fromVault) external {
         if (msg.sender != owner) revert OnlyOwner();
-        address self = address(this);
-        PrecompileLib.UserVaultEquity memory invested = PrecompileLib.userVaultEquity(self, target);
+        PrecompileLib.UserVaultEquity memory invested = PrecompileLib.userVaultEquity(address(this), target);
         if (fromVault == 0 || fromVault > invested.equity) fromVault = invested.equity;
-        if (fromVault > 0 && block.timestamp * 1000 <= invested.lockedUntilTimestamp) {
+        if (fromVault == 0) revert NothingToWithdraw();
+        if (block.timestamp * 1000 <= invested.lockedUntilTimestamp) {
             revert Locked(uint64(invested.lockedUntilTimestamp / 1000));
         }
+        CoreWriterLib.vaultTransfer(target, false, fromVault);
+        emit WithdrawalStarted(target, fromVault);
+    }
 
+    /// @notice Sends this account's free USDC on HyperCore to this contract on HyperEVM; a block later `claim` pays it
+    ///         to the owner. Only the owner: a deposit on its way into a vault is free USDC too until its vault transfer
+    ///         runs, and anyone else could send it back.
+    function collect() external {
+        if (msg.sender != owner) revert OnlyOwner();
+        address self = address(this);
         uint64 spot = uint64(PrecompileLib.spotBalance(self, USDC_TOKEN).total / 100);
-        uint64 fromPerp = uint64(PrecompileLib.withdrawable(self)) + fromVault;
-        if (fromPerp + spot == 0) revert NothingToWithdraw();
-
-        // CoreWriter actions run in order: out of the vault, perp -> spot, spot -> this contract on HyperEVM.
-        if (fromVault > 0) CoreWriterLib.vaultTransfer(target, false, fromVault);
-        if (fromPerp > 0) CoreWriterLib.transferUsdClass(fromPerp, false);
-        CoreWriterLib.bridgeToEvm(USDC_TOKEN, uint256(fromPerp + spot) * 100, false);
-        emit WithdrawalStarted(target, fromVault, fromPerp + spot);
+        uint64 perp = uint64(PrecompileLib.withdrawable(self));
+        if (perp + spot == 0) revert NothingToWithdraw();
+        if (perp > 0) CoreWriterLib.transferUsdClass(perp, false);
+        CoreWriterLib.bridgeToEvm(USDC_TOKEN, uint256(perp + spot) * 100, false);
+        emit Collected(perp + spot);
     }
 
     /// @notice Pays every USDC this contract holds on HyperEVM to the owner. Anyone can call it; the money can only
