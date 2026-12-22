@@ -1,6 +1,7 @@
 # Deploy runbook
 
 ## 1. Prepare the deployer
+
 1. Create a keystore: `cast wallet import hypervaults-deployer --interactive` (the key never touches a file in the repo).
 2. Fund it with HYPE on HyperEVM (testnet faucet: https://app.hyperliquid-testnet.xyz/drip).
 3. The implementation is ~24 KB and does not fit a small HyperEVM block (3M gas). Switch the deployer to big blocks
@@ -9,6 +10,7 @@
    The address must already exist on HyperCore (send it 1+ USDC on Core first). Unset it afterwards.
 
 ## 2. Deploy contracts
+
 ```sh
 cd contracts
 export OWNER=0x…                 # multisig that controls factory fees and FeeRouter
@@ -19,8 +21,12 @@ export PLATFORM_FEE_SHARE_BPS=500          # 5% of the leader's performance fee
 export ACCOUNT_ENTRY_FEE_BPS=1             # 0.01% of each deposit into Hyperliquid's own vaults through us
 export BUILDER=0x…               # builder address (needs ≥100 USDC perp account value on Core); 0x0…0 for none
 export BUILDER_MAX_FEE_RATE=50   # 5 bp, tenths of a basis point
-forge script script/Deploy.s.sol --rpc-url hyperliquid_testnet --broadcast --slow --account hypervaults-deployer
+forge script script/Deploy.s.sol --rpc-url hyperliquid_testnet --broadcast --slow --disable-block-gas-limit \
+  --account hypervaults-deployer
 ```
+
+`--disable-block-gas-limit`: forge runs the script on its own copy of the chain before it sends anything, with the gas
+limit of the latest block, often a small one's 3M, which the contracts do not fit. Each transaction takes up to 7M.
 `--slow` sends each transaction after the previous one is in a block: HyperEVM's mempool takes only the next 8 nonces of
 an address ([docs](https://hyperliquid.gitbook.io/hyperliquid-docs/for-developers/hyperevm/dual-block-architecture)),
 and the script sends 12.
@@ -28,15 +34,18 @@ Every variable is required: the script has no defaults, so nothing is deployed w
 The script writes `deployments/<chainId>.json`. Commit it.
 
 ## 3. Wire the web app
+
 ```sh
 cd web
 npm run contracts:sync           # ABIs + deployments into lib/contracts/generated
 cp .env.example .env.local       # NEXT_PUBLIC_NETWORK=testnet, NEXT_PUBLIC_BUILDER_FEE=10
 npm run build
 ```
+
 `output: 'standalone'` — run with `node .next/standalone/server.js` (copy `public/` and `.next/static/` next to it).
 
 ## 4. Treasury
+
 Creation fees (HYPE), the optional platform fee on deposits (USDC) and the platform's performance-fee shares
 accumulate in `FeeRouter`. The deposit fee is off (0) until the owner calls `factory.setPlatformEntryFee(bps)` (max
 100 = 1%); it applies to vaults created after the call. The owner moves the funds:
@@ -44,11 +53,14 @@ accumulate in `FeeRouter`. The deposit fee is off (0) until the owner calls `fac
 `feeRouter.redeemVaultShares(vault, shares, minAssets)`.
 
 ## 5. After deploy
+
 - Run `docs/TESTNET_CHECKLIST.md` end to end, then the mainnet rehearsal in `docs/MAINNET_RUN.md` on a separate
   rehearsal deployment.
 - Transfer factory and FeeRouter ownership checks: `factory.owner()` and `feeRouter.owner()` must equal `OWNER`.
 - Allow the markets strict vaults may list. `python3 -I scripts/allowlist.py mainnet` (or `testnet`) writes
   `contracts/script/allowlist/<network>.json` and prints what it kept and skipped; review it (spot pairs must be the
   same coin as their perp: knowledge X15), then the owner runs
-  `FACTORY=<factory> ALLOWLIST=script/allowlist/mainnet.json forge script script/Allowlist.s.sol --broadcast`, or with
-  `DRY_RUN=true` to print the calls for a multisig.
+  `FACTORY=<factory> ALLOWLIST=script/allowlist/mainnet.json DRY_RUN=true forge script script/Allowlist.s.sol` and
+  sends the printed calls to the factory (`cast send <factory> <calldata>`, or a multisig). Not with `--broadcast`:
+  `setSpotMarket` and `setHip3Dex` check the market against HyperCore's precompiles, and forge's own copy of the chain,
+  on which it runs the script first, has none.
