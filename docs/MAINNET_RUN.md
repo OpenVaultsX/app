@@ -71,7 +71,7 @@ cd openvaults-rehearsal && git checkout <release commit> && git submodule update
 cd web/scripts/mainnet-run
 python3 run.py setup             # wallets, keys, settings, npm install, forge build; prints W1
 # send W1 230 USDC and 0.4 HYPE on HyperEVM; USDC is 0xb88339CB7199b77E23DB6E890353E22632Ba630f
-python3 run.py day1              # a weekday from 14:30 UTC, about 25 minutes
+python3 run.py day1              # any time, about 25 minutes
 python3 run.py day2 <address>    # a day after C1; everything goes back to <address>
 ```
 
@@ -105,7 +105,7 @@ that did not pass. A stage that failed is not run again until `--retry`, which i
 
 ## 4. Steps
 
-When: a weekday, 14:30–21:00 UTC (NVDA trades in the US), not 24 or 25 December or 1 January. C2, C3 and closing come a
+When: any time; HIP-3 markets trade around the clock and each step checks mark against oracle before it starts. C2, C3 and closing come a
 day after C1.
 
 ```sh
