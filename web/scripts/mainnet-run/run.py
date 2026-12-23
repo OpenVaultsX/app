@@ -22,6 +22,8 @@ SETTINGS = os.path.join(HERE, "local.env" if LOCAL else "rehearsal.env")
 STATE_FILE = os.path.join(HERE, "local.state.json" if LOCAL else "rehearsal.state.json")
 WALLETS = os.path.expanduser("~/.openvaults-rehearsal")
 PASSWORD = os.path.join(WALLETS, "password")
+# foundryup installs cast, forge and anvil here and adds it to PATH only in new shells.
+os.environ["PATH"] = os.path.expanduser("~/.foundry/bin") + os.pathsep + os.environ["PATH"]
 
 U = 10**6
 HYPE = 10**18
@@ -316,7 +318,10 @@ def day2():
 def status():
     s = state()
     say(f"done: {', '.join(s['done']) or 'nothing'}" + (f"; failed: {s['failed']}" if s["failed"] else ""))
-    R.balances()
+    if os.path.exists(R.DEPLOYMENT):
+        R.balances()
+    else:
+        say(f"W1: {R.usdc(R.ENV['W1']) / U} USDC, {int(R.rpc('eth_getBalance', R.ENV['W1'], 'latest'), 16) / HYPE} HYPE")
 
 
 def main():
