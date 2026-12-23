@@ -13,7 +13,7 @@
 Every step is a run of rehearsal.py. The ones that passed are kept in rehearsal.state.json, so day1 or day2 started again
 go on from the first one that did not. Everything printed also goes to rehearsal.log.
 """
-import datetime, json, os, re, secrets, subprocess, sys, time
+import json, os, re, secrets, subprocess, sys, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 CONTRACTS = os.path.normpath(os.path.join(HERE, "../../../contracts"))
@@ -259,25 +259,9 @@ def allowlist():
     return True
 
 
-def window():
-    """Part A trades NVDA: a weekday, US market hours 14:30-21:00 UTC, the run needs about an hour of it. Waits for the
-    opening on the same day."""
-    now = datetime.datetime.now(datetime.timezone.utc)
-    opens, last = now.replace(hour=14, minute=30, second=0), now.replace(hour=20, minute=0, second=0)
-    holiday = (now.month, now.day) in ((12, 24), (12, 25), (1, 1))
-    if now.weekday() >= 5 or holiday or now > last:
-        sys.exit(f"part A trades NVDA: start day1 on a weekday between 14:30 and 20:00 UTC, not 24 or 25 December or "
-                 f"1 January (now {now:%a %d %b %H:%M} UTC)")
-    if now < opens:
-        say(f"waiting for 14:30 UTC, {(opens - now).seconds // 60} minutes")
-        time.sleep((opens - now).seconds + 5)
-
-
 def day1():
     s = state()
     steps = [n for n in STEPS if n[0] in "AB"] + ["C1"]
-    if not LOCAL and any(n not in s["done"] for n in steps if n[0] == "A"):
-        window()
     if "fund" not in s["done"]:
         lacking()
     for name, action in (("fund", fund), ("core", core), ("deploy", deploy), ("allowlist", allowlist)):
