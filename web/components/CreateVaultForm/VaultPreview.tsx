@@ -3,7 +3,7 @@
 import React from 'react';
 import { useTranslations } from 'next-intl';
 
-import { formatDuration } from '@/lib/utils/format';
+import { formatDuration, NUMBER_LOCALE } from '@/lib/utils/format';
 
 import styles from './VaultPreview.module.scss';
 
@@ -21,7 +21,7 @@ type Props = {
 };
 
 const n = (value: number) => (Number.isFinite(value) ? value : 0);
-const dollars = (value: number) => `$${Number(value.toFixed(2)).toLocaleString('en-US')}`;
+const dollars = (value: number) => `$${Number(value.toFixed(2)).toLocaleString(NUMBER_LOCALE)}`;
 
 /**
  * What depositors agree to, as they will read it: where each $100 of their profit goes (the performance fee split

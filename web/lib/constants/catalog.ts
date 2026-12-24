@@ -1,6 +1,7 @@
 import { formatEther } from 'viem';
 
 import * as site from '@/lib/config/constants';
+import { NUMBER_LOCALE } from '@/lib/utils/format';
 import {
   accountConstants,
   constantDocs,
@@ -26,15 +27,15 @@ const duration = (seconds: number) => {
   if (seconds % 60 === 0) return `${seconds / 60} min`;
   return `${seconds} s`;
 };
-const pct = (bps: number) => `${(bps / 100).toLocaleString('en-US', { maximumFractionDigits: 2 })}%`;
+const pct = (bps: number) => `${(bps / 100).toLocaleString(NUMBER_LOCALE, { maximumFractionDigits: 2 })}%`;
 
 function contractValue(name: string, value: bigint): string {
   if (RAW.has(name)) return value.toString();
   if (name.endsWith('_BPS')) return pct(Number(value));
   if (DURATION.test(name)) return duration(Number(value));
-  if (USDC_6.has(name)) return `$${(Number(value) / 1e6).toLocaleString('en-US')}`;
-  if (name === 'PRECOMPILE_GAS') return `${Number(value).toLocaleString('en-US')} gas`;
-  return Number(value).toLocaleString('en-US');
+  if (USDC_6.has(name)) return `$${(Number(value) / 1e6).toLocaleString(NUMBER_LOCALE)}`;
+  if (name === 'PRECOMPILE_GAS') return `${Number(value).toLocaleString(NUMBER_LOCALE)} gas`;
+  return Number(value).toLocaleString(NUMBER_LOCALE);
 }
 
 const contract = (key: string, file: string, values: Record<string, bigint>): ConstantGroup => ({
@@ -99,7 +100,7 @@ export function constantGroups(): ConstantGroup[] {
         },
         {
           name: 'SMALL_TVL_USD',
-          value: `$${site.SMALL_TVL_USD.toLocaleString('en-US')}`,
+          value: `$${site.SMALL_TVL_USD.toLocaleString(NUMBER_LOCALE)}`,
           meaning: 'The vault list hides vaults under this TVL unless asked.',
         },
         {
@@ -120,7 +121,7 @@ export function constantGroups(): ConstantGroup[] {
         },
         {
           name: 'ORDER_GAS',
-          value: `${Number(site.ORDER_GAS).toLocaleString('en-US')} gas`,
+          value: `${Number(site.ORDER_GAS).toLocaleString(NUMBER_LOCALE)} gas`,
           meaning: 'Gas of one strict order at most, for the cost shown in the terminal.',
         },
         {
@@ -135,7 +136,7 @@ export function constantGroups(): ConstantGroup[] {
         },
         {
           name: 'SMALL_BLOCK_GAS',
-          value: `${Number(site.SMALL_BLOCK_GAS).toLocaleString('en-US')} gas`,
+          value: `${Number(site.SMALL_BLOCK_GAS).toLocaleString(NUMBER_LOCALE)} gas`,
           meaning: 'Gas a HyperEVM small block holds; a showcase save is sent with less than this.',
         },
         {
@@ -150,7 +151,7 @@ export function constantGroups(): ConstantGroup[] {
         },
         {
           name: 'allowlist.minVolumeUsd',
-          value: `$${site.ALLOWLIST_RULES.minVolumeUsd.toLocaleString('en-US')}`,
+          value: `$${site.ALLOWLIST_RULES.minVolumeUsd.toLocaleString(NUMBER_LOCALE)}`,
           meaning: 'scripts/allowlist.py: and trades at least this much a day.',
         },
         {

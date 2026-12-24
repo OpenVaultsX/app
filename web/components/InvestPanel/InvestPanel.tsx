@@ -10,7 +10,7 @@ import UsdcShortfall from '@/components/FundWallet/UsdcShortfall';
 import { useNow } from '@/lib/hooks/useNow';
 import type { UserPosition, VaultDetails } from '@/lib/hooks/useVault';
 import type { PayoutState } from '@/lib/hooks/useAutoPayout';
-import { TradingMode } from '@/lib/types/vault';
+import { TradingMode, type Side } from '@/lib/types/vault';
 import { DEPOSIT_PRICE_ROOM_BPS, WITHDRAW_SLIPPAGE_BPS } from '@/lib/config/constants';
 import { openVaultAbi } from '@/lib/contracts';
 import { useCoreAccount } from '@/lib/hooks/useCoreAccount';
@@ -29,13 +29,14 @@ import { txFlow } from '@/lib/txStatus';
 import { useWithdrawPreview } from '@/lib/hooks/useWithdrawPreview';
 import { useVaultActions } from '@/lib/hooks/useVaultActions';
 import {
-  SHARE_DECIMALS,
-  USDC_DECIMALS,
+  DATE_LOCALE,
   formatCompactUsd,
   formatDuration,
   formatShares,
   formatUsd,
   parseAmount,
+  SHARE_DECIMALS,
+  USDC_DECIMALS,
 } from '@/lib/utils/format';
 import AmountSlider from '@/ui/AmountSlider/AmountSlider';
 import Button from '@/ui/Button/Button';
@@ -56,7 +57,6 @@ type Props = {
   /** The API key's history flags this vault (useVaultSuspicion): said again where people deposit. */
   suspicious?: boolean;
 };
-type Side = 'deposit' | 'withdraw';
 
 const InvestPanel: React.FC<Props> = ({
   vault,
@@ -363,7 +363,7 @@ const InvestPanel: React.FC<Props> = ({
       {side === 'withdraw' && isLocked ? (
         <p className={styles.muted}>
           {t('lockedUntil', {
-            time: new Date(lockedUntil * 1000).toLocaleString('en-GB'),
+            time: new Date(lockedUntil * 1000).toLocaleString(DATE_LOCALE),
             left: formatDuration(lockedUntil - now),
           })}
         </p>

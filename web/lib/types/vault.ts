@@ -3,6 +3,9 @@ import type { Address } from 'viem';
 
 import { factoryConstants } from '@/lib/contracts/generated/constants';
 
+/** Which way money goes in a deposit/withdraw form. */
+export type Side = 'deposit' | 'withdraw';
+
 /** Mirrors TradingMode in contracts/src/types/VaultTypes.sol. */
 export enum TradingMode {
   Agent = 0,

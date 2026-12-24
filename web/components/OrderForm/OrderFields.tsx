@@ -6,7 +6,9 @@ import { useTranslations } from 'next-intl';
 
 import type { Tif } from '@/lib/hooks/usePlaceOrder';
 
-import type { OrderType, SizeUnit } from './orderMath';
+import type { SizeUnit } from '@/lib/types/market';
+
+import type { OrderType } from './orderMath';
 import styles from './OrderForm.module.scss';
 
 const TICKS = [0, 25, 50, 75, 100];

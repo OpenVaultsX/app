@@ -10,10 +10,11 @@ import type { Market } from '@/lib/types/market';
 import { formatCompactUsd, formatPct, formatPrice } from '@/lib/utils/format';
 import Input from '@/ui/Input/Input';
 import Tabs from '@/ui/Tabs/Tabs';
+import type { MarketKind } from '@/lib/hyperliquid/precision';
 
 import styles from './MarketPicker.module.scss';
 
-type Kind = 'perp' | 'spot' | 'hip3';
+type Kind = MarketKind | 'hip3';
 type SortKey = 'volume' | 'oi' | 'change' | 'name';
 const MAX = Number(vaultConstants.MAX_MARKETS);
 const MAJORS = ['BTC', 'ETH', 'SOL', 'HYPE'];

@@ -5,13 +5,14 @@ import clsx from 'clsx';
 import { useLocale, useTranslations } from 'next-intl';
 
 import type { Book, Trade } from '@/lib/hooks/useMarketData';
+import type { SizeUnit } from '@/lib/types/market';
+import { NUMBER_LOCALE } from '@/lib/utils/format';
 
 import styles from './OrderBook.module.scss';
 
 const DEPTH = 11;
 
 export type Aggregation = 2 | 3 | 4 | 5 | null;
-type Unit = 'coin' | 'usd';
 
 /** Price step of each aggregation at `mid`: Hyperliquid groups levels to n significant figures. */
 export function aggregationSteps(mid: number, priceDecimals: number): { value: Aggregation; step: number }[] {
@@ -28,7 +29,7 @@ export function aggregationSteps(mid: number, priceDecimals: number): { value: A
 }
 
 const stepLabel = (step: number) =>
-  step.toLocaleString('en-US', { maximumFractionDigits: Math.max(0, -Math.floor(Math.log10(step))) });
+  step.toLocaleString(NUMBER_LOCALE, { maximumFractionDigits: Math.max(0, -Math.floor(Math.log10(step))) });
 
 type Props = {
   book: Book | null;
@@ -61,12 +62,12 @@ const OrderBook: React.FC<Props> = ({
   const t = useTranslations('Terminal');
   const locale = useLocale();
   const [view, setView] = useState<'book' | 'trades'>('book');
-  const [unit, setUnit] = useState<Unit>('coin');
+  const [unit, setUnit] = useState<SizeUnit>('coin');
   const steps = aggregationSteps(mid ?? 0, priceDecimals);
   const step = steps.find((s) => s.value === aggregation)?.step ?? steps[0].step;
   const bookDecimals = Math.min(priceDecimals, Math.max(0, -Math.floor(Math.log10(step) + 1e-9)));
   const fmt = (value: number, decimals: number) =>
-    value.toLocaleString('en-US', { minimumFractionDigits: decimals, maximumFractionDigits: decimals });
+    value.toLocaleString(NUMBER_LOCALE, { minimumFractionDigits: decimals, maximumFractionDigits: decimals });
   const px = (value: number) => fmt(value, priceDecimals);
   const bookPx = (value: number) => fmt(value, bookDecimals);
   const sz = (value: number) => fmt(value, sizeDecimals);
@@ -132,7 +133,7 @@ const OrderBook: React.FC<Props> = ({
               className={styles.select}
               aria-label={t('sizeUnit')}
               value={unit}
-              onChange={(event) => setUnit(event.target.value as Unit)}
+              onChange={(event) => setUnit(event.target.value as SizeUnit)}
             >
               <option value="coin">{coin}</option>
               <option value="usd">USD</option>

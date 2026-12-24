@@ -14,6 +14,7 @@ import { useTx } from '@/lib/hooks/useTx';
 import { txFlow } from '@/lib/txStatus';
 import { useCoreAccount } from '@/lib/hooks/useCoreAccount';
 import { useVaultAccount } from '@/lib/hooks/useVaultAccount';
+import type { Side } from '@/lib/types/vault';
 import { formatBps, formatDuration, formatUsd, parseAmount, USDC_DECIMALS } from '@/lib/utils/format';
 import { accountConstants, vaultAccountConstants } from '@/lib/contracts/generated/constants';
 import AmountSlider from '@/ui/AmountSlider/AmountSlider';
@@ -32,7 +33,6 @@ type Props = { target: Address; lockDays: number };
  *  the block, and the equity moves meanwhile. */
 const MIN_IN_VAULT = vaultAccountConstants.MIN_VAULT_BALANCE;
 const LEAVE_IN_VAULT = MIN_IN_VAULT + 500_000n;
-type Side = 'deposit' | 'withdraw';
 
 /**
  * Two ways into a native Hyperliquid vault: through the visitor's own account contract, straight from HyperEVM USDC

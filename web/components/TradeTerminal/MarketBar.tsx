@@ -8,6 +8,7 @@ import MarketSelector from '@/components/MarketSelector/MarketSelector';
 import { useFavorites } from '@/lib/hooks/useFavorites';
 import type { MarketStats } from '@/lib/hooks/useMarketData';
 import type { Market } from '@/lib/types/market';
+import { NUMBER_LOCALE } from '@/lib/utils/format';
 
 import styles from './TradeTerminal.module.scss';
 
@@ -22,7 +23,7 @@ type Props = {
 
 /** Whole dollars and cents with separators, as Hyperliquid prints 24 h volume and open interest. */
 const fullUsd = (value: number) =>
-  value.toLocaleString('en-US', {
+  value.toLocaleString(NUMBER_LOCALE, {
     style: 'currency',
     currency: 'USD',
     minimumFractionDigits: 2,
@@ -45,7 +46,7 @@ const FundingCountdown: React.FC = () => {
 const MarketBar: React.FC<Props> = ({ markets, market, mids, stats, priceDecimals, onSelect }) => {
   const t = useTranslations('Terminal');
   const px = (value: number) =>
-    value.toLocaleString('en-US', { minimumFractionDigits: priceDecimals, maximumFractionDigits: priceDecimals });
+    value.toLocaleString(NUMBER_LOCALE, { minimumFractionDigits: priceDecimals, maximumFractionDigits: priceDecimals });
   const change = stats && stats.prevDayPx > 0 ? stats.markPx - stats.prevDayPx : null;
   const changePct = change !== null && stats ? (change / stats.prevDayPx) * 100 : null;
   const up = (change ?? 0) >= 0;

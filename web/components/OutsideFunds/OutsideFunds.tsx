@@ -5,7 +5,7 @@ import { useTranslations } from 'next-intl';
 import type { Address } from 'viem';
 
 import { useVaultActions } from '@/lib/hooks/useVaultActions';
-import { formatCompactUsd, shortAddress } from '@/lib/utils/format';
+import { DATE_LOCALE, formatCompactUsd, shortAddress } from '@/lib/utils/format';
 import type { OutsideItem } from '@/lib/vaults/outside';
 import Button from '@/ui/Button/Button';
 import Confirm from '@/ui/Confirm/Confirm';
@@ -80,7 +80,7 @@ const OutsideFunds: React.FC<Props> = ({ vault, items, total }) => {
                 <span className={styles.where}>
                   {t(item.lockedUntil ? 'back.coreVaultLocked' : `back.${item.kind}`, {
                     recoverable: formatCompactUsd(item.recoverableUsd),
-                    until: item.lockedUntil ? new Date(item.lockedUntil).toLocaleString('en-GB') : '',
+                    until: item.lockedUntil ? new Date(item.lockedUntil).toLocaleString(DATE_LOCALE) : '',
                   })}
                 </span>
               </th>

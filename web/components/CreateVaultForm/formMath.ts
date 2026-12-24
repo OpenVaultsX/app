@@ -2,7 +2,7 @@ import { formatEther, parseEther, parseUnits } from 'viem';
 
 import { factoryConstants as F } from '@/lib/contracts/generated/constants';
 import { MIN_ORDER_NOTIONAL_PCT, TradingMode, type CreateVaultFormValues } from '@/lib/types/vault';
-import { USDC_DECIMALS } from '@/lib/utils/format';
+import { NUMBER_LOCALE, USDC_DECIMALS } from '@/lib/utils/format';
 
 /** Settings with defaults, folded under Advanced. */
 export const ADVANCED = [
@@ -117,7 +117,7 @@ export function parseUnitsSafe(value: number): bigint {
 }
 
 export const hypeAmount = (wei: bigint) =>
-  Number(formatEther(wei)).toLocaleString('en-US', { maximumFractionDigits: 4 });
+  Number(formatEther(wei)).toLocaleString(NUMBER_LOCALE, { maximumFractionDigits: 4 });
 
 /** HYPE sent for the vault's HyperCore gas: the form's amount, at least the factory's `minCoreGas`. */
 export const coreGasWei = (gasHype: number, minCoreGas: bigint | undefined) => {

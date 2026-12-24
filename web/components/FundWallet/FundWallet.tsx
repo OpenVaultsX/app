@@ -9,7 +9,7 @@ import FaucetButton from '@/components/FaucetButton/FaucetButton';
 import { isLocal, isTestnet } from '@/lib/config/network';
 import { relayFundingUrl } from '@/lib/funding/relay';
 import { useHyperEvmBalances } from '@/lib/hooks/useHyperEvmBalances';
-import { formatUsd, shortAddress } from '@/lib/utils/format';
+import { formatUsd, NUMBER_LOCALE, shortAddress } from '@/lib/utils/format';
 import Button, { buttonClass } from '@/ui/Button/Button';
 import ExternalIcon from '@/ui/ExternalIcon/ExternalIcon';
 
@@ -17,7 +17,7 @@ import styles from './FundWallet.module.scss';
 
 const TESTNET_FAUCET_URL = 'https://app.hyperliquid-testnet.xyz/drip';
 
-const hypeFormatter = new Intl.NumberFormat('en-US', { maximumFractionDigits: 4 });
+const hypeFormatter = new Intl.NumberFormat(NUMBER_LOCALE, { maximumFractionDigits: 4 });
 
 /** A route between chains: Relay's job, drawn as two points joined by an arc. */
 const RouteIcon = () => (
