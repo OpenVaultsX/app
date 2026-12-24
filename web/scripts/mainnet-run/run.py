@@ -6,6 +6,8 @@
   python3 run.py day1             W1 funds W2, deploys the platform and the allowlist, then parts A, B and C1
   python3 run.py day2 [ADDRESS]   a day after C1: C2, C3 and closing; W2 sends everything to W1, then W1 to ADDRESS
   python3 run.py status           what is done, the balances
+  python3 run.py production       the real platform from deploy/mainnet.env: OWNER (the multisig) owns it, W1 only pays
+                                  the gas; then allowlist.safe.json for the multisig to sign
   --local                         against local.py: no setup and no deploy, local.py does them
   --retry                         runs again the step that failed. Only once the log has been read: some of its
                                   transactions may have gone through
@@ -345,13 +347,84 @@ def tools():
         sys.exit(f"{', '.join(missing)} not found. Foundry: export PATH=\"$HOME/.foundry/bin:$PATH\"; Node: nodejs.org")
 
 
+# ---------------------------------------------------------------- production
+
+PRODUCTION = os.path.normpath(os.path.join(HERE, "../../../deploy/mainnet.env"))
+PLATFORM = ("OWNER", "CREATION_FEE", "MIN_CORE_GAS", "PLATFORM_ENTRY_FEE_BPS", "PLATFORM_FEE_SHARE_BPS", "ACCOUNT_ENTRY_FEE_BPS",
+            "BUILDER", "BUILDER_MAX_FEE_RATE")
+PRODUCTION_GAS = HYPE // 20  # what W1 needs for the deploy on big blocks, with room: it took 0.0043 HYPE at 0.1 gwei
+
+
+def production():
+    """The platform for real: Deploy.s.sol with deploy/mainnet.env, from a fresh clone of main. W1 pays the gas and owns
+    nothing; OWNER (the multisig) owns every contract from its constructor. Each contract goes to Sourcify. Then the
+    allowlist is written as one batch for the multisig to sign (allowlist.safe.json)."""
+    values = {}
+    for line in open(PRODUCTION):
+        if line[:1].isalpha():
+            name, _, value = line.partition("=")
+            values[name] = value.split("#")[0].strip()
+    if missing := [n for n in PLATFORM if not values.get(n)]:
+        sys.exit(f"set {', '.join(missing)} in {PRODUCTION}")
+    owner = values["OWNER"]
+    if os.path.exists(R.DEPLOYMENT):
+        # The rehearsal's platform: W1 owns it. Kept beside, and rehearsal.env points there, so its VaultAccount can
+        # still be reached (C3 left money in a Hyperliquid vault). Anything else is not ours to move.
+        if R.get(R.platform("factory"), "owner()") != int(R.ENV["W1"], 16):
+            sys.exit(f"{R.DEPLOYMENT} is not the rehearsal's platform: move it away by hand first")
+        kept = R.DEPLOYMENT.replace(".json", ".rehearsal.json")
+        os.replace(R.DEPLOYMENT, kept)
+        text = open(SETTINGS).read().replace(f"DEPLOYMENT={R.DEPLOYMENT}", f"DEPLOYMENT={kept}")
+        open(SETTINGS, "w").write(text)
+        say(f"  the rehearsal's platform moved to {kept}; {os.path.basename(SETTINGS)} points there")
+    if int(R.rpc("eth_chainId"), 16) != 999:
+        sys.exit("RPC is not HyperEVM mainnet")
+    if R.rpc("eth_getCode", owner, "latest") in ("0x", ""):
+        sys.exit(f"OWNER {owner} has no code: it must be the multisig")
+    if (have := hype(R.ENV["W1"])) < PRODUCTION_GAS:
+        sys.exit(f"W1 {R.ENV['W1']} has {have / HYPE:g} HYPE: send it {PRODUCTION_GAS / HYPE:g} HYPE on HyperEVM")
+    say(f"\n== production  {time.strftime('%Y-%m-%d %H:%M:%S', time.gmtime())} UTC, owner {owner}")
+    # The local chain has no small blocks to leave.
+    if not LOCAL and not big_blocks(True):
+        sys.exit("big blocks did not switch on: nothing was deployed")
+    try:
+        done = forge("script/Deploy.s.sol", values)
+    finally:
+        if not LOCAL:
+            big_blocks(False)
+    if not done:
+        sys.exit("the deploy failed: send rehearsal.log")
+    deployed = json.load(open(os.path.join(CONTRACTS, "deployments/999.json")))
+    for name in ("factory", "feeRouter", "accountFactory"):
+        got = "0x" + R.rpc("eth_call", {"to": deployed[name], "data": cast("calldata", "owner()")}, "latest")[-40:]
+        if got.lower() != owner.lower():
+            sys.exit(f"{name} {deployed[name]} is owned by {got}, not {owner}")
+        say(f"  {name} {deployed[name]}: owner {owner}")
+    allowlist_batch(deployed["factory"], owner)
+
+
+def allowlist_batch(factory, owner):
+    """script/allowlist/mainnet.json as one Transaction Builder batch for the multisig: about 1.4M gas, one small block."""
+    markets = json.load(open(os.path.join(CONTRACTS, "script/allowlist/mainnet.json")))
+    calls = [("setSpotMarket(uint64,uint32,bool)", spot, perp, "true")
+             for spot, perp in zip(markets["spotIndexes"], markets["oraclePerps"], strict=True)]
+    calls += [("setHip3Dex(uint32,bool)", dex, "true") for dex in markets["hip3DexIndexes"]]
+    batch = {"version": "1.0", "chainId": "999", "createdAt": int(time.time() * 1000),
+             "meta": {"name": "OpenVaults allowlist", "description": "script/allowlist/mainnet.json",
+                      "createdFromSafeAddress": owner},
+             "transactions": [{"to": factory, "value": "0", "data": cast("calldata", *call)} for call in calls]}
+    path = os.path.join(HERE, "allowlist.safe.json")
+    json.dump(batch, open(path, "w"), indent=1)
+    say(f"  {len(calls)} allowlist calls in {path}: load it in the multisig's Transaction Builder and sign")
+
+
 def main():
     tools()
     global R, STEPS
     command = next((a for a in sys.argv[1:] if not a.startswith("-")), None)
     if command == "setup" and not LOCAL:
         return setup()
-    if command not in ("day1", "day2", "status"):
+    if command not in ("day1", "day2", "status", "production"):
         sys.exit(__doc__)
     if not os.path.exists(SETTINGS):
         sys.exit(f"{SETTINGS} is missing: " + ("start local.py first" if LOCAL else "python3 run.py setup"))
@@ -359,7 +432,7 @@ def main():
 
     STEPS = [n for n, f in vars(R).items() if callable(f) and n[0] in "ABCD" and n[1:].isdigit()]
     try:
-        {"day1": day1, "day2": day2, "status": status}[command]()
+        {"day1": day1, "day2": day2, "status": status, "production": production}[command]()
     except R.Stop as e:
         say(f"STOPPED: {e}. Send rehearsal.log")
         sys.exit(1)

@@ -1,5 +1,13 @@
 # Deploy runbook
 
+**Mainnet in one command.** From a clone of `main`, after the mainnet rehearsal's setup (`docs/MAINNET_RUN.md`):
+`python3 web/scripts/mainnet-run/run.py production`. It deploys with the values of
+[`deploy/mainnet.env`](../deploy/mainnet.env), whose `OWNER` is the multisig: every contract is owned by it from its
+constructor, and the deployer (the rehearsal's W1, funded with 0.05 HYPE) only pays the gas. It switches big blocks on
+and off, verifies each contract on Sourcify, checks `owner()` of the factory, `FeeRouter` and `VaultAccountFactory`, and
+writes `allowlist.safe.json`: the allowlist as one batch to load in the multisig's Transaction Builder and sign. The
+sections below are the same steps by hand.
+
 ## 1. Prepare the deployer
 
 1. Create a keystore: `cast wallet import hypervaults-deployer --interactive` (the key never touches a file in the repo).
