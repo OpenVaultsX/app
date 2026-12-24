@@ -340,7 +340,7 @@ def platform(name):
 
 
 def V():
-    """Vault A in part A, vault B in part B, as A1 and B1 created them; checked to be led by W1."""
+    """The vault of the part (A, B or D), as its first step created it; checked to be led by W1."""
     created = json.load(open(CREATED_FILE)) if os.path.exists(CREATED_FILE) else {}
     if PART not in created:
         raise Stop(f"no vault {PART} yet: run {PART}1 first")
@@ -352,8 +352,8 @@ def V():
     return vault
 
 
-def create(name, mode, agent, markets, hype):
-    settings = f"({name},{name},{mode},2000,0,0,0,10000,100,100,5000,{agent},{markets},0,0)"
+def create(name, mode, agent, markets, hype, lockup=0):
+    settings = f"({name},{name},{mode},2000,0,0,0,10000,100,100,5000,{agent},{markets},{lockup},0)"
     factory = platform("factory")
     fee = get(factory, "creationFee()")
     send("w1", USDC, "approve(address,uint256)", factory, 100 * U)
@@ -729,13 +729,27 @@ def until(what, test, seconds=60):
         if test(*position):
             return position
         time.sleep(2)
-    raise Stop(f"{what} after {seconds} s")
+    raise Stop(f"{what} after {seconds} s{refused(account())}")
 
 
-def take_out(usd):
+def refused(user):
+    """HyperCore's answer to the user's latest action, from the explorer EXPLORER names (knowledge X13): the ledger shows
+    only actions that ran. Empty without EXPLORER (the local chain)."""
+    if not ENV.get("EXPLORER"):
+        return ""
+    try:
+        txs = post(ENV["EXPLORER"], {"type": "userDetails", "user": user}).get("txs", [])
+    except Exception:
+        return ""
+    error = next((tx.get("error") for tx in txs[:2] if tx.get("error")), None)
+    return f"; HyperCore: {error}" if error else ""
+
+
+def take_out(usd=0, units=None):
+    """`usd` whole USDC out of the vault, or `units` of 1e-6 USDC."""
     b = usdc(ENV["W2"])
     on_core = where()[1]
-    send("w2", account(), "withdraw(address,uint64)", ENV["TARGET"], usd * U)
+    send("w2", account(), "withdraw(address,uint64)", ENV["TARGET"], usd * U if units is None else units)
     until("nothing out of the vault", lambda equity, free, claimable: free > on_core)
     send("w2", account(), "collect()")
     until("nothing on HyperEVM", lambda equity, free, claimable: claimable > 0 and free == 0)
@@ -765,12 +779,23 @@ def C2():
     ok("10 USDC received, less the vault leader's share of the profit", 9.8 < taken < 10.001, f"{taken:.4f}")
 
 
+# HyperCore refuses a vault withdrawal that leaves less than $5 in the vault ("Vault deposits must be at least $5.") and
+# one above the equity as it is when the transfer runs, about 4 s after the block ("Insufficient vault equity for
+# withdrawal"). A contract cannot read the equity of that moment, so the whole equity goes out only if it matches to
+# the micro-USDC; on mainnet 2026-12-24 none of 12 tries did (errors from the explorer's userDetails). C3 takes all but
+# LEAVE, which works every time; the rest stays with the account until the vault holds no positions.
+LEAVE = 5_500_000
+
+
 def C3():
-    "W2 takes the rest out"
-    rest = where()[0] / U
-    taken = take_out(0)
-    ok("the rest received", rest * 0.98 < taken < rest * 1.01, f"{taken:.4f} of {rest:.4f}")
-    ok("nothing left on the way", not any(where()))
+    "W2 takes out all but 5.5 USDC: HyperCore takes a whole exit only at the exact equity"
+    rest = where()[0]
+    taken = take_out(units=rest - LEAVE)
+    equity, free, claimable = where()
+    ok("all but 5.5 USDC received", (rest - LEAVE) / U * 0.98 < taken < (rest - LEAVE) / U * 1.01,
+       f"{taken:.4f} of {(rest - LEAVE) / U:.4f}")
+    ok("nothing on the way, about 5.5 USDC left in the vault", not free and not claimable and 5 * U < equity < 6 * U,
+       f"{equity / U:.4f} left")
 
 
 def end():
@@ -785,6 +810,53 @@ def end():
         send("w1", router, "withdrawHype(address,uint256)", ENV["W1"], hype[router])
     if usdc(router):
         send("w1", router, "withdraw(address,address,uint256)", USDC, ENV["W1"], usdc(router))
+
+
+# ---------------------------------------------------------------- vault D: a lock-up
+
+LOCKUP = 120
+
+
+def refusal(who, signature, *args):
+    """The vault's answer to a call from `who`, without sending it: the contract's error, or "" if it would pass."""
+    try:
+        rpc("eth_call", {"from": ENV[who.upper()], "to": V(), "data": cast("calldata", signature, *args)}, "latest")
+        return ""
+    except Stop as e:
+        return str(e)
+
+
+def D1():
+    "W1 creates vault D with a 2-minute lock-up; W2 deposits 20 and can take them out only when it ends"
+    create("RHD", 0, ZERO, "[]", 5 * 10**16, lockup=LOCKUP)
+    during(after=5)
+    send("w2", V(), "activate()")
+    deposit(20)
+    held, until = get(V(), "balanceOf(address)", ENV["W2"]), get(V(), "lockedUntil(address)", ENV["W2"])
+    now = int(rpc("eth_getBlockByNumber", "latest", False)["timestamp"], 16)
+    ok("locked for the lock-up from the deposit", 0 < until - now <= LOCKUP, f"{until - now} s left")
+    answer = refusal("w2", "withdraw(uint256,uint256,uint32[])", held, 0, "[]")
+    ok("a withdrawal within the lock-up is refused", "SharesLocked" in answer, answer)
+    # Chain time, not the clock: a block on or after `until` takes the withdrawal.
+    time.sleep(until - now + 5)
+    r = withdraw("w2", lambda: held, "w2")
+    ok("after the lock-up W2 takes it all out", 19.9 < r.received <= 20, f"{r.received:.6f}")
+
+
+def D2():
+    "the lock-up keeps nobody in after a stop: W2 deposits 10, W1 stops vault D, distribute pays both at once"
+    deposit(10)
+    answer = refusal("w2", "withdraw(uint256,uint256,uint32[])", get(V(), "balanceOf(address)", ENV["W2"]), 0, "[]")
+    ok("W2 is within the lock-up", "SharesLocked" in answer, answer)
+    before = [usdc(ENV[w]) for w in ("W1", "W2")]
+    s = during(stop, 3)
+    ok("stopped", s[-1].stopped)
+    s = during(distribute, 2)
+    paid = [got(w, b) for w, b in zip(("W1", "W2"), before)]
+    ok("W2 paid within its lock-up", 9.9 < paid[1] <= 10, f"{paid[1]:.6f}")
+    ok("W1 has its seed back", 99.5 < paid[0] <= 100, f"{paid[0]:.6f}")
+    left = s[-1].evm + s[-1].spot + s[-1].perp + s[-1].dex
+    ok("nothing but HYPE left", left < U / 10, f"{left / U} USDC")
 
 
 # ---------------------------------------------------------------- the command line
@@ -830,7 +902,7 @@ def platform_check():
 
 def main():
     global PART
-    steps = {n: f for n, f in globals().items() if (n[0] in "ABC" and n[1:].isdigit()) or n == "end"}
+    steps = {n: f for n, f in globals().items() if (n[0] in "ABCD" and n[1:].isdigit()) or n == "end"}
     names = [a for a in sys.argv[1:] if a not in ("--local", "--wait")]
     if names[:1] == ["watch"] and len(names) > 1:
         PART = "A"

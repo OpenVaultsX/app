@@ -204,6 +204,29 @@ contract VaultAccountTest is VaultTestBase {
         assertEq(_exit(account, hlp, 0), 397e6, "the rest");
     }
 
+    /// @dev HyperCore refuses a withdrawal that leaves between nothing and $5 in the vault (knowledge V6): the account
+    ///      refuses it first and names the largest part that goes; everything still goes.
+    function test_withdraw_partThatLeavesUnder5Usd_refused() public {
+        VaultAccount account = _deposit(alice, hlp, 100e6);
+        vm.warp(block.timestamp + 1 days + 1);
+        (uint64 equity,) = _equity(account);
+        vm.prank(alice);
+        vm.expectRevert(abi.encodeWithSelector(VaultAccount.LeavesTooLittle.selector, equity - 5e6));
+        account.withdraw(hlp, equity - 4e6);
+        assertEq(_exit(account, hlp, equity - 5e6), equity - 5e6, "a part that leaves exactly $5");
+        assertEq(_exit(account, hlp, 0), 5e6, "then everything");
+    }
+
+    /// @dev A later deposit under $5 would stay on HyperCore beside the vault: refused.
+    function test_laterDeposit_under5Usd_refused() public {
+        _deposit(alice, hlp, 100e6);
+        vm.startPrank(alice);
+        vm.expectRevert(abi.encodeWithSelector(VaultAccountFactory.InvalidParams.selector, "assets"));
+        accounts.deposit(hlp, 5e6); // 5 USDC less the platform fee
+        accounts.deposit(hlp, 6e6);
+        vm.stopPrank();
+    }
+
     function test_owner_pausesDepositsButNeverWithdrawals() public {
         VaultAccount account = _deposit(alice, hlp, 1000e6);
 

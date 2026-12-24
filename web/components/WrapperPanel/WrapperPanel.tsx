@@ -12,9 +12,10 @@ import { erc20Abi, vaultAccountAbi, vaultAccountFactoryAbi } from '@/lib/contrac
 import { useNow } from '@/lib/hooks/useNow';
 import { useTx } from '@/lib/hooks/useTx';
 import { txFlow } from '@/lib/txStatus';
+import { useCoreAccount } from '@/lib/hooks/useCoreAccount';
 import { useVaultAccount } from '@/lib/hooks/useVaultAccount';
 import { formatBps, formatDuration, formatUsd, parseAmount, USDC_DECIMALS } from '@/lib/utils/format';
-import { accountConstants } from '@/lib/contracts/generated/constants';
+import { accountConstants, vaultAccountConstants } from '@/lib/contracts/generated/constants';
 import AmountSlider from '@/ui/AmountSlider/AmountSlider';
 import Button, { buttonClass } from '@/ui/Button/Button';
 import Card from '@/ui/Card/Card';
@@ -25,6 +26,12 @@ import Tabs from '@/ui/Tabs/Tabs';
 import styles from './WrapperPanel.module.scss';
 
 type Props = { target: Address; lockDays: number };
+
+/** HyperCore takes a vault deposit of at least $5 and a withdrawal that leaves nothing or at least $5 (knowledge V5,
+ *  V6); the contract refuses anything else. A part leaves 50 cents more: HyperCore runs the transfer seconds after
+ *  the block, and the equity moves meanwhile. */
+const MIN_IN_VAULT = vaultAccountConstants.MIN_VAULT_BALANCE;
+const LEAVE_IN_VAULT = MIN_IN_VAULT + 500_000n;
 type Side = 'deposit' | 'withdraw';
 
 /**
@@ -39,6 +46,10 @@ const WrapperPanel: React.FC<Props> = ({ target, lockDays }) => {
   const claimTx = useTx();
   const now = useNow(5_000);
   const { user, factory, account, feeBps, paused, usdcBalance, allowance } = useVaultAccount(target);
+  // A whole withdrawal goes through only at the exact equity of the moment HyperCore runs it, a few seconds after the
+  // block: while the vault holds positions that almost never matches (knowledge V7, risk R20).
+  const { data: targetCore } = useCoreAccount(target, true);
+  const vaultFlat = targetCore ? targetCore.positions.length === 0 : false;
   const [side, setSide] = useState<Side>('deposit');
   const [amount, setAmount] = useState('');
 
@@ -135,8 +146,14 @@ const WrapperPanel: React.FC<Props> = ({ target, lockDays }) => {
   const fee = (value * BigInt(feeBps)) / 10_000n;
   const first = !account;
   const tooSmall = first && value > 0n && value < accountConstants.MIN_FIRST_DEPOSIT;
+  const laterTooSmall = !first && activeSide === 'deposit' && value > 0n && value - fee < MIN_IN_VAULT;
   const lockLeft = account ? Math.max(0, account.lockedUntil - now) : 0;
-  const max = activeSide === 'deposit' ? usdcBalance : (account?.equity ?? 0n);
+  const equity = account?.equity ?? 0n;
+  const most = equity > LEAVE_IN_VAULT ? equity - LEAVE_IN_VAULT : 0n;
+  const max = activeSide === 'deposit' ? usdcBalance : vaultFlat ? equity : most;
+  const withdrawing = activeSide === 'withdraw' && value > 0n && value <= equity;
+  const leavesTooLittle = withdrawing && value < equity && equity - value < LEAVE_IN_VAULT;
+  const wholeWhileTrading = withdrawing && value === equity && !vaultFlat;
 
   const submit = async () => {
     if (!factory) return;
@@ -319,7 +336,17 @@ const WrapperPanel: React.FC<Props> = ({ target, lockDays }) => {
               maxLabel={t('max')}
             />
             {activeSide === 'deposit' ? <UsdcShortfall amount={value} /> : null}
-            {value > max ? (
+            {leavesTooLittle || wholeWhileTrading ? (
+              <p className={styles.error}>
+                {wholeWhileTrading
+                  ? t('wholeWhileTrading', { most: formatUsd(most) })
+                  : vaultFlat
+                    ? t('leavesTooLittleFlat', { most: formatUsd(most) })
+                    : t('leavesTooLittle', { most: formatUsd(most) })}
+              </p>
+            ) : laterTooSmall ? (
+              <p className={styles.error}>{t('depositMinimum')}</p>
+            ) : value > max ? (
               <p className={styles.error}>{t('tooMuch')}</p>
             ) : value > 0n ? (
               <p className={styles.quote}>
@@ -338,7 +365,14 @@ const WrapperPanel: React.FC<Props> = ({ target, lockDays }) => {
             <Button
               fullwidth
               disabled={
-                value === 0n || value > max || tooSmall || (activeSide === 'withdraw' && lockLeft > 0) || !factory
+                value === 0n ||
+                value > max ||
+                tooSmall ||
+                laterTooSmall ||
+                leavesTooLittle ||
+                wholeWhileTrading ||
+                (activeSide === 'withdraw' && lockLeft > 0) ||
+                !factory
               }
               loading={tx.pending}
               onClick={submit}

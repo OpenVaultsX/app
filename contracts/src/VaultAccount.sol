@@ -22,6 +22,9 @@ contract VaultAccount is Initializable {
     uint64 public constant USDC_TOKEN = 0;
     /// @dev HyperCore charges this much USDC from the first credit to create an account.
     uint64 public constant ACCOUNT_FEE = 1e6;
+    /// @dev HyperCore refuses a vault deposit under $5 and a withdrawal that leaves between nothing and $5 in the vault
+    ///      ("Vault deposits must be at least $5.", knowledge V5, V6).
+    uint64 public constant MIN_VAULT_BALANCE = 5e6;
 
     IERC20 public usdc;
     address public factory;
@@ -41,6 +44,7 @@ contract VaultAccount is Initializable {
     error Locked(uint64 until);
     error NothingToWithdraw();
     error NothingPending();
+    error LeavesTooLittle(uint64 most);
 
     constructor() {
         _disableInitializers();
@@ -86,12 +90,19 @@ contract VaultAccount is Initializable {
     /// @notice Takes `fromVault` USD (6 decimals; 0 = everything) out of `target` into this account's perp balance.
     ///         HyperCore runs a vault transfer a few seconds after the block, behind the block's other actions, so
     ///         nothing here can move that money on: once it shows in `position`, `collect` sends it to HyperEVM.
-    ///         Reverts while Hyperliquid still locks the deposit.
+    ///         Reverts while Hyperliquid still locks the deposit, and for a part that would leave less than $5 in
+    ///         the vault, which HyperCore refuses (`most` is the largest part it takes).
+    ///         Everything (0) is asked as the equity of this block, and HyperCore takes only the exact equity of the
+    ///         moment it runs the transfer: while the vault holds positions that rarely matches and the transfer is
+    ///         dropped, with nothing lost (knowledge V7, risk R20). The owner then takes a part and the rest later.
     function withdraw(address target, uint64 fromVault) external {
         if (msg.sender != owner) revert OnlyOwner();
         PrecompileLib.UserVaultEquity memory invested = PrecompileLib.userVaultEquity(address(this), target);
         if (fromVault == 0 || fromVault > invested.equity) fromVault = invested.equity;
         if (fromVault == 0) revert NothingToWithdraw();
+        if (fromVault < invested.equity && invested.equity - fromVault < MIN_VAULT_BALANCE) {
+            revert LeavesTooLittle(invested.equity > MIN_VAULT_BALANCE ? invested.equity - MIN_VAULT_BALANCE : 0);
+        }
         if (block.timestamp * 1000 <= invested.lockedUntilTimestamp) {
             revert Locked(uint64(invested.lockedUntilTimestamp / 1000));
         }

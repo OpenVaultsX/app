@@ -72,6 +72,13 @@ export const accountConstants = {
   MIN_FIRST_DEPOSIT: 10000000n,
 } as const;
 
+/** Constants of VaultAccount (seconds for durations). */
+export const vaultAccountConstants = {
+  USDC_TOKEN: 0n,
+  ACCOUNT_FEE: 1000000n,
+  MIN_VAULT_BALANCE: 5000000n,
+} as const;
+
 /** Constants of VaultProfiles (seconds for durations). */
 export const profileConstants = {
   MAX_NAME: 48n,
@@ -164,6 +171,11 @@ export const constantDocs: Record<string, Record<string, string>> = {
     "MAX_PLATFORM_ENTRY_FEE_BPS": "Highest platform fee on deposits into Hyperliquid vaults made through a depositor's account.",
     "BPS": "Basis points: 10,000 = 100%.",
     "MIN_FIRST_DEPOSIT": "The first deposit must cover HyperCore's 1 USDC account fee with room to spare."
+  },
+  "VaultAccount": {
+    "USDC_TOKEN": "",
+    "ACCOUNT_FEE": "HyperCore charges this much USDC from the first credit to create an account.",
+    "MIN_VAULT_BALANCE": "HyperCore refuses a vault deposit under $5 and a withdrawal that leaves between nothing and $5 in the vault (\"Vault deposits must be at least $5.\", knowledge V5, V6)."
   },
   "VaultProfiles": {
     "MAX_NAME": "Longest display name, in bytes (the factory's limit on a vault name).",
