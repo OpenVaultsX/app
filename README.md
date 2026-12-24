@@ -63,6 +63,46 @@ The site also puts USDC from HyperEVM into Hyperliquid's own vaults (HLP, a lead
 | Deploying contracts and the site                       | [Deploy runbook](docs/DEPLOY.md) · [`deploy/`](deploy)                                                                                                           |
 | Contract reference (functions, events, errors)         | [Contracts](gitbook/reference/contracts/README.md) · [Addresses](gitbook/reference/addresses.md)                                                                 |
 
+## Deployed on HyperEVM mainnet
+
+Chain 999, deployed on 24 December 2026 from `main` (block 54767458). Every contract's source is verified on
+[Sourcify](https://sourcify.dev): each address below opens its verified code. The same addresses are in
+[`contracts/deployments/999.json`](contracts/deployments/999.json).
+
+| Contract                      | Address                                                                                                                  | Role                                             |
+| ----------------------------- | ------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------ |
+| VaultFactory                  | [`0x0f222435F4e4AC23BeA0e8DCd24d6D41de59f732`](https://repo.sourcify.dev/999/0x0f222435F4e4AC23BeA0e8DCd24d6D41de59f732) | creates vaults; platform settings for new vaults |
+| OpenVault (implementation)    | [`0x03d912524590d718FC08503af5DF2a1921045b2E`](https://repo.sourcify.dev/999/0x03d912524590d718FC08503af5DF2a1921045b2E) | the code every vault runs                        |
+| OpenVaultQueue                | [`0xcbd9062600a20DA98FbeC08214A3fbb801E7C284`](https://repo.sourcify.dev/999/0xcbd9062600a20DA98FbeC08214A3fbb801E7C284) | deposits and withdrawals                         |
+| OpenVaultOps                  | [`0x29c8B301741359414E982384668b374fA22E3BC5`](https://repo.sourcify.dev/999/0x29c8B301741359414E982384668b374fA22E3BC5) | leader, orders, trading key                      |
+| OpenVaultStop                 | [`0x42540a98e82B12d54a2C6eA26057443eE5fa6Fa5`](https://repo.sourcify.dev/999/0x42540a98e82B12d54a2C6eA26057443eE5fa6Fa5) | stop, distribution, recovery                     |
+| FeeRouter                     | [`0x5c71270d858de1596fEE6aa4d3A1f824902c0139`](https://repo.sourcify.dev/999/0x5c71270d858de1596fEE6aa4d3A1f824902c0139) | platform treasury                                |
+| VaultAccountFactory           | [`0xcbe6018bd0d8087a3DD9084834dE9CA3a736F91b`](https://repo.sourcify.dev/999/0xcbe6018bd0d8087a3DD9084834dE9CA3a736F91b) | deposits into Hyperliquid's own vaults           |
+| VaultAccount (implementation) | [`0x721daB0708Bb4618ea19886a053e882523d5CadB`](https://repo.sourcify.dev/999/0x721daB0708Bb4618ea19886a053e882523d5CadB) | a depositor's own HyperCore account              |
+| VaultProfiles                 | [`0xcDe30BcF5B73AF929A0A34a5f897aeC477852CfF`](https://repo.sourcify.dev/999/0xcDe30BcF5B73AF929A0A34a5f897aeC477852CfF) | leaders' public profiles                         |
+| CoreOrders (library)          | [`0x5E2C074a819D83EBB493D7349db99eCe070FAeAa`](https://repo.sourcify.dev/999/0x5E2C074a819D83EBB493D7349db99eCe070FAeAa) | closes                                           |
+| CoreValuation (library)       | [`0x83337D9989Bd6Ffa055b2B16BE5Cc424f2f41e53`](https://repo.sourcify.dev/999/0x83337D9989Bd6Ffa055b2B16BE5Cc424f2f41e53) | NAV                                              |
+| CoreRecovery (library)        | [`0x041A1557A4eBCBE040c896aF56D97B413E9ED903`](https://repo.sourcify.dev/999/0x041A1557A4eBCBE040c896aF56D97B413E9ED903) | recovery                                         |
+
+Every vault is an EIP-1167 clone of the `OpenVault` implementation: its own code is a 45-byte proxy that runs the
+verified implementation above, so explorers show the implementation's source for it. A vault is genuine when
+`VaultFactory.isVault(vault)` returns true; the site checks this before it shows a vault. A vault's Hyperliquid account
+has the same address as its contract. Each depositor's `VaultAccount` is a clone of the `VaultAccount` implementation,
+created by `VaultAccountFactory`.
+
+Platform settings at launch, readable from the contracts ([`deploy/mainnet.env`](deploy/mainnet.env)):
+
+| Setting                                                             | Value       |
+| ------------------------------------------------------------------- | ----------- |
+| Creation fee                                                        | 0.0015 HYPE |
+| HYPE a new vault must bring for its HyperCore gas                   | 0.05 HYPE   |
+| Platform fee on deposits into OpenVaults vaults                     | 0.01%       |
+| Platform share of the leader's performance fee                      | 5%          |
+| Platform fee on deposits into Hyperliquid's vaults through the site | 0.01%       |
+| Builder fee                                                         | none        |
+
+Settings change only for vaults created after the change; nobody can change a vault that exists.
+
 ## Contracts
 
 | Contract                                                                              | Source                                  | Reference                                           |
@@ -143,9 +183,9 @@ repository's Actions variables `PAGES_NETWORK` and `PAGES_RPC_URL`, not from the
 - **Audit.** Not audited by an outside firm. A security review by a team member (0xKube, December 2026,
   [issues](https://github.com/OpenVaultsX/app/issues?q=is%3Aissue)) and its fixes are in
   [docs/SECURITY_REVIEW.md](docs/SECURITY_REVIEW.md).
-- **Testing.** Contracts are tested against a simulator. The Hyperliquid behaviour listed in the
-  [testnet checklist](docs/TESTNET_CHECKLIST.md) is assumed, not yet confirmed on-chain.
-- **Before mainnet.** The testnet checklist and an outside audit.
+- **Testing.** Contracts are tested against a simulator, and every function the platform offers ran on Hyperliquid
+  mainnet in a rehearsal on 23-24 December 2026 ([docs/MAINNET_RUN.md](docs/MAINNET_RUN.md)).
+- **Mainnet.** Deployed on 24 December 2026 (above). Not audited by an outside firm yet.
 
 ## Contracts on their own
 
