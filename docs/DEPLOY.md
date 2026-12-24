@@ -21,9 +21,15 @@ export PLATFORM_FEE_SHARE_BPS=500          # 5% of the leader's performance fee
 export ACCOUNT_ENTRY_FEE_BPS=1             # 0.01% of each deposit into Hyperliquid's own vaults through us
 export BUILDER=0x…               # builder address (needs ≥100 USDC perp account value on Core); 0x0…0 for none
 export BUILDER_MAX_FEE_RATE=50   # 5 bp, tenths of a basis point
-forge script script/Deploy.s.sol --rpc-url hyperliquid_testnet --broadcast --slow --disable-block-gas-limit \
-  --account hypervaults-deployer
+forge script script/Deploy.s.sol --rpc-url hyperliquid_testnet --broadcast --slow --disable-block-gas-limit --legacy \
+  --verify --verifier sourcify --account hypervaults-deployer
 ```
+
+`--legacy`: the public HyperEVM RPC answers `eth_feeHistory` with "invalid block range", so forge cannot price an
+EIP-1559 transaction; legacy pricing reads `eth_gasPrice`. `--verify --verifier sourcify`: each contract's sources go to
+Sourcify, which checks them against the deployed bytecode (both HyperEVM chains are supported). A contract that was not
+verified at deploy is verified later with `forge verify-contract <address> src/<Name>.sol:<Name> --chain 999 --verifier
+sourcify`, without `--libraries`: the flag changes the compiler settings, and Sourcify then gives only a partial match.
 
 `--disable-block-gas-limit`: forge runs the script on its own copy of the chain before it sends anything, with the gas
 limit of the latest block, often a small one's 3M, which the contracts do not fit. Each transaction takes up to 7M.

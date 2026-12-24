@@ -99,7 +99,7 @@ answers with another chain id, or if W1 does not own the factory.
    the factory checks every market against HyperCore's precompiles, and forge's own copy of the chain has none.
 5. Runs A1 to C1, each step once its start checks pass (it waits up to an hour for gas, the full hour or a mark gap).
 
-`day2` waits for chain time to pass C1 by a day, runs C2, C3 and `end`, then W2 sends everything to W1 and W1 to
+`day2` runs D1 and D2 at once, waits for chain time to pass C1 by a day, runs C2, C3 and `end`, then W2 sends everything to W1 and W1 to
 `<address>`. What passed is kept in `rehearsal.state.json`: `day1` or `day2` started again goes on from the first stage
 that did not pass. A stage that failed is not run again until `--retry`, which is only for once the log has been read.
 
@@ -157,11 +157,18 @@ from the prices of the moment. On the model the same amounts also work with pric
 
 ### C. A Hyperliquid vault through `VaultAccountFactory`
 
-| Step | Action                                                             | Expected                                              | What it proves                             |
-| ---- | ------------------------------------------------------------------ | ----------------------------------------------------- | ------------------------------------------ |
-| C1   | W2 deposits 20                                                     | 19.998 in the vault a few seconds later               | the first deposit, through `investPending` |
-| C2   | a day later W2 takes out 10 with `withdraw`, `collect` and `claim` | 10.00 to W2                                           | a partial exit                             |
-| C3   | W2 takes out the rest                                              | the rest with the vault's result, 0 left on HyperCore | a full exit                                |
+| Step | Action                                                             | Expected                                 | What it proves                                                                                                                                                            |
+| ---- | ------------------------------------------------------------------ | ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| C1   | W2 deposits 20                                                     | 19.998 in the vault a few seconds later  | the first deposit, through `investPending`                                                                                                                                |
+| C2   | a day later W2 takes out 10 with `withdraw`, `collect` and `claim` | 10.00 to W2                              | a partial exit                                                                                                                                                            |
+| C3   | W2 takes out all but 5.5 USDC                                      | all but 5.5 to W2, 5.5 left in the vault | a part that leaves the $5 HyperCore asks for (knowledge V6). A whole exit goes only at the exact equity of the moment HyperCore runs it (V7): 0 of 12 tries on 2026-12-24 |
+
+### D. Our lock-up
+
+| Step | Action                                                                                                     | Expected                                                 | What it proves                           |
+| ---- | ---------------------------------------------------------------------------------------------------------- | -------------------------------------------------------- | ---------------------------------------- |
+| D1   | W1 creates vault D with a 2-minute lock-up; W2 deposits 20, tries to withdraw, then withdraws once it ends | `SharesLocked` within the lock-up, 19.998 to W2 after it | `lockupSeconds` on chain time            |
+| D2   | W2 deposits 10, W1 stops vault D, `distribute`                                                             | 9.999 to W2 within its lock-up, the seed back to W1      | the lock-up keeps nobody in after a stop |
 
 ## 5. When the run has passed
 
@@ -215,7 +222,20 @@ send <vault> 'emergencyClose(uint32[])' '[]' --keystore ~/.openvaults-rehearsal/
 
 `python3 run.py day2 <address>` ends with `end`: it stops new vaults and deposits and takes the platform's fees and
 leftover HYPE to W1. Then W2 sends all its USDC and HYPE to W1, and W1 to `<address>`, keeping about 0.002 HYPE each
-for gas. The HYPE that the vaults hold on HyperCore stays there (section 2).
+for gas. The HYPE that the vaults hold on HyperCore stays there (section 2), and so do the 5.5 USDC C3 leaves in the
+Hyperliquid vault: W2 owns them through its `VaultAccount` and takes them out once that vault holds no positions, so
+keep `~/.openvaults-rehearsal`.
+
+When a step stops on HyperCore, the log shows HyperCore's own answer (`EXPLORER` in `rehearsal.env`, knowledge X13).
+
+### Result of 23-24 December 2026
+
+Every stage passed except B6, which HyperCore refused ("Abstraction transition not allowed"). 230 USDC and 0.5 HYPE
+went in; 227.09 USDC and 0.289 HYPE came back; 5.5 USDC stay in the Hyperliquid vault (C3). On the way the run found:
+the deploy needs `--disable-block-gas-limit` and `--legacy` (the public RPC refuses `eth_feeHistory`); `Allowlist.s.sol`
+cannot broadcast on HyperEVM; a vault withdrawal must leave nothing or at least $5, and a whole one from a vault with
+positions almost never lands (`VaultAccount` and the site now refuse what HyperCore would drop). All 12 contracts got
+an `exact_match` on Sourcify.
 
 Keep `rehearsal.log`: it has the transaction hashes for the "Result" column of
 [TESTNET_CHECKLIST.md](TESTNET_CHECKLIST.md). Do not commit `contracts/deployments/999.json` and `contracts/broadcast/`

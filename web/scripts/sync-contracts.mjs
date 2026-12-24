@@ -74,6 +74,7 @@ const constantLines = Object.entries({
   queueConstants: 'src/OpenVaultQueue.sol',
   factoryConstants: 'src/VaultFactory.sol',
   accountConstants: 'src/VaultAccountFactory.sol',
+  vaultAccountConstants: 'src/VaultAccount.sol',
   profileConstants: 'src/VaultProfiles.sol',
   ordersConstants: 'src/libraries/CoreOrders.sol',
   valuationConstants: 'src/libraries/CoreValuation.sol',

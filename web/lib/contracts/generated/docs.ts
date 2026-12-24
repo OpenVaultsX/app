@@ -3071,7 +3071,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "accounts",
-        "line": 101,
+        "line": 103,
         "head": "function accounts() external view returns (address[] memory)",
         "mutability": "view",
         "access": [],
@@ -3088,7 +3088,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "accountCount",
-        "line": 105,
+        "line": 107,
         "head": "function accountCount() external view returns (uint256)",
         "mutability": "view",
         "access": [],
@@ -3105,7 +3105,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "setPlatformEntryFee",
-        "line": 113,
+        "line": 115,
         "head": "function setPlatformEntryFee(uint16 bps) external onlyOwner",
         "mutability": "nonpayable",
         "access": [
@@ -3124,7 +3124,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "setFeeRouter",
-        "line": 119,
+        "line": 121,
         "head": "function setFeeRouter(address feeRouter_) external onlyOwner",
         "mutability": "nonpayable",
         "access": [
@@ -3143,7 +3143,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "setGasPerAccount",
-        "line": 125,
+        "line": 127,
         "head": "function setGasPerAccount(uint256 amount) external onlyOwner",
         "mutability": "nonpayable",
         "access": [
@@ -3162,7 +3162,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "setDepositsPaused",
-        "line": 131,
+        "line": 133,
         "head": "function setDepositsPaused(bool paused) external onlyOwner",
         "mutability": "nonpayable",
         "access": [
@@ -3181,7 +3181,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "setTargetPaused",
-        "line": 137,
+        "line": 139,
         "head": "function setTargetPaused(address target, bool paused) external onlyOwner",
         "mutability": "nonpayable",
         "access": [
@@ -3205,7 +3205,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "withdrawGas",
-        "line": 143,
+        "line": 145,
         "head": "function withdrawGas(address payable to, uint256 amount) external onlyOwner",
         "mutability": "nonpayable",
         "access": [
@@ -3409,7 +3409,7 @@ export const CONTRACT_DOCS: DocContract[] = [
     "functions": [
       {
         "name": "initialize",
-        "line": 49,
+        "line": 53,
         "head": "function initialize(address owner_) external payable initializer",
         "mutability": "payable",
         "access": [
@@ -3428,7 +3428,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "invest",
-        "line": 59,
+        "line": 63,
         "head": "function invest(address target, uint256 bridged, bool firstCredit) external",
         "mutability": "nonpayable",
         "access": [],
@@ -3455,7 +3455,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "setPending",
-        "line": 68,
+        "line": 72,
         "head": "function setPending(address target) external",
         "mutability": "nonpayable",
         "access": [],
@@ -3472,7 +3472,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "investPending",
-        "line": 76,
+        "line": 80,
         "head": "function investPending() external",
         "mutability": "nonpayable",
         "access": [],
@@ -3483,11 +3483,11 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "withdraw",
-        "line": 90,
+        "line": 98,
         "head": "function withdraw(address target, uint64 fromVault) external",
         "mutability": "nonpayable",
         "access": [],
-        "notice": "Takes `fromVault` USD (6 decimals; 0 = everything) out of `target` into this account's perp balance. HyperCore runs a vault transfer a few seconds after the block, behind the block's other actions, so nothing here can move that money on: once it shows in `position`, `collect` sends it to HyperEVM. Reverts while Hyperliquid still locks the deposit.",
+        "notice": "Takes `fromVault` USD (6 decimals; 0 = everything) out of `target` into this account's perp balance. HyperCore runs a vault transfer a few seconds after the block, behind the block's other actions, so nothing here can move that money on: once it shows in `position`, `collect` sends it to HyperEVM. Reverts while Hyperliquid still locks the deposit, and for a part that would leave less than $5 in the vault, which HyperCore refuses (`most` is the largest part it takes). Everything (0) is asked as the equity of this block, and HyperCore takes only the exact equity of the moment it runs the transfer: while the vault holds positions that rarely matches and the transfer is dropped, with nothing lost (knowledge V7, risk R20). The owner then takes a part and the rest later.",
         "details": "",
         "params": [
           {
@@ -3505,7 +3505,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "collect",
-        "line": 105,
+        "line": 116,
         "head": "function collect() external",
         "mutability": "nonpayable",
         "access": [],
@@ -3516,7 +3516,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "claim",
-        "line": 118,
+        "line": 129,
         "head": "function claim() external returns (uint256 amount)",
         "mutability": "nonpayable",
         "access": [],
@@ -3533,7 +3533,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "fundCoreGas",
-        "line": 126,
+        "line": 137,
         "head": "function fundCoreGas() external payable",
         "mutability": "payable",
         "access": [],
@@ -3544,7 +3544,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "position",
-        "line": 132,
+        "line": 143,
         "head": "function position(address target) external view returns (uint64 equity, uint64 lockedUntil, uint64 onCore, uint256 claimable)",
         "mutability": "view",
         "access": [],
@@ -3599,8 +3599,16 @@ export const CONTRACT_DOCS: DocContract[] = [
         "type": "uint64"
       },
       {
+        "name": "MIN_VAULT_BALANCE",
+        "line": 27,
+        "head": "uint64 public constant MIN_VAULT_BALANCE = 5e6",
+        "notice": "",
+        "details": "HyperCore refuses a vault deposit under $5 and a withdrawal that leaves between nothing and $5 in the vault (\"Vault deposits must be at least $5.\", knowledge V5, V6).",
+        "type": "uint64"
+      },
+      {
         "name": "usdc",
-        "line": 26,
+        "line": 29,
         "head": "IERC20 public usdc",
         "notice": "",
         "details": "",
@@ -3608,7 +3616,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "factory",
-        "line": 27,
+        "line": 30,
         "head": "address public factory",
         "notice": "",
         "details": "",
@@ -3616,7 +3624,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "owner",
-        "line": 29,
+        "line": 32,
         "head": "address public owner",
         "notice": "The depositor. The only address that can withdraw, and the only one money is ever sent to.",
         "details": "",
@@ -3624,7 +3632,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "pendingTarget",
-        "line": 32,
+        "line": 35,
         "head": "address public pendingTarget",
         "notice": "Hyperliquid vault the first deposit is for. HyperCore refuses actions from an account created in the same block, so that deposit only arrives; `investPending` puts it in from the next block.",
         "details": "",
@@ -3638,72 +3646,79 @@ export const CONTRACT_DOCS: DocContract[] = [
         "signature": "Claimed(uint256 amount)",
         "notice": "",
         "file": "src/VaultAccount.sol",
-        "line": 37
+        "line": 40
       },
       {
         "name": "Collected",
         "signature": "Collected(uint64 usd)",
         "notice": "",
         "file": "src/VaultAccount.sol",
-        "line": 36
+        "line": 39
       },
       {
         "name": "InvestPending",
         "signature": "InvestPending(address indexed target)",
         "notice": "",
         "file": "src/VaultAccount.sol",
-        "line": 34
+        "line": 37
       },
       {
         "name": "Invested",
         "signature": "Invested(address indexed target, uint64 usd)",
         "notice": "",
         "file": "src/VaultAccount.sol",
-        "line": 33
+        "line": 36
       },
       {
         "name": "WithdrawalStarted",
         "signature": "WithdrawalStarted(address indexed target, uint64 fromVault)",
         "notice": "",
         "file": "src/VaultAccount.sol",
-        "line": 35
+        "line": 38
       }
     ],
     "errors": [
+      {
+        "name": "LeavesTooLittle",
+        "signature": "LeavesTooLittle(uint64 most)",
+        "notice": "",
+        "file": "src/VaultAccount.sol",
+        "line": 47
+      },
       {
         "name": "Locked",
         "signature": "Locked(uint64 until)",
         "notice": "",
         "file": "src/VaultAccount.sol",
-        "line": 41
+        "line": 44
       },
       {
         "name": "NothingPending",
         "signature": "NothingPending()",
         "notice": "",
         "file": "src/VaultAccount.sol",
-        "line": 43
+        "line": 46
       },
       {
         "name": "NothingToWithdraw",
         "signature": "NothingToWithdraw()",
         "notice": "",
         "file": "src/VaultAccount.sol",
-        "line": 42
+        "line": 45
       },
       {
         "name": "OnlyFactory",
         "signature": "OnlyFactory()",
         "notice": "",
         "file": "src/VaultAccount.sol",
-        "line": 40
+        "line": 43
       },
       {
         "name": "OnlyOwner",
         "signature": "OnlyOwner()",
         "notice": "",
         "file": "src/VaultAccount.sol",
-        "line": 39
+        "line": 42
       }
     ]
   },

@@ -5391,6 +5391,19 @@ export const vaultAccountAbi = [
   },
   {
     "type": "function",
+    "name": "MIN_VAULT_BALANCE",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint64",
+        "internalType": "uint64"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
     "name": "USDC_TOKEN",
     "inputs": [],
     "outputs": [
@@ -5732,6 +5745,17 @@ export const vaultAccountAbi = [
     "type": "error",
     "name": "InvalidInitialization",
     "inputs": []
+  },
+  {
+    "type": "error",
+    "name": "LeavesTooLittle",
+    "inputs": [
+      {
+        "name": "most",
+        "type": "uint64",
+        "internalType": "uint64"
+      }
+    ]
   },
   {
     "type": "error",

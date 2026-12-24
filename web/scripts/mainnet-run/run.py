@@ -13,7 +13,7 @@
 Every step is a run of rehearsal.py. The ones that passed are kept in rehearsal.state.json, so day1 or day2 started again
 go on from the first one that did not. Everything printed also goes to rehearsal.log.
 """
-import json, os, re, secrets, subprocess, sys, time
+import json, os, re, secrets, shutil, subprocess, sys, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 CONTRACTS = os.path.normpath(os.path.join(HERE, "../../../contracts"))
@@ -75,6 +75,7 @@ CHAIN_ID=999
 RPC=https://rpc.hyperliquid.xyz/evm
 INFO=https://api.hyperliquid.xyz/info
 EXCHANGE=https://api.hyperliquid.xyz                 # keys.mjs signs to $EXCHANGE/exchange
+EXPLORER=https://rpc.hyperliquid.xyz/explorer         # HyperCore's answer to each action, for the log
 DEPLOYMENT={CONTRACTS}/deployments/999.json
 SIGNER_W1={signer("w1")}
 SIGNER_W2={signer("w2")}
@@ -170,6 +171,15 @@ def lacking():
     return usdc, gas
 
 
+def balances():
+    """rehearsal.py's table, which needs the deployment; before it only the wallets."""
+    if os.path.exists(R.DEPLOYMENT):
+        return R.balances()
+    for name in ("W1", "W2"):
+        who = R.ENV[name]
+        say(f"{name}: {R.usdc(who) / U} USDC, {int(R.rpc('eth_getBalance', who, 'latest'), 16) / HYPE} HYPE")
+
+
 def fund():
     """W1 gives W2 what it lacks."""
     w2 = R.ENV["W2"]
@@ -178,7 +188,7 @@ def fund():
         R.send("w1", R.USDC, "transfer(address,uint256)", w2, usdc)
     if gas:
         R.send("w1", w2, value=gas)
-    R.balances()
+    balances()
     return True
 
 
@@ -217,7 +227,7 @@ def forge(script, extra):
     3M, which no contract of the platform fits. The big blocks W1 sends to take 30M."""
     env = {**os.environ, **extra}
     signer = ["--keystore", os.path.join(WALLETS, "w1"), "--password-file", PASSWORD, "--sender", R.ENV["W1"]]
-    out = run(["forge", "script", script, "--rpc-url", R.RPC, "--broadcast", "--slow", "--disable-block-gas-limit", *signer],
+    out = run(["forge", "script", script, "--rpc-url", R.RPC, "--broadcast", "--slow", "--disable-block-gas-limit", "--legacy", "--start-fresh", "--verify", "--verifier", "sourcify", *signer],
               cwd=CONTRACTS, env=env)
     return out.returncode == 0
 
@@ -280,6 +290,14 @@ def day1():
 
 
 def chain_time():
+    """The latest block's time. The public RPC sometimes answers "invalid block height" for the block it just named
+    latest: a read sends nothing, so it is asked again, for up to ten minutes."""
+    for _ in range(20):
+        try:
+            return int(R.rpc("eth_getBlockByNumber", "latest", False)["timestamp"], 16)
+        except R.Stop as e:
+            say(f"  {e}: asking again in 30 s")
+            time.sleep(30)
     return int(R.rpc("eth_getBlockByNumber", "latest", False)["timestamp"], 16)
 
 
@@ -301,6 +319,8 @@ def day2():
     to = next((a for a in sys.argv[2:] if a.startswith("0x")), None)
     if to and (not re.fullmatch(r"0x[0-9a-fA-F]{40}", to) or to.lower() in (R.ENV["W1"].lower(), R.ENV["W2"].lower())):
         sys.exit(f"{to} is not an address to send the money back to")
+    for name in ("D1", "D2"):
+        stage(s, name, step(name))
     while (wait := s["c1_time"] + LOCK - chain_time()) > 0:
         say(f"Hyperliquid's lock on the deposit of C1: {wait // 3600} h {wait % 3600 // 60} min left, waiting")
         time.sleep(min(wait, 900))
@@ -316,10 +336,17 @@ def day2():
 def status():
     s = state()
     say(f"done: {', '.join(s['done']) or 'nothing'}" + (f"; failed: {s['failed']}" if s["failed"] else ""))
-    R.balances()
+    balances()
+
+
+def tools():
+    """cast, forge and node on PATH, before anything is sent; foundryup adds ~/.foundry/bin only to new shells."""
+    if missing := [name for name in ("cast", "forge", "node") if not shutil.which(name)]:
+        sys.exit(f"{', '.join(missing)} not found. Foundry: export PATH=\"$HOME/.foundry/bin:$PATH\"; Node: nodejs.org")
 
 
 def main():
+    tools()
     global R, STEPS
     command = next((a for a in sys.argv[1:] if not a.startswith("-")), None)
     if command == "setup" and not LOCAL:
@@ -330,7 +357,7 @@ def main():
         sys.exit(f"{SETTINGS} is missing: " + ("start local.py first" if LOCAL else "python3 run.py setup"))
     import rehearsal as R
 
-    STEPS = [n for n, f in vars(R).items() if callable(f) and n[0] in "ABC" and n[1:].isdigit()]
+    STEPS = [n for n, f in vars(R).items() if callable(f) and n[0] in "ABCD" and n[1:].isdigit()]
     try:
         {"day1": day1, "day2": day2, "status": status}[command]()
     except R.Stop as e:
