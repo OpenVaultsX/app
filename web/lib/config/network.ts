@@ -46,7 +46,7 @@ export const network: Network = (['mainnet', 'testnet', 'local'] as const).inclu
   process.env.NEXT_PUBLIC_NETWORK as Network,
 )
   ? (process.env.NEXT_PUBLIC_NETWORK as Network)
-  : 'testnet';
+  : 'mainnet';
 export const chain = CHAINS[network];
 export const isLocal = network === 'local';
 /** Hyperliquid API network: the devnet reads mainnet market data. */
