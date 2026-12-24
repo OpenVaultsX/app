@@ -9,7 +9,6 @@ import BrandMark from '@/components/BrandMark/BrandMark';
 import ConnectButton from '@/components/ConnectButton/ConnectButton';
 import ShowcaseEditor from '@/components/ShowcaseEditor/ShowcaseEditor';
 import SuspicionNotice from '@/components/SuspicionNotice/SuspicionNotice';
-import ThemeSwitcher from '@/components/ThemeSwitcher/ThemeSwitcher';
 import { Link } from '@/i18n/routing';
 import { openVaultAbi } from '@/lib/contracts';
 import { useOutsideFunds } from '@/lib/hooks/useOutsideFunds';
@@ -90,7 +89,6 @@ const VaultShowcase: React.FC<{ vault: Address }> = ({ vault }) => {
         </span>
       </Link>
       <span className={styles.barRight}>
-        <ThemeSwitcher />
         <ConnectButton />
       </span>
     </nav>

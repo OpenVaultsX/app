@@ -175,24 +175,27 @@
   gap: 6px;
   height: 36px;
   padding: 0 12px;
+  // Secondary beside Connect wallet, the one filled button of the bar: the plus carries the accent.
+  border: 1px solid variables.$border;
   border-radius: var(--radius-control);
-  background: variables.$accent;
-  color: variables.$accentInk;
+  background: variables.$surface;
+  color: variables.$text;
   font-size: variables.$textSizeS;
   font-weight: variables.$weightSemibold;
   white-space: nowrap;
+  transition: border-color 0.2s ease;
 
   svg {
     width: 16px;
     height: 16px;
     fill: none;
-    stroke: currentColor;
+    stroke: variables.$accent;
     stroke-width: 2;
     stroke-linecap: round;
   }
 
   &:hover {
-    opacity: 0.9;
+    border-color: variables.$textMuted;
   }
 
   @include mixins.tablet {

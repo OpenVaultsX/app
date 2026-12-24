@@ -180,7 +180,7 @@ export const ICON_GROUPS = [
 ] as const;
 
 export const BRAND_ICONS: readonly string[] = ICON_GROUPS.flatMap((group) => group.ids);
-export const DEFAULT_ICON = 'v2-ov-melt-2';
+export const DEFAULT_ICON = 'mark-d-green-gold';
 
 /** Marks drawn in their own colours (SVG): shown as they are, not recoloured to the palette's accent. */
 export const FULL_COLOUR_ICONS: readonly string[] = ['mark-d-green-gold'];
