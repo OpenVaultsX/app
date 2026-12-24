@@ -13,7 +13,7 @@ import Confirm from '@/ui/Confirm/Confirm';
 import { CORE_GAS_HYPE } from '@/lib/config/constants';
 
 import styles from './TradeTerminal.module.scss';
-import { formatPrice, formatSignedUsd, formatUsdValue } from '@/lib/utils/format';
+import { formatPrice, formatSignedUsd, formatUsdValue, NUMBER_LOCALE } from '@/lib/utils/format';
 
 type Props = {
   account: CoreAccountView | undefined;
@@ -31,7 +31,7 @@ type Props = {
 type Section = 'positions' | 'orders' | 'history' | 'balances';
 const SECTIONS: Section[] = ['positions', 'orders', 'history', 'balances'];
 
-const num = (value: number, digits = 4) => value.toLocaleString('en-US', { maximumFractionDigits: digits });
+const num = (value: number, digits = 4) => value.toLocaleString(NUMBER_LOCALE, { maximumFractionDigits: digits });
 const clock = (ms: number) =>
   new Date(ms).toLocaleString(undefined, {
     month: 'short',

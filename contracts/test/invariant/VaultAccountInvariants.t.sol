@@ -105,6 +105,8 @@ contract VaultAccountHandler is Test {
         uint64 amount = amountSeed % 3 == 0 ? 0 : uint64(bound(amountSeed, 1, uint256(eq.equity) + 1));
         address caller = callerSeed % 2 == 0 ? user : _other(user, callerSeed);
         bool locked = eq.equity > 0 && block.timestamp * 1000 <= eq.lockedUntilTimestamp;
+        // A part that would leave between nothing and $5 is refused on purpose: HyperCore would drop it (knowledge V6).
+        bool leavesTooLittle = amount != 0 && amount < eq.equity && eq.equity - amount < account.MIN_VAULT_BALANCE();
 
         vm.prank(caller);
         try account.withdraw(target, amount) {
@@ -112,7 +114,7 @@ contract VaultAccountHandler is Test {
             if (caller != user) paidSomeoneElse = true;
             if (locked) lockBroken = true;
         } catch {
-            if (caller == user && !locked && eq.equity > 0) unlockedWithdrawalRefused = true;
+            if (caller == user && !locked && eq.equity > 0 && !leavesTooLittle) unlockedWithdrawalRefused = true;
         }
         _nextBlocks(VAULT_TRANSFER_BLOCKS);
         PrecompileLib.UserVaultEquity memory left = PrecompileLib.userVaultEquity(address(account), target);

@@ -5,7 +5,7 @@ import clsx from 'clsx';
 import { useTranslations } from 'next-intl';
 
 import { Link } from '@/i18n/routing';
-import { formatCompactUsd, formatPct } from '@/lib/utils/format';
+import { formatCompactUsd, formatPct, NUMBER_LOCALE } from '@/lib/utils/format';
 import type { ListedVault } from '@/lib/vaults/listing';
 
 import styles from './PlatformStats.module.scss';
@@ -49,7 +49,7 @@ const PlatformStats: React.FC<{ ours: ListedVault[]; hyperliquid: ListedVault[] 
         </div>
         <div>
           <span>{t('hyperliquid')}</span>
-          <strong>{hyperliquid ? hyperliquid.length.toLocaleString('en-US') : '—'}</strong>
+          <strong>{hyperliquid ? hyperliquid.length.toLocaleString(NUMBER_LOCALE) : '—'}</strong>
           <em>{hlTotal !== null ? t('hlTvl', { amount: formatCompactUsd(hlTotal) }) : null}</em>
         </div>
       </div>

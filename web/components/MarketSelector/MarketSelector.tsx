@@ -8,6 +8,7 @@ import { useFavorites } from '@/lib/hooks/useFavorites';
 import { useAllMarketStats, type MarketRowStats } from '@/lib/hooks/useMarketData';
 import type { Market } from '@/lib/types/market';
 import { formatCompactUsd, formatPrice } from '@/lib/utils/format';
+import type { MarketKind } from '@/lib/hyperliquid/precision';
 
 import styles from './MarketSelector.module.scss';
 
@@ -18,7 +19,7 @@ type Props = {
   onSelect: (market: Market) => void;
 };
 
-type Tab = 'all' | 'perp' | 'spot' | 'favorites';
+type Tab = 'all' | MarketKind | 'favorites';
 type SortKey = 'symbol' | 'price' | 'change' | 'funding' | 'volume' | 'oi';
 
 /**

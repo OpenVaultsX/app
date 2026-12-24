@@ -83,6 +83,8 @@ contract VaultAccountFactory is Ownable2Step, ReentrancyGuard {
         if (fee > 0) usdc.safeTransfer(feeRouter, fee);
         uint256 net = assets - fee;
         if (net <= (firstCredit ? VaultAccount(payable(account)).ACCOUNT_FEE() : 0)) revert InvalidParams("assets");
+        // A later deposit goes into the vault as it is: HyperCore drops one under $5 (the first is at least 10 USDC).
+        if (!firstCredit && net < VaultAccount(payable(account)).MIN_VAULT_BALANCE()) revert InvalidParams("assets");
 
         CoreWriterLib.bridgeUsdcToCoreFor(account, net, HLConstants.DEFAULT_PERP_DEX);
         // HyperCore refuses actions from an account its own transfer creates in the same block: the first deposit

@@ -6,9 +6,10 @@ import {Script, console} from "forge-std/Script.sol";
 import {VaultFactory} from "../src/VaultFactory.sol";
 
 /// @notice Allows the spot pairs and HIP-3 dexes in an allowlist file (made by scripts/allowlist.py, reviewed by
-///         hand) for strict vaults created from then on. Run by the factory owner:
-///         FACTORY=0x… ALLOWLIST=script/allowlist/mainnet.json forge script script/Allowlist.s.sol --broadcast …
-///         With DRY_RUN=1 it only prints the calls (for a multisig to send).
+///         hand) for strict vaults created from then on. On HyperEVM run it with DRY_RUN=1, which only prints the
+///         calls, and send them from the factory owner: setSpotMarket and setHip3Dex read HyperCore's precompiles,
+///         which forge's own copy of the chain lacks, so --broadcast fails there before sending anything.
+///         FACTORY=0x… ALLOWLIST=script/allowlist/mainnet.json DRY_RUN=1 forge script script/Allowlist.s.sol
 contract Allowlist is Script {
     function run() external {
         VaultFactory factory = VaultFactory(vm.envAddress("FACTORY"));

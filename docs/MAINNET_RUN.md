@@ -22,7 +22,8 @@ The run does not replace a review of the NAV accounting.
 
 ## 2. Money
 
-**Up front: 220 USDC and 0.3 HYPE, about $239** (HYPE at $64), all on HyperEVM.
+**Up front: 220 USDC and 0.3 HYPE, about $239** (HYPE at $64), all on HyperEVM. `run.py` takes it all on W1, 230 USDC
+and 0.4 HYPE with room for gas and prices (about $256), and gives W2 its part.
 
 | Wallet | Who it is                             | USDC                                       | HYPE                                                                                                      |
 | ------ | ------------------------------------- | ------------------------------------------ | --------------------------------------------------------------------------------------------------------- |
@@ -53,93 +54,62 @@ What can make it cost more:
 
 ## 3. Setup
 
-| File                                   | What it is                                                          |
-| -------------------------------------- | ------------------------------------------------------------------- |
-| `web/scripts/mainnet-run/rehearsal.py` | the steps, with their checks                                        |
-| `web/scripts/mainnet-run/keys.mjs`     | what the API keys do; the big-block switch                          |
-| `web/scripts/mainnet-run/local.py`     | a local chain with a model of HyperCore: the same run without money |
-| `contracts/test/mainnet-run/`          | the model, and the run as Foundry tests                             |
+| File                                   | What it is                                                                     |
+| -------------------------------------- | ------------------------------------------------------------------------------ |
+| `web/scripts/mainnet-run/rehearsal.py` | the steps, with their checks                                                   |
+| `web/scripts/mainnet-run/keys.mjs`     | what the API keys do; the big-block switch                                     |
+| `web/scripts/mainnet-run/local.py`     | a local chain with a model of HyperCore: the same run without money            |
+| `contracts/test/mainnet-run/`          | the model, and the run as Foundry tests                                        |
+| `web/scripts/mainnet-run/run.py`       | the whole run from one funded wallet: setup, deploy, the steps, the money back |
 
-Needs Foundry, Node, Python 3 and `jq`. Use a separate clone, on the release commit:
+Needs Foundry, Node and Python 3. Use a separate clone, on the release commit, and run everything in
+`web/scripts/mainnet-run`:
 
 ```sh
 git clone --recurse-submodules https://github.com/OpenVaultsX/app.git openvaults-rehearsal
 cd openvaults-rehearsal && git checkout <release commit> && git submodule update --recursive
-(cd web && npm install)
-(cd contracts && forge build && forge test --match-path 'test/mainnet-run/*')
-```
-
-**The run without money,** about 9 minutes:
-
-```sh
 cd web/scripts/mainnet-run
+python3 run.py setup             # wallets, keys, settings, npm install, forge build; prints W1
+# send W1 230 USDC and 0.4 HYPE on HyperEVM; USDC is 0xb88339CB7199b77E23DB6E890353E22632Ba630f
+python3 run.py day1              # any time, about 25 minutes
+python3 run.py day2 <address>    # a day after C1; everything goes back to <address>
+```
+
+**The run without money,** about 12 minutes, the same `run.py` on a local chain:
+
+```sh
 python3 local.py                                                # first terminal, wait for "ready"
-python3 rehearsal.py --local A B C1                             # second terminal
-python3 local.py day && python3 rehearsal.py --local C2 C3 end
+python3 run.py --local day1                                     # second terminal
+python3 local.py day && python3 run.py --local day2
 ```
 
-**Wallets and keys:**
+`setup` makes the wallets W1 and W2 as Foundry keystores in `~/.openvaults-rehearsal` with a random password beside
+them, two API keys K1 and K2 that hold no money, and `rehearsal.env` (git-ignored, readable only by its owner). The
+scripts take every setting from that file and none from the shell or a default; they stop if one is missing, if `RPC`
+answers with another chain id, or if W1 does not own the factory.
 
-```sh
-mkdir -p ~/.foundry/keystores
-cast wallet new ~/.foundry/keystores w1    # the same for w2, with the same password
-cast wallet new                            # K1; once more for K2. These are API keys, they hold no money
-```
+`day1`:
 
-`web/scripts/mainnet-run/rehearsal.env` (git-ignored). The script takes every setting from it and none from the shell
-or a default; it stops if one is missing, if `RPC` answers with another chain id, or if W1 does not own the factory.
+1. Stops before anything is sent if W1 has less than 220 USDC and 0.33 HYPE. Gives W2 110 USDC and 0.05 HYPE.
+2. Sends W1 0.02 HYPE to HyperCore: big blocks cannot be switched on without its account there.
+3. Switches W1 to big blocks, runs `Deploy.s.sol` with the platform settings of `rehearsal.env`, switches back. The
+   deploy is 12 transactions, one big block a minute each, up to 7M gas. `--disable-block-gas-limit`: forge runs the
+   script on its own copy of the chain first, with the latest block's limit, a small block's 3M.
+4. Allows the markets of `contracts/script/allowlist/mainnet.json` one transaction each. Not through `Allowlist.s.sol`:
+   the factory checks every market against HyperCore's precompiles, and forge's own copy of the chain has none.
+5. Runs A1 to C1, each step once its start checks pass (it waits up to an hour for gas, the full hour or a mark gap).
 
-```sh
-CHAIN_ID=999
-RPC=https://rpc.hyperliquid.xyz/evm
-INFO=https://api.hyperliquid.xyz/info
-EXCHANGE=https://api.hyperliquid.xyz                 # keys.mjs signs to $EXCHANGE/exchange
-DEPLOYMENT=../../../contracts/deployments/999.json
-SIGNER_W1="--account w1"
-SIGNER_W2="--account w2"
-CLIENT="node keys.mjs"
-GAS_CAP=2900000                                      # a small block holds 3M
-MAX_GWEI=2                                           # steps other than the ways out wait above this gas price
-W1=0x…
-W2=0x…
-K1=0x…
-K1_KEY=0x…
-K2=0x…
-K2_KEY=0x…
-TARGET=0x07fd993f0fa3a185f7207adccd29f7a87404689d   # the Hyperliquid vault of part C, "L/S Grids", lock 1 day
-ETH_PASSWORD=$HOME/rehearsal.pass                   # a file with the password of w1 and w2
-```
-
-**Money:** on HyperEVM, send 110 USDC and 0.25 HYPE to W1, 110 USDC and 0.05 HYPE to W2. USDC is
-`0xb88339CB7199b77E23DB6E890353E22632Ba630f`.
-
-**Deploy,** from the root of the clone. The deploy is 12 transactions, each waits for its own big block, one a
-minute:
-
-```sh
-set -a; . web/scripts/mainnet-run/rehearsal.env; set +a; cd contracts
-bigblocks() { KEY=$(cast wallet decrypt-keystore w1 | grep -o '0x[0-9a-fA-F]\{64\}') EXCHANGE=$EXCHANGE CHAIN_ID=$CHAIN_ID node ../web/scripts/mainnet-run/keys.mjs bigblocks $1; }
-
-# W1's HyperCore account: big blocks cannot be switched on without it. Takes more than $1 of HYPE
-cast send 0x2222222222222222222222222222222222222222 --value 0.02ether --account w1 --rpc-url $RPC
-bigblocks on
-OWNER=$W1 CREATION_FEE=1500000000000000 PLATFORM_ENTRY_FEE_BPS=1 PLATFORM_FEE_SHARE_BPS=500 ACCOUNT_ENTRY_FEE_BPS=1 \
-  BUILDER=0x0000000000000000000000000000000000000000 BUILDER_MAX_FEE_RATE=50 \
-  forge script script/Deploy.s.sol --rpc-url hyperliquid --broadcast --slow --account w1 --sender $W1
-bigblocks off
-FACTORY=$(jq -r .factory deployments/999.json) ALLOWLIST=script/allowlist/mainnet.json \
-  forge script script/Allowlist.s.sol --rpc-url hyperliquid --broadcast --slow --account w1 --sender $W1
-
-cd ../web/scripts/mainnet-run && python3 rehearsal.py check     # every line OK, balances of W1 and W2
-```
+`day2` runs D1 and D2 at once, waits for chain time to pass C1 by a day, runs C2, C3 and `end`, then W2 sends everything to W1 and W1 to
+`<address>`. What passed is kept in `rehearsal.state.json`: `day1` or `day2` started again goes on from the first stage
+that did not pass. A stage that failed is not run again until `--retry`, which is only for once the log has been read.
 
 ## 4. Steps
 
-When: a weekday, 14:30–21:00 UTC (NVDA trades in the US), not 24 or 25 December or 1 January. C2, C3 and closing come a
+When: any time; HIP-3 markets trade around the clock and each step checks mark against oracle before it starts. C2, C3 and closing come a
 day after C1.
 
 ```sh
-python3 rehearsal.py A1          # one step
+python3 rehearsal.py A1          # one step, as run.py runs them
 python3 rehearsal.py A B C1      # in a row, up to the first failure
 ```
 
@@ -187,11 +157,18 @@ from the prices of the moment. On the model the same amounts also work with pric
 
 ### C. A Hyperliquid vault through `VaultAccountFactory`
 
-| Step | Action                                                             | Expected                                              | What it proves                             |
-| ---- | ------------------------------------------------------------------ | ----------------------------------------------------- | ------------------------------------------ |
-| C1   | W2 deposits 20                                                     | 19.998 in the vault a few seconds later               | the first deposit, through `investPending` |
-| C2   | a day later W2 takes out 10 with `withdraw`, `collect` and `claim` | 10.00 to W2                                           | a partial exit                             |
-| C3   | W2 takes out the rest                                              | the rest with the vault's result, 0 left on HyperCore | a full exit                                |
+| Step | Action                                                             | Expected                                 | What it proves                                                                                                                                                            |
+| ---- | ------------------------------------------------------------------ | ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| C1   | W2 deposits 20                                                     | 19.998 in the vault a few seconds later  | the first deposit, through `investPending`                                                                                                                                |
+| C2   | a day later W2 takes out 10 with `withdraw`, `collect` and `claim` | 10.00 to W2                              | a partial exit                                                                                                                                                            |
+| C3   | W2 takes out all but 5.5 USDC                                      | all but 5.5 to W2, 5.5 left in the vault | a part that leaves the $5 HyperCore asks for (knowledge V6). A whole exit goes only at the exact equity of the moment HyperCore runs it (V7): 0 of 12 tries on 2026-12-24 |
+
+### D. Our lock-up
+
+| Step | Action                                                                                                     | Expected                                                 | What it proves                           |
+| ---- | ---------------------------------------------------------------------------------------------------------- | -------------------------------------------------------- | ---------------------------------------- |
+| D1   | W1 creates vault D with a 2-minute lock-up; W2 deposits 20, tries to withdraw, then withdraws once it ends | `SharesLocked` within the lock-up, 19.998 to W2 after it | `lockupSeconds` on chain time            |
+| D2   | W2 deposits 10, W1 stops vault D, `distribute`                                                             | 9.999 to W2 within its lock-up, the seed back to W1      | the lock-up keeps nobody in after a stop |
 
 ## 5. When the run has passed
 
@@ -224,31 +201,41 @@ B, `C3` a day after the deposit for C. Then start the part over.
 | `is not in a block after 60 s`                                      | blocks are full                                                                                  | `cast receipt <tx>`: if it went through, look at the state; if not, wait                                                       |
 | `429`, timeouts, `no answer from HyperCore`                         | the RPC's or the API's limit, 100 requests a minute                                              | set `RPC=https://hyperliquid.drpc.org` in `rehearsal.env`; for the API, wait a minute                                          |
 | `STOPPED: … is not led by W1`, `W1 does not own the factory`        | `rehearsal.vaults.json` or `DEPLOYMENT` points at someone else's contract                        | stop: nothing was sent. Fix the file; never point the script at a vault it did not create                                      |
-| The deploy broke off                                                |                                                                                                  | the same command with `--resume`                                                                                               |
+| The deploy broke off                                                |                                                                                                  | `run.py day1 --retry` deploys again from the start, about 0.01 HYPE                                                            |
 
 ```sh
-send() { cast send --rpc-url $RPC "$@"; }
+set -a; . ./rehearsal.env; set +a
+send() { cast send --rpc-url $RPC --password-file ~/.openvaults-rehearsal/password "$@"; }
 
 # 1. the vault's last orders and why they were refused
 curl -s $INFO -H 'Content-Type: application/json' \
   -d '{"type":"historicalOrders","user":"<vault>"}' | jq -c '.[:5][] | [.order.coin, .order.side, .order.limitPx, .status]'
 # 2. HYPE to pay for transfers
-send <vault> 'fundCoreGas()' --value 0.02ether --account w1
+send <vault> 'fundCoreGas()' --value 0.02ether --keystore ~/.openvaults-rehearsal/w1
 # 3. run a payout again; <id> counts withdrawals from zero; for vault B write '[159]' instead of '[]'
-send <vault> 'processWithdrawal(uint256,uint32[])' <id> '[]' --account w1
+send <vault> 'processWithdrawal(uint256,uint32[])' <id> '[]' --keystore ~/.openvaults-rehearsal/w1
 # 4. one more round of closes after the stop; for vault B '[159]'
-send <vault> 'emergencyClose(uint32[])' '[]' --account w2
+send <vault> 'emergencyClose(uint32[])' '[]' --keystore ~/.openvaults-rehearsal/w2
 ```
 
 ## 7. Closing and getting the money back
 
-`python3 rehearsal.py end` stops new vaults and deposits, takes the platform's fees and leftover HYPE to W1 and prints
-the balances. Then W1 and W2 send everything back (`send` from section 6):
+`python3 run.py day2 <address>` ends with `end`: it stops new vaults and deposits and takes the platform's fees and
+leftover HYPE to W1. Then W2 sends all its USDC and HYPE to W1, and W1 to `<address>`, keeping about 0.002 HYPE each
+for gas. The HYPE that the vaults hold on HyperCore stays there (section 2), and so do the 5.5 USDC C3 leaves in the
+Hyperliquid vault: W2 owns them through its `VaultAccount` and takes them out once that vault holds no positions, so
+keep `~/.openvaults-rehearsal`.
 
-```sh
-send 0xb88339CB7199b77E23DB6E890353E22632Ba630f 'transfer(address,uint256)' <address> <USDC × 1000000> --account w1
-send <address> --value <HYPE less 0.001>ether --account w1
-```
+When a step stops on HyperCore, the log shows HyperCore's own answer (`EXPLORER` in `rehearsal.env`, knowledge X13).
+
+### Result of 23-24 December 2026
+
+Every stage passed except B6, which HyperCore refused ("Abstraction transition not allowed"). 230 USDC and 0.5 HYPE
+went in; 227.09 USDC and 0.289 HYPE came back; 5.5 USDC stay in the Hyperliquid vault (C3). On the way the run found:
+the deploy needs `--disable-block-gas-limit` and `--legacy` (the public RPC refuses `eth_feeHistory`); `Allowlist.s.sol`
+cannot broadcast on HyperEVM; a vault withdrawal must leave nothing or at least $5, and a whole one from a vault with
+positions almost never lands (`VaultAccount` and the site now refuse what HyperCore would drop). All 12 contracts got
+an `exact_match` on Sourcify.
 
 Keep `rehearsal.log`: it has the transaction hashes for the "Result" column of
 [TESTNET_CHECKLIST.md](TESTNET_CHECKLIST.md). Do not commit `contracts/deployments/999.json` and `contracts/broadcast/`

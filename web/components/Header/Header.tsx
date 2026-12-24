@@ -9,7 +9,6 @@ import BrandMark from '@/components/BrandMark/BrandMark';
 import ConnectButton from '@/components/ConnectButton/ConnectButton';
 import FaucetButton from '@/components/FaucetButton/FaucetButton';
 import FundWallet from '@/components/FundWallet/FundWallet';
-import ThemeSwitcher from '@/components/ThemeSwitcher/ThemeSwitcher';
 import { Link, usePathname } from '@/i18n/routing';
 import { contractsRepoUrl, docsUrl, isLocal, isTestnet } from '@/lib/config/network';
 import { useTheme } from '@/lib/theme';
@@ -139,7 +138,6 @@ const Header: React.FC = () => {
                 </svg>
               </a>
             ) : null}
-            <ThemeSwitcher />
             <ConnectButton />
           </div>
         </div>

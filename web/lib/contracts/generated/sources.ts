@@ -105,7 +105,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "_create": {
     "file": "src/VaultAccountFactory.sol",
-    "line": 151,
+    "line": 153,
     "sig": "function _create(address user) internal returns (address account)"
   },
   "_delegate": {
@@ -355,7 +355,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "accountCount": {
     "file": "src/VaultAccountFactory.sol",
-    "line": 105,
+    "line": 107,
     "sig": "function accountCount() external view returns (uint256)"
   },
   "AccountingTest": {
@@ -370,7 +370,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "accounts": {
     "file": "src/VaultAccountFactory.sol",
-    "line": 101,
+    "line": 103,
     "sig": "function accounts() external view returns (address[] memory)"
   },
   "activated": {
@@ -525,7 +525,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "claim": {
     "file": "src/VaultAccount.sol",
-    "line": 118,
+    "line": 129,
     "sig": "function claim() external returns (uint256 amount)"
   },
   "claimHeld": {
@@ -625,7 +625,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "collect": {
     "file": "src/VaultAccount.sol",
-    "line": 105,
+    "line": 116,
     "sig": "function collect() external"
   },
   "CoreModel": {
@@ -1645,7 +1645,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "invariant_accountMoneyIsConserved": {
     "file": "test/invariant/VaultAccountInvariants.t.sol",
-    "line": 242,
+    "line": 244,
     "sig": "function invariant_accountMoneyIsConserved() public view"
   },
   "invariant_apiKeysNeverReused": {
@@ -1690,7 +1690,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "invariant_lockIsRespected": {
     "file": "test/invariant/VaultAccountInvariants.t.sol",
-    "line": 259,
+    "line": 261,
     "sig": "function invariant_lockIsRespected() public view"
   },
   "invariant_navIsConserved": {
@@ -1705,7 +1705,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "invariant_onlyOwnerGetsPaid": {
     "file": "test/invariant/VaultAccountInvariants.t.sol",
-    "line": 253,
+    "line": 255,
     "sig": "function invariant_onlyOwnerGetsPaid() public view"
   },
   "invariant_outsidersChangeNothing": {
@@ -1755,12 +1755,12 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "invest": {
     "file": "src/VaultAccount.sol",
-    "line": 59,
+    "line": 63,
     "sig": "function invest(address target, uint256 bridged, bool firstCredit) external"
   },
   "investPending": {
     "file": "src/VaultAccount.sol",
-    "line": 76,
+    "line": 80,
     "sig": "function investPending() external"
   },
   "leader": {
@@ -2810,7 +2810,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "position": {
     "file": "src/VaultAccount.sol",
-    "line": 132,
+    "line": 143,
     "sig": "function position(address target)"
   },
   "positions": {
@@ -3025,7 +3025,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "RehearsalIncidents.test_partialFill_processAgainAfter30s": {
     "file": "test/mainnet-run/Rehearsal.t.sol",
-    "line": 476,
+    "line": 478,
     "sig": "function test_partialFill_processAgainAfter30s() public"
   },
   "requestedAt": {
@@ -3150,12 +3150,12 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "setDepositsPaused": {
     "file": "src/VaultAccountFactory.sol",
-    "line": 131,
+    "line": 133,
     "sig": "function setDepositsPaused(bool paused) external onlyOwner"
   },
   "setGasPerAccount": {
     "file": "src/VaultAccountFactory.sol",
-    "line": 125,
+    "line": 127,
     "sig": "function setGasPerAccount(uint256 amount) external onlyOwner"
   },
   "setHip3Dex": {
@@ -3180,7 +3180,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "setPending": {
     "file": "src/VaultAccount.sol",
-    "line": 68,
+    "line": 72,
     "sig": "function setPending(address target) external"
   },
   "setPlatformFeeShare": {
@@ -3200,7 +3200,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "setTargetPaused": {
     "file": "src/VaultAccountFactory.sol",
-    "line": 137,
+    "line": 139,
     "sig": "function setTargetPaused(address target, bool paused) external onlyOwner"
   },
   "sharePrice": {
@@ -3895,7 +3895,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "test_factory_guards": {
     "file": "test/VaultAccount.t.sol",
-    "line": 231,
+    "line": 254,
     "sig": "function test_factory_guards() public"
   },
   "test_factoryRefusesTinyDrawdownLimit": {
@@ -4375,7 +4375,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "test_handlerRoundTrip": {
     "file": "test/invariant/VaultAccountInvariants.t.sol",
-    "line": 224,
+    "line": 226,
     "sig": "function test_handlerRoundTrip() public"
   },
   "test_handlerSendsAndRefusesOrders": {
@@ -4412,6 +4412,11 @@ export const SOURCES: Record<string, SourceRef> = {
     "file": "test/attack/OutsiderAttacks.t.sol",
     "line": 253,
     "sig": "function test_known_vaultAccountFactory_gasBudget_ownerLowersGasPerAccount() public"
+  },
+  "test_laterDeposit_under5Usd_refused": {
+    "file": "test/VaultAccount.t.sol",
+    "line": 221,
+    "sig": "function test_laterDeposit_under5Usd_refused() public"
   },
   "test_leaderExitsBelowMinShareInEmergency": {
     "file": "test/EdgeCases.t.sol",
@@ -4580,7 +4585,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "test_owner_pausesDepositsButNeverWithdrawals": {
     "file": "test/VaultAccount.t.sol",
-    "line": 207,
+    "line": 230,
     "sig": "function test_owner_pausesDepositsButNeverWithdrawals() public"
   },
   "test_ownerPausesCreationAndModes": {
@@ -4610,7 +4615,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "test_partialFill_processAgainAfter30s": {
     "file": "test/mainnet-run/Rehearsal.t.sol",
-    "line": 476,
+    "line": 478,
     "sig": "function test_partialFill_processAgainAfter30s() public"
   },
   "test_partialWithdrawals_eachOnePaysOut": {
@@ -5028,6 +5033,11 @@ export const SOURCES: Record<string, SourceRef> = {
     "line": 204,
     "sig": "function test_withdraw_paidInRequestOrder() public"
   },
+  "test_withdraw_partThatLeavesUnder5Usd_refused": {
+    "file": "test/VaultAccount.t.sol",
+    "line": 209,
+    "sig": "function test_withdraw_partThatLeavesUnder5Usd_refused() public"
+  },
   "test_withdraw_priceRose_paidAtLivePrice": {
     "file": "test/BetweenSteps.t.sol",
     "line": 119,
@@ -5230,47 +5240,47 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "VaultAccount.claim": {
     "file": "src/VaultAccount.sol",
-    "line": 118,
+    "line": 129,
     "sig": "function claim() external returns (uint256 amount)"
   },
   "VaultAccount.collect": {
     "file": "src/VaultAccount.sol",
-    "line": 105,
+    "line": 116,
     "sig": "function collect() external"
   },
   "VaultAccount.fundCoreGas": {
     "file": "src/VaultAccount.sol",
-    "line": 126,
+    "line": 137,
     "sig": "function fundCoreGas() external payable"
   },
   "VaultAccount.initialize": {
     "file": "src/VaultAccount.sol",
-    "line": 49,
+    "line": 53,
     "sig": "function initialize(address owner_) external payable initializer"
   },
   "VaultAccount.invest": {
     "file": "src/VaultAccount.sol",
-    "line": 59,
+    "line": 63,
     "sig": "function invest(address target, uint256 bridged, bool firstCredit) external"
   },
   "VaultAccount.investPending": {
     "file": "src/VaultAccount.sol",
-    "line": 76,
+    "line": 80,
     "sig": "function investPending() external"
   },
   "VaultAccount.position": {
     "file": "src/VaultAccount.sol",
-    "line": 132,
+    "line": 143,
     "sig": "function position(address target)"
   },
   "VaultAccount.setPending": {
     "file": "src/VaultAccount.sol",
-    "line": 68,
+    "line": 72,
     "sig": "function setPending(address target) external"
   },
   "VaultAccount.withdraw": {
     "file": "src/VaultAccount.sol",
-    "line": 90,
+    "line": 98,
     "sig": "function withdraw(address target, uint64 fromVault) external"
   },
   "VaultAccountFactory": {
@@ -5280,17 +5290,17 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "VaultAccountFactory._create": {
     "file": "src/VaultAccountFactory.sol",
-    "line": 151,
+    "line": 153,
     "sig": "function _create(address user) internal returns (address account)"
   },
   "VaultAccountFactory.accountCount": {
     "file": "src/VaultAccountFactory.sol",
-    "line": 105,
+    "line": 107,
     "sig": "function accountCount() external view returns (uint256)"
   },
   "VaultAccountFactory.accounts": {
     "file": "src/VaultAccountFactory.sol",
-    "line": 101,
+    "line": 103,
     "sig": "function accounts() external view returns (address[] memory)"
   },
   "VaultAccountFactory.deposit": {
@@ -5300,32 +5310,32 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "VaultAccountFactory.setDepositsPaused": {
     "file": "src/VaultAccountFactory.sol",
-    "line": 131,
+    "line": 133,
     "sig": "function setDepositsPaused(bool paused) external onlyOwner"
   },
   "VaultAccountFactory.setFeeRouter": {
     "file": "src/VaultAccountFactory.sol",
-    "line": 119,
+    "line": 121,
     "sig": "function setFeeRouter(address feeRouter_) external onlyOwner"
   },
   "VaultAccountFactory.setGasPerAccount": {
     "file": "src/VaultAccountFactory.sol",
-    "line": 125,
+    "line": 127,
     "sig": "function setGasPerAccount(uint256 amount) external onlyOwner"
   },
   "VaultAccountFactory.setPlatformEntryFee": {
     "file": "src/VaultAccountFactory.sol",
-    "line": 113,
+    "line": 115,
     "sig": "function setPlatformEntryFee(uint16 bps) external onlyOwner"
   },
   "VaultAccountFactory.setTargetPaused": {
     "file": "src/VaultAccountFactory.sol",
-    "line": 137,
+    "line": 139,
     "sig": "function setTargetPaused(address target, bool paused) external onlyOwner"
   },
   "VaultAccountFactory.withdrawGas": {
     "file": "src/VaultAccountFactory.sol",
-    "line": 143,
+    "line": 145,
     "sig": "function withdrawGas(address payable to, uint256 amount) external onlyOwner"
   },
   "VaultAccountHandler": {
@@ -5335,27 +5345,27 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "VaultAccountInvariantTest": {
     "file": "test/invariant/VaultAccountInvariants.t.sol",
-    "line": 192,
+    "line": 194,
     "sig": "contract VaultAccountInvariantTest is VaultTestBase"
   },
   "VaultAccountInvariantTest.invariant_accountMoneyIsConserved": {
     "file": "test/invariant/VaultAccountInvariants.t.sol",
-    "line": 242,
+    "line": 244,
     "sig": "function invariant_accountMoneyIsConserved() public view"
   },
   "VaultAccountInvariantTest.invariant_lockIsRespected": {
     "file": "test/invariant/VaultAccountInvariants.t.sol",
-    "line": 259,
+    "line": 261,
     "sig": "function invariant_lockIsRespected() public view"
   },
   "VaultAccountInvariantTest.invariant_onlyOwnerGetsPaid": {
     "file": "test/invariant/VaultAccountInvariants.t.sol",
-    "line": 253,
+    "line": 255,
     "sig": "function invariant_onlyOwnerGetsPaid() public view"
   },
   "VaultAccountInvariantTest.test_handlerRoundTrip": {
     "file": "test/invariant/VaultAccountInvariants.t.sol",
-    "line": 224,
+    "line": 226,
     "sig": "function test_handlerRoundTrip() public"
   },
   "VaultAccountTest": {
@@ -5370,7 +5380,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "VaultAccountTest.test_factory_guards": {
     "file": "test/VaultAccount.t.sol",
-    "line": 231,
+    "line": 254,
     "sig": "function test_factory_guards() public"
   },
   "VaultAccountTest.test_firstDeposit_arrivesThenGoesIntoTheVaultFromTheNextBlock": {
@@ -5383,6 +5393,11 @@ export const SOURCES: Record<string, SourceRef> = {
     "line": 75,
     "sig": "function test_firstDeposit_createsTheAccountAndGoesIntoTheVault() public"
   },
+  "VaultAccountTest.test_laterDeposit_under5Usd_refused": {
+    "file": "test/VaultAccount.t.sol",
+    "line": 221,
+    "sig": "function test_laterDeposit_under5Usd_refused() public"
+  },
   "VaultAccountTest.test_oneAccountForEveryVault_accountFeeOnlyOnce": {
     "file": "test/VaultAccount.t.sol",
     "line": 91,
@@ -5390,7 +5405,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "VaultAccountTest.test_owner_pausesDepositsButNeverWithdrawals": {
     "file": "test/VaultAccount.t.sol",
-    "line": 207,
+    "line": 230,
     "sig": "function test_owner_pausesDepositsButNeverWithdrawals() public"
   },
   "VaultAccountTest.test_partialWithdrawals_eachOnePaysOut": {
@@ -5402,6 +5417,11 @@ export const SOURCES: Record<string, SourceRef> = {
     "file": "test/VaultAccount.t.sol",
     "line": 119,
     "sig": "function test_withdraw_onlyOwner_afterLock_paysOnlyTheOwner() public"
+  },
+  "VaultAccountTest.test_withdraw_partThatLeavesUnder5Usd_refused": {
+    "file": "test/VaultAccount.t.sol",
+    "line": 209,
+    "sig": "function test_withdraw_partThatLeavesUnder5Usd_refused() public"
   },
   "VaultAccountTest.test_withdraw_sendsOnlyTheVaultTransfer_collectMovesTheMoneyOnceOut": {
     "file": "test/VaultAccount.t.sol",
@@ -6150,7 +6170,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "withdrawGas": {
     "file": "src/VaultAccountFactory.sol",
-    "line": 143,
+    "line": 145,
     "sig": "function withdrawGas(address payable to, uint256 amount) external onlyOwner"
   },
   "withdrawHype": {

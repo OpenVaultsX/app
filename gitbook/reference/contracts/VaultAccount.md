@@ -17,7 +17,7 @@ Source: `src/VaultAccount.sol:19`
 | `invest(address, uint256, bool)` | — | Called by the factory in the same transaction that bridged `bridged` USDC to this account's perp balance. EVM->Core transfers land before CoreWriter actions of the same block, so the money goes into the vault right away (less HyperCore's account fee the first time). |
 | `setPending(address)` | — | First deposit: the factory bridged USDC that creates this account on HyperCore; it is put into `target` by `investPending` from the next block. |
 | `investPending()` | — | Puts the first deposit into the vault it was made for. Anyone can call it: the vault was chosen by the owner, and the money stays in the owner's account. |
-| `withdraw(address, uint64)` | — | Takes `fromVault` USD (6 decimals; 0 = everything) out of `target` into this account's perp balance. HyperCore runs a vault transfer a few seconds after the block, behind the block's other actions, so nothing here can move that money on: once it shows in `position`, `collect` sends it to HyperEVM. Reverts while Hyperliquid still locks the deposit. |
+| `withdraw(address, uint64)` | — | Takes `fromVault` USD (6 decimals; 0 = everything) out of `target` into this account's perp balance. HyperCore runs a vault transfer a few seconds after the block, behind the block's other actions, so nothing here can move that money on: once it shows in `position`, `collect` sends it to HyperEVM. Reverts while Hyperliquid still locks the deposit, and for a part that would leave less than $5 in the vault, which HyperCore refuses (`most` is the largest part it takes). Everything (0) is asked as the equity of this block, and HyperCore takes only the exact equity of the moment it runs the transfer: while the vault holds positions that rarely matches and the transfer is dropped, with nothing lost (knowledge V7, risk R20). The owner then takes a part and the rest later. |
 | `collect()` | — | Sends this account's free USDC on HyperCore to this contract on HyperEVM; a block later `claim` pays it to the owner. Only the owner: a deposit on its way into a vault is free USDC too until its vault transfer runs, and anyone else could send it back. |
 | `claim()` | — | Pays every USDC this contract holds on HyperEVM to the owner. Anyone can call it; the money can only go to the owner. |
 | `fundCoreGas()` | takes HYPE | Sends HYPE to this account on HyperCore, for Core -> EVM transfer gas. |
@@ -29,6 +29,7 @@ Source: `src/VaultAccount.sol:19`
 |---|---|---|
 | `USDC_TOKEN` | `uint64` | — |
 | `ACCOUNT_FEE` | `uint64` | HyperCore charges this much USDC from the first credit to create an account. |
+| `MIN_VAULT_BALANCE` | `uint64` | HyperCore refuses a vault deposit under $5 and a withdrawal that leaves between nothing and $5 in the vault ("Vault deposits must be at least $5.", knowledge V5, V6). |
 | `usdc` | `address` | — |
 | `factory` | `address` | — |
 | `owner` | `address` | The depositor. The only address that can withdraw, and the only one money is ever sent to. |
@@ -48,6 +49,7 @@ Source: `src/VaultAccount.sol:19`
 
 | Error |
 |---|
+| `LeavesTooLittle(uint64 most)` |
 | `Locked(uint64 until)` |
 | `NothingPending()` |
 | `NothingToWithdraw()` |

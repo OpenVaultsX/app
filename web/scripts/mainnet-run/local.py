@@ -4,11 +4,11 @@
   python3 local.py            starts it and keeps it running (Ctrl+C stops everything)
   python3 local.py day        a day passes: Hyperliquid's lock in part C ends
 
-Then in another terminal:  python3 rehearsal.py --local A1 A2 ...
+Then in another terminal:  python3 run.py --local day1
 
 It is anvil with chain id 999, CoreModel.t.sol at Hyperliquid's addresses, prices of 2026-12-22, the platform from the
-real Deploy.s.sol, 110 USDC for each wallet. Run `forge build` in contracts/ first: the model is compiled from
-contracts/test/mainnet-run/.
+real Deploy.s.sol, 230 USDC and 0.4 HYPE on W1 and nothing on W2, as run.py starts on mainnet. Run `forge build` in
+contracts/ first: the model is compiled from contracts/test/mainnet-run/.
 """
 import json, os, shutil, signal, subprocess, sys, tempfile, threading, time, urllib.request
 from http.server import BaseHTTPRequestHandler, HTTPServer
@@ -113,10 +113,11 @@ def set_up():
     rpc("anvil_setCode", "0x6B9E773128f453f5c2C60935Ee2DE2CBc5390A24", code("CoreModel.t", "DepositWalletPort"))
     rpc("anvil_setCode", USDC, code("MockUSDC"))
     rpc("anvil_setCode", MULTICALL, rpc("eth_getCode", MULTICALL, "latest", url="https://rpc.hyperliquid.xyz/evm"))
-    for who, usd in ((MODEL, 10**6), (W1, 110), (W2, 110)):
+    # As run.py starts on mainnet: everything on W1, which funds W2.
+    for who, usd in ((MODEL, 10**6), (W1, 230)):
         rpc("anvil_setStorageAt", USDC, cast("index", "address", who, 0), f"0x{usd * 10**6:064x}")
-    for who, hype in ((W1, 0.25), (W2, 0.05)):
-        rpc("anvil_setBalance", who, hex(int(hype * 1e18)))
+    rpc("anvil_setBalance", W1, hex(int(0.4 * 1e18)))
+    rpc("anvil_setBalance", W2, "0x0")
 
     send(MODEL, "setQuiet(bool)", "true")
     send(MODEL, "setGas(uint64,uint64)", 2000, 2500)
@@ -213,7 +214,7 @@ def main():
         rpc("evm_setIntervalMining", 1)
         open(f"{HERE}/local.env", "w").write(ENV_FILE)
         threading.Thread(target=tick, daemon=True).start()
-        print("ready: python3 rehearsal.py --local A1", flush=True)
+        print("ready: python3 run.py --local day1", flush=True)
         HTTPServer(("127.0.0.1", int(INFO.rsplit(":", 1)[1])), Info).serve_forever()
     except KeyboardInterrupt:
         pass
