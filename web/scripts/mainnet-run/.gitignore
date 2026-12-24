@@ -1,0 +1,9 @@
+# Written by run.py and local.py; rehearsal.env holds the API keys.
+rehearsal.env
+rehearsal.log
+rehearsal.state.json
+rehearsal.vaults.json
+local.env
+local.json
+local.*.json
+allowlist.safe.json
