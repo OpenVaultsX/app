@@ -367,16 +367,19 @@ def production():
     if missing := [n for n in PLATFORM if not values.get(n)]:
         sys.exit(f"set {', '.join(missing)} in {PRODUCTION}")
     owner = values["OWNER"]
-    if os.path.exists(R.DEPLOYMENT):
+    target = os.path.join(CONTRACTS, "deployments/999.json")
+    if os.path.exists(target) and R.DEPLOYMENT == target:
         # The rehearsal's platform: W1 owns it. Kept beside, and rehearsal.env points there, so its VaultAccount can
         # still be reached (C3 left money in a Hyperliquid vault). Anything else is not ours to move.
-        if R.get(R.platform("factory"), "owner()") != int(R.ENV["W1"], 16):
-            sys.exit(f"{R.DEPLOYMENT} is not the rehearsal's platform: move it away by hand first")
-        kept = R.DEPLOYMENT.replace(".json", ".rehearsal.json")
-        os.replace(R.DEPLOYMENT, kept)
-        text = open(SETTINGS).read().replace(f"DEPLOYMENT={R.DEPLOYMENT}", f"DEPLOYMENT={kept}")
+        if R.get(json.load(open(target))["factory"], "owner()") != int(R.ENV["W1"], 16):
+            sys.exit(f"{target} is not the rehearsal's platform: move it away by hand first")
+        kept = target.replace(".json", ".rehearsal.json")
+        os.replace(target, kept)
+        text = open(SETTINGS).read().replace(f"DEPLOYMENT={target}", f"DEPLOYMENT={kept}")
         open(SETTINGS, "w").write(text)
         say(f"  the rehearsal's platform moved to {kept}; {os.path.basename(SETTINGS)} points there")
+    elif os.path.exists(target):
+        sys.exit(f"{target} exists and is not the rehearsal's: is production deployed already?")
     if int(R.rpc("eth_chainId"), 16) != 999:
         sys.exit("RPC is not HyperEVM mainnet")
     if R.rpc("eth_getCode", owner, "latest") in ("0x", ""):
@@ -388,7 +391,15 @@ def production():
     if not LOCAL and not big_blocks(True):
         sys.exit("big blocks did not switch on: nothing was deployed")
     try:
-        done = forge("script/Deploy.s.sol", values)
+        # The public RPC now and then answers "invalid block height" for the latest block, and forge stops before it
+        # sends anything; tried again while W1 has sent nothing.
+        nonce = int(R.rpc("eth_getTransactionCount", R.ENV["W1"], "latest"), 16)
+        for attempt in range(1, 4):
+            done = forge("script/Deploy.s.sol", values)
+            if done or int(R.rpc("eth_getTransactionCount", R.ENV["W1"], "latest"), 16) != nonce:
+                break
+            say(f"  attempt {attempt}: forge sent nothing, trying again in 20 s")
+            time.sleep(20)
     finally:
         if not LOCAL:
             big_blocks(False)

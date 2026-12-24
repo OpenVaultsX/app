@@ -5,6 +5,15 @@ import type { Address } from 'viem';
 export type Deployment = { chainId: number; startBlock: number; factory: Address; feeRouter: Address; implementation: Address; accountFactory?: Address; vaultProfiles?: Address; localCore?: Address; localMarkets?: string[]; localSpots?: number[] };
 
 export const deployments: Record<number, Deployment> = {
+  "999": {
+    "accountFactory": "0xcbe6018bd0d8087a3DD9084834dE9CA3a736F91b",
+    "chainId": 999,
+    "factory": "0x0f222435F4e4AC23BeA0e8DCd24d6D41de59f732",
+    "feeRouter": "0x5c71270d858de1596fEE6aa4d3A1f824902c0139",
+    "implementation": "0x03d912524590d718FC08503af5DF2a1921045b2E",
+    "startBlock": 54767458,
+    "vaultProfiles": "0xcDe30BcF5B73AF929A0A34a5f897aeC477852CfF"
+  },
   "31337": {
     "accountFactory": "0x67d269191c92Caf3cD7723F116c85e6E9bf55933",
     "chainId": 31337,
