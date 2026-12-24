@@ -11,7 +11,7 @@ import { HL_TAKER_FEE_PCT } from '@/lib/vaults/math';
 import Button from '@/ui/Button/Button';
 
 import styles from './TraderKeyBar.module.scss';
-import { formatUsdValue } from '@/lib/utils/format';
+import { DATE_LOCALE, formatUsdValue } from '@/lib/utils/format';
 
 /** Gas costs are often under a cent: show those to one significant figure. */
 const gasUsd = (value: number) => (value < 0.01 ? `$${value.toPrecision(1)}` : formatUsdValue(value));
@@ -54,7 +54,10 @@ const TraderKeyBar: React.FC<{ traderKey: TraderKey; hypeUsd: number | null }> =
         {traderKey.active
           ? t('on', {
               orders: traderKey.ordersLeft ?? 0,
-              until: new Date(traderKey.expiry * 1000).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }),
+              until: new Date(traderKey.expiry * 1000).toLocaleDateString(DATE_LOCALE, {
+                day: 'numeric',
+                month: 'short',
+              }),
             })
           : t('off')}{' '}
         {cost ? t('cost', { cost, fee }) : null}

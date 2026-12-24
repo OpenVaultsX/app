@@ -18,6 +18,7 @@ import {
   formatSignedFraction,
   formatSignedUsd,
   formatUsdValue,
+  NUMBER_LOCALE,
 } from '@/lib/utils/format';
 
 import { haptic, useIndicator } from '@/ui/Tabs/useIndicator';
@@ -75,7 +76,7 @@ const PositionRow: React.FC<{ position: CorePositionView }> = ({ position: p }) 
       <td className={styles.num}>
         <span className={styles.main}>{formatCompactUsd(p.positionValue)}</span>
         <span className={styles.sub}>
-          {Math.abs(p.size).toLocaleString('en-US', { maximumFractionDigits: 6 })} {p.coin}
+          {Math.abs(p.size).toLocaleString(NUMBER_LOCALE, { maximumFractionDigits: 6 })} {p.coin}
         </span>
       </td>
       <td className={styles.num}>{formatPrice(p.entryPx)}</td>
@@ -127,7 +128,7 @@ const SpotRow: React.FC<{ holding: SpotHolding }> = ({ holding: h }) => {
       <td className={styles.num}>
         <span className={styles.main}>{value === null ? '—' : formatCompactUsd(value)}</span>
         <span className={styles.sub}>
-          {h.total.toLocaleString('en-US', { maximumFractionDigits: 6 })} {h.coin}
+          {h.total.toLocaleString(NUMBER_LOCALE, { maximumFractionDigits: 6 })} {h.coin}
         </span>
       </td>
       <td className={styles.num}>{h.entryNtl === null || h.total === 0 ? '—' : formatPrice(h.entryNtl / h.total)}</td>
@@ -368,7 +369,7 @@ const VaultBoard: React.FC<Props> = ({ vault, live = false, extra, notice }) => 
                           <td className={styles.num}>
                             <span className={styles.main}>{formatUsdValue(f.px * f.sz)}</span>
                             <span className={styles.sub}>
-                              {f.sz.toLocaleString('en-US', { maximumFractionDigits: 6 })}{' '}
+                              {f.sz.toLocaleString(NUMBER_LOCALE, { maximumFractionDigits: 6 })}{' '}
                               {coinName(f.coin, markets.data)}
                             </span>
                           </td>
@@ -420,7 +421,7 @@ const VaultBoard: React.FC<Props> = ({ vault, live = false, extra, notice }) => 
                             </span>
                           </td>
                           <td className={styles.num}>
-                            {balance.total.toLocaleString('en-US', { maximumFractionDigits: 6 })}
+                            {balance.total.toLocaleString(NUMBER_LOCALE, { maximumFractionDigits: 6 })}
                           </td>
                         </tr>
                       ))}

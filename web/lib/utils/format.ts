@@ -6,9 +6,16 @@ export const USDC_DECIMALS = 6;
 export const SHARE_DECIMALS = 18;
 /** OpenVault.PRICE_SCALE: share price = USDC (6 dec) * 1e30 / shares (18 dec), i.e. USDC per share with 18 decimals. */
 export const PRICE_DECIMALS = 18;
+/** The site is in English: numbers as 1,234.56, dates day before month (12 Dec 2026). */
+export const NUMBER_LOCALE = 'en-US';
+export const DATE_LOCALE = 'en-GB';
 
-const usdFormatter = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 2 });
-const numberFormatter = new Intl.NumberFormat('en-US', { maximumFractionDigits: 4 });
+const usdFormatter = new Intl.NumberFormat(NUMBER_LOCALE, {
+  style: 'currency',
+  currency: 'USD',
+  maximumFractionDigits: 2,
+});
+const numberFormatter = new Intl.NumberFormat(NUMBER_LOCALE, { maximumFractionDigits: 4 });
 
 export function formatUsd(value: bigint, decimals = USDC_DECIMALS): string {
   return usdFormatter.format(Number(formatUnits(value, decimals)));
@@ -23,7 +30,7 @@ export function formatSharePrice(price: bigint): string {
   return `$${Number(formatUnits(price, PRICE_DECIMALS)).toFixed(4)}`;
 }
 
-const compactFormatter = new Intl.NumberFormat('en-US', {
+const compactFormatter = new Intl.NumberFormat(NUMBER_LOCALE, {
   style: 'currency',
   currency: 'USD',
   notation: 'compact',
@@ -58,7 +65,7 @@ export function formatSignedFraction(value: number | null, digits = 2): string {
 
 /** A market price as exchanges show it: fewer decimals the larger the number. */
 export function formatPrice(value: number): string {
-  return value.toLocaleString('en-US', { maximumFractionDigits: value >= 1000 ? 1 : value >= 1 ? 4 : 6 });
+  return value.toLocaleString(NUMBER_LOCALE, { maximumFractionDigits: value >= 1000 ? 1 : value >= 1 ? 4 : 6 });
 }
 
 /** What a typed amount is in token units; empty or unreadable input is 0. */

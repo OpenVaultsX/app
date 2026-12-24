@@ -27,7 +27,7 @@ import type { Candle } from '@/lib/hooks/useMarketData';
 import { useChartColors } from '@/lib/theme';
 
 import styles from './PriceChart.module.scss';
-import { formatSignedUsd } from '@/lib/utils/format';
+import { formatSignedUsd, NUMBER_LOCALE } from '@/lib/utils/format';
 
 /** The vault's position in this market, drawn as its entry and liquidation lines. */
 export type ChartPosition = { size: number; entryPx: number; unrealizedPnl: number; liquidationPx: number | null };
@@ -182,7 +182,10 @@ const PriceChart: React.FC<Props> = ({ candles, last, fills, position, orders, p
   // Prices on the axis and the crosshair label with the market's decimals and thousands separators.
   useEffect(() => {
     const format = (value: number) =>
-      value.toLocaleString('en-US', { minimumFractionDigits: priceDecimals, maximumFractionDigits: priceDecimals });
+      value.toLocaleString(NUMBER_LOCALE, {
+        minimumFractionDigits: priceDecimals,
+        maximumFractionDigits: priceDecimals,
+      });
     chart.current?.applyOptions({ localization: { priceFormatter: format } });
     series.current?.applyOptions({
       priceFormat: { type: 'price', precision: priceDecimals, minMove: 1 / 10 ** priceDecimals },
@@ -299,7 +302,7 @@ const PriceChart: React.FC<Props> = ({ candles, last, fills, position, orders, p
     : null;
   const legend = hovered ?? last ?? candles[candles.length - 1] ?? null;
   const fmt = (value: number) =>
-    value.toLocaleString('en-US', { minimumFractionDigits: priceDecimals, maximumFractionDigits: priceDecimals });
+    value.toLocaleString(NUMBER_LOCALE, { minimumFractionDigits: priceDecimals, maximumFractionDigits: priceDecimals });
   const digits = (value: number) => (Math.abs(value) >= 100 ? 2 : Math.abs(value) >= 1 ? 4 : 6);
 
   return (

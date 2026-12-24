@@ -13,7 +13,7 @@ import type { VaultDetails } from '@/lib/hooks/useVault';
 import type { AgentKey } from '@/lib/hyperliquid/agentKey';
 import { formatPrice, formatSize } from '@/lib/hyperliquid/precision';
 import type { CoreAccountView } from '@/lib/types/core';
-import type { Market } from '@/lib/types/market';
+import type { Market, SizeUnit } from '@/lib/types/market';
 import { formatUsdValue } from '@/lib/utils/format';
 
 import MarginPills from './MarginPills';
@@ -22,7 +22,7 @@ import OrderFields from './OrderFields';
 import OrderNotices from './OrderNotices';
 import OrderSummary from './OrderSummary';
 import OrderTabs from './OrderTabs';
-import { convertSize, quoteOrder, sizeAtPct, type OrderType, type SizeUnit } from './orderMath';
+import { convertSize, quoteOrder, sizeAtPct, type OrderType } from './orderMath';
 import styles from './OrderForm.module.scss';
 
 /** A position the leader chose to close from the table: the form switches to it, reduce-only, opposite side. */

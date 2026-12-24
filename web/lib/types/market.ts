@@ -1,5 +1,8 @@
 import type { MarketKind } from '@/lib/hyperliquid/precision';
 
+/** Order sizes typed in coins or in USD. */
+export type SizeUnit = 'coin' | 'usd';
+
 /** A tradable Hyperliquid market as the terminal sees it. */
 export type Market = {
   kind: MarketKind;

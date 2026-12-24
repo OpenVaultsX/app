@@ -1,11 +1,10 @@
 import { MARKET_SLIPPAGE } from '@/lib/config/constants';
 import { formatPrice, formatSize, marketPrice } from '@/lib/hyperliquid/precision';
 import type { CoreAccountView } from '@/lib/types/core';
-import type { Market } from '@/lib/types/market';
+import type { Market, SizeUnit } from '@/lib/types/market';
 import { HL_TAKER_FEE_PCT } from '@/lib/vaults/math';
 
 export type OrderType = 'limit' | 'market';
-export type SizeUnit = 'coin' | 'usd';
 
 /** What the order ticket holds, plus the market, vault limits and account it is checked against. */
 export type OrderInput = {

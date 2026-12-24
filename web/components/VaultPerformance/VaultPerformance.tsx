@@ -6,6 +6,7 @@ import { useTranslations } from 'next-intl';
 import PerformanceChart, { type PerformanceMetric } from '@/components/PerformanceChart/PerformanceChart';
 import { windowed, type HistoryPoint } from '@/lib/performance/metrics';
 import Tabs from '@/ui/Tabs/Tabs';
+import { NUMBER_LOCALE } from '@/lib/utils/format';
 
 import styles from './VaultPerformance.module.scss';
 
@@ -38,7 +39,7 @@ const VaultPerformance: React.FC<Props> = ({ points, isLoading, empty = false, m
           <span className={styles.mineNow}>
             {t('mineNow')}{' '}
             <strong className={myNow >= 0 ? styles.up : styles.down}>
-              {myNow >= 0 ? '+' : '−'}${Math.abs(myNow).toLocaleString('en-US', { maximumFractionDigits: 2 })}
+              {myNow >= 0 ? '+' : '−'}${Math.abs(myNow).toLocaleString(NUMBER_LOCALE, { maximumFractionDigits: 2 })}
             </strong>
           </span>
         ) : null}

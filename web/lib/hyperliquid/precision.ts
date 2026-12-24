@@ -1,3 +1,5 @@
+import { NUMBER_LOCALE } from '@/lib/utils/format';
+
 /**
  * Hyperliquid order precision rules (https://hyperliquid.gitbook.io/hyperliquid-docs/for-developers/api/tick-and-lot-size):
  * - size: at most `szDecimals` decimals;
@@ -22,7 +24,7 @@ export function formatPrice(price: number, szDecimals: number, kind: MarketKind)
 
 /** A price as the exchange would round it, written for people: with thousands separators. */
 export function displayPrice(price: number, szDecimals: number, kind: MarketKind): string {
-  return Number(formatPrice(price, szDecimals, kind)).toLocaleString('en-US', { maximumFractionDigits: 8 });
+  return Number(formatPrice(price, szDecimals, kind)).toLocaleString(NUMBER_LOCALE, { maximumFractionDigits: 8 });
 }
 
 /** Aggressive limit price for an IOC "market" order: mid moved by `slippage` in the trade's direction. */
