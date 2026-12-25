@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 
-import { flowAt, INK_FIELD, INK_INDIGO, INK_PAPER, inkReturn, type FlowSheet, type InkTones } from '@/lib/art/inkArt';
+import { flowAt, inkReturn, type FlowSheet, type InkTones } from '@/lib/art/inkArt';
+import { paintInkSheet as paint } from '@/lib/art/inkPaint';
 import { requestSheet, settledSheet } from '@/lib/art/inkSheets';
 
 import styles from './VaultArt.module.scss';
@@ -9,29 +10,6 @@ type Props = { address: string; monthReturn: number | null; tones: InkTones };
 
 /** The flow redraws at this rate: the water moves slowly, and a list shows several cards at once. */
 const FLOW_FPS = 20;
-
-/** Paints the sheet to cover the canvas, like background-size: cover, in the theme's tones: the paper and the indigo
- *  swapped for its background and text colours. */
-function paint(canvas: HTMLCanvasElement, colors: string[], points: ArrayLike<number>[], tones: InkTones) {
-  const { paper, indigo } = tones;
-  const tone = (color: string) => (color === INK_PAPER ? paper : color === INK_INDIGO ? indigo : color);
-  const ctx = canvas.getContext('2d');
-  if (!ctx) return;
-  const { width, height } = canvas;
-  const scale = Math.max(width, height) / INK_FIELD;
-  ctx.setTransform(1, 0, 0, 1, 0, 0);
-  ctx.fillStyle = paper;
-  ctx.fillRect(0, 0, width, height);
-  ctx.setTransform(scale, 0, 0, scale, (width - INK_FIELD * scale) / 2, (height - INK_FIELD * scale) / 2);
-  points.forEach((p, s) => {
-    ctx.fillStyle = tone(colors[s]);
-    ctx.beginPath();
-    ctx.moveTo(p[0], p[1]);
-    for (let i = 2; i < p.length; i += 2) ctx.lineTo(p[i], p[i + 1]);
-    ctx.closePath();
-    ctx.fill();
-  });
-}
 
 /**
  * The "floating ink" look of a vault's art (lib/art/inkArt.ts) on a canvas. A card coming near the screen asks the

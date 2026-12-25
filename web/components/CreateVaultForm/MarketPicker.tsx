@@ -4,7 +4,6 @@ import React, { useMemo, useState } from 'react';
 import clsx from 'clsx';
 import { useTranslations } from 'next-intl';
 
-import { vaultConstants } from '@/lib/contracts/generated/constants';
 import { useAllMarketStats, type MarketRowStats } from '@/lib/hooks/useMarketData';
 import type { Market } from '@/lib/types/market';
 import { formatCompactUsd, formatPct, formatPrice } from '@/lib/utils/format';
@@ -16,7 +15,6 @@ import styles from './MarketPicker.module.scss';
 
 type Kind = MarketKind | 'hip3';
 type SortKey = 'volume' | 'oi' | 'change' | 'name';
-const MAX = Number(vaultConstants.MAX_MARKETS);
 const MAJORS = ['BTC', 'ETH', 'SOL', 'HYPE'];
 
 /** A row of the table: a market, whether the contract accepts it, and why not. */
@@ -108,10 +106,9 @@ const MarketPicker: React.FC<{
     );
   }, [rows, q, sort]);
 
-  const full = selected.length >= MAX;
   const toggle = (asset: number) =>
     onChange(selected.includes(asset) ? selected.filter((a) => a !== asset) : [...selected, asset]);
-  const add = (assets: number[]) => onChange([...new Set([...selected, ...assets])].slice(0, MAX));
+  const add = (assets: number[]) => onChange([...new Set([...selected, ...assets])]);
   const topByVolume = [...perpRows]
     .sort((a, b) => (b.stats?.dayVolume ?? 0) - (a.stats?.dayVolume ?? 0))
     .slice(0, 10)
@@ -202,7 +199,7 @@ const MarketPicker: React.FC<{
                 role="row"
                 className={clsx(styles.row, on && styles.on)}
                 aria-pressed={on}
-                disabled={r.asset === null || (!on && full)}
+                disabled={r.asset === null}
                 title={r.asset === null ? r.note : undefined}
                 onClick={() => r.asset !== null && toggle(r.asset)}
               >
@@ -236,7 +233,7 @@ const MarketPicker: React.FC<{
       </div>
 
       <div className={styles.selectedHead}>
-        <span>{t('selected', { count: selected.length, max: MAX })}</span>
+        <span>{t('selected', { count: selected.length })}</span>
         {selected.length > 0 ? (
           <button
             type="button"

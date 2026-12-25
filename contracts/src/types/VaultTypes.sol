@@ -15,10 +15,66 @@ enum TradingMode {
 /// @param spotIndex Spot market index of the token against USDC.
 /// @param oracle Perp asset index + 1 whose oracle prices the token. Set only for the spot markets the factory
 ///        allows, each mapped to the perp of the same coin.
+/// @param szDecimals The token's size decimals and @param weiDecimals its wei decimals, read once when it is tracked
+///        (fixed when a spot token is deployed), so a NAV read or a sale does not read the token's info again.
 struct TrackedSpot {
     uint64 token;
     uint64 spotIndex;
     uint32 oracle;
+    uint8 szDecimals;
+    uint8 weiDecimals;
+}
+
+/// @notice Strict mode: what the vault keeps about one of its listed markets.
+/// @param active The market may hold something, so every walk (mark check, closes) reads it: a perp from its first
+///        order that may open, a spot pair from its first buy, until `prune` finds it empty.
+/// @param resting Resting orders on it that may open or buy, counted by client id until `cancelOrder` releases them.
+/// @param orderBlock Block of its last order that may open or buy, or of its last cancel: an action lands up to a few
+///        seconds after its block (knowledge W5), so the market is not pruned within `coreCreditBlocks` of it, and
+///        never within PRUNE_FLOOR_BLOCKS (30).
+struct AssetState {
+    bool active;
+    uint32 resting;
+    uint64 orderBlock;
+}
+
+/// @notice Strict mode: when the order with a client id was placed (zero: the id was never used). Kept for good, so
+///         an id is used once; `cancelOrder` releases a counted resting order only PRUNE_FLOOR_BLOCKS blocks and
+///         CANCEL_RELEASE_SECONDS after it.
+struct CloidPlaced {
+    uint64 blockNumber;
+    uint64 timestamp;
+}
+
+/// @notice How a closing walk (`CoreOrders.closeRound`, `closeDue`) sizes and prices its orders.
+/// @param num Fraction of each position and balance to close: `num / den`.
+/// @param bandBps Price band around oracle and mark (perps) or the oracle (spot).
+/// @param atLeastMinimum Close at least the exchange minimum of a perp instead of skipping a smaller slice.
+/// @param atMark Price perp closes off the mark alone (a day after a stop).
+/// @param max Most markets the walk takes in this call.
+struct CloseArgs {
+    uint256 num;
+    uint256 den;
+    uint256 bandBps;
+    bool atLeastMinimum;
+    bool atMark;
+    uint256 max;
+}
+
+/// @notice What one call of a closing round (`CoreOrders.closeRound`) did.
+/// @param notional Notional sent (6 decimals).
+/// @param expected USD the orders of this call add to the account if they fill at this block's prices: a perp close's
+///        realised USD at the mark, a token sale's USDC at the token's oracle (6 decimals).
+/// @param positions Sum of hashes of the perp positions and token balances the markets this call walked hold once
+///        its orders fill in full: summed over every call of a round, comparable with `CoreOrders.positionsHash`.
+/// @param done Every market of the lists is done in the round.
+/// @param sent The call sent at least one order.
+struct CloseResult {
+    uint256 notional;
+    int256 expected;
+    bytes32 positions;
+    bool done;
+    bool sent;
 }
 
 /// @notice Parameters a leader chooses when creating a vault. Immutable after creation, except that perp dexes,
@@ -46,12 +102,35 @@ struct VaultParams {
     /// @dev Agent mode: the leader's API wallet address registered on activation (0 to set later).
     address initialAgent;
     /// @dev Strict mode: the only markets the leader may trade, fixed at creation: validator-operated perps
-    ///      (asset id < 10000) and spot pairs the factory allows (10000 + spot index). Ignored in Agent mode.
+    ///      (asset id < 10000), spot pairs the factory allows (10000 + spot index) and perps of HIP-3 dexes it allows.
+    ///      No cap: walks read only the markets the vault holds. Ignored in Agent mode.
     uint32[] markets;
     /// @dev How long a depositor's shares are locked after their latest deposit (0 = never), at most MAX_LOCKUP.
     uint32 lockupSeconds;
     /// @dev Share of the NAV kept as USDC on HyperEVM so withdrawals are paid at once, in basis points.
     uint16 liquidityBufferBps;
+    /// @dev Strict mode: most perp notional the vault may hold or have on its way, in basis points of its NAV (30_000
+    ///      = 3x), fixed for the vault's life; the site shows it as the vault's risk level. At or above
+    ///      VaultFactory.NO_EXPOSURE_CAP_BPS (50x) there is no cap. Ignored in Agent mode.
+    uint32 maxExposureBps;
+}
+
+/// @notice Platform parameters every vault reads from its VaultFactory when it uses them (vaults created before a
+///         change included), each within hard bounds in VaultFactory. Packed into one storage slot so one call reads
+///         them all.
+struct PlatformTunables {
+    /// @dev Smallest withdrawal (USDC, 6 decimals), unless it takes all of the holder's shares.
+    uint32 minWithdrawal;
+    /// @dev Taker fee a withdrawer pays on what is closed for them (worst case held back in Strict mode).
+    uint16 takerFeeBps;
+    /// @dev Widest price band a withdrawal's closing round may reach as retry rounds widen it.
+    uint16 closeSlippageCapBps;
+    /// @dev Seconds a withdrawal's next closing round waits after the last one.
+    uint32 closeRetryDelay;
+    /// @dev Longest a strict-mode trading key may be valid when the leader sets it (seconds).
+    uint32 maxTraderTtl;
+    /// @dev HyperEVM blocks a CoreWriter action or a USDC credit may take to show on HyperCore (see OpenVaultBase).
+    uint16 coreCreditBlocks;
 }
 
 /// @notice Platform settings snapshotted into each vault at creation.
@@ -101,15 +180,22 @@ struct Withdrawal {
     /// @dev Fraction of each position the current closing round takes (0: nothing to close).
     uint128 closeNum;
     uint128 closeDen;
-    /// @dev When the current closing round started (0: not started) and its number (0: no closing).
+    /// @dev When the current closing round started, or (strict) when its last call went out (0: not started), and
+    ///      its number (0: no closing). The next round waits `closeRetryDelay` after it.
     uint64 roundAt;
     uint32 round;
 }
 
-/// @notice Worst-case closing cost held back from a withdrawal (Strict mode) and what measures its actual cost: the
-///         perp accounts' realised USD (`rawUsd` of every dex plus USD the contract moved to spot) before its closes,
-///         the realised USD the closes add if they fill at the request block's mark, and a hash of every position the
-///         closes should leave. `sentBlock` 0: not measurable, so no slippage is charged.
+/// @notice Worst-case closing cost held back from a withdrawal (Strict mode) and what measures its actual cost, over
+///         every call of its first closing round: the account's USD before the round (`CoreValuation.cashValue`: the
+///         realised USD of every perp dex, spot USDC and HyperCore vault equity), the USD its orders add if they fill
+///         at their send blocks' prices (`expected`), and the sum of hashes of every position and token balance the
+///         orders should leave (`positions`). See `OpenVault.closeCost` for the states of `sentBlock`.
+/// @param held Held back until measured (6 decimals). @param keep What a round that cannot be measured keeps.
+/// @param sentAt Time of the baseline (funding is paid hourly, so the measurement must stay in its hour).
+/// @param baseBlock Block of the baseline (while waiting for it: the block the round reserved the measurement).
+/// @param closeSends `OpenVaultBase.closeSends` after the round's last order: other closes since spoil the window.
+/// @param sent Some call of the round sent an order.
 struct CloseCost {
     uint128 held;
     uint64 sentBlock;
@@ -118,6 +204,9 @@ struct CloseCost {
     int128 expected;
     bytes32 positions;
     uint64 closeSends;
+    uint64 baseBlock;
+    uint120 keep;
+    bool sent;
 }
 
 /// @notice Snapshot returned to the frontend in one call.

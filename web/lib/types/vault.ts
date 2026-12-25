@@ -53,12 +53,18 @@ export const createVaultSchema = z
       .number()
       .min(0)
       .max(Number(factoryConstants.MAX_LIQUIDITY_BUFFER_BPS) / 100),
-    markets: z.array(z.number().int().min(0)).max(32),
+    // No cap on a Public vault's list (only the 30 assets held at once are capped, at trading time).
+    markets: z.array(z.number().int().min(0)),
     initialAgent: z
       .string()
       .regex(/^0x[0-9a-fA-F]{40}$/)
       .or(z.literal('')),
     gasHype: z.number().min(0),
+    /** Strict mode: most perp notional of all positions together, in times the NAV (50 = no cap). */
+    maxExposureX: z
+      .number()
+      .min(Number(factoryConstants.MIN_EXPOSURE_BPS) / 10_000)
+      .max(Number(factoryConstants.NO_EXPOSURE_CAP_BPS) / 10_000),
   })
   .superRefine((value, ctx) => {
     if (value.mode !== TradingMode.Strict) return;
@@ -88,7 +94,11 @@ export type VaultParamsArg = {
   markets: readonly number[];
   lockupSeconds: number;
   liquidityBufferBps: number;
+  maxExposureBps: number;
 };
+
+/** The exposure cap the create form starts at (the 3x every vault had before it became a choice). */
+export const DEFAULT_EXPOSURE_X = 3;
 
 const pctToBps = (pct: number) => Math.round(pct * 100);
 
@@ -109,5 +119,6 @@ export function toVaultParams(values: CreateVaultFormValues): VaultParamsArg {
     markets: values.mode === TradingMode.Strict ? values.markets : [],
     lockupSeconds: values.lockupHours * 3600,
     liquidityBufferBps: pctToBps(values.liquidityBufferPct),
+    maxExposureBps: Math.round(values.maxExposureX * 10_000),
   };
 }

@@ -5,7 +5,6 @@ import { useTranslations } from 'next-intl';
 import { isAddress, type Address } from 'viem';
 
 import type { VaultDetails } from '@/lib/hooks/useVault';
-import { useStopArgs } from '@/lib/hooks/useStopArgs';
 import { useVaultActions } from '@/lib/hooks/useVaultActions';
 import { TradingMode } from '@/lib/types/vault';
 import { formatUsd, parseAmount, USDC_DECIMALS } from '@/lib/utils/format';
@@ -25,7 +24,6 @@ type Props = { vault: Address; details: VaultDetails };
 const LeaderPanel: React.FC<Props> = ({ vault, details }) => {
   const t = useTranslations('LeaderPanel');
   const actions = useVaultActions(vault);
-  const stop = useStopArgs(vault);
   const { state } = details;
   const [withdrawAmount, setWithdrawAmount] = useState('');
   const [gasAmount, setGasAmount] = useState('');
@@ -185,30 +183,6 @@ const LeaderPanel: React.FC<Props> = ({ vault, details }) => {
           />
         </div>
       </div>
-
-      {!state.emergency ? (
-        <div className={styles.block}>
-          <h3 className={styles.heading}>{t('close')}</h3>
-          <p className={styles.note}>{t('closeNote')}</p>
-          <Confirm
-            title={t('confirm.close.title')}
-            points={t.raw('confirm.close.points') as string[]}
-            confirmLabel={t('closeConfirm')}
-            cancelLabel={t('keepOpen')}
-            tone="danger"
-            onConfirm={() => actions.triggerEmergency(0n, stop)}
-            trigger={(open) => (
-              <Button
-                theme="danger"
-                loading={actions.pending}
-                onClick={open}
-              >
-                {t('closeVault')}
-              </Button>
-            )}
-          />
-        </div>
-      ) : null}
 
       {actions.error ? <p className={styles.error}>{actions.error}</p> : null}
     </Card>

@@ -202,7 +202,7 @@ contract VaultHandler is Test {
             // depositor's shares wait one more block before they can be withdrawn. Calls inside that window are
             // covered by test/audit/C1_InFlightDoubleCount.t.sol: here, a random wait made the NAV ghost drift with
             // the simulator's credit timing (open-risks R5).
-            _nextBlocks(vault.CORE_CREDIT_BLOCKS() + 1);
+            _nextBlocks(_creditBlocks() + 1);
         } catch {}
     }
 
@@ -324,7 +324,7 @@ contract VaultHandler is Test {
     function closeFor(uint256 idSeed, uint256 waitSeed) external watched {
         if (ids.length == 0) return;
         uint256 id = ids[idSeed % ids.length];
-        if (waitSeed % 3 == 0) vm.warp(block.timestamp + vault.CLOSE_RETRY_DELAY());
+        if (waitSeed % 3 == 0) vm.warp(block.timestamp + factory.tunables().closeRetryDelay);
         _waitOutDeposits();
         int256 navBefore = vault.netAssets();
         bool charged = vault.withdrawal(id).round > 0;
@@ -381,7 +381,7 @@ contract VaultHandler is Test {
         }
         vm.stopPrank();
         // USDC sent to HyperCore counts in flight until HyperCore shows it (as for deposits).
-        _nextBlocks(vault.CORE_CREDIT_BLOCKS());
+        _nextBlocks(_creditBlocks());
     }
 
     /// @dev The API key opens or adds to a HYPE long, keeping leverage well away from liquidation.
@@ -420,7 +420,7 @@ contract VaultHandler is Test {
     ///      still on its way can make its landing look undone or early (open-risks R5), which the trading cost below
     ///      would then book as if the trade had made or lost it.
     function _waitOutDeposits() internal {
-        uint256 end = inFlightBlock + vault.CORE_CREDIT_BLOCKS();
+        uint256 end = inFlightBlock + _creditBlocks();
         if (block.number <= end) _nextBlocks(end + 1 - block.number);
     }
 
@@ -736,7 +736,7 @@ contract VaultHandler is Test {
     /// @dev Drives every withdrawal to payment as anyone could: process, close what is needed, wait, repeat.
     function settleAll() external {
         for (uint256 round = 0; round < 8; round++) {
-            vm.warp(block.timestamp + vault.CLOSE_RETRY_DELAY());
+            vm.warp(block.timestamp + factory.tunables().closeRetryDelay);
             // The closes' fills and the closing costs kept move the NAV; payouts do not.
             int256 navBefore = vault.netAssets();
             for (uint256 i = 0; i < ids.length; i++) {
@@ -757,7 +757,7 @@ contract VaultHandler is Test {
             // The closes' fills (fees, prices) move the NAV like any trade.
             int256 navBefore = vault.netAssets();
             try vault.emergencyClose(_openMarkets()) {} catch {}
-            _nextBlocks(vault.CORE_CREDIT_BLOCKS() + 1);
+            _nextBlocks(_creditBlocks() + 1);
             expectedNav += vault.netAssets() - navBefore;
             vm.recordLogs();
             try vault.distribute(10) returns (uint256 paid) {
@@ -868,6 +868,11 @@ contract VaultHandler is Test {
             CoreSimulatorLib.nextBlock();
         }
     }
+
+    /// @dev The platform's HyperCore credit window, as the vault reads it.
+    function _creditBlocks() internal view returns (uint256) {
+        return factory.tunables().coreCreditBlocks;
+    }
 }
 
 contract VaultInvariantTest is VaultTestBase {
@@ -926,7 +931,7 @@ contract VaultInvariantTest is VaultTestBase {
     function test_handlerReachesAClosingWithdrawal() public {
         handler.deposit(0, 10_000e6);
         // Past the blocks a depositor's shares wait before they can be withdrawn.
-        _nextBlocks(vault.CORE_CREDIT_BLOCKS() + 1);
+        _nextBlocks(_creditBlocks() + 1);
         handler.openLong(2);
         handler.withdraw(0, 3);
         handler.process(0);
@@ -948,7 +953,7 @@ contract VaultInvariantTest is VaultTestBase {
     function test_handlerReachesTheEmergencyPath() public {
         handler.deposit(0, 10_000e6);
         // Past the blocks a depositor's shares wait before they can be withdrawn.
-        _nextBlocks(vault.CORE_CREDIT_BLOCKS() + 1);
+        _nextBlocks(_creditBlocks() + 1);
         handler.openLong(2);
         handler.withdraw(0, 1);
         for (uint256 seed = 0; !vault.emergency(); seed++) {
@@ -1006,7 +1011,7 @@ contract VaultInvariantTest is VaultTestBase {
     /// @notice NAV equals start + deposits + PnL − owed to withdrawers (close fees and entry fees stay in).
     ///         Within CORE_CREDIT_BLOCKS of a deposit it may be off by at most that deposit (open-risks R5).
     function invariant_navIsConserved() public view {
-        uint256 window = vault.CORE_CREDIT_BLOCKS();
+        uint256 window = _creditBlocks();
         uint256 slack = block.number <= handler.inFlightBlock() + window ? handler.inFlightBound() : 0;
         if (block.number <= vault.pendingToCoreBlock() + window && vault.pendingToCore() > slack) {
             slack = vault.pendingToCore();

@@ -36,128 +36,7 @@
       "docs": "Docs",
       "github": "Source code on GitHub"
     },
-    "VaultList": {
-      "notDeployed": "Contracts are not deployed on this network yet.",
-      "error": "Could not load vaults. Check your connection and refresh.",
-      "loading": "Loading vaults…",
-      "empty": "No vaults yet.",
-      "createFirst": "Create the first vault",
-      "by": "by {address}",
-      "agent": "API vault",
-      "strict": "Public vault",
-      "emergency": "Stopped",
-      "vault": "Vault",
-      "mode": "Trading",
-      "tvl": "Value locked",
-      "month": "30 days",
-      "apr": "APR",
-      "depositors": "Depositors",
-      "lastMonth": "Last 30 days",
-      "total": "<strong>{amount}</strong> in {count, plural, one {# vault} other {# vaults}}",
-      "source": {
-        "all": "All",
-        "openvaults": "OpenVaults",
-        "hyperliquid": "Hyperliquid",
-        "mine": "My deposits"
-      },
-      "tag": {
-        "agent": "API vault",
-        "strict": "Public vault",
-        "protocol": "Protocol",
-        "leader": "Leader vault",
-        "stopped": "Stopped"
-      },
-      "labels": "Labels",
-      "age": "Age",
-      "ageValue": "{days, plural, =0 {new} one {# day} other {# days}}",
-      "sourceLabel": "Show",
-      "tagsLabel": "Labels",
-      "hideSmall": "Hide under $10K",
-      "search": "Search by name or address",
-      "nothingMatches": "No vault matches these filters.",
-      "showMore": "Show {count} more",
-      "hyperliquidError": "Could not load Hyperliquid’s vault list. Ours are shown.",
-      "viewLabel": "View",
-      "viewCards": "Cards",
-      "viewTable": "Table",
-      "mineOnCard": "Yours {amount}",
-      "sortLabel": "Sort",
-      "sortBy": {
-        "tvl": "Value",
-        "month": "30 days",
-        "apr": "APR",
-        "age": "Newest",
-        "week": "7 days",
-        "pnlMonth": "PnL 30 days, $",
-        "pnlAll": "PnL all time, $",
-        "more": "More",
-        "pnlDay": "PnL 24h, $",
-        "drawdown": "Smallest drawdown",
-        "consistency": "Steadiest",
-        "riskAdjusted": "Return / drawdown",
-        "pnlPerValue": "PnL per $ of value",
-        "followers": "Most depositors",
-        "leaderShare": "Leader’s stake",
-        "custom": "Your own"
-      },
-      "sortHint": {
-        "tvl": "Largest first",
-        "month": "Best 30-day return first",
-        "week": "Best 7-day return first",
-        "apr": "Highest APR first",
-        "pnlDay": "Most earned in the last 24 hours",
-        "pnlMonth": "Most earned in the last 30 days",
-        "pnlAll": "Most earned since creation",
-        "drawdown": "Smallest fall from a peak over 30 days first",
-        "consistency": "Most often rising over 30 days first",
-        "age": "Newest first",
-        "riskAdjusted": "30-day return divided by the 30-day drawdown (at least 1%), highest first",
-        "pnlPerValue": "30-day PnL divided by the vault’s value, highest first",
-        "followers": "Most depositors first; ranked among the top 50 vaults by value",
-        "leaderShare": "Largest share held by the leader first; ranked among the top 50 vaults by value",
-        "custom": "Rank by your own weights of return, drawdown, steadiness and size"
-      },
-      "clearSearch": "Clear",
-      "reset": "Reset",
-      "headline": {
-        "month": "30 days",
-        "week": "7 days",
-        "apr": "APR",
-        "pnlDay": "PnL 24h",
-        "pnlMonth": "PnL 30 days",
-        "pnlAll": "PnL all time",
-        "drawdown": "Max drawdown, 30 days",
-        "consistency": "Rising, share of the time",
-        "age": "Days old",
-        "tvl": "Value",
-        "riskAdjusted": "Return / drawdown, 30 days",
-        "pnlPerValue": "PnL per $ of value, 30 days",
-        "followers": "Depositors",
-        "leaderShare": "Leader’s stake",
-        "custom": "Your score"
-      },
-      "weight": {
-        "month": "Return, 30 days",
-        "drawdown": "Small drawdown",
-        "consistency": "Steadiness",
-        "tvl": "Size"
-      },
-      "weightsHow": "Score 0–100: each vault’s percentile among those shown by each figure, averaged with these weights. A missing figure counts as the middle.",
-      "detailsNote": "Ranked among the top {count} loaded",
-      "detailsLoading": "Loading details for the top vaults…",
-      "factsFollowers": "depositors",
-      "factsLeader": "leader holds",
-      "factsFee": "fee",
-      "depositsClosed": "Deposits closed",
-      "hideSmallHint": "Hides Hyperliquid vaults under $10K. Our vaults always show.",
-      "suspicion": {
-        "suspicious": "Suspicious",
-        "unusual": "Unusual activity"
-      }
-    },
     "CreateVault": {
-      "title": "Create a vault",
-      "subtitle": "Name it, set your fee and fund it. The settings are written into the vault contract and cannot be changed later.",
       "notDeployed": "Contracts are not deployed on this network yet.",
       "name": "Name",
       "symbol": "Share symbol",
@@ -184,7 +63,7 @@
       "entryFee": "Entry fee",
       "entryFeeHint": "Kept in the vault, up to 1%.",
       "closeSlippage": "Close slippage",
-      "closeSlippageHint": "Worst price, from the oracle and mark, for orders that close a withdrawer’s share of positions; 0.5% to 3%. In a Public vault the withdrawer pays what the closes actually cost, not this limit. Too low on a thin market leaves closes unfilled until a retry round widens it.",
+      "closeSlippageHint": "Worst price, from the oracle and mark, for orders that close a withdrawer’s share of positions; 0.5% to 3%. In a Public vault a withdrawal holds back this limit plus the taker fee on its closes and pays what they actually cost; when that cannot be measured, half the amount held back, at most 5% of the withdrawal. Too low on a thin market leaves closes unfilled until a retry round widens it.",
       "closeFee": "Close fee",
       "closeFeeHint": "If positions are closed for a withdrawal, the withdrawer pays this on the closed notional; it stays in the vault.",
       "compare": {
@@ -226,7 +105,6 @@
       "max": "Max",
       "seedShort": "Not enough USDC: you have {balance}.",
       "hypeShort": "Not enough HYPE for the creation fee and gas: you have {balance} HYPE, this needs {need} HYPE.",
-      "advanced": "Advanced settings",
       "agentKey": "Trading key",
       "agentKeyHint": "Leave empty: a key is created in this browser. Or paste the address of a key you hold elsewhere.",
       "lockup": "Lock-up after a deposit",
@@ -242,7 +120,7 @@
         "spotNote": "Only spot pairs the platform allows can be picked: each trades within 2% of the perp of the same coin, whose oracle prices it.",
         "spotNone": "No spot pair is allowed on this network. The platform allows only pairs that trade within 2% of the same coin's perp; the demo chain has no spot markets.",
         "pricedBy": "priced by {perp}",
-        "selected": "{count} of {max} selected",
+        "selected": "{count} selected",
         "clear": "Clear",
         "remove": "Remove {market}",
         "spotNotAllowed": "Not allowed by the platform",
@@ -262,9 +140,7 @@
         "hip3NotAllowed": "{dex}, not allowed by the platform"
       },
       "modePublic": "Public vault",
-      "modePublicHint": "Rules on-chain. The contract checks every order, so anyone can deposit.",
       "modeFriends": "API vault",
-      "modeFriendsHint": "Only for people who trust you. You still can’t withdraw their money, but the API key can lose it fast: it trades any market, including thin ones where an accomplice takes the other side, and can put the money into another Hyperliquid vault. In return, orders are instant and any market works.",
       "marketsLabel": "Markets you can trade",
       "marketsEdit": "Edit list",
       "marketsDone": "Done",
@@ -275,38 +151,47 @@
       "payNow": "You pay now",
       "payValue": "{seed} + {hype} HYPE",
       "payHint": "{fee} HYPE to create the vault and {gas} HYPE for the gas of its withdrawals.",
-      "sheet": {
-        "unnamed": "Your vault",
-        "note": "What depositors agree to. Fixed once created.",
-        "perHundred": "Of every $100 a depositor earns",
-        "stays": "Stays with them",
-        "you": "Goes to you",
-        "platform": "Platform",
-        "paidWhen": "Paid when they withdraw. A loss costs nothing.",
-        "noOtherFees": "There is no fee to enter or leave.",
-        "otherFees": "Entry fee {entry}, close fee {close}.",
+      "modePublicLine": "rules enforced by the contract; any number of listed markets, at most {max} open positions at once",
+      "modeApiLine": "the leader trades through an API key; limits are not enforced on-chain, depositors trust the leader",
+      "basicsHint": "Depositors see the name on your card. The share symbol is the ERC-20 symbol of the vault's shares (letters and digits, up to 12).",
+      "marketsNoCap": "{count, plural, =0 {No market listed yet.} one {# market listed.} other {# markets listed.}} The list has no cap; the vault can hold positions in at most 30 of them at once.",
+      "bigBlock": "{count} markets make the creation about {gas}M gas, more than a HyperEVM small block holds (3M). It is then mined in a big block (30M gas, about one a minute), which your wallet address has to switch to once on Hyperliquid (the evmUserModify action, \"use big blocks\"). Without it the transaction waits and fails.",
+      "bigBlockDocs": "How to create a vault, in the docs",
+      "exposure": "Exposure cap",
+      "exposureValue": "{x}x the NAV",
+      "exposureNone": "No cap (50x)",
+      "exposureRisk": "Risk level of the cap",
+      "exposureLevel1": "Low risk",
+      "exposureLevel2": "Medium risk",
+      "exposureLevel3": "High risk",
+      "exposureLevel4": "Very high risk",
+      "exposureHint": "All open perp positions together may reach {x} times the vault's value; an order past that is refused by the contract. Fixed for the vault's life, shown on its card as the risk level.",
+      "exposureNoneHint": "The contract skips the exposure check. Depositors see the vault marked very high risk.",
+      "drawdown": "Drawdown stop",
+      "drawdownHint": "Anyone can stop the vault once its share price falls this far from its peak. 3% to 100%; 100% turns the stop off.",
+      "previewLabel": "Live preview: your vault as depositors will see it",
+      "terms": {
+        "title": "Contract terms depositors will see",
+        "mode": "Mode",
         "markets": "Markets",
-        "anyMarket": "Any Hyperliquid market",
-        "eachOrder": "Each order",
-        "withinBand": "within {band} of the oracle price",
-        "withdraw": "Withdraw",
-        "anyTime": "any time",
-        "afterLockup": "after a {duration} lockup"
-      }
-    },
-    "VaultView": {
-      "loading": "Loading vault…",
-      "notFound": "This vault does not exist on this network.",
-      "positions": "Positions",
-      "withdrawals": "Withdrawals",
-      "activity": "Activity",
-      "depositors": "Depositors",
-      "rules": "Rules and safety",
-      "manage": "Vault settings",
-      "idleOnEvm": "{amount} is on HyperEVM, not yet on Hyperliquid: it counts in the vault’s value but is not trading.",
-      "idleMove": "Move to Hyperliquid",
-      "close": "Close",
-      "apiKey": "API key"
+        "band": "±{pct} of the oracle",
+        "order": "{pct} of the NAV per order",
+        "off": "off",
+        "none": "none",
+        "platform": "the platform keeps {pct} of it",
+        "fixed": "Written into the vault contract at creation; no one can change them later."
+      },
+      "steps": {
+        "label": "Steps",
+        "basics": "Name",
+        "mode": "Mode",
+        "rules": "Markets & risk",
+        "key": "Trading key",
+        "terms": "Fees & terms",
+        "seed": "Seed & create"
+      },
+      "back": "Back",
+      "continue": "Continue"
     },
     "VaultOverview": {
       "agent": "API vault",
@@ -354,108 +239,6 @@
       "editShowcase": "Edit showcase",
       "createShowcase": "Add a showcase"
     },
-    "InvestPanel": {
-      "title": "Your position",
-      "connect": "Connect a wallet to deposit or withdraw.",
-      "yourShares": "Shares",
-      "deposit": "Deposit",
-      "max": "Max",
-      "depositHint": "Wallet: {balance}",
-      "tooMuch": "More than you can use",
-      "emergencyBlocked": "Deposits are closed: the emergency stop is on.",
-      "withdraw": "Withdraw",
-      "youGetShares": "You get ≈ {shares} shares",
-      "youGetUsdc": "You get ≈ {assets}",
-      "withdrawHint": "You hold {shares} shares",
-      "depositNow": "Deposit",
-      "withdrawNow": "Withdraw",
-      "depositNote": "Shares are minted at once at the current share price. If it moves more than 1% before your transaction lands, the deposit reverts. Entry fee {fee}%, kept in the vault.",
-      "withdrawNote": "The amount is fixed at once at the current share price. A withdrawal over 10% of your own position (counting your withdrawals today that closed nothing), or more than the vault's free USDC, closes your share of every position first. You pay the leader's close fee of {fee}% on what is closed, and up to {held}% more is held back for slippage and the exchange fee: what the closes do not actually cost comes back to you as a second payout.",
-      "depositNoteWithPlatform": "Shares are minted at once at the current share price. If it moves more than 1% before your transaction lands, the deposit reverts. Entry fee {fee}%, kept in the vault; platform fee {platform}%.",
-      "youGetUsdcAfterFees": "You get ≈ {assets} (after performance fee {performance} and close fee ≈ {close})",
-      "leaderCap": "As the leader you keep at least {pct}% of all shares while others are in the vault: at most {max} shares now. To take everything out, close the vault in Settings at the top of the vault page: trading stops, every position is closed and everyone, you included, is paid the same amount per share.",
-      "youGetExact": "You get {assets} at the current price",
-      "youGetExactAfterClose": "You get {assets} at the current price; {close} is kept for closing your share of every position, and what the closes do not cost comes back",
-      "withdrawError": {
-        "LeaderShareTooLow": "As the leader you keep at least {pct}% of the shares while others are in the vault: at most {max} shares now. To take everything out, close the vault in Settings at the top of the vault page.",
-        "BelowMinimum": "Below the {min} minimum withdrawal. Withdraw more, or all your shares.",
-        "VaultInsolvent": "The vault’s value is zero or negative: nothing can be withdrawn.",
-        "NotActivated": "The vault is not activated yet.",
-        "ZeroAmount": "Enter an amount.",
-        "unknown": "This withdrawal would fail right now. Try a smaller amount or wait a moment."
-      },
-      "amountSlider": "Amount",
-      "depositsClosed": "Deposits are closed: the leader must keep at least {pct}% of the shares and is at that limit now, so the contract refuses any deposit until the leader adds to their stake.",
-      "depositCap": "At most {max} can go in now: more would put the leader under their {pct}% minimum share.",
-      "queue": {
-        "ready": "Your {amount} is on HyperEVM. Confirm in your wallet to receive it.",
-        "coming": "Your {amount} is on its way from Hyperliquid. This takes a few seconds.",
-        "closing": "Your share of positions is being closed for your {amount}. The cost was already taken from it. Next try in {secs} s.",
-        "get": "Receive {amount}"
-      },
-      "held": "The USDC contract refused to send you {amount} earlier. It is kept for you.",
-      "heldClaim": "Receive it",
-      "prompts": {
-        "deposit": "Your wallet asks once: the deposit transaction.",
-        "depositPermit": "Your wallet asks twice: a free signature that lets the vault take this USDC (no gas), then the deposit transaction.",
-        "withdrawNow": "Your wallet asks once: the withdrawal, paid in the same transaction.",
-        "withdraw": "Your wallet asks twice: the withdrawal now, and a few seconds later the payout, once its USDC arrives from Hyperliquid. If someone else's transaction pays you first, the second is not needed.",
-        "withdrawClosing": "Your wallet asks at least twice: the withdrawal now, which starts closing your share of positions, then the payout once they close, usually a few seconds later."
-      },
-      "outsideWarning": "{amount} of this vault is outside the share price right now (see above). A withdrawal now is paid without it. Bring it back first, then withdraw.",
-      "lockupNote": "Shares are locked for {time} after each deposit.",
-      "lockedUntil": "Your shares are locked after your latest deposit until {time} ({left} left).",
-      "suspicious": "Suspicious use of the API key (see above). We do not recommend depositing.",
-      "afterProfitShare": "{value} after the leader's profit share",
-      "withdrawNoteApi": "The amount is fixed at once at the current share price. A withdrawal over 10% of your own position (counting your withdrawals today that closed nothing), or more than the vault's free USDC, closes your share of every position first and pays the leader's close fee of {fee}% plus a {taker}% exchange fee on what is closed.",
-      "emergencyWithdrawBlocked": "The vault is stopped: withdrawals are replaced by the distribution, which pays every holder the same amount per share once the positions are closed (see the stop panel above)."
-    },
-    "CoreAccount": {
-      "title": "Hyperliquid account",
-      "loading": "Loading account…",
-      "error": "Could not reach the Hyperliquid API.",
-      "accountValue": "Account value",
-      "marginUsed": "Margin used",
-      "withdrawable": "Withdrawable",
-      "exposure": "Exposure",
-      "positions": "Positions",
-      "openOrders": "Open orders",
-      "market": "Market",
-      "size": "Size",
-      "entry": "Entry price",
-      "value": "Position value",
-      "pnl": "PnL",
-      "liquidation": "Liq. price (distance)",
-      "side": "Side",
-      "price": "Price",
-      "type": "Type",
-      "buy": "Buy",
-      "sell": "Sell",
-      "cancel": "Cancel",
-      "noPositions": "No open positions",
-      "noOrders": "No open orders",
-      "spot": "Spot",
-      "long": "Long",
-      "short": "Short",
-      "cross": "Cross",
-      "isolated": "Isolated",
-      "balances": "Balances",
-      "live": "Live",
-      "coin": "Coin",
-      "mark": "Mark price",
-      "pnlRoe": "PnL (ROE)",
-      "funding": "Funding",
-      "total": "Total",
-      "perpUsdc": "USDC (perps)",
-      "liveNote": "Hyperliquid account, updates every 4 s",
-      "tradeHistory": "Trade history",
-      "time": "Time",
-      "tradeValue": "Trade value",
-      "fee": "Fee",
-      "closedPnl": "Closed PnL",
-      "noTrades": "No trades yet.",
-      "direction": "Direction"
-    },
     "LeaderPanel": {
       "title": "Vault settings",
       "activateNote": "Your API key works once the vault is activated. The first deposit activates it; to trade before that, activate it now.",
@@ -476,11 +259,6 @@
       "dexes": "HIP-3 markets in NAV",
       "dexesNote": "Add a perp dex index before trading on it, so its balance counts in the NAV. This cannot be undone.",
       "addDex": "Add dex",
-      "close": "Close the vault",
-      "closeNote": "Turns on the emergency stop: your key is revoked, deposits close and anyone can unwind positions and pay out depositors.",
-      "closeVault": "Close vault",
-      "closeConfirm": "Yes, close the vault",
-      "keepOpen": "Keep it open",
       "coreVaults": "HLP and Hyperliquid vaults",
       "coreVaultsNote": "Track a Hyperliquid vault (e.g. HLP) before depositing into it, so its equity counts in the NAV.",
       "trackVault": "Track vault",
@@ -529,15 +307,6 @@
             "Up to 8 DEXes; tracking cannot be undone."
           ]
         },
-        "close": {
-          "title": "Close the vault?",
-          "points": [
-            "Your API key is revoked: no more trading.",
-            "New deposits are refused.",
-            "The same transaction closes every position. Once they are closed anyone can run the distribution, which pays every holder, you included, the same amount per share.",
-            "This cannot be undone."
-          ]
-        },
         "fundGas": {
           "title": "Send {amount} HYPE for gas?",
           "ok": "Send HYPE",
@@ -548,33 +317,6 @@
           ]
         }
       }
-    },
-    "SafetyPanel": {
-      "title": "Safety",
-      "rules": "Anyone can stop the vault if the share price stays more than {drawdown} below its daily checkpoint (or twice that below its highest one) for 10 minutes, seen at least every 2.5 minutes, or if a withdrawal stays unpaid for more than a day and the vault cannot pay it.",
-      "emergencyOn": "The emergency stop is on. Deposits and withdrawal requests are closed, the leader's key is revoked, and the positions are being closed. Once they are, anyone can run the distribution, which pays every holder the same amount per share.",
-      "bringBack": "Bring it back",
-      "trigger": "Trigger emergency stop",
-      "owed": "{amount} is owed to withdrawers.",
-      "confirmTitle": "Stop this vault?",
-      "confirmPoints": [
-        "Trading stops for good: the leader's API key is revoked.",
-        "The same transaction cancels open orders and closes every position. Deposits and withdrawal requests close; once the positions are closed every holder, the leader too, is paid the same amount per share.",
-        "Allowed to the leader any time; to anyone else on a withdrawal unpaid for a day that the vault cannot pay, or on a drawdown past the vault’s limit seen for 10 minutes if it has one. Cannot be undone."
-      ],
-      "confirmCancel": "Cancel",
-      "triggerWhen": "Anyone can stop the vault after a fall of more than {drawdown} below the daily checkpoint that is seen for 10 minutes.",
-      "triggerWhenNow": "Anyone can stop the vault after a fall of more than {drawdown} below the daily checkpoint that is seen for 10 minutes (now {now}).",
-      "record": "Record the drop",
-      "recordTitle": "Record the drop past the limit?",
-      "recordPoints": [
-        "The contract notes the time the share price was past the drawdown limit. Nothing stops yet.",
-        "The drop has to be seen again at least every 2.5 minutes, by anyone. After 10 minutes of sightings the next one stops the vault; after a longer gap the 10 minutes start again.",
-        "If the price comes back above the limit meanwhile, the record is cleared."
-      ],
-      "recorded": "The drop is recorded. Record it again within {gap}; if it is still past the limit in {time}, anyone can stop the vault.",
-      "rulesNoDrawdown": "The leader can stop the vault at any time. Anyone can stop it if a withdrawal stays unpaid for more than a day and the vault cannot pay it.",
-      "recordAgain": "Record it again"
     },
     "Terminal": {
       "loading": "Loading…",
@@ -701,7 +443,17 @@
       "buyLine": "Buy",
       "sellLine": "Sell",
       "aggregation": "Price grouping",
-      "sizeUnit": "Size unit"
+      "sizeUnit": "Size unit",
+      "counted": {
+        "title": "Cancelled orders the vault still counts",
+        "freesIn": "frees in {seconds} s",
+        "checking": "checking…",
+        "releasing": "releasing…",
+        "ready": "can be released",
+        "release": "Release",
+        "hintKey": "The contract keeps a cancelled resting order in the exposure cap until it is {blocks} blocks and {seconds} s old. This page sends the cancel again then, with the trading key.",
+        "hintWallet": "The contract keeps a cancelled resting order in the exposure cap until it is {blocks} blocks and {seconds} s old. Press Release once it can be released (one wallet transaction), or enable trading to have it sent for you."
+      }
     },
     "OrderForm": {
       "side": "Side",
@@ -785,88 +537,47 @@
         ]
       }
     },
-    "Performance": {
-      "metric": "What to show",
-      "window": "Period",
-      "metricReturn": "Return",
-      "metricEarned": "Earned",
-      "loading": "Reading history from HyperEVM…",
-      "empty": "The chart starts once the vault has a day of history.",
-      "rangeShort": {
-        "7d": "7D",
-        "30d": "30D",
-        "all": "All"
-      },
-      "emptyVault": "The vault holds under $10 across a few shares, so returns would not be meaningful and are not shown.",
-      "metricMine": "Yours",
-      "mineNow": "You have made"
-    },
-    "Activity": {
-      "empty": "No deposits or withdrawals yet.",
-      "when": "When",
-      "what": "Event",
-      "who": "Account",
-      "amount": "Amount",
-      "you": "You",
-      "kind": {
-        "deposit": "Deposit",
-        "withdrawal": "Withdrawal requested",
-        "paid": "Withdrawal paid",
-        "emergency": "Emergency stop",
-        "seed": "Leader’s seed deposit"
-      }
-    },
-    "Depositors": {
-      "empty": "Nobody holds shares yet.",
-      "holder": "Holder",
-      "shares": "Shares",
-      "stake": "Stake",
-      "value": "Value",
-      "leader": "Leader",
-      "platform": "Platform",
-      "you": "You",
-      "pnl": "All-time PnL",
-      "days": "Days in"
-    },
-    "KeyTerms": {
-      "performanceFee": "Performance fee",
-      "performanceFeeHint": "Each depositor pays it on their own gain above the price they paid, when they withdraw.",
-      "entryFee": "Entry fee",
-      "closeFee": "Close fee",
-      "closeFeeHint": "Paid by a withdrawer only if positions have to be closed for them; it stays in the vault.",
-      "leaderStake": "Leader’s own stake",
-      "leaderStakeHint": "Share of the vault the leader holds. It gains and loses at the same rate as yours.",
-      "stop": "Emergency stop at",
-      "stopHint": "Anyone can stop the vault if the share price stays this far below its daily checkpoint (or twice this below its highest one) for 10 minutes, seen at least every 2.5 minutes. Off: only the leader, or a withdrawal unpaid for a day, can stop it.",
-      "entryFeeHint": "Taken from each deposit and left in the vault, for the existing holders.",
-      "platformFee": "Platform fee on deposit",
-      "platformFeeHint": "Taken from each deposit and paid to the platform. It does not come out of the vault’s assets.",
-      "platformShare": "Platform’s share",
-      "platformShareHint": "{shares} shares: the platform’s cut of the performance fee, kept in the vault until the platform withdraws it.",
-      "lockup": "Lock-up",
-      "noLockup": "None",
-      "lockupHint": "How long a depositor's shares stay locked after their latest deposit. Set at creation; it cannot change.",
-      "buffer": "Kept on HyperEVM",
-      "bufferHint": "Share of the vault kept as USDC on HyperEVM, so most withdrawals are paid in the same transaction.",
-      "stopOff": "Off"
-    },
     "HyperliquidVault": {
+      "loading": "Loading…",
       "notFound": "Hyperliquid does not know this vault.",
-      "allVaults": "All vaults",
-      "onHyperliquid": "Hyperliquid",
-      "protocol": "Protocol",
-      "leaderVault": "Leader vault",
-      "closed": "Closed",
-      "leader": "Leader",
+      "native": "A native Hyperliquid vault: its rules are set by Hyperliquid, not by an OpenVaults contract. Figures come from Hyperliquid's API.",
       "openOnHyperliquid": "Open on Hyperliquid",
-      "tvl": "Value locked",
-      "month": "30-day return",
-      "apr": "APR",
-      "drawdown": "Max drawdown",
-      "leaderShare": "Leader’s share",
-      "about": "About",
+      "by": "by",
+      "protocol": "Protocol vault",
+      "leaderVault": "Leader vault",
+      "open": "Open",
+      "closed": "Closed",
+      "noShares": "no shares: Hyperliquid vaults track equity per depositor",
+      "tvlSub": "account value on Hyperliquid",
+      "pnlBased": "from Hyperliquid's PnL history",
+      "drawdownSub": "of the PnL index over the history shown",
+      "followersCapped": "Hyperliquid lists at most 100 depositors.",
+      "stakeSub": "{usd} of the vault",
+      "fee": "Leader fee",
+      "feeSub": "of depositors' profit, set by Hyperliquid's rules",
+      "lockup": "Lock-up",
+      "lockupValue": "{days, plural, one {# day} other {# days}}",
+      "lockupSub": "after each deposit, Hyperliquid's rule",
+      "chart": "PnL index",
+      "chartAria": "{name}, PnL index",
+      "chartNote": "An index built from the vault's PnL and account value history; deposits and withdrawals do not move it.",
+      "noHistory": "No history from Hyperliquid yet.",
+      "wayIn": "Ways in",
+      "tabs": {
+        "positions": "Positions",
+        "depositors": "Depositors",
+        "about": "About"
+      },
+      "dep": {
+        "wallet": "Depositor",
+        "equity": "Equity",
+        "pnl": "All-time PnL",
+        "days": "Days in",
+        "leader": "Leader",
+        "none": "No depositors listed."
+      },
       "noDescription": "The leader has not described this vault.",
-      "aboutRules": "Hyperliquid locks each deposit into this vault for {days, plural, one {# day} other {# days}}, and a new deposit restarts the lock. Figures here come from Hyperliquid’s API; return is time-weighted, so deposits and withdrawals do not count as performance."
+      "aboutRules": "Hyperliquid locks each deposit into this vault for {days, plural, one {# day} other {# days}}, and a new deposit restarts the lock. Figures here come from Hyperliquid's API; return is time-weighted, so deposits and withdrawals do not count as performance."
     },
     "WrapperPanel": {
       "title": "Invest",
@@ -915,7 +626,7 @@
     },
     "Admin": {
       "title": "Platform settings",
-      "intro": "Everything the platform can change, read live from the contracts. Anyone can view this page; only the owner wallet can save. Settings apply only to vaults created afterwards. Nobody can change a vault that already exists.",
+      "intro": "Everything the platform can change, read live from the contracts. Anyone can view this page; only the owner wallet can save. Settings apply only to vaults created afterwards, except six operational parameters every vault reads live (minimum withdrawal, taker fee on closes, close slippage cap, close retry delay, trading key validity, HyperCore credit window), each held to bounds written in the factory. Nobody can change a vault’s own settings.",
       "notDeployed": "Not deployed on this network.",
       "youAreOwner": "You are the owner",
       "readOnly": "Read only",
@@ -976,7 +687,7 @@
       "withdrawalGrace": "Unpaid withdrawal before anyone can stop the vault",
       "drawdownWindow": "Drawdown checkpoint window",
       "emergencyBand": "Emergency close band",
-      "maxMarkets": "Max markets (public vaults)",
+      "maxActive": "Most assets held at once (public vaults)",
       "maxDexes": "Max HIP-3 dexes",
       "maxSpots": "Max tracked spot tokens",
       "maxCoreVaults": "Max tracked HyperCore vaults",
@@ -1046,60 +757,6 @@
       "maxLockup": "Longest share lock-up a leader may set",
       "constantsLink": "Hardcoded values (contracts and site)",
       "range": "Between {floor} and {cap}."
-    },
-    "HeroFigures": {
-      "value": "Vault value",
-      "totalPnl": "Total PnL",
-      "roi30": "30d",
-      "drawdown": "max DD",
-      "unrealized": "Unrealized PnL",
-      "inProfit": "{count} in profit",
-      "inLoss": "{count} in loss",
-      "noPositions": "No open positions",
-      "funding": "Funding",
-      "fundingNote": "+ received, − paid",
-      "positionValue": "Position value",
-      "positions": "{count, plural, one {# position} other {# positions}}",
-      "holders": "{count, plural, one {# depositor} other {# depositors}}",
-      "netExposure": "Net exposure",
-      "netLong": "Net long",
-      "netShort": "Net short",
-      "long": "Long",
-      "short": "Short",
-      "leverage": "Effective leverage",
-      "nearestLiq": "Nearest liquidation",
-      "marginUsage": "Margin usage",
-      "withdrawable": "Withdrawable",
-      "onCore": "Hyperliquid",
-      "onEvm": "HyperEVM",
-      "leaderShort": "Leader",
-      "lockShort": "{days}d lock",
-      "owed": "owed to withdrawals",
-      "performanceFee": "Performance fee",
-      "entryFee": "Entry",
-      "closeFee": "Close",
-      "onProfit": "On profit above the previous high"
-    },
-    "HomeHero": {
-      "title": "Trading vaults on Hyperliquid",
-      "lead": "A leader trades the vault’s Hyperliquid account. Withdrawals go only through the vault contract, to depositors, in proportion to their shares. Opening a vault does not require the 10,000 USDC that Hyperliquid asks for its own vaults.",
-      "point1": "Deposit and withdraw any time at the live share price",
-      "point2": "Every trade is on Hyperliquid; the leader cannot withdraw your money",
-      "point3": "Hyperliquid’s own vaults are listed too, and you can deposit into them from HyperEVM",
-      "onHyperliquid": "{count} vaults on Hyperliquid",
-      "create": "Create a vault",
-      "mineTitle": "Your deposits",
-      "connect": "Connect a wallet to see what you hold and how it did over 30 days.",
-      "loading": "Looking up your deposits…",
-      "none": "Pick a vault in the list and deposit USDC. It will show up here.",
-      "noneNoUsdc": "To deposit you need USDC on HyperEVM, Hyperliquid’s own chain.",
-      "colVault": "Vault",
-      "colMonth": "30d",
-      "colValue": "Yours",
-      "openApp": "Open app",
-      "howItWorks": "How it works",
-      "connectTitle": "Your vaults will be here",
-      "noneTitle": "Nothing here yet"
     },
     "Tx": {
       "wallet": "Confirm in your wallet",
@@ -1208,9 +865,11 @@
         "EmergencyConditionNotMet": "The stop is not allowed yet: no withdrawal unpaid for a day, and no drawdown past the vault’s limit if it has one.",
         "MarketNotAllowed": "This market is not allowed in this vault.",
         "PriceOutOfBand": "The price is too far from the oracle.",
-        "OrderTooLarge": "The order is over this vault’s size limit, or would take its positions past 3 times its value. Orders still resting count until they are cancelled.",
-        "CloidRequired": "A resting order that can open a position needs its own client order id.",
-        "MarkOffOracle": "The market’s price is more than 1% from its oracle. Deposits and withdrawals wait until it is back.",
+        "OrderTooLarge": "The order is over this vault’s size limit, or would take its perp positions past the vault’s exposure cap. A resting order counts until a cancel releases it, at least 30 blocks and 30 seconds after it was placed.",
+        "CloidRequired": "An order needs a client order id never used before: every resting order that can open a position, and any order that names one.",
+        "MarkOffOracle": "This HIP-3 market’s mark price is further from its oracle than the vault’s price band, so the contract refuses the order. Try again once they are closer.",
+        "TooManyOpen": "The vault already holds 30 markets and tokens, the most a public vault may hold at once. Close a position and prune its market first.",
+        "CannotPrune": "This market cannot be pruned yet: it still holds a position or a token worth 10 USD or more, has a counted resting order or something on hold, or its last order or cancel is less than 30 blocks old.",
         "NotReady": "Not yet: a deposit is still on its way to Hyperliquid, or this needs to wait a few blocks. Try again in a few seconds.",
         "WrongMode": "Not available in this vault’s trading mode.",
         "NotVault": "This contract was not created by the platform's vault factory.",
@@ -1266,17 +925,15 @@
       },
       "clearProfile": {
         "title": "Remove the showcase"
+      },
+      "approveBuilder": {
+        "title": "Approve the platform builder",
+        "note": "Approves the factory’s current builder fee for this vault’s Hyperliquid account."
+      },
+      "reactivate": {
+        "title": "Count a market again",
+        "note": "Puts a market the share price stopped reading back in the active set."
       }
-    },
-    "PlatformStats": {
-      "tvl": "In OpenVaults",
-      "vaults": "Vaults",
-      "modes": "{agent} API, {strict} public",
-      "month": "30 days",
-      "weighted": "weighted by value",
-      "hyperliquid": "On Hyperliquid",
-      "hlTvl": "{amount} in total",
-      "barLabel": "How the money is split across OpenVaults"
     },
     "Emergency": {
       "badge": "Stopped",
@@ -1433,7 +1090,7 @@
           "title": "Withdrawal",
           "lead": "The amount is fixed in your transaction. If the vault holds the USDC on HyperEVM you are paid in it; otherwise the USDC comes from Hyperliquid a block later and one more call pays you. Payouts go in request order.",
           "s1": "withdraw(shares, minAssets, markets)",
-          "s2": "Amount fixed at the live price. Over 10% of your own position, or more than its free USDC: your share of positions is closed",
+          "s2": "Amount fixed at the live price, held perps valued at the side worse for you. Your share of every position is closed",
           "s3": "Paid at once when HyperEVM holds the USDC",
           "s4": "Otherwise free USDC asked from Hyperliquid",
           "s5": "It arrives a block later",
@@ -1451,7 +1108,7 @@
       "feesTitle": "Where fees go",
       "feesLead": "Leaders’ fees are set when a vault is created and never change. The platform’s cut is taken from them, not added on top, except a fee on deposits where one applies.",
       "fee": {
-        "performance": "Performance fee: on profit above the previous high, paid in new shares, so no money leaves the account. Part of it goes to the platform.",
+        "performance": "Performance fee: on each depositor’s own gain above the average price they paid per share, taken from their shares when they withdraw, so no money leaves the account. Part of it goes to the platform.",
         "entry": "Entry fee: stays in the vault, for those already in.",
         "close": "Close fee: when positions are closed for a withdrawer, they pay the leader’s close fee on their share; in a public vault also what the closes actually cost (the worst case is held back, the rest comes back). It stays in the vault.",
         "creation": "Creation fee: paid in HYPE by the leader, once.",
@@ -1478,7 +1135,7 @@
         },
         "withdraw": {
           "title": "Withdrawal",
-          "body": "You hand your shares to the vault. Ten seconds later the amount is fixed at the lower of the price then and now. The vault brings USDC back from Hyperliquid, closing your share of positions if needed, and pays withdrawals in the order they were asked. No one has to approve it."
+          "body": "You hand your shares to the vault and the amount is fixed at once, at the live share price. The vault closes your share of every position, brings USDC back from Hyperliquid when HyperEVM does not hold enough, and pays withdrawals in the order they were asked. No one has to approve it."
         },
         "fees": {
           "title": "Fees",
@@ -1542,8 +1199,8 @@
         "strictCell": {
           "speed": "A few seconds (CoreWriter delay)",
           "checks": "The contract, before sending",
-          "markets": "Up to 6 perps and allowed spot pairs, chosen at creation",
-          "leverage": "Default per position (CoreWriter can’t change it); all positions at most 3x the vault",
+          "markets": "Perps and allowed spot pairs listed at creation, any number; at most 30 held at once",
+          "leverage": "Default per position (CoreWriter can’t change it); all positions within the exposure cap the leader set",
           "drain": "Orders outside the price band are refused; a mark pushed on a thin market is not",
           "suits": "Larger deposits that need on-chain checks"
         }
@@ -1610,11 +1267,11 @@
           ],
           "leaderTrades": [
             "The leader uses the free USDC before mine arrives",
-            "USDC owed to withdrawals stays on HyperEVM, and the leader cannot send it back. If it was not free in time, the payout call closes your share of positions instead."
+            "USDC owed to withdrawals stays on HyperEVM, and the leader cannot send it back. If it was not free in time, your payout waits for the closes your withdrawal started, and a retry round closes what is still missing."
           ],
           "large": [
             "My withdrawal is more than the vault's free USDC",
-            "Your share of every position is closed. You pay the close fee and, in a public vault, what the closes actually cost; the rest of what was held back comes back. Three transactions instead of two."
+            "Every withdrawal closes your share of every position; here the payout also waits for those closes to free the USDC. You pay the close fee and, in a public vault, what the closes actually cost; the rest of what was held back comes back. Three transactions instead of two."
           ],
           "stopWait": ["The leader stops the vault while I wait", "Your withdrawal is paid as usual."],
           "overdue": [
@@ -1679,11 +1336,11 @@
           ],
           "selfTrade": [
             "The leader buys a token they created, or trades a thin market against their own second account",
-            "That money is gone: it was paid to another account in a trade. Only the leader’s own stake in the vault limits it. In a public vault such an order is refused outside the price band, but a mark pushed on a thin book is not, and it moves the share price. Public vaults pause deposits and withdrawals while a held market’s mark is more than 1% from its oracle."
+            "That money is gone: it was paid to another account in a trade. Only the leader’s own stake in the vault limits it. In a public vault such an order is refused outside the price band, but a mark pushed on a thin book is not, and it moves the share price. A public vault prices a deposit with each held long at the higher of mark and oracle (a short at the lower) and a withdrawal at the other side, so a pushed mark sells no cheap shares and pays no leaver extra."
           ],
           "liquidated": [
             "The leader trades with high leverage and the account is liquidated",
-            "The loss is real: no contract can prevent a liquidation. This can happen in a public vault too, also after a mark pushed on a thin market; there all perp positions together are capped at 3x the vault’s value."
+            "The loss is real: no contract can prevent a liquidation. This can happen in a public vault too, also after a mark pushed on a thin market; there all perp positions together stay within the exposure cap the leader set at creation, 1x to 50x the vault’s value (50x means no cap)."
           ],
           "resting": [
             "The vault is stopped, but the leader's orders still rest on the book",
@@ -1750,6 +1407,13 @@
         ],
         "ok": "Bring back and stop",
         "cancel": "Cancel"
+      },
+      "hidden": {
+        "title": "Markets the share price does not read",
+        "lead": "The vault holds a position or token in a listed market that the contract stopped reading, usually an order that filled after the market was pruned. Until someone counts it again, withdrawals and the stop do not close it, and the share price may leave it out. Anyone can send the call.",
+        "ready": "Ready: the contract confirms it holds something here.",
+        "waits": "Waits a few seconds: a withdrawal’s closing cost is being measured.",
+        "cta": "Count it again"
       }
     },
     "Suspicion": {
@@ -1811,6 +1475,285 @@
         "profiles": "Vault showcases"
       }
     },
+    "Landing": {
+      "openApp": "Open app",
+      "example": "example",
+      "live": "live",
+      "network": {
+        "mainnet": "mainnet",
+        "testnet": "testnet",
+        "local": "local devnet"
+      },
+      "navBar": {
+        "home": "OpenVaults home",
+        "label": "Sections",
+        "terms": "Terms",
+        "markets": "Markets",
+        "pricing": "NAV",
+        "params": "Parameters",
+        "review": "Review"
+      },
+      "hero": {
+        "eyebrow": "Vaults on Hyperliquid, HyperEVM {network}",
+        "titleTop": "Managed trading",
+        "titleBottom": "on your terms.",
+        "sub": "A trader runs the vault. Its rules sit in a contract you can read, and the leader can’t change them after launch.",
+        "contracts": "Read the contracts",
+        "howItWorks": "How it works"
+      },
+      "stats": {
+        "label": "Platform figures",
+        "tvl": "in vaults",
+        "vaults": "vaults",
+        "earned": "made for depositors, 30d"
+      },
+      "mode": {
+        "strict": "Public",
+        "agent": "API",
+        "strictLong": "Public vault",
+        "agentLong": "API vault",
+        "agentHint": "Limits not enforced on-chain; you trust the leader",
+        "stopped": "Stopped"
+      },
+      "table": {
+        "title": "Vaults",
+        "live": "live",
+        "all": "All {count}",
+        "vault": "Vault",
+        "mode": "Mode",
+        "tvl": "TVL",
+        "month": "30d",
+        "price": "Share price",
+        "drawdown": "Max DD, 30d",
+        "source": "Read from the vault contracts every 15 seconds",
+        "loading": "Loading vaults…",
+        "notDeployed": "No vault factory on this network yet.",
+        "empty": "No vaults yet.",
+        "createFirst": "Create the first one"
+      },
+      "terms": {
+        "kicker": "Terms",
+        "source": "live: {name}",
+        "title": "Read the contract before you deposit.",
+        "body": "Every line on the right was fixed when this vault was created and is read from its contract on HyperEVM. The leader can’t raise any of it. Deposit USDC, get shares at the live share price, withdraw to your own wallet.",
+        "fine": "The largest public vault on the platform, read live. Every vault page shows the same terms.",
+        "loading": "Reading the vault contract…",
+        "none": "No public vault is live yet. Its terms will show here once one is created.",
+        "create": "Create one",
+        "leader": "leader {address}",
+        "sourcify": "Code verified on Sourcify",
+        "open": "Open vault",
+        "rows": {
+          "markets": "Markets",
+          "marketsNote": "{count} listed, at most {max} held at once",
+          "orderPrice": "Order price",
+          "orderPriceValue": "within ±{band} of the oracle",
+          "orderPriceNote": "orders outside are rejected",
+          "maxOrder": "Largest order",
+          "maxOrderValue": "{pct} of the vault’s value",
+          "performanceFee": "Performance fee",
+          "performanceFeeNote": "of your own gain above the price you paid per share",
+          "entryFee": "Entry fee",
+          "entryFeeNote": "kept in the vault",
+          "platformFee": "Platform fee on deposits",
+          "closeFee": "Close fee",
+          "closeFeeNote": "on the positions closed for you when you leave",
+          "leaderShare": "Leader keeps at least",
+          "leaderShareValue": "{pct} of the vault",
+          "drawdown": "Drawdown limit",
+          "drawdownOff": "off",
+          "drawdownNote": "past it, anyone can stop the vault",
+          "lockup": "Lock-up after a deposit",
+          "lockupNone": "none",
+          "buffer": "Kept as cash",
+          "bufferNote": "on HyperEVM, so withdrawals pay out at once",
+          "payout": "Withdrawals go to",
+          "payoutValue": "your own wallet only"
+        }
+      },
+      "markets": {
+        "kicker": "Markets",
+        "title": "What a vault may trade is decided once.",
+        "body": "In a public vault the contract checks every order and rejects one that breaks a rule. An API vault is the other mode: the leader trades through an API key, the limits are not enforced on-chain, and depositors trust the leader. The app marks those vaults API.",
+        "tries": "The leader tries to",
+        "rows": {
+          "listed": "Trade a market listed at creation (the list has no length limit)",
+          "unlisted": "Trade a market not on that list",
+          "open": "Hold more than {max} markets and tokens at once",
+          "band": "Place an order outside the vault’s price band around the oracle (at most ±{band}%)",
+          "exposure": "Go past the vault’s exposure cap (the leader picks {min}x to {none}x; {none}x means no cap)",
+          "order": "Send one order larger than the vault’s order limit",
+          "spot": "Trade a spot pair the platform hasn’t allowed",
+          "withdraw": "Withdraw the vault’s money to their own wallet"
+        },
+        "cell": {
+          "allowed": "Allowed",
+          "rejected": "Rejected",
+          "notEnforced": "Not enforced",
+          "impossible": "Impossible"
+        },
+        "note": "Allowed spot pairs are valued at the same coin’s perp oracle. API means you trust the leader: the key can lose the vault’s money in trades the contract never sees."
+      },
+      "pricing": {
+        "kicker": "NAV",
+        "title": "A pushed price can’t buy you cheap shares or pay you extra.",
+        "body": "The share price is read from the vault’s HyperCore account. Allowed spot tokens count at the same coin’s perp oracle, not the order book. In a public vault, when a held perp’s mark drifts from its oracle, a deposit is priced at the side worse for the depositor and a withdrawal at the side worse for the leaver. Nothing pauses.",
+        "panel": "Held long: mark against oracle",
+        "dia": {
+          "title": "A deposit pays the higher price and a withdrawal gets the lower one while the mark is pushed",
+          "desc": "The oracle price and the mark price of a held long run close together. For a stretch the mark is pushed above the oracle. During it a deposit is priced at the mark, the higher price, and a withdrawal at the oracle, the lower one. Deposits and withdrawals stay open the whole time.",
+          "deposit": "deposit: the higher price",
+          "withdrawal": "withdrawal: the lower price",
+          "pushed": "mark pushed up",
+          "oracle": "oracle",
+          "mark": "mark",
+          "open": "deposits and withdrawals stay open",
+          "noPause": "no pause"
+        },
+        "kv": {
+          "source": "Share price source",
+          "sourceValue": "the vault’s HyperCore account, read by the contract",
+          "spot": "Spot tokens valued at",
+          "spotValue": "the same coin’s perp oracle",
+          "deposit": "Deposit price",
+          "depositValue": "longs at the higher of mark and oracle, shorts at the lower",
+          "withdrawal": "Withdrawal price",
+          "withdrawalValue": "longs at the lower, shorts at the higher",
+          "pause": "Pause on a price gap",
+          "pauseValue": "none",
+          "closing": "Closing a leaver’s share",
+          "closingValue": "paid by the leaver"
+        }
+      },
+      "stop": {
+        "kicker": "Emergency stop",
+        "title": "Past the drawdown limit, anyone can stop the vault.",
+        "body": "The leader doesn’t have to agree. The drop is measured from a checkpoint that rolls forward every {hours} hours, and it must be seen for {minutes} minutes in a row, so a brief spike can’t trigger it. The leader can stop the vault at any time, and so can anyone if a withdrawal stays unpaid for {grace} hours. After a stop every holder is paid the same amount per share, whether they act first or last; the performance fee still comes only from each holder’s own gain.",
+        "panel": "Share price",
+        "meta": "drawdown limit 15%",
+        "dia": {
+          "title": "The share price falls through the drawdown limit, stays below it, and the vault is stopped",
+          "desc": "The share price rises to a peak, then falls through the dashed drawdown limit. After it has stayed below the limit for {minutes} minutes anyone can stop the vault. From there the line is flat: every holder gets the same amount per share.",
+          "start": "start",
+          "limit": "drawdown limit",
+          "seen": "seen {minutes} min",
+          "anyone": "anyone can stop it here",
+          "noSignature": "no leader signature needed",
+          "same": "same payout per share",
+          "everyone": "for every holder, first or last",
+          "peak": "peak"
+        }
+      },
+      "params": {
+        "kicker": "Parameters",
+        "title": "The leader sets the terms once. You see what they mean.",
+        "body": "These are the settings a leader picks when creating a vault, within the platform’s limits. Move a slider and the right side shows what a $10,000 deposit would pay out. After launch none of them can change.",
+        "fine": "Creating a vault takes a seed of at least {seed} USDC and a {fee} HYPE fee. The platform takes {entry} of each deposit and {share} of the leader’s performance fee.",
+        "fineSeed": "Creating a vault takes a seed of at least {seed} USDC.",
+        "panel": "Create vault: terms",
+        "meta": "set once at creation",
+        "none": "none",
+        "days": "{count, plural, one {# day} other {# days}}",
+        "daysUnit": "days",
+        "off": "no drawdown stop",
+        "stopAt": "stop past {pct}",
+        "read": "Depositors will read",
+        "line": "{perf} of gain above your entry price, {entry} in, {close} on closes, lock-up {lock}, {stop}, leader keeps at least {skin}",
+        "work": "On a {amount} deposit",
+        "slider": {
+          "perf": "Performance fee",
+          "entry": "Entry fee, kept in the vault",
+          "close": "Close fee for leavers",
+          "skin": "Leader keeps at least",
+          "lock": "Lock-up after a deposit",
+          "drawdown": "Drawdown limit (100% turns it off)",
+          "ret": "Example: vault return while you are in"
+        },
+        "rows": {
+          "platformFee": "Platform fee on deposits, {pct}",
+          "platformFeeLoading": "Platform fee on deposits",
+          "entryFee": "Entry fee, stays in the vault",
+          "atEntry": "Shares worth at entry",
+          "grown": "After a {ret} vault return",
+          "perfFee": "Performance fee",
+          "perfSplit": "to leader / platform ({platform} of the fee)",
+          "closeFee": "Close fee on withdrawal",
+          "receive": "You receive"
+        },
+        "noFee": "No performance fee while your shares are worth less than you paid.",
+        "assume": "Example: assumes the vault holds positions worth 1x its value, so leaving closes positions worth what you take. The taker fee and slippage of those closes come on top."
+      },
+      "review": {
+        "kicker": "Review",
+        "title": "Reviewed in public. Not audited.",
+        "body": "No security firm has audited OpenVaults. The contracts were reviewed with frontier AI models and by contributors. Findings are tracked as public GitHub issues, and every fix comes with a regression test.",
+        "panel": "Review status",
+        "steps": {
+          "source": {
+            "title": "Source code",
+            "text": "Open source on GitHub.",
+            "link": "Repository",
+            "status": "public"
+          },
+          "verified": {
+            "title": "Deployed contracts",
+            "text": "Mainnet code verified on Sourcify.",
+            "link": "VaultFactory on Sourcify",
+            "status": "verified"
+          },
+          "review": {
+            "title": "Review",
+            "text": "Frontier AI models and contributors.",
+            "link": "What the contracts guarantee",
+            "status": "reviewed"
+          },
+          "findings": {
+            "title": "Findings",
+            "text": "Each one filed as a public GitHub issue.",
+            "link": "Issues",
+            "status": "public"
+          },
+          "fixes": {
+            "title": "Fixes",
+            "text": "Each fix comes with a regression test.",
+            "link": "Test list",
+            "status": "tested"
+          },
+          "suites": {
+            "title": "Invariant and fuzz suites",
+            "text": "Run against a HyperCore simulator.",
+            "link": "Test list",
+            "status": "in repo"
+          },
+          "audit": {
+            "title": "Security firm audit",
+            "text": "Not done. Size your deposit with that in mind.",
+            "link": "Known risks",
+            "status": "not audited"
+          }
+        }
+      },
+      "vaults": {
+        "kicker": "Vaults",
+        "title": "Every vault gets its own ink.",
+        "body": "The marbling is drawn from the vault’s address and its last 30 days: greens and gold after a gain, vermilion after a loss. Open any row to see its terms."
+      },
+      "close": {
+        "titleTop": "Pick a vault. Read its terms.",
+        "titleBottom": "Deposit USDC.",
+        "body": "Shares at the live share price. Withdraw any time, unless the leader set a lock-up.",
+        "seeVault": "See the largest vault",
+        "create": "Create a vault"
+      },
+      "footer": {
+        "github": "GitHub",
+        "docs": "Docs",
+        "security": "Security",
+        "terms": "Terms of Use",
+        "risks": "Risk disclosure",
+        "note": "Not audited by a security firm. Reviewed with frontier AI models. Not affiliated with Hyperliquid."
+      }
+    },
     "Footer": {
       "legal": "Legal",
       "terms": "Terms of Use",
@@ -1866,16 +1809,17 @@
             "body": [
               "We never hold your funds, your wallet or its keys. Deposits sit in vault contracts and their Hyperliquid accounts.",
               "Each vault is its own contract: a non-upgradeable clone (EIP-1167) created by the VaultFactory contract, with its own HyperCore account at the same address. Nobody can change a vault’s code after it is created.",
-              "The platform owner cannot move depositors’ funds, stop withdrawals or change an existing vault’s settings.",
-              "The platform owner can: change the settings for vaults created from then on (creation fee, platform share of the performance fee, platform entry fee, limits on leaders’ settings, the fee recipient, the builder address and builder fee rate); pause vault creation; enable or disable each vault type; allow spot markets and HIP-3 dexes for new public vaults; and withdraw from the FeeRouter contract the fees the platform has earned.",
-              "Platform settings are copied into each vault when it is created. A later change applies only to vaults created after it.",
+              "The platform owner cannot move depositors’ funds, stop withdrawals or change a vault’s own settings (its fees, limits, markets, trading mode and exposure cap).",
+              "The platform owner can: change the settings for vaults created from then on (creation fee, platform share of the performance fee, platform entry fee, limits on leaders’ settings, the fee recipient, the builder address and builder fee rate, at most 0.1% of an order’s notional); pause vault creation; enable or disable each vault type; allow spot markets and HIP-3 dexes for new public vaults; and withdraw from the FeeRouter contract the fees the platform has earned.",
+              "Most platform settings are copied into each vault when it is created, and a later change applies only to vaults created after it. Six operational parameters are the exception: every vault reads them live from the VaultFactory contract, vaults created before a change included, and the owner can set each only within bounds written in that contract. They are: the minimum withdrawal (1 to 100 USDC, 10 by default); the taker fee charged on a withdrawal’s closes (0% to 0.2%, 0.05% by default); the widest price limit of a withdrawal’s retry closes (1% to 5%, 3% by default); the wait between closing rounds (10 seconds to 10 minutes, 30 seconds by default); the longest validity of a public vault’s trading key (1 to 180 days, 180 by default; a key already set keeps its expiry); and the number of blocks a transfer or action may take to show on HyperCore (5 to 60, 10 by default). Every change is recorded on-chain as an event, and each vault page shows the live values. None of them lets the owner take money from a vault or refuse a withdrawal of all your shares.",
+              "A new builder address, or a lower builder fee rate, can be passed on to an existing vault by anyone. A higher rate reaches an existing vault only if its leader approves it.",
               "Keys the Interface makes for leaders (API keys and trading keys) are generated and stored in the leader’s browser. We never receive them. Clearing browser data deletes them from that browser."
             ]
           },
           {
             "title": "4. Two kinds of vault",
             "body": [
-              "Public vault: the leader’s orders go through the vault contract, which checks each one before sending it to Hyperliquid. The market must be on the vault’s list, the price within the vault’s band around the oracle price (at most 2%), and the size within the vault’s maximum order size.",
+              "Public vault: the leader’s orders go through the vault contract, which checks each one before sending it to Hyperliquid. The market must be on the vault’s list, the price within the vault’s band around the oracle price (at most 2%), the size within the vault’s maximum order size, and all perp positions together within the exposure cap the leader set at creation (1x to 50x the vault’s value; 50x means no cap). A public vault may list any number of markets but hold at most 30 markets and spot tokens at once.",
               "API vault: the leader trades with an API key through Hyperliquid’s API. The contract does not see or check these orders. The key can also move the vault’s money to sub-accounts of the vault’s Hyperliquid account and to other places on that account that the contract does not count. An API vault is only for depositors who trust its leader."
             ]
           },
@@ -1889,8 +1833,8 @@
               "Platform share of the performance fee (platformFeeShareBps): at most 50% of the performance fee. It comes out of the leader’s fee, not on top of it, and goes to the FeeRouter in vault shares.",
               "Platform entry fee (platformEntryFeeBps): at most 1% of each deposit, paid in USDC to the FeeRouter.",
               "Creation fee: a fixed amount of HYPE the leader pays to create a vault.",
-              "Builder fee: charged by Hyperliquid on orders sent through its API with the platform’s builder code, up to the rate the vault approves when it activates. Hyperliquid caps builder fees at 0.1% on perps and 1% on spot. Orders a public vault sends through its contract carry no builder fee.",
-              "Withdrawal closing cost: when a withdrawal has to close part of the vault’s positions, the withdrawer pays once the worst-case cost of closing their share: the vault’s close slippage limit (at most 3%), 0.05% for Hyperliquid’s taker fee, and the close fee. It stays in the vault.",
+              "Builder fee: charged by Hyperliquid on orders sent through its API with the platform’s builder code, up to the rate the vault has approved. The VaultFactory contract caps that rate at 0.1% of an order’s notional. Orders a public vault sends through its contract carry no builder fee.",
+              "Withdrawal closing cost: every withdrawal closes its share of the vault’s positions, and the withdrawer pays the close fee on the slices sent. In a public vault the withdrawal also holds back the worst case of those closes: the vault’s close slippage limit (at most 3%) plus the platform’s taker fee (0.05% by default). Once the closes are measured, the measured cost is kept, up to the amount held back, and the rest is paid back. If the cost cannot be measured, half of the amount held back is kept, at most 5% of the withdrawal, and the rest is paid back. In an API vault the withdrawer pays the close fee and the taker fee. What is kept stays in the vault.",
               "Hyperliquid’s own trading fees and HyperEVM gas apply as well."
             ]
           },
@@ -1899,9 +1843,10 @@
             "body": [
               "A deposit buys shares at once at the live share price.",
               "A withdrawal fixes its amount at once at the live share price. It is paid in the same transaction when the vault holds enough USDC on HyperEVM. Otherwise the vault asks HyperCore for the USDC, which arrives a block later, and any later call pays it out. Withdrawals are paid in the order they were made.",
-              "When free USDC is short, or when the day’s withdrawals that closed nothing would pass 10% of the vault’s value, a withdrawal closes its share of every position at market, no worse than the vault’s close slippage limit.",
+              "In a public vault a deposit values each held perp at the side of mark and oracle worse for the depositor (longs at the higher, shorts at the lower), and a withdrawal at the side worse for the withdrawer.",
+              "Every withdrawal closes its share of every position at market, no worse than the vault’s close slippage limit, whether or not it is paid at once. A slice under Hyperliquid’s 10 USD order minimum is skipped.",
               "Actions a vault sends to HyperCore through CoreWriter arrive with a delay of up to a few seconds, according to Hyperliquid’s documentation.",
-              "Vault shares cannot be transferred to another address. A withdrawal under 10 USDC is refused unless it takes all your shares."
+              "Vault shares cannot be transferred to another address. A withdrawal under the platform’s minimum (10 USDC by default, settable from 1 to 100 USDC) is refused unless it takes all your shares."
             ]
           },
           {
@@ -2003,7 +1948,8 @@
             "title": "1. Leverage and liquidation",
             "body": [
               "Vaults trade perpetual futures on Hyperliquid, usually with leverage. With 10x leverage, a 10% price move against a position is a loss equal to its whole margin.",
-              "Hyperliquid liquidates positions when an account’s margin falls below its maintenance margin. A liquidation can take part or all of a vault’s equity, and every depositor bears it in proportion to their shares."
+              "Hyperliquid liquidates positions when an account’s margin falls below its maintenance margin. A liquidation can take part or all of a vault’s equity, and every depositor bears it in proportion to their shares.",
+              "In a public vault all perp positions together stay within the exposure cap the leader chose at creation, from 1x to 50x the vault’s value. At 50x the contract does not check exposure at all, and a vault can then reach the highest leverage a market allows. Each vault page shows its cap."
             ]
           },
           {
@@ -2027,7 +1973,7 @@
           {
             "title": "4. Smart contract bugs",
             "body": [
-              "The contracts have not been audited by a security firm. They are reviewed with frontier AI models and by contributors, and findings are tracked in public <issues>GitHub issues</issues>. They are covered by unit, fuzz and invariant tests run against a simulator of HyperCore, which can behave differently from the real one.",
+              "The contracts have not been audited by a security firm. They are reviewed with frontier AI models and by contributors, and findings are tracked in public <issues>GitHub issues</issues>. They are covered by unit, fuzz and invariant tests run against a simulator of HyperCore, which can behave differently from the real one. Some of the Hyperliquid behaviour they rely on is taken from Hyperliquid’s documentation and not yet confirmed on its testnet.",
               "The contracts cannot be upgraded. A bug in a vault cannot be fixed in that vault, and funds in it can be lost or stuck.",
               "The contracts rely on Hyperliquid’s precompiles and CoreWriter as Hyperliquid documents them. If Hyperliquid changes their behaviour, vaults can stop working as described."
             ]
@@ -2039,6 +1985,8 @@
               "CoreWriter actions reach HyperCore with a delay of up to a few seconds. Prices can move between a vault’s call and its effect.",
               "If a balance cannot be read from HyperCore, the vault refuses deposits and withdrawals until it can, rather than count that balance as zero.",
               "Share prices, public-vault price bands, liquidations and emergency closing use Hyperliquid’s oracle and mark prices. A wrong or stale price can mean deposits or withdrawals at the wrong price, or liquidations. On HIP-3 markets the deployer sets the oracle and can halt a market and settle it.",
+              "In a public vault a deposit values each held perp at the higher of mark and oracle for a long (the lower for a short) and a withdrawal at the other side. Deposits and withdrawals do not pause when the two prices drift apart; while they differ, you pay the gap on your share to the holders who stay.",
+              "A public vault reads only the markets it holds now. Anyone can prune a market that holds nothing, at least 30 blocks after its last opening order or cancel. If HyperCore fills an order after its market was pruned, withdrawals and the stop do not close that position, and the share price may leave it out, until anyone calls reactivate for that market.",
               "USDC moves between HyperEVM and HyperCore through Hyperliquid’s own transfer mechanism. Moving funds to Hyperliquid from other chains uses bridges we do not run. A bridge failure can delay or lose funds.",
               "USDC is issued by Circle, which can block addresses. If the USDC contract refuses a payout to you, the vault holds it for you to claim to another address."
             ]
@@ -2046,8 +1994,10 @@
           {
             "title": "6. Withdrawals",
             "body": [
-              "A withdrawal’s amount is fixed when you make it. If the vault must close positions to pay it, you pay the worst-case closing cost (the close slippage limit of at most 3%, 0.05% taker fee and the close fee of at most 1%, on your share of the positions), even when the real cost is lower.",
-              "Closing orders fill only within the slippage limit. On a thin market they may fill partly or not at all. The contract allows a new closing round every 30 seconds, and your payment waits until the USDC is there.",
+              "A withdrawal’s amount is fixed when you make it. Every withdrawal closes your share of the vault’s positions, and you pay the close fee (at most 1%) on the slices sent.",
+              "In a public vault the withdrawal holds back the full worst case of those closes: the close slippage limit (at most 3%) plus the platform’s taker fee (0.05% by default), on your share. Once the closes are measured you pay what they actually cost, up to the whole amount held back, and the rest comes back to you. If the cost cannot be measured, for example because the leader traded, someone sent a token to the vault’s account or a funding hour began while it was measured, half of the amount held back is kept, at most 5% of the withdrawal, even if the real cost was lower.",
+              "Closing orders fill only within the slippage limit. On a thin market they may fill partly or not at all. A public vault sends at most 8 closes per call, so a vault holding many markets needs several calls; anyone can send them, and the site does. Only one withdrawal’s closing cost is measured at a time, so your closes may wait for another’s, usually a few seconds. A new closing round can start after the platform’s retry delay (30 seconds by default, at most 10 minutes), and your payment waits until the USDC is there.",
+              "Six operational parameters that every vault reads live (listed in the Terms of Use, section 3) can be changed by the platform for existing vaults, within bounds written in the VaultFactory contract. A change can raise the minimum withdrawal up to 100 USDC, the taker fee on closes up to 0.2%, or the retry delay up to 10 minutes.",
               "Payment can come a block or more after the request, and withdrawals are paid in the order they were made."
             ]
           },
@@ -2061,8 +2011,8 @@
             "title": "8. Emergency stop",
             "body": [
               "The leader can stop a vault at any time. Anyone can stop it when a withdrawal has waited more than 1 day and free USDC cannot pay it, or when the share price stays past the vault’s drawdown limit for 10 minutes (if the vault has one). In an API vault, money found where only the key could have put it stops the vault too.",
-              "A stop is permanent. After it there are no deposits or orders, and an API vault’s key is revoked. Anyone can close 25% of every position at most once a minute, within a price band that starts at 0.5% and widens by 0.5% an hour up to 5%. Closing in a falling market can lock in losses.",
-              "Withdrawals continue during a stop. The leader cannot withdraw until 1 day after it."
+              "A stop is permanent. After it there are no deposits, new withdrawal requests or orders, and an API vault’s key is revoked. The stopping transaction sends orders closing every position (a public vault up to 8 markets per call). Anyone can then close what is left, each market at most once a minute, within a price band that starts at 0.5% and widens by 0.5% an hour up to 5%. Closing in a falling market can lock in losses.",
+              "Withdrawals requested before the stop are paid first. Then the distribution pays every holder, the leader included, the same amount per share, in rounds as USDC arrives."
             ]
           },
           {
@@ -2245,6 +2195,875 @@
         "badLink": "Must start with https:// and have no spaces.",
         "invalid": "Not accepted."
       }
+    },
+    "App": {
+      "home": "OpenVaults home",
+      "hyperliquidVault": "Hyperliquid vault",
+      "nav": {
+        "label": "Sections",
+        "discover": "Discover",
+        "portfolio": "Portfolio",
+        "create": "Create a vault",
+        "newVault": "New vault",
+        "about": "About OpenVaults",
+        "docs": "Docs",
+        "testCases": "Test cases"
+      },
+      "money": "Your money",
+      "today": "today",
+      "yourVaults": "Your vaults",
+      "yourVaultsGate": "Vaults your wallet leads show up here. Connect with the button at the top right.",
+      "saved": "Saved",
+      "savedEmpty": "Save a vault to watch it here.",
+      "pulse": {
+        "label": "Platform",
+        "tvl": "Value in vaults",
+        "depositsHour": "Deposits, last hour",
+        "live": "Vaults running"
+      },
+      "theme": {
+        "label": "Theme",
+        "graphite": "Graphite",
+        "midnight": "Midnight",
+        "gold": "Obsidian Gold",
+        "forest": "Forest"
+      },
+      "row": {
+        "stopped": "stopped",
+        "new": "new",
+        "closed": "closed",
+        "hyperliquid": "on Hyperliquid",
+        "flow": "{amount} today"
+      },
+      "terms": "Terms",
+      "risks": "Risks",
+      "studio": {
+        "overview": "Overview",
+        "share": "Share & grow",
+        "depositors": "Depositors",
+        "settings": "Settings",
+        "trading": "Trading"
+      },
+      "compare": "Compare",
+      "compareSaved": "Compare"
+    },
+    "VaultBits": {
+      "save": "Save",
+      "saved": "Saved",
+      "mode": {
+        "public": "Public",
+        "api": "API",
+        "hyperliquid": "Hyperliquid",
+        "yours": "Your vault",
+        "apiHint": "The leader trades with an API key. The contract cannot check those trades: only for people who trust the leader."
+      },
+      "risk": {
+        "level0": "No record",
+        "level1": "Low risk",
+        "level2": "Medium risk",
+        "level3": "High risk",
+        "level4": "Very high risk",
+        "rule": "From the worst fall from a peak, {dd}: under {low}% low, under {medium}% medium, under {high}% high, more is very high.",
+        "noneYet": "none yet",
+        "cap": "The contract caps exposure at {x}x the vault's value.",
+        "capNone": "The leader set no exposure cap (50x means none).",
+        "capApi": "API vault: exposure is not capped on-chain.",
+        "meter": "Risk level",
+        "meterText": "{label}, {level} of 4",
+        "noRecord": "No record yet"
+      }
+    },
+    "Discover": {
+      "notDeployed": "No vault factory on this network yet.",
+      "mode": {
+        "public": "Public vault",
+        "api": "API vault",
+        "hyperliquid": "Hyperliquid vault"
+      },
+      "risk0": "no record",
+      "risk1": "low risk",
+      "risk2": "medium risk",
+      "risk3": "high risk",
+      "risk4": "very high risk",
+      "votw": {
+        "title": "Vault of the week",
+        "rule": "best 30-day return per point of max drawdown, {days}+ days running",
+        "none": "No vault qualifies yet: it takes {days} days of record and a gain over the last 30 days.",
+        "by": "by {leader}, {days} days running, {mode}",
+        "last30": "last 30 days",
+        "chart": "{name} share price",
+        "feeValue": "{fee} of profit",
+        "none2": "none",
+        "full": "Full page",
+        "foot": "TVL {tvl}, {depositors} depositors"
+      },
+      "top": {
+        "title": "Top this month",
+        "rule": "by 30-day return",
+        "none": "No vault has a month of record yet.",
+        "sub": "{leader}, {risk}",
+        "barLabel": "30-day return against the best this month",
+        "barText": "{pct} over 30 days",
+        "all": "All vaults"
+      },
+      "curated": {
+        "title": "Choose a leader",
+        "top": "Top",
+        "steady": "Steadiest",
+        "skin": "Most skin",
+        "fresh": "New",
+        "topRule": "Top: best 30-day return",
+        "steadyRule": "Steadiest: smallest drawdown, 60+ days, not losing this month",
+        "skinRule": "Most skin: highest share of the leader's own money",
+        "freshRule": "New: under 100 days, newest first",
+        "none": "Nothing here yet."
+      },
+      "all": {
+        "title": "All vaults"
+      },
+      "filters": {
+        "label": "Filters",
+        "order": "Order",
+        "orders": {
+          "month": "Best 30 days",
+          "drawdown": "Smallest drawdown",
+          "stake": "Leader stake",
+          "age": "Longest record"
+        },
+        "maxDrawdown": "Max drawdown",
+        "minStake": "Leader stake at least",
+        "record": "Track record",
+        "any": "Any",
+        "days": "{days} d",
+        "api": "API vaults",
+        "apiHint": "The leader trades with an API key; limits are not enforced on-chain.",
+        "hyperliquid": "Hyperliquid vaults",
+        "hyperliquidHint": "HLP and other vaults that run on Hyperliquid itself.",
+        "stopped": "Stopped vaults",
+        "count": "{count} match",
+        "reset": "Reset"
+      },
+      "view": {
+        "label": "View",
+        "cards": "Cards",
+        "table": "Table",
+        "style": "Card style",
+        "styles": {
+          "leader": "Leader",
+          "chart": "Chart",
+          "metrics": "Metrics"
+        }
+      },
+      "empty": {
+        "title": "Nothing matches",
+        "body": "Loosen the filters."
+      },
+      "stat": {
+        "sinceLaunch": "Since launch",
+        "maxDrawdown": "Max drawdown",
+        "median": "Median depositor",
+        "stake": "Leader stake",
+        "fee": "Fee",
+        "tvl": "TVL",
+        "depositors": "Depositors",
+        "inProfit": "In profit",
+        "lockup": "Lock-up",
+        "risk": "Risk"
+      },
+      "card": {
+        "final": "final, stopped",
+        "new": "New",
+        "days": "{days} d",
+        "noHistory": "no history yet",
+        "month": "30-day return",
+        "stake": "Leader stake",
+        "stakeHint": "The leader's own money in the vault. The bar is full at 40%.",
+        "stakeValue": "{pct}, {usd}",
+        "stakeText": "{pct} of the vault, bar full at 40%",
+        "unknown": "not known",
+        "profitOnHl": "Depositor results are kept on Hyperliquid",
+        "noDepositors": "No depositors yet",
+        "profitUnknown": "Depositor results load with the vault's history",
+        "inProfit": "of depositors in profit",
+        "inProfitLabel": "Depositors in profit",
+        "inProfitText": "{pct} of depositors in profit",
+        "record": "{days} days of record",
+        "fee": "{fee} fee",
+        "feeUnknown": "fee —",
+        "lockup": "{time} lock-up",
+        "noLockup": "no lock-up",
+        "marketsMore": "{list} +{more}",
+        "anyMarket": "any market (API)",
+        "marketsOnHl": "markets on Hyperliquid",
+        "tvl": "TVL {tvl}",
+        "depositors": "{count} depositors",
+        "openYours": "Open your vault",
+        "closed": "Closed",
+        "deposit": "Deposit"
+      },
+      "table": {
+        "vault": "Vault",
+        "risk": "Risk",
+        "month": "30d return",
+        "maxDrawdown": "Max drawdown",
+        "leaderStake": "Leader stake",
+        "ageDays": "Track record",
+        "tvl": "Vault size",
+        "feeBps": "Leader keeps",
+        "new": "new",
+        "stopped": "stopped"
+      },
+      "sheet": {
+        "close": "Close"
+      },
+      "deck": {
+        "label": "Vault deck, {count} cards",
+        "skip": "Skip",
+        "save": "Save",
+        "back": "Back it",
+        "studio": "Studio",
+        "count": "{n} of {total}",
+        "undo": "Undo",
+        "undoLabel": "Undo the last card (Z)",
+        "skipLabel": "Skip (left arrow)",
+        "saveLabel": "Save (right arrow)",
+        "studioLong": "Open in studio",
+        "backLong": "Back it",
+        "front": "Front",
+        "details": "Details",
+        "hint": "Swipe left to skip, right to save, up to back it. Tap the card for its figures.",
+        "lockup": "Lock-up",
+        "none": "none",
+        "markets": "Markets",
+        "fullPage": "Full page",
+        "filters": "Filters",
+        "saved": "Saved ({count})",
+        "savedTitle": "Saved vaults",
+        "emptyTitle": "That is the whole deck",
+        "emptySeen": "You have seen every vault that matches your filters.",
+        "emptyNone": "No vault matches these filters.",
+        "again": "Show skipped again",
+        "compare": "Compare saved",
+        "pickNote": "Tick up to {max} to compare them side by side.",
+        "pick": "Compare {name}",
+        "pickMax": "{max} is the most at once.",
+        "pickTwo": "Tick two or three to compare.",
+        "compareN": "Compare {count}",
+        "remove": "Remove",
+        "noneSaved": "Swipe right on a card to save it here."
+      }
+    },
+    "Ticket": {
+      "label": "Deposit or withdraw",
+      "deposit": "Deposit",
+      "withdraw": "Withdraw",
+      "amount": "Amount",
+      "max": "Max",
+      "all": "All",
+      "none": "none",
+      "connectHint": "Connect your wallet with the button at the top right. Nothing is sent until you confirm.",
+      "dep": {
+        "stopped": "Deposits are closed. This vault is stopped and distribute pays every holder the same amount per share.",
+        "closed": "Deposits are closed: the leader must keep at least {pct}% of the shares and is at that limit now.",
+        "cap": "At most {max} can go in now: more would put the leader under their {pct}% minimum share.",
+        "tooMuch": "You have {balance}. Enter less or add USDC.",
+        "trust": "API vault: the leader trades with an API key and the contract cannot check those trades. Deposit only if you trust {leader}.",
+        "balance": "Balance {balance}",
+        "minimum": "Minimum 1 USDC",
+        "amountLabel": "Amount in USDC",
+        "receive": "You receive",
+        "shares": "about {shares} shares",
+        "price": "Share price",
+        "priceHint": "The deposit side of the contract's quote: held positions valued at the side worse for someone coming in, so shares never cost less than they are worth. The deposit reverts if the price rises more than 1% before it lands.",
+        "platformFee": "Platform fee {fee}",
+        "entryFee": "Entry fee {fee}",
+        "lockup": "Lock-up",
+        "lockupValue": "{time}, until {date}",
+        "performanceFee": "Performance fee",
+        "performanceValue": "{fee} of profit",
+        "cta": "Deposit",
+        "enter": "Enter an amount to continue.",
+        "permit": "Your wallet asks for a signature (free), then the deposit.",
+        "once": "Your wallet asks once: the deposit."
+      },
+      "wd": {
+        "connect": "Your shares in this vault show up here.",
+        "stopped": "Withdrawals are closed: the vault is stopped and distribute pays every holder the same amount per share.",
+        "none": "You hold no shares of this vault.",
+        "tooMuch": "You hold {value} in this vault.",
+        "leaderCap": "As the leader you keep at least {pct}% of the shares while others are in the vault: at most {max} shares now.",
+        "belowMin": "Below the {min} minimum withdrawal. Withdraw more, or all of it.",
+        "errors": {
+          "LeaderShareTooLow": "The leader must keep their minimum share: withdraw less.",
+          "BelowMinimum": "Below the minimum withdrawal. Withdraw more, or all of it.",
+          "VaultInsolvent": "The vault's value is zero or negative: nothing can be withdrawn.",
+          "NotActivated": "The vault is not activated yet.",
+          "NotReady": "Your last deposit is still on its way to Hyperliquid. Try again in a few seconds.",
+          "SharesLocked": "Your shares are in the lock-up.",
+          "ZeroAmount": "Enter an amount.",
+          "unknown": "This withdrawal would fail right now. Try a smaller amount or wait a moment."
+        },
+        "locked": "Your {value} is in the lock-up for {left} more (until {date}). Then withdrawals are instant at the live share price.",
+        "lockLabel": "Lock-up served",
+        "lockText": "{pct}% of the lock-up served",
+        "held": "The USDC contract refused to send you {amount} earlier. It is kept for you.",
+        "heldClaim": "Receive it",
+        "hold": "You hold {value}",
+        "amountLabel": "Amount to withdraw in USD",
+        "receive": "Arrives in your wallet",
+        "shares": "Shares burned",
+        "price": "Share price",
+        "priceHint": "The withdrawal side of the contract's quote: held positions valued at the side worse for someone leaving. The withdrawal reverts if it would pay more than 0.5% less than shown.",
+        "performanceFee": "Performance fee on your gain",
+        "closeFee": "Close fee",
+        "closeHint": "Every withdrawal closes its share of the vault's positions; the leader's close fee on that share stays in the vault.",
+        "heldBack": "Held back now",
+        "heldHint": "The worst case of closing your share: close slippage plus the taker fee on it. Once the closes are measured you get back what they did not cost. If they cannot be measured, {keep} is kept and the rest comes back.",
+        "platformFee": "Platform fee",
+        "cta": "Withdraw",
+        "closesNote": "This closes your share of {count} positions. If the vault holds more than 8, the page sends the rest in follow-up calls you confirm in your wallet.",
+        "instantNote": "Paid in the same transaction when the vault holds the USDC; otherwise a moment later.",
+        "heldNow": "Held back now: {amount}. You get back what the closes did not cost, usually most of it, as a second payment a few seconds later. If the cost cannot be measured, {keep} is kept."
+      },
+      "flow": {
+        "title": "Withdrawals in progress",
+        "burned": "Shares burned, amount fixed",
+        "round": "Closing your share of positions",
+        "roundProgress": "Closing your share: {sent} of {total} markets sent, {calls} more calls",
+        "roundLabel": "Closes sent",
+        "roundText": "{sent} of {total} markets sent",
+        "toWallet": "USDC to your wallet",
+        "received": "Paid to your wallet",
+        "paid": "paid",
+        "unpaid": "waiting",
+        "done": "Finished.",
+        "waitLanding": "Waiting for the last call to land on Hyperliquid.",
+        "waitRetry": "USDC still on its way. Next try in {secs} s.",
+        "close": "Next: send the next closes.",
+        "pay": "Next: the USDC is ready to be paid.",
+        "retry": "Next: ask Hyperliquid for the USDC again and close what is missing.",
+        "sendClose": "Send the next closes",
+        "sendNow": "Send now",
+        "resume": "Resume",
+        "keepOpen": "Keep this page open: each step asks your wallet once. Anyone can send these calls; if you leave, Resume picks up here.",
+        "refund": "closing-cost refund",
+        "waitQuiet": "Measuring closing cost: waiting for a quiet moment on the Hyperliquid account before the closes go out.",
+        "waitQueued": "Another withdrawal’s closing cost is being measured first. Each call for yours sends its next closes.",
+        "settle": "Next: measure what the closes cost and pay back the rest.",
+        "measuringOther": "Another withdrawal’s closing cost is being measured: USDC from Hyperliquid waits until it settles, usually a few seconds.",
+        "hold": {
+          "queued": "{held} held back for closing. Your closes wait for another withdrawal’s round to be measured.",
+          "quiet": "Measuring closing cost. {held} held back now.",
+          "sending": "Measuring closing cost… {held} held back now.",
+          "settling": "Refund pending: {held} held back. You get back what the closes did not cost, usually most of it.",
+          "unmeasured": "The closing cost could not be measured: {keep} is kept, {back} comes back to you."
+        }
+      }
+    },
+    "Factsheet": {
+      "loading": "Loading the vault…",
+      "notFound": "This vault could not be read.",
+      "yours": "This is your vault. This is the page depositors see.",
+      "manage": "Settings",
+      "apiKey": "API key",
+      "terminal": "Open the terminal",
+      "by": "by",
+      "live": "Live",
+      "stopped": "Stopped",
+      "contract": "Contract on the explorer",
+      "share": "Share",
+      "copied": "Link copied",
+      "ticket": "Deposit and withdraw",
+      "k": {
+        "price": "Share price",
+        "priceStart": "starts at $1.0000",
+        "day": "in 24 h",
+        "tvl": "TVL",
+        "tvlSub": "vault size",
+        "month": "30-day return",
+        "monthSub": "net of fees",
+        "new": "New",
+        "days": "{days} days of history",
+        "all": "All-time",
+        "record": "{days}-day record",
+        "drawdown": "Max drawdown",
+        "drawdownSub": "worst fall from a peak",
+        "depositors": "Depositors",
+        "inProfit": "{pct} in profit",
+        "inProfitLabel": "Depositors in profit",
+        "stake": "Leader stake",
+        "stakeSub": "{usd} own money",
+        "stakeText": "{pct} of the vault, bar full at 40%"
+      },
+      "chart": {
+        "label": "Share price",
+        "period": "Chart period",
+        "days": "{days}D",
+        "all": "All",
+        "over": "over {days} days",
+        "sinceLaunch": "since launch",
+        "loading": "Reading the price history…",
+        "none": "No price history yet",
+        "noneBody": "The share price starts at $1.0000 and moves with the first trades.",
+        "aria": "{name} share price",
+        "drawdown": "Fall from the peak",
+        "worst": "worst −{pct} in this period",
+        "drawdownAria": "Fall from the running peak"
+      },
+      "tabs": {
+        "positions": "Positions",
+        "activity": "Activity",
+        "depositors": "Depositors",
+        "terms": "Terms",
+        "leader": "About the leader"
+      },
+      "pos": {
+        "loading": "Reading positions…",
+        "none": "No open positions",
+        "noneFlat": "The vault is flat right now.",
+        "noneStopped": "The vault is stopped.",
+        "market": "Market",
+        "side": "Side",
+        "notional": "Notional",
+        "share": "Share",
+        "exposure": "Exposure",
+        "pnl": "Unrealized",
+        "long": "long",
+        "short": "short",
+        "shareLabel": "{coin}, share of notional",
+        "shareText": "{pct} of notional",
+        "sum": "{notional} notional on {nav} of capital.",
+        "cap": "The contract caps it at {x}x.",
+        "capNone": "No exposure cap set.",
+        "capApi": "API vault: exposure is not capped on-chain."
+      },
+      "act": {
+        "market": "Market",
+        "dir": "Trade",
+        "notional": "Notional",
+        "when": "When",
+        "noTrades": "No trades to show",
+        "noTradesBody": "Trades appear here as the leader places them.",
+        "flows": "Deposits and withdrawals",
+        "quiet": "Quiet so far.",
+        "queue": "Withdrawal queue",
+        "kind": {
+          "seed": "seeded",
+          "deposit": "deposited",
+          "withdrawal": "withdrew",
+          "emergency": "stopped the vault"
+        }
+      },
+      "dep": {
+        "loading": "Reading the vault's history…",
+        "none": "No depositors yet",
+        "noneBody": "Only the leader's seed is in the vault.",
+        "sum": "{count} depositors, {inProfit} in profit, median result {median}. Largest ten shown.",
+        "wallet": "Wallet",
+        "since": "Since",
+        "value": "Value",
+        "share": "Share of vault",
+        "result": "Result",
+        "shareLabel": "Share of the vault",
+        "shareText": "{pct} of the vault",
+        "method": "Results come from the vault's event log: each wallet's shares at today's price, plus what it took out, against what it put in. The leader and fee shares are not counted."
+      },
+      "terms": {
+        "mode": "Mode",
+        "public": "Public, checked by the contract",
+        "api": "API, you trust the leader",
+        "publicHelp": "Every order goes through the contract, which checks the markets, the price band, the order size and the exposure cap.",
+        "apiHelp": "The leader trades with an API key. The contract cannot see or check those trades.",
+        "performance": "Performance fee",
+        "performanceHelp": "Of each depositor's profit above their own entry price. Fixed at creation.",
+        "entry": "Entry fee",
+        "entryHelp": "Kept by the vault on each deposit. Fixed at creation.",
+        "platformEntry": "Platform deposit fee",
+        "platformEntryHelp": "Sent to the platform on each deposit.",
+        "close": "Close fee",
+        "closeHelp": "Paid by a withdrawal on the positions it closes; kept by the vault.",
+        "slippage": "Close slippage held back",
+        "slippageHelp": "Part of the worst case a withdrawal holds back for its closes; what they did not cost is paid back.",
+        "lockup": "Lock-up",
+        "lockupHelp": "Time after each deposit before a withdrawal. Then withdrawals are instant.",
+        "none": "none",
+        "minShare": "Leader's minimum share",
+        "minShareHelp": "The leader keeps at least this share of the vault while others are in it.",
+        "drawdown": "Drawdown stop",
+        "drawdownHelp": "Anyone can stop the vault past this fall; then distribute pays every holder the same per share.",
+        "off": "off",
+        "exposure": "Exposure cap",
+        "exposureHelp": "Most perp notional of all positions together, in times the vault's value. 50x means no cap.",
+        "noCap": "no cap",
+        "band": "Price band",
+        "bandHelp": "Orders within this distance of the oracle price.",
+        "order": "Largest order",
+        "orderHelp": "One order at most this share of the vault's value.",
+        "markets": "Markets",
+        "buffer": "Liquidity buffer",
+        "bufferHelp": "Share of the value kept as USDC on HyperEVM for instant withdrawals.",
+        "contract": "Contract",
+        "platform": "Platform settings",
+        "platformNote": "Every vault reads these live. The platform may change them, only within bounds written in the factory contract.",
+        "minWithdrawal": "Minimum withdrawal",
+        "minWithdrawalHelp": "Smaller withdrawals revert, unless they take all your shares. Bounds 1 to 100 USDC.",
+        "taker": "Taker fee on closes",
+        "takerHelp": "Hyperliquid's taker fee as the vault charges it on a withdrawal's closes. Bounds 0 to 0.2%.",
+        "slippageCap": "Close slippage cap",
+        "slippageCapHelp": "Widest price band a repeated close may use. Bounds 1% to 5%.",
+        "retry": "Close retry delay",
+        "retryHelp": "Wait before a withdrawal's next closing round. Bounds 10 s to 10 min.",
+        "credit": "HyperCore credit window",
+        "creditHelp": "Blocks the vault waits for HyperCore to credit a transfer. Bounds 5 to 60.",
+        "blocks": "{n} blocks",
+        "ttl": "Trading key longest life",
+        "ttlHelp": "Longest a leader's trading key stays valid. Bounds 1 to 180 days."
+      },
+      "leader": {
+        "record": "{days} days running this vault",
+        "own": "Own money in this vault",
+        "ownValue": "{usd}, {pct}",
+        "inProfit": "Depositors in profit",
+        "minShare": "Minimum share kept",
+        "others": "Other vaults by this leader",
+        "stopped": "stopped",
+        "new": "new"
+      },
+      "protect": {
+        "title": "Protected by the contract",
+        "to": "Withdrawals go to",
+        "toValue": "your wallet only",
+        "fee": "Performance fee",
+        "feeValue": "{fee}, can never rise",
+        "stake": "Leader's own money",
+        "stakeValue": "{pct}, {usd}",
+        "limits": "Trading limits",
+        "limitsValue": "±{band} of oracle, {cap}x max",
+        "limitsNoCap": "±{band} of oracle, no exposure cap",
+        "limitsApi": "not on-chain (API vault)",
+        "trust": "API vault: you trust the leader. The contract still sends withdrawals only to depositors.",
+        "all": "All contract terms"
+      },
+      "studio": "Studio"
+    },
+    "Portfolio": {
+      "loading": "Reading your deposits…",
+      "close": "Close",
+      "progress": "Withdrawals in progress: {name}",
+      "gate": {
+        "title": "No wallet connected",
+        "body": "Your holdings, results and what you can withdraw show up here.",
+        "hint": "Connect your wallet with the button at the top right."
+      },
+      "empty": {
+        "title": "No deposits yet",
+        "body": "Deposit into a vault from Discover and it shows up here with its value and when you can withdraw.",
+        "cta": "Go to Discover"
+      },
+      "kpi": {
+        "value": "Value",
+        "valueSub": "{count} vaults, {wallet}",
+        "result": "Result",
+        "resultSub": "{pct} on what you put in",
+        "now": "Withdrawable now",
+        "nowLocked": "the rest is in a lock-up or on Hyperliquid",
+        "nowAll": "all of it"
+      },
+      "holdings": {
+        "title": "Holdings",
+        "vault": "Vault",
+        "deposited": "Put in",
+        "value": "Value",
+        "allocation": "Allocation",
+        "result": "Result",
+        "withdrawable": "Withdrawable",
+        "allocationLabel": "Share of your portfolio",
+        "allocationText": "{pct} of your portfolio",
+        "onHl": "on Hyperliquid",
+        "lockLabel": "Lock-up",
+        "lockText": "withdrawable in {left}",
+        "now": "now",
+        "in": "in {left}",
+        "open": "Open",
+        "withdraw": "Withdraw"
+      },
+      "led": {
+        "title": "Vaults you lead",
+        "depositors": "{count} depositors",
+        "stake": "{pct} stake"
+      }
+    },
+    "TestCases": {
+      "lead": "Vaults run on mainnet to show each feature of the current factory working, with links to the transactions. They are ordinary vaults and stay out of Discover.",
+      "empty": {
+        "title": "No test cases yet",
+        "body": "This list fills once the new factory is live and the mainnet scenarios have run."
+      },
+      "vault": "Vault",
+      "scenario": "Scenario",
+      "note": "What was done",
+      "tvl": "TVL",
+      "txs": "Transactions"
+    },
+    "Studio": {
+      "loading": "Loading…",
+      "notFound": "This vault could not be read.",
+      "live": "Live",
+      "stopped": "Stopped",
+      "by": "by {leader}",
+      "publicPage": "Public page",
+      "terminal": "Open terminal",
+      "share": "Share",
+      "notLeader": {
+        "title": "This studio is the leader's",
+        "body": "The connected wallet does not lead this vault. Its public page shows everything a depositor sees.",
+        "connect": "Connect the wallet that leads this vault with the button at the top right."
+      },
+      "period": "Period",
+      "days": "{days}D",
+      "inDays": "in {days} days",
+      "daysAgo": "{days} days ago",
+      "today": "today",
+      "stakeText": "{pct} of the vault, bar full at 40%",
+      "ago": {
+        "m": "{n} min",
+        "h": "{n} h",
+        "d": "{n} d"
+      },
+      "kpi": {
+        "tvl": "Vault size (TVL)",
+        "depositors": "Depositors",
+        "new": "{count} new in {days} days",
+        "flows": "Net flows, {days}D",
+        "flowsSub": "in {in}, out {out}",
+        "fee": "Fee earned, all time",
+        "feeSub": "your fee shares at today's share price",
+        "stake": "Your stake"
+      },
+      "size": {
+        "title": "Vault size and flows",
+        "in": "Deposits",
+        "out": "Withdrawals",
+        "aria": "Vault size over {days} days",
+        "colsAria": "Deposits and withdrawals per day over {days} days",
+        "none": "No size history for this period yet."
+      },
+      "activity": {
+        "title": "Recent activity",
+        "none": "Deposits and withdrawals show up here.",
+        "deposit": "deposited {amount}",
+        "withdrawal": "withdrew {amount}",
+        "seed": "seeded {amount}"
+      },
+      "fee": {
+        "title": "Fee earned",
+        "rate": "Performance fee rate",
+        "shares": "Fee shares received",
+        "value": "Worth now",
+        "note": "Counted from share transfers to you when depositors withdraw at a gain; the platform's part went to the fee router. Fees paid in USDC by distribute after a stop are not included. The rate cannot change."
+      },
+      "stake": {
+        "title": "Your stake",
+        "ofVault": "{pct} of the vault",
+        "min": "The contract keeps you at {pct} of the vault or more: deposits that would push you below it are refused.",
+        "add": "Add to your stake"
+      },
+      "results": {
+        "title": "Depositors' results",
+        "inProfit": "In profit",
+        "none": "Shown after the first deposit.",
+        "median": "Median depositor",
+        "month": "30-day return",
+        "drawdown": "Max drawdown",
+        "see": "See depositors"
+      },
+      "card": {
+        "title": "Share card",
+        "options": "Card options",
+        "aria": "Share card for {name}",
+        "brand": "OpenVaults, {mode}",
+        "public": "Public vault",
+        "api": "API vault",
+        "by": "by {leader}",
+        "new": "New",
+        "newSub": "under 30 days of record",
+        "month": "30-day return",
+        "since": "Since launch",
+        "drawdown": "Max DD −{pct}",
+        "stake": "Leader stake {pct}",
+        "fee": "Fee {fee}",
+        "format": "Format",
+        "wide": "Post 1.91:1",
+        "square": "Square",
+        "story": "Story 9:16",
+        "headline": "Headline number",
+        "theme": "Theme",
+        "paper": "Paper",
+        "night": "Night",
+        "showDrawdown": "Show max drawdown",
+        "showStake": "Show your stake",
+        "drawdownNote": "Max drawdown is on by default: a card that shows the bad number too reads as honest.",
+        "screenshot": "Take a screenshot of the card to post it; the link below it opens the vault's page."
+      },
+      "copyLink": "Copy link",
+      "copy": "Copy",
+      "copied": "Copied",
+      "profile": {
+        "title": "Your profile on cards",
+        "name": "Name",
+        "headline": "Headline",
+        "avatar": "Avatar",
+        "set": "set",
+        "ink": "not set: your ink is shown",
+        "note": "Cards, the vault page and the share card show the name, headline and avatar from your showcase (VaultProfiles). One transaction saves them.",
+        "edit": "Edit showcase",
+        "create": "Write a showcase"
+      },
+      "links": {
+        "title": "Links",
+        "page": "Vault page",
+        "showcase": "Showcase page",
+        "note": "Clicks are not tracked: the site has no server to count them."
+      },
+      "dep": {
+        "title": "Depositors",
+        "count": "{count} holding shares",
+        "wallet": "Wallet",
+        "since": "First deposit",
+        "putIn": "Net put in",
+        "value": "Value now",
+        "result": "Result",
+        "none": "No depositors yet",
+        "noneBody": "Share your vault to get the first ones.",
+        "note": "From the vault's event log; you and the platform's fee shares are left out. Wallets that left show in the cohorts below."
+      },
+      "coh": {
+        "title": "Cohorts: share of each month's depositors still in",
+        "first": "First deposit",
+        "size": "Wallets",
+        "month": "M{n}",
+        "cell": "{month} cohort, month {n}",
+        "cellText": "{pct}% still in",
+        "none": "Cohorts show once depositors have joined.",
+        "note": "M0 is the month of the first deposit; the last column of each row runs to today."
+      },
+      "terms": {
+        "title": "Fixed in the contract",
+        "readOnly": "read-only",
+        "mode": "Mode",
+        "public": "Public vault",
+        "api": "API vault",
+        "publicNote": "Orders go through the contract, which enforces the rules below.",
+        "apiNote": "The leader trades through an API key; limits are not enforced on-chain.",
+        "fee": "Performance fee",
+        "feeNote": "Of each depositor's gain above their entry price.",
+        "entryFee": "Entry fee",
+        "closeFee": "Close fee",
+        "lockup": "Lock-up",
+        "none": "none",
+        "minShare": "Leader minimum share",
+        "buffer": "Cash buffer on HyperEVM",
+        "drawdown": "Drawdown stop",
+        "drawdownNote": "Anyone can stop the vault once it falls this far from its peak.",
+        "off": "off",
+        "markets": "Listed markets",
+        "exposure": "Exposure cap",
+        "noCap": "no cap (50x)",
+        "cap": "{x}x the NAV",
+        "band": "Price band",
+        "bandValue": "±{pct} of the oracle",
+        "orderCap": "Largest order",
+        "orderCapValue": "{pct} of the NAV",
+        "created": "Created",
+        "contract": "Contract",
+        "fixedNote": "The contract has no setter for these: depositors rely on them staying the same."
+      },
+      "change": {
+        "title": "What can change",
+        "fixed": "Fees, lock-up, markets, limits, mode",
+        "fixedValue": "never",
+        "pause": "Pause new deposits",
+        "pauseValue": "not possible",
+        "stake": "Your own stake",
+        "stakeValue": "deposit like anyone; withdraw down to your minimum share",
+        "key": "Trading key",
+        "keyStrict": "set and renewed from the terminal (Enable trading)",
+        "keyApi": "replaced or revoked below"
+      },
+      "stop": {
+        "title": "Stop the vault",
+        "body": "Closes every position. Then distribute pays every holder the same amount per share, you included. A stop cannot be undone.",
+        "open": "Stop {name}",
+        "confirmTitle": "Stop {name}?",
+        "confirmBody": "Every position is closed and nothing can be traded or deposited again. Holders are paid out per share by distribute.",
+        "typeName": "Type {name} to confirm",
+        "keep": "Keep it running",
+        "confirm": "Stop the vault"
+      },
+      "trade": {
+        "limits": "Limits on every order",
+        "exposure": "Exposure now",
+        "of": "of {x}x",
+        "exposureText": "{x}x of the {cap}x cap",
+        "capApi": "An API vault's exposure is not checked on-chain.",
+        "capNone": "Created with no exposure cap: the contract skips the check.",
+        "capNote": "Open perp notional plus resting opening orders the contract still counts ({resting}), as the contract checks it for every opening order.",
+        "active": "Markets holding something",
+        "activeValue": "{n} of {max}",
+        "listed": "Listed markets",
+        "contractNote": "Orders outside these limits are refused by the contract, not by this page.",
+        "positions": "Open positions",
+        "notional": "{usd} notional",
+        "market": "Market",
+        "side": "Side",
+        "size": "Size",
+        "value": "Notional",
+        "share": "Share of notional",
+        "pnl": "Unrealized",
+        "long": "long",
+        "short": "short",
+        "none": "No open positions",
+        "noneBody": "Open the terminal to place the first trade.",
+        "listedAll": "Listed: {list}"
+      },
+      "builder": {
+        "title": "Builder fee",
+        "vault": "Approved by this vault",
+        "platform": "Platform builder now",
+        "none": "none",
+        "value": "{address}, up to {rate} of an order",
+        "strictNote": "Public vault orders go through the contract and carry no builder fee.",
+        "apiNote": "Applies to orders your API key sends through Hyperliquid.",
+        "capNote": "The factory caps the rate at {cap}; a higher rate than the vault approves takes your call.",
+        "approve": "Approve the platform builder",
+        "approveRaise": "Approve the higher rate"
+      }
+    },
+    "Compare": {
+      "pick": "Saved vaults to compare, up to {max}",
+      "noneSaved": "Save vaults in Discover to compare them here.",
+      "max": "{max} is the most at once: untick one to pick another.",
+      "empty": "Pick two or three saved vaults above.",
+      "month": "30-day return",
+      "new": "New",
+      "since": "Since launch",
+      "drawdown": "Max drawdown",
+      "risk": "Risk level",
+      "tvl": "TVL",
+      "depositors": "Depositors",
+      "inProfit": "In profit",
+      "median": "Median depositor",
+      "stake": "Leader stake",
+      "fee": "Performance fee",
+      "lockup": "Lock-up",
+      "none": "none",
+      "mode": "Mode",
+      "exposure": "Exposure cap",
+      "offchain": "not enforced on-chain",
+      "noCap": "no cap",
+      "markets": "Markets",
+      "anyMarket": "any, chosen by the leader",
+      "history": "Share price"
     }
   }
 }

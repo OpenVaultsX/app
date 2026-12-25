@@ -3,10 +3,12 @@
 import { useCallback } from 'react';
 import type { ExchangeClient } from '@nktkas/hyperliquid';
 import { useTranslations } from 'next-intl';
-import { useAccount } from 'wagmi';
+import { useAccount, useConfig } from 'wagmi';
+import { readContract } from 'wagmi/actions';
 import { zeroAddress, type Address } from 'viem';
 
-import { builderFee, isLocal } from '@/lib/config/network';
+import { builderFee, chain, isLocal } from '@/lib/config/network';
+import { openVaultAbi } from '@/lib/contracts';
 import { useLocalAgentOrder } from '@/lib/hooks/useLocalAgentOrder';
 import { useTermsAcceptance } from '@/lib/hooks/useTermsAcceptance';
 import type { VaultDetails } from '@/lib/hooks/useVault';
@@ -15,7 +17,7 @@ import { useTraderKey } from '@/lib/hooks/useTraderKey';
 import type { AgentKey } from '@/lib/hyperliquid/agentKey';
 import { toCoreWriterUnits } from '@/lib/hyperliquid/precision';
 import { TradingMode } from '@/lib/types/vault';
-import { countsUntilReleased, track } from '@/lib/vaults/restingOrders';
+import { countsUntilReleased, freshCloid, rememberCloid, track, usedCloids } from '@/lib/vaults/restingOrders';
 
 export type Tif = 'Gtc' | 'Ioc' | 'Alo';
 export const CORE_WRITER_TIF: Record<Tif, number> = { Alo: 1, Gtc: 2, Ioc: 3 };
@@ -32,10 +34,7 @@ export type OrderRequest = {
 export type OrderOutcome =
   { kind: 'filled'; size: string; price: string } | { kind: 'resting' } | { kind: 'sent' } | { kind: 'sentStrict' };
 
-const randomCloid = () => {
-  const bytes = crypto.getRandomValues(new Uint8Array(16));
-  return BigInt(`0x${Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('')}`);
-};
+const randomBytes = () => crypto.getRandomValues(new Uint8Array(16));
 
 /**
  * One way to place an order for the vault, whatever its mode: through the contract (rules on-chain), signed by the API
@@ -48,6 +47,7 @@ export function usePlaceOrder(
   agentKey: AgentKey | null,
 ) {
   const t = useTranslations('OrderForm');
+  const config = useConfig();
   const actions = useVaultActions(vault);
   const localOrder = useLocalAgentOrder(vault);
   const { requireAccepted } = useTermsAcceptance();
@@ -65,6 +65,22 @@ export function usePlaceOrder(
       // Every route below is a write: the signed Terms come first (throws TermsDeclinedError if declined).
       await requireAccepted();
       if (strict) {
+        // A client id is used once (the contract refuses one it has seen: `cloidPlaced`): 128 random bits, never one
+        // this browser sent before, checked against the chain as well.
+        let cloid = freshCloid(usedCloids(vault), randomBytes);
+        for (;;) {
+          const [placedBlock] = await readContract(config, {
+            address: vault,
+            abi: openVaultAbi,
+            functionName: 'cloidPlaced',
+            args: [cloid],
+            chainId: chain.id,
+          });
+          if (placedBlock === 0n) break;
+          rememberCloid(vault, cloid);
+          cloid = freshCloid(usedCloids(vault), randomBytes);
+        }
+        rememberCloid(vault, cloid);
         const strictOrder = {
           asset: order.asset,
           isBuy: order.isBuy,
@@ -72,11 +88,11 @@ export function usePlaceOrder(
           sz: toCoreWriterUnits(order.size),
           reduceOnly: order.reduceOnly,
           tif: CORE_WRITER_TIF[order.tif],
-          cloid: randomCloid(),
+          cloid,
         };
-        // A resting opening order counts against the 3x exposure cap until released (useReleaseRestingOrders).
+        // A resting opening order (or spot buy) stays counted until released (useReleaseRestingOrders).
         const remember = () => {
-          if (countsUntilReleased(order.asset, order.reduceOnly, order.tif)) {
+          if (countsUntilReleased(order.asset, order.reduceOnly, order.tif, order.isBuy)) {
             track(vault, order.asset, strictOrder.cloid, Date.now());
           }
         };
@@ -146,6 +162,7 @@ export function usePlaceOrder(
       t,
       requireAccepted,
       vault,
+      config,
     ],
   );
 

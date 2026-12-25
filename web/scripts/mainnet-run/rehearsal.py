@@ -49,7 +49,7 @@ U = 10**6  # one USDC
 HYPE_TOKEN, HYPE_PAIR = 150, 107
 # Perps: asset id, size decimals. The precompiles know a HIP-3 perp by its asset id less 100000.
 PERPS = {"BTC": (0, 5), "ETH": (1, 4), "SOL": (5, 2), "HYPE": (159, 2), "NVDA": (110002, 3)}
-CREATE = "createVault((string,string,uint8,uint16,uint16,uint16,uint16,uint16,uint16,uint16,uint16,address,uint32[],uint32,uint16),uint256)"
+CREATE = "createVault((string,string,uint8,uint16,uint16,uint16,uint16,uint16,uint16,uint16,uint16,address,uint32[],uint32,uint16,uint32),uint256)"
 VAULT_CREATED = "0xadd56275a85d666eab60f087c890fa45e08e81e31ebfa0466557618c64e5c48b"  # VaultCreated(address,address,string,uint8,uint256)
 COST_SETTLED = "0x20f3b16d867beae43a387d4ae5bf8016398007452dd82b89739db4c16709b028"  # CloseCostSettled
 WITHDRAWAL = "835fc6ca"  # withdrawal(uint256)
@@ -353,7 +353,7 @@ def V():
 
 
 def create(name, mode, agent, markets, hype, lockup=0):
-    settings = f"({name},{name},{mode},2000,0,0,0,10000,100,100,5000,{agent},{markets},{lockup},0)"
+    settings = f"({name},{name},{mode},2000,0,0,0,10000,100,100,5000,{agent},{markets},{lockup},0,30000)"  # exposure cap 3x
     factory = platform("factory")
     fee = get(factory, "creationFee()")
     send("w1", USDC, "approve(address,uint256)", factory, 100 * U)

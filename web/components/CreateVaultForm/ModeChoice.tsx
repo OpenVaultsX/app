@@ -4,6 +4,7 @@ import React from 'react';
 import clsx from 'clsx';
 import { useTranslations } from 'next-intl';
 
+import { vaultConstants } from '@/lib/contracts/generated/constants';
 import { TradingMode } from '@/lib/types/vault';
 
 import ModeCompare from './ModeCompare';
@@ -13,8 +14,12 @@ import styles from './CreateVaultForm.module.scss';
 const ModeChoice: React.FC<{ mode: TradingMode; onPick: (mode: TradingMode) => void }> = ({ mode, onPick }) => {
   const t = useTranslations('CreateVault');
   const modes = [
-    { mode: TradingMode.Strict, title: t('modePublic'), hint: t('modePublicHint') },
-    { mode: TradingMode.Agent, title: t('modeFriends'), hint: t('modeFriendsHint') },
+    {
+      mode: TradingMode.Strict,
+      title: t('modePublic'),
+      hint: t('modePublicLine', { max: Number(vaultConstants.MAX_ACTIVE) }),
+    },
+    { mode: TradingMode.Agent, title: t('modeFriends'), hint: t('modeApiLine') },
   ];
 
   return (

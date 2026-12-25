@@ -16,7 +16,7 @@ import {OpenVaultOps} from "../../src/OpenVaultOps.sol";
 import {OpenVaultQueue} from "../../src/OpenVaultQueue.sol";
 import {OpenVaultStop} from "../../src/OpenVaultStop.sol";
 import {VaultFactory} from "../../src/VaultFactory.sol";
-import {TrackedSpot, TradingMode, VaultParams, Withdrawal} from "../../src/types/VaultTypes.sol";
+import {AssetState, TrackedSpot, TradingMode, VaultParams, Withdrawal} from "../../src/types/VaultTypes.sol";
 import {LateVaultCoreWriter, VAULT_TRANSFER_BLOCKS} from "../mocks/LateVaultCoreWriter.sol";
 import {MockCoreDepositWallet} from "../mocks/MockCoreDepositWallet.sol";
 import {MockUSDC} from "../mocks/MockUSDC.sol";
@@ -117,8 +117,25 @@ abstract contract VaultTestBase is Test {
             initialAgent: mode == TradingMode.Agent ? address(0xA9E17) : address(0),
             markets: markets,
             lockupSeconds: 0,
-            liquidityBufferBps: 0
+            liquidityBufferBps: 0,
+            maxExposureBps: 30_000
         });
+    }
+
+    /// @dev The platform's HyperCore credit window (blocks), read from the factory as the vaults read it.
+    function _creditBlocks() internal view returns (uint256) {
+        return factory.tunables().coreCreditBlocks;
+    }
+
+    /// @dev Blocks a market waits after its last opening order or cancel before `prune`: the platform's window, never
+    ///      shorter than the vaults' PRUNE_FLOOR_BLOCKS (30).
+    function _pruneBlocks() internal view returns (uint256) {
+        return Math.max(_creditBlocks(), 30);
+    }
+
+    /// @dev The platform's wait between a withdrawal's closing rounds (seconds).
+    function _retryDelay() internal view returns (uint256) {
+        return factory.tunables().closeRetryDelay;
     }
 
     /// @dev Creates, activates and waits out the creation transfer so the vault is ready to price.
@@ -149,7 +166,7 @@ abstract contract VaultTestBase is Test {
         shares = vault.deposit(assets, type(uint256).max);
         // Past the blocks in which the NAV may still count it as in flight (CORE_CREDIT_BLOCKS), and in which the
         // depositor's shares wait before they can be withdrawn.
-        _nextBlocks(vault.CORE_CREDIT_BLOCKS() + 1);
+        _nextBlocks(_creditBlocks() + 1);
     }
 
     /// @dev Withdraws (amount fixed at once), lets USDC asked from HyperCore land, and processes it once.
@@ -212,7 +229,7 @@ abstract contract VaultTestBase is Test {
             vm.prank(keeper);
             try vault.processWithdrawal(id, markets) {} catch {}
             _nextBlocks(2);
-            vm.warp(block.timestamp + vault.CLOSE_RETRY_DELAY());
+            vm.warp(block.timestamp + _retryDelay());
         }
         paid = _paid(vault, id);
     }
@@ -240,7 +257,7 @@ abstract contract VaultTestBase is Test {
     function _distributeAll(OpenVault vault, uint256 batch) internal returns (uint256 calls) {
         bool done;
         for (uint256 i = 0; i < 60 && !done; i++) {
-            _nextBlocks(vault.CORE_CREDIT_BLOCKS() + 1);
+            _nextBlocks(_creditBlocks() + 1);
             vm.prank(keeper);
             try vault.distribute(batch) returns (uint256 paid) {
                 if (paid > 0) calls++;
@@ -291,12 +308,15 @@ abstract contract VaultTestBase is Test {
         _open(vault, perp, rawPx, limitPx, size, true);
     }
 
-    /// @dev Opens a position at 5x on `asset` (an order asset id; HIP-3 ids are 100000 + perp index).
+    /// @dev Opens a position at 5x on `asset` (an order asset id; HIP-3 ids are 100000 + perp index). A strict vault
+    ///      learns of a market only from its own orders, so there the leader first sends an opening order through
+    ///      the vault that cannot fill (a limit 0.5% on the far side of the mark), which makes the market active.
     function _open(OpenVault vault, uint32 asset, uint64 rawPx, uint64 limitPx, uint64 size, bool isBuy) internal {
         uint32 perp = asset >= 100_000 ? asset - 100_000 : asset;
         _mockOraclePx(perp, rawPx);
         CoreSimulatorLib.setMarkPx(perp, rawPx);
         CoreSimulatorLib.forcePerpLeverage(address(vault), perp, 5);
+        if (vault.mode() == TradingMode.Strict) _activate(vault, asset, isBuy);
         bytes memory order = abi.encode(asset, isBuy, limitPx, size, false, uint8(3), uint128(0));
         vm.prank(address(vault));
         (bool ok,) = CORE_WRITER.call(
@@ -304,6 +324,22 @@ abstract contract VaultTestBase is Test {
         );
         require(ok, "order not queued");
         _nextBlocks(2);
+    }
+
+    /// @dev Strict vault: the leader sends an opening IOC on perp `asset` through the vault at 0.5% on the far side of
+    ///      the mark (within the default 1% band, so it is accepted, and it does not cross, so nothing fills): the
+    ///      market becomes active as if the leader had opened it.
+    function _activate(OpenVault vault, uint32 asset, bool isBuy) internal {
+        (, AssetState memory state) = vault.activeMarkets(asset);
+        if (state.active) return;
+        PrecompileLib.PerpAssetInfo memory info =
+            PrecompileLib.perpAssetInfo(asset >= 100_000 ? asset - 100_000 : asset);
+        uint256 markE8 =
+            uint256(PrecompileLib.markPx(asset >= 100_000 ? asset - 100_000 : asset)) * 10 ** (2 + info.szDecimals);
+        uint64 limit = uint64(isBuy ? markE8 * 9950 / 10_000 : markE8 * 10_050 / 10_000);
+        limit = limit / 1e4 * 1e4;
+        vm.prank(vault.leader());
+        vault.placeOrder(asset, isBuy, limit, uint64(10 ** (8 - info.szDecimals)), false, 3, 0);
     }
 
     /// @dev Raw CoreWriter payload for an action, as the vault sends it.

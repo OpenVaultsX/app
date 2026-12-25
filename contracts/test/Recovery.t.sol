@@ -261,11 +261,17 @@ contract RecoveryTest is VaultTestBase {
         fresh.activate();
     }
 
+    /// @dev `distribute` runs in OpenVaultQueue and deposits in OpenVaultStop since the review fixes of 2026-12-25.
     function test_opsModule_calledDirectly_doesNothing() public {
-        (address stop, address ops) = (vault.STOP(), vault.OPS());
+        (address queue, address stop, address ops) = (vault.QUEUE(), vault.STOP(), vault.OPS());
         vm.expectRevert(IOpenVault.NotEmergency.selector);
-        OpenVault(payable(stop)).distribute(10);
+        OpenVault(payable(queue)).distribute(10);
         vm.expectRevert(IOpenVault.NotLeader.selector);
         OpenVault(payable(ops)).addPerpDex(1);
+        vm.expectRevert(IOpenVault.WrongMode.selector);
+        OpenVault(payable(stop)).reactivate(HYPE_PERP);
+        // A deposit straight into the module: never activated, no HyperCore account.
+        vm.expectRevert(IOpenVault.NotActivated.selector);
+        OpenVault(payable(stop)).deposit(1e6, type(uint256).max);
     }
 }

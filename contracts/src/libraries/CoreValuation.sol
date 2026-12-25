@@ -17,14 +17,15 @@ library CoreValuation {
     /// @dev Gas for a precompile read that may fail: its cost is 2000 + 65 per byte of input and output.
     uint256 internal constant PRECOMPILE_GAS = 30_000;
 
-    /// @dev Basis points: 10,000 = 100%.
-    uint256 internal constant BPS = 10_000;
-    /// @dev Non-USDC spot tokens are valued at the spot price minus this haircut: undercount, never overcount.
-    uint256 internal constant SPOT_HAIRCUT_BPS = 1000;
     /// @dev USDC's token index on HyperCore.
     uint64 internal constant USDC_TOKEN = 0;
+    /// @dev HyperCore rejects orders below 10 USD (knowledge X9): a close slice below it is not sent.
+    uint256 internal constant MIN_ORDER_NOTIONAL = 10e6;
 
     event SpotTracked(uint64 indexed token, uint64 spotIndex);
+    event SpotUntracked(uint64 indexed token);
+    event PerpDexRemoved(uint32 indexed dex);
+    event CoreVaultUntracked(address indexed vault);
 
     /// @notice Appends `spot` to the tracked list unless it is USDC or already tracked.
     function trackSpot(
@@ -40,23 +41,136 @@ library CoreValuation {
         emit SpotTracked(spot.token, spot.spotIndex);
     }
 
+    /// @notice Takes `token` off the tracked list if its balance is zero or, with `maxLeft` above zero, worth at most
+    ///         `maxLeft` (USDC, 6 decimals) at its oracle and none of it is on hold (a resting sell); a balance whose
+    ///         oracle cannot be read is never taken off. Reverts `CannotPrune` otherwise.
+    function untrackSpot(
+        TrackedSpot[] storage spots,
+        mapping(uint64 => bool) storage isTracked,
+        uint64 token,
+        uint256 maxLeft
+    ) external {
+        uint256 n = spots.length;
+        uint256 i;
+        while (i < n && spots[i].token != token) i++;
+        if (i == n) revert IOpenVault.CannotPrune();
+        TrackedSpot memory spot = spots[i];
+        PrecompileLib.SpotBalance memory bal = PrecompileLib.spotBalance(address(this), token);
+        if (bal.total != 0) {
+            // `hold` (part of `total`) is the token a resting sell locks: none may rest on a token that leaves.
+            if (maxLeft == 0 || bal.hold != 0 || tryOracleE8(spot.oracle - 1) == 0 || spotValue(spot) > maxLeft) {
+                revert IOpenVault.CannotPrune();
+            }
+        }
+        spots[i] = spots[n - 1];
+        spots.pop();
+        isTracked[token] = false;
+        emit SpotUntracked(token);
+    }
+
+    /// @notice Takes HIP-3 dex `dex` off the NAV's list if it is on it and holds no position and an account value of
+    ///         at most `maxLeft` (USDC, 6 decimals); returns whether it did. Never the main dex.
+    function removeDex(uint32[] storage dexes, mapping(uint32 => bool) storage isDex, uint32 dex, uint256 maxLeft)
+        external
+        returns (bool)
+    {
+        if (dex == 0 || !isDex[dex]) return false;
+        PrecompileLib.AccountMarginSummary memory s = PrecompileLib.accountMarginSummary(dex, address(this));
+        if (s.ntlPos != 0 || s.accountValue > int256(maxLeft)) return false;
+        uint256 n = dexes.length;
+        uint256 i;
+        while (dexes[i] != dex) i++;
+        dexes[i] = dexes[n - 1];
+        dexes.pop();
+        isDex[dex] = false;
+        emit PerpDexRemoved(dex);
+        return true;
+    }
+
+    /// @notice Takes HyperCore vault `vault` off the NAV's list if the vault's equity in it is zero. Reverts
+    ///         `CannotPrune` otherwise.
+    function removeVault(address[] storage vaults, mapping(address => bool) storage isVault, address vault) external {
+        if (!isVault[vault] || PrecompileLib.userVaultEquity(address(this), vault).equity != 0) {
+            revert IOpenVault.CannotPrune();
+        }
+        uint256 n = vaults.length;
+        uint256 i;
+        while (vaults[i] != vault) i++;
+        vaults[i] = vaults[n - 1];
+        vaults.pop();
+        isVault[vault] = false;
+        emit CoreVaultUntracked(vault);
+    }
+
+    /// @notice Takes perp `asset` off `perps` if the vault holds no position in it. Reverts `CannotPrune` otherwise.
+    function removePerp(uint32[] storage perps, uint32 asset) external {
+        if (PrecompileLib.position(address(this), perpIndex(asset)).szi != 0) revert IOpenVault.CannotPrune();
+        uint256 n = perps.length;
+        uint256 i;
+        while (perps[i] != asset) i++;
+        perps[i] = perps[n - 1];
+        perps.pop();
+    }
+
     /// @notice Value of the HyperCore account: spot USDC + perp account value of every listed dex + tracked spot
-    ///         tokens (with haircut) + equity in HyperCore vaults such as HLP.
+    ///         tokens at their perp's oracle (no haircut: the oracle is what a push on the spot book cannot move) +
+    ///         equity in HyperCore vaults such as HLP.
     function coreValue(uint32[] storage dexes, TrackedSpot[] storage spots, address[] storage vaults)
         external
         view
         returns (int256 value)
     {
+        (value,,) = _valueAndClosable(dexes, spots, vaults, false);
+    }
+
+    /// @notice `coreValue` and what a withdrawal's closes would sell, from one walk (a withdrawal needs both): the
+    ///         notional of every perp position on the vault's dexes (whole, not scaled), and the value of each tracked
+    ///         spot balance at its oracle, in `spots` order (the caller takes its slices). USDC, 6 decimals.
+    function valueAndClosable(uint32[] storage dexes, TrackedSpot[] storage spots, address[] storage vaults)
+        external
+        view
+        returns (int256 value, uint256 perps, uint256[] memory spotValues)
+    {
+        return _valueAndClosable(dexes, spots, vaults, true);
+    }
+
+    function _valueAndClosable(
+        uint32[] storage dexes,
+        TrackedSpot[] storage spots,
+        address[] storage vaults,
+        bool listValues
+    ) private view returns (int256 value, uint256 perps, uint256[] memory spotValues) {
         address self = address(this);
         // Core spot USDC has 8 decimals. USDC the API key borrowed shows in the balance; the debt comes off.
         value = int256(uint256(PrecompileLib.spotBalance(self, USDC_TOKEN).total) / 100)
             - int256(uint256(borrowed(self, USDC_TOKEN)) / 100);
 
         for (uint256 i = 0; i < dexes.length; i++) {
-            value += PrecompileLib.accountMarginSummary(dexes[i], self).accountValue;
+            PrecompileLib.AccountMarginSummary memory s = PrecompileLib.accountMarginSummary(dexes[i], self);
+            value += s.accountValue;
+            perps += s.ntlPos;
         }
-        for (uint256 i = 0; i < spots.length; i++) {
-            value += int256(spotValue(spots[i]));
+        uint256 n = spots.length;
+        if (listValues) spotValues = new uint256[](n);
+        for (uint256 i = 0; i < n; i++) {
+            uint256 spot = spotValue(spots[i]);
+            value += int256(spot);
+            if (listValues) spotValues[i] = spot;
+        }
+        for (uint256 i = 0; i < vaults.length; i++) {
+            value += int256(uint256(PrecompileLib.userVaultEquity(self, vaults[i]).equity));
+        }
+    }
+
+    /// @notice The account's USD that only trading changes, not prices (6 decimals): the realised USD of every perp
+    ///         dex (account value without the positions' value at the mark, knowledge P1), spot USDC and the equity in
+    ///         HyperCore vaults. Moves between perp, spot and dexes, and exits from HyperCore vaults, leave it alone;
+    ///         a perp close adds its realised USD, a token sale its USDC. A closing cost is measured on it.
+    function cashValue(uint32[] storage dexes, address[] storage vaults) external view returns (int256 value) {
+        address self = address(this);
+        value = int256(uint256(PrecompileLib.spotBalance(self, USDC_TOKEN).total) / 100);
+        for (uint256 i = 0; i < dexes.length; i++) {
+            value += PrecompileLib.accountMarginSummary(dexes[i], self).rawUsd;
         }
         for (uint256 i = 0; i < vaults.length; i++) {
             value += int256(uint256(PrecompileLib.userVaultEquity(self, vaults[i]).equity));
@@ -75,29 +189,23 @@ library CoreValuation {
         return abi.decode(result, (PrecompileLib.BorrowLendUserTokenState)).borrow.value;
     }
 
-    /// @notice What closing a share of the account would sell: the notional of every perp position on the vault's
-    ///         dexes plus tracked spot balances (USDC, 6 decimals).
-    function closableValue(uint32[] storage dexes, TrackedSpot[] storage spots) external view returns (uint256 value) {
-        address self = address(this);
-        for (uint256 i = 0; i < dexes.length; i++) {
-            value += PrecompileLib.accountMarginSummary(dexes[i], self).ntlPos;
-        }
-        for (uint256 i = 0; i < spots.length; i++) {
-            value += spotValue(spots[i]);
-        }
-    }
-
     /// @notice Value of a tracked spot token balance in USDC (6 decimals), at its perp's oracle price; zero while that
     ///         oracle cannot be read (deposits wait meanwhile, see `spotOraclesOk`).
     function spotValue(TrackedSpot memory spot) public view returns (uint256) {
+        // Every tracked token has a perp oracle (factory-allowed pairs only); one without would not be priced.
+        if (spot.oracle == 0) return 0;
         uint64 balance = PrecompileLib.spotBalance(address(this), spot.token).total;
         if (balance == 0) return 0;
-        uint8 weiDecimals = PrecompileLib.tokenInfo(spot.token).weiDecimals;
-        // Both prices are 1e8 × USD per whole token; dividing by 1e2 more brings the value to USDC's 6 decimals.
-        uint256 px = spotPriceE8(spot);
-        uint256 value = Math.mulDiv(balance, px, 10 ** (weiDecimals + 2));
-        // Every tracked token has a perp oracle (factory-allowed pairs only); one without would not be priced.
-        return spot.oracle != 0 ? value : 0;
+        // The price is 1e8 × USD per whole token; dividing by 1e2 more brings the value to USDC's 6 decimals.
+        return Math.mulDiv(balance, spotPriceE8(spot), 10 ** (spot.weiDecimals + 2));
+    }
+
+    /// @notice Spot market `spotIndex` (quoted in USDC, or it reverts) as a tracked entry priced by perp `oracle - 1`,
+    ///         with its token's decimals.
+    function spotOf(uint64 spotIndex, uint32 oracle) external view returns (TrackedSpot memory) {
+        uint64 token = spotToken(spotIndex);
+        PrecompileLib.TokenInfo memory info = PrecompileLib.tokenInfo(token);
+        return TrackedSpot(token, spotIndex, oracle, info.szDecimals, info.weiDecimals);
     }
 
     /// @notice Price of a spot token (1e8 × USD per whole token): the oracle of the same coin's perp when it has one
@@ -109,8 +217,9 @@ library CoreValuation {
 
     /// @notice Whether every tracked spot token's oracle can be read.
     function spotOraclesOk(TrackedSpot[] storage spots) external view returns (bool) {
-        for (uint256 i = 0; i < spots.length; i++) {
-            if (tryOracleE8(spots[i].oracle - 1) == 0) return false;
+        uint256 n = spots.length;
+        for (uint256 i = 0; i < n; i++) {
+            if (_tryOracleRaw(perpIndex(spots[i].oracle - 1)) == 0) return false;
         }
         return true;
     }
@@ -120,18 +229,59 @@ library CoreValuation {
     ///         freezing every NAV read, and with it every withdrawal and the stop.
     function tryOracleE8(uint32 asset) internal view returns (uint256) {
         uint32 perp = perpIndex(asset);
+        uint256 raw = _tryOracleRaw(perp);
+        return raw == 0 ? 0 : raw * 10 ** (2 + PrecompileLib.perpAssetInfo(perp).szDecimals);
+    }
+
+    /// @dev Perp `perp`'s oracle price as the precompile gives it (6 - szDecimals decimals), or 0 if it fails.
+    function _tryOracleRaw(uint32 perp) private view returns (uint256) {
         (bool ok, bytes memory result) =
             HLConstants.ORACLE_PX_PRECOMPILE_ADDRESS.staticcall{gas: PRECOMPILE_GAS}(abi.encode(perp));
         if (!ok || result.length < 32) return 0;
-        return uint256(abi.decode(result, (uint64))) * 10 ** (2 + PrecompileLib.perpAssetInfo(perp).szDecimals);
+        return abi.decode(result, (uint64));
     }
 
-    /// @notice Realised USD of the perp accounts: `rawUsd` of every dex (account value without the positions' value at
-    ///         the mark, so a price move does not change it; knowledge P1).
-    function rawUsd(uint32[] storage dexes) external view returns (int256 value) {
-        for (uint256 i = 0; i < dexes.length; i++) {
-            value += PrecompileLib.accountMarginSummary(dexes[i], address(this)).rawUsd;
+    /// @notice How far the account value (which values every perp position at its mark, knowledge M2) is from the
+    ///         side that is worse for someone entering or leaving, over the perps of `perps` the vault holds: `up` is
+    ///         what valuing longs at max(mark, oracle) and shorts at min(mark, oracle) adds (a deposit's price), `down`
+    ///         what valuing longs at min and shorts at max takes off (a withdrawal's price), both USDC with 6 decimals
+    ///         and never negative. A mark pushed away from the oracle then moves neither price in favour of the person
+    ///         trading shares.
+    ///         From the same reads, for a withdrawal: `closes`, for each position in `perps` order its size (high 128
+    ///         bits, size units) and the raw price its close is banded from (low 128 bits), so the caller sizes its
+    ///         slices as `CoreOrders.closeRound` does (whole size units) once it knows how many shares it burns.
+    /// @dev Size (10^szDecimals units) times a perp price (10^(6 - szDecimals) decimals) is USD with 6 decimals, so the
+    ///      raw values multiply without scaling.
+    function markSkew(uint32[] storage perps)
+        external
+        view
+        returns (uint256 up, uint256 down, uint256[] memory closes)
+    {
+        uint256 n = perps.length;
+        closes = new uint256[](n);
+        for (uint256 i = 0; i < n; i++) {
+            uint256 gapUp;
+            uint256 gapDown;
+            (gapUp, gapDown, closes[i]) = _skewOf(perpIndex(perps[i]));
+            up += gapUp;
+            down += gapDown;
         }
+    }
+
+    /// @dev One perp of `markSkew`: what the worse side adds for a depositor, takes off for a leaver, and the size and
+    ///      price a close is sized from, packed (0 when flat).
+    function _skewOf(uint32 perp) private view returns (uint256 up, uint256 down, uint256 close) {
+        int64 szi = PrecompileLib.position(address(this), perp).szi;
+        if (szi == 0) return (0, 0, 0);
+        uint256 markPx = PrecompileLib.markPx(perp);
+        uint256 oraclePx = PrecompileLib.oraclePx(perp);
+        uint256 size = uint64(szi < 0 ? -szi : szi);
+        uint256 gap = (markPx > oraclePx ? markPx - oraclePx : oraclePx - markPx) * size;
+        // A long under the oracle, or a short over it, is worth more at the oracle: a deposit pays that.
+        if ((szi > 0) == (oraclePx > markPx)) up = gap;
+        else down = gap;
+        // A long closes by selling from the higher of the two prices, a short by buying from the lower.
+        close = size << 128 | (szi < 0 ? Math.min(markPx, oraclePx) : Math.max(markPx, oraclePx));
     }
 
     /// @notice Notional of the perp positions on every dex (USDC, 6 decimals).
@@ -161,7 +311,7 @@ library CoreValuation {
     }
 
     /// @notice Base token of spot market `spotIndex`. Reverts unless the market exists and is quoted in USDC.
-    function spotToken(uint64 spotIndex) external view returns (uint64 token) {
+    function spotToken(uint64 spotIndex) public view returns (uint64 token) {
         PrecompileLib.SpotInfo memory info = PrecompileLib.spotInfo(spotIndex);
         if (info.tokens[1] != USDC_TOKEN) revert IOpenVault.SpotMismatch(info.tokens[0], spotIndex);
         return info.tokens[0];

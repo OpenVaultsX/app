@@ -1,7 +1,7 @@
 import { decodeAbiParameters } from 'viem';
 import { describe, expect, it } from 'vitest';
 
-import { outsideFunds, outsideTotal, RECOVER, type OutsideInput } from './outside';
+import { hiddenMarketCandidates, outsideFunds, outsideTotal, RECOVER, type OutsideInput } from './outside';
 
 const SUB = '0x00000000000000000000000000000000000000a1';
 const HLP = '0xdfc24b077bc1425AD1DEA75bCB6f8158E10Df303';
@@ -100,5 +100,36 @@ describe('outsideFunds', () => {
       expect(item.stops).toBe(false);
     }
     expect(outsideTotal(items)).toBe(5500);
+  });
+});
+
+describe('hiddenMarketCandidates', () => {
+  const markets = [
+    { kind: 'perp', asset: 0, coin: 'BTC', label: 'BTC-PERP' },
+    { kind: 'perp', asset: 1, coin: 'ETH', label: 'ETH-PERP' },
+    { kind: 'spot', asset: 10_107, coin: '@107', label: 'HYPE/USDC' },
+    { kind: 'spot', asset: 10_001, coin: 'PURR/USDC', label: 'PURR/USDC' },
+  ];
+  const run = (over: Partial<Parameters<typeof hiddenMarketCandidates>[0]>) =>
+    hiddenMarketCandidates({
+      listed: [0, 1, 10_107, 10_001],
+      active: [0, 10_001],
+      markets,
+      positionCoins: [],
+      tokenCoins: [],
+      ...over,
+    });
+
+  it('offers a listed perp with a position outside the active set', () => {
+    expect(run({ positionCoins: ['ETH', 'BTC'] })).toEqual([{ asset: 1, label: 'ETH-PERP' }]);
+  });
+
+  it('offers a listed token held off the tracked list', () => {
+    expect(run({ tokenCoins: ['HYPE', 'PURR'] })).toEqual([{ asset: 10_107, label: 'HYPE/USDC' }]);
+  });
+
+  it('offers nothing for unlisted markets or an empty account', () => {
+    expect(run({ listed: [0], positionCoins: ['ETH'] })).toEqual([]);
+    expect(run({})).toEqual([]);
   });
 });

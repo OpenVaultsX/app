@@ -1,7 +1,8 @@
 import { formatEther, parseEther, parseUnits } from 'viem';
 
+import { SMALL_BLOCK_GAS } from '@/lib/config/constants';
 import { factoryConstants as F } from '@/lib/contracts/generated/constants';
-import { MIN_ORDER_NOTIONAL_PCT, TradingMode, type CreateVaultFormValues } from '@/lib/types/vault';
+import { DEFAULT_EXPOSURE_X, MIN_ORDER_NOTIONAL_PCT, TradingMode, type CreateVaultFormValues } from '@/lib/types/vault';
 import { NUMBER_LOCALE, USDC_DECIMALS } from '@/lib/utils/format';
 
 /** Settings with defaults, folded under Advanced. */
@@ -32,8 +33,9 @@ export const DEFAULTS: CreateVaultFormValues = {
   closeSlippagePct: 1,
   // Replaced by the platform's floor (VaultFactory.limits().minLeaderShareBps) once it is read.
   minLeaderSharePct: 0,
-  // 100% turns the drawdown stop off; the form does not offer it.
+  // 100% turns the drawdown stop off.
   maxDrawdownPct: 100,
+  maxExposureX: DEFAULT_EXPOSURE_X,
   priceBandPct: 1,
   maxOrderNotionalPct: 50,
   lockupHours: 0,
@@ -55,6 +57,7 @@ type FactoryLimits = {
   maxCloseSlippageBps: number;
   maxPriceBandBps: number;
   minLeaderShareBps: number;
+  minSeed?: bigint;
 };
 
 /** Ranges the platform currently allows new vaults, in percent, with fallbacks before the read lands. */
@@ -66,6 +69,7 @@ export function readLimits(data: FactoryLimits | undefined) {
     slippage: data ? data.maxCloseSlippageBps / 100 : 3,
     band: data ? data.maxPriceBandBps / 100 : 2,
     minShare: data ? data.minLeaderShareBps / 100 : 0,
+    seed: data?.minSeed !== undefined ? Number(data.minSeed) / 1e6 : SEED_MIN,
   };
 }
 
@@ -92,6 +96,8 @@ export function pctRanges(limit: Limits) {
     maxOrderNotionalPct: { min: MIN_ORDER_NOTIONAL_PCT, max: 100, step: 5, presets: [25, 50, 100] },
     lockupHours: { min: 0, max: Number(F.MAX_LOCKUP) / 3600, step: 1, presets: [0, 24, 72], unit: 'h' },
     liquidityBufferPct: { min: 0, max: Number(F.MAX_LIQUIDITY_BUFFER_BPS) / 100, step: 1, presets: [0, 5, 10] },
+    // VaultFactory._validate: 3% to 100%; 100% turns the drawdown stop off.
+    maxDrawdownPct: { min: 3, max: 100, step: 1, presets: [10, 20, 30, 100] },
   } as const;
 }
 
@@ -127,4 +133,30 @@ export const coreGasWei = (gasHype: number, minCoreGas: bigint | undefined) => {
 
 export function parseEtherSafe(value: number): bigint {
   return Number.isFinite(value) && value >= 0 ? parseEther(value.toString()) : 0n;
+}
+
+/** Exposure cap range in times the NAV (VaultFactory: MIN_EXPOSURE_BPS to NO_EXPOSURE_CAP_BPS; the top means no cap). */
+export const EXPOSURE_MIN_X = Number(F.MIN_EXPOSURE_BPS) / 10_000;
+export const EXPOSURE_NONE_X = Number(F.NO_EXPOSURE_CAP_BPS) / 10_000;
+
+/** The exposure cap as the risk level depositors see next to it: 1 low (≤ 2x), 2 medium (≤ 5x), 3 high (≤ 15x),
+ *  4 very high (above), and 4 again for no cap. */
+export function exposureLevel(x: number): 1 | 2 | 3 | 4 {
+  if (x >= EXPOSURE_NONE_X) return 4;
+  return x <= 2 ? 1 : x <= 5 ? 2 : x <= 15 ? 3 : 4;
+}
+
+/**
+ * Creation gas of a Public vault by the length of its market list: about 60k gas per listed market and 3.75M for 60
+ * markets (docs/SECURITY_REVIEW.md, "No caps on a strict vault's markets"; simulator gas), so about 150k besides.
+ */
+export const CREATE_GAS_PER_MARKET = 60_000n;
+export const CREATE_GAS_BASE = 150_000n;
+
+/** The creation's gas limit as sent (lib/contracts/write.ts adds 30% to the estimate) and whether it needs a big
+ *  block: a HyperEVM small block holds 3M gas. */
+export function creationGas(markets: number): { limit: bigint; bigBlock: boolean } {
+  const estimate = CREATE_GAS_BASE + CREATE_GAS_PER_MARKET * BigInt(markets);
+  const limit = (estimate * 13n) / 10n;
+  return { limit, bigBlock: limit > SMALL_BLOCK_GAS };
 }

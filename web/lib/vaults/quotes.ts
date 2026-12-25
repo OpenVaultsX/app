@@ -3,7 +3,7 @@ import type { WithdrawalRow } from '@/lib/hooks/useWithdrawals';
 import type { CoreAccountView } from '@/lib/types/core';
 import { TradingMode } from '@/lib/types/vault';
 
-import { CLOSE_RETRY_S, depositCap, withdrawQuote } from './math';
+import { depositCap, withdrawQuote } from './math';
 
 /**
  * What the vault page derives from on-chain reads, as plain functions: the page and the parity tests against the
@@ -18,38 +18,41 @@ export function freeOnCore(core: CoreAccountView | undefined): bigint {
   return toUsdc((core?.withdrawable ?? 0) + (core?.spot.find((b) => b.coin === 'USDC')?.total ?? 0));
 }
 
-/** What a withdrawal of `shares` pays at the live price, with the inputs the contract will use at settlement. */
+/** Notionals (USDC) of the vault's open perp positions and held tokens other than USDC, from its HyperCore account.
+ *  Token values use the cost basis Hyperliquid keeps (the devnet keeps none: those count as 0). */
+export function closableNotionals(core: CoreAccountView | undefined): bigint[] {
+  if (!core) return [];
+  return [
+    ...core.positions.map((p) => toUsdc(Math.abs(p.positionValue))),
+    ...core.spot.filter((b) => b.coin !== 'USDC').map((b) => toUsdc(b.entryNtl ?? 0)),
+  ];
+}
+
+/** What a withdrawal of `shares` pays at the leaver's price (quotePrices), with the inputs the contract will use. */
 export function withdrawQuoteFor(input: {
   shares: bigint;
+  /** The leaver's side of quotePrices; the share price when it is not read yet. */
+  price: bigint;
   /** The withdrawer's average entry price (OpenVault.entryPrice) and whether they are the leader. */
   entryPrice: bigint;
   isLeader: boolean;
-  /** All the withdrawer's shares now (the 10% rule is against their own position). */
-  heldShares: bigint;
   details: VaultDetails;
   core: CoreAccountView | undefined;
-  unclosedOut: bigint;
-  unclosedSince: number;
-  now: number;
+  takerFeeBps: number;
 }) {
   const { details } = input;
   return withdrawQuote({
     shares: input.shares,
-    price: details.sharePrice ?? 0n,
+    price: input.price,
     entryPrice: input.entryPrice,
     isLeader: input.isLeader,
-    heldShares: input.heldShares,
     strict: details.state.mode === TradingMode.Strict,
     performanceFeeBps: details.performanceFeeBps,
     closeFeeBps: details.closeFeeBps,
     closeSlippageBps: details.closeSlippageBps,
+    takerFeeBps: input.takerFeeBps,
     supply: details.state.totalSupply,
-    idle: details.state.idleAssets,
-    freeOnCore: freeOnCore(input.core),
-    exposure: toUsdc(input.core?.exposure ?? 0),
-    unclosedOut: input.unclosedOut,
-    unclosedSince: input.unclosedSince,
-    now: input.now,
+    notionals: closableNotionals(input.core),
   });
 }
 
@@ -77,7 +80,8 @@ export function payoutCash(vaultUsdc: bigint, totalUnclaimed: bigint): bigint {
  * - `ready`: HyperEVM holds the USDC for it and every one before it; one processWithdrawal pays it;
  * - `coming`: its USDC is on its way from HyperCore (a block or two);
  * - `closing`: its share of positions is being closed for it.
- * While not ready, processWithdrawal is asked again every CLOSE_RETRY_S (it brings what is free, or closes what is
+ * While not ready, processWithdrawal is asked again every `retryDelay` (the platform's closeRetryDelay: it brings what
+ * is free, or closes what is
  * missing). `key` names the due call (empty when none), so the page sends each one once.
  */
 export function withdrawalStage(input: {
@@ -88,6 +92,8 @@ export function withdrawalStage(input: {
   owedThrough: bigint | null;
   /** When the page last sent processWithdrawal for it (0: never). */
   lastAsk: number;
+  /** VaultFactory.tunables().closeRetryDelay, seconds. */
+  retryDelay: number;
 }): { stage: 'ready' | 'coming' | 'closing'; key: string; retryAt: number } {
   const { withdrawal, now } = input;
   const stage = withdrawal.round > 0 ? 'closing' : 'coming';
@@ -95,6 +101,6 @@ export function withdrawalStage(input: {
   if (input.cash >= input.owedThrough) {
     return { stage: 'ready', key: `${withdrawal.id}:pay:${input.cash}`, retryAt: 0 };
   }
-  const retryAt = (input.lastAsk || withdrawal.requestedAt) + CLOSE_RETRY_S;
+  const retryAt = (input.lastAsk || withdrawal.requestedAt) + input.retryDelay;
   return { stage, key: now >= retryAt ? `${withdrawal.id}:more:${retryAt}` : '', retryAt };
 }

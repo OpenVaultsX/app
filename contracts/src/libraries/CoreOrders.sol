@@ -8,7 +8,7 @@ import {PrecompileLib} from "@hyper-evm-lib/src/PrecompileLib.sol";
 import {HLConstants} from "@hyper-evm-lib/src/common/HLConstants.sol";
 
 import {IOpenVault} from "../interfaces/IOpenVault.sol";
-import {TrackedSpot} from "../types/VaultTypes.sol";
+import {CloseArgs, CloseResult, TrackedSpot} from "../types/VaultTypes.sol";
 import {CoreValuation} from "./CoreValuation.sol";
 
 /// @title CoreOrders
@@ -40,17 +40,6 @@ library CoreOrders {
         else requireInBand(oracleAsset, limitPx, bandBps);
         uint256 maxNotional = nav > 0 ? uint256(nav) * maxNotionalBps / BPS : 0;
         if (notional > maxNotional) revert IOpenVault.OrderTooLarge(notional, maxNotional);
-    }
-
-    /// @notice Reverts while a perp of `markets` the vault holds a position in trades its mark further than `bandBps`
-    ///         from its oracle: the share price values positions at the mark (knowledge P1), so a pushed mark would
-    ///         let a deposit or a withdrawal take value from the other holders.
-    function requireMarksNearOracle(uint32[] storage markets, uint256 bandBps) external view {
-        for (uint256 i = 0; i < markets.length; i++) {
-            if (_isSpot(markets[i])) continue;
-            uint32 perp = CoreValuation.perpIndex(markets[i]);
-            if (PrecompileLib.position(address(this), perp).szi != 0) _markNearOracle(perp, bandBps);
-        }
     }
 
     /// @notice HIP-3 perps: the dex deployer posts the oracle with no per-update limit (knowledge H1), so `limitPx` must
@@ -91,43 +80,161 @@ library CoreOrders {
         external
         returns (uint256 notional)
     {
-        (notional,,) = _closePerp(asset, num, den, bandBps, atLeastMinimum, atMark);
+        (notional,,) = _closePerp(asset, CloseArgs(num, den, bandBps, atLeastMinimum, atMark, 1), true);
     }
 
-    /// @notice `closePerp` for every perp in `markets` (spot pairs are skipped: `closeRest` sells tracked spot).
+    /// @notice One call of a closing round (Strict mode): closes `c.num / c.den` of each perp in `perps` and sells the
+    ///         same fraction of each spot token in `spots` that `sent` does not show as done in `round`, and marks
+    ///         each it takes (perps by asset id, spot tokens by 10000 + spot index). At most `c.max` orders go out; a
+    ///         market with nothing to send (flat, empty, or a slice under the exchange minimum) costs only its reads
+    ///         and no place in the call, so flat markets cannot push a round into more calls. For each market it walks
+    ///         it adds what its order adds at this block's prices (`expected`) and the hash of what the market holds
+    ///         once the order fills (`positions`), so a round spread over calls is measured as one.
+    function closeRound(
+        uint32[] storage perps,
+        TrackedSpot[] storage spots,
+        mapping(uint32 => uint32) storage sent,
+        uint32 round,
+        CloseArgs memory c
+    ) external returns (CloseResult memory r) {
+        uint256 left = c.max;
+        uint256 n = perps.length;
+        for (uint256 i = 0; i < n; i++) {
+            uint32 asset = perps[i];
+            if (sent[asset] == round) continue;
+            (uint256 part, int256 gain, int64 size) = _closePerp(asset, c, left > 0);
+            if (part != 0) {
+                // Something to send and no place left: the next call takes it.
+                if (left == 0) return r;
+                left--;
+                r.sent = true;
+            }
+            sent[asset] = round;
+            r.notional += part;
+            r.expected += gain;
+            r.positions = _addPosition(r.positions, asset, size);
+        }
+        n = spots.length;
+        for (uint256 i = 0; i < n; i++) {
+            TrackedSpot memory spot = spots[i];
+            uint32 asset = uint32(10_000 + spot.spotIndex);
+            if (sent[asset] == round) continue;
+            (uint256 part, uint64 balance) = _sellSpot(spot, c.num, c.den, c.bandBps, 0, left > 0);
+            if (part != 0) {
+                if (left == 0) return r;
+                left--;
+                r.sent = true;
+            }
+            sent[asset] = round;
+            r.notional += part;
+            // A sale at the oracle adds its notional in USDC.
+            r.expected += int256(part);
+            r.positions = _addBalance(r.positions, asset, balance);
+        }
+        r.done = true;
+    }
+
+    /// @notice One step of the stop (Strict mode): closes all of each perp in `perps` and sells all of each spot token
+    ///         in `spots` not closed within `delay` (by `closedAt`, perps by asset id, spot tokens by 10000 + spot
+    ///         index), at most `c.max` orders (a market with nothing to send takes no place), with reduce-only IOCs
+    ///         within `c.bandBps`.
     /// @return notional Notional sent (6 decimals).
-    /// @return expected Realised USD the closes add if they fill at the mark of this block (6 decimals).
-    /// @return positions Hash of every listed perp position as the closes, if filled in full, leave it.
-    function closeAll(uint32[] storage markets, uint256 num, uint256 den, uint256 bandBps, bool atLeastMinimum)
+    /// @return stepped Some market was due.
+    function closeDue(
+        uint32[] storage perps,
+        TrackedSpot[] storage spots,
+        mapping(uint32 => uint64) storage closedAt,
+        uint256 delay,
+        CloseArgs memory c
+    ) external returns (uint256 notional, bool stepped) {
+        uint256 left = c.max;
+        uint256 n = perps.length;
+        for (uint256 i = 0; i < n; i++) {
+            uint32 asset = perps[i];
+            if (!_due(closedAt, asset, delay)) continue;
+            (uint256 part,,) = _closePerp(asset, c, left > 0);
+            if (part != 0) {
+                if (left == 0) return (notional, stepped);
+                left--;
+            }
+            closedAt[asset] = uint64(block.timestamp);
+            stepped = true;
+            notional += part;
+        }
+        n = spots.length;
+        for (uint256 i = 0; i < n; i++) {
+            TrackedSpot memory spot = spots[i];
+            uint32 asset = uint32(10_000 + spot.spotIndex);
+            if (!_due(closedAt, asset, delay)) continue;
+            (uint256 part,) = _sellSpot(spot, c.num, c.den, c.bandBps, 0, left > 0);
+            if (part != 0) {
+                if (left == 0) return (notional, stepped);
+                left--;
+            }
+            closedAt[asset] = uint64(block.timestamp);
+            stepped = true;
+            notional += part;
+        }
+    }
+
+    /// @dev Whether `asset` was not closed within `delay`.
+    function _due(mapping(uint32 => uint64) storage closedAt, uint32 asset, uint256 delay) private view returns (bool) {
+        uint64 last = closedAt[asset];
+        return last == 0 || block.timestamp >= last + delay;
+    }
+
+    /// @notice Sum of hashes of every perp position in `perps` and every balance of the tokens in `spots` now,
+    ///         comparable with the sum of `closeRound`'s over a round.
+    function positionsHash(uint32[] storage perps, TrackedSpot[] storage spots)
         external
-        returns (uint256 notional, int256 expected, bytes32 positions)
+        view
+        returns (bytes32 positions)
     {
-        for (uint256 i = 0; i < markets.length; i++) {
-            if (_isSpot(markets[i])) continue;
-            (uint256 sent, int256 gain, int64 left) = _closePerp(markets[i], num, den, bandBps, atLeastMinimum, false);
-            notional += sent;
-            expected += gain;
-            positions = keccak256(abi.encode(positions, left));
+        uint256 n = perps.length;
+        for (uint256 i = 0; i < n; i++) {
+            uint32 asset = perps[i];
+            positions = _addPosition(
+                positions, asset, PrecompileLib.position(address(this), CoreValuation.perpIndex(asset)).szi
+            );
+        }
+        n = spots.length;
+        for (uint256 i = 0; i < n; i++) {
+            TrackedSpot memory spot = spots[i];
+            positions = _addBalance(
+                positions, uint32(10_000 + spot.spotIndex), PrecompileLib.spotBalance(address(this), spot.token).total
+            );
         }
     }
 
-    /// @notice Hash of every listed perp position now, comparable with `closeAll`'s.
-    function positionsHash(uint32[] storage markets) external view returns (bytes32 positions) {
-        for (uint256 i = 0; i < markets.length; i++) {
-            if (_isSpot(markets[i])) continue;
-            int64 szi = PrecompileLib.position(address(this), CoreValuation.perpIndex(markets[i])).szi;
-            positions = keccak256(abi.encode(positions, szi));
+    /// @dev Adds position `size` of `asset` to `positions`. A sum, so the order of the list does not matter, and a flat
+    ///      position adds nothing, so neither does pruning one (`prune` takes only flat markets).
+    function _addPosition(bytes32 positions, uint32 asset, int64 size) private pure returns (bytes32) {
+        if (size == 0) return positions;
+        unchecked {
+            return bytes32(uint256(positions) + uint256(keccak256(abi.encode(asset, size))));
         }
     }
 
-    function _isSpot(uint32 asset) private pure returns (bool) {
-        return asset >= 10_000 && asset < 100_000;
+    /// @dev Adds token balance `balance` (wei) of spot market `asset` to `positions`, as `_addPosition`.
+    function _addBalance(bytes32 positions, uint32 asset, uint64 balance) private pure returns (bytes32) {
+        if (balance == 0) return positions;
+        unchecked {
+            return bytes32(uint256(positions) + uint256(keccak256(abi.encode(asset, balance))));
+        }
     }
 
-    /// @return notional Notional sent.
+    /// @notice Withdraws `num / den` of the unlocked equity in each HyperCore vault of `vaults`.
+    function exitVaults(address[] storage vaults, uint256 num, uint256 den) external {
+        for (uint256 i = 0; i < vaults.length; i++) {
+            _exitVault(vaults[i], num, den);
+        }
+    }
+
+    /// @param send Send the order; otherwise only return the notional it would have (expected 0, position unchanged).
+    /// @return notional Notional sent (or that would be sent).
     /// @return expected Realised USD it adds at the mark: + for a sale, - for a buy.
     /// @return left Position size once it fills.
-    function _closePerp(uint32 asset, uint256 num, uint256 den, uint256 bandBps, bool atLeastMinimum, bool atMark)
+    function _closePerp(uint32 asset, CloseArgs memory c, bool send)
         private
         returns (uint256 notional, int256 expected, int64 left)
     {
@@ -135,17 +242,25 @@ library CoreOrders {
         left = PrecompileLib.position(address(this), perp).szi;
         if (left == 0) return (0, 0, 0);
         uint8 szDecimals = PrecompileLib.perpAssetInfo(perp).szDecimals;
-        // A short (left < 0) is closed by buying.
-        uint256 ref = atMark ? PrecompileLib.normalizedMarkPx(perp) * 100 : _closeReference(asset, perp, left < 0);
+        // Mark and oracle have 6 - szDecimals decimals; × 10^(2 + szDecimals) gives 1e8 × price.
+        uint256 markPx = uint256(PrecompileLib.markPx(perp)) * 10 ** (2 + szDecimals);
+        // A long is closed by selling, no lower than the higher of oracle and mark minus the band; a short (left < 0)
+        // by buying, no higher than the lower of the two plus the band.
+        uint256 ref = markPx;
+        if (!c.atMark) {
+            uint256 oraclePx = uint256(PrecompileLib.oraclePx(perp)) * 10 ** (2 + szDecimals);
+            ref = left < 0 ? Math.min(oraclePx, markPx) : Math.max(oraclePx, markPx);
+        }
         uint256 part;
-        (part, notional) =
-            _slice(uint256(uint64(left < 0 ? -left : left)), num, den, ref, 10 ** szDecimals * 100, atLeastMinimum);
-        if (part == 0) return (0, 0, left);
+        (part, notional) = _slice(
+            uint256(uint64(left < 0 ? -left : left)), c.num, c.den, ref, 10 ** szDecimals * 100, c.atLeastMinimum
+        );
+        if (part == 0 || !send) return (notional, 0, left);
         _sendClose(
-            asset, left < 0, left < 0 ? ref * (BPS + bandBps) / BPS : ref * (BPS - bandBps) / BPS, part, szDecimals
+            asset, left < 0, left < 0 ? ref * (BPS + c.bandBps) / BPS : ref * (BPS - c.bandBps) / BPS, part, szDecimals
         );
         // The NAV valued the position at the mark (knowledge M2): selling at it adds part × mark to realised USD.
-        int256 value = int256(Math.mulDiv(part, PrecompileLib.normalizedMarkPx(perp), 10 ** szDecimals));
+        int256 value = int256(Math.mulDiv(part, markPx, 10 ** szDecimals * 100));
         (expected, left) = left < 0 ? (-value, left + int64(uint64(part))) : (value, left - int64(uint64(part)));
     }
 
@@ -162,15 +277,6 @@ library CoreOrders {
         );
     }
 
-    /// @dev A long is closed by selling, no lower than the higher of oracle and mark minus the band; a short by
-    ///      buying, no higher than the lower of the two plus the band (1e8 × human price).
-    function _closeReference(uint32 asset, uint32 perp, bool isBuy) private view returns (uint256) {
-        uint256 oraclePx = CoreValuation.oracleE8(asset);
-        // normalizedMarkPx has 6 decimals.
-        uint256 markPx = PrecompileLib.normalizedMarkPx(perp) * 100;
-        return isBuy ? Math.min(oraclePx, markPx) : Math.max(oraclePx, markPx);
-    }
-
     /// @notice Sells `num / den` of every tracked spot balance (at no less than `bandBps` below its price) and
     ///         withdraws the same fraction of unlocked HyperCore vault equity. Returns the spot notional sent.
     function closeRest(TrackedSpot[] storage spots, address[] storage vaults, uint256 num, uint256 den, uint256 bandBps)
@@ -178,7 +284,8 @@ library CoreOrders {
         returns (uint256 notional)
     {
         for (uint256 i = 0; i < spots.length; i++) {
-            notional += _sellSpot(spots[i], num, den, bandBps, 0);
+            (uint256 part,) = _sellSpot(spots[i], num, den, bandBps, 0, true);
+            notional += part;
         }
         for (uint256 i = 0; i < vaults.length; i++) {
             _exitVault(vaults[i], num, den);
@@ -211,50 +318,101 @@ library CoreOrders {
         notional = Math.mulDiv(part, px, unit);
     }
 
-    /// @notice After a stop: sells `num / den` of an untracked spot token on its book (IOC, `bandBps` under the highest
-    ///         spot price seen for it, `peakPx`, which this raises to the price now). The NAV values such a token at
-    ///         zero, so whatever it fetches is a gain for the depositors; the ratchet keeps a book pushed down for a
-    ///         moment from buying it cheap.
-    function sellUntrackedSpot(
+    /// @dev OpenVaultBase.EMERGENCY_STEP_DELAY and UNTRACKED_STEP_BPS, for `sellOffList`.
+    uint256 internal constant STEP_DELAY = 1 minutes;
+    uint256 internal constant UNTRACKED_STEP_BPS = 2500;
+
+    /// @notice `OpenVault.sellUntrackedSpot`: sells UNTRACKED_STEP_BPS of spot token `token` (market `spotIndex`) on
+    ///         its book, at most once per STEP_DELAY per token (`closedAt`, by 10000 + spot index): an untracked token
+    ///         after a stop (`stoppedAt`, 0 while running), a tracked one whose perp oracle cannot be read, or any
+    ///         tracked one a day after the stop. Reverts `NothingToClose` if nothing was offered; returns the notional.
+    function sellOffList(
+        TrackedSpot[] storage spots,
+        mapping(uint64 => bool) storage isTracked,
+        mapping(uint32 => uint64) storage closedAt,
+        mapping(uint64 => uint256) storage peakPx,
+        uint64 token,
+        uint64 spotIndex,
+        uint256 stoppedAt,
+        uint256 bandBps
+    ) external returns (uint256 sold) {
+        if (CoreValuation.spotToken(spotIndex) != token) revert IOpenVault.SpotMismatch(token, spotIndex);
+        if (isTracked[token]) {
+            if (!_oracleLost(spots, token) && (stoppedAt == 0 || block.timestamp < stoppedAt + 1 days)) {
+                revert IOpenVault.SpotMismatch(token, spotIndex);
+            }
+        } else if (stoppedAt == 0) {
+            revert IOpenVault.NotEmergency();
+        }
+        uint32 asset = uint32(10_000 + spotIndex);
+        uint256 last = closedAt[asset];
+        if (last != 0 && block.timestamp < last + STEP_DELAY) revert IOpenVault.NotReady(last + STEP_DELAY);
+        closedAt[asset] = uint64(block.timestamp);
+        sold = _sellUntracked(peakPx, token, spotIndex, UNTRACKED_STEP_BPS, BPS, bandBps);
+        if (sold == 0) revert IOpenVault.NothingToClose();
+    }
+
+    /// @dev Whether tracked token `token`'s perp oracle cannot be read now.
+    function _oracleLost(TrackedSpot[] storage spots, uint64 token) private view returns (bool) {
+        for (uint256 i = 0; i < spots.length; i++) {
+            if (spots[i].token == token) return CoreValuation.tryOracleE8(spots[i].oracle - 1) == 0;
+        }
+        return false;
+    }
+
+    /// @dev Sells `num / den` of a spot token on its book (IOC, `bandBps` under the highest spot price seen for it,
+    ///      `peakPx`, which this raises to the price now). The NAV values an untracked token at zero, so whatever it
+    ///      fetches is a gain for the depositors; the ratchet keeps a book pushed down for a moment from buying it
+    ///      cheap.
+    function _sellUntracked(
         mapping(uint64 => uint256) storage peakPx,
         uint64 token,
         uint64 spotIndex,
         uint256 num,
         uint256 den,
         uint256 bandBps
-    ) external returns (uint256 notional) {
+    ) private returns (uint256 notional) {
         uint256 px = PrecompileLib.normalizedSpotPx(spotIndex);
         if (px > peakPx[token]) peakPx[token] = px;
-        return _sellSpot(TrackedSpot(token, spotIndex, 0), num, den, bandBps, peakPx[token]);
+        PrecompileLib.TokenInfo memory info = PrecompileLib.tokenInfo(token);
+        (notional,) = _sellSpot(
+            TrackedSpot(token, spotIndex, 0, info.szDecimals, info.weiDecimals), num, den, bandBps, peakPx[token], true
+        );
     }
 
     /// @param floorPx Price (1e8 × USD) the limit is banded under when above the token's price now.
-    function _sellSpot(TrackedSpot memory spot, uint256 num, uint256 den, uint256 bandBps, uint256 floorPx)
+    /// @param send Send the order; otherwise only return the notional it would have.
+    /// @return notional Notional sent (or that would be sent), at the token's price.
+    /// @return left The token balance (wei) once the sale fills in full (the balance now if nothing is sent).
+    function _sellSpot(TrackedSpot memory spot, uint256 num, uint256 den, uint256 bandBps, uint256 floorPx, bool send)
         private
-        returns (uint256)
+        returns (uint256 notional, uint64 left)
     {
-        uint64 balance = PrecompileLib.spotBalance(address(this), spot.token).total;
-        if (balance == 0) return 0;
-        PrecompileLib.TokenInfo memory info = PrecompileLib.tokenInfo(spot.token);
-        uint256 lot = 10 ** (info.weiDecimals - info.szDecimals);
-        uint256 part = Math.min(Math.mulDiv(balance, num, den), balance) / lot * lot;
-        if (part == 0) return 0;
+        left = PrecompileLib.spotBalance(address(this), spot.token).total;
+        if (left == 0) return (0, 0);
+        uint256 lot = 10 ** (spot.weiDecimals - spot.szDecimals);
+        uint256 part = Math.min(Math.mulDiv(left, num, den), left) / lot * lot;
+        if (part == 0) return (0, left);
 
         uint256 px = Math.max(CoreValuation.spotPriceE8(spot), floorPx);
-        uint256 notional = Math.mulDiv(part, px, 10 ** (info.weiDecimals + 2));
-        if (notional < MIN_ORDER_NOTIONAL) return 0;
+        notional = Math.mulDiv(part, px, 10 ** (spot.weiDecimals + 2));
+        if (notional < MIN_ORDER_NOTIONAL) return (0, left);
+        if (!send) return (notional, left);
+        _sendSale(spot, px * (BPS - bandBps) / BPS, part);
+        left -= uint64(part);
+    }
 
-        uint256 limit = px * (BPS - bandBps) / BPS;
+    /// @dev Sends an IOC selling `part` (wei) of `spot`'s token at no less than `limit` (1e8 × price).
+    function _sendSale(TrackedSpot memory spot, uint256 limit, uint256 part) private {
         CoreWriterLib.placeLimitOrder(
             uint32(10_000 + spot.spotIndex),
             false,
-            roundPrice(limit, SPOT_MAX_DECIMALS - info.szDecimals, false),
-            uint64(part * 1e8 / 10 ** info.weiDecimals),
+            roundPrice(limit, SPOT_MAX_DECIMALS - spot.szDecimals, false),
+            uint64(part * 1e8 / 10 ** spot.weiDecimals),
             false,
             HLConstants.LIMIT_ORDER_TIF_IOC,
             0
         );
-        return notional;
     }
 
     function _exitVault(address vault, uint256 num, uint256 den) private {

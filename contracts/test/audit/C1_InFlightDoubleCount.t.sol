@@ -93,7 +93,7 @@ contract C1InFlightDoubleCountTest is VaultTestBase {
 
         // Block N+1: fair NAV, but the shares cannot leave yet.
         assertApproxEqAbs(uint256(vault.netAssets()), victims + stake, 1e6, "fair NAV after the credit lands");
-        uint256 readyBlock = depositBlock + vault.CORE_CREDIT_BLOCKS() + 1;
+        uint256 readyBlock = depositBlock + _creditBlocks() + 1;
         vm.prank(mallory);
         vm.expectRevert(abi.encodeWithSelector(IOpenVault.NotReady.selector, readyBlock));
         vault.withdraw(shares * 60 / 100, 0, _none());
@@ -131,7 +131,7 @@ contract C1InFlightDoubleCountTest is VaultTestBase {
         assertLe(got, stake + 0.01e6, "and nothing of the other holders' money");
         assertApproxEqAbs(_trueNav(vault), victims, 1e6, "the other holders keep their 10,999");
 
-        _nextBlocks(vault.CORE_CREDIT_BLOCKS());
+        _nextBlocks(_creditBlocks());
         uint256 aliceWorth = vault.balanceOf(alice) * vault.sharePrice() / 1e30;
         emit log_named_decimal_uint("alice's 10,000 is now  ", aliceWorth, 6);
         assertApproxEqAbs(aliceWorth, 10_000e6, 1e6);
@@ -149,7 +149,7 @@ contract C1InFlightDoubleCountTest is VaultTestBase {
         _user(vault, mallory, 90_000e6);
         vm.prank(mallory);
         uint256 shares = vault.deposit(30_000e6, type(uint256).max);
-        _nextBlocks(vault.CORE_CREDIT_BLOCKS() + 1);
+        _nextBlocks(_creditBlocks() + 1);
         uint256 fair = vault.sharePrice();
 
         vm.startPrank(mallory);
@@ -170,7 +170,7 @@ contract C1InFlightDoubleCountTest is VaultTestBase {
         assertApproxEqRel(vault.sharePrice(), fair, 0.0001e18, "the price stays fair");
 
         // Once the window ends the idle USDC goes to HyperCore and is still counted once.
-        _nextBlocks(vault.CORE_CREDIT_BLOCKS());
+        _nextBlocks(_creditBlocks());
         vm.prank(leader);
         vault.deployToCore();
         _nextBlocks(1);
@@ -201,7 +201,7 @@ contract C1InFlightDoubleCountTest is VaultTestBase {
 
         vm.prank(carol);
         uint256 carolShares = vault.deposit(10_000e6, type(uint256).max);
-        _nextBlocks(vault.CORE_CREDIT_BLOCKS());
+        _nextBlocks(_creditBlocks());
         uint256 carolWorth = carolShares * vault.sharePrice() / 1e30;
         emit log_named_decimal_uint("carol's 10,000 is now", carolWorth, 6);
         assertApproxEqAbs(carolWorth, 10_000e6, 1e6, "carol keeps her deposit");
@@ -259,10 +259,10 @@ contract C1InFlightDoubleCountTest is VaultTestBase {
         assertEq(vault.drawdownSeenAt(), seenAt, "the confirmation is kept");
 
         // Adapted: past the window the redeploy goes through, but no USDC can leave while it is in flight.
-        _nextBlocks(vault.CORE_CREDIT_BLOCKS());
+        _nextBlocks(_creditBlocks());
         vm.prank(leader);
         vault.deployToCore();
-        uint256 creditBy = vault.pendingToCoreBlock() + vault.CORE_CREDIT_BLOCKS();
+        uint256 creditBy = vault.pendingToCoreBlock() + _creditBlocks();
         uint64 half = uint64(vault.pendingToCore() / 2 + 1e6);
         vm.prank(leader);
         vm.expectRevert(abi.encodeWithSelector(IOpenVault.NotReady.selector, creditBy));
@@ -309,7 +309,7 @@ contract C1InFlightDoubleCountTest is VaultTestBase {
 
         // Boundary, from a snapshot: a second reading above the limit CORE_CREDIT_BLOCKS later forgets it.
         uint256 snap = vm.snapshotState();
-        _nextBlocks(vault.CORE_CREDIT_BLOCKS());
+        _nextBlocks(_creditBlocks());
         _sight(vault);
         assertEq(vault.drawdownSeenAt(), 0, "two readings above the limit, a window apart, forget the drawdown");
         vm.revertToState(snap);

@@ -16,20 +16,25 @@ Source: `src/libraries/CoreOrders.sol:19`
 | Function | Restrictions | What it does |
 |---|---|---|
 | `checkOrder(uint32, uint64, uint256, uint256, int256, uint256)` | read-only | Strict-mode order check: the limit within `bandBps` of `oracleAsset`'s oracle and, unless the order only reduces (`notional` 0), the notional at most `maxNotionalBps` of the NAV. |
-| `requireMarksNearOracle()` | read-only | Reverts while a perp of `markets` the vault holds a position in trades its mark further than `bandBps` from its oracle: the share price values positions at the mark (knowledge P1), so a pushed mark would let a deposit or a withdrawal take value from the other holders. |
 | `requireInHip3Band(uint32, uint64, uint256)` | read-only | HIP-3 perps: the dex deployer posts the oracle with no per-update limit (knowledge H1), so `limitPx` must be within `bandBps` of the mark (which also follows the book, H2) and the mark within `bandBps` of the oracle. Moving the price then takes both the deployer's oracle and the book. |
 | `requireInBand(uint32, uint64, uint256)` | read-only | Reverts unless `limitPx` is within `bandBps` of the perp's oracle price. |
 | `closePerp()` | — | Closes `num / den` of the vault's position in perp `asset` with a reduce-only IOC order, at no worse than `bandBps` past both the oracle and the mark price (the NAV values positions at the mark, so the close costs at most `bandBps` of what it was counted at). Returns the notional sent (6 decimals). |
-| `closeAll()` | — | `closePerp` for every perp in `markets` (spot pairs are skipped: `closeRest` sells tracked spot). |
-| `positionsHash()` | read-only | Hash of every listed perp position now, comparable with `closeAll`'s. |
+| `closeRound()` | — | One call of a closing round (Strict mode): closes `c.num / c.den` of each perp in `perps` and sells the same fraction of each spot token in `spots` that `sent` does not show as done in `round`, and marks each it takes (perps by asset id, spot tokens by 10000 + spot index). At most `c.max` orders go out; a market with nothing to send (flat, empty, or a slice under the exchange minimum) costs only its reads and no place in the call, so flat markets cannot push a round into more calls. For each market it walks it adds what its order adds at this block's prices (`expected`) and the hash of what the market holds once the order fills (`positions`), so a round spread over calls is measured as one. |
+| `closeDue()` | — | One step of the stop (Strict mode): closes all of each perp in `perps` and sells all of each spot token in `spots` not closed within `delay` (by `closedAt`, perps by asset id, spot tokens by 10000 + spot index), at most `c.max` orders (a market with nothing to send takes no place), with reduce-only IOCs within `c.bandBps`. |
+| `positionsHash()` | read-only | Sum of hashes of every perp position in `perps` and every balance of the tokens in `spots` now, comparable with the sum of `closeRound`'s over a round. |
+| `exitVaults()` | — | Withdraws `num / den` of the unlocked equity in each HyperCore vault of `vaults`. |
 | `closeRest()` | — | Sells `num / den` of every tracked spot balance (at no less than `bandBps` below its price) and withdraws the same fraction of unlocked HyperCore vault equity. Returns the spot notional sent. |
 | `roundPrice(uint256, uint8, bool)` | read-only | Rounds a price (1e8 × human) to a valid HyperCore tick: at most 5 significant figures and at most `maxDecimals` decimals. Rounding direction is chosen so the order stays executable. |
-| `sellUntrackedSpot()` | — | After a stop: sells `num / den` of an untracked spot token on its book (IOC, `bandBps` under the highest spot price seen for it, `peakPx`, which this raises to the price now). The NAV values such a token at zero, so whatever it fetches is a gain for the depositors; the ratchet keeps a book pushed down for a moment from buying it cheap. |
+| `sellOffList()` | — | `OpenVault.sellUntrackedSpot`: sells UNTRACKED_STEP_BPS of spot token `token` (market `spotIndex`) on its book, at most once per STEP_DELAY per token (`closedAt`, by 10000 + spot index): an untracked token after a stop (`stoppedAt`, 0 while running), a tracked one whose perp oracle cannot be read, or any tracked one a day after the stop. Reverts `NothingToClose` if nothing was offered; returns the notional. |
 
 ## Errors
 
 | Error |
 |---|
 | `MarkOffOracle(uint256 markPx, uint256 oraclePx)` |
+| `NotEmergency()` |
+| `NotReady(uint256 readyAt)` |
+| `NothingToClose()` |
 | `OrderTooLarge(uint256 notional, uint256 maxNotional)` |
 | `PriceOutOfBand(uint64 limitPx, uint256 oraclePx)` |
+| `SpotMismatch(uint64 token, uint64 spotIndex)` |

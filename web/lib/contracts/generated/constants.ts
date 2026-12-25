@@ -8,30 +8,27 @@ export const vaultConstants = {
   DEAD_SHARES: 1000000000000000n,
   MAX_ACTIVATION_CUT: 1000000n,
   USDC_TOKEN: 0n,
-  MIN_WITHDRAWAL: 10000000n,
   WITHDRAWAL_GRACE: 86400n,
-  UNCLOSED_WITHDRAWAL_BPS: 1000n,
-  TAKER_FEE_BPS: 5n,
-  CLOSE_SLIPPAGE_CAP_BPS: 300n,
-  CORE_CREDIT_BLOCKS: 10n,
   DUST_USD: 10000000n,
-  CLOSE_RETRY_DELAY: 30n,
   CLOSE_RETRY_BUFFER_BPS: 1000n,
   FUNDS_REQUEST_DELAY: 10n,
   DRAWDOWN_WINDOW: 86400n,
   PRICE_CONFIRM_DELAY: 600n,
-  MAX_TRADER_TTL: 15552000n,
   UNTRACKED_STEP_BPS: 2500n,
   EMERGENCY_STEP_DELAY: 60n,
   EMERGENCY_BAND_START_BPS: 50n,
   EMERGENCY_BAND_PER_HOUR_BPS: 50n,
   EMERGENCY_PRICE_BAND_BPS: 500n,
-  UNCLOSED_WINDOW: 86400n,
-  MAX_PER_CALL: 30n,
-  MAX_MARKETS: 6n,
+  ON_THE_SIDE: 3n,
+  MAX_PER_CALL: 10n,
+  PRUNE_FLOOR_BLOCKS: 30n,
+  CANCEL_RELEASE_SECONDS: 30n,
+  IN_FLIGHT_FLOOR_BLOCKS: 10n,
+  CLOSES_PER_CALL: 8n,
+  MAX_ACTIVE: 30n,
   SPOT_ASSET_OFFSET: 10000n,
   HIP3_ASSET_OFFSET: 100000n,
-  MAX_EXPOSURE_BPS: 30000n,
+  NO_EXPOSURE_CAP_BPS: 500000n,
   MAX_PERP_DEXES: 8n,
   MAX_TRACKED_SPOTS: 8n,
   MAX_CORE_VAULTS: 4n,
@@ -43,9 +40,8 @@ export const vaultConstants = {
 
 /** Constants of OpenVaultQueue (seconds for durations). */
 export const queueConstants = {
-  ON_THE_SIDE: 5n,
-  MIN_DEPOSIT_PRICE: 1000000000000n,
-  MARK_BAND_BPS: 100n,
+  UNMEASURED_KEEP_BPS: 5000n,
+  MAX_HOLD_BPS: 500n,
 } as const;
 
 /** Constants of VaultFactory (seconds for durations). */
@@ -55,6 +51,7 @@ export const factoryConstants = {
   MAX_ENTRY_FEE_BPS: 100n,
   MAX_CLOSE_FEE_BPS: 100n,
   MAX_PLATFORM_ENTRY_FEE_BPS: 100n,
+  MAX_BUILDER_FEE_RATE: 100n,
   MAX_CLOSE_SLIPPAGE_BPS: 300n,
   MIN_CLOSE_SLIPPAGE_BPS: 50n,
   MAX_MIN_LEADER_SHARE_BPS: 9000n,
@@ -63,6 +60,19 @@ export const factoryConstants = {
   MIN_SEED: 100000000n,
   MAX_LOCKUP: 604800n,
   MAX_LIQUIDITY_BUFFER_BPS: 2000n,
+  MIN_EXPOSURE_BPS: 10000n,
+  NO_EXPOSURE_CAP_BPS: 500000n,
+  MIN_MIN_WITHDRAWAL: 1000000n,
+  MAX_MIN_WITHDRAWAL: 100000000n,
+  MAX_TAKER_FEE_BPS: 20n,
+  MIN_CLOSE_SLIPPAGE_CAP_BPS: 100n,
+  MAX_CLOSE_SLIPPAGE_CAP_BPS: 500n,
+  MIN_CLOSE_RETRY_DELAY: 10n,
+  MAX_CLOSE_RETRY_DELAY: 600n,
+  MIN_MAX_TRADER_TTL: 86400n,
+  MAX_MAX_TRADER_TTL: 15552000n,
+  MIN_CORE_CREDIT_BLOCKS: 5n,
+  MAX_CORE_CREDIT_BLOCKS: 60n,
 } as const;
 
 /** Constants of VaultAccountFactory (seconds for durations). */
@@ -95,14 +105,15 @@ export const ordersConstants = {
   MIN_ORDER_NOTIONAL: 10000000n,
   PERP_MAX_DECIMALS: 6n,
   SPOT_MAX_DECIMALS: 8n,
+  STEP_DELAY: 60n,
+  UNTRACKED_STEP_BPS: 2500n,
 } as const;
 
 /** Constants of CoreValuation (seconds for durations). */
 export const valuationConstants = {
   PRECOMPILE_GAS: 30000n,
-  BPS: 10000n,
-  SPOT_HAIRCUT_BPS: 1000n,
   USDC_TOKEN: 0n,
+  MIN_ORDER_NOTIONAL: 10000000n,
 } as const;
 
 /** The NatSpec comment above each constant, per contract. */
@@ -114,32 +125,29 @@ export const constantDocs: Record<string, Record<string, string>> = {
     "DEAD_SHARES": "Burned at creation so the share supply never returns to zero (inflation-attack guard).",
     "MAX_ACTIVATION_CUT": "At activation the leader's shares are cut by what HyperCore took for opening the account (1 USDC, knowledge X3); more missing means the seed has not landed yet, and activation waits. No more slack than that: an account someone funded in advance could otherwise let the vault activate on a seed still on its way.",
     "USDC_TOKEN": "USDC's token index on HyperCore.",
-    "MIN_WITHDRAWAL": "Smallest withdrawal, 10 USDC, unless it takes all of the holder's shares.",
     "WITHDRAWAL_GRACE": "A withdrawal still unpaid this long after its request, with HyperCore unable to free the USDC, lets anyone stop the vault.",
-    "UNCLOSED_WITHDRAWAL_BPS": "A holder's withdrawals above this share of their own position (within UNCLOSED_WINDOW) close their share of positions, so the ones who stay are not left with the leverage of a vault whose free margin walked out.",
-    "TAKER_FEE_BPS": "Hyperliquid's base taker fee, rounded up: part of what a withdrawer pays for closing their share.",
-    "CLOSE_SLIPPAGE_CAP_BPS": "Widest price band a closing round may use: each retry round widens the band by `closeSlippageBps`, up to this (VaultFactory.MAX_CLOSE_SLIPPAGE_BPS).",
-    "CORE_CREDIT_BLOCKS": "HyperEVM blocks a CoreWriter action or a CoreDepositWallet credit may take to show on HyperCore: actions are \"delayed onchain for up to a few seconds\" (knowledge W5) and small blocks come every second (W9), so 10 blocks is about twice \"a few seconds\". A deposit counts as in flight this long at most, and a withdrawal's closing cost is measured within this many blocks of sending its closes.",
     "DUST_USD": "HyperCore refuses orders below 10 USD (knowledge X9): a position or balance below it is dust.",
-    "CLOSE_RETRY_DELAY": "A new closing round for a withdrawal waits this long after the last one, so queued orders can land.",
     "CLOSE_RETRY_BUFFER_BPS": "Retries close what is missing plus this margin.",
     "FUNDS_REQUEST_DELAY": "During a stop, anyone's `withdrawFromCore` may run at most this often.",
     "DRAWDOWN_WINDOW": "How often the drawdown checkpoint price rolls forward.",
     "PRICE_CONFIRM_DELAY": "A drawdown counts only if anyone sees it continuously this long: sightings at most a quarter of it apart.",
-    "MAX_TRADER_TTL": "Longest a strict-mode trading key stays valid (Hyperliquid's API wallets: 180 days).",
     "UNTRACKED_STEP_BPS": "After a stop, an untracked spot token is sold this share at a time (`sellUntrackedSpot`).",
     "EMERGENCY_STEP_DELAY": "After a stop, closing what is left of a market again (`emergencyClose`) waits at least this long.",
     "EMERGENCY_BAND_START_BPS": "Price band of the closes the stop sends around oracle and mark.",
     "EMERGENCY_BAND_PER_HOUR_BPS": "How much the emergency price band widens each hour after the stop.",
     "EMERGENCY_PRICE_BAND_BPS": "Widest emergency price band.",
-    "UNCLOSED_WINDOW": "A holder's withdrawals that close nothing may take at most UNCLOSED_WITHDRAWAL_BPS of their position within this window in total, so splitting one into many small ones does not get around the rule.",
-    "MAX_PER_CALL": "Pays at most this many withdrawals per call, so a long queue fits in a block.",
-    "MAX_MARKETS": "Most markets a strict vault can list: a withdrawal and the stop close all of them in one transaction, which must fit a small HyperEVM block (3M gas, knowledge W9). A withdrawal closing 6 markets is about 2.2M at the precompile and CoreWriter costs of W9 (test/audit/M9_MarketsFitASmallBlock.t.sol), 8 about 2.6M.",
+    "ON_THE_SIDE": "Withdrawals a deposit or a withdrawal pays on the side, at most, before its own work (a withdrawal that sends its whole closing round in the call: 1). Their walks over 30 active assets and every perp dex leave room for about this many payments in 2.5M (measured in test/audit/M9_MarketsFitASmallBlock.t.sol, review 2: with 5 and 8 perp dexes a one-call round reached 2.56M).",
+    "MAX_PER_CALL": "`processWithdrawal` and `distribute` pay at most this many queued withdrawals per call (a deposit or a withdrawal pays at most 3): each payment is a USDC transfer (~50-70k gas with Circle's proxied token), and the call may also settle a closing cost and send a closing chunk, all within a small block (knowledge W9).",
+    "PRUNE_FLOOR_BLOCKS": "Fewest blocks a market waits after its last opening order or cancel (or a HIP-3 dex after its last USDC move) before `prune`, whatever the platform's `coreCreditBlocks` (5-60). An order that lands after the prune fills into a position the walks do not read until someone calls `reactivate`. 30 small blocks are 30 s (W9), about seven times the longest action delay observed (~4 s, knowledge V7) against \"up to a few seconds\" (W5); pruning only saves gas, so waiting longer costs nothing.",
+    "CANCEL_RELEASE_SECONDS": "`cancelOrder` releases a counted resting order (from `maxExposureBps` and its market's count) only once the order is at least PRUNE_FLOOR_BLOCKS blocks and this many seconds old. The order of a transaction's or neighbouring blocks' actions on HyperCore is not documented (knowledge W8) and a failed action is silent (W6): an earlier cancel can run before the order it cancels and find nothing, leaving the order resting. An earlier cancel is still sent, and the order stays counted until a cancel call past both floors.",
+    "IN_FLIGHT_FLOOR_BLOCKS": "Fewest blocks a deposit sent to HyperCore counts as in flight (until HyperCore shows it), whatever the platform's `coreCreditBlocks`: 10 s at one small block a second, the default, about 25 times the measured credit delay (0.35-0.43 s, knowledge X2). Fixed per deposit when it is sent (`pendingToCoreUntil`), so a later change of the parameter cannot end its count early.",
+    "CLOSES_PER_CALL": "Strict mode: most markets (perps and spot tokens) one call of a withdrawal's closing round or of the stop takes; the next call goes on with the rest. Every call must fit a small HyperEVM block (3M gas, knowledge W9) with room to spare: measured at the precompile and CoreWriter costs of W9 in test/audit/M9_MarketsFitASmallBlock.t.sol.",
+    "MAX_ACTIVE": "Strict mode: most assets (perps and spot tokens together) the active set holds at once. Every deposit and withdrawal walks the active set, so this bounds them to a small block (measured in test/audit/M9_MarketsFitASmallBlock.t.sol); an order that would add one more reverts `TooManyOpen`, and `prune` frees a slot. Agent-mode vaults keep their own list caps instead.",
     "SPOT_ASSET_OFFSET": "Order asset ids: perps below 10000, spot pairs 10000 + spot index, HIP-3 perps from 100000.",
     "HIP3_ASSET_OFFSET": "HIP-3 perps have order asset ids 100000 + dex * 10000 + index.",
-    "MAX_EXPOSURE_BPS": "Strict mode: most perp notional the vault may hold or have on its way, in basis points of its NAV. With no cap, orders each within the per-order limit could add up to the market's top leverage, where a mark pushed a few percent liquidates the account at prices no band checks.",
-    "MAX_PERP_DEXES": "Most perp dexes (main and HIP-3) the NAV counts.",
-    "MAX_TRACKED_SPOTS": "Most spot tokens the NAV counts.",
+    "NO_EXPOSURE_CAP_BPS": "A `maxExposureBps` at or above this (50x, VaultFactory.NO_EXPOSURE_CAP_BPS) means no exposure cap.",
+    "MAX_PERP_DEXES": "Agent mode: most perp dexes (main and HIP-3) the NAV counts. A strict vault counts the dexes it holds USDC on, of those its markets list (the platform's dex allowlist bounds them).",
+    "MAX_TRACKED_SPOTS": "Agent mode: most spot tokens the NAV counts. A strict vault counts the listed tokens it holds.",
     "MAX_CORE_VAULTS": "Most Hyperliquid vaults (such as HLP) the NAV counts.",
     "EMERGENCY_LEADER": "Emergency reason: the leader stopped the vault.",
     "EMERGENCY_DRAWDOWN": "Emergency reason: a drawdown past the limit held for PRICE_CONFIRM_DELAY.",
@@ -147,10 +155,13 @@ export const constantDocs: Record<string, Record<string, string>> = {
     "EMERGENCY_KEY_MISUSE": "`recover` found money only the API key could have put there (Agent mode)."
   },
   "OpenVaultQueue": {
-    "ON_THE_SIDE": "Withdrawals a deposit pays on the side with the USDC it brings, before the rest goes to HyperCore.",
-    "MIN_DEPOSIT_PRICE": "Lowest share price a deposit is taken at (1e-6 USDC): below it the price has too few digits, and a loss of one unit would cost a new depositor a large part of their money.",
-    "UNMEASURED": "`CloseCost.sentBlock` of closes sent in a window that cannot be measured: the worst case is kept.",
-    "MARK_BAND_BPS": "Strict mode: deposits and withdrawals wait while a market the vault holds trades its mark further than this from the oracle, since the share price values positions at the mark."
+    "UNMEASURED": "`CloseCost.sentBlock` of a first round whose window cannot be measured: it keeps `CloseCost.keep`.",
+    "PENDING": "`CloseCost.sentBlock` of a first round that has no baseline yet.",
+    "SENDING": "`CloseCost.sentBlock` of a first round that has its baseline and is going out, call by call.",
+    "UNMEASURED_KEEP_BPS": "Share of the hold a round that cannot be measured keeps: one fixed estimate for every withdrawer alike, leader or not, whatever spoiled the window (the leader's orders, a funding hour, a partial fill, a token someone sent to the account). Half the worst case, which assumes every order fills at the edge of its band: a leaver gains by an unmeasured window only when the real cost is above half the band, and whoever spoils someone else's window gains at most their share of the other half.",
+    "MAX_HOLD_BPS": "Most a round that cannot be measured keeps, in basis points of what the withdrawal is worth. A measured cost is charged in full: the hold is the whole worst case (`closeSlippageBps` + taker fee on the close notional), refunded down to what the closes cost.",
+    "WAIT": "`CloseResult.notional` of a strict call that sent nothing: it must wait, or it settled another withdrawal's closing cost instead (no revert, so that settlement stands).",
+    "SETTLED": ""
   },
   "VaultFactory": {
     "MAX_PERFORMANCE_FEE_BPS": "Highest performance fee the platform can let leaders set.",
@@ -158,6 +169,7 @@ export const constantDocs: Record<string, Record<string, string>> = {
     "MAX_ENTRY_FEE_BPS": "Highest leader's entry fee on deposits.",
     "MAX_CLOSE_FEE_BPS": "Highest leader's fee on withdrawals that close positions.",
     "MAX_PLATFORM_ENTRY_FEE_BPS": "Highest platform fee on deposits.",
+    "MAX_BUILDER_FEE_RATE": "Highest builder fee rate a vault approves, in tenths of a basis point (HyperCore's unit for `approveBuilderFee`, knowledge W2): 100 = 0.1% of each order's notional sent through the API. Every vault can be made to approve the factory's current rate (`OpenVault.approveBuilder`), so this bounds what the owner can ever let the builder take from existing vaults; a vault approves a raise only when its leader calls. The platform's choice; Hyperliquid's own builder-fee limits are not in the knowledge file.",
     "MAX_CLOSE_SLIPPAGE_BPS": "Widest price band of the orders that close a withdrawer's share; the withdrawer pays the actual cost.",
     "MIN_CLOSE_SLIPPAGE_BPS": "Narrowest such band. A close is a reduce-only IOC priced off the worse of oracle and mark; it must still cross the book after the taker fee (5 bps), the gap between those prices and the best bid or ask, and the price moves of the few seconds a CoreWriter order waits (knowledge W5) while mark and oracle update every ~3 s (M2). A tighter band leaves closes unfilled and withdrawals waiting for retry rounds. The withdrawer pays only the actual cost, so the wider floor costs them nothing when the book is deep.",
     "MAX_MIN_LEADER_SHARE_BPS": "Highest share of the vault a leader may commit to keep: at 100% no one else could ever deposit, and the dead shares alone would put the leader below it.",
@@ -165,7 +177,20 @@ export const constantDocs: Record<string, Record<string, string>> = {
     "MAX_PRICE_BAND_BPS": "Strict mode: a wider band would let a leader trade a listed market against their own account at a loss.",
     "MIN_SEED": "Hard floor for the seed: covers the 1 USDC HyperCore account fee and leaves a meaningful first deposit.",
     "MAX_LOCKUP": "Longest share lock-up a leader may set: how long a depositor waits after their latest deposit.",
-    "MAX_LIQUIDITY_BUFFER_BPS": "Most of the NAV a leader may keep as USDC on HyperEVM for instant withdrawals."
+    "MAX_LIQUIDITY_BUFFER_BPS": "Most of the NAV a leader may keep as USDC on HyperEVM for instant withdrawals.",
+    "MIN_EXPOSURE_BPS": "Strict mode: lowest exposure cap a leader may set (1x the NAV): one order may be the whole NAV (`maxOrderNotionalBps` up to 10_000), so a lower cap would refuse orders the order cap allows.",
+    "NO_EXPOSURE_CAP_BPS": "Strict mode: an exposure cap of this (50x) means no cap; nothing higher is accepted. Hyperliquid's top leverage is 40x, so any cap at or above 50x could never bind anyway.",
+    "MIN_MIN_WITHDRAWAL": "Smallest withdrawal: at least 1 USDC so a withdrawal is never dust for the queue; at most 100 USDC so a small holder can always leave in a few steps (a full exit is never refused). Default 10 USDC.",
+    "MAX_MIN_WITHDRAWAL": "",
+    "MAX_TAKER_FEE_BPS": "Taker fee a withdrawer pays on its closes: Hyperliquid's base taker fee is 4.5 bps (rounded to 5); 0 allows a fee-free promotion; 20 bps covers a fee schedule raised four times over. Default 5.",
+    "MIN_CLOSE_SLIPPAGE_CAP_BPS": "Widest band a withdrawal's retry rounds may reach: at least 1% so a retry can cross a book that moved during the few seconds a CoreWriter order waits (knowledge W5); at most 5%, the widest emergency band, so a withdrawal's closes never sell worse than the stop's. Default 3% (MAX_CLOSE_SLIPPAGE_BPS).",
+    "MAX_CLOSE_SLIPPAGE_CAP_BPS": "",
+    "MIN_CLOSE_RETRY_DELAY": "Wait between a withdrawal's closing rounds: at least 10 s so the orders of the last round have landed (up to a few seconds, W5) and been read back; at most 10 minutes so a withdrawal is never held for long. Default 30 s.",
+    "MAX_CLOSE_RETRY_DELAY": "",
+    "MIN_MAX_TRADER_TTL": "Longest validity of a strict-mode trading key: at least a day so the site's key is usable; at most 180 days, Hyperliquid's own API-wallet limit (knowledge X14). Default 180 days.",
+    "MAX_MAX_TRADER_TTL": "",
+    "MIN_CORE_CREDIT_BLOCKS": "Blocks an action or a USDC credit may take to show on HyperCore: at least 5 (5 s of small blocks, above the 0.35-0.43 s measured for a credit, X2, and \"a few seconds\" for actions, W5); at most 60 (a minute), since the same window delays every withdrawal after a deposit and every redeploy after a funds request. Default 10.",
+    "MAX_CORE_CREDIT_BLOCKS": ""
   },
   "VaultAccountFactory": {
     "MAX_PLATFORM_ENTRY_FEE_BPS": "Highest platform fee on deposits into Hyperliquid vaults made through a depositor's account.",
@@ -189,12 +214,13 @@ export const constantDocs: Record<string, Record<string, string>> = {
     "BPS": "Basis points: 10,000 = 100%.",
     "MIN_ORDER_NOTIONAL": "HyperCore rejects orders below 10 USD notional, except a reduce-only order closing a whole position.",
     "PERP_MAX_DECIMALS": "Perp prices have at most 6 - szDecimals decimals (Hyperliquid tick rules).",
-    "SPOT_MAX_DECIMALS": "Spot prices have at most 8 - szDecimals decimals (Hyperliquid tick rules)."
+    "SPOT_MAX_DECIMALS": "Spot prices have at most 8 - szDecimals decimals (Hyperliquid tick rules).",
+    "STEP_DELAY": "OpenVaultBase.EMERGENCY_STEP_DELAY and UNTRACKED_STEP_BPS, for `sellOffList`.",
+    "UNTRACKED_STEP_BPS": ""
   },
   "CoreValuation": {
     "PRECOMPILE_GAS": "Gas for a precompile read that may fail: its cost is 2000 + 65 per byte of input and output.",
-    "BPS": "Basis points: 10,000 = 100%.",
-    "SPOT_HAIRCUT_BPS": "Non-USDC spot tokens are valued at the spot price minus this haircut: undercount, never overcount.",
-    "USDC_TOKEN": "USDC's token index on HyperCore."
+    "USDC_TOKEN": "USDC's token index on HyperCore.",
+    "MIN_ORDER_NOTIONAL": "HyperCore rejects orders below 10 USD (knowledge X9): a close slice below it is not sent."
   }
 };

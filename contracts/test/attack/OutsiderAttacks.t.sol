@@ -86,7 +86,7 @@ contract OutsiderAttacksTest is VaultTestBase {
         uint256 dipPrice = vault.sharePrice();
         uint256 sentIn = vault.pendingToCoreBlock();
         vm.prank(accomplice);
-        vm.expectRevert(abi.encodeWithSelector(IOpenVault.NotReady.selector, sentIn + vault.CORE_CREDIT_BLOCKS()));
+        vm.expectRevert(abi.encodeWithSelector(IOpenVault.NotReady.selector, sentIn + _creditBlocks()));
         vault.deposit(10_000e6, type(uint256).max);
         // Credits land; then the accomplice's deposit goes through at the fair price.
         _nextBlocks(2);
@@ -110,7 +110,7 @@ contract OutsiderAttacksTest is VaultTestBase {
         int256 before = vault.netAssets();
         vm.prank(attacker);
         vault.deposit(5000e6, type(uint256).max);
-        for (uint256 i = 0; i < vault.CORE_CREDIT_BLOCKS() - 1; i++) {
+        for (uint256 i = 0; i < _creditBlocks() - 1; i++) {
             CoreSimulatorLib.nextBlock();
         }
         assertApproxEqAbs(vault.netAssets(), before + 5000e6, 1e6, "still in flight");
@@ -135,8 +135,9 @@ contract OutsiderAttacksTest is VaultTestBase {
         vm.prank(attacker);
         uint256 id = vault.withdraw(shares, 0, new uint32[](0));
         assertGt(vault.withdrawal(id).round, 0, "it had to close");
+        // (Since review 2 its round waits for the leader's order just before to land, then goes out.)
+        assertTrue(_processUntilPaid(vault, id, new uint32[](0), 12), "anyone gets it paid without a market list");
         assertTrue(vault.withdrawal(id).tried, "and it closed the vault's own market");
-        assertTrue(_processUntilPaid(vault, id, new uint32[](0), 6), "anyone gets it paid without a market list");
 
         vm.warp(block.timestamp + vault.WITHDRAWAL_GRACE());
         vm.prank(attacker);
@@ -178,8 +179,11 @@ contract OutsiderAttacksTest is VaultTestBase {
         4. Front-running the unclosed-withdrawal window
     //////////////////////////////////////////////////////////////*/
 
-    /// The 10%/day "closes nothing" allowance is each holder's own: a front-running withdrawal uses up only the
-    /// attacker's, and the victim's withdrawal is owed the same as without it.
+    /// Was: the 10%/day "closes nothing" allowance was each holder's own, so a front-running withdrawal used up only
+    /// the attacker's and the victim still closed nothing. Rule changed 2026-12-25 (no unclosed allowance): every
+    /// withdrawal closes its own share and pays for it, so there is no allowance to front-run. Both close; the
+    /// victim's charge moves only by the same-block effect of the front-runner's closes not being in the positions
+    /// yet (its share is taken of the block-start positions over a smaller supply): well under 0.05% of the amount.
     function test_fixed_frontRunUnclosedWindow_victimUnaffected() public {
         OpenVault vault = _createVault(TradingMode.Agent);
         _deposit(vault, alice, 10_000e6);
@@ -192,19 +196,21 @@ contract OutsiderAttacksTest is VaultTestBase {
         vm.prank(alice);
         uint256 idA = vault.withdraw(victimShares, 0, _hype());
         uint256 owedAlone = _owed(vault, idA);
+        assertEq(vault.withdrawal(idA).round, 1, "alone, the victim closes her share");
         vm.revertToState(snap);
 
-        // Front-run: ~1,000 USDC (10% of the attacker's own position), paid from free margin, closes nothing.
+        // Front-run: ~1,000 USDC (10% of the attacker's own position); it closes the attacker's own share.
         uint256 frontShares = 1000e6 * 1e30 / vault.sharePrice();
         vm.prank(attacker);
-        vault.withdraw(frontShares, 0, _hype());
+        uint256 idF = vault.withdraw(frontShares, 0, _hype());
+        assertEq(vault.withdrawal(idF).round, 1, "the front-runner closes its own share");
         vm.prank(alice);
         uint256 idB = vault.withdraw(victimShares, 0, _hype());
         uint256 owedAfter = _owed(vault, idB);
         emit log_named_uint("victim owed, alone", owedAlone);
         emit log_named_uint("victim owed, front-run", owedAfter);
-        assertGe(owedAfter + 1e3, owedAlone, "the victim pays no close cost");
-        assertEq(vault.withdrawal(idB).round, 0, "and closes nothing");
+        assertApproxEqRel(owedAfter, owedAlone, 0.0005e18, "the front-run barely moves the victim's charge");
+        assertEq(vault.withdrawal(idB).round, 1, "and she closes her own share as before");
     }
 
     /*//////////////////////////////////////////////////////////////
@@ -284,7 +290,11 @@ contract OutsiderAttacksTest is VaultTestBase {
         _mockOraclePx(HYPE_PERP, HYPE_ORACLE_RAW);
         OpenVault vault = _createVault(params);
         uint256 shares = _deposit(vault, alice, 1000e6);
+        // The vault bought the token (a strict vault tracks a listed token from its first buy).
+        vm.prank(leader);
+        vault.placeOrder(HYPE_SPOT_ASSET, true, 25e8, 1e8, false, 3, 0);
         CoreSimulatorLib.forceSpotBalance(address(vault), HYPE_TOKEN, 1e8);
+        _nextBlocks(_creditBlocks() + 1);
 
         vm.mockCallRevert(HLConstants.ORACLE_PX_PRECOMPILE_ADDRESS, abi.encode(HYPE_PERP), "");
         vm.prank(bob);

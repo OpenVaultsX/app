@@ -36,8 +36,10 @@ script/Deploy.s.sol         writes deployments/<chainId>.json
 - `nonReentrant` on every function that moves USDC or shares.
 
 ## Contract size
-`OpenVault` runtime is ~23.2 KB (limit 24.576 KB). New logic goes into `libraries/`; check with
-`forge build src --sizes`.
+`OpenVault` runtime is ~23.7 KB, `OpenVaultQueue` ~24.4 KB, `OpenVaultOps` ~23.5 KB and `OpenVaultStop` ~24.0 KB (limit
+24.576 KB). Deposits, `prune` and `approveBuilder` run in `OpenVaultStop`, the distribution in `OpenVaultQueue` and the
+checks of `sellUntrackedSpot` in `CoreOrders.sellOffList` for size only; non-Ops modules activate the vault by calling
+its own `activate` (the code lives in Ops). New logic goes into `libraries/`; check with `forge build src --sizes`.
 
 ## Tests
 - Offline simulator: `CoreSimulatorLib.init()` + `hyperCore.setUseRealL1Read(false)` — no RPC, CI-safe.

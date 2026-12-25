@@ -1,4 +1,4 @@
-import { vaultConstants as V } from '@/lib/contracts/generated/constants';
+import { queueConstants, valuationConstants, vaultConstants as V } from '@/lib/contracts/generated/constants';
 import type { CorePositionView } from '@/lib/types/core';
 
 /**
@@ -8,10 +8,8 @@ import type { CorePositionView } from '@/lib/types/core';
  */
 export const BPS = V.BPS;
 export const PRICE_SCALE = V.PRICE_SCALE;
-/** Hyperliquid's base taker fee, rounded up, as the vault charges it for closing (OpenVault.TAKER_FEE_BPS). */
-export const TAKER_FEE_BPS = Number(V.TAKER_FEE_BPS);
-/** Durations in seconds. */
-export const CLOSE_RETRY_S = Number(V.CLOSE_RETRY_DELAY);
+/** Durations in seconds. The taker fee, close retry delay and minimum withdrawal are platform tunables now
+ *  (VaultFactory.tunables, lib/hooks/usePlatformTunables). */
 export const WITHDRAWAL_GRACE_S = Number(V.WITHDRAWAL_GRACE);
 export const EMERGENCY_STEP_S = Number(V.EMERGENCY_STEP_DELAY);
 export const PRICE_CONFIRM_S = Number(V.PRICE_CONFIRM_DELAY);
@@ -86,14 +84,26 @@ export function performanceFeeShares(input: {
   return (shares * ((price - entryPrice) * BigInt(input.performanceFeeBps))) / (price * BPS);
 }
 
+/** HyperCore refuses orders under 10 USD: a close slice below it is not sent and not charged (CoreValuation). */
+export const MIN_CLOSE_SLICE = valuationConstants.MIN_ORDER_NOTIONAL;
+/** Most a strict round that cannot be measured keeps, in bps of the withdrawal (OpenVaultQueue.MAX_HOLD_BPS). It no
+ *  longer caps the hold: a measured cost is charged in full. */
+export const MAX_HOLD_BPS = queueConstants.MAX_HOLD_BPS;
+/** Share of the hold an unmeasured round keeps (OpenVaultQueue.UNMEASURED_KEEP_BPS): one estimate for everyone. */
+export const UNMEASURED_KEEP_BPS = queueConstants.UNMEASURED_KEEP_BPS;
+
 /**
- * What a withdrawal of `shares` pays, mirroring OpenVault.withdraw: first the performance fee on the holder's own
- * gain moves to the leader and the platform as shares, and the rest is burned. If the withdrawal, with the holder's
- * other withdrawals that closed nothing today, is more than 10% of their own position, or more than the USDC free on
- * HyperEVM and HyperCore, its share of positions is closed. It pays the leader's close fee on its share of the
- * notional; a Public (strict) vault also holds back the worst-case slippage and taker fee and pays back what the
- * closes did not cost (`heldBack` is the most that can come back); an API vault charges the base taker fee instead.
- * Amounts in USDC (6 decimals); prices 18 decimals per share (USDC 6 dec × 1e30 / shares 18 dec).
+ * What a withdrawal of `shares` pays, mirroring OpenVaultQueue.withdraw: the performance fee on the holder's own gain
+ * moves to the leader and the platform as shares, the rest is burned at `price` (the leaver's side of quotePrices).
+ * Every withdrawal closes its share of every position, sized on the shares it burns: a Public (strict) vault the
+ * slices of its active perps and tokens that reach the exchange's 10 USD minimum (smaller ones are skipped and cost
+ * nothing), an API vault its share of every position. It pays the leader's close fee on that notional; a Public vault
+ * also holds back the whole worst case (close slippage + the platform's taker fee on that notional, at most what is
+ * left of the withdrawal) and pays back what the closes did not cost once its round is measured (`heldBack` is the
+ * most that can come back). A round that cannot be measured keeps `unmeasuredKeep` (half the hold, at most 5% of the
+ * withdrawal) instead. An API vault pays the taker fee and holds nothing back.
+ * Amounts in USDC (6 decimals); prices 18 decimals per share. The contract sizes perp slices in whole size units, so
+ * its notional can differ from this one by a size step.
  */
 export function withdrawQuote(input: {
   shares: bigint;
@@ -101,49 +111,47 @@ export function withdrawQuote(input: {
   /** The withdrawer's average entry price (OpenVault.entryPrice), and whether they are the leader. */
   entryPrice: bigint;
   isLeader: boolean;
-  /** All the withdrawer's shares now, and whether the vault is a Public (strict) one. */
-  heldShares: bigint;
   strict: boolean;
   performanceFeeBps: number;
   closeFeeBps: number;
   closeSlippageBps: number;
+  /** VaultFactory.tunables().takerFeeBps. */
+  takerFeeBps: number;
   supply: bigint;
-  /** USDC on HyperEVM not owed to anyone (idleAssets). */
-  idle: bigint;
-  /** Withdrawable perp margin plus free spot USDC on HyperCore. */
-  freeOnCore: bigint;
-  /** Total notional of open positions (and tracked spot). */
-  exposure: bigint;
-  /** The holder's withdrawals settled without closing in their current window (unclosedOut), its start, and now. */
-  unclosedOut: bigint;
-  unclosedSince: number;
-  now: number;
+  /** Notional (USDC) of each open perp position and held token. */
+  notionals: readonly bigint[];
 }) {
   const { price, supply } = input;
   const feeShares = performanceFeeShares(input);
-  const shares = input.shares - feeShares;
-  const gross = sharesValue(shares, price);
+  const burned = input.shares - feeShares;
+  const gross = sharesValue(burned, price);
   const performanceFee = sharesValue(feeShares, price);
-  // The 10% rule counts the holder's own withdrawals settled without closing in their window, as the contract does,
-  // against their position when the window started.
-  const windowOver = input.now >= input.unclosedSince + Number(V.UNCLOSED_WINDOW);
-  const earlier = windowOver ? 0n : input.unclosedOut;
-  const position = sharesValue(input.heldShares - feeShares, price) + earlier;
-  const closes =
-    supply > 0n &&
-    (gross > input.idle + input.freeOnCore || (earlier + gross) * BPS > position * V.UNCLOSED_WITHDRAWAL_BPS);
-  const closedNotional = closes ? (input.exposure * shares) / supply : 0n;
-  const feeBps = BigInt(input.closeFeeBps + (input.strict ? 0 : TAKER_FEE_BPS));
-  const closeFee = (closedNotional * feeBps) / BPS;
-  const heldBack = input.strict ? (closedNotional * BigInt(input.closeSlippageBps + TAKER_FEE_BPS)) / BPS : 0n;
+  const slices =
+    supply > 0n
+      ? input.notionals
+          .map((notional) => (notional * burned) / supply)
+          .filter((slice) => (input.strict ? slice >= MIN_CLOSE_SLICE : slice > 0n))
+      : [];
+  const closedNotional = slices.reduce((sum, slice) => sum + slice, 0n);
+  const min = (a: bigint, b: bigint) => (a < b ? a : b);
+  const feeBps = BigInt(input.closeFeeBps + (input.strict ? 0 : input.takerFeeBps));
+  const closeFee = closedNotional > 0n ? min((closedNotional * feeBps) / BPS, gross) : 0n;
+  const heldBack =
+    input.strict && closedNotional > 0n
+      ? min((closedNotional * BigInt(input.closeSlippageBps + input.takerFeeBps)) / BPS, gross - closeFee)
+      : 0n;
+  const unmeasuredKeep = min((heldBack * UNMEASURED_KEEP_BPS) / BPS, (gross * MAX_HOLD_BPS) / BPS);
   return {
     gross,
     feeShares,
     performanceFee,
-    closes,
+    closes: closedNotional > 0n,
     closedNotional,
+    /** Slices the closes send (the strict round goes out over several calls past CLOSES_PER_CALL of them). */
+    sliceCount: slices.length,
     closeFee: closeFee + heldBack,
     heldBack,
+    unmeasuredKeep,
     assets: gross - closeFee - heldBack,
   };
 }

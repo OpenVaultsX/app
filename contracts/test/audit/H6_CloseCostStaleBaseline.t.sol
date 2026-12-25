@@ -93,7 +93,7 @@ contract H6CloseCostStaleBaselineTest is VaultTestBase {
             vault.placeOrder(HYPE_PERP, true, PX, 300e8, false, 3, 0);
             _nextBlocks(1);
         }
-        _nextBlocks(vault.CORE_CREDIT_BLOCKS() + 1);
+        _nextBlocks(_creditBlocks() + 1);
         vm.warp((vm.getBlockTimestamp() / 1 hours + 1) * 1 hours + 600);
         aliceValueBefore = _value(alice);
         aliceUsdcBefore = usdc.balanceOf(alice);
@@ -101,45 +101,71 @@ contract H6CloseCostStaleBaselineTest is VaultTestBase {
     }
 
     /// @dev Cost and refund of the CloseCostSettled event for `id` among the recorded logs.
-    function _settledEvent(uint256 id) internal view returns (uint256 cost, uint256 refund) {
-        Vm.Log[] memory logs = vm.getRecordedLogs();
-        cost = type(uint256).max;
-        for (uint256 i = 0; i < logs.length; i++) {
-            if (
-                logs[i].topics.length > 1 && logs[i].topics[0] == IOpenVault.CloseCostSettled.selector
-                    && uint256(logs[i].topics[1]) == id
-            ) {
-                (cost, refund,) = abi.decode(logs[i].data, (uint256, uint256, uint256));
-            }
-        }
-        require(cost != type(uint256).max, "not settled");
+    function _settledEvent(uint256 id) internal returns (uint256 cost, uint256 refund) {
+        bool found;
+        (found, cost, refund) = _findSettled(id);
+        require(found, "not settled");
     }
 
-    /// @dev Alice withdraws everything (her closes fill at the mark); a keeper settles one block later.
+    /// @dev Every CloseCostSettled seen so far: settled flag and cost per withdrawal id.
+    mapping(uint256 id => bool) internal seen;
+    mapping(uint256 id => uint256) internal seenCost;
+
+    function _findSettled(uint256 id) internal returns (bool found, uint256 cost, uint256 refund) {
+        Vm.Log[] memory logs = vm.getRecordedLogs();
+        for (uint256 i = 0; i < logs.length; i++) {
+            if (logs[i].topics.length > 1 && logs[i].topics[0] == IOpenVault.CloseCostSettled.selector) {
+                uint256 settled = uint256(logs[i].topics[1]);
+                (uint256 c, uint256 r,) = abi.decode(logs[i].data, (uint256, uint256, uint256));
+                (seen[settled], seenCost[settled]) = (true, c);
+                if (settled == id) (found, cost, refund) = (true, c, r);
+            }
+        }
+    }
+
+    /// @dev Drives withdrawal `id` the way the site does (`processWithdrawal` a block apart) until its hold is
+    ///      settled: a round that waited for another withdrawal's measurement goes out first, then is measured.
+    ///      (Since review 2 a measured round also waits for a quiet account, up to `coreCreditBlocks` after a funds
+    ///      request or the leader's activity, so the loop runs longer.)
+    function _driveUntilSettled(uint256 id) internal returns (uint256 cost, uint256 refund) {
+        bool found;
+        for (uint256 i = 0; i < 4 * _creditBlocks() && !found; i++) {
+            _nextBlocks(1);
+            vm.recordLogs();
+            vm.prank(keeper);
+            vault.processWithdrawal(id, _hype());
+            (found, cost, refund) = _findSettled(id);
+        }
+        require(found, "not settled");
+    }
+
+    /// @dev Alice withdraws everything (her closes fill at the mark); a keeper settles it a block or two later.
     function _aliceLeaves() internal returns (uint256 held, uint256 cost, uint256 refund) {
         uint256 shares = vault.balanceOf(alice);
         vm.prank(alice);
         uint256 id = vault.withdraw(shares, 0, _hype());
         held = vault.totalOwed() - unpaidBefore - vault.withdrawal(id).assets;
-        _nextBlocks(1);
-        vm.recordLogs();
-        vm.prank(keeper);
-        vault.processWithdrawal(id, _hype());
-        (cost, refund) = _settledEvent(id);
+        (cost, refund) = _driveUntilSettled(id);
         emit log_named_decimal_uint("held back from Alice           ", held, 6);
         emit log_named_decimal_uint("closing cost charged to Alice  ", cost, 6);
     }
 
     /// @dev Pays every record (anyone can), then returns how much less than her shares' worth Alice received.
     function _aliceLost() internal returns (uint256 lost) {
-        for (uint256 i = 0; i < 8; i++) {
+        for (uint256 i = 0; i < 4 * _creditBlocks(); i++) {
             if (vault.payHead() >= vault.nextWithdrawalId() && vault.totalOwed() == 0) break;
-            vm.prank(keeper);
-            try vault.processWithdrawal(vault.nextWithdrawalId() - 1, _none()) {} catch {}
+            // Every record, as the site does for each withdrawal it shows: a round still waiting goes out too.
+            for (uint256 id = 0; id < vault.nextWithdrawalId(); id++) {
+                vm.prank(keeper);
+                try vault.processWithdrawal(id, _none()) {} catch {}
+            }
             _nextBlocks(2);
         }
         assertEq(vault.totalOwed(), 0, "everything paid");
-        lost = aliceValueBefore - (usdc.balanceOf(alice) - aliceUsdcBefore);
+        // She may get more than her worth: since 2026-12-25 earlier withdrawals close too, and one whose window could
+        // not be measured leaves its whole worst case with the holders who stay, Alice among them.
+        uint256 received = usdc.balanceOf(alice) - aliceUsdcBefore;
+        lost = aliceValueBefore > received ? aliceValueBefore - received : 0;
         emit log_named_decimal_uint("Alice got less than her worth by", lost, 6);
     }
 
@@ -170,22 +196,31 @@ contract H6CloseCostStaleBaselineTest is VaultTestBase {
         assertLe(stayersNow, stayersBefore + 6e6, "nothing of hers went to the holders who stay");
     }
 
-    /// No leader action: another holder's small withdrawal (5% of Bob's shares, 450 USDC; it closes nothing) earlier
-    /// in the same block asks HyperCore for its USDC through `_requestFunds`, which raises `perpOut` the same way.
-    /// Fixed: Alice is charged the taker fee only.
-    function test_fixed_otherHoldersSmallWithdrawalFirstInBlock_onlyTheRealCostCharged() public {
+    /// No leader action: another holder's small withdrawal (5% of Bob's shares, 450 USDC) earlier in the same block.
+    /// Was: it closed nothing and only raised `perpOut` through `_requestFunds`; fixed then so that Alice was charged
+    /// the taker fee only. 2026-12-25 (no unclosed allowance): Bob's withdrawal closes its own share, so Alice's window
+    /// was not measured and she kept the worst case (OD-2, review M-1: Bob gains his share of it). Fixed (review M-1):
+    /// one measurement at a time. Alice's closes wait (they would land in Bob's window); the next call settles Bob's
+    /// (his closes landed) and sends hers, which are measured on their own. Both pay only the taker fee.
+    function test_fixed_otherHoldersWithdrawalFirstInBlock_bothMeasured() public {
         _open();
         uint256 bobShares = vault.balanceOf(bob);
         vm.prank(bob);
         uint256 bobId = vault.withdraw(bobShares / 20, 0, _hype());
-        assertEq(vault.withdrawal(bobId).round, 0, "Bob's withdrawal closes nothing");
-        unpaidBefore = vault.totalOwed();
-        assertApproxEqAbs(unpaidBefore, 450e6, 1e6);
+        assertEq(vault.withdrawal(bobId).round, 1, "Bob's withdrawal closes its own share");
 
-        (uint256 held, uint256 cost,) = _aliceLeaves();
-        assertGt(held, 275e6, "1.05% of the notional she closes");
-        assertLt(cost, 6e6, "the taker fee, as in the control");
-        assertLt(_aliceLost(), 6e6);
+        uint256 shares = vault.balanceOf(alice);
+        vm.prank(alice);
+        uint256 id = vault.withdraw(shares, 0, _hype());
+        (, bool sent) = vault.closedInRound(id, HYPE_PERP);
+        assertFalse(sent, "her round waits for Bob's measurement");
+
+        (uint256 cost, uint256 refund) = _driveUntilSettled(id);
+        assertLt(cost, 6e6, "measured: the taker fee only");
+        assertGt(refund, 260e6, "the rest of her worst case comes back");
+        assertTrue(seen[bobId], "Bob's settled before her closes went out");
+        assertLt(seenCost[bobId], 1e6, "Bob's measured too");
+        assertEq(vault.totalHeld(), 0);
     }
 
     /// No holder action either: anyone's `processWithdrawal` for an older withdrawal still waiting for its USDC,
@@ -196,27 +231,31 @@ contract H6CloseCostStaleBaselineTest is VaultTestBase {
         _open();
         uint32[] memory none = _none();
         (uint256 bobId, uint256 carolId) = _bobAndCarolWithdraw();
-        _nextBlocks(vault.CORE_CREDIT_BLOCKS() + 1);
+        _nextBlocks(_creditBlocks() + 1);
         // Bob's USDC landed; Carol's was not asked for yet (one request per block) and still waits.
         vm.prank(keeper);
         vault.processWithdrawal(bobId, none);
-        _nextBlocks(vault.CORE_CREDIT_BLOCKS() + 1);
+        _nextBlocks(_creditBlocks() + 1);
 
         vm.prank(keeper);
         vault.processWithdrawal(carolId, none);
         unpaidBefore = vault.totalOwed();
 
         (uint256 held, uint256 cost,) = _aliceLeaves();
-        assertGt(held, 225e6, "1.05% of the notional she closes (Carol's 5,000 makes her share smaller)");
+        // (Was > 225: since 2026-12-25 Bob's and Carol's withdrawals close their own shares, so the position Alice
+        // takes her share of is about 3.4% smaller; since the review fixes Carol's closes, which waited for Bob's
+        // measurement, have landed too.)
+        assertGt(held, 210e6, "1.05% of the notional she closes (Carol's 5,000 makes her share smaller)");
         assertLt(cost, 6e6, "the taker fee, as in the control");
         assertLt(_aliceLost(), 6e6);
     }
 
-    /// The same, with Bob's funds request sent the block before Alice's (the PoC's timing). That transfer may still
-    /// be landing when her closes are sent, so the cost cannot be told apart from it: the window is not measured and
-    /// the worst case held back is kept, as the docs promise for an unmeasurable window (H-7). Pinned so the choice
-    /// is visible: a funds request within CORE_CREDIT_BLOCKS before a closing withdrawal costs it the worst case.
-    function test_sendInTheBlockBefore_windowNotMeasured_worstCaseKept() public {
+    /// The same, with Bob's funds request sent the block before Alice's (the PoC's timing). Was: that transfer may
+    /// still be landing when her closes are sent, so her window was not measured and she kept the worst case.
+    /// Fixed (review M-1): Bob's closes are measured; Carol's wait for his settlement and go out with the keeper's
+    /// call (measured from then); Alice's wait for Carol's; each is settled before the next goes out, and once Bob's
+    /// closes are seen landed, so is the funds request of his block. Alice pays the taker fee only.
+    function test_fixed_sendInTheBlockBefore_measuredAfterTheEarlierOneSettles() public {
         _deposit(vault, carol, 5000e6);
         _open();
         (, uint256 carolId) = _bobAndCarolWithdraw();
@@ -225,17 +264,15 @@ contract H6CloseCostStaleBaselineTest is VaultTestBase {
         vm.prank(keeper);
         vault.processWithdrawal(carolId, _none());
         assertFalse(vault.withdrawal(carolId).paid);
-        // Settled in her withdrawal itself: nothing to wait for.
-        uint256 shares = vault.balanceOf(alice);
-        vm.recordLogs();
-        vm.prank(alice);
-        uint256 id = vault.withdraw(shares, 0, _hype());
-        (uint256 cost, uint256 refund) = _settledEvent(id);
-        assertGt(cost, 225e6, "not measurable: the worst case held back stays in the vault");
-        assertEq(refund, 0);
+        unpaidBefore = vault.totalOwed();
+        (uint256 held, uint256 cost, uint256 refund) = _aliceLeaves();
+        assertGt(held, 215e6);
+        assertLt(cost, 6e6, "measured: the taker fee only");
+        assertEq(refund, held - cost);
+        assertLt(_aliceLost(), 6e6);
     }
 
-    /// @dev Bob withdraws 5% and Carol 8% of their shares; neither closes anything.
+    /// @dev Bob withdraws 5% and Carol 8% of their shares; each closes its own share (since 2026-12-25).
     function _bobAndCarolWithdraw() internal returns (uint256 bobId, uint256 carolId) {
         uint256 bobShares = vault.balanceOf(bob);
         vm.prank(bob);

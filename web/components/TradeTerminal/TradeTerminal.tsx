@@ -18,6 +18,7 @@ import { useVaultReadiness } from '@/lib/hooks/useVaultReadiness';
 import { useFills } from '@/lib/hooks/useFills';
 import { usePlaceOrder } from '@/lib/hooks/usePlaceOrder';
 import { useReleaseRestingOrders } from '@/lib/hooks/useReleaseRestingOrders';
+import { markCancelSent } from '@/lib/vaults/restingOrders';
 import { formatSize, marketPrice } from '@/lib/hyperliquid/precision';
 import {
   useCandles,
@@ -42,6 +43,7 @@ import MarketBar from './MarketBar';
 import DexFunds from '@/components/DexFunds/DexFunds';
 import TraderKeyBar from '@/components/TraderKeyBar/TraderKeyBar';
 
+import CountedOrders from './CountedOrders';
 import TerminalAccount from './TerminalAccount';
 import styles from './TradeTerminal.module.scss';
 
@@ -71,11 +73,12 @@ const TradeTerminal: React.FC<{ vault: Address }> = ({ vault }) => {
   const orders = usePlaceOrder(vault, details, exchange, agentKey);
   const { traderKey } = orders;
   const leaderView = !!details && user?.toLowerCase() === details.state.leader.toLowerCase();
-  useReleaseRestingOrders(
+  const releases = useReleaseRestingOrders(
     vault,
     account.data?.openOrders,
     traderKey,
     leaderView && details?.state.mode === TradingMode.Strict,
+    (asset, cloid) => actions.cancelOrder(asset, cloid).then(Boolean),
   );
   const fills = useFills(vault, markets.data);
 
@@ -193,12 +196,13 @@ const TradeTerminal: React.FC<{ vault: Address }> = ({ vault }) => {
     : strict
       ? async (order) => {
           if (!order.cloid) throw new Error(t('noCloid'));
-          if (traderKey.active) {
-            await traderKey.send('cancelOrder', [assetOf(order.coin), BigInt(order.cloid)]);
-            return;
-          }
-          if (!(await actions.cancelOrder(assetOf(order.coin), BigInt(order.cloid))))
+          const cloid = BigInt(order.cloid);
+          if (traderKey.active) await traderKey.send('cancelOrder', [assetOf(order.coin), cloid]);
+          else if (!(await actions.cancelOrder(assetOf(order.coin), cloid)))
             throw new Error(actions.lastError() ?? t('cancelFailed'));
+          // Before the release floors the order stays counted: the release goes out again once they pass.
+          markCancelSent(vault, cloid);
+          releases.refresh();
         }
       : isLocal && agentKey
         ? async (order) => {
@@ -357,6 +361,14 @@ const TradeTerminal: React.FC<{ vault: Address }> = ({ vault }) => {
       </section>
 
       <section className={styles.accountPanel}>
+        {isLeader && strict ? (
+          <CountedOrders
+            orders={releases.counted}
+            coinOf={(asset) => markets.data?.find((m) => m.asset === asset)?.label ?? `#${asset}`}
+            keyActive={traderKey.active}
+            onRelease={releases.releaseNow}
+          />
+        ) : null}
         <TerminalAccount
           account={summary}
           fills={fills.data}

@@ -1,0 +1,692 @@
+@use '@/styles/variables';
+
+// The vault page in the app shell's tokens (components/AppShell/AppShell.module.scss).
+
+.page {
+  min-width: 0;
+}
+
+.up {
+  color: variables.$positive;
+}
+
+.dn {
+  color: variables.$negative;
+}
+
+.warn {
+  color: variables.$warning;
+}
+
+.note {
+  font-size: variables.$textSizeXS;
+  color: var(--app-faint);
+}
+
+.mono,
+.num {
+  font-family: var(--app-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.n {
+  font-family: var(--app-mono);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.lnk {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: variables.$text;
+  font: inherit;
+  text-decoration: underline;
+  text-decoration-color: var(--app-faint);
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.hlp {
+  cursor: help;
+  text-decoration: underline dotted var(--app-faint);
+  text-underline-offset: 3px;
+}
+
+.strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+  margin-bottom: 20px;
+  padding: 10px 14px;
+  border-radius: variables.$radiusS;
+  background: var(--app-info-wash);
+  color: variables.$info;
+  font-size: variables.$textSizeS;
+
+  > span {
+    margin-right: auto;
+  }
+}
+
+.stripLink {
+  font-size: variables.$textSizeXS;
+}
+
+// Header and key numbers
+.vhead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: variables.$space4;
+  margin-bottom: variables.$space5;
+}
+
+.vhead .vmark {
+  width: 56px;
+  height: 56px;
+
+  @media (max-width: 899px) {
+    width: 44px;
+    height: 44px;
+  }
+}
+
+.vtitle {
+  min-width: 0;
+
+  h1 {
+    font-size: variables.$textSizeXL;
+    font-weight: variables.$weightSemibold;
+    letter-spacing: -0.035em;
+    line-height: 1.15;
+
+    @media (max-width: 899px) {
+      font-size: variables.$textSizeL;
+    }
+  }
+}
+
+.vmeta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px variables.$space3;
+  margin-top: 6px;
+  font-size: variables.$textSizeS;
+  color: variables.$textMuted;
+
+  .lnk {
+    font-family: var(--app-mono);
+    font-weight: variables.$weightMedium;
+  }
+}
+
+.pill {
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  padding: 0 7px;
+  border-radius: variables.$radiusChip;
+  background: var(--app-accent-wash);
+  color: variables.$accent;
+  font-family: var(--app-mono);
+  font-size: variables.$textSize2XS;
+  font-weight: variables.$weightMedium;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.pillStop {
+  background: var(--app-down-wash);
+  color: variables.$negative;
+}
+
+.ver {
+  color: variables.$textMuted;
+  font-size: variables.$textSizeS;
+  text-decoration: none;
+
+  &:hover {
+    color: variables.$text;
+  }
+}
+
+.vacts {
+  display: flex;
+  gap: variables.$space2;
+  margin-left: auto;
+
+  @media (max-width: 899px) {
+    width: 100%;
+    margin-left: 0;
+
+    > * {
+      flex: 1;
+    }
+  }
+}
+
+.kstrip {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  column-gap: variables.$space5;
+  margin: 0 0 variables.$space6;
+  border-top: 1px solid var(--app-line);
+  border-bottom: 1px solid var(--app-line2);
+
+  > div {
+    min-width: 0;
+    padding: variables.$space4 0;
+
+    > span[role='meter'] {
+      max-width: 120px;
+      margin-top: variables.$space2;
+    }
+  }
+
+  dt {
+    font-size: variables.$textSizeXS;
+    color: var(--app-faint);
+    white-space: nowrap;
+  }
+
+  dd {
+    margin: 6px 0 0;
+    font-family: var(--app-mono);
+    font-size: variables.$textSizeL;
+    letter-spacing: -0.03em;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+  }
+
+  dd.ks {
+    margin-top: 4px;
+    overflow: hidden;
+    font-family: inherit;
+    font-size: variables.$textSizeXS;
+    letter-spacing: 0;
+    color: var(--app-faint);
+    text-overflow: ellipsis;
+  }
+
+  @media (max-width: 1320px) {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+
+  @media (max-width: 899px) {
+    grid-template-columns: 1fr 1fr;
+    column-gap: variables.$space4;
+    margin-bottom: variables.$space5;
+
+    > div {
+      padding: variables.$space3 0;
+      border-bottom: 1px solid var(--app-line2);
+    }
+  }
+}
+
+// Chart, ticket and tabs
+.vgrid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 360px;
+  grid-template-areas:
+    'chart side'
+    'tabs side';
+  gap: 36px;
+  align-items: start;
+
+  @media (max-width: 1280px) {
+    grid-template-columns: minmax(0, 1fr) 330px;
+    gap: variables.$space6 28px;
+  }
+
+  @media (max-width: 1100px) {
+    grid-template-columns: minmax(0, 1fr) 310px;
+  }
+
+  @media (max-width: 899px) {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas:
+      'chart'
+      'side'
+      'tabs';
+    gap: 28px;
+  }
+}
+
+.vchart {
+  grid-area: chart;
+  min-width: 0;
+}
+
+.vtabs {
+  grid-area: tabs;
+  min-width: 0;
+  scroll-margin-top: 72px;
+}
+
+.vside {
+  position: sticky;
+  top: 72px;
+  grid-area: side;
+  min-width: 0;
+
+  @media (max-width: 899px) {
+    position: static;
+  }
+}
+
+.chead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: variables.$space3;
+  margin-bottom: variables.$space4;
+}
+
+.lab {
+  display: block;
+  margin-bottom: 2px;
+  font-size: variables.$textSizeXS;
+  color: var(--app-faint);
+}
+
+.px {
+  font-family: var(--app-mono);
+  font-size: variables.$textSize2XL;
+  letter-spacing: -0.035em;
+  line-height: 1.1;
+
+  @media (max-width: 899px) {
+    font-size: variables.$textSizeXL;
+  }
+}
+
+.chg {
+  margin-left: 10px;
+  font-family: var(--app-mono);
+  font-size: variables.$textSizeS;
+}
+
+.per {
+  margin-left: 6px;
+  font-size: variables.$textSizeXS;
+  color: var(--app-faint);
+}
+
+.seg {
+  display: inline-flex;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--app-line);
+  border-radius: variables.$radiusS;
+
+  button {
+    height: 24px;
+    padding: 0 10px;
+    border: 0;
+    border-radius: variables.$radiusChip;
+    background: none;
+    color: variables.$textMuted;
+    font: inherit;
+    font-size: variables.$textSizeXS;
+    cursor: pointer;
+
+    &:hover {
+      color: variables.$text;
+    }
+
+    &.on {
+      background: var(--app-panel3);
+      color: variables.$text;
+    }
+  }
+}
+
+.ddlab {
+  display: flex;
+  justify-content: space-between;
+  margin: variables.$space3 0 4px;
+  padding-top: variables.$space3;
+  border-top: 1px solid var(--app-line2);
+  font-size: variables.$textSizeXS;
+  color: var(--app-faint);
+
+  b {
+    font-family: var(--app-mono);
+    font-weight: variables.$weightRegular;
+    color: variables.$negative;
+  }
+}
+
+.empty {
+  padding: 40px 20px;
+  text-align: center;
+  color: variables.$textMuted;
+
+  h3 {
+    margin-bottom: 6px;
+    color: variables.$text;
+    font-size: variables.$textSizeM;
+  }
+}
+
+.tabs {
+  display: flex;
+  gap: variables.$space5;
+  margin-bottom: variables.$space2;
+  overflow-x: auto;
+  border-bottom: 1px solid var(--app-line);
+  scrollbar-width: none;
+
+  button {
+    height: 42px;
+    margin-bottom: -1px;
+    padding: 0;
+    border: 0;
+    border-bottom: 2px solid transparent;
+    background: none;
+    color: variables.$textMuted;
+    font: inherit;
+    font-size: variables.$textSizeS;
+    font-weight: variables.$weightMedium;
+    white-space: nowrap;
+    cursor: pointer;
+
+    &:hover {
+      color: variables.$text;
+    }
+
+    &.on {
+      color: variables.$text;
+      border-bottom-color: variables.$text;
+    }
+  }
+}
+
+.tpane {
+  min-height: 160px;
+
+  h4 {
+    margin: variables.$space5 0 4px;
+    font-family: var(--app-mono);
+    font-size: variables.$textSize2XS;
+    font-weight: variables.$weightMedium;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--app-faint);
+  }
+}
+
+.sumline {
+  margin: variables.$space3 0 4px;
+  font-size: variables.$textSizeS;
+  color: variables.$textMuted;
+}
+
+.tw {
+  overflow-x: auto;
+}
+
+.tbl {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: variables.$textSizeS;
+
+  th {
+    height: 36px;
+    padding: 0 12px;
+    border-bottom: 1px solid var(--app-line);
+    color: var(--app-faint);
+    font-size: variables.$textSize2XS;
+    font-weight: variables.$weightMedium;
+    text-align: left;
+    white-space: nowrap;
+
+    &.n {
+      text-align: right;
+    }
+  }
+
+  td {
+    height: 44px;
+    padding: 4px 12px;
+    border-bottom: 1px solid var(--app-line2);
+    vertical-align: middle;
+
+    &.n {
+      font-size: variables.$textSizeXS;
+    }
+  }
+
+  th:first-child,
+  td:first-child {
+    padding-left: 0;
+  }
+
+  th:last-child,
+  td:last-child {
+    padding-right: 0;
+  }
+
+  tr:last-child td {
+    border-bottom: 0;
+  }
+}
+
+.dcell {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 132px;
+
+  > span[role='meter'] {
+    flex: 1;
+    min-width: 56px;
+    width: auto;
+  }
+
+  .num {
+    min-width: 46px;
+    font-size: variables.$textSizeXS;
+    color: variables.$textMuted;
+    text-align: right;
+    white-space: nowrap;
+  }
+}
+
+.kvt {
+  width: 100%;
+  border-collapse: collapse;
+
+  th,
+  td {
+    padding: 10px 0;
+    border-bottom: 1px solid var(--app-line2);
+  }
+
+  th {
+    padding-right: variables.$space4;
+    font-size: variables.$textSizeS;
+    font-weight: variables.$weightRegular;
+    color: variables.$textMuted;
+    text-align: left;
+  }
+
+  td {
+    font-family: var(--app-mono);
+    font-size: variables.$textSizeXS;
+    text-align: right;
+  }
+
+  tr:last-child th,
+  tr:last-child td {
+    border-bottom: 0;
+  }
+}
+
+.warnRow td {
+  color: variables.$warning;
+}
+
+.feed {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+
+  li {
+    display: grid;
+    grid-template-columns: 6px 1fr auto;
+    gap: 10px;
+    align-items: baseline;
+    padding: variables.$space2 0;
+    border-bottom: 1px solid var(--app-line2);
+    font-size: variables.$textSizeS;
+
+    &:last-child {
+      border: 0;
+    }
+  }
+
+  i {
+    align-self: center;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: variables.$positive;
+  }
+
+  i.out {
+    background: variables.$negative;
+  }
+
+  time {
+    font-family: var(--app-mono);
+    font-size: variables.$textSizeXS;
+    color: var(--app-faint);
+  }
+
+  b {
+    font-weight: variables.$weightMedium;
+  }
+}
+
+// About the leader
+.lead {
+  padding-top: variables.$space4;
+}
+
+.leadPitch {
+  max-width: 64ch;
+  margin: 0 0 variables.$space3;
+  color: variables.$textMuted;
+  font-size: variables.$textSizeS;
+  white-space: pre-line;
+}
+
+.lh {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-bottom: variables.$space3;
+
+  canvas,
+  img {
+    width: 48px;
+    height: 48px;
+    flex: none;
+  }
+
+  b {
+    display: block;
+    font-size: variables.$textSizeS;
+    word-break: break-all;
+  }
+
+  span {
+    font-size: variables.$textSizeXS;
+    color: var(--app-faint);
+  }
+}
+
+.vn {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  text-decoration: none;
+
+  canvas {
+    width: 24px;
+    height: 24px;
+  }
+
+  b {
+    font-weight: variables.$weightMedium;
+  }
+}
+
+// Protected by the contract
+.protect {
+  margin-top: 20px;
+  padding: 0 4px;
+
+  h4 {
+    margin: 0 0 4px;
+    font-family: var(--app-mono);
+    font-size: variables.$textSize2XS;
+    font-weight: variables.$weightMedium;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--app-faint);
+  }
+
+  dl {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    margin: 0 0 10px;
+    font-size: variables.$textSizeXS;
+  }
+
+  dt,
+  dd {
+    margin: 0;
+    padding: 9px 0;
+    border-top: 1px solid var(--app-line2);
+  }
+
+  dt {
+    padding-right: variables.$space3;
+    color: variables.$textMuted;
+
+    a {
+      text-decoration-color: var(--app-line);
+      text-underline-offset: 3px;
+    }
+  }
+
+  dd {
+    font-family: var(--app-mono);
+    text-align: right;
+  }
+
+  .lnk {
+    font-size: variables.$textSizeXS;
+    color: variables.$textMuted;
+  }
+}
+
+.trust {
+  margin-bottom: 10px;
+  padding: 10px 12px;
+  border-radius: variables.$radiusS;
+  background: var(--app-warn-wash);
+  color: variables.$warning;
+  font-size: variables.$textSizeXS;
+}

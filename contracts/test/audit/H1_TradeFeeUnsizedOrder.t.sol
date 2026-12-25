@@ -155,7 +155,10 @@ contract H1TradeFeeUnsizedOrderTest is VaultTestBase {
             uint256 notional = uint256(vault.netAssets()) * 9990 / 10_000;
             vm.startPrank(leader);
             vault.placeOrder(HYPE_PERP, true, PX, uint64(notional * 1e10 / PX), false, 1, uint128(i + 1));
-            // Released at once: a resting opening order counts against the exposure cap until cancelled.
+            // A resting opening order counts against the exposure cap until cancelled. (Was cancelled in the same
+            // block: since the exposure-release rule a cancel releases only an order PRUNE_FLOOR_BLOCKS and 30 s old.)
+            vm.roll(block.number + vault.PRUNE_FLOOR_BLOCKS());
+            vm.warp(block.timestamp + vault.CANCEL_RELEASE_SECONDS());
             vault.cancelOrder(HYPE_PERP, uint128(i + 1));
             vm.stopPrank();
         }

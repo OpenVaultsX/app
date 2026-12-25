@@ -96,7 +96,7 @@ contract H7CloseCostVoidedTest is VaultTestBase {
             vault.placeOrder(HYPE_PERP, true, PX, size, false, 3, 0);
             _nextBlocks(1);
         }
-        _nextBlocks(vault.CORE_CREDIT_BLOCKS() + 1);
+        _nextBlocks(_creditBlocks() + 1);
         vm.warp((vm.getBlockTimestamp() / 1 hours + 1) * 1 hours + 600);
     }
 
@@ -141,7 +141,7 @@ contract H7CloseCostVoidedTest is VaultTestBase {
 
     /// @dev Pays every record (anyone can).
     function _payEverything() internal {
-        for (uint256 i = 0; i < 8; i++) {
+        for (uint256 i = 0; i < 4 * _creditBlocks(); i++) {
             if (vault.payHead() >= vault.nextWithdrawalId() && vault.totalOwed() == 0) break;
             vm.prank(keeper);
             try vault.processWithdrawal(vault.nextWithdrawalId() - 1, _none()) {} catch {}
@@ -207,7 +207,7 @@ contract H7CloseCostVoidedTest is VaultTestBase {
         uint256 id = vault.withdraw(shares, 0, _hype());
 
         _landWithSlippage(SLIP_BPS);
-        _nextBlocks(vault.CORE_CREDIT_BLOCKS());
+        _nextBlocks(_creditBlocks());
         vm.recordLogs();
         vm.prank(mallory);
         vault.processWithdrawal(id, _hype());
@@ -218,58 +218,105 @@ contract H7CloseCostVoidedTest is VaultTestBase {
         assertLt(bobLost, 1e6, "the holders who stay are whole");
     }
 
-    /// The same withdrawal split in two calls in one block: all shares but 1e18, then the rest. The second call's
-    /// closes spoil the first one's window. Fixed: neither is measured, so both keep their whole worst case; Bob
-    /// loses nothing.
-    function test_fixed_withdrawalSplitInTwoCallsInOneBlock_worstCaseKept() public {
+    /// The same withdrawal split in two calls in one block. Was (all shares but 1e18, then the rest): the second call's
+    /// closes spoiled the first one's window, so neither was measured and both kept their whole worst case. Since the
+    /// review fixes a 1e18 remainder sends no close at all (its slice is under the exchange minimum, so it is not
+    /// charged either), so the split here is in halves; only one measurement runs at a time: the second half's closes
+    /// wait until the first half's are settled, then go out and are measured on their own. Mallory pays what her
+    /// closes cost (the first half's 0.8% slippage), never less; Bob loses nothing.
+    function test_fixed_withdrawalSplitInTwoCallsInOneBlock_eachMeasured() public {
         _setupThreeHolders();
         uint256 shares = vault.balanceOf(mallory);
         vm.startPrank(mallory);
-        uint256 id = vault.withdraw(shares - 1e18, 0, _hype());
+        uint256 id = vault.withdraw(shares / 2, 0, _hype());
         uint256 held = _held(id);
-        vault.withdraw(1e18, 0, _hype());
+        uint256 second = vault.withdraw(shares - shares / 2, 0, _hype());
         vm.stopPrank();
+        (, bool sent) = vault.closedInRound(second, HYPE_PERP);
+        assertFalse(sent, "the second half's closes wait for the first half's measurement");
 
         _landWithSlippage(SLIP_BPS);
         vm.recordLogs();
         vm.prank(keeper);
         vault.processWithdrawal(id, _hype());
         (uint256 cost, uint256 refund) = _settledEvent(id);
-        assertEq(cost, held, "not measurable: the worst case is kept");
-        assertEq(refund, 0);
+        assertApproxEqAbs(cost, 107e6, 2e6, "measured: 0.8% slippage and the taker fee on half, as in the control");
+        assertEq(refund, held - cost);
+        // The site goes on with the second part: its round goes out (once the account is quiet again after the funds
+        // request of the first part's settlement, review 2), then its hold is settled.
+        for (uint256 i = 0; i < 4 * _creditBlocks() && vault.totalHeld() > 0; i++) {
+            vm.prank(keeper);
+            vault.processWithdrawal(second, _hype());
+            _nextBlocks(1);
+        }
+        assertEq(vault.totalHeld(), 0, "both settled");
 
         (uint256 bobLost, uint256 malloryGot) = _outcome();
         assertLt(bobLost, 1e6, "the holders who stay are whole");
-        assertLt(malloryGot + 214e6, malloryValueBefore, "she paid at least her real closing cost");
+        assertLe(malloryGot + cost, malloryValueBefore, "she paid at least her real closing cost");
     }
 
-    /// Timing alone: the withdrawal is sent in the last second of an hour and its closes land in the next hour, so
-    /// funding may have moved the realised USD. Fixed: not measured, so the worst case is kept; Bob loses nothing.
-    function test_fixed_withdrawalInLastBlockOfHour_worstCaseKept() public {
+    /// Timing alone: the withdrawal is sent in the last second of an hour, so its closes would land in the next hour,
+    /// where funding may have moved the realised USD. Was: not measured, the whole worst case kept. Since review 2 an
+    /// unmeasured round keeps one fixed estimate (half the worst case), which a leaver could time to pay less than a
+    /// real cost above it; so no round takes its baseline in the last 2 x `coreCreditBlocks` seconds of an hour: it
+    /// waits for the next hour and is measured there. Mallory pays her real cost; Bob loses nothing.
+    function test_fixed_withdrawalInLastBlockOfHour_waitsForTheNextHourAndIsMeasured() public {
         _setupThreeHolders();
-        vm.warp((vm.getBlockTimestamp() / 1 hours + 1) * 1 hours - 1);
+        uint256 hourEnd = (vm.getBlockTimestamp() / 1 hours + 1) * 1 hours;
+        vm.warp(hourEnd - 1);
         _snapshot();
         uint256 shares = vault.balanceOf(mallory);
         vm.prank(mallory);
         uint256 id = vault.withdraw(shares, 0, _hype());
         uint256 held = _held(id);
+        (, bool sent) = vault.closedInRound(id, HYPE_PERP);
+        assertFalse(sent, "no baseline in the hour's last seconds");
 
+        _nextBlocks(1);
+        vm.prank(keeper);
+        vault.processWithdrawal(id, _none());
+        (, sent) = vault.closedInRound(id, HYPE_PERP);
+        assertTrue(sent, "out in the next hour");
+        assertGe(block.timestamp, hourEnd);
         _landWithSlippage(SLIP_BPS);
         vm.recordLogs();
         vm.prank(keeper);
         vault.processWithdrawal(id, _hype());
         (uint256 cost, uint256 refund) = _settledEvent(id);
-        assertEq(cost, held, "not measurable: the worst case is kept");
-        assertEq(refund, 0);
+        assertApproxEqAbs(cost, 214e6, 2e6, "measured, as in the control");
+        assertEq(refund, held - cost);
 
         (uint256 bobLost,) = _outcome();
         assertLt(bobLost, 1e6, "the holders who stay are whole");
     }
 
-    /// The leader as the withdrawer: a 12.50 USD order of the leader's one block before his own exit spoils the
-    /// measurement. Bob 10,000, leader 10,000 (seed + 9,000), the same 52,500 USD long; the leader leaves with
-    /// everything. Fixed: his own orders spoiled his own window, so he keeps paying the worst case; Bob loses nothing.
-    function test_fixed_leaderOrderJustBeforeOwnExit_worstCaseKept() public {
+    /// A round that does cross the hour (its baseline taken with 30 s left, nobody settles it until the next hour)
+    /// cannot be measured: it keeps the fixed estimate, half the worst case, as every unmeasured round does.
+    function test_fixed_roundCrossingTheHour_keepsTheFixedEstimate() public {
+        _setupThreeHolders();
+        vm.warp((vm.getBlockTimestamp() / 1 hours + 1) * 1 hours - 30);
+        uint256 shares = vault.balanceOf(mallory);
+        vm.prank(mallory);
+        uint256 id = vault.withdraw(shares, 0, _hype());
+        uint256 held = _held(id);
+        (, bool sent) = vault.closedInRound(id, HYPE_PERP);
+        assertTrue(sent, "out with the withdrawal");
+        _nextBlocks(31);
+        vm.recordLogs();
+        vm.prank(keeper);
+        vault.processWithdrawal(id, _hype());
+        (uint256 cost, uint256 refund) = _settledEvent(id);
+        assertEq(cost, held / 2, "not measurable: the fixed estimate");
+        assertEq(refund, held - held / 2);
+    }
+
+    /// The leader as the withdrawer: a 12.50 USD order of the leader's one block before his own exit. Bob 10,000,
+    /// leader 10,000 (seed + 9,000), the same 52,500 USD long; the leader leaves with everything. Was: his own order
+    /// spoiled his own window and he kept paying the worst case. Since review 2 a round waits for a quiet account
+    /// before its baseline, so the order only delays his closes by `coreCreditBlocks`; then they go out and are
+    /// measured like anyone's: he pays their real cost (0.8% slippage and the taker fee); Bob loses nothing.
+    function test_fixed_leaderOrderJustBeforeOwnExit_roundWaitsAndIsMeasured() public {
         vault = _createVault(_formParams());
         _deposit(vault, bob, 10_000e6);
         _deposit(vault, leader, 9000e6);
@@ -283,14 +330,21 @@ contract H7CloseCostVoidedTest is VaultTestBase {
         uint256 shares = vault.balanceOf(leader);
         vm.prank(leader);
         uint256 id = vault.withdraw(shares, 0, _hype());
+        (, bool sent) = vault.closedInRound(id, HYPE_PERP);
+        assertFalse(sent, "the round waits for a quiet account");
         uint256 held = _held(id);
+        _nextBlocks(_creditBlocks());
+        vm.prank(keeper);
+        vault.processWithdrawal(id, _none());
+        (, sent) = vault.closedInRound(id, HYPE_PERP);
+        assertTrue(sent, "then goes out");
         _landWithSlippage(SLIP_BPS);
         vm.recordLogs();
         vm.prank(keeper);
         vault.processWithdrawal(id, _hype());
         (uint256 cost, uint256 refund) = _settledEvent(id);
-        assertEq(cost, held, "the leader's own order: the worst case is kept");
-        assertEq(refund, 0);
+        assertApproxEqAbs(cost, 214e6, 2e6, "measured: his closes' real cost, as in the control");
+        assertEq(refund, held - cost);
 
         _payEverything();
         assertGe(_value(bob) + 1e6, bobValueBefore, "the depositor did not pay for the leader's closes");
@@ -308,9 +362,7 @@ contract H7CloseCostVoidedTest is VaultTestBase {
 
         vm.startPrank(mallory);
         uint256 shares = vault.deposit(90_000e6, type(uint256).max);
-        vm.expectRevert(
-            abi.encodeWithSelector(IOpenVault.NotReady.selector, block.number + vault.CORE_CREDIT_BLOCKS() + 1)
-        );
+        vm.expectRevert(abi.encodeWithSelector(IOpenVault.NotReady.selector, block.number + _creditBlocks() + 1));
         vault.withdraw(shares, 0, _hype());
         vm.stopPrank();
     }

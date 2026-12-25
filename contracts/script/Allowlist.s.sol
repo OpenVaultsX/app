@@ -10,6 +10,7 @@ import {VaultFactory} from "../src/VaultFactory.sol";
 ///         calls, and send them from the factory owner: setSpotMarket and setHip3Dex read HyperCore's precompiles,
 ///         which forge's own copy of the chain lacks, so --broadcast fails there before sending anything.
 ///         FACTORY=0x… ALLOWLIST=script/allowlist/mainnet.json DRY_RUN=1 forge script script/Allowlist.s.sol
+///         For a Safe owner use script/SafeBatch.s.sol (Transaction Builder file).
 contract Allowlist is Script {
     function run() external {
         VaultFactory factory = VaultFactory(vm.envAddress("FACTORY"));

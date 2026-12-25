@@ -74,3 +74,15 @@ In a sub-account?            → no                                             
 
 Prices, sizes and balances: P4. Asset ids: P5. Order price precision: X10. USDC on HyperCore has 8 decimals (P4);
 CoreWriter USDC amounts are in those units (×100 from 6-decimal USD).
+
+## 7. How many markets and positions may a vault have?
+
+```
+Public (strict) vault:
+  listed markets    → no cap; a permission list only                          [W9 → R12, design NO_LIST_CAPS]
+  held at once      → at most 30 active assets (perps + tokens): each held one is read on every
+                      deposit and withdrawal, and 30 is what fits a small block with room   [W9, V9: median vault holds 2]
+  closing           → in chunks of CLOSES_PER_CALL per call, continued by anyone
+API (agent) vault   → no cap on positions: the NAV reads one margin summary per dex, and
+                      closes are listed by the caller, market by market            [W9]
+```

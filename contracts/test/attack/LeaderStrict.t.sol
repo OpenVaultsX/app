@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: BUSL-1.1
 pragma solidity 0.8.28;
 
+import {Math} from "@openzeppelin/contracts/utils/math/Math.sol";
 import {Vm} from "forge-std/Vm.sol";
 
 import {PrecompileLib} from "@hyper-evm-lib/src/PrecompileLib.sol";
@@ -54,7 +55,7 @@ contract LeaderStrictAttackTest is VaultTestBase {
         _deposit(vault, alice, 9000e6);
         _leverUp(vault, 6); // 28,500 USD notional on ~10,000 NAV, under the 3x exposure cap
         // No order of the leader's within the measuring window: the cost is measured.
-        _nextBlocks(vault.CORE_CREDIT_BLOCKS() + 1);
+        _nextBlocks(_creditBlocks() + 1);
 
         uint256 aliceBefore = _value(vault, alice);
         uint256 leaderBefore = _value(vault, leader);
@@ -63,7 +64,7 @@ contract LeaderStrictAttackTest is VaultTestBase {
         uint256 notional = _notional(vault, shares);
         uint256 closeFee = notional * 100 / 10_000;
         // The simulator charges an exchange fee on the fills: part of the actual cost, under the 5 bps taker rate.
-        uint256 takerFee = notional * vault.TAKER_FEE_BPS() / 10_000;
+        uint256 takerFee = notional * factory.tunables().takerFeeBps / 10_000;
 
         uint32[] memory markets = _markets(vault);
         vm.prank(alice);
@@ -87,10 +88,10 @@ contract LeaderStrictAttackTest is VaultTestBase {
         OpenVault vault = _createVault(_strictParams());
         _deposit(vault, alice, 9000e6);
         _leverUp(vault, 4);
-        _nextBlocks(vault.CORE_CREDIT_BLOCKS() + 1);
+        _nextBlocks(_creditBlocks() + 1);
 
         uint256 shares = vault.balanceOf(alice);
-        uint256 takerFee = _notional(vault, shares) * vault.TAKER_FEE_BPS() / 10_000;
+        uint256 takerFee = _notional(vault, shares) * factory.tunables().takerFeeBps / 10_000;
         uint32[] memory markets = _markets(vault);
         vm.prank(alice);
         uint256 id = vault.withdraw(shares, 0, markets);
@@ -113,13 +114,16 @@ contract LeaderStrictAttackTest is VaultTestBase {
         assertGt(refund, 0, "the rest of the worst case comes back");
     }
 
-    /// @notice A leader order inside the measuring window could hide a loss-making round trip in the realised USD:
-    ///         then a depositor's exit is charged no slippage at all (the leader's own exit pays the worst case).
-    function test_fixed_leaderOrderInTheWindow_noSlippageCharged() public {
+    /// @notice A leader order inside the measuring window could hide a loss-making round trip in the realised USD, so
+    ///         such a window is not measured. Was: a depositor's exit was then charged no slippage at all and the
+    ///         leader's own exit the worst case, which let the leader exempt a second address of his (review 2). Since
+    ///         review 2 every unmeasured window keeps one fixed estimate (`closeCost(id).keep`, half the worst case),
+    ///         whoever withdraws: the 300 USDC the mocked round trip hides is not charged, nor is nothing.
+    function test_fixed_leaderOrderInTheWindow_fixedEstimateKept() public {
         OpenVault vault = _createVault(_strictParams());
         _deposit(vault, alice, 9000e6);
         _leverUp(vault, 4);
-        _nextBlocks(vault.CORE_CREDIT_BLOCKS() + 1);
+        _nextBlocks(_creditBlocks() + 1);
 
         uint256 shares = vault.balanceOf(alice);
         uint32[] memory markets = _markets(vault);
@@ -135,11 +139,13 @@ contract LeaderStrictAttackTest is VaultTestBase {
             abi.encode(uint32(0), address(vault)),
             abi.encode(summary)
         );
+        uint256 keep = vault.closeCost(id).keep;
+        assertEq(keep, vault.closeCost(id).held / 2, "half the worst case");
         vm.recordLogs();
         vault.processWithdrawal(id, markets);
         vm.clearMockedCalls();
         (uint256 cost,) = _settled(vault);
-        assertEq(cost, 0, "a window with the leader's orders is not measured");
+        assertEq(cost, keep, "a window with the leader's orders is not measured: the fixed estimate");
     }
 
     /// @dev Cost and refund of the CloseCostSettled event among the recorded logs.
@@ -155,27 +161,43 @@ contract LeaderStrictAttackTest is VaultTestBase {
         revert("not settled");
     }
 
-    /// @notice F1b fixed: the 10% "closes nothing" allowance is the holder's own. The leader using up theirs does not
-    ///         make a small withdrawal by someone else close and pay.
+    /// @notice F1b: the leader's withdrawals cannot change what someone else's withdrawal pays. Was: the 10% "closes
+    ///         nothing" allowance was each holder's own, so the leader using up theirs left Alice's 500 USDC closing
+    ///         nothing and paying nothing. Rule changed 2026-12-25 (no unclosed allowance): every withdrawal closes its
+    ///         own share and pays the close fee and the worst case on exactly that share, whatever the leader did first.
     function test_fixed_leaderConsumesUnclosedQuota() public {
-        OpenVault vault = _createVault(_strictParams());
+        VaultParams memory p = _strictParams();
+        // No performance fee: the leader's close fee lifts the price over Alice's entry, and her fee would blur the
+        // charge measured below.
+        p.performanceFeeBps = 0;
+        OpenVault vault = _createVault(p);
         _deposit(vault, alice, 9000e6);
         _leverUp(vault, 6);
 
-        // Leader takes ~9.9% of the NAV out (the attack step; it now closes the leader's own share).
+        // Leader takes ~9.9% of their stake out first (it closes the leader's own share).
         uint256 leaderShares = vault.balanceOf(leader) * 990 / 1000;
         vm.prank(leader);
         vault.withdraw(leaderShares, 0, new uint32[](0));
 
-        // Alice wants 500 USDC: about 5.5% of her own position, paid from free margin, closing nothing.
+        // Alice wants 500 USDC: she closes her own share and pays for exactly that.
         uint256 aliceShares = 500e6 * 1e30 / vault.sharePrice();
+        uint256 gross = aliceShares * vault.sharePrice() / 1e30;
+        uint256 notional = _notional(vault, aliceShares);
+        // Close fee 1% kept by the vault, worst case 3% slippage + 5 bps taker held back until measured (at 6x about
+        // 18% of what she withdraws; capped at 5% between the first review's fixes and review 2, which moved the cap
+        // to what an unmeasured round keeps).
+        uint256 worst = notional * (300 + factory.tunables().takerFeeBps) / 10_000;
+        uint256 fee = notional * 100 / 10_000;
+        uint256 charge = fee + Math.min(worst, gross - fee);
         uint32[] memory markets = _markets(vault);
         vm.prank(alice);
         uint256 id = vault.withdraw(aliceShares, 0, markets);
         uint256 owed = vault.withdrawal(id).assets;
         emit log_named_uint("alice gross 500, owed (USDC)", owed);
-        assertApproxEqAbs(owed, 500e6, 1e6, "no close fee, no worst case");
-        assertEq(vault.withdrawal(id).round, 0, "nothing closed for her");
+        // (Tolerance 0.01 USDC: the charge is on the slices the closes send, whole size units at the close's price; was
+        // 0.001 while the 5% cap hid most of the rounding of the 3.05% worst case.)
+        assertApproxEqAbs(owed, gross - charge, 10_000, "her own share's close fee and worst case, nothing more");
+        assertEq(vault.withdrawal(id).round, 1, "her share is closed");
     }
 
     /// @notice F2 fixed: a strict vault cannot count, nor move USDC to, a HIP-3 dex it has no market on.

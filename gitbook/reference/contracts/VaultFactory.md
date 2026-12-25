@@ -3,9 +3,9 @@
 
 # VaultFactory
 
-Creates OpenVault clones. The creation fee is paid in HYPE and kept in the FeeRouter; the leader's USDC seed becomes the first deposit. Platform settings changed here apply to new vaults only: the owner can pause creation, switch trading modes on and off and tighten parameter limits, but has no power over a vault once it exists.
+Creates OpenVault clones. The creation fee is paid in HYPE and kept in the FeeRouter; the leader's USDC seed becomes the first deposit. Platform settings changed here apply to new vaults only: the owner can pause creation, switch trading modes on and off and tighten parameter limits. The one exception is `tunables` (smallest withdrawal, taker fee, widest closing band, wait between closing rounds, longest trading-key validity, HyperCore credit window), which every vault reads when it uses them, each within hard bounds written here; beyond those the owner has no power over a vault once it exists.
 
-Source: `src/VaultFactory.sol:20`
+Source: `src/VaultFactory.sol:22`
 
 ## Functions
 
@@ -15,6 +15,7 @@ Source: `src/VaultFactory.sol:20`
 | `vaults()` | read-only | — |
 | `vaultCount()` | read-only | — |
 | `limits()` | read-only | — |
+| `tunables()` | read-only | The platform parameters every vault created by this factory reads when it uses them. |
 | `spotMarkets()` | read-only | Every spot market ever allowed; `spotOracle` tells which still are. |
 | `hip3Dexes()` | read-only | Every HIP-3 dex ever allowed; `hip3Dex` tells which still are. |
 | `setCreationFee(uint256)` | owner only | — |
@@ -25,9 +26,10 @@ Source: `src/VaultFactory.sol:20`
 | `setCreationPaused(bool)` | owner only | Stops (or resumes) vault creation. Existing vaults keep working either way. |
 | `setModeEnabled(uint8, bool)` | owner only | Allows or refuses new vaults of one trading mode. |
 | `setLimits(tuple)` | owner only | Bounds for new vaults' parameters. Each must stay within the hard caps above. |
+| `setTunables(tuple)` | owner only | Sets the platform parameters every vault reads when it uses them, vaults created before included. Each must stay within the hard bounds above; the change applies from the next call to a vault. |
 | `setSpotMarket(uint64, uint32, bool)` | owner only | Allows (or stops allowing) strict vaults created from now on to list spot market `spotIndex`. Its orders are banded by, and its token valued at no more than, the oracle of perp `oraclePerp`, which must be the same coin (UBTC/USDC -> BTC): a wrong pairing would let a leader buy the token at another coin's price. |
 | `setHip3Dex(uint32, bool)` | owner only | Allows (or stops allowing) strict vaults created from now on to list the perps of HIP-3 dex `dex`. Its deployer sets the oracle, can halt a market and settle it at the mark (knowledge H1-H3): allow only dexes whose collateral is USDC and whose deployer and price sources the platform trusts. |
-| `setBuilder(address, uint64)` | owner only | — |
+| `setBuilder(address, uint64)` | owner only | Builder and max fee rate (tenths of a basis point, at most MAX_BUILDER_FEE_RATE) that new vaults approve at activation and existing ones through `approveBuilder` (a raise only by each vault's leader). |
 
 ## Public state
 
@@ -38,6 +40,7 @@ Source: `src/VaultFactory.sol:20`
 | `MAX_ENTRY_FEE_BPS` | `uint16` | Highest leader's entry fee on deposits. |
 | `MAX_CLOSE_FEE_BPS` | `uint16` | Highest leader's fee on withdrawals that close positions. |
 | `MAX_PLATFORM_ENTRY_FEE_BPS` | `uint16` | Highest platform fee on deposits. |
+| `MAX_BUILDER_FEE_RATE` | `uint64` | Highest builder fee rate a vault approves, in tenths of a basis point (HyperCore's unit for `approveBuilderFee`, knowledge W2): 100 = 0.1% of each order's notional sent through the API. Every vault can be made to approve the factory's current rate (`OpenVault.approveBuilder`), so this bounds what the owner can ever let the builder take from existing vaults; a vault approves a raise only when its leader calls. The platform's choice; Hyperliquid's own builder-fee limits are not in the knowledge file. |
 | `MAX_CLOSE_SLIPPAGE_BPS` | `uint16` | Widest price band of the orders that close a withdrawer's share; the withdrawer pays the actual cost. |
 | `MIN_CLOSE_SLIPPAGE_BPS` | `uint16` | Narrowest such band. A close is a reduce-only IOC priced off the worse of oracle and mark; it must still cross the book after the taker fee (5 bps), the gap between those prices and the best bid or ask, and the price moves of the few seconds a CoreWriter order waits (knowledge W5) while mark and oracle update every ~3 s (M2). A tighter band leaves closes unfilled and withdrawals waiting for retry rounds. The withdrawer pays only the actual cost, so the wider floor costs them nothing when the book is deep. |
 | `MAX_MIN_LEADER_SHARE_BPS` | `uint16` | Highest share of the vault a leader may commit to keep: at 100% no one else could ever deposit, and the dead shares alone would put the leader below it. |
@@ -46,6 +49,19 @@ Source: `src/VaultFactory.sol:20`
 | `MIN_SEED` | `uint256` | Hard floor for the seed: covers the 1 USDC HyperCore account fee and leaves a meaningful first deposit. |
 | `MAX_LOCKUP` | `uint32` | Longest share lock-up a leader may set: how long a depositor waits after their latest deposit. |
 | `MAX_LIQUIDITY_BUFFER_BPS` | `uint16` | Most of the NAV a leader may keep as USDC on HyperEVM for instant withdrawals. |
+| `MIN_EXPOSURE_BPS` | `uint32` | Strict mode: lowest exposure cap a leader may set (1x the NAV): one order may be the whole NAV (`maxOrderNotionalBps` up to 10_000), so a lower cap would refuse orders the order cap allows. |
+| `NO_EXPOSURE_CAP_BPS` | `uint32` | Strict mode: an exposure cap of this (50x) means no cap; nothing higher is accepted. Hyperliquid's top leverage is 40x, so any cap at or above 50x could never bind anyway. |
+| `MIN_MIN_WITHDRAWAL` | `uint32` | Smallest withdrawal: at least 1 USDC so a withdrawal is never dust for the queue; at most 100 USDC so a small holder can always leave in a few steps (a full exit is never refused). Default 10 USDC. |
+| `MAX_MIN_WITHDRAWAL` | `uint32` | — |
+| `MAX_TAKER_FEE_BPS` | `uint16` | Taker fee a withdrawer pays on its closes: Hyperliquid's base taker fee is 4.5 bps (rounded to 5); 0 allows a fee-free promotion; 20 bps covers a fee schedule raised four times over. Default 5. |
+| `MIN_CLOSE_SLIPPAGE_CAP_BPS` | `uint16` | Widest band a withdrawal's retry rounds may reach: at least 1% so a retry can cross a book that moved during the few seconds a CoreWriter order waits (knowledge W5); at most 5%, the widest emergency band, so a withdrawal's closes never sell worse than the stop's. Default 3% (MAX_CLOSE_SLIPPAGE_BPS). |
+| `MAX_CLOSE_SLIPPAGE_CAP_BPS` | `uint16` | — |
+| `MIN_CLOSE_RETRY_DELAY` | `uint32` | Wait between a withdrawal's closing rounds: at least 10 s so the orders of the last round have landed (up to a few seconds, W5) and been read back; at most 10 minutes so a withdrawal is never held for long. Default 30 s. |
+| `MAX_CLOSE_RETRY_DELAY` | `uint32` | — |
+| `MIN_MAX_TRADER_TTL` | `uint32` | Longest validity of a strict-mode trading key: at least a day so the site's key is usable; at most 180 days, Hyperliquid's own API-wallet limit (knowledge X14). Default 180 days. |
+| `MAX_MAX_TRADER_TTL` | `uint32` | — |
+| `MIN_CORE_CREDIT_BLOCKS` | `uint16` | Blocks an action or a USDC credit may take to show on HyperCore: at least 5 (5 s of small blocks, above the 0.35-0.43 s measured for a credit, X2, and "a few seconds" for actions, W5); at most 60 (a minute), since the same window delays every withdrawal after a deposit and every redeploy after a funds request. Default 10. |
+| `MAX_CORE_CREDIT_BLOCKS` | `uint16` | — |
 | `implementation` | `address` | — |
 | `usdc` | `address` | — |
 | `feeRouter` | `address` | — |
@@ -77,6 +93,7 @@ Source: `src/VaultFactory.sol:20`
 | `PlatformEntryFeeSet(uint16 bps)` |
 | `PlatformFeeShareSet(uint16 bps)` |
 | `SpotMarketSet(uint64 indexed spotIndex, uint32 oraclePerp, bool allowed)` |
+| `TunablesSet(tuple tunables)` |
 | `VaultCreated(address indexed vault, address indexed leader, string name, uint8 mode, uint256 seed)` |
 
 ## Errors

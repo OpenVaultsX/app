@@ -1,0 +1,348 @@
+'use client';
+
+import React, { useRef, useState } from 'react';
+import clsx from 'clsx';
+import { useTranslations } from 'next-intl';
+import { zeroAddress, type Address } from 'viem';
+import { useAccount, useReadContract, useReadContracts } from 'wagmi';
+
+import { vaultHref } from '@/components/AppShell/AppShell';
+import Ticket from '@/components/Ticket/Ticket';
+import WithdrawProgress from '@/components/Ticket/WithdrawProgress';
+import InkDot from '@/components/VaultArt/InkDot';
+import { leaderName, ModeTag } from '@/components/VaultBits/VaultBits';
+import { Link } from '@/i18n/routing';
+import { openVaultAbi } from '@/lib/contracts';
+import { useNow } from '@/lib/hooks/useNow';
+import { useVaultStats } from '@/lib/hooks/useVaultStats';
+import { useWithdrawFlow } from '@/lib/hooks/useWithdrawFlow';
+import {
+  formatCompactUsd,
+  formatDuration,
+  formatFraction,
+  formatSignedFraction,
+  formatSignedUsd,
+  formatUsdValue,
+  shortAddress,
+} from '@/lib/utils/format';
+import type { VaultStats } from '@/lib/vaults/stats';
+import Button, { buttonClass } from '@/ui/Button/Button';
+import DotBar from '@/ui/DotBar/DotBar';
+
+import styles from './Portfolio.module.scss';
+
+/**
+ * The wallet's money: value and result, holdings with their share of the portfolio and when each can be withdrawn,
+ * withdrawals still in progress (finished from here, as on the vault page), and the vaults it leads.
+ */
+const Portfolio: React.FC = () => {
+  const t = useTranslations('Portfolio');
+  const { address } = useAccount();
+  const { holdings, stats, isLoading } = useVaultStats();
+  const now = useNow(10_000);
+  const dialog = useRef<HTMLDialogElement>(null);
+  const [withdrawing, setWithdrawing] = useState<Address | null>(null);
+  const user = address ?? zeroAddress;
+  const rows = address ? holdings(address) : [];
+  const ours = rows.filter((r) => r.vault.mode !== 'hyperliquid');
+  const locks = useReadContracts({
+    contracts: ours.flatMap((r) => [
+      { address: r.vault.address, abi: openVaultAbi, functionName: 'lockedUntil', args: [user] } as const,
+      { address: r.vault.address, abi: openVaultAbi, functionName: 'lockupSeconds' } as const,
+    ]),
+    query: { enabled: Boolean(address) && ours.length > 0, refetchInterval: 30_000 },
+  });
+  const led = address
+    ? stats.filter((v) => v.mode !== 'hyperliquid' && v.leader.toLowerCase() === address.toLowerCase())
+    : [];
+
+  if (!address)
+    return (
+      <div className={styles.gate}>
+        <InkDot
+          seed="portfolio-gate"
+          monthReturn={null}
+          className={styles.gink}
+        />
+        <h3>{t('gate.title')}</h3>
+        <p>{t('gate.body')}</p>
+        <p className={styles.note}>{t('gate.hint')}</p>
+      </div>
+    );
+
+  const lockOf = (vault: VaultStats) => {
+    const i = ours.findIndex((r) => r.vault.address === vault.address);
+    if (i < 0) return null;
+    const until = Number((locks.data?.[2 * i]?.result as bigint | undefined) ?? 0n);
+    const length = Number(locks.data?.[2 * i + 1]?.result ?? 0);
+    return until > now ? { left: until - now, served: length ? Math.max(0, 1 - (until - now) / length) : 0 } : null;
+  };
+  const total = rows.reduce((sum, r) => sum + r.value, 0);
+  const known = rows.filter((r) => r.result);
+  const putIn = known.reduce((sum, r) => sum + (r.result?.putIn ?? 0) - (r.result?.takenOut ?? 0), 0);
+  const earned = known.reduce((sum, r) => sum + (r.result?.earned ?? 0), 0);
+  const withdrawable = rows
+    .filter((r) => r.vault.mode !== 'hyperliquid' && !lockOf(r.vault))
+    .reduce((s, r) => s + r.value, 0);
+
+  const open = (vault: Address) => {
+    setWithdrawing(vault);
+    dialog.current?.showModal();
+  };
+
+  return (
+    <div className={styles.page}>
+      {rows.length === 0 ? (
+        <div className={styles.gate}>
+          <InkDot
+            seed="portfolio-empty"
+            monthReturn={null}
+            className={styles.gink}
+          />
+          <h3>{isLoading ? t('loading') : t('empty.title')}</h3>
+          {isLoading ? null : (
+            <>
+              <p>{t('empty.body')}</p>
+              <Link
+                href="/app"
+                className={buttonClass()}
+              >
+                {t('empty.cta')}
+              </Link>
+            </>
+          )}
+        </div>
+      ) : (
+        <>
+          <dl className={styles.kpis}>
+            <div>
+              <dt>{t('kpi.value')}</dt>
+              <dd>{formatUsdValue(total)}</dd>
+              <dd className={styles.sub}>{t('kpi.valueSub', { count: rows.length, wallet: shortAddress(address) })}</dd>
+            </div>
+            <div>
+              <dt>{t('kpi.result')}</dt>
+              <dd className={earned > 0 ? styles.up : earned < 0 ? styles.dn : undefined}>
+                {known.length ? formatSignedUsd(earned) : '—'}
+              </dd>
+              <dd className={styles.sub}>
+                {known.length
+                  ? t('kpi.resultSub', { pct: formatSignedFraction(putIn > 0 ? earned / putIn : null, 1) })
+                  : ''}
+              </dd>
+            </div>
+            <div>
+              <dt>{t('kpi.now')}</dt>
+              <dd>{formatUsdValue(withdrawable)}</dd>
+              <dd className={styles.sub}>{withdrawable < total - 0.01 ? t('kpi.nowLocked') : t('kpi.nowAll')}</dd>
+            </div>
+          </dl>
+          <InProgress
+            vaults={[...ours.map((r) => r.vault.address), ...led.map((v) => v.address)]}
+            user={address}
+          />
+          <section className={styles.card}>
+            <header>
+              <h3>{t('holdings.title')}</h3>
+            </header>
+            <div className={styles.tw}>
+              <table className={styles.tbl}>
+                <thead>
+                  <tr>
+                    <th>{t('holdings.vault')}</th>
+                    <th className={styles.n}>{t('holdings.deposited')}</th>
+                    <th className={styles.n}>{t('holdings.value')}</th>
+                    <th>{t('holdings.allocation')}</th>
+                    <th className={styles.n}>{t('holdings.result')}</th>
+                    <th>{t('holdings.withdrawable')}</th>
+                    <th />
+                  </tr>
+                </thead>
+                <tbody>
+                  {rows.map(({ vault, value, result }) => {
+                    const share = total ? value / total : 0;
+                    const lock = vault.mode === 'hyperliquid' ? null : lockOf(vault);
+                    return (
+                      <tr key={vault.address}>
+                        <td>
+                          <Link
+                            href={vaultHref(vault)}
+                            className={styles.vn}
+                          >
+                            <InkDot
+                              seed={vault.address}
+                              monthReturn={vault.month}
+                            />
+                            <div>
+                              <b>{vault.name}</b>
+                              <span>
+                                {leaderName(vault)} <ModeTag vault={vault} />
+                              </span>
+                            </div>
+                          </Link>
+                        </td>
+                        <td className={styles.n}>{result ? formatUsdValue(result.putIn - result.takenOut) : '—'}</td>
+                        <td className={styles.n}>{formatUsdValue(value)}</td>
+                        <td>
+                          <div className={styles.dcell}>
+                            <DotBar
+                              value={value}
+                              max={total || 1}
+                              label={t('holdings.allocationLabel')}
+                              text={t('holdings.allocationText', { pct: formatFraction(share, 0) })}
+                            />
+                            <span className={styles.num}>{formatFraction(share, 0)}</span>
+                          </div>
+                        </td>
+                        <td className={clsx(styles.n, result && (result.earned >= 0 ? styles.up : styles.dn))}>
+                          {result ? formatSignedFraction(result.result, 1) : '—'}
+                        </td>
+                        <td>
+                          {vault.mode === 'hyperliquid' ? (
+                            <span className={styles.note}>{t('holdings.onHl')}</span>
+                          ) : (
+                            <div className={styles.dcell}>
+                              <DotBar
+                                value={lock ? lock.served : 1}
+                                max={1}
+                                rows={2}
+                                tone={lock ? 'warn' : 'up'}
+                                label={t('holdings.lockLabel')}
+                                text={
+                                  lock ? t('holdings.lockText', { left: formatDuration(lock.left) }) : t('holdings.now')
+                                }
+                              />
+                              <span className={styles.num}>
+                                {lock ? t('holdings.in', { left: formatDuration(lock.left) }) : t('holdings.now')}
+                              </span>
+                            </div>
+                          )}
+                        </td>
+                        <td className={styles.rowActs}>
+                          <Link
+                            href={vaultHref(vault)}
+                            className={buttonClass({ theme: 'secondary', size: 'small' })}
+                          >
+                            {t('holdings.open')}
+                          </Link>
+                          {vault.mode !== 'hyperliquid' ? (
+                            <Button
+                              size="small"
+                              theme="secondary"
+                              disabled={Boolean(lock)}
+                              title={lock ? t('holdings.lockText', { left: formatDuration(lock.left) }) : undefined}
+                              onClick={() => open(vault.address)}
+                            >
+                              {t('holdings.withdraw')}
+                            </Button>
+                          ) : null}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </section>
+        </>
+      )}
+      {led.length ? (
+        <section className={styles.card}>
+          <header>
+            <h3>{t('led.title')}</h3>
+          </header>
+          <div className={styles.tw}>
+            <table className={styles.tbl}>
+              <tbody>
+                {led.map((v) => (
+                  <tr key={v.address}>
+                    <td>
+                      <Link
+                        href={vaultHref(v)}
+                        className={styles.vn}
+                      >
+                        <InkDot
+                          seed={v.address}
+                          monthReturn={v.month}
+                        />
+                        <div>
+                          <b>{v.name}</b>
+                          <span>
+                            <ModeTag vault={v} />
+                          </span>
+                        </div>
+                      </Link>
+                    </td>
+                    <td className={styles.n}>{formatCompactUsd(v.tvl)}</td>
+                    <td className={styles.n}>{t('led.depositors', { count: v.depositors ?? 0 })}</td>
+                    <td className={styles.n}>{t('led.stake', { pct: formatFraction(v.leaderStake, 0) })}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      ) : null}
+      <dialog
+        ref={dialog}
+        className={styles.dialog}
+        aria-label={t('holdings.withdraw')}
+        onClick={(event) => event.target === dialog.current && dialog.current?.close()}
+        onClose={() => setWithdrawing(null)}
+      >
+        <div className={styles.dialogPanel}>
+          <button
+            type="button"
+            className={styles.close}
+            aria-label={t('close')}
+            onClick={() => dialog.current?.close()}
+          >
+            ×
+          </button>
+          {withdrawing ? (
+            <Ticket
+              vault={withdrawing}
+              initialSide="withdraw"
+            />
+          ) : null}
+        </div>
+      </dialog>
+    </div>
+  );
+};
+
+/** Withdrawals still in progress across the wallet's vaults: each vault's list, only where there is one. */
+const InProgress: React.FC<{ vaults: Address[]; user: Address }> = ({ vaults, user }) => {
+  const unique = [...new Set(vaults.map((v) => v.toLowerCase()))] as Address[];
+  return (
+    <>
+      {unique.map((vault) => (
+        <VaultWithdrawals
+          key={vault}
+          vault={vault}
+          user={user}
+        />
+      ))}
+    </>
+  );
+};
+
+const VaultWithdrawals: React.FC<{ vault: Address; user: Address }> = ({ vault, user }) => {
+  const t = useTranslations('Portfolio');
+  const state = useReadContract({ address: vault, abi: openVaultAbi, functionName: 'state' });
+  const name = useReadContract({ address: vault, abi: openVaultAbi, functionName: 'name' });
+  const flow = useWithdrawFlow(vault, state.data?.nextWithdrawalId, user);
+  if (!flow.items.length) return null;
+  return (
+    <section className={clsx(styles.card, styles.flow)}>
+      <header>
+        <h3>{t('progress', { name: name.data ?? shortAddress(vault) })}</h3>
+      </header>
+      <div className={styles.flowBody}>
+        <WithdrawProgress flow={flow} />
+      </div>
+    </section>
+  );
+};
+
+export default Portfolio;

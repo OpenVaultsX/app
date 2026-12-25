@@ -1,0 +1,554 @@
+{
+  "version": "1.0",
+  "chainId": "999",
+  "createdAt": 1798235410885,
+  "meta": {
+    "name": "OpenVaults: allowlist of the new VaultFactory",
+    "description": "15 setSpotMarket + 3 setHip3Dex on 0xFACTORY_ADDRESS_FILLED_AFTER_DEPLOY, from script/allowlist/mainnet.json",
+    "txBuilderVersion": "1.18.0",
+    "createdFromSafeAddress": "0x4fa302ae934f2ED6d0437dE9A1D79B951091911e",
+    "createdFromOwnerAddress": ""
+  },
+  "transactions": [
+    {
+      "to": "0xFACTORY_ADDRESS_FILLED_AFTER_DEPLOY",
+      "value": "0",
+      "data": null,
+      "contractMethod": {
+        "inputs": [
+          {
+            "internalType": "uint64",
+            "name": "spotIndex",
+            "type": "uint64"
+          },
+          {
+            "internalType": "uint32",
+            "name": "oraclePerp",
+            "type": "uint32"
+          },
+          {
+            "internalType": "bool",
+            "name": "allowed",
+            "type": "bool"
+          }
+        ],
+        "name": "setSpotMarket",
+        "payable": false
+      },
+      "contractInputsValues": {
+        "spotIndex": "0",
+        "oraclePerp": "152",
+        "allowed": "true"
+      }
+    },
+    {
+      "to": "0xFACTORY_ADDRESS_FILLED_AFTER_DEPLOY",
+      "value": "0",
+      "data": null,
+      "contractMethod": {
+        "inputs": [
+          {
+            "internalType": "uint64",
+            "name": "spotIndex",
+            "type": "uint64"
+          },
+          {
+            "internalType": "uint32",
+            "name": "oraclePerp",
+            "type": "uint32"
+          },
+          {
+            "internalType": "bool",
+            "name": "allowed",
+            "type": "bool"
+          }
+        ],
+        "name": "setSpotMarket",
+        "payable": false
+      },
+      "contractInputsValues": {
+        "spotIndex": "107",
+        "oraclePerp": "159",
+        "allowed": "true"
+      }
+    },
+    {
+      "to": "0xFACTORY_ADDRESS_FILLED_AFTER_DEPLOY",
+      "value": "0",
+      "data": null,
+      "contractMethod": {
+        "inputs": [
+          {
+            "internalType": "uint64",
+            "name": "spotIndex",
+            "type": "uint64"
+          },
+          {
+            "internalType": "uint32",
+            "name": "oraclePerp",
+            "type": "uint32"
+          },
+          {
+            "internalType": "bool",
+            "name": "allowed",
+            "type": "bool"
+          }
+        ],
+        "name": "setSpotMarket",
+        "payable": false
+      },
+      "contractInputsValues": {
+        "spotIndex": "142",
+        "oraclePerp": "0",
+        "allowed": "true"
+      }
+    },
+    {
+      "to": "0xFACTORY_ADDRESS_FILLED_AFTER_DEPLOY",
+      "value": "0",
+      "data": null,
+      "contractMethod": {
+        "inputs": [
+          {
+            "internalType": "uint64",
+            "name": "spotIndex",
+            "type": "uint64"
+          },
+          {
+            "internalType": "uint32",
+            "name": "oraclePerp",
+            "type": "uint32"
+          },
+          {
+            "internalType": "bool",
+            "name": "allowed",
+            "type": "bool"
+          }
+        ],
+        "name": "setSpotMarket",
+        "payable": false
+      },
+      "contractInputsValues": {
+        "spotIndex": "151",
+        "oraclePerp": "1",
+        "allowed": "true"
+      }
+    },
+    {
+      "to": "0xFACTORY_ADDRESS_FILLED_AFTER_DEPLOY",
+      "value": "0",
+      "data": null,
+      "contractMethod": {
+        "inputs": [
+          {
+            "internalType": "uint64",
+            "name": "spotIndex",
+            "type": "uint64"
+          },
+          {
+            "internalType": "uint32",
+            "name": "oraclePerp",
+            "type": "uint32"
+          },
+          {
+            "internalType": "bool",
+            "name": "allowed",
+            "type": "bool"
+          }
+        ],
+        "name": "setSpotMarket",
+        "payable": false
+      },
+      "contractInputsValues": {
+        "spotIndex": "156",
+        "oraclePerp": "5",
+        "allowed": "true"
+      }
+    },
+    {
+      "to": "0xFACTORY_ADDRESS_FILLED_AFTER_DEPLOY",
+      "value": "0",
+      "data": null,
+      "contractMethod": {
+        "inputs": [
+          {
+            "internalType": "uint64",
+            "name": "spotIndex",
+            "type": "uint64"
+          },
+          {
+            "internalType": "uint32",
+            "name": "oraclePerp",
+            "type": "uint32"
+          },
+          {
+            "internalType": "bool",
+            "name": "allowed",
+            "type": "bool"
+          }
+        ],
+        "name": "setSpotMarket",
+        "payable": false
+      },
+      "contractInputsValues": {
+        "spotIndex": "188",
+        "oraclePerp": "200",
+        "allowed": "true"
+      }
+    },
+    {
+      "to": "0xFACTORY_ADDRESS_FILLED_AFTER_DEPLOY",
+      "value": "0",
+      "data": null,
+      "contractMethod": {
+        "inputs": [
+          {
+            "internalType": "uint64",
+            "name": "spotIndex",
+            "type": "uint64"
+          },
+          {
+            "internalType": "uint32",
+            "name": "oraclePerp",
+            "type": "uint32"
+          },
+          {
+            "internalType": "bool",
+            "name": "allowed",
+            "type": "bool"
+          }
+        ],
+        "name": "setSpotMarket",
+        "payable": false
+      },
+      "contractInputsValues": {
+        "spotIndex": "206",
+        "oraclePerp": "122",
+        "allowed": "true"
+      }
+    },
+    {
+      "to": "0xFACTORY_ADDRESS_FILLED_AFTER_DEPLOY",
+      "value": "0",
+      "data": null,
+      "contractMethod": {
+        "inputs": [
+          {
+            "internalType": "uint64",
+            "name": "spotIndex",
+            "type": "uint64"
+          },
+          {
+            "internalType": "uint32",
+            "name": "oraclePerp",
+            "type": "uint32"
+          },
+          {
+            "internalType": "bool",
+            "name": "allowed",
+            "type": "bool"
+          }
+        ],
+        "name": "setSpotMarket",
+        "payable": false
+      },
+      "contractInputsValues": {
+        "spotIndex": "210",
+        "oraclePerp": "203",
+        "allowed": "true"
+      }
+    },
+    {
+      "to": "0xFACTORY_ADDRESS_FILLED_AFTER_DEPLOY",
+      "value": "0",
+      "data": null,
+      "contractMethod": {
+        "inputs": [
+          {
+            "internalType": "uint64",
+            "name": "spotIndex",
+            "type": "uint64"
+          },
+          {
+            "internalType": "uint32",
+            "name": "oraclePerp",
+            "type": "uint32"
+          },
+          {
+            "internalType": "bool",
+            "name": "allowed",
+            "type": "bool"
+          }
+        ],
+        "name": "setSpotMarket",
+        "payable": false
+      },
+      "contractInputsValues": {
+        "spotIndex": "243",
+        "oraclePerp": "215",
+        "allowed": "true"
+      }
+    },
+    {
+      "to": "0xFACTORY_ADDRESS_FILLED_AFTER_DEPLOY",
+      "value": "0",
+      "data": null,
+      "contractMethod": {
+        "inputs": [
+          {
+            "internalType": "uint64",
+            "name": "spotIndex",
+            "type": "uint64"
+          },
+          {
+            "internalType": "uint32",
+            "name": "oraclePerp",
+            "type": "uint32"
+          },
+          {
+            "internalType": "bool",
+            "name": "allowed",
+            "type": "bool"
+          }
+        ],
+        "name": "setSpotMarket",
+        "payable": false
+      },
+      "contractInputsValues": {
+        "spotIndex": "272",
+        "oraclePerp": "214",
+        "allowed": "true"
+      }
+    },
+    {
+      "to": "0xFACTORY_ADDRESS_FILLED_AFTER_DEPLOY",
+      "value": "0",
+      "data": null,
+      "contractMethod": {
+        "inputs": [
+          {
+            "internalType": "uint64",
+            "name": "spotIndex",
+            "type": "uint64"
+          },
+          {
+            "internalType": "uint32",
+            "name": "oraclePerp",
+            "type": "uint32"
+          },
+          {
+            "internalType": "bool",
+            "name": "allowed",
+            "type": "bool"
+          }
+        ],
+        "name": "setSpotMarket",
+        "payable": false
+      },
+      "contractInputsValues": {
+        "spotIndex": "286",
+        "oraclePerp": "40",
+        "allowed": "true"
+      }
+    },
+    {
+      "to": "0xFACTORY_ADDRESS_FILLED_AFTER_DEPLOY",
+      "value": "0",
+      "data": null,
+      "contractMethod": {
+        "inputs": [
+          {
+            "internalType": "uint64",
+            "name": "spotIndex",
+            "type": "uint64"
+          },
+          {
+            "internalType": "uint32",
+            "name": "oraclePerp",
+            "type": "uint32"
+          },
+          {
+            "internalType": "bool",
+            "name": "allowed",
+            "type": "bool"
+          }
+        ],
+        "name": "setSpotMarket",
+        "payable": false
+      },
+      "contractInputsValues": {
+        "spotIndex": "307",
+        "oraclePerp": "116",
+        "allowed": "true"
+      }
+    },
+    {
+      "to": "0xFACTORY_ADDRESS_FILLED_AFTER_DEPLOY",
+      "value": "0",
+      "data": null,
+      "contractMethod": {
+        "inputs": [
+          {
+            "internalType": "uint64",
+            "name": "spotIndex",
+            "type": "uint64"
+          },
+          {
+            "internalType": "uint32",
+            "name": "oraclePerp",
+            "type": "uint32"
+          },
+          {
+            "internalType": "bool",
+            "name": "allowed",
+            "type": "bool"
+          }
+        ],
+        "name": "setSpotMarket",
+        "payable": false
+      },
+      "contractInputsValues": {
+        "spotIndex": "496",
+        "oraclePerp": "74",
+        "allowed": "true"
+      }
+    },
+    {
+      "to": "0xFACTORY_ADDRESS_FILLED_AFTER_DEPLOY",
+      "value": "0",
+      "data": null,
+      "contractMethod": {
+        "inputs": [
+          {
+            "internalType": "uint64",
+            "name": "spotIndex",
+            "type": "uint64"
+          },
+          {
+            "internalType": "uint32",
+            "name": "oraclePerp",
+            "type": "uint32"
+          },
+          {
+            "internalType": "bool",
+            "name": "allowed",
+            "type": "bool"
+          }
+        ],
+        "name": "setSpotMarket",
+        "payable": false
+      },
+      "contractInputsValues": {
+        "spotIndex": "1189",
+        "oraclePerp": "224",
+        "allowed": "true"
+      }
+    },
+    {
+      "to": "0xFACTORY_ADDRESS_FILLED_AFTER_DEPLOY",
+      "value": "0",
+      "data": null,
+      "contractMethod": {
+        "inputs": [
+          {
+            "internalType": "uint64",
+            "name": "spotIndex",
+            "type": "uint64"
+          },
+          {
+            "internalType": "uint32",
+            "name": "oraclePerp",
+            "type": "uint32"
+          },
+          {
+            "internalType": "bool",
+            "name": "allowed",
+            "type": "bool"
+          }
+        ],
+        "name": "setSpotMarket",
+        "payable": false
+      },
+      "contractInputsValues": {
+        "spotIndex": "1193",
+        "oraclePerp": "224",
+        "allowed": "true"
+      }
+    },
+    {
+      "to": "0xFACTORY_ADDRESS_FILLED_AFTER_DEPLOY",
+      "value": "0",
+      "data": null,
+      "contractMethod": {
+        "inputs": [
+          {
+            "internalType": "uint32",
+            "name": "dex",
+            "type": "uint32"
+          },
+          {
+            "internalType": "bool",
+            "name": "allowed",
+            "type": "bool"
+          }
+        ],
+        "name": "setHip3Dex",
+        "payable": false
+      },
+      "contractInputsValues": {
+        "dex": "1",
+        "allowed": "true"
+      }
+    },
+    {
+      "to": "0xFACTORY_ADDRESS_FILLED_AFTER_DEPLOY",
+      "value": "0",
+      "data": null,
+      "contractMethod": {
+        "inputs": [
+          {
+            "internalType": "uint32",
+            "name": "dex",
+            "type": "uint32"
+          },
+          {
+            "internalType": "bool",
+            "name": "allowed",
+            "type": "bool"
+          }
+        ],
+        "name": "setHip3Dex",
+        "payable": false
+      },
+      "contractInputsValues": {
+        "dex": "8",
+        "allowed": "true"
+      }
+    },
+    {
+      "to": "0xFACTORY_ADDRESS_FILLED_AFTER_DEPLOY",
+      "value": "0",
+      "data": null,
+      "contractMethod": {
+        "inputs": [
+          {
+            "internalType": "uint32",
+            "name": "dex",
+            "type": "uint32"
+          },
+          {
+            "internalType": "bool",
+            "name": "allowed",
+            "type": "bool"
+          }
+        ],
+        "name": "setHip3Dex",
+        "payable": false
+      },
+      "contractInputsValues": {
+        "dex": "10",
+        "allowed": "true"
+      }
+    }
+  ]
+}
