@@ -10,13 +10,15 @@ import {PrecompileLib} from "@hyper-evm-lib/src/PrecompileLib.sol";
 import {HLConstants} from "@hyper-evm-lib/src/common/HLConstants.sol";
 
 import {IOpenVaultCore, ISpotAllowlist} from "./interfaces/IOpenVault.sol";
-import {FactoryLimits, PlatformParams, TradingMode, VaultParams} from "./types/VaultTypes.sol";
+import {FactoryLimits, PlatformParams, PlatformTunables, TradingMode, VaultParams} from "./types/VaultTypes.sol";
 
 /// @title VaultFactory
 /// @notice Creates OpenVault clones. The creation fee is paid in HYPE and kept in the FeeRouter; the leader's
 ///         USDC seed becomes the first deposit. Platform settings changed here apply to new vaults only: the owner
-///         can pause creation, switch trading modes on and off and tighten parameter limits, but has no power over
-///         a vault once it exists.
+///         can pause creation, switch trading modes on and off and tighten parameter limits. The one exception is
+///         `tunables` (smallest withdrawal, taker fee, widest closing band, wait between closing rounds, longest
+///         trading-key validity, HyperCore credit window), which every vault reads when it uses them, each within
+///         hard bounds written here; beyond those the owner has no power over a vault once it exists.
 contract VaultFactory is Ownable2Step, ISpotAllowlist {
     using SafeERC20 for IERC20;
 
@@ -31,6 +33,12 @@ contract VaultFactory is Ownable2Step, ISpotAllowlist {
     uint16 public constant MAX_CLOSE_FEE_BPS = 100;
     /// @dev Highest platform fee on deposits.
     uint16 public constant MAX_PLATFORM_ENTRY_FEE_BPS = 100;
+    /// @dev Highest builder fee rate a vault approves, in tenths of a basis point (HyperCore's unit for
+    ///      `approveBuilderFee`, knowledge W2): 100 = 0.1% of each order's notional sent through the API. Every
+    ///      vault can be made to approve the factory's current rate (`OpenVault.approveBuilder`), so this bounds what
+    ///      the owner can ever let the builder take from existing vaults; a vault approves a raise only when its
+    ///      leader calls. The platform's choice; Hyperliquid's own builder-fee limits are not in the knowledge file.
+    uint64 public constant MAX_BUILDER_FEE_RATE = 100;
     /// @dev Widest price band of the orders that close a withdrawer's share; the withdrawer pays the actual cost.
     uint16 public constant MAX_CLOSE_SLIPPAGE_BPS = 300;
     /// @dev Narrowest such band. A close is a reduce-only IOC priced off the worse of oracle and mark; it must still
@@ -52,6 +60,42 @@ contract VaultFactory is Ownable2Step, ISpotAllowlist {
     uint32 public constant MAX_LOCKUP = 7 days;
     /// @notice Most of the NAV a leader may keep as USDC on HyperEVM for instant withdrawals.
     uint16 public constant MAX_LIQUIDITY_BUFFER_BPS = 2000;
+    /// @notice Strict mode: lowest exposure cap a leader may set (1x the NAV): one order may be the whole NAV
+    ///         (`maxOrderNotionalBps` up to 10_000), so a lower cap would refuse orders the order cap allows.
+    uint32 public constant MIN_EXPOSURE_BPS = 10_000;
+    /// @notice Strict mode: an exposure cap of this (50x) means no cap; nothing higher is accepted. Hyperliquid's top
+    ///         leverage is 40x, so any cap at or above 50x could never bind anyway.
+    uint32 public constant NO_EXPOSURE_CAP_BPS = 500_000;
+
+    // Platform parameters every vault reads when it uses them (`tunables`), with the hard bounds the owner can never
+    // leave. Defaults are the values the vaults used as constants before they became tunable.
+    /// @dev Smallest withdrawal: at least 1 USDC so a withdrawal is never dust for the queue; at most 100 USDC so a
+    ///      small holder can always leave in a few steps (a full exit is never refused). Default 10 USDC.
+    uint32 public constant MIN_MIN_WITHDRAWAL = 1e6;
+    uint32 public constant MAX_MIN_WITHDRAWAL = 100e6;
+    /// @dev Taker fee a withdrawer pays on its closes: Hyperliquid's base taker fee is 4.5 bps (rounded to 5); 0
+    ///      allows a fee-free promotion; 20 bps covers a fee schedule raised four times over. Default 5.
+    uint16 public constant MAX_TAKER_FEE_BPS = 20;
+    /// @dev Widest band a withdrawal's retry rounds may reach: at least 1% so a retry can cross a book that moved
+    ///      during the few seconds a CoreWriter order waits (knowledge W5); at most 5%, the widest emergency band, so
+    ///      a withdrawal's closes never sell worse than the stop's. Default 3% (MAX_CLOSE_SLIPPAGE_BPS).
+    uint16 public constant MIN_CLOSE_SLIPPAGE_CAP_BPS = 100;
+    uint16 public constant MAX_CLOSE_SLIPPAGE_CAP_BPS = 500;
+    /// @dev Wait between a withdrawal's closing rounds: at least 10 s so the orders of the last round have landed
+    ///      (up to a few seconds, W5) and been read back; at most 10 minutes so a withdrawal is never held for long.
+    ///      Default 30 s.
+    uint32 public constant MIN_CLOSE_RETRY_DELAY = 10 seconds;
+    uint32 public constant MAX_CLOSE_RETRY_DELAY = 10 minutes;
+    /// @dev Longest validity of a strict-mode trading key: at least a day so the site's key is usable; at most 180
+    ///      days, Hyperliquid's own API-wallet limit (knowledge X14). Default 180 days.
+    uint32 public constant MIN_MAX_TRADER_TTL = 1 days;
+    uint32 public constant MAX_MAX_TRADER_TTL = 180 days;
+    /// @dev Blocks an action or a USDC credit may take to show on HyperCore: at least 5 (5 s of small blocks, above the
+    ///      0.35-0.43 s measured for a credit, X2, and "a few seconds" for actions, W5); at most 60 (a minute), since
+    ///      the same window delays every withdrawal after a deposit and every redeploy after a funds request. Default
+    ///      10.
+    uint16 public constant MIN_CORE_CREDIT_BLOCKS = 5;
+    uint16 public constant MAX_CORE_CREDIT_BLOCKS = 60;
 
     address public immutable implementation;
     IERC20 public immutable usdc;
@@ -91,6 +135,8 @@ contract VaultFactory is Ownable2Step, ISpotAllowlist {
     mapping(uint64 spotIndex => uint64 blockNumber) public spotMarketSetAt;
     uint32[] private _hip3Dexes;
     mapping(uint32 dex => bool) private _wasHip3Dex;
+    /// @dev One storage slot, so a vault reads all of them with one call.
+    PlatformTunables private _tunables;
 
     event VaultCreated(address indexed vault, address indexed leader, string name, TradingMode mode, uint256 seed);
     event CreationFeeSet(uint256 fee);
@@ -104,6 +150,8 @@ contract VaultFactory is Ownable2Step, ISpotAllowlist {
     event PlatformEntryFeeSet(uint16 bps);
     event SpotMarketSet(uint64 indexed spotIndex, uint32 oraclePerp, bool allowed);
     event Hip3DexSet(uint32 indexed dex, bool allowed);
+    /// @notice The platform parameters every vault reads (existing vaults included) are now `tunables`.
+    event TunablesSet(PlatformTunables tunables);
 
     error InvalidParams(string field);
     error InsufficientFee(uint256 required);
@@ -129,6 +177,7 @@ contract VaultFactory is Ownable2Step, ISpotAllowlist {
         }
         if (platformFeeShareBps_ > MAX_PLATFORM_FEE_SHARE_BPS) revert InvalidParams("platformFeeShareBps");
         if (platformEntryFeeBps_ > MAX_PLATFORM_ENTRY_FEE_BPS) revert InvalidParams("platformEntryFeeBps");
+        if (builderMaxFeeRate_ > MAX_BUILDER_FEE_RATE) revert InvalidParams("builderMaxFeeRate");
         implementation = implementation_;
         usdc = IERC20(HLConstants.usdc());
         feeRouter = feeRouter_;
@@ -149,6 +198,15 @@ contract VaultFactory is Ownable2Step, ISpotAllowlist {
             minLeaderShareBps: 0,
             minSeed: MIN_SEED
         });
+        _tunables = PlatformTunables({
+            minWithdrawal: 10e6,
+            takerFeeBps: 5,
+            closeSlippageCapBps: MAX_CLOSE_SLIPPAGE_BPS,
+            closeRetryDelay: 30 seconds,
+            maxTraderTtl: 180 days,
+            coreCreditBlocks: 10
+        });
+        emit TunablesSet(_tunables);
     }
 
     /// @notice Creates a vault led by the caller. Pulls `seed` USDC from the caller.
@@ -193,6 +251,11 @@ contract VaultFactory is Ownable2Step, ISpotAllowlist {
 
     function limits() external view returns (FactoryLimits memory) {
         return _limits;
+    }
+
+    /// @notice The platform parameters every vault created by this factory reads when it uses them.
+    function tunables() external view returns (PlatformTunables memory) {
+        return _tunables;
     }
 
     /// @notice Every spot market ever allowed; `spotOracle` tells which still are.
@@ -269,6 +332,29 @@ contract VaultFactory is Ownable2Step, ISpotAllowlist {
         emit LimitsSet(limits_);
     }
 
+    /// @notice Sets the platform parameters every vault reads when it uses them, vaults created before included. Each
+    ///         must stay within the hard bounds above; the change applies from the next call to a vault.
+    function setTunables(PlatformTunables calldata t) external onlyOwner {
+        if (t.minWithdrawal < MIN_MIN_WITHDRAWAL || t.minWithdrawal > MAX_MIN_WITHDRAWAL) {
+            revert InvalidParams("minWithdrawal");
+        }
+        if (t.takerFeeBps > MAX_TAKER_FEE_BPS) revert InvalidParams("takerFeeBps");
+        if (t.closeSlippageCapBps < MIN_CLOSE_SLIPPAGE_CAP_BPS || t.closeSlippageCapBps > MAX_CLOSE_SLIPPAGE_CAP_BPS) {
+            revert InvalidParams("closeSlippageCapBps");
+        }
+        if (t.closeRetryDelay < MIN_CLOSE_RETRY_DELAY || t.closeRetryDelay > MAX_CLOSE_RETRY_DELAY) {
+            revert InvalidParams("closeRetryDelay");
+        }
+        if (t.maxTraderTtl < MIN_MAX_TRADER_TTL || t.maxTraderTtl > MAX_MAX_TRADER_TTL) {
+            revert InvalidParams("maxTraderTtl");
+        }
+        if (t.coreCreditBlocks < MIN_CORE_CREDIT_BLOCKS || t.coreCreditBlocks > MAX_CORE_CREDIT_BLOCKS) {
+            revert InvalidParams("coreCreditBlocks");
+        }
+        _tunables = t;
+        emit TunablesSet(t);
+    }
+
     /// @notice Allows (or stops allowing) strict vaults created from now on to list spot market `spotIndex`. Its
     ///         orders are banded by, and its token valued at no more than, the oracle of perp `oraclePerp`, which must
     ///         be the same coin (UBTC/USDC -> BTC): a wrong pairing would let a leader buy the token at another
@@ -303,7 +389,10 @@ contract VaultFactory is Ownable2Step, ISpotAllowlist {
         emit Hip3DexSet(dex, allowed);
     }
 
+    /// @notice Builder and max fee rate (tenths of a basis point, at most MAX_BUILDER_FEE_RATE) that new vaults approve
+    ///         at activation and existing ones through `approveBuilder` (a raise only by each vault's leader).
     function setBuilder(address builder_, uint64 maxFeeRate) external onlyOwner {
+        if (maxFeeRate > MAX_BUILDER_FEE_RATE) revert InvalidParams("builderMaxFeeRate");
         builder = builder_;
         builderMaxFeeRate = maxFeeRate;
         emit BuilderSet(builder_, maxFeeRate);
@@ -342,6 +431,9 @@ contract VaultFactory is Ownable2Step, ISpotAllowlist {
             uint256 minOrderBps = (MIN_ORDER_USD * 10_000 + limits_.minSeed - 1) / limits_.minSeed;
             if (params.maxOrderNotionalBps < minOrderBps || params.maxOrderNotionalBps > 10_000) {
                 revert InvalidParams("maxOrderNotionalBps");
+            }
+            if (params.maxExposureBps < MIN_EXPOSURE_BPS || params.maxExposureBps > NO_EXPOSURE_CAP_BPS) {
+                revert InvalidParams("maxExposureBps");
             }
         }
     }

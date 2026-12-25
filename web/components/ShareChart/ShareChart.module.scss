@@ -1,0 +1,61 @@
+@use '@/styles/variables';
+
+.chart {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+
+  text {
+    font-family: var(--app-mono, inherit);
+    font-size: variables.$textSize2XS;
+    fill: var(--app-faint, currentColor);
+  }
+}
+
+.up {
+  color: variables.$positive;
+}
+
+.down {
+  color: variables.$negative;
+}
+
+.grid {
+  stroke: var(--app-line2, #{variables.$border});
+}
+
+.line {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linejoin: round;
+}
+
+.thin {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.2;
+  stroke-linejoin: round;
+}
+
+.band {
+  fill: currentColor;
+  fill-opacity: 0.16;
+}
+
+.hover {
+  line {
+    stroke: variables.$textMuted;
+    stroke-dasharray: 2 3;
+  }
+
+  circle {
+    fill: currentColor;
+  }
+
+  text {
+    fill: variables.$text;
+    font-size: variables.$textSizeXS;
+  }
+}

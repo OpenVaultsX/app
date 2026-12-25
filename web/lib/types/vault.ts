@@ -2,6 +2,7 @@ import { z } from 'zod';
 import type { Address } from 'viem';
 
 import { factoryConstants } from '@/lib/contracts/generated/constants';
+import { usdcToNumber } from '@/lib/utils/format';
 
 /** Which way money goes in a deposit/withdraw form. */
 export type Side = 'deposit' | 'withdraw';
@@ -17,31 +18,42 @@ export enum TradingMode {
 export const MIN_ORDER_NOTIONAL_PCT =
   (Number(factoryConstants.MIN_ORDER_USD) / Number(factoryConstants.MIN_SEED)) * 100;
 
+const BPS = 10_000;
+const pct = (bps: bigint) => Number(bps) / 100;
+
+/** VaultFactory._validate's literal limits: name and symbol lengths in bytes, and the drawdown floor (3%; 100% turns
+ *  the stop off). */
+export const NAME_MAX = 48;
+export const SYMBOL_MAX = 12;
+export const DRAWDOWN_MIN_PCT = 3;
+/** Smallest seed the factory can ever require (VaultFactory.MIN_SEED), in USDC; the live floor is limits().minSeed. */
+export const MIN_SEED_USDC = usdcToNumber(factoryConstants.MIN_SEED);
+/** Exposure cap range in times the NAV (MIN_EXPOSURE_BPS to NO_EXPOSURE_CAP_BPS; the top means no cap). */
+export const EXPOSURE_MIN_X = Number(factoryConstants.MIN_EXPOSURE_BPS) / BPS;
+export const EXPOSURE_NONE_X = Number(factoryConstants.NO_EXPOSURE_CAP_BPS) / BPS;
+
 /** Limits mirror VaultFactory validation so the form fails before the transaction does. */
 export const createVaultSchema = z
   .object({
-    name: z.string().trim().min(1).max(48),
+    name: z.string().trim().min(1).max(NAME_MAX),
     symbol: z
       .string()
       .trim()
       .min(1)
-      .max(12)
+      .max(SYMBOL_MAX)
       .regex(/^[A-Za-z0-9]+$/),
     mode: z.enum(TradingMode),
-    seedUsdc: z.number().min(100),
-    performanceFeePct: z.number().min(0).max(50),
-    entryFeePct: z.number().min(0).max(1),
-    closeFeePct: z.number().min(0).max(1),
+    seedUsdc: z.number().min(MIN_SEED_USDC),
+    performanceFeePct: z.number().min(0).max(pct(factoryConstants.MAX_PERFORMANCE_FEE_BPS)),
+    entryFeePct: z.number().min(0).max(pct(factoryConstants.MAX_ENTRY_FEE_BPS)),
+    closeFeePct: z.number().min(0).max(pct(factoryConstants.MAX_CLOSE_FEE_BPS)),
     closeSlippagePct: z
       .number()
-      .min(Number(factoryConstants.MIN_CLOSE_SLIPPAGE_BPS) / 100)
-      .max(Number(factoryConstants.MAX_CLOSE_SLIPPAGE_BPS) / 100),
-    minLeaderSharePct: z
-      .number()
-      .min(0)
-      .max(Number(factoryConstants.MAX_MIN_LEADER_SHARE_BPS) / 100),
-    maxDrawdownPct: z.number().min(3).max(100),
-    priceBandPct: z.number().min(0).max(2),
+      .min(pct(factoryConstants.MIN_CLOSE_SLIPPAGE_BPS))
+      .max(pct(factoryConstants.MAX_CLOSE_SLIPPAGE_BPS)),
+    minLeaderSharePct: z.number().min(0).max(pct(factoryConstants.MAX_MIN_LEADER_SHARE_BPS)),
+    maxDrawdownPct: z.number().min(DRAWDOWN_MIN_PCT).max(100),
+    priceBandPct: z.number().min(0).max(pct(factoryConstants.MAX_PRICE_BAND_BPS)),
     // At most the whole NAV per order; strict vaults need at least MIN_ORDER_NOTIONAL_PCT (below).
     maxOrderNotionalPct: z.number().min(0).max(100),
     lockupHours: z
@@ -49,16 +61,16 @@ export const createVaultSchema = z
       .int()
       .min(0)
       .max(Number(factoryConstants.MAX_LOCKUP) / 3600),
-    liquidityBufferPct: z
-      .number()
-      .min(0)
-      .max(Number(factoryConstants.MAX_LIQUIDITY_BUFFER_BPS) / 100),
-    markets: z.array(z.number().int().min(0)).max(32),
+    liquidityBufferPct: z.number().min(0).max(pct(factoryConstants.MAX_LIQUIDITY_BUFFER_BPS)),
+    // No cap on a Public vault's list (only the 30 assets held at once are capped, at trading time).
+    markets: z.array(z.number().int().min(0)),
     initialAgent: z
       .string()
       .regex(/^0x[0-9a-fA-F]{40}$/)
       .or(z.literal('')),
     gasHype: z.number().min(0),
+    /** Strict mode: most perp notional of all positions together, in times the NAV (50 = no cap). */
+    maxExposureX: z.number().min(EXPOSURE_MIN_X).max(EXPOSURE_NONE_X),
   })
   .superRefine((value, ctx) => {
     if (value.mode !== TradingMode.Strict) return;
@@ -88,7 +100,11 @@ export type VaultParamsArg = {
   markets: readonly number[];
   lockupSeconds: number;
   liquidityBufferBps: number;
+  maxExposureBps: number;
 };
+
+/** The exposure cap the create form starts at (the 3x every vault had before it became a choice). */
+export const DEFAULT_EXPOSURE_X = 3;
 
 const pctToBps = (pct: number) => Math.round(pct * 100);
 
@@ -109,5 +125,6 @@ export function toVaultParams(values: CreateVaultFormValues): VaultParamsArg {
     markets: values.mode === TradingMode.Strict ? values.markets : [],
     lockupSeconds: values.lockupHours * 3600,
     liquidityBufferBps: pctToBps(values.liquidityBufferPct),
+    maxExposureBps: Math.round(values.maxExposureX * BPS),
   };
 }

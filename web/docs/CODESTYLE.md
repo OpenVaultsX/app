@@ -13,17 +13,21 @@
 ## Structure (App Router, Next 16 / React 19)
 
 ```
-app/[locale]/            pages: / (vaults), /create, /vault/[address], /vault/[address]/trade,
-                         /vault/[address]/welcome (showcase)
-components/{Name}/       {Name}.tsx + {Name}.module.scss — features
-ui/{Name}/               primitives: Button, Card, Input, Tabs, Stat, Badge
+app/[locale]/            pages: / (landing), /app (Discover), /portfolio, /compare, /create, /test-cases,
+                         /vault/[address] (factsheet), /vault/[address]/studio, /vault/[address]/trade,
+                         /vault/[address]/welcome (showcase), /hyperliquid/[address], /admin, /constants,
+                         /how-it-works, /terms, /risks, /docs
+components/{Name}/       {Name}.tsx + {Name}.module.scss — features; AppShell/appPaths.ts holds the app's routes
+ui/{Name}/               primitives: Button, Card, Input, Tabs, Badge, DotBar, Slider, Confirm…
 lib/
-  config/                network.ts (chain, USDC, deployment), wagmi.ts
-  contracts/             index.ts + generated/ (from Foundry, do not edit)
-  hooks/                 useVault, useVaults, useVaultActions, useTx, useCoreAccount, useMarkets, useMarketData…
+  config/                network.ts (chain, USDC, deployment, explorerUrl), constants.ts (site values), wagmi.ts
+  contracts/             index.ts + generated/ (from Foundry, do not edit; constants.ts has every contract constant)
+  hooks/                 useVault, useVaultStats, useVaultActions, useTx, useCoreAccount, useMarkets, useWithdrawFlow…
   hyperliquid/           SDK clients, API-key storage, order precision
-  types/                 zod schemas + domain types (vault.ts, market.ts)
-  utils/                 format.ts, api.ts json<T>()
+  types/                 zod schemas + domain types (vault.ts with the create limits, market.ts with asset ids)
+  utils/                 format.ts (units and display), address.ts, motion.ts
+  vaults/                pure vault math shared with the contracts (math.ts, quotes.ts) and the figures the pages
+                         show (stats.ts, discover.ts, studio.ts), each with a vitest file
 i18n/                    next-intl: locales.ts, routing.ts, request.ts, messages.json (English only)
 styles/                  variables, mixins, reset, shared.module.scss
 ```
@@ -36,7 +40,12 @@ styles/                  variables, mixins, reset, shared.module.scss
 - **Hyperliquid**: `getInfoClient()` / `getSubscriptionClient()` singletons; the API key lives in `agentKey.ts`.
 - **Prices and sizes** for orders go through `lib/hyperliquid/precision.ts` (tick/lot rules, 1e8 CoreWriter units).
 - Forms: react-hook-form + zod, schemas in `lib/types/`, mirroring contract validation.
-- Styling: SCSS modules, `@use '@/styles/variables'`, `clsx`; dark palette tokens only from `variables.scss`.
+- Styling: SCSS modules, `@use '@/styles/variables'`, `clsx`; colours only from tokens (`variables.scss`, the app
+  theme's `--app-*` properties).
+- Contract values (limits, bps caps, offsets) come from `lib/contracts/generated/constants.ts` or a live factory read
+  (`limits()`, `tunables()`), never a literal; units are named at the boundary (`usdcToNumber`, `sharesToNumber`,
+  bps vs tenths of a bp).
+- A formula or format used by two components goes to `lib/vaults` or `lib/utils` with a test, not into either one.
 
 ## Naming
 

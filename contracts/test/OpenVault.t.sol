@@ -85,7 +85,7 @@ contract OpenVaultTest is VaultTestBase {
         uint256 idle = vault.idleAssets();
         assertGe(idle, 500e6 - _owed(vault, id), "the rest waits on HyperEVM");
 
-        _nextBlocks(vault.CORE_CREDIT_BLOCKS());
+        _nextBlocks(_creditBlocks());
         vm.prank(bob);
         vault.deposit(100e6, type(uint256).max);
         assertGe(vault.pendingToCore(), idle + 100e6 - 1e6, "then it becomes margin");
@@ -140,17 +140,30 @@ contract OpenVaultTest is VaultTestBase {
         assertEq(_owed(vault, id), shares * price / 1e30);
     }
 
-    function test_withdraw_smallOneLeavesPositionsAloneAndPaysNoFee() public {
+    /// @dev Rule changed 2026-12-25 (owner decision, no unclosed allowance): this test used to assert that a small
+    ///      withdrawal left the positions alone and paid no fee. Now every withdrawal closes its share and pays for it.
+    function test_withdraw_smallOneClosesItsShareAndPaysTheFee() public {
         _deposit(vault, alice, 1000e6);
         _openHypeLong(vault, 20e8);
-        uint256 shares = vault.balanceOf(alice) / 20; // ~2.5% of the NAV
-
+        uint256 shares = vault.balanceOf(alice) / 20; // ~2.5% of the NAV: a 12.5 USD slice of the 500 USD long
+        uint256 supply = vault.totalSupply();
         uint256 price = vault.sharePrice();
-        uint256 id = _withdraw(vault, alice, shares);
-        assertEq(_owed(vault, id), shares * price / 1e30, "share of NAV, no fee");
-        assertEq(_round(vault, id), 0, "nothing to close");
-        assertEq(PrecompileLib.position(address(vault), HYPE_PERP).szi, 2000, "position untouched");
-        assertTrue(_processUntilPaid(vault, id, new uint32[](0), 3), "paid from free margin");
+        uint32[] memory hype = new uint32[](1);
+        hype[0] = HYPE_PERP;
+
+        vm.prank(alice);
+        uint256 id = vault.withdraw(shares, 0, hype);
+        // Agent mode: the taker fee and the close fee on its share of the 500 USD position.
+        uint256 fee = 500e6 * shares / supply * (5 + 10) / 10_000;
+        assertApproxEqAbs(_owed(vault, id), shares * price / 1e30 - fee, 2, "share of NAV less taker + close fee");
+        assertEq(_round(vault, id), 1, "its share is closed");
+        _nextBlocks(2);
+        assertEq(
+            PrecompileLib.position(address(vault), HYPE_PERP).szi,
+            2000 - int64(int256(2000 * shares / supply)),
+            "its share of the position sold"
+        );
+        assertTrue(_processUntilPaid(vault, id, hype, 3), "paid");
     }
 
     function test_withdraw_largeOneClosesItsShareAndPaysTheWorstCaseOnce() public {
@@ -225,7 +238,7 @@ contract OpenVaultTest is VaultTestBase {
 
     function test_withdraw_belowMinimumRejectedUnlessFullExit() public {
         uint256 shares = _deposit(vault, alice, 100e6);
-        uint256 minimum = vault.MIN_WITHDRAWAL();
+        uint256 minimum = factory.tunables().minWithdrawal;
         vm.prank(alice);
         vm.expectRevert(abi.encodeWithSelector(IOpenVault.BelowMinimum.selector, minimum));
         vault.withdraw(shares / 20, 0, new uint32[](0));

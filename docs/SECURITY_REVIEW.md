@@ -31,8 +31,8 @@ servers; anyone-callable functions are fine). Status: **done**, **open**, or **d
 | 3.2 | `processWithdrawal` charges the close fee on the notional it tried to close, again on every call, by anyone. Unfilled or still-queued IOCs let a griefer shrink a withdrawal to dust in under a minute.                                                | Fee once at request; retries free and spaced by ≥ N seconds.                                            | done: retries are free; a new round needs the previous one sent and 30 s                                                                                                                                                                                                                                                                                                               |
 | 3.3 | The retry fraction is computed from perp margin and applied to spot and HLP too: a retry can sell all spot.                                                                                                                                            | Fraction of the whole Core value.                                                                       | done: a retry closes what is missing as a fraction of all closable value                                                                                                                                                                                                                                                                                                               |
 | 3.4 | Payouts are not in order: a later withdrawal can take USDC bridged for an earlier one.                                                                                                                                                                 | Pay oldest first.                                                                                       | done: payouts strictly in request order (payHead, cumulative owed)                                                                                                                                                                                                                                                                                                                     |
-| 3.5 | Withdrawals paid from free margin close nothing: the first out leaves the rest at higher leverage; later ones pay the closes.                                                                                                                          | Close pro rata whenever the withdrawal raises the remaining leverage.                                   | done for withdrawals over 10% of NAV (they always close their share); smaller ones can still raise leverage a little each                                                                                                                                                                                                                                                              |
-| 3.6 | Closing every listed market in one transaction does not fit a 3M-gas small block beyond ~15 markets; an API key can open dust in 20.                                                                                                                   | Record the withdrawal first, close in chunks.                                                           | done: closeFor closes market by market, as many per call as fit; a strict vault, which closes all its markets in one call, lists at most 8 (was 32, audit M-9)                                                                                                                                                                                                                         |
+| 3.5 | Withdrawals paid from free margin close nothing: the first out leaves the rest at higher leverage; later ones pay the closes.                                                                                                                          | Close pro rata whenever the withdrawal raises the remaining leverage.                                   | done: since 2026-12-25 every withdrawal closes its share (slices under 10 USD skipped); before, only those over free USDC or over 10% of the holder's position in a day                                                                                                                                                                                                                                                              |
+| 3.6 | Closing every listed market in one transaction does not fit a 3M-gas small block beyond ~15 markets; an API key can open dust in 20.                                                                                                                   | Record the withdrawal first, close in chunks.                                                           | done: closeFor closes market by market, as many per call as fit; a strict vault lists any number of markets and closes the ones it holds `CLOSES_PER_CALL` (8) per call (was: all in one call, at most 6 listed, audit M-9; see "No caps on a strict vault's markets" below)                                                                                                                                                                                                                         |
 | 3.7 | The freed-margin transfer is sent behind the closing orders in the same transaction; CoreWriter delays orders (and maybe all actions), so the transfer can run first and fail, taking the bridge of free USDC with it. Spot `hold` is counted as free. | Send only what is free now (`total - hold`); pull freed margin on a later call.                         | done: only free USDC (spot minus holds, withdrawable) is sent; freed margin is picked up by a later call                                                                                                                                                                                                                                                                               |
 
 ## 4. Emergency stop
@@ -83,7 +83,7 @@ gossip bids or deploy auctions, and a referrer code the key sets first.
 
 | #    | Issue                                                                                                                                                                                                                                                                                                        | Fix                                                                                                                                                                                                                                           | Status                                                                                                                                                                                                                                                                                                              |
 | ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 7.1  | Strict orders: the band is up to 10% around the oracle, per-order cap only. A leader can trade a listed thin market against their own account within the band.                                                                                                                                               | Check against the book (`bbo` precompile), cap the band at 1–2%, cap notional per window, factory market allowlist.                                                                                                                           | partly: the band cap is now 2% (was 10%); total perp notional is capped at 3x the NAV (`MAX_EXPOSURE_BPS`, audit H-12); deposits and withdrawals wait while a held perp's mark is more than 1% from its oracle (`MARK_BAND_BPS`, audit H-11). No order-book check, notional window or main-dex market allowlist yet |
+| 7.1  | Strict orders: the band is up to 10% around the oracle, per-order cap only. A leader can trade a listed thin market against their own account within the band.                                                                                                                                               | Check against the book (`bbo` precompile), cap the band at 1–2%, cap notional per window, factory market allowlist.                                                                                                                           | partly: the band cap is now 2% (was 10%); total perp notional is capped per vault (`maxExposureBps`, set at creation, none at 50x; was 3x for all, audit H-12); deposits and withdrawals value held perps at the worse of mark and oracle for the person trading shares (since 2026-12-25; was a pause beyond 1%, `MARK_BAND_BPS`, audit H-11). No order-book check, notional window or main-dex market allowlist yet |
 | 7.2  | The performance fee is taken at any `checkpoint()`, on a transient mark spike.                                                                                                                                                                                                                               | Use the lower of the live and a lagged price.                                                                                                                                                                                                 | done: the fee is taken on the lower of the price now and 10 min earlier                                                                                                                                                                                                                                             |
 | 7.3  | New HyperCore accounts may default to unified account mode, where per-dex perp states "are not meaningful" and the NAV formula may double count.                                                                                                                                                             | Set standard mode (CoreWriter action 16) on `activate`; `recover` sets it again.                                                                                                                                                              | done                                                                                                                                                                                                                                                                                                                |
 | 7.4  | `VaultAccount`: the first deposit creates the Core account and sends `vaultTransfer` in the same block, which HyperCore rejects. The USDC stays on Core (recoverable) instead of entering the vault.                                                                                                         | Two steps: bridge first, invest in a later block.                                                                                                                                                                                             | done: first deposit arrives, investPending() from the next block                                                                                                                                                                                                                                                    |
@@ -157,7 +157,8 @@ The settlement delay was removed (item 2.1). Fixes for risks in `docs/knowledge/
 - Shares in a vault with a lock-up cannot be withdrawn until it ends (shares are never transferable); each deposit restarts the depositor's lock.
 - A withdrawal that closes positions has the worst case of closing held back: at 8x leverage and the site's default 1% slippage cap (plus the 0.05% taker and 0.05% close fee) that is about 9% of the amount. In strict mode the measured cost is kept and the rest comes back as a second payout; when the cost cannot be measured, the whole hold is kept. The leader's slippage setting decides the bound; lower is cheaper for leavers but may need retry rounds on thin books.
 - A holder's shares cannot be withdrawn for 10 blocks (a few seconds) after their latest deposit.
-- In strict mode deposits and withdrawals revert (`MarkOffOracle`) while a perp the vault holds trades its mark more than 1% from its oracle; they go through once it is back.
+- In strict mode a deposit values each held perp at the worse of mark and oracle for the depositor, and a withdrawal at the worse for the leaver (`quotePrices`); while the two differ, both pay L × the gap to the holders who stay. (Until 2026-12-25 they reverted `MarkOffOracle` while a mark was more than 1% from its oracle.)
+- Every withdrawal closes its share of the positions and pays the close fee on it (strict mode: plus the worst case held back until measured); two withdrawals within `coreCreditBlocks` of each other leave the later one unmeasured, so it keeps the worst case.
 
 ## Audit #1 (0xKube, Dec 2026)
 
@@ -178,8 +179,8 @@ fixed behaviour. Medium findings have no file of their own.
 | H-8  | After a near wipe-out the share price had a few wei of precision                                                                                                      | Deposits refused below a share price of 1e-6 USDC (`MIN_DEPOSIT_PRICE`); `SafeCast` on the stored close fraction                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       | `H8_SharePricePrecision.t.sol`                                  |
 | H-9  | A pre-created HyperCore account let anyone activate in the creation block                                                                                             | No activation in the creation block; activation also waits while the account is short of the seed by more than HyperCore's 1 USDC account fee (was 5 USDC, which an account funded with nearly the whole seed could use)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               | `H9_PredictableVaultAddress.t.sol`                              |
 | H-10 | An unknown perp id in a strict market list made every close and every stop revert                                                                                     | `perpAssetInfo` read for every strict perp market at creation                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          | `H10_UnknownPerpId.t.sol`                                       |
-| H-11 | Share price taken at a mark that can be pushed on a thin market                                                                                                       | Strict vaults refuse deposits and withdrawals while a held perp's mark is more than 1% from its oracle (`MARK_BAND_BPS`). Accepted residual: within the 1% band a deposit or withdrawal at a pushed mark can still move up to L × X (at most 3%) of its own amount from the other holders, likely as on Hyperliquid's own vaults, whose deposit price the docs leave unstated (presumably equity at the mark, knowledge V1); a vault's markets are fixed and public, so depositors see which markets it trades                                                                                                                                                                                                                                                                                         | `H11_MarkPushSharePrice.t.sol`                                  |
-| H-12 | A pushed mark liquidates a strict vault; per-order caps add up to the market's top leverage                                                                           | Total perp notional of a strict vault capped at 3x the NAV (`MAX_EXPOSURE_BPS`). The cap also counts opening IOCs the positions have not grown by yet (orders in one block were a way round it) and every resting opening order until `cancelOrder` releases it by its client id (`CloidRequired` without one); a filled resting order counts twice until then                                                                                                                                                                                                                                                                                                                                                                                                                                         | `H12_MarkPushLiquidation.t.sol`, `H11_MarkPushSharePrice.t.sol` |
+| H-11 | Share price taken at a mark that can be pushed on a thin market                                                                                                       | Since 2026-12-25: no pause; a deposit values held perps at the worse of mark and oracle for the depositor and a withdrawal at the worse for the leaver, so a pushed mark gains nobody (see "Owner decisions of 2026-12-25"). Was: strict vaults refused deposits and withdrawals while a held perp's mark was more than 1% from its oracle (`MARK_BAND_BPS`). Accepted residual then: within the 1% band a deposit or withdrawal at a pushed mark can still move up to L × X (at most 3%) of its own amount from the other holders, likely as on Hyperliquid's own vaults, whose deposit price the docs leave unstated (presumably equity at the mark, knowledge V1); a vault's markets are fixed and public, so depositors see which markets it trades                                                                                                                                                                                                                                                                                         | `H11_MarkPushSharePrice.t.sol`                                  |
+| H-12 | A pushed mark liquidates a strict vault; per-order caps add up to the market's top leverage                                                                           | Total perp notional of a strict vault capped at 3x the NAV (`MAX_EXPOSURE_BPS`; since 2026-12-25 per vault, `maxExposureBps` chosen at creation, none at 50x). The cap also counts opening IOCs the positions have not grown by yet (orders in one block were a way round it) and every resting opening order until `cancelOrder` releases it by its client id (`CloidRequired` without one); a filled resting order counts twice until then                                                                                                                                                                                                                                                                                                                                                                                                                                         | `H12_MarkPushLiquidation.t.sol`, `H11_MarkPushSharePrice.t.sol` |
 | M-1  | Closing-cost holds outside the NAV until settlement                                                                                                                   | Deposits are priced with the holds counted (`totalHeld`)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               | —                                                               |
 | M-2  | 25% HIP-3 cap checked against the block-start balance                                                                                                                 | Was: one `moveDexUsdc` to a dex per `CORE_CREDIT_BLOCKS`. The cap itself was removed later (2026-12-21): the platform's dex allowlist is the guard                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     | —                                                               |
 | M-3  | A pushed HIP-3 mark costs more than the dex's 25% share                                                                                                               | Covered by the H-11 mark band, which includes HIP-3 perps the vault holds; the 25% cap is gone since 2026-12-21, so a misbehaving deployer can cost what the vault holds on that dex                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   | —                                                               |
@@ -188,7 +189,7 @@ fixed behaviour. Medium findings have no file of their own.
 | M-6  | The daily checkpoint rolled while a drawdown was being confirmed                                                                                                      | The checkpoint does not roll while a confirmation is in progress                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       | —                                                               |
 | M-7  | The leader withdrew on free USDC first, then stopped                                                                                                                  | The leader's withdrawals always close their share                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      | —                                                               |
 | M-8  | Anyone could delay the payout of a stopped vault                                                                                                                      | Distribution in rounds (H-2): late USDC no longer holds back the first round                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           | —                                                               |
-| M-9  | 14-16 markets do not fit a small block                                                                                                                                | `MAX_MARKETS` 32 → 6. Measured: a withdrawal closing 6 markets is about 2.15M gas at the chain's precompile and CoreWriter costs (8 would be about 2.6M), the stop about 1.3M, of a 3M small block                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     | `M9_MarketsFitASmallBlock.t.sol`                                |
+| M-9  | 14-16 markets do not fit a small block                                                                                                                                | Was: `MAX_MARKETS` 32 → 6 (a withdrawal closing 6 markets about 2.15M gas at the chain's precompile and CoreWriter costs). Since 2026-12-25 no cap: walks read only the markets the vault holds and closing rounds and stop steps take `CLOSES_PER_CALL` (8) markets per call, anyone sending the next; see "No caps on a strict vault's markets" below                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     | `M9_MarketsFitASmallBlock.t.sol` (rewritten: 60 listed, 25 perps and 10 tokens held)                                |
 | M-10 | A queue owed more than the vault holds stopped at the first withdrawal it could not pay                                                                               | After a stop the head of the queue takes partial payment                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               | —                                                               |
 | M-11 | Agent mode: empty `closeFor` calls widened the band                                                                                                                   | A retry round counts as done only for a call that lists markets                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        | —                                                               |
 | M-12 | The leader's entry fee was shared with the depositor who paid it                                                                                                      | Shares are priced as if the fee were already in the vault, so it goes only to existing holders. Accepted residual (2026-12-23): a deposit just in front of a large one still takes its pro-rata share of that one's entry fee                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          | —                                                               |
@@ -196,3 +197,431 @@ fixed behaviour. Medium findings have no file of their own.
 
 New structure: the stop, distribution and recovery moved to a third shared module, `OpenVaultStop`; the `OpenVault`
 constructor takes `(ops, queue, stop)`. Low and Info items are tracked in a separate issue.
+
+## No caps on a strict vault's markets (2026-12-25, branch `feat/no-market-caps`)
+
+Design: `docs/design/NO_LIST_CAPS.md`. Needs a new OpenVault implementation, new modules and libraries and a new
+VaultFactory (its `implementation` is immutable); existing vaults keep the caps. Not yet reviewed by a second person.
+
+What changed (Strict mode; Agent mode only gains the untracks in the last row):
+
+- `MAX_MARKETS` is gone. The markets listed at creation (`_markets`, `isMarket`) are only permissions. Listing reads
+  nothing into the NAV; creating a vault costs about 60k simulator gas per listed market (60 markets: 3.75M), so a
+  long list is created in a big block (the site has to say so).
+- The contract keeps the **active** set itself: a perp enters `_active` on its first order that may open (any order
+  that is not reduce-only, an IOC that does not fill included), a spot token enters `_trackedSpots` on the vault's
+  first buy, a HIP-3 dex enters `_perpDexes` when `moveDexUsdc` moves USDC to it or a perp of it activates.
+  `MAX_TRACKED_SPOTS` and `MAX_PERP_DEXES` no longer bound a strict vault (the listed markets and the platform's dex
+  allowlist do).
+- Every resting (not IOC) order that may open a perp or buy a token needs a client id of its own (`CloidRequired`, was
+  perps only) and is counted on its market (`AssetState.resting`) until `cancelOrder` releases it; `cancelOrder` now
+  cancels a counted order on the market it was placed on, whatever market the call names.
+- `prune(asset)`, anyone: takes an active market off the walks when it is flat (perp: no position; token: worth less
+  than 10 USD at its oracle, and never while that oracle cannot be read), no resting order on it is counted and its last
+  opening order or cancel is older than `CORE_CREDIT_BLOCKS` (an action lands up to a few seconds late, knowledge W5).
+  For a HIP-3 market it also takes the dex once no perp of it is active, it holds no position and less than 10 USD,
+  and no `moveDexUsdc` to or from it is that recent. Works after a stop too.
+- Mark check (`requireMarksNearOracle`), the closing-cost positions hash, the NAV's dex and spot terms, the closable
+  value, `spotOraclesOk` and `onlyDust` read the active sets only.
+- Closing in chunks: a withdrawal round and a stop step take at most `CLOSES_PER_CALL` = 8 markets (perps and tokens
+  together) per call, marking each per round (`_closedInRound`) or per step (`emergencyClosedAt`, spot tokens as
+  10000 + spot index); the round is done when every active market was sent; HyperCore vault exits go with the last
+  call of a round and once a minute in a stop. `closeFor`, `processWithdrawal` (for an unfinished round also without a
+  market list) and `emergencyClose` go on with it; `emergencyClose` reverts `NotReady` once every due market went out.
+- A withdrawal whose round needs more than one call sends none of it in the withdrawal itself (its own mark check and
+  NAV walk over the held markets already take most of a block) and keeps the worst-case closing cost, settled at
+  once (`UNMEASURED`). A round that fits one call (at most 8 active markets) goes out with the withdrawal and is
+  measured as before. Deviation from the design doc, which had the withdrawal send the first chunk.
+- An unfinished round goes on whatever was paid meanwhile: the withdrawal's share was fixed when it was made, as
+  when the round went out in one call. Without this, a many-market withdrawal that free USDC can pay would never
+  close its share (item 3.5).
+- Gas cuts that made the walks fit: tracked tokens keep their size and wei decimals (`TrackedSpot.szDecimals`,
+  `weiDecimals`, read once when tracked), a perp close reads the asset info and mark once, the mark check compares
+  mark and oracle unscaled, a deposit reads the HyperCore value once, a withdrawal takes value and closable value
+  from one walk.
+- Agent mode keeps its caps (every NAV read walks the leader-declared lists); the leader can now untrack a spot token
+  (`untrackSpot`), a HIP-3 dex (`removePerpDex`) or, in either mode, a HyperCore vault (`untrackCoreVault`) whose
+  balance is exactly zero; refused after a stop.
+
+Measured with `test/audit/M9_MarketsFitASmallBlock.t.sol`: a strict vault listing 60 markets (50 perps, 10 spot pairs)
+with 25 perp positions and 10 token balances. The estimate is the EVM work with every precompile read answered by a
+mock of its own result and the CoreWriter mocked out, plus 2000 + 65 gas per byte in and out for each read (30k for a
+read that fails), 30k per CoreWriter action, 80k per CoreDepositWallet credit and the transaction's base cost. It
+replaces the old fixed simulator budget, which under-counted read-heavy calls. Budget 2.5M of a 3M small block (W9).
+
+| Call | Precompile reads | CoreWriter actions | Chain gas (estimate) |
+|---|---|---|---|
+| deposit | 119 | 0 | 1.97M |
+| withdrawal, round over several calls (sends none) | 112 | 2 | 2.08M |
+| withdrawal, whole round of 8 markets in the call (measured) | 62 | 10 | 2.07M |
+| `closeFor` / `processWithdrawal`, 8 closes | 32 | 8 | 1.03M - 1.08M |
+| stop (`triggerEmergency`), 8 closes | 32 | 8 | 1.05M |
+| `emergencyClose`, 8 closes | 32 | 8 | 1.03M - 1.07M |
+
+Risks and what bounds them:
+
+| # | Risk | Bound | Status | Test |
+|---|---|---|---|---|
+| NC-1 | A position or balance in a market the walks do not read would escape the mark check, the closes and the stop. | In strict mode the account changes only through the vault's own orders; every order that may open activates its market; prune needs a flat market, no counted resting order and no opening order or cancel within `CORE_CREDIT_BLOCKS`. Tokens or USDC anyone sends to the account are not counted until the vault buys that token (an undercount, as for an untracked token; sold after a stop by `sellUntrackedSpot`). | done | `ActiveMarkets.test_prune_*` |
+| NC-2 | A resting order HyperCore cancels by itself (margin, self-trade) stays counted until `cancelOrder` releases it, so its market stays active; after a stop, orders cancelled by HyperCore order id (`triggerEmergency`, `emergencyCancel`) keep their count unless the leader or trading key also cancels them by client id. | It only keeps a market in the walks (gas), never hides one. | accepted | — |
+| NC-3 | The walks grow with what the vault holds, and the leader decides that: with every listed market held (or kept active by resting orders) a deposit or withdrawal reads every held perp (~30-35k chain gas each: position, mark, oracle) and token (~40k). At 25 perps + 10 tokens a deposit is about 1.97M and a withdrawal 2.08M; somewhere past about 35 held perps with 10 tokens they no longer fit 2.5M of a small block and must be sent in a big block (30M, `evmUserModify`). Closes and the stop stay bounded by `CLOSES_PER_CALL`. | Not capped. A cap on the active set would bound it but limit what a vault can hold at once. Closed 2026-12-25: at most 30 active (`MAX_ACTIVE`), measured within 2.5M (see the next subsection). | done | `M9_MarketsFitASmallBlock` |
+| NC-4 | Anyone can prune; dust below 10 USD on a pruned token or dex leaves the NAV. | At most 10 USD per token or dex, and only once flat; `recover` kind 1 brings a pruned dex's USDC back; the next buy counts the token again. | accepted | `ActiveMarkets.test_prune_spotOnlyBelowDust`, `test_prune_hip3DexOnceEmptyAndQuiet` |
+| NC-5 | A round spread over calls closes each market when its call comes: a market the leader opens mid-round is closed by the same fraction too, and the leader's trades between calls change what each fraction takes. The worst case stays held (the round is unmeasured), so the leaver pays nothing for it; the stayers carry the band on those closes. | Calls a few seconds apart, sent by the site; no market twice per round. | accepted | `ActiveMarkets.test_round_spreadOverCallsClosesEachMarketOnceBySameFraction` |
+| NC-6 | Vaults holding 9 or more markets lose the closing-cost measurement (worst case kept); 6 to 8 now measured where the old cap allowed 6. | As designed (doc, change 5). | accepted | `M9.test_fixed_roundThatFitsOneCallGoesOutWithTheWithdrawalAndIsMeasured`, `test_fixed_chunkedWithdrawalFitsAndIsPaid` |
+| NC-7 | The positions hash is now a sum of `keccak256(asset, size)` over open positions (order of the list and flat markets do not matter, so a prune does not spoil a measurement); a sum is weaker against collisions than a chained hash. | Finding another set of positions with the same sum needs a k-sum search over 256 bits with positions the vault actually holds after its own closes. | accepted | `ActiveMarkets.test_prune_betweenClosesAndMeasurementKeepsTheMeasurement` |
+| NC-8 | Token decimals are read once when a token is tracked (strict: at creation). Assumed fixed once a spot token is deployed; not checked against a source. | A change would misprice the token in the NAV. | testnet / knowledge item needed | `SpotMarkets.test_strictSpot_onlyWhenTheFactoryAllowsIt` |
+| NC-9 | HyperCore vault exits (`_coreVaults`, at most 4) are not counted in `CLOSES_PER_CALL`. | At most 4 reads and 4 actions on top of a call (~200k). | accepted | — |
+
+Interface changes (web ABIs to sync): new `prune(uint32)`, `untrackSpot(uint64)`, `removePerpDex(uint32)`,
+`untrackCoreVault(address)`, views `activeMarkets(uint32)` and `closedInRound(uint256,uint32)`, constant
+`CLOSES_PER_CALL`; `MAX_MARKETS` removed; `TrackedSpot` (in `lists()`) gains `szDecimals` and `weiDecimals`; new events
+`MarketActivated`, `MarketPruned`, `PerpDexRemoved`, `SpotUntracked`, `CoreVaultUntracked`; new error `CannotPrune`.
+
+### Owner decisions of 2026-12-25 (second pass, same branch)
+
+Design: `docs/design/NO_LIST_CAPS.md`, "Owner decisions, 2026-12-25". Not yet reviewed by a second person.
+
+What changed:
+
+- **Exposure cap per vault.** `MAX_EXPOSURE_BPS` (3x) is gone; `VaultParams.maxExposureBps` (uint32) is fixed at
+  creation, validated by the factory in strict mode to 10_000 (1x, `MIN_EXPOSURE_BPS`) – 500_000 (50x,
+  `NO_EXPOSURE_CAP_BPS`); at 50x the check is skipped and no exposure bookkeeping is kept. View: `maxExposureBps()`.
+- **No mark-band pause.** `MARK_BAND_BPS` and `requireMarksNearOracle` are gone. `CoreValuation.markSkew(_active)`
+  walks the held perps once (position, mark, oracle: the same reads the band check made) and returns what valuing
+  them at the side worse for the person trading shares adds (`up`: longs at max(mark, oracle), shorts at min) or
+  takes off (`down`: longs at min, shorts at max). A deposit is priced at NAV + held-back closing costs + `up`, a
+  withdrawal at NAV − `down` (also for the performance fee it pays and the price it records). New view
+  `quotePrices()` returns both, so the site sets `maxPrice` and `minAssets` from them. The NAV everywhere else (the
+  drawdown checkpoint and stop, `sharePrice`, order size and exposure, the liquidity buffer, activation) stays at the
+  mark: valuing those at a worse side would let anyone who moves a mark trigger a drawdown sighting in either
+  direction, and the mark is what HyperCore liquidates on (M2). In-flight accounting reads the unadjusted HyperCore
+  value, so the adjustment cannot make a landed deposit look in flight or the other way round. HIP-3 order checks
+  (`requireInHip3Band`) are unchanged.
+- **No unclosed allowance.** `UNCLOSED_WITHDRAWAL_BPS`, `UNCLOSED_WINDOW`, `unclosedOut`, `unclosedSince` and
+  `_mustClose` are gone. Every withdrawal is paid at once from HyperEVM cash as far as it goes (in request order, as
+  before) and starts closing its share of every position whether paid or not: in the call when the strict vault holds
+  at most `CLOSES_PER_CALL` markets, otherwise through `closeFor` / `processWithdrawal` with the worst case kept
+  (`UNMEASURED`). It pays `closeFeeBps` on its share's notional and, in strict mode, holds back the worst case
+  (`closeSlippageBps` + taker fee), settled to the measured cost as before. Slices under 10 USD are skipped as
+  before (the close fee is still charged on them; the hold comes back in full once measured).
+- **Platform parameters in VaultFactory.** `MIN_WITHDRAWAL`, `TAKER_FEE_BPS`, `CLOSE_SLIPPAGE_CAP_BPS`,
+  `CLOSE_RETRY_DELAY`, `MAX_TRADER_TTL` and `CORE_CREDIT_BLOCKS` are gone from the vault. `PlatformTunables` (one
+  storage slot) is set by `setTunables` (owner only, each field within bounds in code, event `TunablesSet`) and read
+  by every vault of the factory through one `tunables()` call when it uses them (`_tunables`, `_creditBlocks`).
+  Defaults are the old constants. Bounds and their reasons: `docs/PARAMETERS.md` section 2a.
+- **At most 30 active assets** (`MAX_ACTIVE`, perps and tokens together, strict mode): an order that would activate
+  a 31st reverts `TooManyOpen(30)`; `prune` frees a slot. Basis: knowledge V9. Agent mode keeps its own caps.
+- **Size.** OpenVault 24,178 B, OpenVaultQueue 24,316 B, OpenVaultOps 24,060 B, OpenVaultStop 19,689 B (limit
+  24,576): removing the band check, the allowance and nine public constants paid for the new code, so no module was
+  split further. Queue keeps 260 B, OpenVault 398 B, Ops 516 B.
+
+Measured with `test/audit/M9_MarketsFitASmallBlock.t.sol` (method above): 60 listed, 30 held (22 perps + 8 tokens;
+the 25 + 5 split measured too), every held perp's mark 0.4% off its oracle so the worse-side walk prices each one.
+The factory read is a contract call and is inside the EVM part of each estimate.
+
+| Call | Precompile reads | CoreWriter actions | Chain gas (estimate), 22 + 8 | 25 + 5 |
+|---|---|---|---|---|
+| deposit | 102 | 0 | 1.75M | 1.69M (99 reads) |
+| withdrawal, round over several calls (sends none) | 95 | 2 | 1.87M | 1.82M |
+| withdrawal, whole round of 8 markets in the call (measured) | 60 | 10 | 2.07M | — |
+| `closeFor` / `processWithdrawal`, 8 closes | 18-32 | 6-8 | 0.86M - 1.09M | 0.88M - 1.09M |
+| stop (`triggerEmergency`), 8 closes | 32 | 8 | 1.05M | 1.05M |
+| `emergencyClose`, 8 closes | 18-32 | 6-8 | 0.70M - 1.05M | 0.72M - 1.07M |
+
+All within 2.5M of a small block, so `MAX_ACTIVE` = 30 fits; NC-3 is closed by it.
+
+Risks and what bounds them:
+
+| # | Risk | Bound | Status | Test |
+|---|---|---|---|---|
+| OD-1 | (Since the independent review: `prune` waits at least 30 blocks and an in-flight deposit at least 10, fixed when sent; a late fill after a prune is brought back by `reactivate`. What follows is the state before.) `coreCreditBlocks` shorter than HyperCore's real delay (5 blocks allowed). It times: a deposit counted in flight (ends early: the NAV is short by it until it lands, so shares sell cheap and leavers get less); the wait after a deposit; `prune` (an opening order still on its way when the market is pruned fills into a position the closes, the stop and the worse-side pricing do not read, though the NAV counts it through the dex summary); the closing-cost windows (a late order or close enters the measurement: the positions hash catches a position change, a pure realised-USD change it does not); the exposure count of recent IOCs (ends early: more than the cap can be sent in a burst); the drawdown reset (a lift held a shorter time forgets a drawdown). Lowering it while a deposit is in flight ends that deposit's count at once. | Owner = Safe, bounds 5–60, default 10 (about twice "a few seconds", W5). No money can move to the owner through it. A fixed floor for `prune` and in-flight deposits would remove (a) and (b) whatever the parameter: not done, the owner asked for 5–60. | open (owner discipline), testnet 45, 49 | `PlatformTunables.test_existingVault_readsCoreCreditBlocks` |
+| OD-2 | (Fixed by the independent review's M-1: one measurement at a time, see the next subsection.) Every withdrawal now closes, so withdrawals within `coreCreditBlocks` of each other make the later one's window unmeasurable: it keeps the whole worst case (with the stayers). Busy vaults charge leavers the worst case often; a vault holding more than 8 markets always does (NC-6). Someone can also make the next leaver pay the worst case by withdrawing a few dollars just before (griefing for the cost of their own close fee). | The worst case is what the leaver was quoted (`quotePrices` / `minAssets`); it stays in the vault, not with the griefer. | accepted (cost on users) | `H6.test_otherHoldersWithdrawalFirstInBlock_windowNotMeasured_worstCaseKept` |
+| OD-3 | The close fee is charged on the share's whole notional, including slices under 10 USD that are skipped, and in Agent mode the taker fee too even if the caller lists no markets. | Small: `closeFeeBps` ≤ 1% of a slice under 10 USD per market; the site lists markets in Agent mode. | accepted | `PlatformTunables.test_smallStrictWithdrawal_subTenDollarSliceSkipped` |
+| OD-4 | Worse-side pricing makes depositors and leavers pay L × |mark − oracle| whenever the two differ for real (fast markets, mark leading the oracle), not only when pushed. | Paid to the holders who stay; the gap is usually a few bps (M1). The site shows both prices. | accepted (product) | `H11.test_fixed_quotePricesFollowTheWorseSide` |
+| OD-5 | A position the worse-side walk does not read: Agent mode (no active set; unchanged, the band check was strict-only too) and OD-1 (b). | Agent mode rests on trust (R15). | accepted | — |
+| OD-6 | The drawdown stop and `sharePrice` still read the mark: a pushed mark can start a drawdown sighting, as before. | It must hold `PRICE_CONFIRM_DELAY` (10 min) with sightings 2.5 min apart; a deployer or book push of 10 minutes is visible and costly. Unchanged by this pass. | accepted | — |
+| OD-7 | `maxExposureBps` at 50x removes the H-12 bound: a strict vault can reach the market's top leverage with orders each within `maxOrderNotionalBps`, and a pushed mark can liquidate it at prices no band checks. | The leader chooses it at creation and the site shows it as the vault's risk level; depositors choose the vault. | accepted (product) | `PlatformTunables.test_maxExposure_offAtFiftyX` |
+| OD-8 | Tunables change existing vaults' behaviour: `minWithdrawal` up to 100 USDC (a full exit is always allowed), `closeRetryDelay` up to 10 min, `maxTraderTtl` (a key already set keeps its expiry), `closeSlippageCapBps` 1–5% (retry bands; the first round's hold uses the vault's own `closeSlippageBps`, so a cap of 5% widens later rounds the stayers pay for). | Bounds in code; every change evented; no path to the owner's benefit. | accepted | `PlatformTunables.test_tunables_*`, `test_existingVault_*` |
+| OD-9 | A rogue factory (a clone initialized by anyone) answers `tunables()` with any values, `coreCreditBlocks` 0 included. | Such clones are not `factory.isVault` and the site does not open them (H-3). | accepted | `H3_RogueClone` |
+
+Old tests that encoded removed rules and were changed (each says so in its comment):
+`OpenVault.test_withdraw_smallOneClosesItsShareAndPaysTheFee` (was `smallOneLeavesPositionsAloneAndPaysNoFee`),
+`ReviewFixes.test_inFlightUsdc_withdrawalClosesItsShareEitherWay` (was `inFlightUsdcCountsAsFree_noForcedClose`),
+`ReviewFixes.test_splitWithdrawalsStillClose`, `LeaderStrict.test_fixed_leaderConsumesUnclosedQuota`,
+`OutsiderAttacks.test_fixed_frontRunUnclosedWindow_victimUnaffected`, three tests of `H6_CloseCostStaleBaseline`
+(another holder's withdrawal now closes too), and
+`H11_MarkPushSharePrice` (rewritten: the band tests became pushed-mark tests, up and down 1% and 10%, longs and
+shorts, for deposits and withdrawals). `EmergencyDistribution.test_distribute_honoursWithdrawalsRequestedBeforeTheStop`
+lets the withdrawal's close land before the stop (the simulator does not hold a reduce-only close to what is left).
+New: `test/PlatformTunables.t.sol`, `ActiveMarkets.test_maxActive_thirtyFirstRefusedUntilAPrune`,
+`M9.test_fixed_variant25PerpsAnd5TokensFits`, `M9.test_fixed_thirtyFirstAssetRefused`.
+
+Interface changes (web ABIs to sync, `npm run contracts:sync`): `VaultParams` gains `maxExposureBps` (uint32, last
+field); new vault views `maxExposureBps()`, `quotePrices()`, constant `MAX_ACTIVE`; removed vault constants
+`MIN_WITHDRAWAL`, `UNCLOSED_WITHDRAWAL_BPS`, `TAKER_FEE_BPS`, `CLOSE_SLIPPAGE_CAP_BPS`, `CORE_CREDIT_BLOCKS`,
+`CLOSE_RETRY_DELAY`, `MAX_TRADER_TTL`, `UNCLOSED_WINDOW`, `MAX_EXPOSURE_BPS` and getters `unclosedOut`,
+`unclosedSince`; new error `TooManyOpen(uint256)`; `MarkOffOracle` stays (HIP-3 order checks). VaultFactory: new
+`setTunables(PlatformTunables)`, `tunables()`, event `TunablesSet(PlatformTunables)`, constants `MIN_EXPOSURE_BPS`,
+`NO_EXPOSURE_CAP_BPS` and the bounds `MIN_MIN_WITHDRAWAL` … `MAX_CORE_CREDIT_BLOCKS`. The site's terms must read
+the live tunables from the factory (the generated constants in `web/lib/vaults/math.ts` no longer exist in the vault).
+
+### Independent review of the branch (2026-12-25) and fixes
+
+Findings of the independent review of `feat/no-market-caps` (PoCs in `contracts/test/review/`), and what was done.
+Not yet reviewed by a second person.
+
+| # | Finding | Fix | Status | Tests |
+|---|---|---|---|---|
+| H-1 | A fill that lands after `prune` (an order HyperCore runs later than `coreCreditBlocks`, which can be 5) leaves a perp position outside `_active`: withdrawals, the worse-side pricing and the strict stop never read it, and `distribute` reverts `PositionsOpen` for good. | (1) `reactivate(asset)`, anyone: a listed perp (`isMarket`, not a spot pair) holding a position outside the active set joins it again; allowed after a stop and past `MAX_ACTIVE` (a position the walks do not read must never stay so). (2) A strict `emergencyClose` / `triggerEmergency` first activates any such perp the caller names, so the same step closes it. (3) `prune` waits at least `PRUNE_FLOOR_BLOCKS` = 30 blocks after the market's last opening order or cancel (and a HIP-3 dex after its last USDC move), whatever the parameter: 30 s at one small block a second (W9), about seven times the longest action delay observed (~4 s, V7) against "up to a few seconds" (W5); pruning only saves gas, so the wait costs nothing. | done | `ReviewActiveSet.test_fixed_*`, `test_reactivate_*`; `ReviewFloorsAndPricing.test_fixed_L2_pruneWindowIsTheLargerOfParameterAndFloor` |
+| H-2 | A pruned spot token whose resting buy fills later (a released cancel that did not take effect, W6/W8) leaves the NAV short by the buy; an accomplice deposits cheap and leaves after `trackSpot` or a one-unit buy. | Owner's choice (follow-up below): a strict `prune` of a spot token also needs no USDC on hold on the vault's spot account (`spotBalance(vault, USDC).hold == 0`: no resting spot buy of any token), and none of the token itself on hold (no resting sell of it); a cancel releases a counted order only once it is `PRUNE_FLOOR_BLOCKS` and 30 s old. Resting (GTC/ALO) orders stay allowed on every market. | done | `ReviewActiveSet.test_fixed_H2_*` (were `test_openH2_*`) |
+| H-3 | The leader can force `UNMEASURED` (a 9th active asset with an order that fills nothing, kept by a resting order, or `moveUsdc` / `withdrawFromCore` in the window) so a leaver forfeits the whole worst case. | (1) Measurability counts only the perp closes the withdrawal would send (a position whose slice reaches 10 USD, from the worse-side walk the withdrawal makes anyway); a round sends at most `CLOSES_PER_CALL` orders and markets with nothing to send cost only their reads, so flat markets never push a round into more calls. (2) The leader exception applies on the unmeasured path: the leader's orders, `moveUsdc`, `moveDexUsdc`, the leader's `withdrawFromCore` and the leader's stop all set `lastOrderBlock`; a round that cannot be measured with any of them within `coreCreditBlocks` keeps nothing from a non-leader (`_unmeasured`). (3) The hold is at most `MAX_HOLD_BPS` = 5% of what the withdrawal is worth: it covers the defaults (1% band + 5 bps) up to ~4.7x and any measured cost up to 5% of the exit; above it the stayers carry the excess, as for every Agent-mode exit. | done | `ReviewWorstCase.test_fixed_leaderFlipsToNineActive_holdComesBack`, `test_fixed_restingOrderKeepsNinthActive_exitStillMeasured`, `test_fixed_unmeasuredRound_leaderActivityInTheWindow_nothingKept`, `test_fixed_magnitudeAtTenTimes_holdCappedAtFivePercent`, `M9.test_fixed_flatActivesDoNotPushTheRoundOut_measured` |
+| M-1 | Overlapping withdrawals spoil each other's measurement (any close, perp USD move or deposit within the window makes the later one unmeasured), and a griefer who withdraws just before profits pro rata from the forfeited hold. | One measurement at a time instead of a joint settlement (see below). | done | `ReviewWorstCase.test_fixed_OD2_grieferGainsNothing`, `test_fixed_overlappingWithdrawals_bothMeasured`; `H6.test_fixed_otherHoldersWithdrawalFirstInBlock_bothMeasured`, `test_fixed_sendInTheBlockBefore_measuredAfterTheEarlierOneSettles`; `H7.test_fixed_withdrawalSplitInTwoCallsInOneBlock_eachMeasured` |
+| L-1 | `withdraw` pays up to 30 queued withdrawals on top of a 30-asset walk and can exceed a small block. | A withdrawal (like a deposit) pays at most 5 queued ones; `processWithdrawal` and `distribute` at most `MAX_PER_CALL` = 10 (was 30), and `processWithdrawal` 5 when it also goes on with a closing round. | done | `ReviewQueueGas.test_fixed_paymentsPerCallCapped`, `ReviewFixes.test_longQueuePaidInBatches` |
+| L-2 | The prune and in-flight windows read the tunable alone, at use time: a low value, or one lowered while a deposit is in flight, cuts them short. | Floors in code: prune 30 blocks (H-1), in-flight `IN_FLIGHT_FLOOR_BLOCKS` = 10 (the default; ~25x the measured 0.35-0.43 s credit, X2). A deposit's in-flight window is fixed when it is sent (`pendingToCoreUntil` = send block + max(parameter, 10)), so lowering the parameter cannot end its count; this also saves a factory call in every NAV read. The prune window has no per-item snapshot: the 30-block floor already bounds a lowered value. | done | `ReviewFloorsAndPricing.test_fixed_L2_*` |
+| Info | At extreme leverage × mark-oracle gap withdrawals revert `VaultInsolvent` while deposits go through; the close fee was charged on slices no close sends. | Both revert while the NAV minus the leaver-side adjustment is not positive, and `quotePrices` returns (0, 0) then. The close fee and the hold are charged only on the slices the closes send (perps at the price their close is banded from, tokens at their oracle, each at least 10 USD); a withdrawal with nothing to send starts no round. | done | `ReviewFloorsAndPricing.test_fixed_info_*`, `PlatformTunables.test_smallStrictWithdrawal_subTenDollarSliceSkipped` |
+
+**M-1, how the scheme works and why it is sound.** A joint settlement needs the positions every member's closes
+leave, but a member that sends before the previous member's closes land reads stale positions (precompiles show the
+block's start, P2; actions land after the block, W5), so its expected positions are wrong. Instead:
+
+- Only one closing-cost measurement runs at a time (`_measuring`). Any strict withdrawal close call for another
+  withdrawal (first round, chunk or retry) first tries to settle it and sends nothing in that call (the round goes out
+  with the next call; the site keeps calling `processWithdrawal`). A measurement settles as soon as its positions are
+  where its closes leave them, or after `coreCreditBlocks` with the worst case if they never get there, so the wait is
+  a block or two and at most the window. No withdrawal's closes ever land in another's window, so nobody can make
+  someone else's exit unmeasured; a griefer only delays it and pays for his own closes.
+- While a measurement runs, no deposit is sent to HyperCore (it stays on HyperEVM, counted in the NAV) and the queue
+  moves no perp USD to spot except in the measurement's own send block; `processWithdrawal` and `distribute` settle it
+  before asking HyperCore for USDC.
+- A first round that holds back a cost is `PENDING` until it goes out and is measured from then (against its send
+  block's mark, as a chunked round already was). Its baseline is the accounts now if quiet (no USDC in flight, no
+  unsettled close or perp move newer than the window, `_cleanBaseline`), else `_closeBase`: the realised USD taken when
+  the queue first moved perp USD to spot in a quiet period, valid while no perp close, leader activity or deposit came
+  after it and in the same funding hour; moves after it are counted in `perpOut`. Otherwise it waits. Moves and closes
+  of a measurement settled with its positions matched count as landed (`_landedThrough`).
+- A slice under 10 USD is no close (no fee, no round), so a few-dollar withdrawal touches nothing.
+- Residual: a stop step by the drawdown or overdue rule during a measurement spoils it (worst case kept); the leader's
+  stop counts as leader activity. A chain of withdrawals each sending closes can delay a waiting round (each costs its
+  sender his own close fee and slippage; no money moves to him).
+
+Deviations from the review's suggestions, with reasons:
+
+- H-3 "fits one call" counts perps only, not tokens at or above dust. Spot sales do not move the perp accounts'
+  realised USD or the positions hash, so a round whose perp closes go out in one call is measurable however many
+  token sales follow; counting tokens would let anyone push the count by sending a tracked token to the account.
+- M-1: one measurement at a time instead of joint settlement (above).
+- The withdrawal call itself sends its round only while the vault holds at most `CLOSES_PER_CALL` active assets (the
+  gas rule as before); otherwise the round is `PENDING` and measured in the next call, which sends every perp close.
+  Measured in M9: sending 8 closes after both walks over 30 assets in one call was 3.36M.
+- Size: deposits moved from `OpenVaultQueue` to `OpenVaultStop` and the distribution from `OpenVaultStop` to
+  `OpenVaultQueue`; Queue and Stop activate the vault by calling its own `activate` (code in Ops).
+
+Gas (`test/audit/M9_MarketsFitASmallBlock.t.sol`, method above; 60 listed, 22 perps + 8 tokens held unless stated):
+
+| Call | Precompile reads | CoreWriter actions | Chain gas (estimate) |
+|---|---|---|---|
+| deposit | 102 | 0 | 1.78M (25 + 5: 1.72M) |
+| withdrawal, round over several calls (sends none) | 96 | 2 | 1.94M (25 + 5: 1.90M) |
+| withdrawal, whole round of 8 markets in the call (measured) | 60 | 10 | 2.10M |
+| withdrawal, 30 active of which 8 perps hold (sends none, `PENDING`) | 68 | 2 | 1.72M |
+| `closeFor`, those 8 perp closes plus 14 flat perps read (measured) | 49 | 8 | 1.78M |
+| `closeFor` / `processWithdrawal`, 8 closes | 18-36 | 6-8 | 0.86M - 1.15M |
+| stop (`triggerEmergency`), 8 closes | 36 | 8 | 1.11M |
+| `emergencyClose`, 8 closes | 18-36 | 6-8 | 0.70M - 1.12M |
+
+All within 2.5M of a small block. The 4 extra reads per chunk (36 against 32) are the look-ahead past the call's
+last order (a market with nothing to send is marked done without taking a place).
+
+Interface changes (web ABIs to sync, `npm run contracts:sync`): new `reactivate(uint32)`; new constants
+`PRUNE_FLOOR_BLOCKS` (30), `IN_FLIGHT_FLOOR_BLOCKS` (10); new getter `pendingToCoreUntil()`; `MAX_PER_CALL` is 10
+(was 30); `emergencyClose(uint32[])` now reads its list in strict mode; `quotePrices()` returns (0, 0) while the
+vault is worth nothing at the leaver's side; `deposit` and `depositWithPermit` revert `VaultInsolvent` in that case.
+No event or error added. Internal: `CloseCost` gains `baseBlock`; `CoreOrders.closeRound` returns a `CloseResult`;
+`CoreValuation.markSkew` and `valueAndClosable` take the withdrawal's fraction. Deposits run in `OpenVaultStop`,
+`distribute` in `OpenVaultQueue` (same vault ABI).
+
+Sizes: OpenVault 24,026 B, OpenVaultQueue 24,012 B, OpenVaultOps 24,405 B, OpenVaultStop 21,279 B, CoreOrders
+11,723 B, CoreValuation 11,020 B (limit 24,576).
+
+Old tests changed (each says so): `ActiveMarkets.test_prune_*` and `test_maxActive_*` wait the prune floor;
+`H6.test_otherHoldersWithdrawalFirstInBlock_*` and `test_sendInTheBlockBefore_*` (were "worst case kept", now both
+measured); `H7.test_fixed_withdrawalSplitInTwoCallsInOneBlock_*` (now each part measured); `EmergencyDistribution.
+test_distribute_honoursWithdrawalsRequestedBeforeTheStop` (the hold comes back: the leader's stop spoiled it);
+`LeaderStrict.test_fixed_leaderConsumesUnclosedQuota` (hold cap); `PlatformTunables.test_smallStrictWithdrawal_*`
+(fee only on slices sent); `ReviewFixes.test_longQueuePaidInBatches` (10 per call); `Recovery.
+test_opsModule_calledDirectly_doesNothing` (module split).
+
+### Follow-up fixes (2026-12-25): H-2, exposure release on cancel, builder re-approval
+
+Not yet reviewed by a second person.
+
+| # | Issue | Fix | Status | Tests |
+|---|---|---|---|---|
+| H-2 | See the table above: a resting buy whose released cancel did not take effect fills after its token was pruned. | `prune` (strict, spot token) reverts `CannotPrune` while `PrecompileLib.spotBalance(vault, USDC).hold` is not 0, on top of the existing conditions (no counted resting order, prune window passed, balance under 10 USD at a readable oracle). USDC on hold is the USDC the vault's resting spot buys lock, perp margin not included (knowledge P8; see "Facts this relies on"). So a buy whose cancel failed keeps every token unprunable until it fills (its token then holds a balance, is counted in the NAV and cannot be pruned) or is really gone. The reverse path: a token's own `hold` is what a resting sell of it locks; `CoreValuation.untrackSpot` also refuses a token with any of it on hold. It does not change the NAV (the sell's fill brings USDC, which is always counted, and `total` already includes the held tokens, which the dust check reads), but it keeps "nothing rests on a pruned token" and costs no extra read. | done | `ReviewActiveSet.test_fixed_H2_releasedCancelLeavesRestingBuy_pruneRefusedWhileUsdcOnHold_fillCounted`, `test_fixed_H2_tradingKeyAlone_pruneRefused_oneUnitBuyMovesNothing`, `test_fixed_H2_cancelTookEffect_pruneAllowed`, `test_fixed_H2_buyRestingOnAnotherToken_noTokenPruned`, `test_fixed_H2_restingSellOfDust_pruneRefusedUntilGone` |
+| ER-1 | A cancel sent soon after its order can run first on HyperCore and find nothing (the order of actions is not documented, W8; failures are silent, W6). `cancelOrder` released the order's notional from `restingOpen` at once, so resting opening perp orders could stack past `maxExposureBps` (place, cancel in the same block, repeat). | `cancelOrder` releases a counted order (its notional from `restingOpen` and its market's `resting` count) only if the order was placed at least `PRUNE_FLOOR_BLOCKS` (30) blocks and `CANCEL_RELEASE_SECONDS` (30) seconds earlier. An earlier cancel still sends the HyperCore cancel, and the order stays counted until a later `cancelOrder` (resending a cancel is harmless). Each client id's placement block and time are stored for good (`cloidPlaced`), and any order naming a client id used before reverts `CloidRequired`, so a cancel by id can only ever reach the order it was given to. The market count is kept with the notional (not only the notional) so a market whose early cancel failed also waits for its prune. | done | `ReviewCancelRelease.test_cancelBeforeTheFloor_sentButKeepsTheOrderCounted`, `test_cancelNeedsBlocksAndSeconds`, `test_failedEarlyCancels_cannotStackRestingOrdersPastTheCap`, `test_cloidNeverReused` |
+| B-1 | A vault approves the builder fee only at activation, so a later `VaultFactory.setBuilder` never reached existing vaults (design doc, "Next mainnet deploy"). | `approveBuilder()` on the vault: reads the factory's current `builder` and `builderMaxFeeRate`; does nothing when the builder is zero; otherwise stores them on the vault (`builder()`, `builderMaxFeeRate()`), sends `approveBuilderFee` and emits `BuilderApproved`. Anyone can call it when the factory's values differ from the vault's; when they are the same only the leader can (to resend after a silent failure), and an outsider's call does nothing, so nobody can make the vault's account send a stream of actions. Before activation it activates first (as every call does). Strict-vault CoreWriter orders carry no builder field, so the fee applies only to orders sent through the HyperCore API (the Agent-mode key); that is expected. | done | `BuilderApproval.test_approveBuilder_*` |
+
+Why the rules are sound:
+
+- **No fill on a pruned token.** A spot buy is the only way a token balance grows from the vault's own orders, and
+  every buy goes through `placeOrder`, which activates the token. A buy that is still on its way is covered by the
+  prune window (orders and cancels at least 30 blocks old); a buy that rests holds USDC, so `hold` is not 0 and no token
+  leaves; a buy that filled left a balance, so its token fails the dust check. The precompile shows the account as of
+  the block's start (P2), which is after the 30-block window, so a resting buy is visible. Only the vault's own orders
+  can put USDC on hold, so an outsider cannot block a prune; the leader can (by resting a buy), as he already can with
+  any counted order, and that only keeps an asset in the walks (gas, `MAX_ACTIVE`).
+- **No stacking past the cap.** HyperCore runs an action "up to a few seconds" after its block (W5; ~4 s observed, V7).
+  A cancel sent 30 blocks and 30 seconds after its order cannot run before it, so the race of W8 cannot leave a released
+  order resting. A cancel that fails for another reason after that (W6) still releases; that order then rests outside
+  `restingOpen` until it fills or the leader cancels it again: bounded by one order per failed late cancel, not
+  repeatable at will within a block.
+- **Builder approval.** The approved rate is the factory's (owner = Safe); an approval only allows orders that name
+  the builder to pay up to that rate, and only the Agent-mode key's API orders can name it. No money moves.
+
+Facts this relies on: the H-2 fix assumes the spot-balance precompile's `hold` for USDC equals the USDC locked by
+resting spot buys and excludes perp margin (the owner's statement, named P7 in the brief). **It is not in
+`docs/knowledge/hyperliquid-facts.md` yet** (that file's P7 is the `accountMarginSummary` fact); it should be added
+with its source, and confirmed on testnet: a resting spot buy shows in `hold`, a filled or cancelled one leaves it, open
+perp positions leave it at 0 in standard account mode (the vault sets standard mode at activation; in unified mode, X8,
+holds may include more and prunes of tokens would be refused while perps are open, which costs gas, not money). If
+`hold` read 0 for a resting buy, the fix would fall back to the release rule (ER-1) alone, which closes the W8 race but
+not a cancel that fails late.
+
+Simulator: the stock simulator returns `hold` 0 and ignores cancels. `lib/hyper-evm-lib` is a submodule, so it is not
+changed; `test/mocks/SpotHoldSim.sol` (`SpotHoldHyperCore`, etched over the simulator's HyperCore with no storage of its
+own, and `SpotHoldPrecompile` at 0x801) adds the hold of an account's resting spot orders (a buy holds its quote at the
+limit price, a sell its base) and `dropPending` to model a cancel that took effect. Only the H-2 tests install it.
+
+Interface changes (web ABIs to sync, `npm run contracts:sync`): new `approveBuilder()`, event
+`BuilderApproved(address indexed builder, uint64 maxFeeRate)`, getter `cloidPlaced(uint128) returns (uint64 blockNumber,
+uint64 timestamp)`, constant `CANCEL_RELEASE_SECONDS` (30). Changed behaviour: `cancelOrder` releases only orders past
+both floors; `placeOrder` reverts `CloidRequired` for any client id used before (IOC and reduce-only included; 0 still
+means none); `prune` refuses a token while USDC or the token is on hold. `prune` and `approveBuilder` run in
+`OpenVaultStop` (same vault ABI). The factory is unchanged (the vault reads its existing `builder()` and
+`builderMaxFeeRate()` through `IPlatformBuilder`). The site's terminal should wait 30 blocks / 30 s before a cancel it
+relies on to free room, or call cancel again later.
+
+Old tests changed (each says so): `ActiveMarkets.test_prune_restingOrderCountedUntilReleasedAndLanded` and
+`H1_TradeFeeUnsizedOrder.test_fixed_sizedOrdersThatNeverFillTakeNothing` wait the release floors before their cancels;
+`ReviewActiveSet.test_openH2_*` became `test_fixed_H2_*`.
+
+Sizes after the follow-up: OpenVault 24,150 B, OpenVaultQueue 24,113 B, OpenVaultOps 23,727 B, OpenVaultStop
+23,160 B, CoreOrders 11,723 B, CoreValuation 11,045 B (limit 24,576). Gas (M9) unchanged within noise: worst call
+2.10M chain gas (withdrawal with its one-call round), deposit 1.78M, every chunk under 1.2M. A `placeOrder` with a
+client id costs one more storage write (~22k); a strict token `prune` one more precompile read.
+
+### Second independent review (2026-12-25) and fixes
+
+Findings of the second review of `feat/no-market-caps` (PoCs in `contracts/test/review2/`, now regressions named
+`test_fixed_*`), and what was done. Not yet reviewed by a second person.
+
+| # | Finding | Fix | Status | Tests (`test/review2/`) |
+|---|---|---|---|---|
+| R2-H3 | **H-3 residual.** "Fits one call" was still the leader's to set: eight 100 USD dust positions made every large exit count 9 perp slices, `UNMEASURED`, and its whole hold (up to 5%) was kept; and the leader's second address, leaving right after one no-fill order of the leader, got its whole hold back (the leader exception). | A first round is **measured over all its calls**: the baseline is taken before its first call, each call adds what its orders should add (`expected`) and the hash of what each market it walked holds once they fill (`positions`, a sum), and the cost settles after the last call (`CloseCost.sentBlock`: PENDING → SENDING → the last call's block). The "fits one call" distinction is gone. The withdrawal that starts a round **holds the measurement** (`_measuring`) from its first try until its round is out and settled: no other withdrawal's closes, no funds request and no deposit to HyperCore go out meanwhile, and any `processWithdrawal`/`closeFor` call sends that round's next chunk, so it never waits on a caller. The baseline waits for a **quiet account** (no close, funds request, leader activity or deposit in flight within `coreCreditBlocks`, not in an hour's last 2 × `coreCreditBlocks` seconds), at most 4 × `coreCreditBlocks` blocks; the leader's order before an exit therefore only delays it. A window that still cannot be measured keeps **one fixed estimate from everyone alike** (`CloseCost.keep` = half the hold, at most 5% of the withdrawal): no leader exception, no all-or-nothing. | done | `R2_H3Residual.test_fixed_H3residual_dustPositions_roundMeasuredOverTwoCalls`, `test_fixed_H3residual_leaderAltPaysTheSame`, `test_fixed_H3residual_leaderTradesInTheWindow_sameEstimateForAnyone`; `R2_Fixes.test_view_closeCostFollowsTheRound`; `review/ReviewWorstCase.test_fixed_nineSlicesMeasuredOverTwoCalls_leaderActivityOnlyDelays`; `audit/M9.*` |
+| R2-M1 | A round that waited could be followed by a retry in the same block (stale `roundAt`, free USDC read at the block's start): over-closing at a doubled band and voiding its own measurement. | `roundAt` is set when a strict round's last call goes out; a new round is refused while this withdrawal's measurement runs or within `coreCreditBlocks` of the vault's last close (`_busy`). | done | `R2_RetryRightAfterRound.test_fixed_retryInTheBlockRoundOneGoesOut_refused`, `test_fixed_noRetryWhileOwnMeasurementRuns` |
+| R2-M2a | Spot sales were never measured: a round with no perp close refunded the hold before the sale ran, and its band-edge fill was the stayers'. | A sale adds its notional at the token's oracle to `expected` and the token's balance once sold to `positions`; the measurement reads `CoreValuation.cashValue`: the realised USD of every perp dex **plus spot USDC plus HyperCore vault equity**, so a sale's USDC counts and moves between perp, spot and dexes, and vault exits, change nothing. | done | `R2_SocializedSlippage.test_fixed_spotSale_measured_leaverPaysTheSlippage` |
+| R2-M2b | The hold was capped at 5% of the exit, so a measured cost above it was the stayers'. | The hold is the whole worst case (`closeSlippageBps` + taker fee on the close notional, at most what the withdrawal is worth); a measured cost is charged in full. The 5% cap (`MAX_HOLD_BPS`) bounds only what an unmeasured round keeps. | done | `R2_SocializedSlippage.test_fixed_holdNotCapped_measuredCostChargedInFull`; `review/ReviewWorstCase.test_fixed_magnitudeAtTenTimes_measuredAndRefunded` |
+| R2-M2c | The queue's perp→spot move in the measurement's send block was booked in `perpOut` when sent; refused (W6), the cost read 0. | No funds request at all while a measurement runs (`_requestFunds` returns while `_measuring` is set); `perpOut`, `perpOutBlock`, `_closeBase` and `_noteBase` are gone (the measurement reads perp and spot USD together, so a move between them needs no bookkeeping); a baseline waits until the last funds request is `coreCreditBlocks` old, so a request (landed or refused) is in it either way. | done | `R2_SocializedSlippage.test_fixed_refusedTransfer_cannotZeroTheCost`, `test_fixed_refusedTransferBeforeTheRound_measuredAfterIt` |
+| R2-L | `approveBuilder` let the owner raise every existing vault's builder-fee cap without bound (`setBuilder` had none). | `VaultFactory.MAX_BUILDER_FEE_RATE` = 100 tenths of a bp (0.1% of an API order's notional), checked in `setBuilder` and the constructor. The knowledge file states no Hyperliquid limit, so this is the platform's own bound, chosen so that the owner can never make an existing vault pay more than 0.1% on API orders; the next deploy plans 50 (`docs/PARAMETERS.md`). An outsider passes on only a rate no higher than the vault's; a raise needs the leader's call. | done | `R2_BuilderRate.test_fixed_setBuilder_rateCappedInCode`, `test_fixed_outsiderCannotRaiseTheRate_leaderCan`, `test_fixed_outsiderPassesOnALowerRateOrANewBuilder`; `BuilderApproval.*` |
+| R2-I1 | `count`/`closeNotional` were sized on the shares before the performance fee, so a slice the close (sized on the burned shares) skipped could be charged. | `CoreValuation.markSkew` and `valueAndClosable` return each position's size and close price and each token's value; the withdrawal sizes its slices on the burned shares, whole size units as `closeRound` does (`_perpSlices`, `_slices`). `count` is gone. | done | `PlatformTunables.test_smallStrictWithdrawal_closesItsShareAndPays` (exact to 2 micro-USDC) |
+| R2-I2 | A `closeFor` that settled another withdrawal's measurement then reverted `NotReady`, rolling the settlement back. | `_closeOwnMarkets` returns `SETTLED` in that case and `_sendCloses` returns true: the call succeeds and the settlement stands. | done | `R2_Fixes.test_fixed_closeFor_settlesAnotherMeasurementWithoutReverting` |
+| R2-I3 | `SPOT_HAIRCUT_BPS` was declared but unused, and the NatSpec said tokens were valued with a haircut. | Constant deleted; `coreValue` NatSpec: tokens at their perp's oracle, no haircut. | done | — |
+| R2-I4 | A late IOC buy that filled after its token was pruned could not be brought back by anyone. | `reactivate(asset)` also takes a listed spot pair whose token the vault holds at least 10 USD of (at its oracle) off the tracked list: anyone, outside `MAX_ACTIVE`, also after a stop; it waits (`NotReady`) while a measurement runs, except after a stop. | done | `R2_Fixes.test_fixed_reactivateSpot_anyone_aboveDustOnly`, `test_fixed_reactivateSpot_pastMaxActive`, `test_fixed_reactivateSpot_waitsForAMeasurement_notAfterAStop` |
+| R2-I5 | Deposits add all of `totalHeld` to the NAV they are priced at, though part will be refunded. | Kept, documented in `_deposit`: counting it in full is the conservative side for the holders already in (a deposit priced below it could be timed just before a kept hold settles and take part of it); the depositor pays at most their share of what is later refunded, and `quotePrices` shows it. | accepted (documented) | — |
+| R2-UX1 | The site could not show a withdrawal's pending hold. | New views `closeCost(id)` (the `CloseCost` struct: `held`, `keep`, `sentBlock` state, baseline) and `measuring()` (whose round holds the measurement). | done | `R2_Fixes.test_view_closeCostFollowsTheRound` |
+| R2-UX2 | A strict `processWithdrawal` could start a retry round only with a market list. | A strict vault closes its own markets, so `processWithdrawal` starts the retry with an empty list. | done | `R2_Fixes.test_fixed_strictRetryFromProcessWithdrawal_emptyList` |
+| R2-UX3 | Can anyone continue a round after the withdrawal is paid? | Yes, and confirmed by a test: `closeFor` and `processWithdrawal` take no signature of the withdrawer's; NatSpec says so. | done (confirmed) | `R2_Fixes.test_fixed_paidWithdrawal_roundContinuedByAnyone` |
+| R2-M9 | The reviewer estimated 2.6-2.9M for the worst unmeasured call with tracked HIP-3 dexes and a payment queue. | Measured (below) with 8 perp dexes and 10 queued payments: a withdrawal sending its 8-market round in the call reached 2.56M with 5 payments on the side. Now a deposit or withdrawal pays at most 3 queued withdrawals on the side (`ON_THE_SIDE`, was 5) and a withdrawal that sends its whole round itself at most 1; `processWithdrawal` with a round 3 (was 5). Every call under 2.5M. | done | `audit/M9_MarketsFitASmallBlock.*` |
+
+**Why the measurement over several calls is sound.** The settlement compares two numbers the vault reads as of a
+block's start (knowledge P2), the account's USD (`cashValue`) and the positions hash, with what its own orders should
+have produced. That holds only if nothing else changed them between the baseline and the settlement:
+
+- Nothing of the vault's own does: while a withdrawal holds the measurement no other withdrawal's closes go out (they
+  wait, or the call is redirected to the holder's round), no funds request (`_requestFunds` returns), no deposit to
+  HyperCore (`_deployIdle` returns), no token is pruned or reactivated (both refuse), and a retry of the same
+  withdrawal is refused. Moves between perp, spot and dexes, and HyperCore vault exits, leave `cashValue` unchanged.
+- Whatever was sent before has landed: the baseline needs the last close, funds request and leader activity to be
+  `coreCreditBlocks` old (W5) or a settled measurement to have seen its closes land, and no deposit in flight.
+- The leader's activity after the baseline, any stop step (`closeSends`), a funds request or deposit after the
+  baseline, or a new funding hour (M6) make the window unmeasurable; a position or balance that differs from the sum
+  after `coreCreditBlocks` (a partial fill, a resting order that filled, a token sent in) does too. Then the fixed
+  estimate is kept, whoever withdraws.
+- Each call's `expected` is priced at its own block (the perp mark, M2, and the token oracle), and each market is walked
+  once per round (`_closedInRound`), so the sums over calls equal one call over all markets. A flat market adds
+  nothing to the hash, so pruning a flat perp mid-round changes nothing; a token with dust would, so tokens wait.
+
+**Why one fixed estimate.** Any rule that keeps more or less depending on who spoiled a window lets the leader pick who
+pays (R2-H3). With one estimate the leader's second address pays like anyone. Half the worst case: a leaver who spoils
+their own window (below) gains only when the real cost is above half the band; someone who spoils another's gains at
+most their share of half the hold. Capped at 5% of the withdrawal.
+
+Deviations from the review's suggestions, with reasons:
+
+- Spot sales are measured by the same hash-and-USD scheme rather than by keeping the spot share of the hold; spot USDC
+  is read with the perp accounts, which also removed `perpOut`.
+- The retry guard uses the vault's last close (any withdrawal's or the stop's), not only this withdrawal's.
+- No funds request runs during a measurement (stricter than "no perp USD in its send block"): spot USDC is now
+  measured too, so a bridge out of spot would show as cost.
+- The baseline waits for a quiet account instead of measuring across leader activity; it also skips an hour's last
+  2 × `coreCreditBlocks` seconds, which the review did not ask for, so that a last-second exit is measured in the next
+  hour instead of keeping the estimate.
+- `sellUntrackedSpot`'s checks moved into `CoreOrders.sellOffList` (size; same vault ABI and event).
+
+Residual risks:
+
+| # | Risk | Bound | Status |
+|---|---|---|---|
+| R2-1 | A leaver can make their own window unmeasurable and keep the estimate instead of the measured cost: by sending a tracked token to the vault's account during it, by withholding the round's calls until the hour turns (if nobody else calls), or by pulling the bids its closes would hit (a partial fill). | Pays at least half the worst case; gains only when the real cost is above that (thin books), at most half the hold. | accepted |
+| R2-2 | The leader (by trading during someone's window) or anyone (by sending a tracked token to the account) can make another holder's window unmeasurable. | The victim pays the estimate instead of the measured cost: at most half the hold, at most 5% of the exit; the spoiler gains only their share of the difference and pays a token transfer or an order. | accepted |
+| R2-3 | While a measurement runs, no USDC comes from HyperCore and deposits stay on HyperEVM; each measured round also waits up to `coreCreditBlocks` after the last funds request. Payments that need HyperCore USDC can lag by about `coreCreditBlocks` + the round's calls per measured withdrawal ahead (seconds each), longer while the leader keeps trading (at most 4 × `coreCreditBlocks` blocks, then unmeasured). | Payments from HyperEVM cash (the liquidity buffer) are not delayed; anyone's call pushes the open round. | accepted (cost on users) |
+| R2-4 | HyperCore vault equity is in the measured USD: its PnL during the window (seconds) enters the measured cost, either way. | Small (seconds of a vault's PnL on the vault's stake); no strict vault adds HyperCore vaults by trading. | accepted |
+| R2-5 | Measurements are not first come, first served: a later withdrawal may take the measurement before an earlier waiting one. | Delay only; each pays its own closes. | accepted |
+| R2-6 | Spot measurement assumes a sale's USDC shows in spot `total` when its token balance shows the sale, and that the spot taker fee is taken from the USDC received (so it is in the measured cost). Neither is in the knowledge file. A fee taken in the token would leave the balance off the hash: the round keeps the estimate. | Worst case the estimate for vaults holding tokens. | testnet item |
+| R2-7 | The hour margin and the 4-window wait assume about one small block a second (W9). | Slower blocks only lengthen the wait; faster ones shorten it. | accepted |
+
+Gas (`test/audit/M9_MarketsFitASmallBlock.t.sol`, method above, plus 40k per USDC transfer for Circle's proxied token
+beyond the mock's; 67 listed, 22 perps + 8 tokens held, 7 HIP-3 dexes with USDC (8 perp dexes in every NAV read), 10
+withdrawals queued when Alice leaves):
+
+| Call | Precompile reads | CoreWriter actions | USDC transfers | Chain gas (estimate) |
+|---|---|---|---|---|
+| deposit (pays 3 queued) | 109 | 0 | 6 | 2.29M (25 + 5: 2.23M) |
+| withdrawal, round over several calls (sends none, pays 3) | 102 | 2 | 3 | 2.20M (25 + 5: 2.13M) |
+| withdrawal, whole round of 8 markets in the call (pays 1) | 73 | 8 | 1 | 2.26M |
+| withdrawal, 30 active of which 8 perps hold (sends none) | 74 | 2 | 3 | 2.00M |
+| `closeFor`, those 8 perp closes plus 14 flat perps read | 58 | 8 | 0 | 1.92M |
+| `closeFor` / `processWithdrawal`, a chunk (pays up to 3) | 18-45 | 6-8 | 0-3 | 1.05M - 1.41M |
+| `processWithdrawal` settling a round (pays up to 10) | 21-39 | 0-2 | 1-9 | 1.06M - 1.64M |
+| stop (`triggerEmergency`), 8 closes | 36 | 8 | 0 | 1.11M |
+| `emergencyClose`, 8 closes | 18-36 | 6-8 | 0 | 0.70M - 1.12M |
+
+Interface changes (web ABIs to sync, `npm run contracts:sync`): new views `closeCost(uint256) returns (CloseCost)` and
+`measuring() returns (uint256)`; getters `perpOut()` and `perpOutBlock()` removed; `CloseCost` gains `keep` (uint120)
+and `sent` (bool); `reactivate(uint32)` also takes listed spot pairs and reverts `NotReady` while a measurement runs
+(not after a stop); `approveBuilder()` sends a higher rate only for the leader; VaultFactory: constant
+`MAX_BUILDER_FEE_RATE` (100), `setBuilder` and the constructor revert `InvalidParams("builderMaxFeeRate")` above it. No
+event or error added. Internal constants (read by the site from source): `ON_THE_SIDE` 3 (was 5), `MAX_HOLD_BPS` now
+caps what an unmeasured round keeps, not the hold (`web/lib/vaults/math.ts` caps the hold with it and must change: the
+hold is the whole worst case, the unmeasured keep min(hold / 2, 5% of the withdrawal)), new `UNMEASURED_KEEP_BPS`
+(5000) and `SENDING`; `SPOT_HAIRCUT_BPS` removed. Libraries (relinked at deploy): `CoreValuation.markSkew(perps)` and
+`valueAndClosable(dexes, spots, vaults)` return per-market arrays, new `cashValue`, `rawUsd` removed;
+`CoreOrders.positionsHash(perps, spots)`, `sellUntrackedSpot` replaced by `sellOffList`; `CloseResult.sent` replaces
+`perpsDone`/`perpSent`; `CloseBase` removed. `ARCHITECTURE.md` (ON_THE_SIDE 5, `perpOut` in the measurement) and the
+generated `gitbook/reference` need a refresh.
+
+Old tests changed (each says so in its comment): `H6_CloseCostStaleBaseline` (drivers run longer: a round waits for a
+quiet account), `H7_CloseCostVoided` (`test_fixed_withdrawalInLastBlockOfHour_waitsForTheNextHourAndIsMeasured`, was
+"worst case kept"; `test_fixed_leaderOrderJustBeforeOwnExit_roundWaitsAndIsMeasured`, was "worst case kept"; new
+`test_fixed_roundCrossingTheHour_keepsTheFixedEstimate`), `ReviewWorstCase` (`test_fixed_nineSlicesMeasuredOverTwoCalls_
+leaderActivityOnlyDelays` replaces the leader exception test; `test_fixed_magnitudeAtTenTimes_measuredAndRefunded`
+replaces the 5% hold cap test; the others wait for the funds request), `LeaderStrict`
+(`test_fixed_leaderOrderInTheWindow_fixedEstimateKept`, was "nothing charged"; the quota test's hold is uncapped),
+`EmergencyDistribution.test_distribute_honoursWithdrawalsRequestedBeforeTheStop` (the stop keeps the estimate),
+`ReviewQueueGas` (3 on the side), `BuilderApproval` (raises need the leader), `WithdrawalClosing` and
+`PlatformTunables.test_existingVault_readsCloseRetryDelay` (retries wait `coreCreditBlocks` after the last close),
+`ActiveMarkets.test_round_*`, `OutsiderAttacks.test_fixed_withdrawWithNoMarkets_*`, `H3_RogueClone`, `H11` control
+(more calls), `M9` (new scenario).
+
+Sizes: OpenVault 23,680 B, OpenVaultQueue 24,425 B, OpenVaultOps 23,532 B, OpenVaultStop 23,978 B, CoreOrders
+12,814 B, CoreValuation 11,316 B, VaultFactory 14,866 B (limit 24,576).

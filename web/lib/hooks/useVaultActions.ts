@@ -170,6 +170,14 @@ export function useVaultActions(vault: Address) {
     emergencyClose: (markets: readonly number[]) =>
       run('emergencyClose', () => writeContract(config, { ...base, functionName: 'emergencyClose', args: [markets] })),
     revokeAgent: () => run('revokeAgent', () => writeContract(config, { ...base, functionName: 'revokeAgent' })),
+    /** Approves the factory's current builder fee for the vault's HyperCore account: anyone for a rate no higher than
+     *  the vault's, the leader for a raise (or to resend it). Does nothing otherwise. */
+    approveBuilder: () =>
+      run('approveBuilder', () => writeContract(config, { ...base, functionName: 'approveBuilder' })),
+    /** Strict mode: puts listed market `asset` (spot tokens as 10000 + spot index) the walks stopped reading back in the
+     *  active set; anyone. Reverts NotReady while a closing-cost measurement runs. */
+    reactivate: (asset: number) =>
+      run('reactivate', () => writeContract(config, { ...base, functionName: 'reactivate', args: [asset] })),
     recover: (kind: number, args: `0x${string}`) =>
       run('recover', () => writeContract(config, { ...base, functionName: 'recover', args: [kind, args] })),
     moveUsdc: (usd: bigint, toPerp: boolean) =>

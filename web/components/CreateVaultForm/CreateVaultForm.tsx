@@ -1,26 +1,64 @@
 'use client';
 
 import React, { useEffect, useMemo, useState } from 'react';
+import clsx from 'clsx';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useTranslations } from 'next-intl';
 
+import { Link } from '@/i18n/routing';
 import { useHyperEvmBalances } from '@/lib/hooks/useHyperEvmBalances';
 import { useMarkets } from '@/lib/hooks/useMarkets';
 import { createVaultSchema, TradingMode, type CreateVaultFormValues } from '@/lib/types/vault';
+import Button from '@/ui/Button/Button';
 import Input from '@/ui/Input/Input';
 
-import AdvancedSettings from './AdvancedSettings';
+import CreatePreview from './CreatePreview';
+import ExposureField from './ExposureField';
 import FeeBlock from './FeeBlock';
 import MarketsBlock from './MarketsBlock';
 import ModeChoice from './ModeChoice';
+import RuleRows from './RuleRows';
 import SeedBlock from './SeedBlock';
 import SubmitPanel from './SubmitPanel';
-import { ADVANCED, DEFAULTS, STRICT } from './formMath';
+import { creationGas, DEFAULTS, type PctKey } from './formMath';
 import { useCreateVault } from './useCreateVault';
 import { useFactoryReads } from './useFactoryReads';
 import styles from './CreateVaultForm.module.scss';
 
+const STEPS = ['basics', 'mode', 'rules', 'terms', 'seed'] as const;
+type StepKey = (typeof STEPS)[number];
+/** The fields each step owns: Continue is offered once they are valid. */
+const FIELDS: Record<StepKey, (keyof CreateVaultFormValues)[]> = {
+  basics: ['name', 'symbol'],
+  mode: ['mode'],
+  rules: ['markets', 'maxExposureX', 'priceBandPct', 'maxOrderNotionalPct', 'maxDrawdownPct', 'initialAgent'],
+  terms: [
+    'performanceFeePct',
+    'lockupHours',
+    'entryFeePct',
+    'closeFeePct',
+    'closeSlippagePct',
+    'minLeaderSharePct',
+    'liquidityBufferPct',
+  ],
+  seed: ['seedUsdc'],
+};
+const STRICT_RULES: readonly PctKey[] = ['priceBandPct', 'maxOrderNotionalPct', 'maxDrawdownPct'];
+const TERMS: readonly PctKey[] = [
+  'lockupHours',
+  'entryFeePct',
+  'closeFeePct',
+  'closeSlippagePct',
+  'minLeaderSharePct',
+  'liquidityBufferPct',
+];
+
+/**
+ * Creating a vault in five steps (name, mode, rules, terms, seed) beside a live preview of the card and the terms
+ * depositors will see. Every bound comes from the factory's limits or the contracts' constants; the create flow
+ * itself (Terms, approval, createVault) is useCreateVault.
+ */
 const CreateVaultForm: React.FC = () => {
   const t = useTranslations('CreateVault');
   const balances = useHyperEvmBalances();
@@ -28,11 +66,11 @@ const CreateVaultForm: React.FC = () => {
   const factoryReads = useFactoryReads();
   const { factory, limit, platformFloor } = factoryReads;
   const [editMarkets, setEditMarkets] = useState(false);
+  const [step, setStep] = useState(0);
 
   const form = useForm<CreateVaultFormValues>({
     resolver: zodResolver(createVaultSchema),
     defaultValues: DEFAULTS,
-    // The button stays off until the form is valid, so a field shows its error once left, not on submit.
     mode: 'onTouched',
   });
   const {
@@ -40,14 +78,17 @@ const CreateVaultForm: React.FC = () => {
     handleSubmit,
     watch,
     setValue,
+    trigger,
     getFieldState,
     formState: { errors },
   } = form;
-  const { step, agentKey, generateKey, onSubmit, txError } = useCreateVault(
-    setValue,
-    factoryReads.creationFee,
-    factoryReads.minCoreGas,
-  );
+  const {
+    step: txStep,
+    agentKey,
+    generateKey,
+    onSubmit,
+    txError,
+  } = useCreateVault(setValue, factoryReads.creationFee, factoryReads.minCoreGas);
 
   // The leader's minimum share starts at what the platform requires (Platform settings); the leader may raise it.
   useEffect(() => {
@@ -56,97 +97,194 @@ const CreateVaultForm: React.FC = () => {
     }
   }, [platformFloor, getFieldState, setValue]);
 
-  const mode = watch('mode');
-  const strict = mode === TradingMode.Strict;
+  const values = watch();
+  const strict = values.mode === TradingMode.Strict;
   const marketLabel = useMemo(() => new Map((markets.data ?? []).map((m) => [m.asset, m.label])), [markets.data]);
   const shortLabel = (asset: number) => (marketLabel.get(asset) ?? `#${asset}`).replace(/-PERP$/, '');
 
   if (!factory) return <p className={styles.note}>{t('notDeployed')}</p>;
 
   const fieldError = (key: keyof CreateVaultFormValues) => (errors[key] ? t('invalid') : undefined);
-  const advancedOpen =
-    [...ADVANCED, ...(strict ? STRICT : []), 'initialAgent' as const].some((field) => fieldError(field)) || undefined;
+  const key = STEPS[step];
+  const gas = creationGas(strict ? values.markets.length : 0);
+  const next = async () => {
+    if (await trigger(FIELDS[key])) setStep((s) => Math.min(STEPS.length - 1, s + 1));
+  };
 
-  return (
-    <form
-      className={styles.layout}
-      onSubmit={handleSubmit(onSubmit)}
-      noValidate
-    >
-      <div className={styles.form}>
-        <ModeChoice
-          mode={mode}
-          onPick={(next) => setValue('mode', next)}
+  let body: React.ReactNode = null;
+  if (key === 'basics')
+    body = (
+      <div className={styles.nameRow}>
+        <Input
+          id="name"
+          label={t('name')}
+          placeholder="Alpha Basis"
+          error={fieldError('name')}
+          {...register('name')}
         />
-
-        <div className={styles.nameRow}>
-          <Input
-            id="name"
-            label={t('name')}
-            placeholder="Alpha Basis"
-            error={fieldError('name')}
-            {...register('name')}
-          />
-          <Input
-            id="symbol"
-            label={t('symbol')}
-            placeholder="ovALPHA"
-            error={fieldError('symbol')}
-            {...register('symbol')}
-          />
-        </div>
-
-        {strict ? (
-          <MarketsBlock
-            markets={markets.data ?? []}
-            allowedSpots={factoryReads.allowedSpots}
-            allowedHip3={factoryReads.allowedHip3}
-            selected={watch('markets')}
-            onChange={(next) => setValue('markets', next, { shouldValidate: true })}
-            editing={editMarkets}
-            onEditing={setEditMarkets}
-            invalid={Boolean(errors.markets)}
-            shortLabel={shortLabel}
-          />
+        <Input
+          id="symbol"
+          label={t('symbol')}
+          placeholder="ovALPHA"
+          error={fieldError('symbol')}
+          {...register('symbol')}
+        />
+        <p className={styles.hint}>{t('basicsHint')}</p>
+      </div>
+    );
+  if (key === 'mode')
+    body = (
+      <ModeChoice
+        mode={values.mode}
+        onPick={(mode) => setValue('mode', mode, { shouldValidate: true })}
+      />
+    );
+  if (key === 'rules')
+    body = strict ? (
+      <>
+        <MarketsBlock
+          markets={markets.data ?? []}
+          allowedSpots={factoryReads.allowedSpots}
+          allowedHip3={factoryReads.allowedHip3}
+          selected={values.markets}
+          onChange={(list) => setValue('markets', list, { shouldValidate: true })}
+          editing={editMarkets}
+          onEditing={setEditMarkets}
+          invalid={Boolean(errors.markets)}
+          shortLabel={shortLabel}
+        />
+        <p className={styles.hint}>{t('marketsNoCap', { count: values.markets.length })}</p>
+        {gas.bigBlock ? (
+          <div className={styles.bigBlock}>
+            <p>{t('bigBlock', { count: values.markets.length, gas: (Number(gas.limit) / 1e6).toFixed(1) })}</p>
+            <Link href="/docs/leaders/create-a-vault">{t('bigBlockDocs')}</Link>
+          </div>
         ) : null}
-
+        <ExposureField
+          value={values.maxExposureX}
+          onChange={(x) => setValue('maxExposureX', x, { shouldValidate: true })}
+        />
+        <RuleRows
+          form={form}
+          limit={limit}
+          keys={STRICT_RULES}
+          fieldError={fieldError}
+        />
+      </>
+    ) : (
+      <>
+        <div className={styles.block}>
+          <span className={styles.label}>{t('agentKey')}</span>
+          <p className={styles.hint}>{t('agentKeyHint')}</p>
+          <div className={styles.agentRow}>
+            <Input
+              id="initialAgent"
+              aria-label={t('agentAddress')}
+              placeholder={t('agentAddress')}
+              error={fieldError('initialAgent')}
+              {...register('initialAgent')}
+            />
+            <Button
+              theme="secondary"
+              onClick={generateKey}
+            >
+              {t('generateKey')}
+            </Button>
+          </div>
+          {agentKey ? <p className={styles.hint}>{t('keyStored')}</p> : null}
+        </div>
+        <RuleRows
+          form={form}
+          limit={limit}
+          keys={['maxDrawdownPct']}
+          fieldError={fieldError}
+        />
+      </>
+    );
+  if (key === 'terms')
+    body = (
+      <>
         <FeeBlock
-          value={watch('performanceFeePct')}
+          value={values.performanceFeePct}
           max={limit.performance}
           onChange={(value) => setValue('performanceFeePct', value, { shouldValidate: true })}
           error={fieldError('performanceFeePct')}
         />
-
+        <RuleRows
+          form={form}
+          limit={limit}
+          keys={TERMS}
+          fieldError={fieldError}
+        />
+      </>
+    );
+  if (key === 'seed')
+    body = (
+      <>
         <SeedBlock
-          value={watch('seedUsdc')}
+          value={values.seedUsdc}
           balance={balances.usdc}
           onChange={(value) => setValue('seedUsdc', value, { shouldValidate: true })}
           error={fieldError('seedUsdc')}
         />
-
-        <AdvancedSettings
+        <SubmitPanel
           form={form}
           strict={strict}
-          limit={limit}
-          fieldError={fieldError}
-          agentKey={agentKey}
-          onGenerateKey={generateKey}
-          open={advancedOpen}
+          creationFee={factoryReads.creationFee}
+          minCoreGas={factoryReads.minCoreGas}
+          balances={balances}
+          step={txStep}
+          txError={txError}
         />
-      </div>
+      </>
+    );
 
-      <SubmitPanel
-        form={form}
-        strict={strict}
-        creationFee={factoryReads.creationFee}
-        minCoreGas={factoryReads.minCoreGas}
-        platformShare={factoryReads.platformShare}
-        balances={balances}
-        step={step}
-        txError={txError}
-        shortLabel={shortLabel}
-      />
-    </form>
+  return (
+    <>
+      <nav
+        className={styles.stepper}
+        aria-label={t('steps.label')}
+      >
+        {STEPS.map((s, i) => (
+          <button
+            key={s}
+            type="button"
+            className={clsx(i < step && styles.done, i === step && styles.on)}
+            aria-current={i === step ? 'step' : undefined}
+            disabled={i > step}
+            onClick={() => setStep(i)}
+          >
+            <span>{i + 1}</span>
+            {s === 'rules' && !strict ? t('steps.key') : t(`steps.${s}`)}
+          </button>
+        ))}
+      </nav>
+      <form
+        className={styles.layout}
+        onSubmit={handleSubmit(onSubmit)}
+        noValidate
+      >
+        <div className={styles.form}>
+          {body}
+          <div className={styles.stepNav}>
+            {step > 0 ? (
+              <Button
+                theme="secondary"
+                onClick={() => setStep((s) => s - 1)}
+              >
+                {t('back')}
+              </Button>
+            ) : null}
+            {step < STEPS.length - 1 ? <Button onClick={() => void next()}>{t('continue')}</Button> : null}
+          </div>
+        </div>
+        <CreatePreview
+          values={values}
+          shortLabel={shortLabel}
+          platformShare={factoryReads.platformShare !== undefined ? factoryReads.platformShare / 10_000 : null}
+        />
+      </form>
+    </>
   );
 };
 

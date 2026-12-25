@@ -5,6 +5,7 @@ import clsx from 'clsx';
 import { useTranslations } from 'next-intl';
 import { useAccount } from 'wagmi';
 
+import { isAppShellPath } from '@/components/AppShell/appPaths';
 import BrandMark from '@/components/BrandMark/BrandMark';
 import ConnectButton from '@/components/ConnectButton/ConnectButton';
 import FaucetButton from '@/components/FaucetButton/FaucetButton';
@@ -57,7 +58,8 @@ const Header: React.FC = () => {
   const showcase = /^\/vault\/[^/]+\/welcome\/?$/.test(pathname);
   const network = isLocal ? t('local') : isTestnet ? t('testnet') : t('mainnet');
 
-  if (landing || showcase) return null;
+  // The app's pages have their own frame (AppShell).
+  if (landing || showcase || isAppShellPath(pathname)) return null;
 
   return (
     <>

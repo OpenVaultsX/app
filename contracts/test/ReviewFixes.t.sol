@@ -33,9 +33,11 @@ contract ReviewFixesTest is VaultTestBase {
         markets[0] = HYPE_PERP;
     }
 
-    /// @dev H1. USDC moved to HyperCore in the same block still counts as free, so pushing idle cash across just
-    ///      before a settlement cannot make a small withdrawal pay for closing positions.
-    function test_inFlightUsdcCountsAsFree_noForcedClose() public {
+    /// @dev H1. Was: USDC moved to HyperCore in the same block still counts as free, so pushing idle cash across just
+    ///      before a settlement cannot make a small withdrawal pay for closing positions. Rule changed 2026-12-25 (no
+    ///      unclosed allowance): every withdrawal closes its share whatever free USDC there is, so pushing cash
+    ///      across changes nothing about closing; the withdrawal closes and pays the same either way.
+    function test_inFlightUsdc_withdrawalClosesItsShareEitherWay() public {
         uint256 shares = _deposit(vault, alice, 1000e6);
         _openHypeLong(vault, 300e8); // most margin in use
         vm.mockCall(HLConstants.WITHDRAWABLE_PRECOMPILE_ADDRESS, abi.encode(address(vault)), abi.encode(uint64(0)));
@@ -45,7 +47,7 @@ contract ReviewFixesTest is VaultTestBase {
         vault.deposit(10e6, type(uint256).max);
         assertGt(vault.pendingToCore(), 0);
         uint256 id = _requestWithdrawal(vault, alice, shares / 10); // ~100 USDC, ~5% of the vault
-        assertEq(_round(vault, id), 0, "the in-flight USDC covers it: nothing to close, no fee");
+        assertEq(_round(vault, id), 1, "closes its share although the in-flight USDC covers it");
     }
 
     /// @dev H2. A tiny withdrawal behind a large shortfall closes only its own part, not the whole shortfall.
@@ -122,7 +124,7 @@ contract ReviewFixesTest is VaultTestBase {
         assertGt(vault.drawdownSeenAt(), 0, "one reading is not a recovery");
         vault.triggerEmergency(0, new uint32[](0), new uint32[](0), new uint64[](0));
         assertGt(vault.drawdownSeenAt(), 0, "first reading above the limit");
-        _nextBlocks(vault.CORE_CREDIT_BLOCKS());
+        _nextBlocks(_creditBlocks());
         vault.triggerEmergency(0, new uint32[](0), new uint32[](0), new uint64[](0));
         assertEq(vault.drawdownSeenAt(), 0, "the recovery was seen twice, CORE_CREDIT_BLOCKS apart");
         _setPerpBalance(vault, perp / 2);
@@ -141,8 +143,9 @@ contract ReviewFixesTest is VaultTestBase {
         assertEq(vault.balanceOf(alice), 0);
     }
 
-    /// @dev M4. Splitting a large withdrawal into pieces under 10% of the holder's position does not avoid closing: the
-    ///      window adds them up.
+    /// @dev M4. Splitting a large withdrawal into pieces does not avoid closing. Was: the first pieces under 10% of the
+    ///      holder's position in a day closed nothing and the window added them up. Rule changed 2026-12-25 (no
+    ///      unclosed allowance): every piece closes its own share.
     function test_splitWithdrawalsStillClose() public {
         uint256 shares = _deposit(vault, alice, 1000e6);
         _openHypeLong(vault, 40e8); // a position, but plenty of free margin
@@ -152,8 +155,10 @@ contract ReviewFixesTest is VaultTestBase {
         }
         _settle(vault);
         vault.processWithdrawal(ids[3], new uint32[](0));
-        assertEq(_round(vault, ids[0]) + _round(vault, ids[1]) + _round(vault, ids[2]), 0, "the first 9% close nothing");
-        assertEq(_round(vault, ids[3]), 1, "the fourth goes past 10% in the window");
+        for (uint256 i = 0; i < 4; i++) {
+            assertEq(_round(vault, ids[i]), 1, "every piece closes its share");
+            assertGt(vault.withdrawal(ids[i]).closeNum, 0);
+        }
     }
 
     /// @dev L1. A long queue of unpaid withdrawals is paid in batches: each call keeps its progress.
@@ -164,8 +169,13 @@ contract ReviewFixesTest is VaultTestBase {
             last = _requestWithdrawal(vault, alice, shares / 100);
         }
         deal(address(usdc), address(vault), 2000e6);
-        vault.processWithdrawal(last, new uint32[](0));
-        assertEq(vault.payHead(), vault.MAX_PER_CALL());
+        // MAX_PER_CALL per call (10 since the review fixes of 2026-12-25, was 30): four calls for 35.
+        uint256 n = vault.MAX_PER_CALL();
+        assertEq(n, 10);
+        for (uint256 i = 1; i <= 3; i++) {
+            vault.processWithdrawal(last, new uint32[](0));
+            assertEq(vault.payHead(), i * n);
+        }
         vault.processWithdrawal(last, new uint32[](0));
         assertTrue(_paid(vault, last));
     }

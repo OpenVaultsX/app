@@ -175,7 +175,8 @@ abstract contract RehearsalBase is Test {
             initialAgent: key,
             markets: markets,
             lockupSeconds: 0,
-            liquidityBufferBps: 0
+            liquidityBufferBps: 0,
+            maxExposureBps: 30_000
         });
     }
 

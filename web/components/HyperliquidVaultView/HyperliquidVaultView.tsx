@@ -1,128 +1,271 @@
 'use client';
 
-import React from 'react';
+import React, { useState } from 'react';
+import clsx from 'clsx';
 import { useTranslations } from 'next-intl';
 import type { Address } from 'viem';
 
-import FollowersPanel from '@/components/FollowersPanel/FollowersPanel';
-import VaultPerformance from '@/components/VaultPerformance/VaultPerformance';
-import VaultBoard from '@/components/VaultBoard/VaultBoard';
-import HeroFigures from '@/components/VaultHero/HeroFigures';
-import VaultHero, { heroStyles } from '@/components/VaultHero/VaultHero';
+import fs from '@/components/Factsheet/Factsheet.module.scss';
+import HistoryChart from '@/components/Factsheet/HistoryChart';
+import KeyFigure from '@/components/Factsheet/KeyFigure';
+import PositionsTable from '@/components/Factsheet/PositionsTable';
+import InkDot from '@/components/VaultArt/InkDot';
+import { ModeTag, SaveButton } from '@/components/VaultBits/VaultBits';
 import WrapperPanel from '@/components/WrapperPanel/WrapperPanel';
 import { hyperliquidAppUrl } from '@/lib/config/network';
 import { useCoreAccount } from '@/lib/hooks/useCoreAccount';
 import { useHyperliquidVault } from '@/lib/hooks/useHyperliquidVault';
-import { returnOver } from '@/lib/performance/metrics';
-import { formatFraction, shortAddress } from '@/lib/utils/format';
-import HyperliquidMark from '@/ui/HyperliquidMark/HyperliquidMark';
+import { FOLLOWERS_CAP } from '@/lib/hooks/useHyperliquidVaultFacts';
+import { maxDrawdown, returnOver } from '@/lib/performance/metrics';
+import {
+  formatCompactUsd,
+  formatDrawdown,
+  formatFraction,
+  formatSignedFraction,
+  formatSignedUsd,
+  formatUsdValue,
+  shortAddress,
+} from '@/lib/utils/format';
+import { depositorsText, STAKE_FULL } from '@/lib/vaults/discover';
+import { DAY } from '@/lib/vaults/stats';
+import DotBar from '@/ui/DotBar/DotBar';
 
-import view from '@/components/VaultView/VaultView.module.scss';
 import styles from './HyperliquidVaultView.module.scss';
 
 /** HLP: deposits stay locked for 4 days; leaders' vaults: 1 day (Hyperliquid's rules, not ours). */
 const lockDaysOf = (relationship: string) => (relationship === 'parent' ? 4 : 1);
+const TABS = ['positions', 'depositors', 'about'] as const;
+type Tab = (typeof TABS)[number];
 
-/** A native Hyperliquid vault, shown like ours, with the two ways to get into it. */
+/**
+ * A native Hyperliquid vault in the factsheet layout of our vaults: who leads it and its key numbers, the PnL-based
+ * index with its falls from the peak, positions, depositors and its description, and the way in through an OpenVaults
+ * account beside them. Its rules are Hyperliquid's: no share price and no contract terms, so those show "—".
+ */
 const HyperliquidVaultView: React.FC<{ vault: Address }> = ({ vault }) => {
   const t = useTranslations('HyperliquidVault');
-  const tv = useTranslations('VaultView');
-  const tf = useTranslations('HeroFigures');
+  const tf = useTranslations('Factsheet');
   const { data, isLoading, error } = useHyperliquidVault(vault);
   const account = useCoreAccount(vault, true);
+  const [tab, setTab] = useState<Tab>('positions');
 
-  if (isLoading) return <p className={view.note}>{tv('loading')}</p>;
-  if (error || !data) return <p className={view.note}>{t('notFound')}</p>;
+  if (isLoading) return <p className={fs.note}>{t('loading')}</p>;
+  if (error || !data) return <p className={fs.note}>{t('notFound')}</p>;
 
   const protocol = data.relationship.type === 'parent';
   const lockDays = lockDaysOf(data.relationship.type);
   const points = data.history;
   const tvl = points.at(-1)?.nav ?? 0;
-  const month = returnOver(points, 30 * 86_400);
+  const month = points.length >= 2 ? returnOver(points, 30 * DAY) : null;
+  const drawdown = points.length >= 2 ? maxDrawdown(points) : null;
+  const series = points.map((p) => ({ time: p.time, value: p.sharePrice }));
+  const followers = data.followers.length;
+  const capped = followers >= FOLLOWERS_CAP;
+  const positions = account.data?.positions ?? [];
 
   return (
-    <div className={view.view}>
-      <VaultHero
-        address={vault}
-        monthReturn={month}
-        name={data.name}
-        action={{ href: `${hyperliquidAppUrl}/vaults/${vault}`, label: t('openOnHyperliquid'), external: true }}
-        tags={
-          <>
-            <span className={heroStyles.pill}>
-              <HyperliquidMark />
-              {t('onHyperliquid')}
+    <div className={fs.page}>
+      <p className={styles.native}>
+        {t('native')}{' '}
+        <a
+          href={`${hyperliquidAppUrl}/vaults/${vault}`}
+          target="_blank"
+          rel="noreferrer"
+        >
+          {t('openOnHyperliquid')}
+        </a>
+      </p>
+      <header className={fs.vhead}>
+        <InkDot
+          seed={vault}
+          monthReturn={month}
+          className={fs.vmark}
+        />
+        <div className={fs.vtitle}>
+          <h1>{data.name}</h1>
+          <div className={fs.vmeta}>
+            <span>
+              {t('by')}{' '}
+              <a
+                className={fs.lnk}
+                href={`${hyperliquidAppUrl}/explorer/address/${data.leader}`}
+                target="_blank"
+                rel="noreferrer"
+              >
+                {shortAddress(data.leader)}
+              </a>
             </span>
-            <span className={heroStyles.pill}>{protocol ? t('protocol') : t('leaderVault')}</span>
-            {data.isClosed ? <span className={`${heroStyles.pill} ${heroStyles.danger}`}>{t('closed')}</span> : null}
-          </>
-        }
-        meta={
-          <span>
-            {t('leader')}{' '}
-            <a
-              href={`${hyperliquidAppUrl}/explorer/address/${data.leader}`}
-              target="_blank"
-              rel="noreferrer"
-            >
-              {shortAddress(data.leader)}
-            </a>
-          </span>
-        }
-        figures={
-          <HeroFigures
-            fees={{ performance: data.leaderCommission }}
-            value={tvl}
-            valueNote={
-              <>
-                <span>
-                  {tf('leaderShort')} <strong>{formatFraction(data.leaderFraction)}</strong>
-                </span>
-                <span>{tf('lockShort', { days: lockDays })}</span>
-              </>
-            }
-            points={points}
-            account={account.data}
-            holders={data.followers.length}
-          />
-        }
-      />
-
-      <div className={view.columns}>
-        <div className={view.main}>
-          <VaultPerformance
-            points={points}
-            isLoading={false}
-          />
-          <VaultBoard
-            vault={vault}
-            live
-            extra={[
-              {
-                value: 'depositors',
-                label: tv('depositors'),
-                count: data.followers.length,
-                content: <FollowersPanel followers={data.followers} />,
-              },
-              {
-                value: 'about',
-                label: t('about'),
-                content: (
-                  <div className={styles.about}>
-                    <p>{data.description || t('noDescription')}</p>
-                    <p className={styles.muted}>{t('aboutRules', { days: lockDays })}</p>
-                  </div>
-                ),
-              },
-            ]}
-          />
+            <ModeTag vault={{ mode: 'hyperliquid' }} />
+            <span className={fs.pill}>{protocol ? t('protocol') : t('leaderVault')}</span>
+            <span className={clsx(fs.pill, data.isClosed && fs.pillStop)}>
+              {data.isClosed ? t('closed') : t('open')}
+            </span>
+          </div>
         </div>
-        <aside className={view.side}>
+        <div className={fs.vacts}>
+          <SaveButton vault={{ address: vault }} />
+        </div>
+      </header>
+
+      <dl className={fs.kstrip}>
+        <KeyFigure
+          label={tf('k.price')}
+          value="—"
+          sub={t('noShares')}
+        />
+        <KeyFigure
+          label={tf('k.tvl')}
+          value={formatCompactUsd(tvl)}
+          sub={t('tvlSub')}
+        />
+        <KeyFigure
+          label={tf('k.month')}
+          value={formatSignedFraction(month, 1)}
+          sub={t('pnlBased')}
+          tone={month === null ? undefined : month >= 0 ? fs.up : fs.dn}
+        />
+        <KeyFigure
+          label={tf('k.drawdown')}
+          value={formatDrawdown(drawdown)}
+          sub={t('drawdownSub')}
+          tone={drawdown ? fs.dn : undefined}
+        />
+        <KeyFigure
+          label={tf('k.depositors')}
+          value={depositorsText({ depositors: followers, depositorsCapped: capped })}
+          sub={capped ? t('followersCapped') : undefined}
+        />
+        <KeyFigure
+          label={tf('k.stake')}
+          value={formatFraction(data.leaderFraction, 1)}
+          sub={t('stakeSub', { usd: formatCompactUsd(data.leaderFraction * tvl) })}
+        >
+          <DotBar
+            value={data.leaderFraction}
+            max={STAKE_FULL}
+            rows={2}
+            label={tf('k.stake')}
+            text={formatFraction(data.leaderFraction, 1)}
+          />
+        </KeyFigure>
+        <KeyFigure
+          label={t('fee')}
+          value={formatFraction(data.leaderCommission, 0)}
+          sub={t('feeSub')}
+        />
+        <KeyFigure
+          label={t('lockup')}
+          value={t('lockupValue', { days: lockDays })}
+          sub={t('lockupSub')}
+        />
+      </dl>
+
+      <div className={fs.vgrid}>
+        <section
+          className={fs.vchart}
+          aria-label={t('chart')}
+        >
+          <HistoryChart
+            points={series}
+            label={t('chart')}
+            ariaLabel={t('chartAria', { name: data.name })}
+            note={<p className={fs.note}>{t('chartNote')}</p>}
+            empty={
+              <div className={fs.empty}>
+                <h3>{t('noHistory')}</h3>
+              </div>
+            }
+          />
+        </section>
+        <aside
+          className={fs.vside}
+          aria-label={t('wayIn')}
+        >
           <WrapperPanel
             target={vault}
             lockDays={lockDays}
           />
         </aside>
+        <section className={fs.vtabs}>
+          <div
+            className={fs.tabs}
+            role="tablist"
+          >
+            {TABS.map((k) => (
+              <button
+                key={k}
+                type="button"
+                role="tab"
+                aria-selected={tab === k}
+                className={clsx(tab === k && fs.on)}
+                onClick={() => setTab(k)}
+              >
+                {t(`tabs.${k}`)}
+              </button>
+            ))}
+          </div>
+          <div
+            className={fs.tpane}
+            role="tabpanel"
+          >
+            {tab === 'positions' ? (
+              positions.length ? (
+                <PositionsTable
+                  positions={positions}
+                  nav={tvl}
+                />
+              ) : (
+                <div className={fs.empty}>
+                  <h3>{account.isLoading ? t('loading') : tf('pos.none')}</h3>
+                </div>
+              )
+            ) : null}
+            {tab === 'depositors' ? (
+              followers ? (
+                <div className={fs.tw}>
+                  <table className={fs.tbl}>
+                    <thead>
+                      <tr>
+                        <th>{t('dep.wallet')}</th>
+                        <th className={fs.n}>{t('dep.equity')}</th>
+                        <th className={fs.n}>{t('dep.pnl')}</th>
+                        <th className={fs.n}>{t('dep.days')}</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {data.followers.map((f) => (
+                        <tr key={f.user}>
+                          <td
+                            className={fs.num}
+                            title={f.user}
+                          >
+                            {f.user === 'Leader' ? t('dep.leader') : shortAddress(f.user)}
+                          </td>
+                          <td className={fs.n}>{formatUsdValue(Number(f.vaultEquity))}</td>
+                          <td className={clsx(fs.n, Number(f.allTimePnl) >= 0 ? fs.up : fs.dn)}>
+                            {formatSignedUsd(Number(f.allTimePnl))}
+                          </td>
+                          <td className={fs.n}>{f.daysFollowing}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                  {capped ? <p className={fs.note}>{t('followersCapped')}</p> : null}
+                </div>
+              ) : (
+                <div className={fs.empty}>
+                  <h3>{t('dep.none')}</h3>
+                </div>
+              )
+            ) : null}
+            {tab === 'about' ? (
+              <div className={styles.about}>
+                <p>{data.description || t('noDescription')}</p>
+                <p className={fs.note}>{t('aboutRules', { days: lockDays })}</p>
+              </div>
+            ) : null}
+          </div>
+        </section>
       </div>
     </div>
   );

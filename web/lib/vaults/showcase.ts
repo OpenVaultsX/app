@@ -1,5 +1,6 @@
 import type { HistoryPoint } from '@/lib/performance/metrics';
 import { maxDrawdown, returnOver } from '@/lib/performance/metrics';
+import { usdcToNumber } from '@/lib/utils/format';
 
 /**
  * The figures a vault's showcase can show, computed the way the vault page computes them (VaultHeader, HeroFigures,
@@ -39,7 +40,7 @@ export function showcaseNumbers(input: {
   return {
     return30d: input.empty ? null : returnOver(points, 30 * 86_400),
     pnl: known && points.length ? (points.at(-1)?.earned ?? null) : null,
-    value: input.netAssets === null ? null : Number(input.netAssets) / 1e6,
+    value: input.netAssets === null ? null : usdcToNumber(input.netAssets),
     depositors: input.depositors ?? null,
     leaderStake:
       input.leaderShares === undefined || input.totalSupply === 0n

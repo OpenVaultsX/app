@@ -1,21 +1,27 @@
 # Deploy runbook
 
-**Mainnet in one command.** From a clone of `main`, after the mainnet rehearsal's setup (`docs/MAINNET_RUN.md`):
-`python3 web/scripts/mainnet-run/run.py production`. It deploys with the values of
+The first mainnet platform went out in one command: from a clone of `main`, after the mainnet rehearsal's setup
+(`docs/MAINNET_RUN.md`), `python3 web/scripts/mainnet-run/run.py production` deploys with the values of
 [`deploy/mainnet.env`](../deploy/mainnet.env), whose `OWNER` is the multisig: every contract is owned by it from its
 constructor, and the deployer (the rehearsal's W1, funded with 0.05 HYPE) only pays the gas. It switches big blocks on
 and off, verifies each contract on Sourcify, checks `owner()` of the factory, `FeeRouter` and `VaultAccountFactory`, and
-writes `allowlist.safe.json`: the allowlist as one batch to load in the multisig's Transaction Builder and sign. The
-sections below are the same steps by hand.
+writes `allowlist.safe.json`: the allowlist as one batch to load in the multisig's Transaction Builder and sign. It
+refuses to run while `contracts/deployments/999.json` holds a platform that is not the rehearsal's, so it does not
+redeploy production.
+
+Sections 1–5 are the same steps by hand, the general flow (testnet, a rehearsal). Section 6 is the step-by-step for
+the next mainnet deploy: a new VaultFactory for the no-market-caps contracts, owned by the Safe, next to the first
+mainnet factory.
 
 ## 1. Prepare the deployer
 
 1. Create a keystore: `cast wallet import hypervaults-deployer --interactive` (the key never touches a file in the repo).
 2. Fund it with HYPE on HyperEVM (testnet faucet: https://app.hyperliquid-testnet.xyz/drip).
-3. The implementation is ~24 KB and does not fit a small HyperEVM block (3M gas). Switch the deployer to big blocks
-   (30M gas, one per minute) by sending the HyperCore action `{"type": "evmUserModify", "usingBigBlocks": true}`
-   from that address — e.g. with `@nktkas/hyperliquid`: `exchange.evmUserModify({ usingBigBlocks: true })`.
-   The address must already exist on HyperCore (send it 1+ USDC on Core first). Unset it afterwards.
+3. The implementation and its modules are ~24 KB each and do not fit a small HyperEVM block (3M gas). Switch the
+   deployer to big blocks (30M gas, one per minute) by sending the HyperCore action
+   `{"type": "evmUserModify", "usingBigBlocks": true}` from that address — e.g. with `@nktkas/hyperliquid`:
+   `exchange.evmUserModify({ usingBigBlocks: true })`. The address must already exist on HyperCore (send it 1+ USDC
+   on Core first). Unset it afterwards.
 
 ## 2. Deploy contracts
 
@@ -27,8 +33,8 @@ export MIN_CORE_GAS=50000000000000000      # 0.05 HYPE for a new vault's HyperCo
 export PLATFORM_ENTRY_FEE_BPS=1            # 0.01% of each deposit into our vaults
 export PLATFORM_FEE_SHARE_BPS=500          # 5% of the leader's performance fee
 export ACCOUNT_ENTRY_FEE_BPS=1             # 0.01% of each deposit into Hyperliquid's own vaults through us
-export BUILDER=0x…               # builder address (needs ≥100 USDC perp account value on Core); 0x0…0 for none
-export BUILDER_MAX_FEE_RATE=50   # 5 bp, tenths of a basis point
+export BUILDER=0x…               # builder address, an EOA (needs ≥100 USDC perp account value on Core); 0x0…0 for none
+export BUILDER_MAX_FEE_RATE=50   # 5 bp, tenths of a basis point, at most 100
 forge script script/Deploy.s.sol --rpc-url hyperliquid_testnet --broadcast --slow --disable-block-gas-limit --legacy \
   --verify --verifier sourcify --account hypervaults-deployer
 ```
@@ -43,9 +49,11 @@ sourcify`, without `--libraries`: the flag changes the compiler settings, and So
 limit of the latest block, often a small one's 3M, which the contracts do not fit. Each transaction takes up to 7M.
 `--slow` sends each transaction after the previous one is in a block: HyperEVM's mempool takes only the next 8 nonces of
 an address ([docs](https://hyperliquid.gitbook.io/hyperliquid-docs/for-developers/hyperevm/dual-block-architecture)),
-and the script sends 12.
-Every variable is required: the script has no defaults, so nothing is deployed with a value nobody chose.
-The script writes `deployments/<chainId>.json`. Commit it.
+and the script sends more than 8 (9 when it reuses FeeRouter and VaultAccountFactory).
+
+The script has no defaults for these, so nothing is deployed with a value nobody chose. `FEE_ROUTER` and
+`ACCOUNT_FACTORY` (unset here) reuse existing contracts when set; every variable is listed in
+`docs/PARAMETERS.md` section 1. The script writes `deployments/<chainId>.json`. Commit it.
 
 ## 3. Wire the web app
 
@@ -70,11 +78,196 @@ accumulate in `FeeRouter`. The deposit fee is off (0) until the owner calls `fac
 
 - Run `docs/TESTNET_CHECKLIST.md` end to end, then the mainnet rehearsal in `docs/MAINNET_RUN.md` on a separate
   rehearsal deployment.
-- Transfer factory and FeeRouter ownership checks: `factory.owner()` and `feeRouter.owner()` must equal `OWNER`.
+- Ownership checks: `factory.owner()` and `feeRouter.owner()` must equal `OWNER`.
 - Allow the markets strict vaults may list. `python3 -I scripts/allowlist.py mainnet` (or `testnet`) writes
   `contracts/script/allowlist/<network>.json` and prints what it kept and skipped; review it (spot pairs must be the
-  same coin as their perp: knowledge X15), then the owner runs
+  same coin as their perp: knowledge X15). An EOA owner runs
   `FACTORY=<factory> ALLOWLIST=script/allowlist/mainnet.json DRY_RUN=true forge script script/Allowlist.s.sol` and
-  sends the printed calls to the factory (`cast send <factory> <calldata>`, or a multisig). Not with `--broadcast`:
-  `setSpotMarket` and `setHip3Dex` check the market against HyperCore's precompiles, and forge's own copy of the chain,
-  on which it runs the script first, has none.
+  sends the printed calls to the factory (`cast send <factory> <calldata>`). Not with `--broadcast`: `setSpotMarket`
+  and `setHip3Dex` check the market against HyperCore's precompiles, and forge's own copy of the chain, on which it
+  runs the script first, has none. A Safe owner signs the Transaction Builder batch the deploy script writes
+  (section 6.7).
+
+## 6. New factory on mainnet
+
+The no-market-caps contracts need a new OpenVault implementation, new modules and relinked libraries (their function
+signatures changed), so a new VaultFactory (its `implementation` is immutable) and a new VaultProfiles (bound to one
+factory). FeeRouter and VaultAccountFactory have no code change on this branch and are reused: the treasury stays in
+one place and depositors' accounts in Hyperliquid's own vaults stay where they are.
+
+| Contract                                         | Action                                | Owner        |
+| ------------------------------------------------ | ------------------------------------- | ------------ |
+| CoreRecovery, CoreValuation, CoreOrders (libs)   | new (forge deploys and links them)    | —            |
+| OpenVaultOps, OpenVaultQueue, OpenVaultStop      | new                                   | —            |
+| OpenVault (implementation)                       | new                                   | —            |
+| VaultFactory                                     | new, builder on, tunables at defaults | Safe         |
+| VaultProfiles                                    | new (bound to the new factory)        | none         |
+| FeeRouter `0x5c71270d858de1596fEE6aa4d3A1f824902c0139` | reused                          | Safe (checked) |
+| VaultAccountFactory `0xcbe6018bd0d8087a3DD9084834dE9CA3a736F91b` | reused                  | Safe (checked) |
+| VaultFactory `0x0f222435F4e4AC23BeA0e8DCd24d6D41de59f732` (first) | stays; creation paused by the Safe batch, readable | Safe |
+
+Every owned contract is created with the Safe as its owner (`Ownable2Step`, owner set in the constructor), so there
+is no `transferOwnership` / `acceptOwnership` step.
+
+### 6.1 Prerequisites
+
+| What                       | Detail                                                                                                                                                                                                                       |
+| -------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Deployer keystore          | `cast wallet import hypervaults-deployer --interactive` (or the one of the first deploy). Any EOA: it owns nothing afterwards.                                                                                                 |
+| HYPE for gas               | The dry run measured about 33M gas (43M gas limit) over 9 transactions. At 1 gwei that is 0.033–0.043 HYPE; keep 0.5 HYPE on the deployer for a high big-block fee and a retry.                                                |
+| Big blocks                 | 7 of the 9 transactions need 3.4–7.0M gas, above a small block (3M). The deployer exists on HyperCore (1+ USDC there) and sends `evmUserModify {usingBigBlocks: true}` before, `false` after (section 1.3).                  |
+| Builder account            | The platform's fee address, an EOA (a plain wallet): builder fees are claimed with the user-signed `claimRewards`, which a contract such as FeeRouter or the Safe cannot send (knowledge V10). Standard account mode and ≥ 100 USDC of **perp** account value on HyperCore: `curl -s https://api.hyperliquid.xyz/info -d '{"type":"clearinghouseState","user":"<BUILDER>"}' \| jq .marginSummary.accountValue`. Vaults send `approveBuilderFee` at activation; it fails while the builder lacks this. |
+| Builder fee                | `BUILDER_MAX_FEE_RATE` (≤ 100 tenths of a bp) and the site's `NEXT_PUBLIC_BUILDER_FEE` (≤ the max rate) agreed.                                                                                                              |
+| Safe signers               | Enough signers of `0x4fa302ae934f2ED6d0437dE9A1D79B951091911e` available for two batches (allowlist; owner calls), and HYPE on the signer that executes.                                                                     |
+| Code                       | `feat/no-market-caps` merged and the full test suite green (`forge test`); deploy from that commit and write it down. `forge build` must compile, tests included, before `forge verify-contract` runs.                       |
+| Allowlist                  | `contracts/script/allowlist/mainnet.json` reviewed: 15 spot pairs (incl. the reviewed aliases HSEI, HTAO, ONEAR, XMR2, HXMR) and 3 HIP-3 dexes (xyz 1, para 8, io 10). Re-run `python3 -I scripts/allowlist.py mainnet` and diff if it is days old. |
+
+### 6.2 Environment
+
+```sh
+cp deploy/mainnet.env.example deploy/.env.mainnet   # git-ignored (.env.*); no keys in it
+$EDITOR deploy/.env.mainnet                          # BUILDER (the placeholder stops the script), BUILDER_MAX_FEE_RATE
+cd contracts
+set -a; . ../deploy/.env.mainnet; set +a
+```
+
+`deploy/mainnet.env` keeps the values the first platform was deployed with (`run.py production`); the new factory
+takes its own from the example file. Values to fill or confirm (all in the example file, explained in
+`docs/PARAMETERS.md` section 1): `OWNER` (the Safe), `CREATION_FEE`, `MIN_CORE_GAS`, `PLATFORM_FEE_SHARE_BPS`,
+`PLATFORM_ENTRY_FEE_BPS`, **`BUILDER`** (an EOA), `BUILDER_MAX_FEE_RATE`, `FEE_ROUTER`, `ACCOUNT_FACTORY`,
+`ALLOWLIST`, `OLD_FACTORY` (delete the line to leave the first factory open). Optional: `TUNABLE_*` (non-default
+tunables), `POST_BUILDER*`.
+
+Guards on chain 999: `BUILDER=0x0…0` is refused unless `ALLOW_NO_BUILDER=true`; an `OWNER` without code is refused
+unless `ALLOW_EOA_OWNER=true`; `FEE_ROUTER`, `ACCOUNT_FACTORY` and `ALLOWLIST` must be set; a reused FeeRouter or
+VaultAccountFactory must be owned by `OWNER` (and the account factory must pay that FeeRouter);
+`BUILDER_MAX_FEE_RATE` must be 1–100 with a builder.
+
+### 6.3 Rehearse locally (optional, no network)
+
+The mainnet path on a fresh local chain that calls itself 999, with stand-ins for the reused contracts:
+```sh
+anvil --chain-id 999 --port 8599 &
+BUILDER=0x000000000000000000000000000000000000bEEF \
+  forge script script/local/DeployRehearsal.s.sol --sig "rehearse()" \
+  --rpc-url http://127.0.0.1:8599 --sender 0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266
+rm -rf deployments/rehearsal broadcast/DeployRehearsal.s.sol; kill %1
+```
+It prints the gas of every transaction and writes the batches to `deployments/rehearsal/` (deleted above).
+
+### 6.4 Simulate against mainnet, then deploy
+
+```sh
+# 1. Simulation only (reads mainnet state, sends nothing): checks Safe code, FeeRouter / account factory owners.
+forge script script/Deploy.s.sol --rpc-url hyperliquid --disable-block-gas-limit --account hypervaults-deployer
+
+# 2. Big blocks on for the deployer (section 1.3), then:
+forge script script/Deploy.s.sol --rpc-url hyperliquid --account hypervaults-deployer \
+  --broadcast --slow --disable-block-gas-limit --legacy --verify --verifier sourcify
+
+# 3. Big blocks off.
+```
+
+The flags are those of section 2. `--slow` sends one transaction at a time and waits for its receipt; with big blocks
+once a minute the deploy takes about 10 minutes. Order (dry run): CoreRecovery, CoreValuation, CoreOrders,
+OpenVaultOps, OpenVaultQueue, OpenVaultStop, OpenVault, VaultFactory, VaultProfiles. If it stops halfway, re-run the
+same command with `--resume` instead of starting over (a fresh run would deploy a second set).
+
+The script reads every wired value back (owner, no pending owner, implementation and its three modules, FeeRouter,
+builder, fees, tunables at defaults, VaultProfiles' factory) and stops before writing files on a mismatch. Then it
+writes (`docs/PARAMETERS.md` section 1): `deployments/999.json` (the old one moves to
+`deployments/previous/999-54767458.json`), `deployments/detail/999.json`, `deployments/safe/999-allowlist.json`
+and, with `OLD_FACTORY` or `TUNABLE_*` / `POST_BUILDER` set, `deployments/safe/999-owner-calls.json`. Commit
+`deployments/` and `broadcast/Deploy.s.sol/999/run-latest.json`.
+
+### 6.5 Verify on Sourcify
+
+`--verify --verifier sourcify` in 6.4 submits every contract, libraries included. To check or redo one by one
+(without `--libraries`, as in section 2):
+```sh
+J=deployments/detail/999.json; B=broadcast/Deploy.s.sol/999/run-latest.json
+lib() { jq -r '.libraries[]' $B | grep ":$1:" | cut -d: -f3; }
+V="forge verify-contract --chain 999 --verifier sourcify --watch"
+$V $(lib CoreRecovery)  src/libraries/CoreRecovery.sol:CoreRecovery
+$V $(lib CoreValuation) src/libraries/CoreValuation.sol:CoreValuation
+$V $(lib CoreOrders)    src/libraries/CoreOrders.sol:CoreOrders
+$V $(jq -r .openVaultOps $J)   src/OpenVaultOps.sol:OpenVaultOps
+$V $(jq -r .openVaultQueue $J) src/OpenVaultQueue.sol:OpenVaultQueue
+$V $(jq -r .openVaultStop $J)  src/OpenVaultStop.sol:OpenVaultStop
+$V $(jq -r .implementation $J) src/OpenVault.sol:OpenVault
+$V $(jq -r .factory $J)        src/VaultFactory.sol:VaultFactory
+$V $(jq -r .vaultProfiles $J)  src/VaultProfiles.sol:VaultProfiles
+```
+Each must show "Perfect match" or "Partial match" on `https://repo.sourcify.dev/999/<address>`. FeeRouter,
+VaultAccountFactory and the VaultAccount implementation are already verified (first deploy).
+
+### 6.6 Ownership and settings checks (read calls)
+
+```sh
+R="--rpc-url hyperliquid"; F=$(jq -r .factory deployments/999.json); SAFE=0x4fa302ae934f2ED6d0437dE9A1D79B951091911e
+cast call $F "owner()(address)" $R                      # == SAFE
+cast call $F "pendingOwner()(address)" $R               # == 0x0
+cast call $F "implementation()(address)" $R             # == .implementation
+cast call $F "feeRouter()(address)" $R                  # == 0x5c71270d858de1596fEE6aa4d3A1f824902c0139
+cast call $F "builder()(address)" $R                    # == BUILDER
+cast call $F "builderMaxFeeRate()(uint64)" $R           # == BUILDER_MAX_FEE_RATE
+cast call $F "creationFee()(uint256)" $R; cast call $F "minCoreGas()(uint256)" $R
+cast call $F "platformFeeShareBps()(uint16)" $R; cast call $F "platformEntryFeeBps()(uint16)" $R
+cast call $F "tunables()((uint32,uint16,uint16,uint32,uint32,uint16))" $R   # (10000000, 5, 300, 30, 15552000, 10)
+cast call $F "limits()((uint16,uint16,uint16,uint16,uint16,uint16,uint256))" $R
+cast call $F "creationPaused()(bool)" $R                # false
+I=$(jq -r .implementation deployments/999.json)
+cast call $I "OPS()(address)" $R; cast call $I "QUEUE()(address)" $R; cast call $I "STOP()(address)" $R   # == detail
+cast call $(jq -r .vaultProfiles deployments/999.json) "factory()(address)" $R                          # == F
+cast call 0x5c71270d858de1596fEE6aa4d3A1f824902c0139 "owner()(address)" $R                              # == SAFE
+cast call 0xcbe6018bd0d8087a3DD9084834dE9CA3a736F91b "owner()(address)" $R                              # == SAFE
+```
+
+### 6.7 Safe batches
+
+1. **Allowlist.** app.safe.global → the Safe on HyperEVM → Apps → Transaction Builder → drag
+   `contracts/deployments/safe/999-allowlist.json` in. Check: 18 calls, every `to` is the new factory, the values
+   match `script/allowlist/mainnet.json` (15 `setSpotMarket(spotIndex, oraclePerp, true)`, 3 `setHip3Dex(dex, true)`).
+   The builder warns that the file has no checksum: expected for a generated file. Sign, collect signatures, execute.
+   The committed template `contracts/script/safe/allowlist-mainnet.template.json` holds the same 18 calls with the
+   placeholder `0xFACTORY_ADDRESS_FILLED_AFTER_DEPLOY` as `to` (the builder refuses it, so it cannot be sent by
+   mistake); review it before the deploy. To rebuild a batch without redeploying:
+   `SAFE=<safe> ALLOWLIST=script/allowlist/mainnet.json forge script script/SafeBatch.s.sol` (factory from
+   `deployments/999.json`; `FACTORY=0x…` to name one, `FACTORY=placeholder` for the template).
+2. **Owner calls** (`deployments/safe/999-owner-calls.json`, when written): `setCreationPaused(true)` on the first
+   factory; `setTunables` with raw calldata when non-default tunables were set (the description field lists the six
+   values); `setBuilder` when the builder comes after the deploy. Each call was tried as the Safe on the new factory
+   in the script's simulation.
+3. After execution: `cast call $F "spotMarkets()(uint64[])" $R` (15), `cast call $F "hip3Dexes()(uint32[])" $R`
+   (`[1, 8, 10]`), `cast call $F "spotOracle(uint64)(uint32)" 107 $R` (160 = HYPE perp 159 + 1),
+   `cast call 0x0f222435F4e4AC23BeA0e8DCd24d6D41de59f732 "creationPaused()(bool)" $R` (true, if paused).
+
+### 6.8 Site switch
+
+The site takes its addresses from `contracts/deployments/<chainId>.json`, not from `NEXT_PUBLIC_*` variables. The
+deploy script already replaced `999.json`; the first factory's addresses stay in
+`deployments/previous/999-54767458.json`, which `npm run contracts:sync` does not read (it reads only the top
+folder). The site reads one factory per chain: vaults of the first factory are not listed after the switch, so check
+that it has none before switching. Listing them read-only needs a web change that reads the previous file as a second
+factory.
+
+```sh
+cd web
+npm run contracts:sync            # new ABIs (constants, errors) + the new 999.json
+```
+Server environment (`web/.env.local` on the host, `deploy/.env` for the hosted build): `NEXT_PUBLIC_NETWORK=mainnet`,
+`NEXT_PUBLIC_BUILDER_FEE=<tenths of a bp, ≤ BUILDER_MAX_FEE_RATE>`, `NEXT_PUBLIC_REFERRAL_CODE` if one exists.
+Update the addresses in `README.md` ("Deployed on HyperEVM mainnet") and `gitbook/reference/addresses.md`, with the
+library addresses from the broadcast file and the date and block.
+
+### 6.9 Check the live site
+
+After 6.6 and 6.7 pass: build, then check on the live site that the admin page shows the new factory, builder,
+tunables and 15 + 3 markets, and that creating a vault prices the creation fee + `MIN_CORE_GAS`. Then the mainnet
+test cases (6.10).
+
+### 6.10 Mainnet test cases
+
+Run `docs/MAINNET_RUN.md` section 9 ("Run on the new factory") against the new factory. Every vault created for it
+goes into `web/lib/config/testCases.ts` (`TEST_CASES`: address, scenario, note, transaction links); the site lists
+those under Test cases and keeps them out of Discover.

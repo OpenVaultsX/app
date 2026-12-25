@@ -89,7 +89,9 @@ contract WithdrawalClosingTest is VaultTestBase {
         vault.closeFor(id, markets);
 
         _mockOraclePx(HYPE_PERP, HYPE_ORACLE_RAW);
-        vm.warp(block.timestamp + vault.CLOSE_RETRY_DELAY());
+        // (Since review 2 a retry also waits `coreCreditBlocks` after the last close.)
+        _nextBlocks(_creditBlocks());
+        vm.warp(block.timestamp + _retryDelay());
         vm.expectEmit(true, true, false, false, address(vault));
         emit IOpenVault.PositionsReduced(id, keeper, 0, 2);
         vm.prank(keeper);
@@ -113,8 +115,10 @@ contract WithdrawalClosingTest is VaultTestBase {
         uint256 id = _requestAndClose(markets);
         assertEq(_szi(HYPE_PERP), 30_000, "round 1 did not fill");
 
-        // Round 2: 25.75 x 0.96 = 24.72, under the book: it fills (at 2% it would not have).
-        vm.warp(block.timestamp + vault.CLOSE_RETRY_DELAY());
+        // Round 2: 25.75 x 0.96 = 24.72, under the book: it fills (at 2% it would not have). (Since review 2 a retry
+        // also waits `coreCreditBlocks` after the last close.)
+        _nextBlocks(_creditBlocks());
+        vm.warp(block.timestamp + _retryDelay());
         vm.prank(keeper);
         vault.closeFor(id, markets);
         _nextBlocks(2);

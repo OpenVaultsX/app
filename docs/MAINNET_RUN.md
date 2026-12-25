@@ -1,5 +1,11 @@
 # Mainnet rehearsal
 
+> **Next run (after the new factory, 2026-12-25):** section 9 lists the scenarios for the no-market-caps version, run
+> on the new production factory (owned by the Safe, docs/DEPLOY.md section 6). Its vaults are published as "mainnet
+> test cases" in their own site tab, one entry per vault in `web/lib/config/testCases.ts` (see
+> docs/design/NO_LIST_CAPS.md). Sections 1–8 describe the first rehearsal (23-24 December 2026) and still apply where
+> section 9 says so.
+
 ## 1. What the run decides
 
 HyperCore runs a contract's actions after the block and does not tell the contract when it refuses one. Unit tests, the
@@ -258,3 +264,114 @@ transaction is in the log, up to 6 markets; 10 and 20 markets and 30 payouts sta
 | Multisig as the owner                                          | `Allowlist.s.sol` with `DRY_RUN=true` prints the calls; checked at the production deploy                                            |
 | The site                                                       | can change without a deploy. To see it on this deployment: `npm run contracts:sync`, then `NEXT_PUBLIC_NETWORK=mainnet npm run dev` |
 | Testnet                                                        | other market ids and empty books; the question is how mainnet behaves                                                               |
+
+## 9. Run on the new factory (no-market-caps version)
+
+### 9.0 What changes from sections 1–8
+
+- **The production factory, not a rehearsal one.** The vaults run on the new Safe-owned factory, after the allowlist
+  batch (docs/DEPLOY.md 6.7). Owner steps (tunables, builder) are Safe transactions, prepared with
+  `contracts/script/SafeBatch.s.sol` or the Transaction Builder by hand; nobody holds an owner key.
+- **The vaults stay public as test cases.** Each vault gets one entry in `web/lib/config/testCases.ts`
+  (`TEST_CASES`): `network: 'mainnet'`, address, one-line scenario, a note on what was done and what came out, and
+  the transactions worth opening. The site lists them under Test cases and keeps them out of Discover. Name each
+  vault "Test case: …" so a reader of the chain sees it too.
+- **Roles and ledger.** Instead of `run.py`'s W1 and W2: `F` funds, `L1`–`L4` leaders, `U1`–`U3` depositors, `X`
+  outsider, `B` = the platform builder of the factory (no new account). Every transfer is written down with its
+  transaction, as `rehearsal.log` did; the rows also go into the test case's note.
+- **Budget.** About 1,100 USDC and 4 HYPE: T1 needs open positions worth about 260 USD, the rest uses minimum seeds.
+- Constants of this version (`OpenVaultBase`): `CLOSES_PER_CALL` 8, `MAX_ACTIVE` 30, `PRUNE_FLOOR_BLOCKS` 30, a
+  counted resting order is released by `cancelOrder` only once it is 30 blocks and 30 s old; tunables at their
+  defaults (docs/PARAMETERS.md 2a) unless T7 changed them.
+
+### 9.1 Scenarios
+
+**T1. Public vault, more than 8 positions, withdrawal over several calls** (vault `L1`, strict, 12 perps listed:
+BTC, ETH, SOL, HYPE and 8 liquid others; exposure cap 3x; lock-up 1 hour; seed 150)
+
+| Step  | Action                                                                                                   | Expected                                                                                                                                  |
+| ----- | -------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| T1.1  | `L1` creates the vault (the site says when the list needs a big block); `U1` deposits 150                | `activeMarkets(asset)` lists nothing before the first order                                                                               |
+| T1.2  | Trader key opens 12 positions of about 22 USD each (IOC)                                                  | each market enters the active set on its first opening order; NAV and the info API agree                                                  |
+| T1.3  | After the lock-up `U1` withdraws everything                                                              | the withdrawal call pays what free USDC covers and sends no closes (more than 8 active assets); `closeCost(id)` shows the hold          |
+| T1.4  | `X` calls `processWithdrawal(id, [])` / `closeFor` until done                                            | at most 8 close orders per call; no market closed twice in a round; `measuring()` non-zero until the last call settles                   |
+| T1.5  | After settlement                                                                                         | `CloseCostSettled` matches the fills in `userFills`; the unused hold is refunded; `U1` paid in full; gas of every call under 2.5M        |
+| T1.6  | `U2` deposits while T1.4's measurement runs                                                              | record what happens: no deposit to HyperCore goes out until the measurement settles (design, "Second review fixes")                   |
+
+**T2. Spot: a resting buy and the USDC hold guard** (testnet item 52, knowledge P8; vault `L1`, spot HYPE/USDC and
+UBTC/USDC listed)
+
+| Step | Action                                                                                                      | Expected                                                                                                     |
+| ---- | ----------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| T2.1 | `moveUsdc` 40 to spot; IOC buy of UBTC for 12 USD, then sell it all                                         | UBTC balance 0 (or dust under 10 USD)                                                                         |
+| T2.2 | GTC buy of HYPE with a client id, 5% under the mark                                                         | rests; spot-balance precompile 0x801 for USDC on the vault shows the order's USDC as `hold`, and nothing else |
+| T2.3 | `X` calls `prune` on UBTC while the HYPE buy rests                                                          | reverts `CannotPrune` (USDC on hold)                                                                         |
+| T2.4 | `cancelOrder` on the HYPE buy right away                                                                    | the cancel is sent; the order stays counted (`activeMarkets(HYPE pair)` resting count unchanged)             |
+| T2.5 | `cancelOrder` again once 30 blocks and 30 s have passed                                                     | released; `hold` back to 0; `prune` on UBTC and HYPE now succeeds                                            |
+| T2.6 | Record: whether `hold` ever showed for anything but a resting buy                                           | fills the Result of testnet item 52 and knowledge P8                                                          |
+
+**T3. HIP-3** (vault `L1`, one `xyz` market listed)
+
+| Step | Action                                                         | Expected                                                                 |
+| ---- | -------------------------------------------------------------- | ------------------------------------------------------------------------ |
+| T3.1 | `moveDexUsdc` 20 to `xyz`; one IOC trade of 11 USD; close it   | the dex enters the active set on the move; NAV counts its margin summary |
+| T3.2 | Move the USDC back; after 30 blocks `prune` the dex            | allowed once flat and empty; refused before the floor                    |
+
+**T4. Prune and reactivate** (vault `L1`)
+
+| Step | Action                                                                                                 | Expected                                                                                 |
+| ---- | ------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------- |
+| T4.1 | Close one perp to zero; `X` calls `prune` within 30 blocks, then after                                 | `CannotPrune` first, then removed from the active set                                    |
+| T4.2 | `prune` on a perp with a position                                                                      | `CannotPrune`                                                                            |
+| T4.3 | `reactivate` on a listed perp that is active, or flat                                                  | `NothingToClose`                                                                         |
+| T4.4 | If a fill lands after a prune (a GTC whose cancel failed): `X` calls `reactivate(asset)`               | the perp is back in the active set and in the NAV; record the tx if it happens           |
+
+**T5. Cancel floors and exposure release** (vault `L1`): a GTC opening order with a client id, `cancelOrder` before
+30 blocks / 30 s (the order stays counted in the exposure check: a second order that would cross the cap reverts),
+then after (released; the second order goes through). Client ids are never reused (`cloidPlaced`).
+
+**T6. Builder fee** (vault `L2`, API mode, key `K1`)
+
+| Step | Action                                                                                         | Expected                                                                                          |
+| ---- | ---------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| T6.1 | After activation read `builder()` and `builderMaxFeeRate()` on the vault                       | equal the factory's; `info` `maxBuilderFee` for (vault, `B`) equals the rate                       |
+| T6.2 | `K1` order through the API with `builder: {b: B, f: NEXT_PUBLIC_BUILDER_FEE}`; one above the max | first charged and credited to `B`'s HyperCore account; second refused by HyperCore                 |
+| T6.3 | Order from the site terminal on `L2`                                                           | carries the site's builder fee                                                                    |
+| T6.4 | A strict vault's order (T1)                                                                    | no builder fee (CoreWriter orders have no builder field)                                          |
+| T6.5 | `X` calls `approveBuilder()` on `L2` while the factory's values equal the vault's              | refused for `X` (only the leader resends the same values); `L2`'s leader may call it              |
+
+**T7. Tunables** (Safe; vault `L1`)
+
+| Step | Action                                                                                          | Expected                                                                  |
+| ---- | ----------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
+| T7.1 | `U3` withdraws 6 USDC worth                                                                     | `BelowMinimum` (10 USDC)                                                   |
+| T7.2 | Safe signs `setTunables` with `minWithdrawal` 5 USDC, the rest unchanged (`TUNABLE_MIN_WITHDRAWAL=5000000`, owner-calls batch) | `TunablesSet` with all six values; `tunables()` shows it          |
+| T7.3 | `U3` withdraws 6 USDC worth again                                                               | accepted: an existing vault reads the new value                           |
+| T7.4 | Safe signs `setTunables` back to the defaults                                                   | `tunables()` = (10000000, 5, 300, 30, 15552000, 10)                       |
+| T7.5 | Simulate (Safe screen or `cast call --from <Safe>`) a `coreCreditBlocks` of 4                   | reverts `InvalidParams("coreCreditBlocks")`; nothing signed               |
+
+**T8. Stop and distribution with more than 8 positions** (vault `L3`, strict, 10 perps open, HYPE spot, a resting
+GTC; `U3` deposited 30 and has a queued withdrawal)
+
+| Step | Action                                                       | Expected                                                                                     |
+| ---- | ------------------------------------------------------------ | -------------------------------------------------------------------------------------------- |
+| T8.1 | `L3` calls `triggerEmergency`                                | cancels, sends the first chunk (at most 8 orders), the trading key is revoked                |
+| T8.2 | `X` calls `emergencyClose` for the rest                      | the remaining markets closed; a second call within the retry delay refused per market        |
+| T8.3 | `X` calls `distribute`                                       | `U3`'s queued withdrawal paid first, then a round per share; every call under 2.5M gas       |
+| T8.4 | HYPE spot left: `sellUntrackedSpot` in steps        | sold; paid in a later round                                                                  |
+
+**T9. Pricing on the worse side** (vault `L1` with open perps): read `quotePrices()` before a deposit and a
+withdrawal; the deposit's shares match the deposit price, the withdrawal's assets the withdrawal price; record the gap
+between them against mark and oracle.
+
+**Optional, if the budget allows:** `MAX_ACTIVE` — a 31st active asset on a strict vault reverts (30 positions of 11
+USD); an API vault (`L4`) with HLP through `vaultTransfer`, then `recover` as in B7.
+
+### 9.2 After the run
+
+- One `TEST_CASES` entry per vault (T1–T3–T5–T7 can share vault `L1`'s entry with a note per scenario; `L2` and `L3`
+  get their own), committed with the web change.
+- Results into testnet checklist item 52 and knowledge P8 (T2), and the measured gas of T1.4 and T8 into
+  docs/PARAMETERS.md.
+- Leave the vaults open where they show something worth seeing (T1, T6); distribute and close the rest (T8 ends
+  stopped by design).

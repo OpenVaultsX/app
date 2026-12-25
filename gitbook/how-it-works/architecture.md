@@ -16,7 +16,7 @@ Everything runs on Hyperliquid: the contracts on HyperEVM, the trading on HyperC
 | From | To | How |
 |---|---|---|
 | Depositor | OpenVault | `deposit`; shares are minted in the same transaction |
-| OpenVault | Depositor | A deposit's USDC first pays a few withdrawals waiting for theirs |
+| OpenVault | Depositor | A deposit's USDC first pays up to 3 withdrawals waiting for theirs |
 | OpenVault | Its Hyperliquid account | Bridged by each deposit, except the liquidity buffer the leader chose (up to 20% of the NAV) kept on HyperEVM; or by the leader with `deployToCore` |
 | Hyperliquid account | OpenVault | For withdrawals the vault cannot pay from HyperEVM: `withdraw` asks for free USDC at once and `processWithdrawal` asks again; the leader with `withdrawFromCore`, or anyone during a stop |
 | OpenVault | Depositor | `withdraw` or `processWithdrawal`, only the amount fixed when the withdrawal was made, in request order |
@@ -32,6 +32,8 @@ There are no other paths. The leader's key and the platform's multisig have no f
 
 The account is valued through HyperEVM precompiles: spot USDC, perp account value on every dex the vault trades, tracked spot tokens at the same coin's perp oracle, and equity in Hyperliquid vaults such as HLP, minus any USDC the account owes Hyperliquid's lending. A failed read reverts; it never counts as zero. The one exception is the lending read, which fails for an account that never used lending: there a failed read means no debt.
 
-USDC sent to Hyperliquid is credited after the HyperEVM block it was sent in, usually within a second. Until Hyperliquid shows it, for at most 10 blocks, it is counted as in flight, so the NAV stays whole; once seen it is never counted again. The vault sends nothing back to HyperEVM while a deposit is on its way, and sends no deposit to Hyperliquid within 10 blocks of USDC leaving it: that USDC waits on HyperEVM, where the NAV counts it.
+USDC sent to Hyperliquid is credited after the HyperEVM block it was sent in, usually within a second. Until Hyperliquid shows it, it is counted as in flight, so the NAV stays whole: for the platform's credit window (`coreCreditBlocks`, 10 blocks by default, 5 to 60), and at least 10 blocks, fixed when the USDC is sent. Once seen it is never counted again. The vault sends nothing back to HyperEVM while a deposit is on its way, and sends no deposit to Hyperliquid within the credit window of USDC leaving it: that USDC waits on HyperEVM, where the NAV counts it.
 
-Deposits and withdrawals are priced at once at the live share price, as on Hyperliquid's own vaults. A leader can set a lock-up of up to 7 days at creation: shares from a deposit can then not be withdrawn until it ends. Without one, shares wait 10 blocks after the holder's latest deposit. Deposits are refused once the share price is below 0.000001 USDC. A public vault values positions at the mark price, so it refuses deposits and withdrawals while a perp it holds has a mark more than 1% from its oracle price.
+Deposits and withdrawals are priced at once at the live share price, as on Hyperliquid's own vaults. A leader can set a lock-up of up to 7 days at creation: shares from a deposit can then not be withdrawn until it ends. Without one, shares wait the credit window (10 blocks by default) after the holder's latest deposit. Deposits are refused once the share price is below 0.000001 USDC.
+
+A public vault's share price values positions at the mark price. Deposits and withdrawals instead value each held perp at the side worse for the person trading shares: a deposit takes longs at the higher of mark and oracle and shorts at the lower, a withdrawal the other way round (`quotePrices()` returns both prices). A pushed mark therefore sells no cheap shares and pays no leaver extra, and nothing pauses when the two prices drift apart. The drawdown stop, `sharePrice()` and order sizing keep the mark.

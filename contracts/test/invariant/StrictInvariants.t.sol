@@ -9,6 +9,7 @@ import {HLConstants} from "@hyper-evm-lib/src/common/HLConstants.sol";
 import {CoreSimulatorLib} from "@hyper-evm-lib/test/simulation/CoreSimulatorLib.sol";
 
 import {OpenVault} from "../../src/OpenVault.sol";
+import {VaultFactory} from "../../src/VaultFactory.sol";
 import {TradingMode} from "../../src/types/VaultTypes.sol";
 import {VaultTestBase} from "../utils/VaultTestBase.sol";
 
@@ -203,17 +204,18 @@ contract StrictHandler is Test {
     uint128 internal lastCloid;
 
     /// @dev The vault's exposure cap, recomputed from its public state: positions as of the block's start, opening IOCs
-    ///      the positions have not grown by yet, resting opening orders, and this order, at most MAX_EXPOSURE_BPS of
-    ///      the NAV.
+    ///      the positions have not grown by yet, resting opening orders, and this order, at most the vault's
+    ///      `maxExposureBps` of the NAV.
     function _underExposureCap(uint256 notional) internal view returns (bool) {
         int256 nav = vault.netAssets();
         if (nav <= 0) return false;
         uint256 positions = PrecompileLib.accountMarginSummary(0, address(vault)).ntlPos;
-        uint256 recent = block.number > vault.recentOpenBlock() + vault.CORE_CREDIT_BLOCKS() ? 0 : vault.recentOpen();
+        uint256 window = VaultFactory(vault.factory()).tunables().coreCreditBlocks;
+        uint256 recent = block.number > vault.recentOpenBlock() + window ? 0 : vault.recentOpen();
         uint256 base = recent == 0 ? positions : vault.recentOpenBase();
         uint256 landed = positions > base ? positions - base : 0;
         uint256 exposure = positions + (recent > landed ? recent - landed : 0) + vault.restingOpen() + notional;
-        return exposure <= uint256(nav) * vault.MAX_EXPOSURE_BPS() / 10_000;
+        return exposure <= uint256(nav) * vault.maxExposureBps() / 10_000;
     }
 
     function _ordersFromLogs(Vm.Log[] memory logs) internal view returns (uint256 sent, Order memory got) {

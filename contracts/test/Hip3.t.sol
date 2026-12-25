@@ -65,13 +65,21 @@ contract Hip3Test is VaultTestBase {
         factory.setHip3Dex(DEX, true);
 
         OpenVault vault = _hip3Vault();
-        (, uint32[] memory dexes,,) = vault.lists();
-        bool tracked;
+        assertTrue(vault.isMarket(ASSET));
+        // Rule since the list caps were removed: a listed dex counts in the NAV from the vault's first move of USDC
+        // to it (or its first order on one of its perps), not from creation.
+        assertFalse(_tracksDex(vault), "listed, not yet counted");
+        _deposit(vault, alice, 1000e6);
+        vm.prank(leader);
+        vault.moveDexUsdc(DEX, 100e6, true);
+        assertTrue(_tracksDex(vault), "the dex counts in the NAV");
+    }
+
+    function _tracksDex(OpenVault vault) internal view returns (bool tracked) {
+        uint32[] memory dexes = _perpDexes(vault);
         for (uint256 i = 0; i < dexes.length; i++) {
             if (dexes[i] == DEX) tracked = true;
         }
-        assertTrue(tracked, "the dex counts in the NAV");
-        assertTrue(vault.isMarket(ASSET));
     }
 
     function test_orderBandedByMarkAndMarkByOracle() public {
@@ -127,6 +135,10 @@ contract Hip3Test is VaultTestBase {
     function test_payoutSweepsFreeUsdcFromTheDex() public {
         OpenVault vault = _hip3Vault();
         uint256 shares = _deposit(vault, alice, 1000e6);
+        // The leader moved margin to the dex, so the NAV counts it.
+        vm.prank(leader);
+        vault.moveDexUsdc(DEX, 1e6, true);
+        _nextBlocks(2);
         // Everything of alice's sits on the dex: the main perp dex keeps only the seed.
         _setPerpBalance(vault, 0);
         _mockDex(1000e6, 0);

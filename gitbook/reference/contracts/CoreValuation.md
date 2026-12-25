@@ -16,14 +16,20 @@ Source: `src/libraries/CoreValuation.sol:16`
 | Function | Restrictions | What it does |
 |---|---|---|
 | `trackSpot()` | — | Appends `spot` to the tracked list unless it is USDC or already tracked. |
-| `coreValue()` | read-only | Value of the HyperCore account: spot USDC + perp account value of every listed dex + tracked spot tokens (with haircut) + equity in HyperCore vaults such as HLP. |
+| `untrackSpot()` | — | Takes `token` off the tracked list if its balance is zero or, with `maxLeft` above zero, worth at most `maxLeft` (USDC, 6 decimals) at its oracle and none of it is on hold (a resting sell); a balance whose oracle cannot be read is never taken off. Reverts `CannotPrune` otherwise. |
+| `removeDex()` | — | Takes HIP-3 dex `dex` off the NAV's list if it is on it and holds no position and an account value of at most `maxLeft` (USDC, 6 decimals); returns whether it did. Never the main dex. |
+| `removeVault()` | — | Takes HyperCore vault `vault` off the NAV's list if the vault's equity in it is zero. Reverts `CannotPrune` otherwise. |
+| `removePerp()` | — | Takes perp `asset` off `perps` if the vault holds no position in it. Reverts `CannotPrune` otherwise. |
+| `coreValue()` | read-only | Value of the HyperCore account: spot USDC + perp account value of every listed dex + tracked spot tokens at their perp's oracle (no haircut: the oracle is what a push on the spot book cannot move) + equity in HyperCore vaults such as HLP. |
+| `valueAndClosable()` | read-only | `coreValue` and what a withdrawal's closes would sell, from one walk (a withdrawal needs both): the notional of every perp position on the vault's dexes (whole, not scaled), and the value of each tracked spot balance at its oracle, in `spots` order (the caller takes its slices). USDC, 6 decimals. |
+| `cashValue()` | read-only | The account's USD that only trading changes, not prices (6 decimals): the realised USD of every perp dex (account value without the positions' value at the mark, knowledge P1), spot USDC and the equity in HyperCore vaults. Moves between perp, spot and dexes, and exits from HyperCore vaults, leave it alone; a perp close adds its realised USD, a token sale its USDC. A closing cost is measured on it. |
 | `borrowed()` | read-only | What `user` owes HyperCore lending in `token` (token wei; knowledge R2). The precompile fails for an account that never used lending (knowledge P6), which means no debt; a failing precompile call uses up all the gas it is given (knowledge P3), so it gets a fixed allowance, not the rest of the transaction. |
-| `closableValue()` | read-only | What closing a share of the account would sell: the notional of every perp position on the vault's dexes plus tracked spot balances (USDC, 6 decimals). |
 | `spotValue(tuple)` | read-only | Value of a tracked spot token balance in USDC (6 decimals), at its perp's oracle price; zero while that oracle cannot be read (deposits wait meanwhile, see `spotOraclesOk`). |
+| `spotOf(uint64, uint32)` | read-only | Spot market `spotIndex` (quoted in USDC, or it reverts) as a tracked entry priced by perp `oracle - 1`, with its token's decimals. |
 | `spotPriceE8()` | read-only | Price of a spot token (1e8 × USD per whole token): the oracle of the same coin's perp when it has one (tracked tokens always do), which a push on the spot book cannot move (knowledge M1, M3), or 0 while it cannot be read; otherwise the spot price, used only to sell untracked tokens after a stop. |
 | `spotOraclesOk()` | read-only | Whether every tracked spot token's oracle can be read. |
 | `tryOracleE8()` | read-only | `oracleE8`, or 0 if the oracle precompile fails. A failing precompile uses up all the gas it is given (knowledge P3), so it gets a fixed allowance: a broken oracle values its token at zero instead of freezing every NAV read, and with it every withdrawal and the stop. |
-| `rawUsd()` | read-only | Realised USD of the perp accounts: `rawUsd` of every dex (account value without the positions' value at the mark, so a price move does not change it; knowledge P1). |
+| `markSkew()` | read-only | How far the account value (which values every perp position at its mark, knowledge M2) is from the side that is worse for someone entering or leaving, over the perps of `perps` the vault holds: `up` is what valuing longs at max(mark, oracle) and shorts at min(mark, oracle) adds (a deposit's price), `down` what valuing longs at min and shorts at max takes off (a withdrawal's price), both USDC with 6 decimals and never negative. A mark pushed away from the oracle then moves neither price in favour of the person trading shares. From the same reads, for a withdrawal: `closes`, for each position in `perps` order its size (high 128 bits, size units) and the raw price its close is banded from (low 128 bits), so the caller sizes its slices as `CoreOrders.closeRound` does (whole size units) once it knows how many shares it burns. |
 | `perpNotional()` | read-only | Notional of the perp positions on every dex (USDC, 6 decimals). |
 | `onlyDust()` | read-only | Whether nothing is left to close: the positions of each dex, each tracked spot balance and each HyperCore vault equity below `dust` (USDC), which HyperCore would not take as an order (knowledge X9). |
 | `spotToken(uint64)` | read-only | Base token of spot market `spotIndex`. Reverts unless the market exists and is quoted in USDC. |
@@ -34,11 +40,15 @@ Source: `src/libraries/CoreValuation.sol:16`
 
 | Event |
 |---|
+| `CoreVaultUntracked(address indexed vault)` |
+| `PerpDexRemoved(uint32 indexed dex)` |
 | `SpotTracked(uint64 indexed token, uint64 spotIndex)` |
+| `SpotUntracked(uint64 indexed token)` |
 
 ## Errors
 
 | Error |
 |---|
+| `CannotPrune()` |
 | `SpotMismatch(uint64 token, uint64 spotIndex)` |
 | `TooMany()` |

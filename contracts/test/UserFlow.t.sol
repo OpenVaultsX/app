@@ -75,11 +75,11 @@ contract UserFlowTest is VaultTestBase {
     function test_withdrawRightAfterDeposit() public {
         vm.prank(alice);
         uint256 shares = vault.deposit(300e6, type(uint256).max);
-        uint256 ready = block.number + vault.CORE_CREDIT_BLOCKS() + 1;
+        uint256 ready = block.number + _creditBlocks() + 1;
         vm.prank(alice);
         vm.expectRevert(abi.encodeWithSelector(IOpenVault.NotReady.selector, ready));
         vault.withdraw(shares / 2, 0, new uint32[](0));
-        _nextBlocks(vault.CORE_CREDIT_BLOCKS() + 1);
+        _nextBlocks(_creditBlocks() + 1);
         vm.prank(alice);
         vault.withdraw(shares / 2, 0, new uint32[](0));
         assertEq(vault.balanceOf(alice), shares - shares / 2);

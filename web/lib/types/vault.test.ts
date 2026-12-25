@@ -20,6 +20,7 @@ const base = {
   markets: [0, 159],
   initialAgent: '',
   gasHype: 0.1,
+  maxExposureX: 3,
 };
 
 describe('createVaultSchema', () => {
@@ -52,6 +53,15 @@ describe('createVaultSchema', () => {
     expect(createVaultSchema.safeParse({ ...base, seedUsdc: 50 }).success).toBe(false);
     expect(createVaultSchema.safeParse({ ...base, entryFeePct: 2 }).success).toBe(false);
   });
+});
+
+it('accepts any number of markets in strict mode and an exposure cap from 1x to 50x', () => {
+  const strict = { ...base, mode: TradingMode.Strict, priceBandPct: 1, maxOrderNotionalPct: 50 };
+  const many = Array.from({ length: 120 }, (_, i) => i);
+  expect(createVaultSchema.safeParse({ ...strict, markets: many }).success).toBe(true);
+  expect(createVaultSchema.safeParse({ ...strict, maxExposureX: 50 }).success).toBe(true);
+  expect(createVaultSchema.safeParse({ ...strict, maxExposureX: 0.5 }).success).toBe(false);
+  expect(createVaultSchema.safeParse({ ...strict, maxExposureX: 51 }).success).toBe(false);
 });
 
 describe('toVaultParams', () => {

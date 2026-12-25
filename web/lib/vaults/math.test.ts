@@ -1,8 +1,5 @@
 import { describe, expect, it } from 'vitest';
 
-import messages from '@/i18n/messages.json';
-import { vaultConstants } from '@/lib/contracts/generated/constants';
-
 import {
   accountFigures,
   depositCap,
@@ -23,19 +20,14 @@ const base = {
   performanceFeeBps: 2000,
   closeFeeBps: 5,
   closeSlippageBps: 100,
+  takerFeeBps: 5,
   supply: 10_000n * e18,
-  heldShares: 10_000n * e18,
   strict: true,
-  idle: 0n,
-  freeOnCore: usd(5000),
-  exposure: usd(50_000),
-  unclosedOut: 0n,
-  unclosedSince: 0,
-  now: 1_000_000,
+  notionals: [] as bigint[],
 };
 
 describe('withdrawQuote', () => {
-  it('pays shares × price when nothing is due and margin is free', () => {
+  it('pays shares × price when the vault holds nothing to close', () => {
     const q = withdrawQuote(base);
     expect(q.assets).toBe(usd(1000));
     expect(q.closes).toBe(false);
@@ -58,28 +50,56 @@ describe('withdrawQuote', () => {
     expect(leader.assets).toBe(usd(1100));
   });
 
-  it('closes the withdrawer’s share when margin is short: close fee kept, worst-case slippage held back', () => {
-    // 1000 of 10000 shares → 10% of $50,000 = $5,000 closed: 0.05% close fee kept, 1% cap + 0.05% taker held back.
-    const q = withdrawQuote({ ...base, freeOnCore: usd(500) });
+  it('every withdrawal closes its share: close fee kept, worst case held back (Public vault)', () => {
+    // 1000 of 10000 shares → 10% of $20,000 = $2,000 closed: 0.05% close fee kept, 1% + 0.05% taker held back.
+    const q = withdrawQuote({ ...base, notionals: [usd(20_000)] });
     expect(q.closes).toBe(true);
-    expect(q.closedNotional).toBe(usd(5000));
-    expect(q.closeFee).toBe(usd(55));
-    expect(q.heldBack).toBe(usd(52.5));
-    expect(q.assets).toBe(usd(945));
-    // An API vault: close fee and the base taker fee, no slippage held back.
-    const api = withdrawQuote({ ...base, freeOnCore: usd(500), strict: false });
+    expect(q.closedNotional).toBe(usd(2000));
+    expect(q.closeFee).toBe(usd(22));
+    expect(q.heldBack).toBe(usd(21));
+    expect(q.unmeasuredKeep).toBe(usd(10.5));
+    expect(q.assets).toBe(usd(978));
+    // An API vault: close fee and the taker fee, nothing held back.
+    const api = withdrawQuote({ ...base, notionals: [usd(50_000)], strict: false });
     expect(api.closeFee).toBe(usd(5));
     expect(api.heldBack).toBe(0n);
   });
 
-  it('a withdrawal above 10% of the holder’s own position closes its share even with margin free', () => {
-    expect(withdrawQuote({ ...base, heldShares: 10_000n * e18 }).closes).toBe(false);
-    expect(withdrawQuote({ ...base, heldShares: 9_999n * e18 }).closes).toBe(true);
+  it('skips slices under the exchange’s 10 USD minimum in a Public vault', () => {
+    // 10% of $99 is $9.90: not sent, not charged. 10% of $100 is sent.
+    expect(withdrawQuote({ ...base, notionals: [usd(99)] }).closes).toBe(false);
+    expect(withdrawQuote({ ...base, notionals: [usd(99), usd(100)] }).closedNotional).toBe(usd(10));
+    expect(withdrawQuote({ ...base, notionals: [usd(99)], strict: false }).closes).toBe(true);
   });
 
-  it('counts idle HyperEVM USDC with free HyperCore USDC before closing', () => {
-    expect(withdrawQuote({ ...base, freeOnCore: usd(600), idle: usd(400) }).closes).toBe(false);
-    expect(withdrawQuote({ ...base, freeOnCore: usd(600), idle: usd(399) }).closes).toBe(true);
+  it('holds back the whole worst case; an unmeasured round keeps half of it, at most 5% of the withdrawal', () => {
+    // 10x exposure: $10,000 closed for a $1,000 withdrawal; 1.05% of it is $105, all held back (no cap).
+    const q = withdrawQuote({ ...base, notionals: [usd(100_000)] });
+    expect(q.heldBack).toBe(usd(105));
+    expect(q.assets).toBe(usd(1000 - 5 - 105));
+    // Unmeasured: half the hold is $52.50, above 5% of $1,000.
+    expect(q.unmeasuredKeep).toBe(usd(50));
+    // At 1x the half is below the 5% bound.
+    expect(withdrawQuote({ ...base, notionals: [usd(20_000)] }).unmeasuredKeep).toBe(usd(10.5));
+  });
+
+  it('never holds back more than what is left of the withdrawal after the close fee', () => {
+    const q = withdrawQuote({ ...base, closeSlippageBps: 300, notionals: [usd(10_000_000)] });
+    expect(q.closeFee).toBe(q.gross);
+    expect(q.assets).toBe(0n);
+  });
+
+  it('sizes the slices on the shares burned, after the performance fee', () => {
+    // Price 1.25: a $250 gain on 1000 shares, $50 fee = 40 shares; 960 of 10,000 shares burned close 9.6% of $20,000.
+    const q = withdrawQuote({ ...base, price: (125n * e18) / 100n, notionals: [usd(20_000)] });
+    expect(q.feeShares).toBe(40n * e18);
+    expect(q.closedNotional).toBe(usd(1920));
+    expect(q.heldBack).toBe(usd(20.16));
+  });
+
+  it('uses the platform’s taker fee as set', () => {
+    const q = withdrawQuote({ ...base, notionals: [usd(20_000)], takerFeeBps: 0 });
+    expect(q.heldBack).toBe(usd(20));
   });
 });
 
@@ -162,14 +182,6 @@ describe('depositCap', () => {
 });
 
 describe('rules shared with the contract', () => {
-  it('counts earlier unclosed withdrawals in the 10% rule within the window', () => {
-    // 9% of the holder’s position, after 2% already went out unclosed today: 11%, so it closes, as the contract does.
-    const q = { ...base, shares: 900n * e18, heldShares: 10_000n * e18, freeOnCore: usd(5000) };
-    expect(withdrawQuote(q).closes).toBe(false);
-    expect(withdrawQuote({ ...q, unclosedOut: usd(200), unclosedSince: q.now - 3600 }).closes).toBe(true);
-    expect(withdrawQuote({ ...q, unclosedOut: usd(200), unclosedSince: q.now - 86_400 }).closes).toBe(false);
-  });
-
   it('the deposit cap counts both fees: the contract checks the shares the deposit mints', () => {
     // Leader 10 of 100 shares at 5%: 100 more shares at price 1. With 1% platform and 1% entry fee the deposit can
     // be 100 / 0.99 / 0.99.
@@ -210,12 +222,5 @@ describe('rules shared with the contract', () => {
     expect(emergencyBandBps(0)).toBe(50);
     expect(emergencyBandBps(3600 * 2)).toBe(150);
     expect(emergencyBandBps(3600 * 100)).toBe(500);
-  });
-
-  it('keeps the numbers in the copy in line with the contract', () => {
-    // The texts say "10%" for the closing rule; change both together.
-    expect(vaultConstants.UNCLOSED_WITHDRAWAL_BPS).toBe(1000n);
-    expect(messages.en.InvestPanel.withdrawNote).toContain('over 10% of your own position');
-    expect(messages.en.InvestPanel.withdrawNoteApi).toContain('over 10% of your own position');
   });
 });

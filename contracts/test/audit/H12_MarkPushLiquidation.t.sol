@@ -116,7 +116,7 @@ contract H12MarkPushLiquidationTest is VaultTestBase {
         for (uint256 i = 0; i < 3; i++) {
             _buy(vault, _size(vault, 9900));
         }
-        _nextBlocks(vault.CORE_CREDIT_BLOCKS() + 1);
+        _nextBlocks(_creditBlocks() + 1);
         _syncCore(vault);
     }
 
@@ -273,7 +273,7 @@ contract H12MarkPushLiquidationTest is VaultTestBase {
             if (i >= 3) vm.expectPartialRevert(IOpenVault.OrderTooLarge.selector);
             vault.placeOrder(HYPE_PERP, true, PX, sz, false, 3, 0);
         }
-        _nextBlocks(vault.CORE_CREDIT_BLOCKS() + 1);
+        _nextBlocks(_creditBlocks() + 1);
         _syncCore(vault);
         uint256 notional = PrecompileLib.accountMarginSummary(0, address(vault)).ntlPos;
         assertLe(notional, 3 * nav0, "under the 3 x NAV cap");
@@ -293,7 +293,7 @@ contract H12MarkPushLiquidationTest is VaultTestBase {
             vm.prank(leader);
             if (i == 4) vm.expectPartialRevert(IOpenVault.OrderTooLarge.selector);
             vault.placeOrder(HYPE_PERP, true, PX * 99 / 100, sz, false, 2, i);
-            _nextBlocks(vault.CORE_CREDIT_BLOCKS() + 1);
+            _nextBlocks(_creditBlocks() + 1);
         }
         // Without its own client id a resting opening order cannot be released, so it is refused.
         vm.prank(leader);

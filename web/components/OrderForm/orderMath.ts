@@ -2,7 +2,8 @@ import { MARKET_SLIPPAGE } from '@/lib/config/constants';
 import { formatPrice, formatSize, marketPrice } from '@/lib/hyperliquid/precision';
 import type { CoreAccountView } from '@/lib/types/core';
 import type { Market, SizeUnit } from '@/lib/types/market';
-import { HL_TAKER_FEE_PCT } from '@/lib/vaults/math';
+import { usdcToNumber } from '@/lib/utils/format';
+import { BPS, HL_TAKER_FEE_PCT } from '@/lib/vaults/math';
 
 export type OrderType = 'limit' | 'market';
 
@@ -52,16 +53,24 @@ export type OrderQuote = {
   liquidation: number | null;
 };
 
+/** Share of a strict vault's price band a market order may use: the rest is room for the gap between mid and oracle. */
+const BAND_USE = 0.8;
+
+/** How far from the mid a market order's IOC limit sits: MARKET_SLIPPAGE, and for a strict vault at most BAND_USE of
+ *  its price band (the contract refuses prices outside the band around the oracle). */
+export const marketSlippage = (strict: boolean, priceBandBps: number) =>
+  strict ? Math.min(MARKET_SLIPPAGE, (priceBandBps / Number(BPS)) * BAND_USE) : MARKET_SLIPPAGE;
+
 /** Prices, sizes and margin for the order ticket, as the form shows and checks them. */
 export function quoteOrder(input: OrderInput): OrderQuote {
   const { isBuy, type, price, size, unit, reduceOnly, mid, market, strict, limits, leverage: lev, account } = input;
   // Rules on-chain: the contract refuses orders priced outside its band around the oracle, so a market order stays
   // inside it, and caps each order's notional at a share of the vault's value.
-  const band = limits.priceBandBps / 10_000;
-  const slippage = strict ? Math.min(MARKET_SLIPPAGE, band * 0.8) : MARKET_SLIPPAGE;
+  const band = limits.priceBandBps / Number(BPS);
+  const slippage = marketSlippage(strict, limits.priceBandBps);
   const strictMax =
     strict && limits.netAssets !== null
-      ? (Number(limits.netAssets) / 1e6) * (limits.maxOrderNotionalBps / 10_000)
+      ? usdcToNumber(limits.netAssets) * (limits.maxOrderNotionalBps / Number(BPS))
       : null;
   const limitPrice =
     type === 'market' && mid !== null

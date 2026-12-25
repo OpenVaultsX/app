@@ -12,7 +12,7 @@ import {CoreSimulatorLib} from "@hyper-evm-lib/test/simulation/CoreSimulatorLib.
 import {OpenVault} from "../../src/OpenVault.sol";
 import {VaultFactory} from "../../src/VaultFactory.sol";
 import {IOpenVault, IOpenVaultCore, ISpotAllowlist} from "../../src/interfaces/IOpenVault.sol";
-import {PlatformParams, TradingMode, VaultParams} from "../../src/types/VaultTypes.sol";
+import {PlatformParams, PlatformTunables, TradingMode, VaultParams} from "../../src/types/VaultTypes.sol";
 import {VaultTestBase} from "../utils/VaultTestBase.sol";
 
 /// @dev The attacker's stand-in for VaultFactory: clones an OpenVault implementation and initializes the clone with
@@ -26,6 +26,11 @@ contract H3CloneDeployer is ISpotAllowlist {
 
     function spotMarketSetAt(uint64) external pure returns (uint64) {
         return 0;
+    }
+
+    /// @dev The clone reads its platform parameters from here too; the attacker answers the platform's defaults.
+    function tunables() external pure returns (PlatformTunables memory) {
+        return PlatformTunables(10e6, 5, 300, 30 seconds, 180 days, 10);
     }
 
     function allowSpot(uint64 spotIndex, uint32 oraclePerp) external {
@@ -279,6 +284,9 @@ contract H3RogueCloneTest is VaultTestBase {
 
         OpenVault clone = _rogueVault(factory.implementation(), p, _platform(attacker, 0), 1000e6);
         assertFalse(factory.isVault(address(clone)), "the site blocks it");
+        // A strict vault counts a listed token from its first buy, or once its leader tracks it.
+        vm.prank(attacker);
+        clone.trackSpot(JUNK_TOKEN, JUNK_SPOT);
         assertEq(_trackedSpots(clone).length, 1, "the junk token counts in the clone's NAV");
 
         _deposit(clone, alice, 9000e6);
@@ -291,10 +299,12 @@ contract H3RogueCloneTest is VaultTestBase {
         uint256 shares = clone.balanceOf(attacker);
         vm.prank(attacker);
         uint256 id = clone.withdraw(shares, 0, new uint32[](0));
-        _nextBlocks(2);
-        clone.processWithdrawal(id, new uint32[](0));
-        _nextBlocks(2);
-        clone.processWithdrawal(id, new uint32[](0));
+        // (Since review 2 nothing leaves HyperCore while a closing cost is measured, and the mocked token sale never
+        // lands, so the measurement ends with its window: more calls.)
+        for (uint256 i = 0; i < 3 * _creditBlocks() && !clone.withdrawal(id).paid; i++) {
+            _nextBlocks(1);
+            clone.processWithdrawal(id, new uint32[](0));
+        }
         assertGt(usdc.balanceOf(attacker) - before, 3000e6, "direct call, outside the site: the leader takes over 3x");
     }
 }

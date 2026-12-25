@@ -1,10 +1,62 @@
 @use '@/styles/variables';
 @use '@/styles/mixins';
 
-// The form on the left, what depositors agree to (and the create button) on the right.
+// The stepper on top; the current step on the left, the live preview (what depositors will see) on the right.
+.stepper {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-bottom: variables.$space4;
+
+  button {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    height: 32px;
+    padding: 0 12px 0 6px;
+    border: 1px solid var(--app-line2);
+    border-radius: variables.$radiusS;
+    background: transparent;
+    color: variables.$textMuted;
+    font: inherit;
+    font-size: variables.$textSizeXS;
+    cursor: pointer;
+
+    &:disabled {
+      cursor: default;
+      opacity: 0.5;
+    }
+
+    span {
+      display: inline-grid;
+      place-items: center;
+      width: 20px;
+      height: 20px;
+      border-radius: variables.$radiusChip;
+      background: var(--app-panel3);
+      font-family: var(--app-mono);
+      font-size: variables.$textSize2XS;
+    }
+  }
+
+  .done {
+    color: variables.$text;
+  }
+
+  .on {
+    border-color: variables.$accent;
+    color: variables.$text;
+
+    span {
+      background: variables.$accent;
+      color: variables.$accentInk;
+    }
+  }
+}
+
 .layout {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 400px;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 420px);
   align-items: start;
   gap: variables.$space5;
 
@@ -15,9 +67,11 @@
 
 .form,
 .summary {
-  @include mixins.glass;
-  padding: variables.$space5 28px;
   min-width: 0;
+  padding: 24px;
+  border: 1px solid var(--app-line2);
+  border-radius: variables.$radius;
+  background: variables.$surfaceRaised;
 
   @include mixins.mobile {
     padding: variables.$space4;
@@ -27,20 +81,117 @@
 .form {
   display: flex;
   flex-direction: column;
-  gap: 26px;
+  gap: 22px;
 }
 
-// Stays in view while the form scrolls.
-.summary {
+.stepNav {
+  display: flex;
+  gap: variables.$space2;
+  padding-top: variables.$space3;
+  border-top: 1px solid var(--app-line2);
+
+  > :last-child {
+    margin-left: auto;
+  }
+}
+
+// The preview column stays in view while the step scrolls.
+.preview {
   position: sticky;
   top: 76px;
   display: flex;
   flex-direction: column;
-  gap: variables.$space5;
+  gap: variables.$space4;
+  min-width: 0;
 
   @include mixins.tablet {
     position: static;
   }
+}
+
+.previewLabel {
+  margin: 0;
+  color: var(--app-faint);
+  font-size: variables.$textSizeXS;
+}
+
+.terms {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: variables.$textSizeS;
+
+  th,
+  td {
+    padding: 7px 0;
+    border-bottom: 1px solid var(--app-line2);
+    vertical-align: top;
+  }
+
+  th {
+    width: 42%;
+    padding-right: 12px;
+    color: variables.$textMuted;
+    font-weight: variables.$weightRegular;
+    text-align: left;
+  }
+
+  td small {
+    display: block;
+    color: var(--app-faint);
+    font-size: variables.$textSizeXS;
+  }
+
+  tr:last-child th,
+  tr:last-child td {
+    border-bottom: 0;
+  }
+}
+
+.bigBlock {
+  padding: 10px 12px;
+  border: 1px solid color-mix(in srgb, variables.$warning 45%, transparent);
+  border-radius: variables.$radiusS;
+  background: var(--app-warn-wash);
+  font-size: variables.$textSizeXS;
+
+  p {
+    margin: 0 0 4px;
+  }
+
+  a {
+    color: variables.$warning;
+  }
+}
+
+// Exposure cap: a range with the risk level read out beside it
+.exposure {
+  display: grid;
+  gap: 8px;
+
+  input[type='range'] {
+    width: 100%;
+    accent-color: var(--color-accent);
+  }
+}
+
+.exposureHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+
+  b {
+    font-family: var(--app-mono);
+    font-weight: variables.$weightMedium;
+  }
+}
+
+.exposureScale {
+  display: flex;
+  justify-content: space-between;
+  color: var(--app-faint);
+  font-family: var(--app-mono);
+  font-size: variables.$textSize2XS;
 }
 
 /* ---------- Kind of vault ---------- */

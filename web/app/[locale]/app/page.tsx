@@ -1,19 +1,17 @@
 import React from 'react';
-import { setRequestLocale } from 'next-intl/server';
+import { getTranslations, setRequestLocale } from 'next-intl/server';
 
-import DepositsPanel from '@/components/DepositsPanel/DepositsPanel';
-import VaultList from '@/components/VaultList/VaultList';
-
-import styles from './page.module.scss';
+import AppShell from '@/components/AppShell/AppShell';
+import Discover from '@/components/Discover/Discover';
 
 export default async function AppPage({ params }: { params: Promise<{ locale: string }> }) {
   const { locale } = await params;
   setRequestLocale(locale);
+  const t = await getTranslations('App');
 
   return (
-    <div className={styles.page}>
-      <VaultList />
-      <DepositsPanel />
-    </div>
+    <AppShell title={t('nav.discover')}>
+      <Discover />
+    </AppShell>
   );
 }

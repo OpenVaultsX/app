@@ -6,9 +6,10 @@ import styles from './Sparkline.module.scss';
 const WIDTH = 120;
 const HEIGHT = 36;
 
-/** A series as a small line, green if it ends above where it started. Values are drawn evenly spaced. */
-const Sparkline: React.FC<{ values: number[] }> = ({ values }) => {
-  if (values.length < 2) return <span className={styles.placeholder} />;
+/** A series as a small line, green if it ends above where it started. Values are drawn evenly spaced. `area` fills
+ *  under the line; `className` sizes it (it stretches to the box). */
+const Sparkline: React.FC<{ values: number[]; className?: string; area?: boolean }> = ({ values, className, area }) => {
+  if (values.length < 2) return <span className={clsx(styles.placeholder, className)} />;
   const min = Math.min(...values);
   const max = Math.max(...values);
   const y = (value: number) => (max === min ? HEIGHT / 2 : HEIGHT - 2 - ((value - min) / (max - min)) * (HEIGHT - 4));
@@ -18,10 +19,17 @@ const Sparkline: React.FC<{ values: number[] }> = ({ values }) => {
 
   return (
     <svg
-      className={clsx(styles.spark, up ? styles.up : styles.down)}
+      className={clsx(styles.spark, up ? styles.up : styles.down, className)}
       viewBox={`0 0 ${WIDTH} ${HEIGHT}`}
+      preserveAspectRatio="none"
       aria-hidden="true"
     >
+      {area ? (
+        <path
+          className={styles.area}
+          d={`${path}L${WIDTH},${HEIGHT}L0,${HEIGHT}Z`}
+        />
+      ) : null}
       <line
         x1="0"
         x2={WIDTH}
