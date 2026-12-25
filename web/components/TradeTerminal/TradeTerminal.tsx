@@ -7,6 +7,7 @@ import type { Address } from 'viem';
 
 import OrderBook, { type Aggregation } from '@/components/OrderBook/OrderBook';
 import OrderForm, { type CloseRequest } from '@/components/OrderForm/OrderForm';
+import { marketSlippage } from '@/components/OrderForm/orderMath';
 import VaultReadiness from '@/components/VaultReadiness/VaultReadiness';
 import PriceChart from '@/components/PriceChart/PriceChart';
 import { Link } from '@/i18n/routing';
@@ -18,6 +19,7 @@ import { useVaultReadiness } from '@/lib/hooks/useVaultReadiness';
 import { useFills } from '@/lib/hooks/useFills';
 import { usePlaceOrder } from '@/lib/hooks/usePlaceOrder';
 import { useReleaseRestingOrders } from '@/lib/hooks/useReleaseRestingOrders';
+import { sameAddress } from '@/lib/utils/address';
 import { markCancelSent } from '@/lib/vaults/restingOrders';
 import { formatSize, marketPrice } from '@/lib/hyperliquid/precision';
 import {
@@ -34,9 +36,9 @@ import { useVault } from '@/lib/hooks/useVault';
 import { useTermsAcceptance } from '@/lib/hooks/useTermsAcceptance';
 import { useVaultActions } from '@/lib/hooks/useVaultActions';
 import type { CoreOrderView, CorePositionView } from '@/lib/types/core';
-import type { Market } from '@/lib/types/market';
+import { type Market, marketLabel } from '@/lib/types/market';
 import { TradingMode } from '@/lib/types/vault';
-import { formatSignedUsd, formatUsd, formatUsdValue } from '@/lib/utils/format';
+import { formatMultiple, formatSignedUsd, formatUsd, formatUsdValue } from '@/lib/utils/format';
 
 import FavoritesBar from './FavoritesBar';
 import MarketBar from './MarketBar';
@@ -72,7 +74,7 @@ const TradeTerminal: React.FC<{ vault: Address }> = ({ vault }) => {
   const [closeRequest, setCloseRequest] = useState<CloseRequest | null>(null);
   const orders = usePlaceOrder(vault, details, exchange, agentKey);
   const { traderKey } = orders;
-  const leaderView = !!details && user?.toLowerCase() === details.state.leader.toLowerCase();
+  const leaderView = !!details && sameAddress(user, details.state.leader);
   const releases = useReleaseRestingOrders(
     vault,
     account.data?.openOrders,
@@ -177,7 +179,7 @@ const TradeTerminal: React.FC<{ vault: Address }> = ({ vault }) => {
   const unrealized = summary?.positions.reduce((sum, p) => sum + p.unrealizedPnl, 0) ?? 0;
 
   if (!details) return <p className={styles.note}>{isLoading ? t('loading') : t('notFound')}</p>;
-  const isLeader = user?.toLowerCase() === details.state.leader.toLowerCase();
+  const isLeader = sameAddress(user, details.state.leader);
   const strict = details.state.mode === TradingMode.Strict;
   const select = (next: Market) => {
     setMarket(next);
@@ -228,7 +230,7 @@ const TradeTerminal: React.FC<{ vault: Address }> = ({ vault }) => {
     const target = marketOf(p.coin);
     const px = ctxs[p.coin]?.midPx ?? Number(mids[p.coin] ?? p.markPx);
     if (!target || !(px > 0)) throw new Error(t('unknownMarket', { coin: p.coin }));
-    const slippage = strict ? Math.min(0.01, (details.priceBandBps / 10_000) * 0.8) : 0.01;
+    const slippage = marketSlippage(strict, details.priceBandBps);
     await orders.place({
       asset: target.asset,
       isBuy: p.size < 0,
@@ -364,7 +366,7 @@ const TradeTerminal: React.FC<{ vault: Address }> = ({ vault }) => {
         {isLeader && strict ? (
           <CountedOrders
             orders={releases.counted}
-            coinOf={(asset) => markets.data?.find((m) => m.asset === asset)?.label ?? `#${asset}`}
+            coinOf={(asset) => marketLabel(markets.data, asset)}
             keyActive={traderKey.active}
             onRelease={releases.releaseNow}
           />
@@ -411,7 +413,7 @@ const TradeTerminal: React.FC<{ vault: Address }> = ({ vault }) => {
           <div>
             <dt>{t('accountLeverage')}</dt>
             <dd>
-              {summary && summary.accountValue > 0 ? `${(summary.exposure / summary.accountValue).toFixed(2)}x` : '—'}
+              {formatMultiple(summary && summary.accountValue > 0 ? summary.exposure / summary.accountValue : null)}
             </dd>
           </div>
           <div>

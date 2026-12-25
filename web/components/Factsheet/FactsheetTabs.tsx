@@ -5,12 +5,13 @@ import clsx from 'clsx';
 import { useTranslations } from 'next-intl';
 import type { Address } from 'viem';
 
-import { vaultHref } from '@/components/AppShell/AppShell';
+import { vaultHref } from '@/components/AppShell/appPaths';
 import InkDot from '@/components/VaultArt/InkDot';
 import { LeaderMark, ModeTag } from '@/components/VaultBits/VaultBits';
 import WithdrawalsPanel from '@/components/WithdrawalsPanel/WithdrawalsPanel';
 import { Link } from '@/i18n/routing';
-import { chain, deployment } from '@/lib/config/network';
+import { explorerUrl, feeHolders } from '@/lib/config/network';
+import { factoryConstants as F } from '@/lib/contracts/generated/constants';
 import { useCoreAccount } from '@/lib/hooks/useCoreAccount';
 import { useFills } from '@/lib/hooks/useFills';
 import { useMarkets } from '@/lib/hooks/useMarkets';
@@ -22,20 +23,23 @@ import {
   DATE_LOCALE,
   formatBps,
   formatCompactUsd,
+  formatDay,
   formatDuration,
   formatFraction,
   formatSignedFraction,
-  formatSignedUsd,
   formatUsd,
   formatUsdValue,
+  sharesToNumber,
   shortAddress,
+  usdcToNumber,
 } from '@/lib/utils/format';
-import { exposureCap, hasMonth } from '@/lib/vaults/discover';
+import { exposureCap, hasMonth, ledBy } from '@/lib/vaults/discover';
 import { drawdownStopOff } from '@/lib/vaults/math';
 import { depositorFigures, holderResults, type VaultStats } from '@/lib/vaults/stats';
 import DotBar from '@/ui/DotBar/DotBar';
 
 import styles from './Factsheet.module.scss';
+import PositionsTable from './PositionsTable';
 
 export type FactsheetTab = 'positions' | 'activity' | 'depositors' | 'terms' | 'leader';
 const TABS: FactsheetTab[] = ['positions', 'activity', 'depositors', 'terms', 'leader'];
@@ -50,9 +54,6 @@ type Props = {
   tab: FactsheetTab;
   onTab: (tab: FactsheetTab) => void;
 };
-
-const date = (time: number) =>
-  new Date(time * 1000).toLocaleDateString(DATE_LOCALE, { month: 'short', day: 'numeric' });
 
 const FactsheetTabs: React.FC<Props> = (props) => {
   const t = useTranslations('Factsheet');
@@ -94,7 +95,7 @@ const Positions: React.FC<Props> = ({ vault, details, stat }) => {
   const t = useTranslations('Factsheet');
   const core = useCoreAccount(vault);
   const positions = core.data?.positions ?? [];
-  const nav = Number(details.netAssets ?? 0n) / 1e6;
+  const nav = usdcToNumber(details.netAssets ?? 0n);
   const total = positions.reduce((sum, p) => sum + Math.abs(p.positionValue), 0);
   const cap = stat ? exposureCap(stat) : null;
   if (core.isLoading) return <p className={styles.note}>{t('pos.loading')}</p>;
@@ -107,55 +108,10 @@ const Positions: React.FC<Props> = ({ vault, details, stat }) => {
     );
   return (
     <>
-      <div className={styles.tw}>
-        <table className={styles.tbl}>
-          <thead>
-            <tr>
-              <th>{t('pos.market')}</th>
-              <th>{t('pos.side')}</th>
-              <th className={styles.n}>{t('pos.notional')}</th>
-              <th>{t('pos.share')}</th>
-              <th className={styles.n}>{t('pos.exposure')}</th>
-              <th className={styles.n}>{t('pos.pnl')}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {positions.map((p) => {
-              const notional = Math.abs(p.positionValue);
-              const share = total ? notional / total : 0;
-              const long = p.size > 0;
-              return (
-                <tr key={p.coin}>
-                  <td>{p.coin}</td>
-                  <td>{long ? t('pos.long') : t('pos.short')}</td>
-                  <td className={styles.n}>{formatUsdValue(notional)}</td>
-                  <td>
-                    <div className={styles.dcell}>
-                      <DotBar
-                        value={notional}
-                        max={total || 1}
-                        tone={long ? 'up' : 'down'}
-                        label={t('pos.shareLabel', { coin: p.coin })}
-                        text={t('pos.shareText', { pct: formatFraction(share, 0) })}
-                      />
-                      <span className={styles.num}>{formatFraction(share, 0)}</span>
-                    </div>
-                  </td>
-                  <td className={styles.n}>{nav > 0 ? `${(notional / nav).toFixed(2)}x` : '—'}</td>
-                  <td
-                    className={clsx(
-                      styles.n,
-                      p.unrealizedPnl > 0 ? styles.up : p.unrealizedPnl < 0 ? styles.dn : undefined,
-                    )}
-                  >
-                    {formatSignedUsd(p.unrealizedPnl)}
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      </div>
+      <PositionsTable
+        positions={positions}
+        nav={nav}
+      />
       <p className={styles.sumline}>
         {t('pos.sum', { notional: formatCompactUsd(total), nav: formatCompactUsd(nav) })}{' '}
         {cap === 'offchain'
@@ -217,7 +173,7 @@ const Activity: React.FC<Props> = ({ vault, details, history, user }) => {
                 <span className={styles.mono}>{shortAddress(a.account)}</span> {t(`act.kind.${a.kind}`)}{' '}
                 <b className={styles.num}>{a.kind === 'emergency' ? '' : formatUsd(a.amount)}</b>
               </span>
-              <time>{date(a.time)}</time>
+              <time>{formatDay(a.time)}</time>
             </li>
           ))}
         </ul>
@@ -236,12 +192,10 @@ const Activity: React.FC<Props> = ({ vault, details, history, user }) => {
 
 const Depositors: React.FC<Props> = ({ details, history, stat }) => {
   const t = useTranslations('Factsheet');
-  const price = details.sharePrice ? Number(details.sharePrice) / 1e18 : 0;
-  const results = history
-    ? holderResults(history.holderEvents, price, details.state.leader, deployment ? [deployment.feeRouter] : [])
-    : [];
+  const price = details.sharePrice ? sharesToNumber(details.sharePrice) : 0;
+  const results = history ? holderResults(history.holderEvents, price, details.state.leader, feeHolders) : [];
   const figures = depositorFigures(results);
-  const tvl = stat?.tvl ?? Number(details.netAssets ?? 0n) / 1e6;
+  const tvl = stat?.tvl ?? usdcToNumber(details.netAssets ?? 0n);
   const top = results.slice(0, 10);
   if (!history) return <p className={styles.note}>{t('dep.loading')}</p>;
   if (!results.length)
@@ -277,7 +231,7 @@ const Depositors: React.FC<Props> = ({ details, history, stat }) => {
               return (
                 <tr key={r.account}>
                   <td className={styles.mono}>{shortAddress(r.account)}</td>
-                  <td className={styles.n}>{r.since ? date(r.since) : '—'}</td>
+                  <td className={styles.n}>{r.since ? formatDay(r.since) : '—'}</td>
                   <td className={styles.n}>{formatUsdValue(r.value)}</td>
                   <td>
                     <div className={styles.dcell}>
@@ -309,7 +263,7 @@ const Terms: React.FC<Props> = ({ vault, details, stat }) => {
   const tunables = usePlatformTunables();
   const strict = details.state.mode === TradingMode.Strict;
   const cap = stat ? exposureCap(stat) : null;
-  const explorer = chain.blockExplorers?.default.url;
+  const explorer = explorerUrl('address', vault);
   const row = (k: string, v: React.ReactNode, help?: string, warn?: boolean) => (
     <tr
       key={k}
@@ -371,7 +325,7 @@ const Terms: React.FC<Props> = ({ vault, details, stat }) => {
             t('terms.contract'),
             explorer ? (
               <a
-                href={`${explorer}/address/${vault}`}
+                href={explorer}
                 target="_blank"
                 rel="noreferrer"
               >
@@ -390,24 +344,48 @@ const Terms: React.FC<Props> = ({ vault, details, stat }) => {
           {row(
             t('terms.minWithdrawal'),
             tunables ? formatUsd(tunables.minWithdrawal) : '—',
-            t('terms.minWithdrawalHelp'),
+            t('terms.minWithdrawalHelp', {
+              min: formatUsd(F.MIN_MIN_WITHDRAWAL),
+              max: formatUsd(F.MAX_MIN_WITHDRAWAL),
+            }),
           )}
-          {row(t('terms.taker'), tunables ? formatBps(tunables.takerFeeBps) : '—', t('terms.takerHelp'))}
+          {row(
+            t('terms.taker'),
+            tunables ? formatBps(tunables.takerFeeBps) : '—',
+            t('terms.takerHelp', { min: formatBps(0), max: formatBps(Number(F.MAX_TAKER_FEE_BPS)) }),
+          )}
           {strict
             ? row(
                 t('terms.slippageCap'),
                 tunables ? formatBps(tunables.closeSlippageCapBps) : '—',
-                t('terms.slippageCapHelp'),
+                t('terms.slippageCapHelp', {
+                  min: formatBps(Number(F.MIN_CLOSE_SLIPPAGE_CAP_BPS)),
+                  max: formatBps(Number(F.MAX_CLOSE_SLIPPAGE_CAP_BPS)),
+                }),
               )
             : null}
-          {row(t('terms.retry'), tunables ? formatDuration(tunables.closeRetryDelay) : '—', t('terms.retryHelp'))}
+          {row(
+            t('terms.retry'),
+            tunables ? formatDuration(tunables.closeRetryDelay) : '—',
+            t('terms.retryHelp', {
+              min: formatDuration(Number(F.MIN_CLOSE_RETRY_DELAY)),
+              max: formatDuration(Number(F.MAX_CLOSE_RETRY_DELAY)),
+            }),
+          )}
           {row(
             t('terms.credit'),
             tunables ? t('terms.blocks', { n: tunables.coreCreditBlocks }) : '—',
-            t('terms.creditHelp'),
+            t('terms.creditHelp', { min: Number(F.MIN_CORE_CREDIT_BLOCKS), max: Number(F.MAX_CORE_CREDIT_BLOCKS) }),
           )}
           {strict
-            ? row(t('terms.ttl'), tunables ? formatDuration(tunables.maxTraderTtl) : '—', t('terms.ttlHelp'))
+            ? row(
+                t('terms.ttl'),
+                tunables ? formatDuration(tunables.maxTraderTtl) : '—',
+                t('terms.ttlHelp', {
+                  min: formatDuration(Number(F.MIN_MAX_TRADER_TTL)),
+                  max: formatDuration(Number(F.MAX_MAX_TRADER_TTL)),
+                }),
+              )
             : null}
         </tbody>
       </table>
@@ -418,9 +396,7 @@ const Terms: React.FC<Props> = ({ vault, details, stat }) => {
 const Leader: React.FC<Props> = ({ details, stat, all }) => {
   const t = useTranslations('Factsheet');
   const leader = details.state.leader;
-  const others = all.filter(
-    (v) => v.mode !== 'hyperliquid' && v.leader.toLowerCase() === leader.toLowerCase() && v.address !== stat?.address,
-  );
+  const others = ledBy(all, leader).filter((v) => v.address !== stat?.address);
   return (
     <div className={styles.lead}>
       <div className={styles.lh}>

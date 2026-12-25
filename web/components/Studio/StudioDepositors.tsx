@@ -4,9 +4,16 @@ import React, { useMemo, useState } from 'react';
 import clsx from 'clsx';
 import { useTranslations } from 'next-intl';
 
-import { deployment } from '@/lib/config/network';
+import { feeHolders } from '@/lib/config/network';
 import { useNow } from '@/lib/hooks/useNow';
-import { DATE_LOCALE, formatSignedFraction, formatUsdValue, shortAddress } from '@/lib/utils/format';
+import {
+  DATE_LOCALE,
+  formatDay,
+  formatSignedFraction,
+  formatUsdValue,
+  sharesToNumber,
+  shortAddress,
+} from '@/lib/utils/format';
 import { holderResults, type HolderResult } from '@/lib/vaults/stats';
 import { cohorts } from '@/lib/vaults/studio';
 import DotBar from '@/ui/DotBar/DotBar';
@@ -14,28 +21,24 @@ import DotBar from '@/ui/DotBar/DotBar';
 import type { StudioProps } from './Studio';
 import styles from './Studio.module.scss';
 
-/** Holders who are not depositors: the platform's fee shares. */
-const SKIP = deployment ? [deployment.feeRouter] : [];
-
 type SortKey = 'since' | 'putIn' | 'value' | 'result';
 
 const monthLabel = (time: number) =>
   new Date(time * 1000).toLocaleDateString(DATE_LOCALE, { month: 'short', year: '2-digit', timeZone: 'UTC' });
-const dateLabel = (time: number) =>
-  time ? new Date(time * 1000).toLocaleDateString(DATE_LOCALE, { day: 'numeric', month: 'short' }) : '—';
 
 /** Depositors: everyone holding shares with what they put in and made, and monthly cohorts with who is still in. */
 const StudioDepositors: React.FC<StudioProps> = ({ details, history }) => {
   const t = useTranslations('Studio');
   const now = useNow(60_000);
   const [sort, setSort] = useState<{ key: SortKey; asc: boolean }>({ key: 'value', asc: false });
-  const price = details.sharePrice !== null ? Number(details.sharePrice) / 1e18 : null;
+  const price = details.sharePrice !== null ? sharesToNumber(details.sharePrice) : null;
   const results = useMemo<HolderResult[]>(
-    () => (history && price !== null ? holderResults(history.holderEvents, price, details.state.leader, SKIP) : []),
+    () =>
+      history && price !== null ? holderResults(history.holderEvents, price, details.state.leader, feeHolders) : [],
     [history, price, details.state.leader],
   );
   const groups = useMemo(
-    () => (history ? cohorts(history.holderEvents, details.state.leader, now, 7, SKIP) : []),
+    () => (history ? cohorts(history.holderEvents, details.state.leader, now, 7, feeHolders) : []),
     [history, details.state.leader, now],
   );
   const rows = [...results].sort((a, b) => (a[sort.key] - b[sort.key]) * (sort.asc ? 1 : -1));
@@ -85,7 +88,7 @@ const StudioDepositors: React.FC<StudioProps> = ({ details, history }) => {
                     >
                       {shortAddress(r.account)}
                     </td>
-                    <td className={styles.n}>{dateLabel(r.since)}</td>
+                    <td className={styles.n}>{r.since ? formatDay(r.since) : '—'}</td>
                     <td className={styles.n}>{formatUsdValue(r.putIn - r.takenOut)}</td>
                     <td className={styles.n}>{formatUsdValue(r.value)}</td>
                     <td className={clsx(styles.n, r.earned >= 0 ? styles.up : styles.dn)}>

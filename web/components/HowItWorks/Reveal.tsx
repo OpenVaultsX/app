@@ -2,6 +2,8 @@
 
 import React, { useEffect, useRef } from 'react';
 
+import { prefersReducedMotion } from '@/lib/utils/motion';
+
 type Props = {
   className?: string;
   children: React.ReactNode;
@@ -17,7 +19,7 @@ const Reveal: React.FC<Props> = ({ className, children }) => {
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches || !('IntersectionObserver' in window)) {
+    if (prefersReducedMotion() || !('IntersectionObserver' in window)) {
       el.dataset.on = '';
       return;
     }

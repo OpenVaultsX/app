@@ -5,25 +5,26 @@ import clsx from 'clsx';
 import { useTranslations } from 'next-intl';
 import { useAccount } from 'wagmi';
 
-import { vaultHref } from '@/components/AppShell/AppShell';
+import { vaultHref } from '@/components/AppShell/appPaths';
 import Sparkline from '@/components/Sparkline/Sparkline';
 import InkDot from '@/components/VaultArt/InkDot';
 import { LeaderMark, leaderName, ModeTag, RiskBadge, SaveButton } from '@/components/VaultBits/VaultBits';
 import { Link } from '@/i18n/routing';
 import type { CardStyle } from '@/lib/appTheme';
-import { formatBps, formatCompactUsd, formatDuration, formatFraction, formatSignedFraction } from '@/lib/utils/format';
-import { hasMonth } from '@/lib/vaults/discover';
+import {
+  formatBps,
+  formatCompactUsd,
+  formatDrawdown,
+  formatDuration,
+  formatFraction,
+  formatSignedFraction,
+} from '@/lib/utils/format';
+import { depositorsText, hasMonth, isLedBy, STAKE_FULL } from '@/lib/vaults/discover';
 import type { VaultStats } from '@/lib/vaults/stats';
 import { buttonClass } from '@/ui/Button/Button';
 import DotBar from '@/ui/DotBar/DotBar';
 
 import styles from './Discover.module.scss';
-
-/** The leader stake bar is full at this share of the vault. */
-export const STAKE_FULL = 0.4;
-
-export const isLeader = (vault: VaultStats, address: string | undefined) =>
-  Boolean(address) && vault.mode !== 'hyperliquid' && vault.leader.toLowerCase() === address?.toLowerCase();
 
 /** The headline return of a card: the month, "New" under a month of record, the final result once stopped. */
 export function useHeadline() {
@@ -91,9 +92,6 @@ export const InProfit: React.FC<{ vault: VaultStats }> = ({ vault }) => {
   );
 };
 
-export const depositorsText = (vault: VaultStats) =>
-  vault.depositors === null ? '—' : `${vault.depositors}${vault.depositorsCapped ? '+' : ''}`;
-
 /** `bare`: no links or actions (the phone deck has its own); `preview`: the create form's draft, bare and yours. */
 const VaultCard: React.FC<{ vault: VaultStats; look: CardStyle | 'feat'; preview?: boolean; bare?: boolean }> = ({
   vault,
@@ -105,7 +103,7 @@ const VaultCard: React.FC<{ vault: VaultStats; look: CardStyle | 'feat'; preview
   const t = useTranslations('Discover');
   const { address } = useAccount();
   const headline = useHeadline()(vault);
-  const you = preview || isLeader(vault, address);
+  const you = preview || isLedBy(vault, address);
   const href = vaultHref(vault);
   const values = vault.history.map((p) => p.value);
 
@@ -210,9 +208,7 @@ const VaultCard: React.FC<{ vault: VaultStats; look: CardStyle | 'feat'; preview
         </div>
         <div>
           <span>{t('stat.maxDrawdown')}</span>
-          <b className={vault.maxDrawdown ? styles.dn : undefined}>
-            {vault.maxDrawdown ? `−${formatFraction(vault.maxDrawdown)}` : '—'}
-          </b>
+          <b className={vault.maxDrawdown ? styles.dn : undefined}>{formatDrawdown(vault.maxDrawdown)}</b>
         </div>
         <div>
           <span>{t('stat.median')}</span>
@@ -274,9 +270,7 @@ const VaultCard: React.FC<{ vault: VaultStats; look: CardStyle | 'feat'; preview
         <dl className={styles.gm}>
           <div>
             <dt>{t('stat.maxDrawdown')}</dt>
-            <dd className={vault.maxDrawdown ? styles.dn : undefined}>
-              {vault.maxDrawdown ? `−${formatFraction(vault.maxDrawdown)}` : '—'}
-            </dd>
+            <dd className={vault.maxDrawdown ? styles.dn : undefined}>{formatDrawdown(vault.maxDrawdown)}</dd>
           </div>
           <div>
             <dt>{t('stat.stake')}</dt>

@@ -5,6 +5,7 @@ import React, { useEffect, useRef } from 'react';
 import type { FlowSheet } from '@/lib/art/inkArt';
 import { paintInkSheet } from '@/lib/art/inkPaint';
 import { requestSheet } from '@/lib/art/inkSheets';
+import { REDUCED_MOTION_QUERY } from '@/lib/utils/motion';
 
 /** The sheet behind the hero: the same marbling as a vault's art (lib/art/inkArt.ts), seeded by a fixed name. */
 const SEED = 'openvaults-hero';
@@ -54,7 +55,7 @@ const reflect = (v: number, n: number) => {
 /** Starts the band on `canvas`; returns what stops it. */
 function run(canvas: HTMLCanvasElement, sheet: FlowSheet): () => void {
   const palette = shimmerPalette(sheet);
-  const reduce = window.matchMedia('(prefers-reduced-motion: reduce)');
+  const reduce = window.matchMedia(REDUCED_MOTION_QUERY);
   let ctx: CanvasRenderingContext2D | null = null;
   let image: ImageData | null = null;
   let out: Uint32Array | null = null;

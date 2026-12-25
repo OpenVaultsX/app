@@ -4,6 +4,7 @@ import React, { useId, useState } from 'react';
 import clsx from 'clsx';
 
 import { DATE_LOCALE } from '@/lib/utils/format';
+import { DAY } from '@/lib/vaults/stats';
 
 import styles from './ShareChart.module.scss';
 
@@ -59,7 +60,7 @@ const ShareChart: React.FC<Props> = ({
   const y = (value: number) => PAD.t + ((top - value) * (height - PAD.t - PAD.b)) / (top - bottom);
   const line = points.map((p, i) => `${i ? 'L' : 'M'}${x(p.time, i).toFixed(1)} ${y(p.value).toFixed(1)}`).join('');
   const up = values[values.length - 1] >= values[0];
-  const long = t1 - t0 > 180 * 86_400;
+  const long = t1 - t0 > 180 * DAY;
   const ticks = [0, Math.round((points.length - 1) / 3), Math.round((2 * (points.length - 1)) / 3), points.length - 1];
   const at = hover === null ? null : points[hover];
 

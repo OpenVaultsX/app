@@ -4,7 +4,9 @@ import React from 'react';
 import clsx from 'clsx';
 import { useTranslations } from 'next-intl';
 
-import { MAX_OPEN, MAX_PRICE_BAND_PCT, MIN_EXPOSURE_X, NO_CAP_EXPOSURE_X } from './facts';
+import { EXPOSURE_MIN_X, EXPOSURE_NONE_X } from '@/lib/types/vault';
+
+import { MAX_OPEN, MAX_PRICE_BAND_PCT } from './facts';
 import styles from './Landing.module.scss';
 
 type Cell = 'allowed' | 'rejected' | 'notEnforced' | 'impossible';
@@ -34,8 +36,8 @@ const ModeMatrix: React.FC = () => {
   const values = {
     max: MAX_OPEN,
     band: MAX_PRICE_BAND_PCT,
-    min: MIN_EXPOSURE_X,
-    none: NO_CAP_EXPOSURE_X,
+    min: EXPOSURE_MIN_X,
+    none: EXPOSURE_NONE_X,
   };
   const cell = (value: Cell) => (
     <td className={CELL_CLASS[value]}>

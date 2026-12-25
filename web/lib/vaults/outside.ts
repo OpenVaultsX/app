@@ -1,5 +1,7 @@
 import { encodeAbiParameters, type Address, type Hex } from 'viem';
 
+import { isMainPerpAsset } from '@/lib/types/market';
+
 /**
  * Money on the vault's Hyperliquid account in places the share price does not count (the contract cannot see or
  * value them on-chain), read from the Hyperliquid API. An API key can move money there; until someone brings it back
@@ -170,7 +172,9 @@ export function hiddenMarketCandidates(input: {
     const market = input.markets.find((m) => m.asset === asset);
     if (!market) return [];
     const held =
-      market.kind === 'spot' ? tokens.has(market.label.split('/')[0]) : asset < 10_000 && positions.has(market.coin);
+      market.kind === 'spot'
+        ? tokens.has(market.label.split('/')[0])
+        : isMainPerpAsset(asset) && positions.has(market.coin);
     return held ? [{ asset, label: market.label }] : [];
   });
 }

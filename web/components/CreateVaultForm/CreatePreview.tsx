@@ -6,11 +6,10 @@ import { zeroAddress, type Address } from 'viem';
 import { useAccount } from 'wagmi';
 
 import VaultCard from '@/components/Discover/VaultCard';
-import { TradingMode, type CreateVaultFormValues } from '@/lib/types/vault';
+import { EXPOSURE_NONE_X, TradingMode, type CreateVaultFormValues } from '@/lib/types/vault';
 import { formatDuration } from '@/lib/utils/format';
 import type { VaultStats } from '@/lib/vaults/stats';
 
-import { EXPOSURE_NONE_X } from './formMath';
 import styles from './CreateVaultForm.module.scss';
 
 type Props = {

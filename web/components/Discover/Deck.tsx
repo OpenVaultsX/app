@@ -4,14 +4,23 @@ import React, { useEffect, useRef, useState } from 'react';
 import clsx from 'clsx';
 import { useTranslations } from 'next-intl';
 
-import { vaultHref } from '@/components/AppShell/AppShell';
+import { vaultHref } from '@/components/AppShell/appPaths';
 import { Link } from '@/i18n/routing';
-import { formatCompactUsd, formatDuration, formatFraction, formatSignedFraction } from '@/lib/utils/format';
+import {
+  formatBps,
+  formatCompactUsd,
+  formatDrawdown,
+  formatDuration,
+  formatFraction,
+  formatSignedFraction,
+} from '@/lib/utils/format';
+import { prefersReducedMotion } from '@/lib/utils/motion';
 import { swipeMove, type DeckMove } from '@/lib/vaults/deck';
+import { depositorsText } from '@/lib/vaults/discover';
 import type { VaultStats } from '@/lib/vaults/stats';
 import Button from '@/ui/Button/Button';
 
-import VaultCard, { depositorsText } from './VaultCard';
+import VaultCard from './VaultCard';
 import styles from './Discover.module.scss';
 
 type Props = {
@@ -41,7 +50,7 @@ const Deck: React.FC<Props> = ({ cards, isOwn, onMove, onUndo, empty }) => {
 
   const go = (move: DeckMove) => {
     if (!front || flying) return;
-    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const reduced = prefersReducedMotion();
     if (reduced) {
       setFlipped(false);
       return onMove(front, move);
@@ -238,13 +247,13 @@ const CardBack: React.FC<{ vault: VaultStats }> = ({ vault }) => {
   const t = useTranslations('Discover');
   const rows: [string, string][] = [
     [t('stat.sinceLaunch'), formatSignedFraction(vault.sinceLaunch, 1)],
-    [t('stat.maxDrawdown'), vault.maxDrawdown ? `−${formatFraction(vault.maxDrawdown)}` : '—'],
+    [t('stat.maxDrawdown'), formatDrawdown(vault.maxDrawdown)],
     [t('stat.tvl'), formatCompactUsd(vault.tvl)],
     [t('stat.depositors'), depositorsText(vault)],
     [t('stat.inProfit'), formatFraction(vault.inProfit ?? null, 0)],
     [t('stat.median'), formatSignedFraction(vault.medianResult ?? null, 1)],
     [t('stat.stake'), formatFraction(vault.leaderStake, 0)],
-    [t('stat.fee'), vault.feeBps === null ? '—' : formatFraction(vault.feeBps / 10_000, 0)],
+    [t('stat.fee'), vault.feeBps === null ? '—' : formatBps(vault.feeBps)],
     [
       t('deck.lockup'),
       vault.lockupSeconds === null ? '—' : vault.lockupSeconds ? formatDuration(vault.lockupSeconds) : t('deck.none'),

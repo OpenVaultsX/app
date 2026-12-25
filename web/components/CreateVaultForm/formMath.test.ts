@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 
 import { SMALL_BLOCK_GAS } from '@/lib/config/constants';
+import { EXPOSURE_MIN_X, EXPOSURE_NONE_X } from '@/lib/types/vault';
 
-import { creationGas, EXPOSURE_MIN_X, EXPOSURE_NONE_X, exposureLevel } from './formMath';
+import { creationGas, exposureLevel } from './formMath';
 
 describe('creation gas', () => {
   it('fits a small block with a short list and needs a big block with a long one', () => {

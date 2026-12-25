@@ -5,17 +5,17 @@ import clsx from 'clsx';
 import { useTranslations } from 'next-intl';
 import type { Address } from 'viem';
 
+import { terminalHref } from '@/components/AppShell/appPaths';
 import EmergencyPanel from '@/components/EmergencyPanel/EmergencyPanel';
 import OutsideFunds from '@/components/OutsideFunds/OutsideFunds';
 import { studioHref } from '@/components/Studio/tabs';
-import ShareChart, { DrawdownBand, worstDrawdown } from '@/components/ShareChart/ShareChart';
 import SuspicionNotice from '@/components/SuspicionNotice/SuspicionNotice';
 import Ticket from '@/components/Ticket/Ticket';
 import InkDot from '@/components/VaultArt/InkDot';
 import { leaderName, ModeTag, RiskBadge, SaveButton } from '@/components/VaultBits/VaultBits';
 import VaultReadiness from '@/components/VaultReadiness/VaultReadiness';
 import { Link } from '@/i18n/routing';
-import { chain } from '@/lib/config/network';
+import { explorerUrl } from '@/lib/config/network';
 import { useOutsideFunds } from '@/lib/hooks/useOutsideFunds';
 import { useVault } from '@/lib/hooks/useVault';
 import { useVaultHistory } from '@/lib/hooks/useVaultHistory';
@@ -23,24 +23,26 @@ import { useVaultReadiness } from '@/lib/hooks/useVaultReadiness';
 import { useVaultStats } from '@/lib/hooks/useVaultStats';
 import { useVaultSuspicion } from '@/lib/hooks/useVaultSuspicion';
 import { TradingMode } from '@/lib/types/vault';
+import { sameAddress } from '@/lib/utils/address';
 import {
   formatCompactUsd,
+  formatDrawdown,
   formatFraction,
   formatSharePrice,
   formatSignedFraction,
   shortAddress,
+  usdcToNumber,
 } from '@/lib/utils/format';
-import { hasMonth } from '@/lib/vaults/discover';
+import { hasMonth, STAKE_FULL } from '@/lib/vaults/discover';
+import { DAY } from '@/lib/vaults/stats';
 import Button from '@/ui/Button/Button';
 import DotBar from '@/ui/DotBar/DotBar';
 
 import styles from './Factsheet.module.scss';
 import FactsheetTabs, { type FactsheetTab } from './FactsheetTabs';
+import HistoryChart from './HistoryChart';
+import KeyFigure from './KeyFigure';
 import Protect from './Protect';
-
-const PERIODS = ['7', '30', '90', 'all'] as const;
-type Period = (typeof PERIODS)[number];
-const DAY = 86_400;
 
 /**
  * A vault's page as a factsheet: who leads it and its key numbers, the share price with its falls from the peak, the
@@ -53,7 +55,6 @@ const Factsheet: React.FC<{ vault: Address }> = ({ vault }) => {
   const history = useVaultHistory(vault);
   const { byAddress, stats } = useVaultStats();
   const stat = byAddress(vault);
-  const [period, setPeriod] = useState<Period>('90');
   const [tab, setTab] = useState<FactsheetTab>('positions');
   const [copied, setCopied] = useState(false);
   const tabsRef = useRef<HTMLElement>(null);
@@ -82,13 +83,10 @@ const Factsheet: React.FC<{ vault: Address }> = ({ vault }) => {
   if (isLoading) return <p className={styles.note}>{t('loading')}</p>;
   if (error || !details) return <p className={styles.note}>{t('notFound')}</p>;
 
-  const isLeader = user?.toLowerCase() === details.state.leader.toLowerCase();
+  const isLeader = sameAddress(user, details.state.leader);
   const strict = details.state.mode === TradingMode.Strict;
   const points = (history.data?.points ?? []).map((p) => ({ time: p.time, value: p.sharePrice }));
   const last = points.at(-1);
-  const shown = period === 'all' || !last ? points : points.filter((p) => p.time >= last.time - Number(period) * DAY);
-  const series = shown.length >= 2 ? shown : points;
-  const change = series.length >= 2 ? series[series.length - 1].value / series[0].value - 1 : null;
   const dayAgo = last ? points.filter((p) => p.time <= last.time - DAY).at(-1) : undefined;
   const day = last && dayAgo ? last.value / dayAgo.value - 1 : null;
   const fresh = points.length < 2;
@@ -102,21 +100,8 @@ const Factsheet: React.FC<{ vault: Address }> = ({ vault }) => {
       setTimeout(() => setCopied(false), 1500);
     });
   };
-  const explorer = chain.blockExplorers?.default.url;
-  const key = (
-    label: string,
-    value: React.ReactNode,
-    sub?: React.ReactNode,
-    tone?: string,
-    extra?: React.ReactNode,
-  ) => (
-    <div>
-      <dt>{label}</dt>
-      <dd className={tone}>{value}</dd>
-      {sub ? <dd className={styles.ks}>{sub}</dd> : null}
-      {extra}
-    </div>
-  );
+  const explorer = explorerUrl('address', vault);
+  const inProfit = stat?.inProfit ?? null;
 
   return (
     <div className={styles.page}>
@@ -137,7 +122,7 @@ const Factsheet: React.FC<{ vault: Address }> = ({ vault }) => {
           </Link>
           {strict ? (
             <Link
-              href={`/vault/${vault}/trade`}
+              href={terminalHref(vault)}
               className={styles.stripLink}
             >
               {t('terminal')}
@@ -189,7 +174,7 @@ const Factsheet: React.FC<{ vault: Address }> = ({ vault }) => {
             {explorer ? (
               <a
                 className={styles.ver}
-                href={`${explorer}/address/${vault}`}
+                href={explorer}
                 target="_blank"
                 rel="noreferrer"
               >
@@ -211,75 +196,82 @@ const Factsheet: React.FC<{ vault: Address }> = ({ vault }) => {
       </header>
 
       <dl className={styles.kstrip}>
-        {key(
-          t('k.price'),
-          details.sharePrice ? formatSharePrice(details.sharePrice) : '—',
-          fresh ? (
-            t('k.priceStart')
-          ) : (
-            <>
-              <span className={(day ?? 0) >= 0 ? styles.up : styles.dn}>{formatSignedFraction(day)}</span> {t('k.day')}
-            </>
-          ),
-        )}
-        {key(t('k.tvl'), formatCompactUsd(stat?.tvl ?? Number(details.netAssets ?? 0n) / 1e6), t('k.tvlSub'))}
-        {key(
-          t('k.month'),
-          stat && hasMonth(stat) && !stat.stopped
-            ? formatSignedFraction(stat.month, 1)
-            : stat?.stopped
-              ? '—'
-              : t('k.new'),
-          stat && !hasMonth(stat) && !stat.stopped ? t('k.days', { days: stat.ageDays ?? 0 }) : t('k.monthSub'),
-          stat && hasMonth(stat) && !stat.stopped ? ((stat.month ?? 0) >= 0 ? styles.up : styles.dn) : undefined,
-        )}
-        {key(
-          t('k.all'),
-          formatSignedFraction(stat?.sinceLaunch ?? null, 1),
-          t('k.record', { days: stat?.ageDays ?? 0 }),
-          (stat?.sinceLaunch ?? 0) >= 0 ? styles.up : styles.dn,
-        )}
-        {key(
-          t('k.drawdown'),
-          stat?.maxDrawdown ? `−${formatFraction(stat.maxDrawdown)}` : '—',
-          t('k.drawdownSub'),
-          stat?.maxDrawdown ? styles.dn : undefined,
-        )}
-        {key(
-          t('k.depositors'),
-          stat?.depositors ?? '—',
-          stat?.inProfit !== null && stat?.inProfit !== undefined
-            ? t('k.inProfit', { pct: formatFraction(stat.inProfit, 0) })
-            : undefined,
-          undefined,
-          stat?.inProfit !== null && stat?.inProfit !== undefined ? (
+        <KeyFigure
+          label={t('k.price')}
+          value={details.sharePrice ? formatSharePrice(details.sharePrice) : '—'}
+          sub={
+            fresh ? (
+              t('k.priceStart')
+            ) : (
+              <>
+                <span className={(day ?? 0) >= 0 ? styles.up : styles.dn}>{formatSignedFraction(day)}</span>{' '}
+                {t('k.day')}
+              </>
+            )
+          }
+        />
+        <KeyFigure
+          label={t('k.tvl')}
+          value={formatCompactUsd(stat?.tvl ?? usdcToNumber(details.netAssets ?? 0n))}
+          sub={t('k.tvlSub')}
+        />
+        <KeyFigure
+          label={t('k.month')}
+          value={
+            stat && hasMonth(stat) && !stat.stopped
+              ? formatSignedFraction(stat.month, 1)
+              : stat?.stopped
+                ? '—'
+                : t('k.new')
+          }
+          sub={stat && !hasMonth(stat) && !stat.stopped ? t('k.days', { days: stat.ageDays ?? 0 }) : t('k.monthSub')}
+          tone={stat && hasMonth(stat) && !stat.stopped ? ((stat.month ?? 0) >= 0 ? styles.up : styles.dn) : undefined}
+        />
+        <KeyFigure
+          label={t('k.all')}
+          value={formatSignedFraction(stat?.sinceLaunch ?? null, 1)}
+          sub={t('k.record', { days: stat?.ageDays ?? 0 })}
+          tone={(stat?.sinceLaunch ?? 0) >= 0 ? styles.up : styles.dn}
+        />
+        <KeyFigure
+          label={t('k.drawdown')}
+          value={formatDrawdown(stat?.maxDrawdown)}
+          sub={t('k.drawdownSub')}
+          tone={stat?.maxDrawdown ? styles.dn : undefined}
+        />
+        <KeyFigure
+          label={t('k.depositors')}
+          value={stat?.depositors ?? '—'}
+          sub={inProfit !== null ? t('k.inProfit', { pct: formatFraction(inProfit, 0) }) : undefined}
+        >
+          {inProfit !== null ? (
             <DotBar
-              value={stat.inProfit}
+              value={inProfit}
               max={1}
               rows={2}
               tone="up"
               label={t('k.inProfitLabel')}
-              text={t('k.inProfit', { pct: formatFraction(stat.inProfit, 0) })}
+              text={t('k.inProfit', { pct: formatFraction(inProfit, 0) })}
             />
-          ) : null,
-        )}
-        {key(
-          t('k.stake'),
-          formatFraction(stat?.leaderStake ?? null, 0),
-          stat?.leaderStakeUsd !== null && stat?.leaderStakeUsd !== undefined
-            ? t('k.stakeSub', { usd: formatCompactUsd(stat.leaderStakeUsd) })
-            : undefined,
-          undefined,
-          stat?.leaderStake ? (
+          ) : null}
+        </KeyFigure>
+        <KeyFigure
+          label={t('k.stake')}
+          value={formatFraction(stat?.leaderStake ?? null, 0)}
+          sub={
+            stat?.leaderStakeUsd != null ? t('k.stakeSub', { usd: formatCompactUsd(stat.leaderStakeUsd) }) : undefined
+          }
+        >
+          {stat?.leaderStake ? (
             <DotBar
               value={stat.leaderStake}
-              max={0.4}
+              max={STAKE_FULL}
               rows={2}
               label={t('k.stake')}
               text={t('k.stakeText', { pct: formatFraction(stat.leaderStake, 0) })}
             />
-          ) : null,
-        )}
+          ) : null}
+        </KeyFigure>
       </dl>
 
       <div className={styles.vgrid}>
@@ -287,61 +279,18 @@ const Factsheet: React.FC<{ vault: Address }> = ({ vault }) => {
           className={styles.vchart}
           aria-label={t('chart.label')}
         >
-          <div className={styles.chead}>
-            <div>
-              <span className={styles.lab}>{t('k.price')}</span>
-              <span className={styles.px}>{details.sharePrice ? formatSharePrice(details.sharePrice) : '—'}</span>
-              {!fresh ? (
-                <>
-                  <span className={clsx(styles.chg, (change ?? 0) >= 0 ? styles.up : styles.dn)}>
-                    {formatSignedFraction(change)}
-                  </span>
-                  <span className={styles.per}>
-                    {period === 'all' ? t('chart.sinceLaunch') : t('chart.over', { days: period })}
-                  </span>
-                </>
-              ) : null}
-            </div>
-            <span
-              className={styles.seg}
-              role="group"
-              aria-label={t('chart.period')}
-            >
-              {PERIODS.map((p) => (
-                <button
-                  key={p}
-                  type="button"
-                  aria-pressed={period === p}
-                  className={clsx(period === p && styles.on)}
-                  onClick={() => setPeriod(p)}
-                >
-                  {p === 'all' ? t('chart.all') : t('chart.days', { days: p })}
-                </button>
-              ))}
-            </span>
-          </div>
-          {fresh ? (
-            <div className={styles.empty}>
-              <h3>{history.isLoading ? t('chart.loading') : t('chart.none')}</h3>
-              {history.isLoading ? null : <p>{t('chart.noneBody')}</p>}
-            </div>
-          ) : (
-            <>
-              <ShareChart
-                points={series}
-                height={270}
-                label={t('chart.aria', { name: details.name })}
-              />
-              <div className={styles.ddlab}>
-                <span>{t('chart.drawdown')}</span>
-                <b>{t('chart.worst', { pct: formatFraction(worstDrawdown(series)) })}</b>
+          <HistoryChart
+            points={points}
+            label={t('k.price')}
+            value={details.sharePrice ? formatSharePrice(details.sharePrice) : '—'}
+            ariaLabel={t('chart.aria', { name: details.name })}
+            empty={
+              <div className={styles.empty}>
+                <h3>{history.isLoading ? t('chart.loading') : t('chart.none')}</h3>
+                {history.isLoading ? null : <p>{t('chart.noneBody')}</p>}
               </div>
-              <DrawdownBand
-                points={series}
-                label={t('chart.drawdownAria')}
-              />
-            </>
-          )}
+            }
+          />
         </section>
         <aside
           className={styles.vside}

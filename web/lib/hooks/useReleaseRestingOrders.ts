@@ -9,8 +9,8 @@ import { chain } from '@/lib/config/network';
 import { openVaultAbi } from '@/lib/contracts';
 import type { useTraderKey } from '@/lib/hooks/useTraderKey';
 import type { CoreOrderView } from '@/lib/types/core';
+import { isPerpAsset } from '@/lib/types/market';
 import {
-  isPerpAsset,
   readTracked,
   secondsUntilRelease,
   sortTracked,

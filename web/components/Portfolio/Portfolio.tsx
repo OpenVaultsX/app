@@ -6,7 +6,7 @@ import { useTranslations } from 'next-intl';
 import { zeroAddress, type Address } from 'viem';
 import { useAccount, useReadContract, useReadContracts } from 'wagmi';
 
-import { vaultHref } from '@/components/AppShell/AppShell';
+import { vaultHref } from '@/components/AppShell/appPaths';
 import Ticket from '@/components/Ticket/Ticket';
 import WithdrawProgress from '@/components/Ticket/WithdrawProgress';
 import InkDot from '@/components/VaultArt/InkDot';
@@ -25,6 +25,7 @@ import {
   formatUsdValue,
   shortAddress,
 } from '@/lib/utils/format';
+import { ledBy } from '@/lib/vaults/discover';
 import type { VaultStats } from '@/lib/vaults/stats';
 import Button, { buttonClass } from '@/ui/Button/Button';
 import DotBar from '@/ui/DotBar/DotBar';
@@ -46,15 +47,12 @@ const Portfolio: React.FC = () => {
   const rows = address ? holdings(address) : [];
   const ours = rows.filter((r) => r.vault.mode !== 'hyperliquid');
   const locks = useReadContracts({
-    contracts: ours.flatMap((r) => [
-      { address: r.vault.address, abi: openVaultAbi, functionName: 'lockedUntil', args: [user] } as const,
-      { address: r.vault.address, abi: openVaultAbi, functionName: 'lockupSeconds' } as const,
-    ]),
+    contracts: ours.map(
+      (r) => ({ address: r.vault.address, abi: openVaultAbi, functionName: 'lockedUntil', args: [user] }) as const,
+    ),
     query: { enabled: Boolean(address) && ours.length > 0, refetchInterval: 30_000 },
   });
-  const led = address
-    ? stats.filter((v) => v.mode !== 'hyperliquid' && v.leader.toLowerCase() === address.toLowerCase())
-    : [];
+  const led = ledBy(stats, address);
 
   if (!address)
     return (
@@ -73,8 +71,8 @@ const Portfolio: React.FC = () => {
   const lockOf = (vault: VaultStats) => {
     const i = ours.findIndex((r) => r.vault.address === vault.address);
     if (i < 0) return null;
-    const until = Number((locks.data?.[2 * i]?.result as bigint | undefined) ?? 0n);
-    const length = Number(locks.data?.[2 * i + 1]?.result ?? 0);
+    const until = Number(locks.data?.[i]?.result ?? 0n);
+    const length = vault.lockupSeconds ?? 0;
     return until > now ? { left: until - now, served: length ? Math.max(0, 1 - (until - now) / length) : 0 } : null;
   };
   const total = rows.reduce((sum, r) => sum + r.value, 0);

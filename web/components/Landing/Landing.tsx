@@ -12,11 +12,12 @@ import { contractsRepoUrl, docsUrl, isLocal, isTestnet } from '@/lib/config/netw
 import { useListedVaults } from '@/lib/hooks/useListedVaults';
 import { usePlatformFees } from '@/lib/hooks/usePlatformFees';
 import { useTheme } from '@/lib/theme';
+import { MIN_SEED_USDC } from '@/lib/types/vault';
 import { formatCompactUsd, formatSignedUsd } from '@/lib/utils/format';
 import { buttonClass } from '@/ui/Button/Button';
 
 import { PricingDiagram, StopDiagram } from './Diagrams';
-import { CHECKPOINT_HOURS, CONFIRM_MINUTES, GRACE_HOURS, MIN_SEED_USDC } from './facts';
+import { CHECKPOINT_HOURS, CONFIRM_MINUTES, GRACE_HOURS } from './facts';
 import InkBand from './InkBand';
 import ModeMatrix from './ModeMatrix';
 import ReviewTimeline from './ReviewTimeline';

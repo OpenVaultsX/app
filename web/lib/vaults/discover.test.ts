@@ -3,9 +3,13 @@ import { describe, expect, it } from 'vitest';
 import {
   curated,
   DEFAULT_FILTER,
+  depositorsText,
   exposureCap,
+  isLedBy,
+  ledBy,
   orderVaults,
   passes,
+  pickVaults,
   riskLevel,
   topThisMonth,
   vaultOfTheWeek,
@@ -126,5 +130,36 @@ describe('filters', () => {
       'drawdown',
     );
     expect(list.map((v) => v.name)).toEqual(['c', 'a', 'b']);
+  });
+});
+
+describe('vault picks', () => {
+  const LEADER = '0x0000000000000000000000000000000000000002';
+  const a = vault({ address: '0x00000000000000000000000000000000000000Aa' });
+  const b = vault({
+    address: '0x00000000000000000000000000000000000000bb',
+    leader: '0x00000000000000000000000000000000000000cc',
+  });
+  const hl = vault({ address: '0x00000000000000000000000000000000000000dd', mode: 'hyperliquid' });
+
+  it('finds the vaults a wallet leads, never a Hyperliquid one', () => {
+    expect(ledBy([a, b, hl], LEADER.toUpperCase().replace('0X', '0x'))).toEqual([a]);
+    expect(ledBy([a, b, hl], undefined)).toEqual([]);
+    expect(isLedBy(hl, LEADER)).toBe(false);
+  });
+
+  it('picks saved vaults in the saved order and skips unknown ones', () => {
+    expect(
+      pickVaults(
+        [a, b],
+        ['0x00000000000000000000000000000000000000bb', '0xdead', '0x00000000000000000000000000000000000000aa'],
+      ),
+    ).toEqual([b, a]);
+  });
+
+  it('marks a capped depositor count', () => {
+    expect(depositorsText({ depositors: 100, depositorsCapped: true })).toBe('100+');
+    expect(depositorsText({ depositors: 4 })).toBe('4');
+    expect(depositorsText({ depositors: null })).toBe('—');
   });
 });

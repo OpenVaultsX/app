@@ -3,11 +3,11 @@
 import React from 'react';
 import { useTranslations } from 'next-intl';
 
-import { vaultHref } from '@/components/AppShell/AppShell';
+import { vaultHref } from '@/components/AppShell/appPaths';
 import InkDot from '@/components/VaultArt/InkDot';
 import { ModeTag } from '@/components/VaultBits/VaultBits';
 import { Link } from '@/i18n/routing';
-import { chain } from '@/lib/config/network';
+import { explorerUrl } from '@/lib/config/network';
 import { testCases } from '@/lib/config/testCases';
 import { useVaultStats } from '@/lib/hooks/useVaultStats';
 import { formatCompactUsd, shortAddress } from '@/lib/utils/format';
@@ -22,7 +22,6 @@ const TestCases: React.FC = () => {
   const t = useTranslations('TestCases');
   const { byAddress } = useVaultStats();
   const list = testCases();
-  const explorer = chain.blockExplorers?.default.url;
 
   return (
     <div className={styles.page}>
@@ -70,21 +69,24 @@ const TestCases: React.FC = () => {
                       <td className={styles.n}>{stat ? formatCompactUsd(stat.tvl) : '—'}</td>
                       <td>
                         <ul className={styles.txs}>
-                          {c.txs.map((tx) => (
-                            <li key={tx.hash}>
-                              {explorer ? (
-                                <a
-                                  href={`${explorer}/tx/${tx.hash}`}
-                                  target="_blank"
-                                  rel="noreferrer"
-                                >
-                                  {tx.label}
-                                </a>
-                              ) : (
-                                <span title={tx.hash}>{tx.label}</span>
-                              )}
-                            </li>
-                          ))}
+                          {c.txs.map((tx) => {
+                            const url = explorerUrl('tx', tx.hash);
+                            return (
+                              <li key={tx.hash}>
+                                {url ? (
+                                  <a
+                                    href={url}
+                                    target="_blank"
+                                    rel="noreferrer"
+                                  >
+                                    {tx.label}
+                                  </a>
+                                ) : (
+                                  <span title={tx.hash}>{tx.label}</span>
+                                )}
+                              </li>
+                            );
+                          })}
                         </ul>
                       </td>
                     </tr>

@@ -3,9 +3,10 @@
 import React from 'react';
 import { useTranslations } from 'next-intl';
 
+import { EXPOSURE_MIN_X, EXPOSURE_NONE_X } from '@/lib/types/vault';
 import DotBar from '@/ui/DotBar/DotBar';
 
-import { EXPOSURE_MIN_X, EXPOSURE_NONE_X, exposureLevel } from './formMath';
+import { exposureLevel } from './formMath';
 import styles from './CreateVaultForm.module.scss';
 
 /**

@@ -5,27 +5,38 @@ import clsx from 'clsx';
 import { useTranslations } from 'next-intl';
 import { useAccount } from 'wagmi';
 
-import { vaultHref } from '@/components/AppShell/AppShell';
+import { vaultHref } from '@/components/AppShell/appPaths';
 import ShareChart from '@/components/ShareChart/ShareChart';
 import Sparkline from '@/components/Sparkline/Sparkline';
 import { LeaderMark, leaderName, RiskBadge, SaveButton } from '@/components/VaultBits/VaultBits';
 import { Link } from '@/i18n/routing';
-import { formatBps, formatCompactUsd, formatDuration, formatFraction, formatSignedFraction } from '@/lib/utils/format';
+import {
+  formatBps,
+  formatCompactUsd,
+  formatDrawdown,
+  formatDuration,
+  formatFraction,
+  formatSignedFraction,
+} from '@/lib/utils/format';
 import {
   curated,
   CURATED_KEYS,
+  type CuratedKey,
+  depositorsText,
+  isLedBy,
+  MONTH_DAYS,
   riskLevel,
+  STAKE_FULL,
   topThisMonth,
   vaultOfTheWeek,
   VOTW_MIN_DAYS,
-  type CuratedKey,
 } from '@/lib/vaults/discover';
-import type { VaultStats } from '@/lib/vaults/stats';
+import { DAY, type VaultStats } from '@/lib/vaults/stats';
 import { buttonClass } from '@/ui/Button/Button';
 import DotBar from '@/ui/DotBar/DotBar';
 
 import styles from './Discover.module.scss';
-import VaultCard, { depositorsText, isLeader, STAKE_FULL } from './VaultCard';
+import VaultCard from './VaultCard';
 
 /** Vault of the week beside Top this month, then the curated lists over leader cards. */
 const DiscoverTop: React.FC<{ vaults: VaultStats[]; loading: boolean }> = ({ vaults, loading }) => {
@@ -101,7 +112,7 @@ const DiscoverTop: React.FC<{ vaults: VaultStats[]; loading: boolean }> = ({ vau
               </span>
               <Sparkline
                 values={v.history
-                  .filter((p) => p.time >= (v.history.at(-1)?.time ?? 0) - 30 * 86_400)
+                  .filter((p) => p.time >= (v.history.at(-1)?.time ?? 0) - MONTH_DAYS * DAY)
                   .map((p) => p.value)}
                 className={styles.trowSpark}
               />
@@ -204,7 +215,7 @@ const VaultOfTheWeek: React.FC<{ vault: VaultStats }> = ({ vault: v }) => {
         label={t('votw.chart', { name: v.name })}
       />
       <dl className={styles.vterms}>
-        {term(t('stat.maxDrawdown'), v.maxDrawdown ? `−${formatFraction(v.maxDrawdown)}` : '—', styles.dn)}
+        {term(t('stat.maxDrawdown'), formatDrawdown(v.maxDrawdown), styles.dn)}
         {term(
           t('stat.stake'),
           formatFraction(v.leaderStake, 0),
@@ -238,7 +249,7 @@ const VaultOfTheWeek: React.FC<{ vault: VaultStats }> = ({ vault: v }) => {
         {term(t('stat.risk'), <RiskBadge vault={v} />)}
       </dl>
       <div className={styles.vacts}>
-        {isLeader(v, address) ? (
+        {isLedBy(v, address) ? (
           <Link
             href={href}
             className={buttonClass({ theme: 'secondary', className: styles.large })}

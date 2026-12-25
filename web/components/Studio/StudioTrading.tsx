@@ -5,13 +5,22 @@ import clsx from 'clsx';
 import { useTranslations } from 'next-intl';
 import { useReadContracts } from 'wagmi';
 
+import { terminalHref } from '@/components/AppShell/appPaths';
 import { Link } from '@/i18n/routing';
 import { openVaultAbi } from '@/lib/contracts';
 import { vaultConstants } from '@/lib/contracts/generated/constants';
 import { useCoreAccount } from '@/lib/hooks/useCoreAccount';
 import { useMarkets } from '@/lib/hooks/useMarkets';
+import { marketLabel } from '@/lib/types/market';
 import { TradingMode } from '@/lib/types/vault';
-import { formatBps, formatFraction, formatSignedUsd, formatUsdValue } from '@/lib/utils/format';
+import {
+  formatBps,
+  formatFraction,
+  formatMultiple,
+  formatSignedUsd,
+  formatUsdValue,
+  usdcToNumber,
+} from '@/lib/utils/format';
 import { exposureCap } from '@/lib/vaults/discover';
 import { exposureNow } from '@/lib/vaults/studio';
 import { buttonClass } from '@/ui/Button/Button';
@@ -21,6 +30,8 @@ import type { StudioProps } from './Studio';
 import styles from './Studio.module.scss';
 
 const MAX_ACTIVE = Number(vaultConstants.MAX_ACTIVE);
+/** Exposure past this share of the cap shows in the warning colour. */
+const NEAR_CAP = 0.8;
 
 /**
  * Trading: exposure as the contract checks it (open perp notional plus counted resting orders) against the vault's
@@ -39,18 +50,18 @@ const StudioTrading: React.FC<StudioProps> = ({ vault, details, stat }) => {
     ],
     query: { enabled: strict, refetchInterval: 15_000 },
   });
-  const resting = reads.data?.[0]?.status === 'success' ? Number(reads.data[0].result) / 1e6 : 0;
+  const resting = reads.data?.[0]?.status === 'success' ? usdcToNumber(reads.data[0].result) : 0;
   const activePerps = reads.data?.[1]?.status === 'success' ? reads.data[1].result[0].length : null;
   const spots = reads.data?.[2]?.status === 'success' ? reads.data[2].result[2].length : null;
   const active = activePerps !== null && spots !== null ? activePerps + spots : null;
   const positions = account.data?.positions ?? [];
   const notional = positions.reduce((sum, p) => sum + p.positionValue, 0);
-  const nav = Number(details.netAssets ?? 0n) / 1e6;
+  const nav = usdcToNumber(details.netAssets ?? 0n);
   const exposure = exposureNow(notional, strict ? resting : 0, nav);
   const cap = stat ? exposureCap(stat) : strict ? null : 'offchain';
   const capX = typeof cap === 'number' ? cap : null;
-  const label = (asset: number) => markets.data?.find((m) => m.asset === asset)?.label ?? `#${asset}`;
-  const hot = capX !== null && exposure.ofNav !== null && exposure.ofNav > capX * 0.8;
+  const label = (asset: number) => marketLabel(markets.data, asset);
+  const hot = capX !== null && exposure.ofNav !== null && exposure.ofNav > capX * NEAR_CAP;
 
   return (
     <div className={styles.grid}>
@@ -62,7 +73,7 @@ const StudioTrading: React.FC<StudioProps> = ({ vault, details, stat }) => {
           <div className={styles.row}>
             <span>{t('trade.exposure')}</span>
             <b className={clsx(styles.num, hot && styles.warn)}>
-              {exposure.ofNav === null ? '—' : `${exposure.ofNav.toFixed(2)}x`}
+              {formatMultiple(exposure.ofNav)}
               {capX !== null ? ` ${t('trade.of', { x: capX })}` : ''}
             </b>
           </div>
@@ -116,7 +127,7 @@ const StudioTrading: React.FC<StudioProps> = ({ vault, details, stat }) => {
           {strict ? <p className={styles.note}>{t('trade.contractNote')}</p> : null}
           {strict && !details.state.emergency ? (
             <Link
-              href={`/vault/${vault}/trade`}
+              href={terminalHref(vault)}
               className={buttonClass({ size: 'small', className: styles.meter })}
             >
               {t('terminal')}

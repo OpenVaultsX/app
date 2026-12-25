@@ -22,14 +22,16 @@ import { TradingMode, type Side } from '@/lib/types/vault';
 import {
   DATE_LOCALE,
   formatBps,
+  formatDay,
   formatDuration,
-  formatShares,
   formatSharePrice,
+  formatShares,
   formatUsd,
   parseAmount,
   shortAddress,
   USDC_DECIMALS,
 } from '@/lib/utils/format';
+import { sameAddress } from '@/lib/utils/address';
 import { BPS, depositQuote, leaderWithdrawCap, MIN_USEFUL_DEPOSIT, PRICE_SCALE, sharesValue } from '@/lib/vaults/math';
 import { depositCapFor, withdrawQuoteFor } from '@/lib/vaults/quotes';
 import Button from '@/ui/Button/Button';
@@ -39,6 +41,9 @@ import styles from './Ticket.module.scss';
 import WithdrawProgress from './WithdrawProgress';
 
 type Props = { vault: Address; initialSide?: Side };
+
+/** The amount shortcuts under each field, in percent of the balance (100: Max / All). */
+const QUICK_PCTS = [25, 50, 75, 100] as const;
 
 /**
  * The deposit and withdraw ticket of one of our vaults. A deposit is priced at the deposit side of quotePrices (its
@@ -140,7 +145,7 @@ const DepositSide: React.FC<SideProps> = ({ vault, details, position, user, pric
   if (state.emergency) return <p className={styles.locked}>{t('dep.stopped')}</p>;
 
   const value = parseAmount(amount, USDC_DECIMALS);
-  const isLeader = Boolean(user) && user!.toLowerCase() === state.leader.toLowerCase();
+  const isLeader = sameAddress(user, state.leader);
   const cap = leaderShares.data === undefined ? null : depositCapFor(details, leaderShares.data, isLeader);
   const closed = cap !== null && cap < MIN_USEFUL_DEPOSIT;
   const balance = position?.usdcBalance ?? 0n;
@@ -159,9 +164,7 @@ const DepositSide: React.FC<SideProps> = ({ vault, details, position, user, pric
       : user && value > balance
         ? t('dep.tooMuch', { balance: formatUsd(balance) })
         : null;
-  const unlocks = details.lockupSeconds
-    ? new Date((now + details.lockupSeconds) * 1000).toLocaleDateString(DATE_LOCALE, { month: 'short', day: 'numeric' })
-    : null;
+  const unlocks = details.lockupSeconds ? formatDay(now + details.lockupSeconds) : null;
 
   const submit = async () => {
     if (value === 0n || price === 0n) return;
@@ -201,7 +204,7 @@ const DepositSide: React.FC<SideProps> = ({ vault, details, position, user, pric
         <span>USDC</span>
       </label>
       <div className={styles.quick}>
-        {[25, 50, 75, 100].map((p) => (
+        {QUICK_PCTS.map((p) => (
           <button
             key={p}
             type="button"
@@ -319,7 +322,7 @@ const WithdrawSide: React.FC<SideProps & { onMade: (receipt: TransactionReceipt)
   if (shares === 0n) return <p className={styles.tempty}>{t('wd.none')}</p>;
 
   const lockedUntil = Number(locked.data ?? 0n);
-  const isLeader = user.toLowerCase() === state.leader.toLowerCase();
+  const isLeader = sameAddress(user, state.leader);
   const leaderCap = isLeader
     ? leaderWithdrawCap({
         leaderShares: shares,
@@ -423,7 +426,7 @@ const WithdrawSide: React.FC<SideProps & { onMade: (receipt: TransactionReceipt)
         <span>USD</span>
       </label>
       <div className={styles.quick}>
-        {[25, 50, 75, 100].map((p) => (
+        {QUICK_PCTS.map((p) => (
           <button
             key={p}
             type="button"
@@ -480,7 +483,8 @@ const WithdrawSide: React.FC<SideProps & { onMade: (receipt: TransactionReceipt)
       <Button
         fullwidth
         className={styles.cta}
-        disabled={wanted === 0n || Boolean(error)}
+        // Until the platform's taker fee is read the quote, and so minAssets, would leave it out.
+        disabled={wanted === 0n || Boolean(error) || !tunables}
         loading={actions.pending}
         onClick={submit}
       >

@@ -17,6 +17,7 @@ import { useTraderKey } from '@/lib/hooks/useTraderKey';
 import type { AgentKey } from '@/lib/hyperliquid/agentKey';
 import { toCoreWriterUnits } from '@/lib/hyperliquid/precision';
 import { TradingMode } from '@/lib/types/vault';
+import { sameAddress } from '@/lib/utils/address';
 import { countsUntilReleased, freshCloid, rememberCloid, track, usedCloids } from '@/lib/vaults/restingOrders';
 
 export type Tif = 'Gtc' | 'Ioc' | 'Alo';
@@ -53,7 +54,7 @@ export function usePlaceOrder(
   const { requireAccepted } = useTermsAcceptance();
   const strict = details?.state.mode === TradingMode.Strict;
   const { address: user } = useAccount();
-  const isLeader = !!user && user.toLowerCase() === details?.state.leader.toLowerCase();
+  const isLeader = sameAddress(user, details?.state.leader);
   // Strict mode's trading key, set once with Enable trading; orders then go without a wallet prompt.
   const traderKey = useTraderKey(vault, strict && isLeader);
   const builder = details?.builder ?? zeroAddress;

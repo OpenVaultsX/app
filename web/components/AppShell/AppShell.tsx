@@ -20,9 +20,10 @@ import { useNow } from '@/lib/hooks/useNow';
 import { useVaultStats } from '@/lib/hooks/useVaultStats';
 import { useTheme } from '@/lib/theme';
 import { formatCompactUsd, formatSignedFraction, formatSignedUsd, formatUsdValue } from '@/lib/utils/format';
-import { hasMonth } from '@/lib/vaults/discover';
+import { hasMonth, ledBy, pickVaults } from '@/lib/vaults/discover';
 import { portfolioSeries, type VaultStats } from '@/lib/vaults/stats';
 
+import { vaultHref } from './appPaths';
 import PixelIcon, { type PixelGlyph } from './PixelIcon';
 import styles from './AppShell.module.scss';
 
@@ -35,10 +36,6 @@ type Props = {
   children: React.ReactNode;
 };
 
-/** Where a vault page lives: ours under /vault, Hyperliquid's under /hyperliquid. */
-export const vaultHref = (vault: Pick<VaultStats, 'address' | 'mode'>) =>
-  vault.mode === 'hyperliquid' ? `/hyperliquid/${vault.address}` : `/vault/${vault.address}`;
-
 /**
  * The app's frame: a quiet live sidebar (your money, the vaults you lead and saved, the platform's pulse, the theme),
  * one wallet control at the top right, and the page on a lifted surface. Phones get bottom tabs instead of the
@@ -50,9 +47,7 @@ const AppShell: React.FC<Props> = ({ title, parent, middle, children }) => {
   const { address } = useAccount();
   const { stats } = useVaultStats();
   // Phones: "Your vaults" opens the studio of the first vault the wallet leads, else the create flow.
-  const firstLed = address
-    ? stats.find((v) => v.mode !== 'hyperliquid' && v.leader.toLowerCase() === address.toLowerCase())
-    : undefined;
+  const firstLed = ledBy(stats, address)[0];
   const tabs: { href: string; key: string; label: string; icon: PixelGlyph }[] = [
     { href: '/app', key: '/app', label: t('nav.discover'), icon: 'discover' },
     { href: '/portfolio', key: '/portfolio', label: t('nav.portfolio'), icon: 'portfolio' },
@@ -153,13 +148,9 @@ const Sidebar: React.FC<{ isOn: (href: string) => boolean }> = ({ isOn }) => {
   const [theme, setTheme] = useAppTheme();
   const now = useNow(60_000);
 
-  const led = address
-    ? stats.filter((v) => v.mode !== 'hyperliquid' && v.leader.toLowerCase() === address.toLowerCase())
-    : [];
-  const savedRows = saved
-    .map((a) => stats.find((v) => v.address.toLowerCase() === a))
-    .filter((v): v is VaultStats => Boolean(v));
-  const holdings = stats.filter((v) => (v.mine ?? 0) > 0);
+  const led = ledBy(stats, address);
+  const savedRows = pickVaults(stats, saved);
+  const holdings = useMemo(() => stats.filter((v) => (v.mine ?? 0) > 0), [stats]);
   const series = useMemo(
     () =>
       portfolioSeries(

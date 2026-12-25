@@ -2,13 +2,14 @@ import type { ContractFunctionReturnType } from 'viem';
 
 import { localCoreAbi } from '@/lib/contracts';
 import type { CoreAccountView } from '@/lib/types/core';
+import { usdcToNumber } from '@/lib/utils/format';
 
 type LocalAccount = ContractFunctionReturnType<typeof localCoreAbi, 'view', 'account'>;
 type LocalOrders = ContractFunctionReturnType<typeof localCoreAbi, 'view', 'openOrdersOf'>;
 
 /** The simulated HyperCore's account, as the page shows any Hyperliquid account (also used by the parity tests). */
 export function localAccountView(view: LocalAccount, orders: LocalOrders): CoreAccountView {
-  const usd = (value: bigint) => Number(value) / 1e6;
+  const usd = (value: bigint) => usdcToNumber(value);
   return {
     accountValue: usd(view.accountValue),
     marginUsed: usd(view.marginUsed),

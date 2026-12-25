@@ -5,7 +5,7 @@ import clsx from 'clsx';
 import { useTranslations } from 'next-intl';
 
 import { useAllMarketStats, type MarketRowStats } from '@/lib/hooks/useMarketData';
-import type { Market } from '@/lib/types/market';
+import { hip3DexOf, type Market } from '@/lib/types/market';
 import { formatCompactUsd, formatPct, formatPrice } from '@/lib/utils/format';
 import Input from '@/ui/Input/Input';
 import Tabs from '@/ui/Tabs/Tabs';
@@ -72,7 +72,7 @@ const MarketPicker: React.FC<{
       markets
         .filter((m) => m.dex)
         .map((m) => {
-          const allowed = allowedHip3.has(Math.floor((m.asset - 100_000) / 10_000));
+          const allowed = allowedHip3.has(hip3DexOf(m.asset));
           return {
             key: `h${m.asset}`,
             label: m.label,

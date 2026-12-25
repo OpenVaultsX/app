@@ -53,6 +53,13 @@ export const isLocal = network === 'local';
 export const isTestnet = network === 'testnet';
 export const usdcAddress = USDC[network];
 export const deployment = deployments[chain.id];
+/** The block explorer's page of an address or a transaction; null on a network without an explorer. */
+export const explorerUrl = (kind: 'address' | 'tx', id: string): string | null => {
+  const base = chain.blockExplorers?.default.url;
+  return base ? `${base}/${kind}/${id}` : null;
+};
+/** Share holders that are not depositors: the FeeRouter holds the platform's part of performance fees. */
+export const feeHolders: readonly Address[] = deployment ? [deployment.feeRouter] : [];
 
 /** Perps the devnet simulates: scripts/devnet.sh writes them into the deployment. */
 export const LOCAL_MARKETS: readonly string[] = deployment?.localMarkets ?? ['BTC', 'ETH', 'SOL', 'HYPE'];

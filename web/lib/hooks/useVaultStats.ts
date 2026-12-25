@@ -5,7 +5,7 @@ import type { Address } from 'viem';
 import { useReadContracts } from 'wagmi';
 
 import { SMALL_TVL_USD } from '@/lib/config/constants';
-import { chain, deployment } from '@/lib/config/network';
+import { chain, feeHolders } from '@/lib/config/network';
 import { isTestCase } from '@/lib/config/testCases';
 import { openVaultAbi, vaultProfilesAbi } from '@/lib/contracts';
 import { useHyperliquidVaultFacts } from '@/lib/hooks/useHyperliquidVaultFacts';
@@ -13,10 +13,14 @@ import { useListedVaults } from '@/lib/hooks/useListedVaults';
 import { useMarkets } from '@/lib/hooks/useMarkets';
 import { useNow } from '@/lib/hooks/useNow';
 import { vaultProfilesAddress } from '@/lib/hooks/useVaultProfile';
+import { marketLabel } from '@/lib/types/market';
 import { avatarSrc, type VaultProfile } from '@/lib/types/profile';
 import { TradingMode } from '@/lib/types/vault';
+import { sameAddress } from '@/lib/utils/address';
+import { usdcToNumber, sharesToNumber } from '@/lib/utils/format';
 import { isEmptyVault } from '@/lib/vaults/empty';
 import {
+  DAY,
   dayFlow,
   depositorFigures,
   depositsWithin,
@@ -71,7 +75,7 @@ export function useVaultStats() {
   const facts = useHyperliquidVaultFacts(hyperliquid.slice(0, HYPERLIQUID_FACTS).map((v) => v.address));
 
   const stats = useMemo<VaultStats[]>(() => {
-    const label = (asset: number) => markets.data?.find((m) => m.asset === asset)?.label ?? `#${asset}`;
+    const label = (asset: number) => marketLabel(markets.data, asset);
     const mine = listed.mine;
     const ourStats = ours.map((v, i): VaultStats => {
       const history = listed.histories[i]?.data;
@@ -81,17 +85,15 @@ export function useVaultStats() {
         return r?.status === 'success' ? (r.result as T) : undefined;
       };
       const strict = v.state.mode === TradingMode.Strict;
-      const tvl = v.netAssets !== null ? Number(v.netAssets) / 1e6 : 0;
-      const price = v.sharePrice !== null ? Number(v.sharePrice) / 1e18 : null;
+      const tvl = v.netAssets !== null ? usdcToNumber(v.netAssets) : 0;
+      const price = v.sharePrice !== null ? sharesToNumber(v.sharePrice) : null;
       const empty = isEmptyVault(v.netAssets);
       const path = pathStats(points, now);
-      const supply = Number(v.state.totalSupply) / 1e18;
-      const leaderShares = history?.depositors.find((d) => d.account.toLowerCase() === v.state.leader.toLowerCase());
-      const stake = leaderShares && supply > 0 ? Number(leaderShares.shares) / 1e18 / supply : history ? 0 : null;
+      const supply = sharesToNumber(v.state.totalSupply);
+      const leaderShares = history?.depositors.find((d) => sameAddress(d.account, v.state.leader));
+      const stake = leaderShares && supply > 0 ? sharesToNumber(leaderShares.shares) / supply : history ? 0 : null;
       const results =
-        history && price !== null
-          ? holderResults(history.holderEvents, price, v.state.leader, deployment ? [deployment.feeRouter] : [])
-          : null;
+        history && price !== null ? holderResults(history.holderEvents, price, v.state.leader, feeHolders) : null;
       const figures = results ? depositorFigures(results) : null;
       const lists = read<readonly [readonly number[], ...unknown[]]>(3);
       const fee = read<number>(0);
@@ -141,7 +143,7 @@ export function useVaultStats() {
     });
     const hlStats = hyperliquid.map((v, i): VaultStats => {
       const f = i < HYPERLIQUID_FACTS ? facts.facts[i] : undefined;
-      const ageDays = v.createdAt ? Math.max(0, Math.floor((now - v.createdAt) / 86_400)) : null;
+      const ageDays = v.createdAt ? Math.max(0, Math.floor((now - v.createdAt) / DAY)) : null;
       return {
         address: v.address,
         name: v.name,
@@ -200,9 +202,7 @@ export function useVaultStats() {
           const history = i >= 0 ? listed.histories[i]?.data : undefined;
           const me =
             history && v.sharePrice !== null
-              ? holderResults(history.holderEvents, v.sharePrice, '').find(
-                  (r) => r.account.toLowerCase() === user.toLowerCase(),
-                )
+              ? holderResults(history.holderEvents, v.sharePrice, '').find((r) => sameAddress(r.account, user))
               : undefined;
           return { vault: v, value: v.mine ?? 0, result: me ?? null };
         })
@@ -216,6 +216,6 @@ export function useVaultStats() {
     holdings,
     isLoading: listed.ours.isLoading || listed.histories.some((h) => h.isLoading),
     isDeployed: listed.ours.isDeployed,
-    byAddress: (address: Address) => stats.find((v) => v.address.toLowerCase() === address.toLowerCase()),
+    byAddress: (address: Address) => stats.find((v) => sameAddress(v.address, address)),
   };
 }

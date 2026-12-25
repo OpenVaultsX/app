@@ -12,14 +12,11 @@ export const PRICE_SCALE = V.PRICE_SCALE;
  *  (VaultFactory.tunables, lib/hooks/usePlatformTunables). */
 export const WITHDRAWAL_GRACE_S = Number(V.WITHDRAWAL_GRACE);
 export const EMERGENCY_STEP_S = Number(V.EMERGENCY_STEP_DELAY);
-export const PRICE_CONFIRM_S = Number(V.PRICE_CONFIRM_DELAY);
-/** Longest gap between two drawdown sightings before the confirmation starts again (PRICE_CONFIRM_DELAY / 4). */
-export const SIGHTING_GAP_S = PRICE_CONFIRM_S / 4;
 /** Holders a `distribute` call pays: about 1.1M gas measured for 25 with a mock USDC, well inside a 3M small block
  *  (knowledge W9), leaving room for the real USDC contract's heavier transfer. */
 export const DISTRIBUTE_BATCH = 25n;
 /** Least idle USDC (6 decimals) that starts another distribution round after the first (OpenVault DUST_USD). */
-export const MIN_ROUND_USDC = 10_000_000n;
+export const MIN_ROUND_USDC = V.DUST_USD;
 
 export { HL_MAKER_FEE_PCT, HL_SPOT_TAKER_FEE_PCT, HL_TAKER_FEE_PCT, MIN_USEFUL_DEPOSIT } from '@/lib/config/constants';
 

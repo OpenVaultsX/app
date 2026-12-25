@@ -2,24 +2,20 @@ import { formatEther, parseEther, parseUnits } from 'viem';
 
 import { SMALL_BLOCK_GAS } from '@/lib/config/constants';
 import { factoryConstants as F } from '@/lib/contracts/generated/constants';
-import { DEFAULT_EXPOSURE_X, MIN_ORDER_NOTIONAL_PCT, TradingMode, type CreateVaultFormValues } from '@/lib/types/vault';
-import { NUMBER_LOCALE, USDC_DECIMALS } from '@/lib/utils/format';
+import { spotAsset } from '@/lib/types/market';
+import {
+  DEFAULT_EXPOSURE_X,
+  DRAWDOWN_MIN_PCT,
+  EXPOSURE_NONE_X,
+  MIN_ORDER_NOTIONAL_PCT,
+  MIN_SEED_USDC,
+  TradingMode,
+  type CreateVaultFormValues,
+} from '@/lib/types/vault';
+import { NUMBER_LOCALE, USDC_DECIMALS, usdcToNumber } from '@/lib/utils/format';
 
-/** Settings with defaults, folded under Advanced. */
-export const ADVANCED = [
-  'entryFeePct',
-  'closeFeePct',
-  'minLeaderSharePct',
-  'closeSlippagePct',
-  'lockupHours',
-  'liquidityBufferPct',
-] as const;
-/** Strict mode's per-order rules, also under Advanced. */
-export const STRICT = ['priceBandPct', 'maxOrderNotionalPct'] as const;
 /** The fee choices shown as buttons; "Other" takes any value the platform allows. */
 export const FEE_MARKS = [0, 10, 20, 30, 50];
-/** VaultFactory.MIN_SEED, the smallest leader deposit. */
-export const SEED_MIN = 100;
 
 export const DEFAULTS: CreateVaultFormValues = {
   name: '',
@@ -69,7 +65,7 @@ export function readLimits(data: FactoryLimits | undefined) {
     slippage: data ? data.maxCloseSlippageBps / 100 : 3,
     band: data ? data.maxPriceBandBps / 100 : 2,
     minShare: data ? data.minLeaderShareBps / 100 : 0,
-    seed: data?.minSeed !== undefined ? Number(data.minSeed) / 1e6 : SEED_MIN,
+    seed: data?.minSeed !== undefined ? usdcToNumber(data.minSeed) : MIN_SEED_USDC,
   };
 }
 
@@ -97,7 +93,7 @@ export function pctRanges(limit: Limits) {
     lockupHours: { min: 0, max: Number(F.MAX_LOCKUP) / 3600, step: 1, presets: [0, 24, 72], unit: 'h' },
     liquidityBufferPct: { min: 0, max: Number(F.MAX_LIQUIDITY_BUFFER_BPS) / 100, step: 1, presets: [0, 5, 10] },
     // VaultFactory._validate: 3% to 100%; 100% turns the drawdown stop off.
-    maxDrawdownPct: { min: 3, max: 100, step: 1, presets: [10, 20, 30, 100] },
+    maxDrawdownPct: { min: DRAWDOWN_MIN_PCT, max: 100, step: 1, presets: [10, 20, 30, 100] },
   } as const;
 }
 
@@ -113,7 +109,7 @@ export function allowedSpotOracles(spots: readonly bigint[], oracles: readonly {
   return new Map(
     spots.flatMap((spotIndex, i) => {
       const oracle = Number(oracles?.[i]?.result ?? 0);
-      return oracle > 0 ? [[10_000 + Number(spotIndex), oracle - 1] as const] : [];
+      return oracle > 0 ? [[spotAsset(Number(spotIndex)), oracle - 1] as const] : [];
     }),
   );
 }
@@ -134,10 +130,6 @@ export const coreGasWei = (gasHype: number, minCoreGas: bigint | undefined) => {
 export function parseEtherSafe(value: number): bigint {
   return Number.isFinite(value) && value >= 0 ? parseEther(value.toString()) : 0n;
 }
-
-/** Exposure cap range in times the NAV (VaultFactory: MIN_EXPOSURE_BPS to NO_EXPOSURE_CAP_BPS; the top means no cap). */
-export const EXPOSURE_MIN_X = Number(F.MIN_EXPOSURE_BPS) / 10_000;
-export const EXPOSURE_NONE_X = Number(F.NO_EXPOSURE_CAP_BPS) / 10_000;
 
 /** The exposure cap as the risk level depositors see next to it: 1 low (≤ 2x), 2 medium (≤ 5x), 3 high (≤ 15x),
  *  4 very high (above), and 4 again for no cap. */

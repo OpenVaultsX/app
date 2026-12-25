@@ -3,6 +3,8 @@
 import React, { useEffect, useRef } from 'react';
 import clsx from 'clsx';
 
+import { prefersReducedMotion } from '@/lib/utils/motion';
+
 import styles from './DotBar.module.scss';
 
 type Tone = 'accent' | 'up' | 'down' | 'warn' | 'muted' | 'current';
@@ -73,7 +75,7 @@ const DotBar: React.FC<Props> = ({ value, max, label, text, tone = 'accent', row
     };
     const fill = () => {
       const target = geometry().on;
-      if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return draw(target);
+      if (prefersReducedMotion()) return draw(target);
       const start = performance.now();
       const ms = Math.min(560, 260 + target * 6);
       const step = (t: number) => {

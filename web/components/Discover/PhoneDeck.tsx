@@ -4,7 +4,7 @@ import React, { useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { useAccount } from 'wagmi';
 
-import { vaultHref } from '@/components/AppShell/AppShell';
+import { vaultHref } from '@/components/AppShell/appPaths';
 import { studioHref } from '@/components/Studio/tabs';
 import InkDot from '@/components/VaultArt/InkDot';
 import { Link, useRouter } from '@/i18n/routing';
@@ -22,13 +22,12 @@ import {
   type DeckMove,
   type DeckState,
 } from '@/lib/vaults/deck';
-import { hasMonth } from '@/lib/vaults/discover';
+import { hasMonth, isLedBy, pickVaults } from '@/lib/vaults/discover';
 import type { VaultStats } from '@/lib/vaults/stats';
 import Button, { buttonClass } from '@/ui/Button/Button';
 
 import Deck from './Deck';
 import Sheet from './Sheet';
-import { isLeader } from './VaultCard';
 import styles from './Discover.module.scss';
 
 type Props = { list: VaultStats[]; empty: React.ReactNode; filters: React.ReactNode };
@@ -49,9 +48,7 @@ const PhoneDeck: React.FC<Props> = ({ list, empty, filters }) => {
   const [picks, setPicks] = useState<string[]>([]);
   const [refused, setRefused] = useState(false);
   const cards = toFront(deckCards(list, state, saved), front);
-  const savedRows = saved
-    .map((a) => stats.find((v) => v.address.toLowerCase() === a))
-    .filter((v): v is VaultStats => Boolean(v));
+  const savedRows = pickVaults(stats, saved);
 
   const move = (vault: VaultStats, kind: DeckMove) => {
     const key = vault.address.toLowerCase();
@@ -59,7 +56,7 @@ const PhoneDeck: React.FC<Props> = ({ list, empty, filters }) => {
     if (kind === 'save' && !saved.includes(key)) setSaved([...saved, key]);
     setState((s) => commit(s, key, kind));
     if (kind === 'back')
-      router.push(isLeader(vault, address) ? studioHref(vault.address) : `${vaultHref(vault)}#deposit`);
+      router.push(isLedBy(vault, address) ? studioHref(vault.address) : `${vaultHref(vault)}#deposit`);
   };
   const back = () => {
     const { state: next, undone } = undo(state);
@@ -96,7 +93,7 @@ const PhoneDeck: React.FC<Props> = ({ list, empty, filters }) => {
       </div>
       <Deck
         cards={cards}
-        isOwn={(v) => isLeader(v, address)}
+        isOwn={(v) => isLedBy(v, address)}
         onMove={move}
         onUndo={state.history.length ? back : undefined}
         empty={

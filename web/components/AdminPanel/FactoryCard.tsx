@@ -7,6 +7,7 @@ import { useAccount } from 'wagmi';
 
 import { vaultFactoryAbi } from '@/lib/contracts';
 import { TradingMode } from '@/lib/types/vault';
+import { sameAddress } from '@/lib/utils/address';
 import { formatBps, shortAddress } from '@/lib/utils/format';
 import Badge from '@/ui/Badge/Badge';
 import Button from '@/ui/Button/Button';
@@ -16,7 +17,7 @@ import AdminRow from './AdminRow';
 import FactoryLimits from './FactoryLimits';
 import OwnerBadge from './OwnerBadge';
 import PauseSwitch from './PauseSwitch';
-import { parseBuilder, parseHype, same, withBps, type Limits, type Send } from './admin';
+import { parseBuilder, parseHype, withBps, type Limits, type Send } from './admin';
 import { useFactorySettings } from './useFactorySettings';
 
 import styles from './AdminPanel.module.scss';
@@ -26,7 +27,7 @@ const FactoryCard: React.FC<{ factory: Address; send: Send; pending: boolean }> 
   const t = useTranslations('Admin');
   const { address: user } = useAccount();
   const s = useFactorySettings(factory);
-  const isOwner = same(user, s.owner);
+  const isOwner = sameAddress(user, s.owner);
 
   const factoryCall = (functionName: string, args: unknown[]) =>
     send(factory, vaultFactoryAbi as Abi, functionName, args);

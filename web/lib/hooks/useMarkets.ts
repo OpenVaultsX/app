@@ -4,7 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 
 import { isLocal, LOCAL_MARKETS, LOCAL_SPOTS } from '@/lib/config/network';
 import { getInfoClient } from '@/lib/hyperliquid/clients';
-import type { Market } from '@/lib/types/market';
+import { hip3Asset, spotAsset, type Market } from '@/lib/types/market';
 
 /** Perps of the default dex, spot pairs and HIP-3 perps (every builder dex), in Hyperliquid's own order. */
 export function useMarkets() {
@@ -38,7 +38,7 @@ export function useMarkets() {
         return [
           {
             kind: 'spot' as const,
-            asset: 10_000 + pair.index,
+            asset: spotAsset(pair.index),
             coin: pair.name,
             label: `${base.name}/${quote.name}`,
             szDecimals: base.szDecimals,
@@ -59,7 +59,7 @@ export function useMarkets() {
                 : [
                     {
                       kind: 'perp' as const,
-                      asset: 100_000 + i * 10_000 + index,
+                      asset: hip3Asset(i, index),
                       coin: asset.name,
                       label: asset.name,
                       szDecimals: asset.szDecimals,
@@ -76,7 +76,7 @@ export function useMarkets() {
       if (isLocal) {
         return [
           ...perps.filter((market) => LOCAL_MARKETS.includes(market.coin)),
-          ...spots.filter((market) => LOCAL_SPOTS.includes(market.asset - 10_000)),
+          ...spots.filter((market) => LOCAL_SPOTS.some((index) => spotAsset(index) === market.asset)),
           ...hip3,
         ];
       }

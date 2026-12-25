@@ -1,6 +1,7 @@
 import type { Address } from 'viem';
 
 import { vaultConstants } from '@/lib/contracts/generated/constants';
+import { isPerpAsset } from '@/lib/types/market';
 
 /**
  * A strict vault counts every resting order that may open a position (perp) or buy a token (spot) until
@@ -41,12 +42,8 @@ export function countsUntilReleased(
   isBuy: boolean,
 ): boolean {
   if (tif === 'Ioc') return false;
-  const perp = asset < 10_000 || asset >= 100_000;
-  return perp ? !reduceOnly : isBuy;
+  return isPerpAsset(asset) ? !reduceOnly : isBuy;
 }
-
-/** Whether the order is a perp one (its counted notional is readable as `restingOpenOf`). */
-export const isPerpAsset = (asset: number) => asset < 10_000 || asset >= 100_000;
 
 /**
  * Seconds until `cancelOrder` would release an order placed at `placed` (`cloidPlaced`), seen from the chain's latest

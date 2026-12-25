@@ -5,16 +5,23 @@ import clsx from 'clsx';
 import { useSearchParams } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 
-import { vaultHref } from '@/components/AppShell/AppShell';
+import { vaultHref } from '@/components/AppShell/appPaths';
 import Sparkline from '@/components/Sparkline/Sparkline';
 import InkDot from '@/components/VaultArt/InkDot';
 import { leaderName, ModeTag, RiskBadge } from '@/components/VaultBits/VaultBits';
 import { Link, useRouter } from '@/i18n/routing';
 import { useSavedVaults } from '@/lib/hooks/useStored';
 import { useVaultStats } from '@/lib/hooks/useVaultStats';
-import { formatCompactUsd, formatDuration, formatFraction, formatSignedFraction } from '@/lib/utils/format';
+import {
+  formatBps,
+  formatCompactUsd,
+  formatDrawdown,
+  formatDuration,
+  formatFraction,
+  formatSignedFraction,
+} from '@/lib/utils/format';
 import { COMPARE_MAX, parseCompare, toggleCompare } from '@/lib/vaults/deck';
-import { exposureCap, hasMonth } from '@/lib/vaults/discover';
+import { depositorsText, exposureCap, hasMonth, pickVaults } from '@/lib/vaults/discover';
 import type { VaultStats } from '@/lib/vaults/stats';
 
 import styles from './Compare.module.scss';
@@ -29,12 +36,8 @@ const Compare: React.FC = () => {
   const picked = parseCompare(useSearchParams().get('v'));
   const { stats } = useVaultStats();
   const [saved] = useSavedVaults();
-  const vaults = picked
-    .map((a) => stats.find((v) => v.address.toLowerCase() === a))
-    .filter((v): v is VaultStats => Boolean(v));
-  const savedRows = saved
-    .map((a) => stats.find((v) => v.address.toLowerCase() === a))
-    .filter((v): v is VaultStats => Boolean(v));
+  const vaults = pickVaults(stats, picked);
+  const savedRows = pickVaults(stats, saved);
   const toggle = (address: string) => {
     const next = toggleCompare(picked, address);
     if (!next.refused) router.replace(`/compare?v=${next.picks.join(',')}`);
@@ -50,14 +53,14 @@ const Compare: React.FC = () => {
       ),
     ],
     [t('since'), (v) => <span className={tone(v.sinceLaunch)}>{formatSignedFraction(v.sinceLaunch, 1)}</span>],
-    [t('drawdown'), (v) => (v.maxDrawdown ? `−${formatFraction(v.maxDrawdown)}` : '—')],
+    [t('drawdown'), (v) => formatDrawdown(v.maxDrawdown)],
     [t('risk'), (v) => <RiskBadge vault={v} />],
     [t('tvl'), (v) => formatCompactUsd(v.tvl)],
-    [t('depositors'), (v) => (v.depositors === null ? '—' : `${v.depositors}${v.depositorsCapped ? '+' : ''}`)],
+    [t('depositors'), depositorsText],
     [t('inProfit'), (v) => formatFraction(v.inProfit ?? null, 0)],
     [t('median'), (v) => formatSignedFraction(v.medianResult ?? null, 1)],
     [t('stake'), (v) => formatFraction(v.leaderStake, 0)],
-    [t('fee'), (v) => (v.feeBps === null ? '—' : formatFraction(v.feeBps / 10_000, 0))],
+    [t('fee'), (v) => (v.feeBps === null ? '—' : formatBps(v.feeBps))],
     [
       t('lockup'),
       (v) => (v.lockupSeconds === null ? '—' : v.lockupSeconds ? formatDuration(v.lockupSeconds) : t('none')),

@@ -14,7 +14,8 @@ export type VaultFacts = {
   leaderFee: number;
 };
 
-const FOLLOWERS_CAP = 100;
+/** Hyperliquid's vaultDetails lists at most this many followers. */
+export const FOLLOWERS_CAP = 100;
 // vaultDetails weighs 20 of the 1200 per minute Hyperliquid allows an IP; 40 a minute leaves room for the rest of the app.
 const MAX_CONCURRENT = 4;
 const MAX_PER_MINUTE = 40;
@@ -57,7 +58,7 @@ async function readFacts(vault: Address, signal: AbortSignal): Promise<VaultFact
     const details = await getInfoClient().vaultDetails({ vaultAddress: vault }, signal);
     return {
       followers: details.followers.length,
-      followersCapped: details.followers.length === FOLLOWERS_CAP,
+      followersCapped: details.followers.length >= FOLLOWERS_CAP,
       leaderShare: details.leaderFraction,
       leaderFee: details.leaderCommission,
     };

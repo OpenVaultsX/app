@@ -2,6 +2,7 @@ import type { Address } from 'viem';
 
 import { maxDrawdown, returnOver, type HistoryPoint } from '@/lib/performance/metrics';
 import type { HolderEvent } from '@/lib/performance/mine';
+import { usdcToNumber } from '@/lib/utils/format';
 
 /**
  * Every vault statistic the app shows (Discover, the sidebar, the vault page, the portfolio) has this one shape, so
@@ -74,7 +75,8 @@ export function leaderLabel(vault: Pick<VaultStats, 'leader' | 'profile'>, short
   return name ? name : short(vault.leader);
 }
 
-const DAY = 86_400;
+/** Seconds in a day. */
+export const DAY = 86_400;
 
 /** One holder at the end of the history: what their shares are worth and what they made. */
 export type HolderResult = {
@@ -169,8 +171,8 @@ export function dayFlow(activity: readonly { kind: string; time: number; amount:
   let flow = 0;
   for (const item of activity) {
     if (item.time < now - DAY) continue;
-    if (item.kind === 'deposit') flow += Number(item.amount) / 1e6;
-    if (item.kind === 'withdrawal') flow -= Number(item.amount) / 1e6;
+    if (item.kind === 'deposit') flow += usdcToNumber(item.amount);
+    if (item.kind === 'withdrawal') flow -= usdcToNumber(item.amount);
   }
   return flow;
 }
@@ -184,7 +186,7 @@ export function depositsWithin(
   let total = 0;
   for (const activity of activities) {
     for (const item of activity) {
-      if (item.kind === 'deposit' && item.time >= now - seconds) total += Number(item.amount) / 1e6;
+      if (item.kind === 'deposit' && item.time >= now - seconds) total += usdcToNumber(item.amount);
     }
   }
   return total;

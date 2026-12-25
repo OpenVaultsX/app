@@ -11,6 +11,7 @@ import { useOpenMarkets } from '@/lib/hooks/useOpenMarkets';
 import { useStopArgs } from '@/lib/hooks/useStopArgs';
 import { useVaultActions } from '@/lib/hooks/useVaultActions';
 import { useWithdrawals } from '@/lib/hooks/useWithdrawals';
+import { sameAddress } from '@/lib/utils/address';
 import { formatDuration, formatUsd, shortAddress } from '@/lib/utils/format';
 import { WITHDRAWAL_GRACE_S } from '@/lib/vaults/math';
 import Button from '@/ui/Button/Button';
@@ -30,7 +31,7 @@ const WithdrawalsPanel: React.FC<Props> = ({ vault, details, user }) => {
   const now = useNow(10_000);
   const rows = useWithdrawals(vault, details.state.nextWithdrawalId);
   const unpaid = rows.filter((row) => !row.paid);
-  const mine = rows.filter((row) => row.owner.toLowerCase() === user?.toLowerCase()).slice(0, 5);
+  const mine = rows.filter((row) => sameAddress(row.owner, user)).slice(0, 5);
   const shown = [...unpaid, ...mine.filter((row) => row.paid)];
 
   return (
@@ -43,7 +44,7 @@ const WithdrawalsPanel: React.FC<Props> = ({ vault, details, user }) => {
           {shown.map((row) => {
             const age = now - row.requestedAt;
             const overdue = !row.paid && age >= WITHDRAWAL_GRACE_S;
-            const isMine = row.owner.toLowerCase() === user?.toLowerCase();
+            const isMine = sameAddress(row.owner, user);
             return (
               <li
                 key={row.id.toString()}

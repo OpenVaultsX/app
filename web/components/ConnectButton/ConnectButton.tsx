@@ -7,7 +7,7 @@ import { BaseError, formatEther } from 'viem';
 import { useAccount, useConnect, useDisconnect, useSwitchChain, type Connector } from 'wagmi';
 
 import { Link } from '@/i18n/routing';
-import { chain } from '@/lib/config/network';
+import { chain, explorerUrl } from '@/lib/config/network';
 import { useHyperEvmBalances } from '@/lib/hooks/useHyperEvmBalances';
 import { formatUsd, shortAddress } from '@/lib/utils/format';
 import Button from '@/ui/Button/Button';
@@ -176,7 +176,7 @@ const ConnectButton: React.FC = () => {
     );
   }
 
-  const explorer = chain.blockExplorers?.default.url;
+  const explorer = address ? explorerUrl('address', address) : null;
   return (
     <div
       ref={root}
@@ -233,7 +233,7 @@ const ConnectButton: React.FC = () => {
             {explorer ? (
               <a
                 role="menuitem"
-                href={`${explorer}/address/${address}`}
+                href={explorer}
                 target="_blank"
                 rel="noreferrer"
               >

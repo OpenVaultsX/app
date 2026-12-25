@@ -6,19 +6,23 @@ import { useTranslations } from 'next-intl';
 
 import ShareChart from '@/components/ShareChart/ShareChart';
 import { Link } from '@/i18n/routing';
-import { deployment } from '@/lib/config/network';
+import { feeHolders } from '@/lib/config/network';
 import { useNow } from '@/lib/hooks/useNow';
 import {
+  formatBps,
   formatCompactUsd,
+  formatDrawdown,
   formatFraction,
   formatSignedFraction,
   formatSignedUsd,
   formatUsdValue,
+  sharesToNumber,
   shortAddress,
+  usdcToNumber,
 } from '@/lib/utils/format';
-import { hasMonth } from '@/lib/vaults/discover';
-import { depositorFigures, holderResults } from '@/lib/vaults/stats';
-import { dailyFlows, leaderFeeShares } from '@/lib/vaults/studio';
+import { hasMonth, STAKE_FULL } from '@/lib/vaults/discover';
+import { DAY, depositorFigures, holderResults } from '@/lib/vaults/stats';
+import { dailyFlows, leaderFeeShares, newDepositorsSince } from '@/lib/vaults/studio';
 import { buttonClass } from '@/ui/Button/Button';
 import DotBar from '@/ui/DotBar/DotBar';
 
@@ -28,9 +32,6 @@ import styles from './Studio.module.scss';
 
 const PERIODS = [7, 30, 90] as const;
 type Period = (typeof PERIODS)[number];
-const DAY = 86_400;
-/** The stake bar is full at this share of the vault (as on the cards). */
-const STAKE_FULL = 0.4;
 
 /** Overview: size and its change, depositors, flows as dot columns, fee earned, the stake, recent activity. */
 const StudioOverview: React.FC<StudioProps> = ({ vault, details, history, stat }) => {
@@ -40,29 +41,23 @@ const StudioOverview: React.FC<StudioProps> = ({ vault, details, history, stat }
   const points = history?.points ?? [];
   const nav = points.map((p) => ({ time: p.time, value: p.nav }));
   const shown = nav.filter((p) => p.time >= now - period * DAY);
-  const tvl = stat?.tvl ?? Number(details.netAssets ?? 0n) / 1e6;
+  const tvl = stat?.tvl ?? usdcToNumber(details.netAssets ?? 0n);
   const before = nav.filter((p) => p.time <= now - period * DAY).at(-1)?.value;
   const change = before && before > 0 ? tvl / before - 1 : null;
   const flows = useMemo(() => dailyFlows(history?.activity ?? [], now, period), [history?.activity, now, period]);
   const totalIn = flows.reduce((s, f) => s + f.in, 0);
   const totalOut = flows.reduce((s, f) => s + f.out, 0);
-  const price = details.sharePrice !== null ? Number(details.sharePrice) / 1e18 : null;
+  const price = details.sharePrice !== null ? sharesToNumber(details.sharePrice) : null;
   const feeShares = history ? leaderFeeShares(history.holderEvents, details.state.leader) : null;
   const feeUsd = feeShares !== null && price !== null ? feeShares * price : null;
   const results =
-    history && price !== null
-      ? holderResults(history.holderEvents, price, details.state.leader, deployment ? [deployment.feeRouter] : [])
-      : null;
+    history && price !== null ? holderResults(history.holderEvents, price, details.state.leader, feeHolders) : null;
   const figures = results ? depositorFigures(results) : null;
-  const newDepositors = useMemo(() => {
-    if (!history) return null;
-    const leader = details.state.leader.toLowerCase();
-    const first = new Map<string, number>();
-    for (const e of [...history.holderEvents].sort((a, b) => a.time - b.time))
-      if (e.kind === 'in' && e.account.toLowerCase() !== leader && !first.has(e.account.toLowerCase()))
-        first.set(e.account.toLowerCase(), e.time);
-    return [...first.values()].filter((time) => time >= now - period * DAY).length;
-  }, [history, details.state.leader, now, period]);
+  const newDepositors = useMemo(
+    () =>
+      history ? newDepositorsSince(history.holderEvents, details.state.leader, now - period * DAY, feeHolders) : null,
+    [history, details.state.leader, now, period],
+  );
   const recent = [...(history?.activity ?? [])]
     .filter((a) => a.kind === 'deposit' || a.kind === 'withdrawal' || a.kind === 'seed')
     .sort((a, b) => b.time - a.time)
@@ -187,7 +182,7 @@ const StudioOverview: React.FC<StudioProps> = ({ vault, details, history, stat }
                     <i className={a.kind === 'withdrawal' ? styles.o : undefined} />
                     <span>
                       <span className={styles.mono}>{shortAddress(a.account)}</span>{' '}
-                      {t(`activity.${a.kind}`, { amount: formatUsdValue(Number(a.amount) / 1e6) })}
+                      {t(`activity.${a.kind}`, { amount: formatUsdValue(usdcToNumber(a.amount)) })}
                     </span>
                     <time>{ago(a.time)}</time>
                   </li>
@@ -205,7 +200,7 @@ const StudioOverview: React.FC<StudioProps> = ({ vault, details, history, stat }
           <div className={styles.cb}>
             <dl className={styles.kv}>
               <dt>{t('fee.rate')}</dt>
-              <dd>{formatFraction(details.performanceFeeBps / 10_000, 1)}</dd>
+              <dd>{formatBps(details.performanceFeeBps)}</dd>
               <dt>{t('fee.shares')}</dt>
               <dd>{feeShares === null ? '—' : feeShares.toFixed(4)}</dd>
               <dt>{t('fee.value')}</dt>
@@ -231,9 +226,7 @@ const StudioOverview: React.FC<StudioProps> = ({ vault, details, history, stat }
                 text={t('stakeText', { pct: formatFraction(stake, 0) })}
               />
             </div>
-            <p className={styles.note}>
-              {t('stake.min', { pct: formatFraction(details.minLeaderShareBps / 10_000, 0) })}
-            </p>
+            <p className={styles.note}>{t('stake.min', { pct: formatBps(details.minLeaderShareBps) })}</p>
             {!details.state.emergency ? (
               <Link
                 href={`/vault/${vault}#deposit`}
@@ -274,7 +267,7 @@ const StudioOverview: React.FC<StudioProps> = ({ vault, details, history, stat }
               <dt>{t('results.month')}</dt>
               <dd>{stat && hasMonth(stat) ? formatSignedFraction(stat.month, 1) : '—'}</dd>
               <dt>{t('results.drawdown')}</dt>
-              <dd>{stat?.maxDrawdown ? `−${formatFraction(stat.maxDrawdown)}` : '—'}</dd>
+              <dd>{formatDrawdown(stat?.maxDrawdown)}</dd>
             </dl>
             <Link
               href={studioHref(vault, 'depositors')}

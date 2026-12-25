@@ -6,14 +6,12 @@ import { usePublicClient, useReadContracts } from 'wagmi';
 
 import { chain } from '@/lib/config/network';
 import { openVaultAbi } from '@/lib/contracts';
-import { vaultConstants } from '@/lib/contracts/generated/constants';
+import { spotAsset } from '@/lib/types/market';
 import { TradingMode } from '@/lib/types/vault';
 import { hiddenMarketCandidates, type HiddenMarket } from '@/lib/vaults/outside';
 
 import { useCoreAccount } from './useCoreAccount';
 import { useMarkets } from './useMarkets';
-
-const SPOT_OFFSET = Number(vaultConstants.SPOT_ASSET_OFFSET);
 
 /** `ready`: `reactivate` would go through now; `waits`: a closing-cost measurement runs (NotReady), a few seconds. */
 export type HiddenMarketState = HiddenMarket & { state: 'ready' | 'waits' };
@@ -42,7 +40,7 @@ export function useHiddenMarkets(vault: Address): HiddenMarketState[] {
     strict && lists && active && markets.data && core.data
       ? hiddenMarketCandidates({
           listed: lists[0],
-          active: [...active, ...lists[2].map((s) => SPOT_OFFSET + Number(s.spotIndex))],
+          active: [...active, ...lists[2].map((s) => spotAsset(Number(s.spotIndex)))],
           markets: markets.data,
           positionCoins: core.data.positions.map((p) => p.coin),
           tokenCoins: core.data.spot.filter((b) => b.total > 0 && b.coin !== 'USDC').map((b) => b.coin),

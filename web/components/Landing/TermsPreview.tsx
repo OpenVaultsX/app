@@ -5,6 +5,7 @@ import clsx from 'clsx';
 import { useTranslations } from 'next-intl';
 
 import type { PlatformFees } from '@/lib/hooks/usePlatformFees';
+import { DRAWDOWN_MIN_PCT } from '@/lib/types/vault';
 import { formatUsdValue } from '@/lib/utils/format';
 import Slider from '@/ui/Slider/Slider';
 
@@ -14,7 +15,7 @@ import styles from './Landing.module.scss';
 
 const DEPOSIT = 10_000;
 /** The drawdown limit's range: at least 3%, and 100% turns the stop off (VaultFactory._validate). */
-const DRAWDOWN = { min: 3, max: 100 };
+const DRAWDOWN = { min: DRAWDOWN_MIN_PCT, max: 100 };
 /** The example's return range: illustrative, not a contract limit. */
 const RETURN = { min: -30, max: 60 };
 

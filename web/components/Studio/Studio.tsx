@@ -5,7 +5,7 @@ import clsx from 'clsx';
 import { useTranslations } from 'next-intl';
 import type { Address } from 'viem';
 
-import { vaultHref } from '@/components/AppShell/AppShell';
+import { terminalHref, vaultHref } from '@/components/AppShell/appPaths';
 import EmergencyPanel from '@/components/EmergencyPanel/EmergencyPanel';
 import SuspicionNotice from '@/components/SuspicionNotice/SuspicionNotice';
 import OutsideFunds from '@/components/OutsideFunds/OutsideFunds';
@@ -20,6 +20,7 @@ import { useVaultReadiness } from '@/lib/hooks/useVaultReadiness';
 import { useVaultStats } from '@/lib/hooks/useVaultStats';
 import { useVaultSuspicion } from '@/lib/hooks/useVaultSuspicion';
 import { TradingMode } from '@/lib/types/vault';
+import { sameAddress } from '@/lib/utils/address';
 import type { VaultStats } from '@/lib/vaults/stats';
 import { buttonClass } from '@/ui/Button/Button';
 
@@ -60,7 +61,7 @@ const Studio: React.FC<{ vault: Address; tab: StudioTab }> = ({ vault, tab }) =>
 
   if (isLoading) return <p className={styles.note}>{t('loading')}</p>;
   if (error || !details) return <p className={styles.note}>{t('notFound')}</p>;
-  const isLeader = Boolean(user) && user?.toLowerCase() === details.state.leader.toLowerCase();
+  const isLeader = sameAddress(user, details.state.leader);
   const publicHref = vaultHref({ address: vault, mode: 'public' });
   if (!isLeader)
     return (
@@ -122,7 +123,7 @@ const Studio: React.FC<{ vault: Address; tab: StudioTab }> = ({ vault, tab }) =>
           </Link>
           {strict && !details.state.emergency ? (
             <Link
-              href={`/vault/${vault}/trade`}
+              href={terminalHref(vault)}
               className={buttonClass({ theme: 'secondary', size: 'small' })}
             >
               {t('terminal')}

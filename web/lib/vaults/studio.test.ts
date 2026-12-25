@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import type { HolderEvent } from '@/lib/performance/mine';
 
-import { cohorts, dailyFlows, exposureNow, leaderFeeShares } from './studio';
+import { cohorts, dailyFlows, exposureNow, leaderFeeShares, newDepositorsSince } from './studio';
 
 const DAY = 86_400;
 const NOW = Date.UTC(2026, 11, 25, 12) / 1000;
@@ -68,5 +68,19 @@ describe('exposure', () => {
   it('adds counted resting orders to positions and divides by the NAV', () => {
     expect(exposureNow(2_000, 1_000, 1_000)).toEqual({ used: 3_000, ofNav: 3 });
     expect(exposureNow(0, 0, 0).ofNav).toBeNull();
+  });
+});
+
+describe('new depositors', () => {
+  it('counts first deposits since a time, leaving out the leader and later top-ups', () => {
+    const events: HolderEvent[] = [
+      { time: NOW - 40 * DAY, kind: 'in', account: A, usd: 100 },
+      { time: NOW - 2 * DAY, kind: 'in', account: A, usd: 50 },
+      { time: NOW - 3 * DAY, kind: 'in', account: B, usd: 100 },
+      { time: NOW - DAY, kind: 'in', account: LEADER, usd: 500 },
+    ];
+    expect(newDepositorsSince(events, LEADER, NOW - 7 * DAY)).toBe(1);
+    expect(newDepositorsSince(events, LEADER, NOW - 60 * DAY)).toBe(2);
+    expect(newDepositorsSince(events, LEADER, NOW - 60 * DAY, [B])).toBe(1);
   });
 });

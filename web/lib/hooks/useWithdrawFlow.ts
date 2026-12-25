@@ -12,6 +12,8 @@ import { useOpenMarkets } from '@/lib/hooks/useOpenMarkets';
 import { usePlatformTunables } from '@/lib/hooks/usePlatformTunables';
 import { useVaultActions } from '@/lib/hooks/useVaultActions';
 import { useWithdrawals, type WithdrawalRow } from '@/lib/hooks/useWithdrawals';
+import { spotAsset } from '@/lib/types/market';
+import { sameAddress } from '@/lib/utils/address';
 import { payoutCash } from '@/lib/vaults/quotes';
 import { holdState, nextWithdrawStep, roundCalls, type HoldState, type WithdrawStep } from '@/lib/vaults/withdrawSteps';
 
@@ -38,7 +40,6 @@ export type WithdrawItem = {
 };
 
 const PER_CALL = Number(vaultConstants.CLOSES_PER_CALL);
-const SPOT_OFFSET = Number(vaultConstants.SPOT_ASSET_OFFSET);
 
 /**
  * The connected wallet's withdrawals from `vault` that are not finished, and the browser-side driver that finishes
@@ -57,10 +58,7 @@ export function useWithdrawFlow(vault: Address, nextWithdrawalId: bigint | undef
   const lastSent = useRef(new Map<string, number>());
   const asked = useRef(new Set<string>());
 
-  const mine = useMemo(
-    () => rows.filter((row) => user && row.owner.toLowerCase() === user.toLowerCase()),
-    [rows, user],
-  );
+  const mine = useMemo(() => rows.filter((row) => sameAddress(row.owner, user)), [rows, user]);
   const rounds = useReadContracts({
     contracts: mine.map(
       (row) => ({ address: vault, abi: openVaultAbi, functionName: 'closedInRound', args: [row.id, 0] }) as const,
@@ -106,7 +104,7 @@ export function useWithdrawFlow(vault: Address, nextWithdrawalId: bigint | undef
   });
   const assets = useMemo(() => {
     const perps = active.data?.[0] ?? [];
-    const spots = (lists.data?.[2] ?? []).map((s) => SPOT_OFFSET + Number(s.spotIndex));
+    const spots = (lists.data?.[2] ?? []).map((s) => spotAsset(Number(s.spotIndex)));
     return [...perps.map(Number), ...spots];
   }, [active.data, lists.data]);
   const current = open.find((row) => !roundSent(row));

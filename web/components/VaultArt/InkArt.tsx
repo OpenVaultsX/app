@@ -3,6 +3,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { flowAt, inkReturn, type FlowSheet, type InkTones } from '@/lib/art/inkArt';
 import { paintInkSheet as paint } from '@/lib/art/inkPaint';
 import { requestSheet, settledSheet } from '@/lib/art/inkSheets';
+import { prefersReducedMotion } from '@/lib/utils/motion';
 
 import styles from './VaultArt.module.scss';
 
@@ -56,7 +57,7 @@ const InkArt: React.FC<Props> = ({ address, monthReturn, tones }) => {
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!live || !canvas) return;
-    const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const still = prefersReducedMotion();
     let moving: Float32Array[] = [];
     let movingFor: FlowSheet | null = null;
     const draw = () => {

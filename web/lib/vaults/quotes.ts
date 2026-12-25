@@ -13,11 +13,6 @@ import { depositCap, withdrawQuote } from './math';
 /** A HyperCore USD amount the page holds as a number, back in USDC units. */
 const toUsdc = (usd: number) => BigInt(Math.round(usd * 1e6));
 
-/** Free USDC on HyperCore: withdrawable perp margin plus spot USDC. */
-export function freeOnCore(core: CoreAccountView | undefined): bigint {
-  return toUsdc((core?.withdrawable ?? 0) + (core?.spot.find((b) => b.coin === 'USDC')?.total ?? 0));
-}
-
 /** Notionals (USDC) of the vault's open perp positions and held tokens other than USDC, from its HyperCore account.
  *  Token values use the cost basis Hyperliquid keeps (the devnet keeps none: those count as 0). */
 export function closableNotionals(core: CoreAccountView | undefined): bigint[] {

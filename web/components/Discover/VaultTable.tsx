@@ -5,17 +5,23 @@ import clsx from 'clsx';
 import { useTranslations } from 'next-intl';
 import { useAccount } from 'wagmi';
 
-import { vaultHref } from '@/components/AppShell/AppShell';
+import { vaultHref } from '@/components/AppShell/appPaths';
 import InkDot from '@/components/VaultArt/InkDot';
 import { ModeTag, RiskBadge, SaveButton } from '@/components/VaultBits/VaultBits';
 import { Link, useRouter } from '@/i18n/routing';
-import { formatBps, formatCompactUsd, formatFraction, formatSignedFraction, shortAddress } from '@/lib/utils/format';
-import { hasMonth, sortTable, type TableSort } from '@/lib/vaults/discover';
+import {
+  formatBps,
+  formatCompactUsd,
+  formatDrawdown,
+  formatFraction,
+  formatSignedFraction,
+  shortAddress,
+} from '@/lib/utils/format';
+import { hasMonth, isLedBy, sortTable, type TableSort } from '@/lib/vaults/discover';
 import type { VaultStats } from '@/lib/vaults/stats';
 import { buttonClass } from '@/ui/Button/Button';
 
 import styles from './Discover.module.scss';
-import { isLeader } from './VaultCard';
 
 const COLUMNS: TableSort[] = ['month', 'maxDrawdown', 'leaderStake', 'ageDays', 'tvl', 'feeBps'];
 
@@ -32,7 +38,7 @@ const VaultTable: React.FC<{ vaults: VaultStats[]; empty: React.ReactNode }> = (
       case 'month':
         return v.stopped ? t('table.stopped') : hasMonth(v) ? formatSignedFraction(v.month, 1) : t('table.new');
       case 'maxDrawdown':
-        return v.maxDrawdown ? `−${formatFraction(v.maxDrawdown)}` : '—';
+        return formatDrawdown(v.maxDrawdown);
       case 'leaderStake':
         return formatFraction(v.leaderStake, 0);
       case 'ageDays':
@@ -76,7 +82,7 @@ const VaultTable: React.FC<{ vaults: VaultStats[]; empty: React.ReactNode }> = (
             </tr>
           ) : (
             rows.map((v) => {
-              const you = isLeader(v, address);
+              const you = isLedBy(v, address);
               const href = vaultHref(v);
               return (
                 <tr

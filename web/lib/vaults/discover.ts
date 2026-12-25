@@ -1,4 +1,5 @@
 import { vaultConstants } from '@/lib/contracts/generated/constants';
+import { sameAddress } from '@/lib/utils/address';
 
 import type { VaultStats } from './stats';
 
@@ -24,8 +25,27 @@ export function exposureCap(vault: Pick<VaultStats, 'mode' | 'exposureCapBps'>):
   if (vault.mode === 'api') return 'offchain';
   if (vault.mode !== 'public' || vault.exposureCapBps === null) return null;
   if (vault.exposureCapBps >= Number(vaultConstants.NO_EXPOSURE_CAP_BPS)) return 'none';
-  return vault.exposureCapBps / 10_000;
+  return vault.exposureCapBps / Number(vaultConstants.BPS);
 }
+
+/** The leader stake bars (cards, factsheet, studio) are full at this share of the vault. */
+export const STAKE_FULL = 0.4;
+
+/** Depositors as a figure: "12", "100+" when Hyperliquid's list is capped, "—" when unknown. */
+export const depositorsText = (vault: Pick<VaultStats, 'depositors' | 'depositorsCapped'>) =>
+  vault.depositors === null ? '—' : `${vault.depositors}${vault.depositorsCapped ? '+' : ''}`;
+
+/** One of our vaults led by `address` (Hyperliquid's own vaults never count as the wallet's). */
+export const isLedBy = (vault: Pick<VaultStats, 'mode' | 'leader'>, address: string | undefined) =>
+  vault.mode !== 'hyperliquid' && sameAddress(vault.leader, address);
+
+/** Our vaults `address` leads, in list order; none without a wallet. */
+export const ledBy = (vaults: readonly VaultStats[], address: string | undefined) =>
+  address ? vaults.filter((v) => isLedBy(v, address)) : [];
+
+/** The vaults of a list of lowercase addresses (saved, compared), in that order; unknown ones are left out. */
+export const pickVaults = (vaults: readonly VaultStats[], addresses: readonly string[]) =>
+  addresses.flatMap((a) => vaults.find((v) => v.address.toLowerCase() === a) ?? []);
 
 /** Vaults Discover lists at all: every vault but the mainnet test cases (they have their own tab). */
 export const discoverable = (vaults: readonly VaultStats[]) => vaults.filter((v) => !v.testCase);

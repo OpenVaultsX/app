@@ -8,14 +8,16 @@ import { useReadContract, useReadContracts } from 'wagmi';
 
 import ApiKeyPanel from '@/components/LeaderPanel/ApiKeyPanel';
 import LeaderPanel from '@/components/LeaderPanel/LeaderPanel';
-import { chain, deployment } from '@/lib/config/network';
+import { chain, deployment, explorerUrl } from '@/lib/config/network';
 import { openVaultAbi, vaultFactoryAbi } from '@/lib/contracts';
 import { useMarkets } from '@/lib/hooks/useMarkets';
 import { useStopArgs } from '@/lib/hooks/useStopArgs';
 import { useVaultActions } from '@/lib/hooks/useVaultActions';
+import { marketLabel } from '@/lib/types/market';
 import { TradingMode } from '@/lib/types/vault';
 import { DATE_LOCALE, formatBps, formatDuration, shortAddress } from '@/lib/utils/format';
 import { exposureCap } from '@/lib/vaults/discover';
+import { drawdownStopOff } from '@/lib/vaults/math';
 import Button from '@/ui/Button/Button';
 import Input from '@/ui/Input/Input';
 
@@ -30,21 +32,20 @@ const StudioSettings: React.FC<StudioProps> = ({ vault, details, stat }) => {
   const t = useTranslations('Studio');
   const markets = useMarkets();
   const strict = details.state.mode === TradingMode.Strict;
-  const explorer = chain.blockExplorers?.default.url;
-  const label = (asset: number) => markets.data?.find((m) => m.asset === asset)?.label ?? `#${asset}`;
+  const explorer = explorerUrl('address', vault);
+  const label = (asset: number) => marketLabel(markets.data, asset);
   const cap = stat ? exposureCap(stat) : null;
-  const pct = (bps: number) => formatBps(bps);
   const rows: [string, React.ReactNode, string?][] = [
     [t('terms.mode'), strict ? t('terms.public') : t('terms.api'), strict ? t('terms.publicNote') : t('terms.apiNote')],
-    [t('terms.fee'), pct(details.performanceFeeBps), t('terms.feeNote')],
-    [t('terms.entryFee'), pct(details.entryFeeBps)],
-    [t('terms.closeFee'), pct(details.closeFeeBps)],
+    [t('terms.fee'), formatBps(details.performanceFeeBps), t('terms.feeNote')],
+    [t('terms.entryFee'), formatBps(details.entryFeeBps)],
+    [t('terms.closeFee'), formatBps(details.closeFeeBps)],
     [t('terms.lockup'), details.lockupSeconds ? formatDuration(details.lockupSeconds) : t('terms.none')],
-    [t('terms.minShare'), pct(details.minLeaderShareBps)],
-    [t('terms.buffer'), pct(details.liquidityBufferBps)],
+    [t('terms.minShare'), formatBps(details.minLeaderShareBps)],
+    [t('terms.buffer'), formatBps(details.liquidityBufferBps)],
     [
       t('terms.drawdown'),
-      details.maxDrawdownBps >= 10_000 ? t('terms.off') : `−${pct(details.maxDrawdownBps)}`,
+      drawdownStopOff(details.maxDrawdownBps) ? t('terms.off') : `−${formatBps(details.maxDrawdownBps)}`,
       t('terms.drawdownNote'),
     ],
     ...(strict
@@ -54,8 +55,8 @@ const StudioSettings: React.FC<StudioProps> = ({ vault, details, stat }) => {
             t('terms.exposure'),
             cap === 'none' ? t('terms.noCap') : typeof cap === 'number' ? t('terms.cap', { x: cap }) : '—',
           ],
-          [t('terms.band'), t('terms.bandValue', { pct: pct(details.priceBandBps) })],
-          [t('terms.orderCap'), t('terms.orderCapValue', { pct: pct(details.maxOrderNotionalBps) })],
+          [t('terms.band'), t('terms.bandValue', { pct: formatBps(details.priceBandBps) })],
+          [t('terms.orderCap'), t('terms.orderCapValue', { pct: formatBps(details.maxOrderNotionalBps) })],
         ] as [string, React.ReactNode][])
       : []),
     [
@@ -66,7 +67,7 @@ const StudioSettings: React.FC<StudioProps> = ({ vault, details, stat }) => {
       t('terms.contract'),
       explorer ? (
         <a
-          href={`${explorer}/address/${vault}`}
+          href={explorer}
           target="_blank"
           rel="noreferrer"
         >

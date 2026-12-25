@@ -1,11 +1,12 @@
 import type { HolderEvent } from '@/lib/performance/mine';
+import { usdcToNumber } from '@/lib/utils/format';
+
+import { DAY } from './stats';
 
 /**
  * The leader studio's figures as plain functions over a vault's event log (lib/hooks/useVaultHistory): daily flows,
  * cohorts, the fee the leader was paid in shares, and exposure against the vault's cap.
  */
-
-const DAY = 86_400;
 
 /** Deposits and withdrawals (USD) per day over the last `days`, oldest first; day i ends at the start of today + i+1. */
 export function dailyFlows(
@@ -19,8 +20,8 @@ export function dailyFlows(
   for (const item of activity) {
     const i = Math.floor((item.time - first) / DAY);
     if (i < 0 || i >= days) continue;
-    if (item.kind === 'deposit' || item.kind === 'seed') rows[i].in += Number(item.amount) / 1e6;
-    if (item.kind === 'withdrawal') rows[i].out += Number(item.amount) / 1e6;
+    if (item.kind === 'deposit' || item.kind === 'seed') rows[i].in += usdcToNumber(item.amount);
+    if (item.kind === 'withdrawal') rows[i].out += usdcToNumber(item.amount);
   }
   return rows;
 }
@@ -48,6 +49,28 @@ const addMonths = (start: number, months: number) => {
   return Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + months, 1) / 1000;
 };
 
+/** When each depositor (the leader and `skip` left out) first put USDC in, by lowercase address. */
+function firstDeposits(events: readonly HolderEvent[], leader: string, skip: readonly string[]): Map<string, number> {
+  const excluded = new Set([leader, ...skip].map((a) => a.toLowerCase()));
+  const first = new Map<string, number>();
+  for (const e of [...events].sort((a, b) => a.time - b.time)) {
+    if (e.kind !== 'in') continue;
+    const who = e.account.toLowerCase();
+    if (!excluded.has(who) && !first.has(who)) first.set(who, e.time);
+  }
+  return first;
+}
+
+/** Depositors whose first deposit came at or after `since` (unix seconds). */
+export function newDepositorsSince(
+  events: readonly HolderEvent[],
+  leader: string,
+  since: number,
+  skip: readonly string[] = [],
+): number {
+  return [...firstDeposits(events, leader, skip).values()].filter((time) => time >= since).length;
+}
+
 export type Cohort = {
   /** Unix seconds of the first day (UTC) of the month the cohort first deposited in. */
   month: number;
@@ -67,14 +90,8 @@ export function cohorts(
   months = 7,
   skip: readonly string[] = [],
 ): Cohort[] {
-  const excluded = new Set([leader, ...skip].map((a) => a.toLowerCase()));
   const sorted = [...events].sort((a, b) => a.time - b.time);
-  const first = new Map<string, number>();
-  for (const e of sorted) {
-    if (e.kind !== 'in') continue;
-    const who = e.account.toLowerCase();
-    if (!excluded.has(who) && !first.has(who)) first.set(who, e.time);
-  }
+  const first = firstDeposits(sorted, leader, skip);
   const balanceAt = (who: string, time: number) => {
     let shares = 0;
     for (const e of sorted) {

@@ -10,6 +10,16 @@ export const PRICE_DECIMALS = 18;
 export const NUMBER_LOCALE = 'en-US';
 export const DATE_LOCALE = 'en-GB';
 
+/** USDC base units (6 decimals) as a plain USD number, for figures and charts (not for amounts sent on-chain). */
+export function usdcToNumber(value: bigint): number {
+  return Number(value) / 10 ** USDC_DECIMALS;
+}
+
+/** Shares (18 decimals) or a share price (USDC per share, 18 decimals) as a plain number. */
+export function sharesToNumber(value: bigint): number {
+  return Number(value) / 10 ** SHARE_DECIMALS;
+}
+
 const usdFormatter = new Intl.NumberFormat(NUMBER_LOCALE, {
   style: 'currency',
   currency: 'USD',
@@ -82,6 +92,16 @@ export function formatFraction(value: number | null, digits = 1): string {
   return value === null ? '—' : `${(value * 100).toFixed(digits)}%`;
 }
 
+/** A fall from a peak (positive fraction) as "−12.4%"; none or zero as "—". */
+export function formatDrawdown(value: number | null | undefined): string {
+  return value ? `−${formatFraction(value)}` : '—';
+}
+
+/** A multiple of the vault's value: 1.234 → "1.23x"; null → "—". */
+export function formatMultiple(value: number | null, digits = 2): string {
+  return value === null ? '—' : `${value.toFixed(digits)}x`;
+}
+
 export function formatPct(value: number): string {
   return `${value >= 0 ? '+' : ''}${value.toFixed(2)}%`;
 }
@@ -94,14 +114,19 @@ export function shortAddress(address: string): string {
   return `${address.slice(0, 6)}…${address.slice(-4)}`;
 }
 
-/** Seconds to a compact "1d 4h" / "3h 12m" / "45s" string. */
+/** Unix seconds as a short day: "12 Dec". */
+export function formatDay(time: number): string {
+  return new Date(time * 1000).toLocaleDateString(DATE_LOCALE, { day: 'numeric', month: 'short' });
+}
+
+/** Seconds to a compact "1d 4h" / "3h 12m" / "45s" string; a zero second unit is left out ("180d", "2h"). */
 export function formatDuration(seconds: number): string {
   if (seconds <= 0) return '0s';
   const d = Math.floor(seconds / 86400);
   const h = Math.floor((seconds % 86400) / 3600);
   const m = Math.floor((seconds % 3600) / 60);
-  if (d > 0) return `${d}d ${h}h`;
-  if (h > 0) return `${h}h ${m}m`;
+  if (d > 0) return h ? `${d}d ${h}h` : `${d}d`;
+  if (h > 0) return m ? `${h}h ${m}m` : `${h}h`;
   if (m > 0) return `${m}m`;
   return `${Math.floor(seconds)}s`;
 }
