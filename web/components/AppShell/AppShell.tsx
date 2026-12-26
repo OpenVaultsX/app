@@ -14,7 +14,6 @@ import Sparkline from '@/components/Sparkline/Sparkline';
 import { isStudioTab, STUDIO_TABS, studioHref } from '@/components/Studio/tabs';
 import InkDot from '@/components/VaultArt/InkDot';
 import { Link } from '@/i18n/routing';
-import { APP_THEMES, useAppTheme } from '@/lib/appTheme';
 import { useSavedVaults } from '@/lib/hooks/useStored';
 import { useNow } from '@/lib/hooks/useNow';
 import { useVaultStats } from '@/lib/hooks/useVaultStats';
@@ -145,7 +144,6 @@ const Sidebar: React.FC<{ isOn: (href: string) => boolean }> = ({ isOn }) => {
   const pathname = usePagePath();
   const { stats, pulse } = useVaultStats();
   const [saved] = useSavedVaults();
-  const [theme, setTheme] = useAppTheme();
   const now = useNow(60_000);
 
   const led = ledBy(stats, address);
@@ -292,24 +290,6 @@ const Sidebar: React.FC<{ isOn: (href: string) => boolean }> = ({ isOn }) => {
       </div>
 
       <div className={styles.sfoot}>
-        <div
-          className={styles.thm}
-          role="group"
-          aria-label={t('theme.label')}
-        >
-          <span className={styles.lt}>{t('theme.label')}</span>
-          {APP_THEMES.map((name) => (
-            <button
-              key={name}
-              type="button"
-              className={clsx(styles.sws, styles[`sw-${name}`], theme === name && styles.on)}
-              aria-pressed={theme === name}
-              aria-label={t(`theme.${name}`)}
-              title={t(`theme.${name}`)}
-              onClick={() => setTheme(name)}
-            />
-          ))}
-        </div>
         {item('/test-cases', t('nav.testCases'), 'tests')}
         {item('/', t('nav.about'), 'about')}
         {item('/docs', t('nav.docs'), 'docs')}

@@ -10,7 +10,7 @@ import Sparkline from '@/components/Sparkline/Sparkline';
 import InkDot from '@/components/VaultArt/InkDot';
 import { LeaderMark, leaderName, ModeTag, RiskBadge, SaveButton } from '@/components/VaultBits/VaultBits';
 import { Link } from '@/i18n/routing';
-import type { CardStyle } from '@/lib/appTheme';
+import type { CardStyle } from '@/lib/discoverPrefs';
 import {
   formatBps,
   formatCompactUsd,

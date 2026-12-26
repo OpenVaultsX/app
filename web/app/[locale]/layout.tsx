@@ -22,7 +22,6 @@ import { getMessages, setRequestLocale } from 'next-intl/server';
 import Footer from '@/components/Footer/Footer';
 import Header from '@/components/Header/Header';
 import { DEFAULT_ICON, iconUrl } from '@/lib/config/brandIcons';
-import { appThemeBootScript } from '@/lib/appThemeBoot';
 import { themeBootScript } from '@/lib/theme';
 import { routing } from '@/i18n/routing';
 import shared from '@/styles/shared.module.scss';
@@ -124,7 +123,7 @@ export default async function LocaleLayout({ children, params }: Props) {
           id="theme-boot"
           strategy="beforeInteractive"
         >
-          {themeBootScript + appThemeBootScript}
+          {themeBootScript}
         </Script>
         <NextIntlClientProvider messages={messages}>
           <Providers>
