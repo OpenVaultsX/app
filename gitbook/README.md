@@ -1,6 +1,6 @@
 # Overview
 
-OpenVaults lets anyone run a trading vault on Hyperliquid without the 10,000 USDC Hyperliquid asks for its own vaults.
+OpenVaults lets anyone run a trading vault on Hyperliquid whose rules are set in a contract, without opening a Hyperliquid vault of their own.
 
 Each vault is a contract on HyperEVM that owns its own Hyperliquid account, at the same address. A trader, the leader, trades that account. Depositors hold the vault's shares. They cannot be transferred: only a deposit mints them and only a withdrawal burns them. Money leaves the account only through the contract, and only to depositors, in proportion to their shares.
 

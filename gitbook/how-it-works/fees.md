@@ -24,7 +24,7 @@ Every withdrawal closes its share of the positions and pays the leader's close f
 | Platform fee on deposits | Optional, on deposits | `VaultFactory.setPlatformEntryFee`, `VaultAccountFactory.setPlatformEntryFee` |
 | Share of performance fees | As vault shares to FeeRouter | `VaultFactory.setPlatformFeeShare` |
 
-Changes to platform fees apply only to vaults created afterwards. The taker fee charged on a withdrawal's closes is one of six operational parameters every vault reads live from the factory (`setTunables`); the platform can set it from 0% to 0.2% (0.05% by default), and a change reaches existing vaults. See [Guarantees](../security/guarantees.md).
+Changes to a vault's platform fees apply only to vaults created afterwards. The platform entry fee on deposits into Hyperliquid's own vaults through a personal account (`VaultAccountFactory`, at most 1%) is different: a change applies to every such deposit from then on. The taker fee charged on a withdrawal's closes is one of six operational parameters every vault reads live from the factory (`setTunables`); the platform can set it from 0% to 0.2% (0.05% by default), and a change reaches existing vaults. See [Guarantees](../security/guarantees.md).
 
 ## Outside the contracts
 
