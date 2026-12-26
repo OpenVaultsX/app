@@ -13,6 +13,7 @@ import {PrecompileLib} from "@hyper-evm-lib/src/PrecompileLib.sol";
 import {HLConstants} from "@hyper-evm-lib/src/common/HLConstants.sol";
 
 import {VaultAccount} from "./VaultAccount.sol";
+import {BPS} from "./types/Constants.sol";
 
 /// @title VaultAccountFactory
 /// @notice Deposits HyperEVM USDC into any native Hyperliquid vault through a personal VaultAccount (one per
@@ -23,8 +24,6 @@ contract VaultAccountFactory is Ownable2Step, ReentrancyGuard {
 
     /// @dev Highest platform fee on deposits into Hyperliquid vaults made through a depositor's account.
     uint16 public constant MAX_PLATFORM_ENTRY_FEE_BPS = 100;
-    /// @dev Basis points: 10,000 = 100%.
-    uint256 internal constant BPS = 10_000;
     /// @dev The first deposit must cover HyperCore's 1 USDC account fee with room to spare.
     uint256 public constant MIN_FIRST_DEPOSIT = 10e6;
 

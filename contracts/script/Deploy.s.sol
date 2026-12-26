@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: BUSL-1.1
 pragma solidity 0.8.28;
 
-import {Script, console} from "forge-std/Script.sol";
+import {console} from "forge-std/Script.sol";
 
 import {FeeRouter} from "../src/FeeRouter.sol";
 import {OpenVault} from "../src/OpenVault.sol";
@@ -12,69 +12,398 @@ import {VaultAccount} from "../src/VaultAccount.sol";
 import {VaultAccountFactory} from "../src/VaultAccountFactory.sol";
 import {VaultFactory} from "../src/VaultFactory.sol";
 import {VaultProfiles} from "../src/VaultProfiles.sol";
+import {PlatformTunables} from "../src/types/VaultTypes.sol";
 
-/// @notice Deploys FeeRouter, the OpenVault implementation, VaultFactory, VaultAccountFactory and VaultProfiles, then
-///         writes the addresses to `deployments/<chainId>.json` for the web app. VaultProfiles comes last, so adding it
-///         moved no other address.
-/// @dev Config comes from the environment, every value required (no defaults, so nothing is deployed with a value
-///      nobody chose): OWNER (multisig), CREATION_FEE (HYPE, 18 decimals, e.g. 1.5e15), MIN_CORE_GAS (HYPE a new
-///      vault must get for its HyperCore gas, 18 decimals), PLATFORM_FEE_SHARE_BPS,
-///      PLATFORM_ENTRY_FEE_BPS (platform fee on deposits into our vaults), BUILDER (0x0 for none),
-///      BUILDER_MAX_FEE_RATE, ACCOUNT_ENTRY_FEE_BPS (platform fee on deposits into native Hyperliquid vaults through us).
-///      Run: forge script script/Deploy.s.sol --rpc-url hyperliquid_testnet --broadcast --account <keystore>
-contract Deploy is Script {
-    function run() external returns (VaultFactory factory) {
+import {SafeBatchWriter} from "./SafeBatch.s.sol";
+
+/// @notice Deploys the vault system: the libraries CoreValuation, CoreOrders and CoreRecovery (linked by forge, which
+///         deploys them first), OpenVaultOps, OpenVaultQueue, OpenVaultStop, the OpenVault implementation, VaultFactory
+///         and VaultProfiles; FeeRouter and VaultAccountFactory (with its VaultAccount implementation) are deployed or
+///         reused. Every owned contract is created with OWNER as its owner, so nothing is left to transfer.
+///         Writes `deployments/<chainId>.json` for the web app (the previous file of that chain is kept in
+///         `deployments/previous/`), the full record in `deployments/detail/<chainId>.json`, and Safe Transaction
+///         Builder batches in `deployments/safe/`: the allowlist (ALLOWLIST) and owner calls after the deploy, if any.
+/// @dev Required (no defaults, so nothing is deployed with a value nobody chose): OWNER (the Safe), CREATION_FEE
+///      (HYPE wei), MIN_CORE_GAS (HYPE wei), PLATFORM_FEE_SHARE_BPS, PLATFORM_ENTRY_FEE_BPS, BUILDER,
+///      BUILDER_MAX_FEE_RATE (tenths of a bp, at most VaultFactory.MAX_BUILDER_FEE_RATE).
+///      FEE_ROUTER / ACCOUNT_FACTORY: an existing contract to reuse, or 0x0 to deploy a new one; unset means new
+///      (the devnet). On mainnet (chain 999) both must be set explicitly, and ALLOWLIST too. A new VaultAccountFactory
+///      needs ACCOUNT_ENTRY_FEE_BPS.
+///      Mainnet guards: BUILDER 0x0 is refused unless ALLOW_NO_BUILDER=true; an OWNER without code (not a Safe) is
+///      refused unless ALLOW_EOA_OWNER=true.
+///      Optional owner calls, written to the owner-calls batch (each checked here against the new factory first):
+///      POST_BUILDER + POST_BUILDER_MAX_FEE_RATE (setBuilder), TUNABLE_MIN_WITHDRAWAL, TUNABLE_TAKER_FEE_BPS,
+///      TUNABLE_CLOSE_SLIPPAGE_CAP_BPS, TUNABLE_CLOSE_RETRY_DELAY, TUNABLE_MAX_TRADER_TTL, TUNABLE_CORE_CREDIT_BLOCKS
+///      (setTunables, when any differs from the default), OLD_FACTORY (setCreationPaused(true) on it).
+///      DEPLOYMENTS_DIR (default "deployments", must stay under it: foundry.toml fs_permissions).
+///      Runbook: docs/DEPLOY.md, "New factory on mainnet".
+contract Deploy is SafeBatchWriter {
+    uint256 internal constant MAINNET = 999;
+
+    struct Config {
+        address owner;
+        uint256 creationFee;
+        uint256 minCoreGas;
+        uint16 platformFeeShareBps;
+        uint16 platformEntryFeeBps;
+        address builder;
+        uint64 builderMaxFeeRate;
+        address feeRouter; // 0 = deploy a new one
+        address accountFactory; // 0 = deploy a new one
+    }
+
+    struct Deployed {
         FeeRouter feeRouter;
+        OpenVaultOps ops;
+        OpenVaultQueue queue;
+        OpenVaultStop stop;
         OpenVault implementation;
+        VaultFactory factory;
+        address accountImplementation;
         VaultAccountFactory accountFactory;
         VaultProfiles vaultProfiles;
-        // The settings live only in this block, so the stack has room for the addresses written below.
-        {
-            address owner = vm.envAddress("OWNER");
-            uint256 creationFee = vm.envUint("CREATION_FEE");
-            uint256 minCoreGas = vm.envUint("MIN_CORE_GAS");
-            uint16 platformFeeShareBps = uint16(vm.envUint("PLATFORM_FEE_SHARE_BPS"));
-            uint16 platformEntryFeeBps = uint16(vm.envUint("PLATFORM_ENTRY_FEE_BPS"));
-            address builder = vm.envAddress("BUILDER");
-            uint64 builderMaxFeeRate = uint64(vm.envUint("BUILDER_MAX_FEE_RATE"));
-            uint16 accountEntryFeeBps = uint16(vm.envUint("ACCOUNT_ENTRY_FEE_BPS"));
+        bool newFeeRouter;
+        bool newAccountFactory;
+        uint256 startBlock;
+    }
 
-            vm.startBroadcast();
-            feeRouter = new FeeRouter(owner);
-            implementation =
-                new OpenVault(address(new OpenVaultOps()), address(new OpenVaultQueue()), address(new OpenVaultStop()));
-            factory = new VaultFactory(
-                address(implementation),
-                owner,
-                payable(address(feeRouter)),
-                creationFee,
-                minCoreGas,
-                platformFeeShareBps,
-                platformEntryFeeBps,
-                builder,
-                builderMaxFeeRate
+    function run() external returns (VaultFactory) {
+        return _run();
+    }
+
+    function _run() internal returns (VaultFactory) {
+        Config memory cfg = _config();
+        _checkConfig(cfg);
+        Deployed memory d = _deploy(cfg);
+        _checkDeployed(cfg, d);
+        string memory dir = vm.envOr("DEPLOYMENTS_DIR", string("deployments"));
+        _writeDeployment(dir, cfg, d);
+        _writeBatches(dir, cfg, d);
+        _logVerify(d);
+        return d.factory;
+    }
+
+    /*////// Config //////*/
+
+    function _config() internal view returns (Config memory cfg) {
+        cfg.owner = vm.envAddress("OWNER");
+        cfg.creationFee = vm.envUint("CREATION_FEE");
+        cfg.minCoreGas = vm.envUint("MIN_CORE_GAS");
+        cfg.platformFeeShareBps = _u16(vm.envUint("PLATFORM_FEE_SHARE_BPS"), "PLATFORM_FEE_SHARE_BPS");
+        cfg.platformEntryFeeBps = _u16(vm.envUint("PLATFORM_ENTRY_FEE_BPS"), "PLATFORM_ENTRY_FEE_BPS");
+        cfg.builder = vm.envAddress("BUILDER");
+        uint256 rate = vm.envUint("BUILDER_MAX_FEE_RATE");
+        require(rate <= type(uint64).max, "BUILDER_MAX_FEE_RATE too large");
+        cfg.builderMaxFeeRate = uint64(rate);
+        cfg.feeRouter = vm.envOr("FEE_ROUTER", address(0));
+        cfg.accountFactory = vm.envOr("ACCOUNT_FACTORY", address(0));
+    }
+
+    function _checkConfig(Config memory cfg) internal view {
+        require(cfg.owner != address(0), "OWNER is zero");
+        require(
+            cfg.builderMaxFeeRate <= 100, // VaultFactory.MAX_BUILDER_FEE_RATE
+            "BUILDER_MAX_FEE_RATE above MAX_BUILDER_FEE_RATE (100 = 0.1%)"
+        );
+        if (cfg.builder != address(0)) require(cfg.builderMaxFeeRate > 0, "BUILDER set with BUILDER_MAX_FEE_RATE 0");
+
+        if (block.chainid == MAINNET) {
+            require(
+                cfg.builder != address(0) || vm.envOr("ALLOW_NO_BUILDER", false),
+                "mainnet: BUILDER is 0x0 (fees off). Set the platform's builder, or ALLOW_NO_BUILDER=true on purpose"
             );
-            accountFactory =
-                new VaultAccountFactory(address(new VaultAccount()), owner, address(feeRouter), accountEntryFeeBps);
-            vaultProfiles = new VaultProfiles(address(factory));
-            vm.stopBroadcast();
+            require(
+                cfg.owner.code.length > 0 || vm.envOr("ALLOW_EOA_OWNER", false),
+                "mainnet: OWNER has no code (not a Safe). ALLOW_EOA_OWNER=true only for a rehearsal"
+            );
+            require(
+                vm.envExists("FEE_ROUTER") && vm.envExists("ACCOUNT_FACTORY"),
+                "mainnet: set FEE_ROUTER and ACCOUNT_FACTORY (existing address to reuse, or 0x0 for new)"
+            );
+            require(vm.envExists("ALLOWLIST"), "mainnet: set ALLOWLIST (script/allowlist/mainnet.json)");
         }
 
+        if (cfg.feeRouter != address(0)) {
+            require(cfg.feeRouter.code.length > 0, "FEE_ROUTER has no code on this chain");
+            require(FeeRouter(payable(cfg.feeRouter)).owner() == cfg.owner, "FEE_ROUTER owner is not OWNER");
+        }
+        if (cfg.accountFactory != address(0)) {
+            require(cfg.accountFactory.code.length > 0, "ACCOUNT_FACTORY has no code on this chain");
+            VaultAccountFactory accounts = VaultAccountFactory(payable(cfg.accountFactory));
+            require(accounts.owner() == cfg.owner, "ACCOUNT_FACTORY owner is not OWNER");
+            if (cfg.feeRouter != address(0)) {
+                require(accounts.feeRouter() == cfg.feeRouter, "ACCOUNT_FACTORY pays another FeeRouter");
+            }
+        }
+    }
+
+    /*////// Deploy //////*/
+
+    /// @dev Order kept from the earlier script when both optional contracts are new (the devnet's addresses depend on
+    ///      it): FeeRouter, OpenVaultOps, OpenVaultQueue, OpenVaultStop, OpenVault, VaultFactory, VaultAccount,
+    ///      VaultAccountFactory, VaultProfiles. Forge deploys the linked libraries before all of them.
+    function _deploy(Config memory cfg) internal returns (Deployed memory d) {
+        d.newFeeRouter = cfg.feeRouter == address(0);
+        d.newAccountFactory = cfg.accountFactory == address(0);
+        uint16 accountEntryFeeBps;
+        if (d.newAccountFactory) {
+            accountEntryFeeBps = _u16(vm.envUint("ACCOUNT_ENTRY_FEE_BPS"), "ACCOUNT_ENTRY_FEE_BPS");
+        }
+        d.startBlock = block.number;
+
+        vm.startBroadcast();
+        d.feeRouter = d.newFeeRouter ? new FeeRouter(cfg.owner) : FeeRouter(payable(cfg.feeRouter));
+        d.ops = new OpenVaultOps();
+        d.queue = new OpenVaultQueue();
+        d.stop = new OpenVaultStop();
+        d.implementation = new OpenVault(address(d.ops), address(d.queue), address(d.stop));
+        d.factory = new VaultFactory(
+            address(d.implementation),
+            cfg.owner,
+            payable(address(d.feeRouter)),
+            cfg.creationFee,
+            cfg.minCoreGas,
+            cfg.platformFeeShareBps,
+            cfg.platformEntryFeeBps,
+            cfg.builder,
+            cfg.builderMaxFeeRate
+        );
+        if (d.newAccountFactory) {
+            d.accountImplementation = address(new VaultAccount());
+            d.accountFactory =
+                new VaultAccountFactory(d.accountImplementation, cfg.owner, address(d.feeRouter), accountEntryFeeBps);
+        } else {
+            d.accountFactory = VaultAccountFactory(payable(cfg.accountFactory));
+            d.accountImplementation = d.accountFactory.implementation();
+        }
+        d.vaultProfiles = new VaultProfiles(address(d.factory));
+        vm.stopBroadcast();
+    }
+
+    /// @dev Reads back what was wired; a mismatch stops the script before anything is written.
+    function _checkDeployed(Config memory cfg, Deployed memory d) internal view {
+        VaultFactory f = d.factory;
+        require(f.owner() == cfg.owner && f.pendingOwner() == address(0), "factory owner");
+        require(f.feeRouter() == address(d.feeRouter), "factory feeRouter");
+        require(f.implementation() == address(d.implementation), "factory implementation");
+        require(f.builder() == cfg.builder && f.builderMaxFeeRate() == cfg.builderMaxFeeRate, "factory builder");
+        require(f.creationFee() == cfg.creationFee && f.minCoreGas() == cfg.minCoreGas, "factory fees");
+        require(
+            f.platformFeeShareBps() == cfg.platformFeeShareBps && f.platformEntryFeeBps() == cfg.platformEntryFeeBps,
+            "factory platform fees"
+        );
+        require(!f.creationPaused(), "factory paused");
+        PlatformTunables memory t = f.tunables();
+        require(
+            t.minWithdrawal == 10e6 && t.takerFeeBps == 5 && t.closeSlippageCapBps == 300 && t.closeRetryDelay == 30
+                && t.maxTraderTtl == 180 days && t.coreCreditBlocks == 10,
+            "factory tunables are not the defaults"
+        );
+        require(
+            d.implementation.OPS() == address(d.ops) && d.implementation.QUEUE() == address(d.queue)
+                && d.implementation.STOP() == address(d.stop),
+            "implementation modules"
+        );
+        require(address(d.vaultProfiles.factory()) == address(f), "VaultProfiles factory");
+        require(d.feeRouter.owner() == cfg.owner, "FeeRouter owner");
+        require(d.accountFactory.owner() == cfg.owner, "VaultAccountFactory owner");
+    }
+
+    /*////// Outputs //////*/
+
+    function _writeDeployment(string memory dir, Config memory cfg, Deployed memory d) internal {
+        string memory root = string.concat(vm.projectRoot(), "/", dir);
+        string memory chain = vm.toString(block.chainid);
+        string memory path = string.concat(root, "/", chain, ".json");
+        vm.createDir(root, true);
+
+        // Keep the replaced deployment of this chain (the site's old factory stays readable from it).
+        if (vm.isFile(path)) {
+            string memory old = vm.readFile(path);
+            if (vm.parseJsonAddress(old, ".factory") != address(d.factory)) {
+                vm.createDir(string.concat(root, "/previous"), true);
+                string memory kept = string.concat(
+                    root, "/previous/", chain, "-", vm.toString(vm.parseJsonUint(old, ".startBlock")), ".json"
+                );
+                vm.copyFile(path, kept);
+                console.log("Previous deployment kept in", kept);
+            }
+        }
+
+        // The site's file: only the keys web/scripts/sync-contracts.mjs types (a new key breaks the web build).
         string memory key = "deployment";
         vm.serializeUint(key, "chainId", block.chainid);
-        vm.serializeUint(key, "startBlock", block.number);
-        vm.serializeAddress(key, "feeRouter", address(feeRouter));
-        vm.serializeAddress(key, "implementation", address(implementation));
-        vm.serializeAddress(key, "accountFactory", address(accountFactory));
-        vm.serializeAddress(key, "vaultProfiles", address(vaultProfiles));
-        string memory json = vm.serializeAddress(key, "factory", address(factory));
-        string memory path = string.concat(vm.projectRoot(), "/deployments/", vm.toString(block.chainid), ".json");
+        vm.serializeUint(key, "startBlock", d.startBlock);
+        vm.serializeAddress(key, "feeRouter", address(d.feeRouter));
+        vm.serializeAddress(key, "implementation", address(d.implementation));
+        vm.serializeAddress(key, "accountFactory", address(d.accountFactory));
+        vm.serializeAddress(key, "vaultProfiles", address(d.vaultProfiles));
+        string memory json = vm.serializeAddress(key, "factory", address(d.factory));
         vm.writeJson(json, path);
-
-        console.log("VaultFactory", address(factory));
-        console.log("FeeRouter", address(feeRouter));
-        console.log("VaultAccountFactory", address(accountFactory));
-        console.log("VaultProfiles", address(vaultProfiles));
         console.log("Written to", path);
+
+        // Everything else, for verification and the runbook (a sub-folder: the site does not read it).
+        string memory detailKey = "detail";
+        vm.serializeUint(detailKey, "chainId", block.chainid);
+        vm.serializeUint(detailKey, "startBlock", d.startBlock);
+        vm.serializeAddress(detailKey, "owner", cfg.owner);
+        vm.serializeAddress(detailKey, "factory", address(d.factory));
+        vm.serializeAddress(detailKey, "implementation", address(d.implementation));
+        vm.serializeAddress(detailKey, "openVaultOps", address(d.ops));
+        vm.serializeAddress(detailKey, "openVaultQueue", address(d.queue));
+        vm.serializeAddress(detailKey, "openVaultStop", address(d.stop));
+        vm.serializeAddress(detailKey, "vaultProfiles", address(d.vaultProfiles));
+        vm.serializeAddress(detailKey, "feeRouter", address(d.feeRouter));
+        vm.serializeBool(detailKey, "feeRouterReused", !d.newFeeRouter);
+        vm.serializeAddress(detailKey, "accountFactory", address(d.accountFactory));
+        vm.serializeAddress(detailKey, "accountImplementation", d.accountImplementation);
+        vm.serializeBool(detailKey, "accountFactoryReused", !d.newAccountFactory);
+        vm.serializeAddress(detailKey, "builder", cfg.builder);
+        vm.serializeUint(detailKey, "builderMaxFeeRate", cfg.builderMaxFeeRate);
+        vm.serializeUint(detailKey, "creationFee", cfg.creationFee);
+        vm.serializeUint(detailKey, "minCoreGas", cfg.minCoreGas);
+        vm.serializeUint(detailKey, "platformFeeShareBps", cfg.platformFeeShareBps);
+        string memory detail = vm.serializeUint(detailKey, "platformEntryFeeBps", cfg.platformEntryFeeBps);
+        vm.createDir(string.concat(root, "/detail"), true);
+        string memory detailPath = string.concat(root, "/detail/", chain, ".json");
+        vm.writeJson(detail, detailPath);
+        console.log("Detail (libraries: broadcast/Deploy.s.sol/<chainId>/run-latest.json) in", detailPath);
+    }
+
+    function _writeBatches(string memory dir, Config memory cfg, Deployed memory d) internal {
+        string memory chain = vm.toString(block.chainid);
+        if (vm.envExists("ALLOWLIST")) {
+            (string memory json, uint256 spots, uint256 dexes) =
+                _allowlistBatch(block.chainid, cfg.owner, vm.toString(address(d.factory)), vm.envString("ALLOWLIST"));
+            console.log("Safe batch, allowlist:", _write(dir, string.concat(chain, "-allowlist.json"), json));
+            console.log("  setSpotMarket calls", spots);
+            console.log("  setHip3Dex calls", dexes);
+        }
+
+        string memory txs;
+        uint256 count;
+        string memory what;
+
+        if (vm.envExists("POST_BUILDER")) {
+            address builder = vm.envAddress("POST_BUILDER");
+            uint256 rawRate = vm.envUint("POST_BUILDER_MAX_FEE_RATE");
+            require(rawRate <= 100, "POST_BUILDER_MAX_FEE_RATE above MAX_BUILDER_FEE_RATE (100)");
+            uint64 rate = uint64(rawRate);
+            _tryAsOwner(cfg.owner, address(d.factory), abi.encodeCall(VaultFactory.setBuilder, (builder, rate)));
+            txs = _append(
+                txs,
+                _tx(
+                    vm.toString(address(d.factory)),
+                    "setBuilder",
+                    '[{"internalType":"address","name":"builder_","type":"address"},'
+                    '{"internalType":"uint64","name":"maxFeeRate","type":"uint64"}]',
+                    string.concat('{"builder_":"', vm.toString(builder), '","maxFeeRate":"', vm.toString(rate), '"}')
+                )
+            );
+            what = string.concat(what, "setBuilder(", vm.toString(builder), ", ", vm.toString(rate), "); ");
+            count++;
+        }
+
+        PlatformTunables memory current = d.factory.tunables();
+        PlatformTunables memory t = PlatformTunables({
+            minWithdrawal: _u32(
+                vm.envOr("TUNABLE_MIN_WITHDRAWAL", uint256(current.minWithdrawal)), "TUNABLE_MIN_WITHDRAWAL"
+            ),
+            takerFeeBps: _u16(vm.envOr("TUNABLE_TAKER_FEE_BPS", uint256(current.takerFeeBps)), "TUNABLE_TAKER_FEE_BPS"),
+            closeSlippageCapBps: _u16(
+                vm.envOr("TUNABLE_CLOSE_SLIPPAGE_CAP_BPS", uint256(current.closeSlippageCapBps)),
+                "TUNABLE_CLOSE_SLIPPAGE_CAP_BPS"
+            ),
+            closeRetryDelay: _u32(
+                vm.envOr("TUNABLE_CLOSE_RETRY_DELAY", uint256(current.closeRetryDelay)), "TUNABLE_CLOSE_RETRY_DELAY"
+            ),
+            maxTraderTtl: _u32(
+                vm.envOr("TUNABLE_MAX_TRADER_TTL", uint256(current.maxTraderTtl)), "TUNABLE_MAX_TRADER_TTL"
+            ),
+            coreCreditBlocks: _u16(
+                vm.envOr("TUNABLE_CORE_CREDIT_BLOCKS", uint256(current.coreCreditBlocks)), "TUNABLE_CORE_CREDIT_BLOCKS"
+            )
+        });
+        if (keccak256(abi.encode(t)) != keccak256(abi.encode(current))) {
+            bytes memory call = abi.encodeCall(VaultFactory.setTunables, (t));
+            _tryAsOwner(cfg.owner, address(d.factory), call);
+            txs = _append(txs, _rawTx(address(d.factory), call));
+            what = string.concat(
+                what,
+                "setTunables(",
+                string.concat(vm.toString(t.minWithdrawal), ", ", vm.toString(t.takerFeeBps), ", "),
+                string.concat(vm.toString(t.closeSlippageCapBps), ", ", vm.toString(t.closeRetryDelay), ", "),
+                string.concat(vm.toString(t.maxTraderTtl), ", ", vm.toString(t.coreCreditBlocks), "); ")
+            );
+            count++;
+        }
+
+        if (vm.envExists("OLD_FACTORY")) {
+            address old = vm.envAddress("OLD_FACTORY");
+            require(old != address(d.factory), "OLD_FACTORY is the new factory");
+            if (block.chainid == MAINNET) require(old.code.length > 0, "OLD_FACTORY has no code");
+            txs = _append(
+                txs,
+                _tx(
+                    vm.toString(old),
+                    "setCreationPaused",
+                    '[{"internalType":"bool","name":"paused","type":"bool"}]',
+                    '{"paused":"true"}'
+                )
+            );
+            what = string.concat(what, "old factory ", vm.toString(old), " setCreationPaused(true); ");
+            count++;
+        }
+
+        if (count == 0) {
+            console.log("No owner calls after the deploy (builder set at deploy, default tunables, no OLD_FACTORY).");
+            return;
+        }
+        string memory batch = _batch(block.chainid, cfg.owner, "OpenVaults: owner calls after the deploy", what, txs);
+        console.log("Safe batch, owner calls:", _write(dir, string.concat(chain, "-owner-calls.json"), batch));
+        console.log("  calls", count);
+    }
+
+    /// @dev Runs `call` as the owner on a copy of the state and throws the copy away: a value the factory would refuse
+    ///      stops the script here instead of failing in the Safe.
+    function _tryAsOwner(address owner, address target, bytes memory call) internal {
+        uint256 snapshot = vm.snapshotState();
+        vm.prank(owner);
+        (bool ok, bytes memory reason) = target.call(call);
+        vm.revertToState(snapshot);
+        if (!ok) {
+            assembly {
+                revert(add(reason, 32), mload(reason))
+            }
+        }
+    }
+
+    function _logVerify(Deployed memory d) internal pure {
+        console.log("");
+        console.log("Deployed (in order):");
+        if (d.newFeeRouter) console.log("  FeeRouter            ", address(d.feeRouter));
+        console.log("  OpenVaultOps         ", address(d.ops));
+        console.log("  OpenVaultQueue       ", address(d.queue));
+        console.log("  OpenVaultStop        ", address(d.stop));
+        console.log("  OpenVault (impl.)    ", address(d.implementation));
+        console.log("  VaultFactory         ", address(d.factory));
+        if (d.newAccountFactory) {
+            console.log("  VaultAccount (impl.) ", d.accountImplementation);
+            console.log("  VaultAccountFactory  ", address(d.accountFactory));
+        }
+        console.log("  VaultProfiles        ", address(d.vaultProfiles));
+        if (!d.newFeeRouter) console.log("Reused FeeRouter      ", address(d.feeRouter));
+        if (!d.newAccountFactory) console.log("Reused AccountFactory ", address(d.accountFactory));
+        console.log("Libraries (deployed first by forge): see the `libraries` list of the broadcast file.");
+    }
+
+    function _u16(uint256 value, string memory name) internal pure returns (uint16) {
+        require(value <= type(uint16).max, string.concat(name, " too large"));
+        return uint16(value);
+    }
+
+    function _u32(uint256 value, string memory name) internal pure returns (uint32) {
+        require(value <= type(uint32).max, string.concat(name, " too large"));
+        return uint32(value);
     }
 }

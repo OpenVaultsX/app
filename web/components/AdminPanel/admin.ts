@@ -34,8 +34,12 @@ export const withBps = (input: string, run: (bps: number) => Promise<unknown> | 
   return bps === null ? null : run(bps);
 };
 
-/** Case-insensitive address match; false if either side is missing. */
-export const same = (a?: string, b?: string) => Boolean(a && b && a.toLowerCase() === b.toLowerCase());
+/** A whole number typed in ("30"); null otherwise. */
+export const toWhole = (input: string): number | null => (/^\d+$/.test(input) ? Number(input) : null);
+
+/** The value if it lies within [min, max] (the contract's bounds), else null so the row shows it as invalid. */
+export const inRange = <T extends number | bigint>(value: T | null, min: T, max: T): T | null =>
+  value !== null && value >= min && value <= max ? value : null;
 
 /** A positive plain decimal ("12", "0.5"): what parseEther/parseUnits accept, unlike Number ("1e3", " 12 "). */
 export const isAmount = (input: string) => /^\d+(\.\d+)?$/.test(input) && /[1-9]/.test(input);

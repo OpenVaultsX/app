@@ -1,0 +1,45 @@
+@use '@/styles/variables';
+
+.bar {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  overflow: hidden;
+  line-height: 0;
+
+  canvas {
+    display: block;
+    max-width: 100%;
+  }
+}
+
+.fixed {
+  display: inline-block;
+  width: auto;
+  flex: none;
+  vertical-align: middle;
+}
+
+.accent {
+  color: variables.$accent;
+}
+
+.up {
+  color: variables.$positive;
+}
+
+.down {
+  color: variables.$negative;
+}
+
+.warn {
+  color: variables.$warning;
+}
+
+.muted {
+  color: variables.$textMuted;
+}
+
+.current {
+  color: currentColor;
+}

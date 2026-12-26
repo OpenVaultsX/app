@@ -1,0 +1,626 @@
+@use '@/styles/variables';
+
+.page {
+  display: grid;
+  gap: variables.$space4;
+  min-width: 0;
+}
+
+.up {
+  color: variables.$positive;
+}
+
+.dn {
+  color: variables.$negative;
+}
+
+.warn {
+  color: variables.$warning;
+}
+
+.note {
+  margin: 0;
+  color: var(--app-faint);
+  font-size: variables.$textSizeXS;
+}
+
+.num {
+  font-family: var(--app-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.n {
+  font-family: var(--app-mono);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.gate {
+  padding: 40px 20px;
+  border: 1px solid var(--app-line2);
+  border-radius: variables.$radius;
+  background: variables.$surfaceRaised;
+  color: variables.$textMuted;
+  text-align: center;
+
+  h3 {
+    margin: 0 0 6px;
+    color: variables.$text;
+    font-size: variables.$textSizeM;
+  }
+}
+
+// Page head: the vault's ink, name and state, actions on the right
+.ph {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px;
+
+  canvas {
+    width: 44px;
+    height: 44px;
+    flex: none;
+  }
+
+  h1 {
+    margin: 0;
+    font-size: variables.$textSizeL;
+    font-weight: variables.$weightSemibold;
+  }
+
+  p {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    margin: 2px 0 0;
+    color: variables.$textMuted;
+    font-size: variables.$textSizeXS;
+  }
+}
+
+.acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: variables.$space2;
+  margin-left: auto;
+}
+
+.seg {
+  display: inline-flex;
+  border: 1px solid var(--app-line);
+  border-radius: variables.$radiusS;
+  overflow: hidden;
+
+  button {
+    height: 28px;
+    padding: 0 10px;
+    border: 0;
+    background: transparent;
+    color: variables.$textMuted;
+    font: inherit;
+    font-size: variables.$textSizeXS;
+    cursor: pointer;
+
+    &.on {
+      background: var(--app-panel3);
+      color: variables.$text;
+    }
+  }
+}
+
+.kpis {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: variables.$space3;
+
+  @media (max-width: 1100px) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.kpi {
+  display: grid;
+  gap: 4px;
+  align-content: start;
+  min-width: 0;
+  padding: 14px 16px;
+  border: 1px solid var(--app-line2);
+  border-radius: variables.$radius;
+  background: variables.$surfaceRaised;
+
+  > span {
+    color: var(--app-faint);
+    font-size: variables.$textSize2XS;
+  }
+
+  b {
+    font-family: var(--app-mono);
+    font-size: variables.$textSizeL;
+    font-weight: variables.$weightRegular;
+  }
+
+  em {
+    color: variables.$textMuted;
+    font-size: variables.$textSizeXS;
+    font-style: normal;
+  }
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: variables.$space4;
+
+  > * {
+    grid-column: span 12;
+  }
+
+  @media (min-width: 1100px) {
+    .c4 {
+      grid-column: span 4;
+    }
+
+    .c5 {
+      grid-column: span 5;
+    }
+
+    .c7 {
+      grid-column: span 7;
+    }
+
+    .c8 {
+      grid-column: span 8;
+    }
+  }
+}
+
+.card {
+  min-width: 0;
+  border: 1px solid var(--app-line2);
+  border-radius: variables.$radius;
+  background: variables.$surfaceRaised;
+
+  > header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: variables.$space2;
+    padding: variables.$space4 20px 0;
+
+    h3 {
+      margin: 0;
+      font-size: variables.$textSizeS;
+      font-weight: variables.$weightSemibold;
+    }
+
+    .r {
+      margin-left: auto;
+    }
+  }
+}
+
+.cb {
+  padding: variables.$space3 20px 20px;
+}
+
+.tw {
+  overflow-x: auto;
+}
+
+.tbl {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: variables.$textSizeS;
+
+  th {
+    height: 34px;
+    padding: 0 10px;
+    border-bottom: 1px solid var(--app-line);
+    color: var(--app-faint);
+    font-size: variables.$textSize2XS;
+    font-weight: variables.$weightMedium;
+    text-align: left;
+    white-space: nowrap;
+
+    &.n {
+      text-align: right;
+    }
+
+    button {
+      padding: 0;
+      border: 0;
+      background: none;
+      color: inherit;
+      font: inherit;
+      cursor: pointer;
+    }
+  }
+
+  td {
+    height: 40px;
+    padding: 4px 10px;
+    border-bottom: 1px solid var(--app-line2);
+    vertical-align: middle;
+  }
+
+  th:first-child,
+  td:first-child {
+    padding-left: 0;
+  }
+
+  th:last-child,
+  td:last-child {
+    padding-right: 0;
+  }
+
+  tr:last-child td {
+    border-bottom: 0;
+  }
+}
+
+// Key-value rows (terms)
+.kvt {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: variables.$textSizeS;
+
+  th,
+  td {
+    padding: 8px 0;
+    border-bottom: 1px solid var(--app-line2);
+    vertical-align: top;
+  }
+
+  th {
+    width: 45%;
+    padding-right: 12px;
+    color: variables.$textMuted;
+    font-weight: variables.$weightRegular;
+    text-align: left;
+  }
+
+  td small {
+    display: block;
+    color: var(--app-faint);
+    font-size: variables.$textSizeXS;
+  }
+
+  tr:last-child th,
+  tr:last-child td {
+    border-bottom: 0;
+  }
+}
+
+.kv {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 6px 12px;
+  margin: 0;
+  font-size: variables.$textSizeS;
+
+  dt {
+    color: variables.$textMuted;
+  }
+
+  dd {
+    margin: 0;
+    font-family: var(--app-mono);
+    text-align: right;
+  }
+}
+
+.row {
+  display: flex;
+  justify-content: space-between;
+  gap: variables.$space2;
+  margin-bottom: 6px;
+  font-size: variables.$textSizeS;
+}
+
+.meter {
+  margin: 6px 0 12px;
+}
+
+.feed {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: variables.$textSizeS;
+
+  li {
+    display: grid;
+    grid-template-columns: 8px minmax(0, 1fr) auto;
+    gap: 10px;
+    align-items: center;
+    padding: 7px 0;
+    border-bottom: 1px solid var(--app-line2);
+
+    &:last-child {
+      border-bottom: 0;
+    }
+  }
+
+  i {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: variables.$positive;
+  }
+
+  i.o {
+    background: variables.$negative;
+  }
+
+  time {
+    color: var(--app-faint);
+    font-family: var(--app-mono);
+    font-size: variables.$textSizeXS;
+  }
+}
+
+.mono {
+  font-family: var(--app-mono);
+}
+
+.empty {
+  padding: 18px 0;
+  color: variables.$textMuted;
+  font-size: variables.$textSizeS;
+
+  h3 {
+    margin: 0 0 4px;
+    color: variables.$text;
+    font-size: variables.$textSizeS;
+  }
+}
+
+.legend {
+  display: flex;
+  gap: 12px;
+  color: var(--app-faint);
+  font-size: variables.$textSizeXS;
+
+  i {
+    display: inline-block;
+    width: 8px;
+    height: 8px;
+    margin-right: 5px;
+    border-radius: variables.$radiusTiny;
+  }
+}
+
+.lUp {
+  background: variables.$positive;
+}
+
+.lDn {
+  background: variables.$negative;
+}
+
+// Daily flows as dot columns: deposits up, withdrawals down from the middle line
+.cols {
+  display: block;
+  width: 100%;
+  height: 120px;
+  margin-top: variables.$space3;
+
+  .cu {
+    fill: variables.$positive;
+  }
+
+  .cd {
+    fill: variables.$negative;
+  }
+
+  .cf {
+    fill: var(--app-line);
+  }
+}
+
+.colAxis {
+  display: flex;
+  justify-content: space-between;
+  color: var(--app-faint);
+  font-size: variables.$textSize2XS;
+}
+
+// Cohort table
+.coh {
+  border-collapse: collapse;
+  font-size: variables.$textSizeXS;
+
+  th,
+  td {
+    min-width: 64px;
+    padding: 6px 8px;
+    border-bottom: 1px solid var(--app-line2);
+    text-align: left;
+    white-space: nowrap;
+  }
+
+  th {
+    color: var(--app-faint);
+    font-weight: variables.$weightMedium;
+  }
+
+  td span {
+    display: block;
+    margin-bottom: 3px;
+    font-family: var(--app-mono);
+  }
+}
+
+.na {
+  color: var(--app-faint);
+}
+
+// Share card
+.scardWrap {
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  border-radius: variables.$radiusS;
+  background: variables.$surface;
+}
+
+.scard {
+  position: relative;
+  display: grid;
+  grid-template-columns: 38% 1fr;
+  width: 100%;
+  max-width: 560px;
+  aspect-ratio: 1.91;
+  overflow: hidden;
+  border-radius: variables.$radiusS;
+  background: variables.$inkPaper;
+  color: variables.$inkIndigo;
+
+  &.sq {
+    grid-template-columns: 1fr;
+    grid-template-rows: 45% 1fr;
+    max-width: 380px;
+    aspect-ratio: 1;
+  }
+
+  &.st {
+    grid-template-columns: 1fr;
+    grid-template-rows: 45% 1fr;
+    max-width: 300px;
+    aspect-ratio: 9 / 16;
+  }
+
+  &.night {
+    background: var(--ink-paper);
+    color: variables.$text;
+  }
+
+  canvas {
+    width: 100%;
+    height: 100%;
+    border-radius: 0;
+  }
+}
+
+.sbody {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  padding: 18px 20px;
+}
+
+.sbrand {
+  font-family: var(--app-mono);
+  font-size: variables.$textSize2XS;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  opacity: 0.7;
+}
+
+.sname {
+  font-size: variables.$textSizeL;
+  font-weight: variables.$weightSemibold;
+  line-height: 1.15;
+}
+
+.sbig {
+  margin-top: auto;
+  font-family: var(--app-mono);
+  font-size: variables.$textSize2XL;
+  line-height: 1;
+
+  small {
+    display: block;
+    margin-top: 4px;
+    font-size: variables.$textSizeXS;
+    opacity: 0.7;
+  }
+}
+
+.sfacts {
+  font-family: var(--app-mono);
+  font-size: variables.$textSizeXS;
+}
+
+.slink {
+  overflow: hidden;
+  font-family: var(--app-mono);
+  font-size: variables.$textSize2XS;
+  opacity: 0.7;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ctl {
+  display: grid;
+  gap: 14px;
+
+  label {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: variables.$textSizeS;
+  }
+}
+
+.lab {
+  display: block;
+  margin-bottom: 6px;
+  color: var(--app-faint);
+  font-size: variables.$textSize2XS;
+}
+
+// Danger zone
+.danger {
+  border-color: color-mix(in srgb, variables.$negative 40%, transparent);
+}
+
+.dialog {
+  width: min(460px, calc(100vw - 32px));
+  padding: 0;
+  border: 1px solid var(--app-line);
+  border-radius: variables.$radius;
+  background: variables.$surfaceRaised;
+  color: variables.$text;
+
+  &::backdrop {
+    background: rgb(0 0 0 / 60%);
+  }
+
+  form {
+    display: grid;
+    gap: 12px;
+    padding: 20px;
+  }
+
+  h3 {
+    margin: 0;
+    font-size: variables.$textSizeM;
+  }
+
+  p {
+    margin: 0;
+    color: variables.$textMuted;
+    font-size: variables.$textSizeS;
+  }
+}
+
+.dialogActs {
+  display: flex;
+  justify-content: flex-end;
+  gap: variables.$space2;
+}
+
+.error {
+  color: variables.$negative;
+  font-size: variables.$textSizeXS;
+}
+
+.stack {
+  display: grid;
+  gap: variables.$space4;
+  align-content: start;
+}

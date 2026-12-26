@@ -32,7 +32,8 @@ contract FeeRouter is Ownable2Step {
         emit WithdrawnHype(to, amount);
     }
 
-    /// @notice Sends an ERC-20 held here (USDC, vault shares) to `to`.
+    /// @notice Sends an ERC-20 held here (USDC) to `to`. Vault shares cannot be transferred: redeem them with
+    ///         `redeemVaultShares`.
     function withdraw(IERC20 token, address to, uint256 amount) external onlyOwner {
         token.safeTransfer(to, amount);
         emit Withdrawn(address(token), to, amount);

@@ -1,13 +1,13 @@
 # Overview
 
-OpenVaults lets anyone run a trading vault on Hyperliquid without the 10,000 USDC Hyperliquid asks for its own vaults.
+OpenVaults lets anyone run a trading vault on Hyperliquid whose rules are set in a contract, without opening a Hyperliquid vault of their own.
 
 Each vault is a contract on HyperEVM that owns its own Hyperliquid account, at the same address. A trader, the leader, trades that account. Depositors hold the vault's shares. They cannot be transferred: only a deposit mints them and only a withdrawal burns them. Money leaves the account only through the contract, and only to depositors, in proportion to their shares.
 
 | Guarantee | How |
 |---|---|
 | The leader can trade, not withdraw | The leader's key can trade and move money within the vault's own account, but cannot withdraw or send to another address. USDC leaves through `withdraw` and `processWithdrawal`. |
-| No one can change a vault once it exists | Vaults have no owner, no admin functions and no upgrade path. This includes us. |
+| No one can change a vault once it exists | Vaults have no owner, no admin functions and no upgrade path. This includes us. The one exception: six operational parameters, such as the minimum withdrawal, are read live from the factory, and the platform can tune them only within bounds written in its code ([Guarantees](security/guarantees.md)). |
 | Withdrawals need no one's approval | Your amount is fixed when you withdraw, at the live share price. If the vault cannot pay it in the same transaction, anyone can complete the payout. |
 
 ## Where to start

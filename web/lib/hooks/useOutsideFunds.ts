@@ -10,6 +10,7 @@ import { openVaultAbi, localCoreAbi } from '@/lib/contracts';
 import { getInfoClient } from '@/lib/hyperliquid/clients';
 import type { VaultDetails } from '@/lib/hooks/useVault';
 import { TradingMode } from '@/lib/types/vault';
+import { usdcToNumber } from '@/lib/utils/format';
 import { outsideFunds, outsideTotal, type OutsideInput, type OutsideItem } from '@/lib/vaults/outside';
 
 /** HLP, the one Hyperliquid vault the local devnet simulates. */
@@ -62,7 +63,7 @@ export function useOutsideFunds(vault: Address, details: VaultDetails | null) {
           : [0n, 0n];
         return {
           subAccounts: [],
-          vaultEquities: [{ vault: LOCAL_HLP, equity: Number(equity) / 1e6, lockedUntil: Number(lockedUntil) * 1000 }],
+          vaultEquities: [{ vault: LOCAL_HLP, equity: usdcToNumber(equity), lockedUntil: Number(lockedUntil) * 1000 }],
           staking: null,
           lendingUsdc: 0,
           dexes: [],

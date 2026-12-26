@@ -1,0 +1,321 @@
+@use '@/styles/variables';
+
+.ticket {
+  overflow: hidden;
+  background: variables.$surfaceRaised;
+  border: 1px solid var(--app-line, #{variables.$border});
+  border-radius: variables.$radius;
+  scroll-margin-top: 72px;
+}
+
+.ttabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  border-bottom: 1px solid var(--app-line, #{variables.$border});
+
+  button {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    height: 46px;
+    margin-bottom: -1px;
+    border: 0;
+    border-bottom: 2px solid transparent;
+    background: none;
+    color: variables.$textMuted;
+    font: inherit;
+    font-size: variables.$textSizeS;
+    font-weight: variables.$weightMedium;
+    cursor: pointer;
+
+    &:hover {
+      color: variables.$text;
+    }
+
+    &.on {
+      color: variables.$text;
+      border-bottom-color: variables.$accent;
+    }
+  }
+}
+
+.num {
+  font-family: var(--app-mono);
+  font-size: variables.$textSize2XS;
+  color: var(--app-faint, #{variables.$textMuted});
+}
+
+.tbody {
+  padding: 20px;
+}
+
+.alab {
+  display: flex;
+  justify-content: space-between;
+  gap: variables.$space2;
+  margin-bottom: variables.$space2;
+  font-size: variables.$textSizeXS;
+  color: var(--app-faint, #{variables.$textMuted});
+}
+
+.amt {
+  display: flex;
+  align-items: center;
+  gap: variables.$space2;
+  height: 56px;
+  padding: 0 14px;
+  border: 1px solid var(--app-line, #{variables.$border});
+  border-radius: variables.$radiusS;
+  background: variables.$surface;
+
+  &:focus-within {
+    border-color: variables.$textMuted;
+  }
+
+  input {
+    flex: 1;
+    min-width: 0;
+    border: 0;
+    outline: 0;
+    background: none;
+    color: variables.$text;
+    font-family: var(--app-mono);
+    font-size: variables.$textSizeL;
+    letter-spacing: -0.02em;
+  }
+
+  span {
+    font-size: variables.$textSizeXS;
+    color: variables.$textMuted;
+  }
+}
+
+.bad {
+  border-color: variables.$negative;
+}
+
+.quick {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 4px;
+  margin-top: variables.$space2;
+
+  button {
+    height: 28px;
+    border: 1px solid var(--app-line, #{variables.$border});
+    border-radius: variables.$radiusS;
+    background: none;
+    color: variables.$textMuted;
+    font-family: var(--app-mono);
+    font-size: variables.$textSizeXS;
+    cursor: pointer;
+
+    &:hover:not(:disabled) {
+      color: variables.$text;
+    }
+
+    &:disabled {
+      opacity: 0.4;
+      cursor: not-allowed;
+    }
+  }
+}
+
+.msg {
+  margin-top: variables.$space2;
+  font-size: variables.$textSizeXS;
+  color: var(--app-faint, #{variables.$textMuted});
+}
+
+.err {
+  color: variables.$negative;
+}
+
+.recv {
+  margin-top: variables.$space2;
+  border-top: 1px solid var(--app-line2, #{variables.$border});
+}
+
+.rl {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: variables.$space2;
+  padding: 14px 0 2px;
+
+  span {
+    font-size: variables.$textSizeS;
+    color: variables.$textMuted;
+  }
+
+  b {
+    font-family: var(--app-mono);
+    font-size: variables.$textSizeML;
+    font-weight: variables.$weightMedium;
+    letter-spacing: -0.02em;
+  }
+}
+
+.kv {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: variables.$space2 variables.$space3;
+  margin: variables.$space2 0 variables.$space4;
+  font-size: variables.$textSizeXS;
+
+  dt {
+    color: variables.$textMuted;
+  }
+
+  dt[title] {
+    cursor: help;
+    text-decoration: underline dotted var(--app-faint);
+    text-underline-offset: 3px;
+  }
+
+  dd {
+    margin: 0;
+    font-family: var(--app-mono);
+    text-align: right;
+  }
+}
+
+.cta {
+  height: 46px;
+  font-size: variables.$textSizeM;
+}
+
+.held {
+  margin: calc(-1 * variables.$space2) 0 variables.$space3;
+  font-size: variables.$textSizeXS;
+  color: var(--app-faint, #{variables.$textMuted});
+}
+
+.why {
+  margin-top: variables.$space2;
+  font-size: variables.$textSizeXS;
+  color: var(--app-faint, #{variables.$textMuted});
+  text-align: center;
+}
+
+.alert {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: variables.$space2;
+  margin-bottom: variables.$space3;
+  padding: 10px 12px;
+  border-radius: variables.$radiusS;
+  background: var(--app-warn-wash);
+  color: variables.$warning;
+  font-size: variables.$textSizeS;
+}
+
+.locked {
+  padding: variables.$space3;
+  border: 1px solid var(--app-line, #{variables.$border});
+  border-radius: variables.$radiusS;
+  color: variables.$textMuted;
+  font-size: variables.$textSizeS;
+}
+
+.lockd {
+  max-width: 220px;
+  margin-top: variables.$space2;
+}
+
+.tempty {
+  padding: 4px 0;
+  color: variables.$textMuted;
+  font-size: variables.$textSizeS;
+  line-height: 1.55;
+}
+
+// Withdrawals in progress
+.progress {
+  margin-bottom: variables.$space4;
+  padding-bottom: variables.$space4;
+  border-bottom: 1px solid var(--app-line2, #{variables.$border});
+
+  h4 {
+    margin: 0 0 variables.$space2;
+    font-family: var(--app-mono);
+    font-size: variables.$textSize2XS;
+    font-weight: variables.$weightMedium;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--app-faint, #{variables.$textMuted});
+  }
+}
+
+.flowItem + .flowItem {
+  margin-top: variables.$space3;
+  padding-top: variables.$space3;
+  border-top: 1px solid var(--app-line2, #{variables.$border});
+}
+
+.flowHead {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+
+  b {
+    font-family: var(--app-mono);
+    font-weight: variables.$weightMedium;
+  }
+
+  span {
+    font-size: variables.$textSizeXS;
+    color: var(--app-faint, #{variables.$textMuted});
+  }
+}
+
+.steps {
+  display: grid;
+  gap: variables.$space2;
+  margin: variables.$space2 0;
+  padding: 0;
+  list-style: none;
+
+  li {
+    display: flex;
+    gap: 10px;
+    align-items: flex-start;
+    font-size: variables.$textSizeS;
+    color: variables.$textMuted;
+
+    > span {
+      flex: 1;
+      min-width: 0;
+    }
+  }
+
+  i {
+    display: grid;
+    place-items: center;
+    width: 18px;
+    height: 18px;
+    flex: none;
+    border: 1.5px solid var(--app-line, #{variables.$border});
+    border-radius: 50%;
+  }
+
+  .done {
+    color: variables.$text;
+
+    i {
+      background: variables.$positive;
+      border-color: variables.$positive;
+    }
+  }
+
+  .act i {
+    border-color: variables.$accent;
+    color: variables.$accent;
+  }
+}
+
+.flowBar {
+  margin-top: 6px;
+}

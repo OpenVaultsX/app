@@ -75,7 +75,7 @@ contract StrictModeTest is VaultTestBase {
         vm.expectRevert(IOpenVault.NotLeader.selector);
         vault.setTrader(alice, uint64(block.timestamp + 1 days));
 
-        uint64 tooLong = uint64(block.timestamp + vault.MAX_TRADER_TTL() + 1);
+        uint64 tooLong = uint64(block.timestamp + factory.tunables().maxTraderTtl + 1);
         vm.prank(leader);
         vm.expectRevert(abi.encodeWithSelector(IOpenVault.InvalidTraderExpiry.selector, tooLong));
         vault.setTrader(key, tooLong);
@@ -224,7 +224,7 @@ contract EmergencyTest is VaultTestBase {
         _setPerpBalance(vault, 1501e6);
         vault.triggerEmergency(0, new uint32[](0), new uint32[](0), new uint64[](0));
         assertGt(vault.drawdownSeenAt(), 0, "one reading above the limit is not enough");
-        _nextBlocks(vault.CORE_CREDIT_BLOCKS());
+        _nextBlocks(_creditBlocks());
         vault.triggerEmergency(0, new uint32[](0), new uint32[](0), new uint64[](0));
         assertEq(vault.drawdownSeenAt(), 0, "the dip is forgotten");
         vm.warp(block.timestamp + vault.PRICE_CONFIRM_DELAY());

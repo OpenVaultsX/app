@@ -32,9 +32,6 @@ import {VaultTestBase} from "../utils/VaultTestBase.sol";
 contract H2FinalPriceLateUsdcTest is VaultTestBase {
     uint8 internal constant RECOVER_CORE_VAULT = 0;
     uint64 internal constant USDC_TOKEN = 0;
-    uint64 internal constant HYPE_SPOT = 107;
-    uint64 internal constant HYPE_TOKEN = 150;
-    uint32 internal constant HYPE_SPOT_ASSET = 10_107;
     uint64 internal constant HYPE_SPOT_RAW = 25e6; // 25 USD
     uint64 internal constant BID_PX = 24.8e8; // 0.8% under the oracle, inside the 1% band: the bid rests
 
@@ -152,7 +149,7 @@ contract H2FinalPriceLateUsdcTest is VaultTestBase {
         _nextBlocks(2);
         vault.processWithdrawal(own, _none());
         assertApproxEqAbs(usdc.balanceOf(leader) - leaderBefore, 999e6, 1e6, "the leader is out, whole");
-        _nextBlocks(vault.CORE_CREDIT_BLOCKS() + 1);
+        _nextBlocks(_creditBlocks() + 1);
 
         uint256 nav = uint256(vault.netAssets());
         assertApproxEqAbs(nav, 80_000e6, 1e6);
@@ -199,7 +196,7 @@ contract H2FinalPriceLateUsdcTest is VaultTestBase {
         uint256 nav = uint256(vault.netAssets());
         _restInBids(vault, 24_300e6);
 
-        _nextBlocks(vault.CORE_CREDIT_BLOCKS() + 1);
+        _nextBlocks(_creditBlocks() + 1);
         _holdAsHyperCoreWould(vault);
         _stop(vault);
         uint256 aliceBefore = usdc.balanceOf(alice);
@@ -216,7 +213,7 @@ contract H2FinalPriceLateUsdcTest is VaultTestBase {
 
         vm.prank(outsider);
         assertEq(vault.distribute(100), 0, "first call: free USDC asked from HyperCore");
-        _nextBlocks(vault.CORE_CREDIT_BLOCKS() + 1);
+        _nextBlocks(_creditBlocks() + 1);
         _holdAsHyperCoreWould(vault);
         vm.prank(outsider);
         assertEq(vault.distribute(100), 3, "second call: the first round pays leader, alice and bob");
@@ -265,10 +262,10 @@ contract H2FinalPriceLateUsdcTest is VaultTestBase {
 
         uint256 aliceBefore = usdc.balanceOf(alice);
         uint256 leaderBefore = usdc.balanceOf(leader);
-        _nextBlocks(vault.CORE_CREDIT_BLOCKS() + 1);
+        _nextBlocks(_creditBlocks() + 1);
         vm.prank(outsider);
         assertEq(vault.distribute(0), 0, "first call: free USDC asked from HyperCore");
-        _nextBlocks(vault.CORE_CREDIT_BLOCKS() + 1);
+        _nextBlocks(_creditBlocks() + 1);
         vm.prank(outsider);
         vault.distribute(0);
         assertGt(vault.paidPerShare(), 0, "second call: the first round starts without the 8,000");
@@ -325,10 +322,10 @@ contract H2FinalPriceLateUsdcTest is VaultTestBase {
         vm.prank(keeper);
         vault.sellUntrackedSpot(HYPE_TOKEN, HYPE_SPOT);
 
-        _nextBlocks(vault.CORE_CREDIT_BLOCKS() + 1);
+        _nextBlocks(_creditBlocks() + 1);
         vm.prank(outsider);
         assertEq(vault.distribute(0), 0, "first call: free USDC asked from HyperCore");
-        _nextBlocks(vault.CORE_CREDIT_BLOCKS() + 1);
+        _nextBlocks(_creditBlocks() + 1);
         vm.prank(outsider);
         vault.distribute(0);
         assertGt(vault.paidPerShare(), 0, "the first round starts after the first quarter");

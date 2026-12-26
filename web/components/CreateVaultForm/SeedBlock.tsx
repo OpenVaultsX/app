@@ -4,10 +4,10 @@ import React from 'react';
 import { useTranslations } from 'next-intl';
 import { formatUnits } from 'viem';
 
+import { MIN_SEED_USDC } from '@/lib/types/vault';
 import { formatUsd, USDC_DECIMALS } from '@/lib/utils/format';
 import Slider from '@/ui/Slider/Slider';
 
-import { SEED_MIN } from './formMath';
 import styles from './CreateVaultForm.module.scss';
 
 /** The leader's own deposit, with the wallet balance and a Max link. */
@@ -29,7 +29,7 @@ const SeedBlock: React.FC<{
         label={t('seed')}
         value={value}
         onChange={onChange}
-        min={SEED_MIN}
+        min={MIN_SEED_USDC}
         max={seedMax}
         step={1}
         unit="USDC"

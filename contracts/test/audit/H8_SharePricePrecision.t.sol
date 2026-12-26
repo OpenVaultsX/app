@@ -101,7 +101,7 @@ contract H8SharePricePrecisionTest is VaultTestBase {
         uint256 seen = vault.sharePrice();
         vm.prank(alice);
         vault.deposit(PUT, seen * 101 / 100);
-        _nextBlocks(vault.CORE_CREDIT_BLOCKS() + 1);
+        _nextBlocks(_creditBlocks() + 1);
         assertApproxEqAbs(_val(alice), NET, 1, "her shares are worth the 19,990 she put in after the platform fee");
 
         vm.prank(leader);
@@ -110,7 +110,7 @@ contract H8SharePricePrecisionTest is VaultTestBase {
         assertEq(PrecompileLib.position(address(vault), HYPE_PERP).szi, 80e2, "filled");
         vm.prank(leader);
         vault.placeOrder(HYPE_PERP, false, PX, 80e8, true, 3, 0);
-        _nextBlocks(vault.CORE_CREDIT_BLOCKS() + 1);
+        _nextBlocks(_creditBlocks() + 1);
         assertEq(PrecompileLib.position(address(vault), HYPE_PERP).szi, 0, "closed again");
     }
 
@@ -164,7 +164,7 @@ contract H8SharePricePrecisionTest is VaultTestBase {
         emit log_named_decimal_uint("alice received", aliceGot, 6);
         assertApproxEqAbs(aliceGot, NET - 0.6e6, 0.01e6, "19,990 less her share of the 0.60 of fills");
 
-        _nextBlocks(vault.CORE_CREDIT_BLOCKS() + 1);
+        _nextBlocks(_creditBlocks() + 1);
         uint256 leaderGot = _exitAll(leader);
         emit log_named_decimal_uint("leader received", leaderGot, 6);
         assertLe(leaderGot, leaderBefore, "the leader gets no part of Alice's deposit");
@@ -249,7 +249,7 @@ contract H8SharePricePrecisionTest is VaultTestBase {
 
         // A 4.5x long, so free USDC cannot pay carol's withdrawal and it waits for closes.
         _openHypeLong(agentVault, 180_000e8);
-        _nextBlocks(agentVault.CORE_CREDIT_BLOCKS());
+        _nextBlocks(_creditBlocks());
         int64 sziBefore = PrecompileLib.position(address(agentVault), HYPE_PERP).szi;
         assertEq(sziBefore, 180_000e2);
 

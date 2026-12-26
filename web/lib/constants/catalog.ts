@@ -17,7 +17,7 @@ export type ConstantRow = { name: string; value: string; meaning: string };
 export type ConstantGroup = { key: string; source: string; rows: ConstantRow[] };
 
 /** How a contract constant reads to a person, by name: basis points, durations and USDC amounts. */
-const USDC_6 = new Set(['MIN_WITHDRAWAL', 'MAX_ACTIVATION_CUT', 'MIN_SEED', 'MIN_ORDER_NOTIONAL']);
+const USDC_6 = new Set(['MIN_WITHDRAWAL', 'MAX_ACTIVATION_CUT', 'MIN_SEED', 'MIN_ORDER_USD', 'DUST_USD']);
 const RAW = new Set(['BPS', 'PRICE_SCALE', 'INITIAL_PRICE', 'DEAD_SHARES', 'USDC_TOKEN']);
 const DURATION = /(_DELAY|_WINDOW|_GRACE|_TTL|^MAX_LOCKUP)$/;
 
@@ -153,6 +153,13 @@ export function constantGroups(): ConstantGroup[] {
           name: 'allowlist.minVolumeUsd',
           value: `$${site.ALLOWLIST_RULES.minVolumeUsd.toLocaleString(NUMBER_LOCALE)}`,
           meaning: 'scripts/allowlist.py: and trades at least this much a day.',
+        },
+        {
+          name: 'allowlist.spotAliases',
+          value: Object.entries(site.ALLOWLIST_RULES.spotAliases)
+            .map(([token, perp]) => `${token}: ${perp}`)
+            .join(', '),
+          meaning: "scripts/allowlist.py: bridge wrappers checked by hand, priced at that perp's oracle.",
         },
         {
           name: 'allowlist.approvedDexes',

@@ -1,7 +1,0 @@
-@use '@/styles/variables';
-@use '@/styles/mixins';
-
-.title {
-  @include mixins.display;
-  font-size: variables.$textSizeXL;
-}

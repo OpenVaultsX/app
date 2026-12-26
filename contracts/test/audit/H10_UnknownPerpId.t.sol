@@ -6,7 +6,6 @@ import {HLConstants} from "@hyper-evm-lib/src/common/HLConstants.sol";
 import {CoreSimulatorLib} from "@hyper-evm-lib/test/simulation/CoreSimulatorLib.sol";
 
 import {OpenVault} from "../../src/OpenVault.sol";
-import {IOpenVault} from "../../src/interfaces/IOpenVault.sol";
 import {TradingMode, VaultParams} from "../../src/types/VaultTypes.sol";
 import {VaultTestBase} from "../utils/VaultTestBase.sol";
 
@@ -47,7 +46,8 @@ contract H10PerpAssetInfoRefuses {
 ///
 ///         Fix: `OpenVaultBase._addMarket` reads `PrecompileLib.perpAssetInfo(asset)` for every main-dex perp id when
 ///         the vault is created, so an id HyperCore does not know makes `createVault` revert and no vault with it
-///         can exist. The market list is also capped at MAX_MARKETS = 6 (M-9).
+///         can exist. (The market list was also capped at MAX_MARKETS = 6 for M-9; the cap is gone since walks read
+///         only the markets the vault holds and closes go CLOSES_PER_CALL markets per call.)
 ///
 ///         Scenario kept from the PoC: a strict vault listing [HYPE, 9999] with a 20% drawdown stop. It now ends at
 ///         step 0: creation reverts, the leader keeps the seed and the creation fee, and the factory counts no new
@@ -96,7 +96,7 @@ contract H10UnknownPerpIdTest is VaultTestBase {
             vault.placeOrder(HYPE_PERP, true, PX, 190e8, false, 3, 0); // 4,750 USD each, under the 50% cap
             _nextBlocks(1);
         }
-        _nextBlocks(vault.CORE_CREDIT_BLOCKS() + 1);
+        _nextBlocks(_creditBlocks() + 1);
     }
 
     /// @dev A 100 USD HYPE long at 5x.
@@ -106,7 +106,7 @@ contract H10UnknownPerpIdTest is VaultTestBase {
         CoreSimulatorLib.forcePerpLeverage(address(vault), HYPE_PERP, 5);
         vm.prank(leader);
         vault.placeOrder(HYPE_PERP, true, PX, 4e8, false, 3, 0);
-        _nextBlocks(vault.CORE_CREDIT_BLOCKS() + 1);
+        _nextBlocks(_creditBlocks() + 1);
     }
 
     function _priceFalls25(OpenVault vault) internal {
@@ -165,29 +165,27 @@ contract H10UnknownPerpIdTest is VaultTestBase {
         assertTrue(vault.isMarket(HYPE_PERP));
     }
 
-    /// @notice M-9: a strict vault lists at most MAX_MARKETS = 6 markets, so every close walks at most six (and fits a
-    ///         small block, see M9_MarketsFitASmallBlock). Six are accepted, seven revert with `TooMany`.
-    function test_fixed_marketListCappedAtSix() public {
-        OpenVault probe = _createVault(_strictParams(false));
-        assertEq(probe.MAX_MARKETS(), 6);
-
+    /// @notice M-9, rule since the list caps were removed (docs/design/NO_LIST_CAPS.md): a strict vault may list any
+    ///         number of markets (was at most MAX_MARKETS = 6). Every id is still read at creation, so the unknown one
+    ///         is refused in a long list too; a known list of 60 is accepted, and nothing in it is active (walked)
+    ///         until the vault trades it (see M9_MarketsFitASmallBlock for the walks).
+    function test_fixed_longMarketListAcceptedEveryIdRead() public {
         VaultParams memory params = _strictParams(false);
-        params.markets = new uint32[](7);
+        params.markets = new uint32[](60);
         params.markets[0] = HYPE_PERP;
-        for (uint32 i = 1; i < 7; i++) {
-            params.markets[i] = i;
-        }
-        vm.prank(leader);
-        vm.expectRevert(IOpenVault.TooMany.selector);
-        factory.createVault{value: CREATION_FEE}(params, SEED);
-
-        params.markets = new uint32[](6);
-        params.markets[0] = HYPE_PERP;
-        for (uint32 i = 1; i < 6; i++) {
+        for (uint32 i = 1; i < 60; i++) {
             params.markets[i] = i;
         }
         OpenVault vault = _createVault(params);
-        assertEq(_markets(vault).length, 6);
+        assertEq(_markets(vault).length, 60);
+        (uint32[] memory active,) = vault.activeMarkets(HYPE_PERP);
+        assertEq(active.length, 0, "listing walks nothing");
+
+        _assetInfoReverts();
+        params.markets[59] = NO_SUCH_PERP;
+        vm.prank(leader);
+        vm.expectRevert(PrecompileLib.PrecompileLib__PerpAssetInfoPrecompileFailed.selector);
+        factory.createVault{value: CREATION_FEE}(params, SEED);
     }
 
     /// @notice Control: the same vault without the unknown id lets Alice close out half and stops on the same
@@ -199,7 +197,7 @@ contract H10UnknownPerpIdTest is VaultTestBase {
         uint32[] memory markets = _markets(vault);
         vm.prank(alice);
         vault.withdraw(aliceShares / 2, 0, markets); // closes her share: accepted
-        _nextBlocks(vault.CORE_CREDIT_BLOCKS() + 1);
+        _nextBlocks(_creditBlocks() + 1);
         _priceFalls25(vault);
         vm.prank(keeper);
         vault.triggerEmergency(0, new uint32[](0), new uint32[](0), new uint64[](0));

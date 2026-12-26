@@ -14,5 +14,5 @@ Reference generated from the contracts: every external function with its signatu
 | [VaultAccount](VaultAccount.md) | One depositor's own HyperCore account, held by a contract, invested in any native Hyperliquid vaults |
 | [VaultProfiles](VaultProfiles.md) | Public showcase of the platform's vaults: the leader of a vault the VaultFactory created writes a short profile for it (name, headline, pitch, links, avatar, accent, the live figures to feature) and anyone reads it |
 | [CoreValuation](CoreValuation.md) | Reads the vault's HyperCore account through precompiles and values it in USDC (6 decimals). |
-| [CoreOrders](CoreOrders.md) | Orders the vault sends to HyperCore by itself: closing a fraction of positions (for withdrawals and the emergency stop) and the price band checks of strict-mode orders |
+| [CoreOrders](CoreOrders.md) | Orders the vault sends to HyperCore by itself: closing a fraction of positions (for withdrawals and the emergency stop), the sales of `sellUntrackedSpot`, and the price band checks of strict-mode orders |
 | [CoreRecovery](CoreRecovery.md) | Brings the vault's money back to its main perp balance from places on its own HyperCore account that the NAV does not count and withdrawals cannot reach |

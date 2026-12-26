@@ -1,0 +1,257 @@
+@use '@/styles/variables';
+
+.page {
+  display: grid;
+  gap: variables.$space4;
+  min-width: 0;
+}
+
+.up {
+  color: variables.$positive;
+}
+
+.dn {
+  color: variables.$negative;
+}
+
+.note {
+  font-size: variables.$textSizeXS;
+  color: var(--app-faint);
+}
+
+.num {
+  font-family: var(--app-mono);
+}
+
+.n {
+  font-family: var(--app-mono);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.gate {
+  padding: 40px 20px;
+  text-align: center;
+  color: variables.$textMuted;
+  background: variables.$surfaceRaised;
+  border: 1px solid var(--app-line2);
+  border-radius: variables.$radius;
+
+  h3 {
+    margin: 0 0 6px;
+    color: variables.$text;
+    font-size: variables.$textSizeM;
+  }
+
+  p + p,
+  a {
+    margin-top: variables.$space3;
+  }
+}
+
+.gate .gink {
+  width: 56px;
+  height: 56px;
+  margin: 0 auto 14px;
+}
+
+.kpis {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin: 0 0 variables.$space2;
+  border-top: 1px solid var(--app-line);
+  border-bottom: 1px solid var(--app-line2);
+
+  > div {
+    min-width: 0;
+    padding: variables.$space4 20px variables.$space4 0;
+  }
+
+  > div + div {
+    padding-left: 20px;
+  }
+
+  dt {
+    font-size: variables.$textSizeXS;
+    color: var(--app-faint);
+  }
+
+  dd {
+    margin: 4px 0;
+    font-family: var(--app-mono);
+    font-size: variables.$textSizeL;
+    letter-spacing: -0.03em;
+    white-space: nowrap;
+  }
+
+  dd.sub {
+    font-family: inherit;
+    font-size: variables.$textSizeXS;
+    letter-spacing: 0;
+    color: var(--app-faint);
+  }
+
+  @media (max-width: 899px) {
+    grid-template-columns: 1fr;
+
+    > div,
+    > div + div {
+      padding: variables.$space3 0;
+      border-bottom: 1px solid var(--app-line2);
+    }
+  }
+}
+
+.card {
+  min-width: 0;
+  background: variables.$surfaceRaised;
+  border: 1px solid var(--app-line2);
+  border-radius: variables.$radius;
+
+  > header {
+    padding: variables.$space4 20px 0;
+
+    h3 {
+      font-size: variables.$textSizeS;
+      font-weight: variables.$weightSemibold;
+    }
+  }
+}
+
+.flowBody {
+  padding: variables.$space3 20px 4px;
+}
+
+.tw {
+  overflow-x: auto;
+  padding: variables.$space2 20px variables.$space3;
+}
+
+.tbl {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: variables.$textSizeS;
+
+  th {
+    height: 36px;
+    padding: 0 12px;
+    border-bottom: 1px solid var(--app-line);
+    color: var(--app-faint);
+    font-size: variables.$textSize2XS;
+    font-weight: variables.$weightMedium;
+    text-align: left;
+    white-space: nowrap;
+
+    &.n {
+      text-align: right;
+    }
+  }
+
+  td {
+    height: 48px;
+    padding: 4px 12px;
+    border-bottom: 1px solid var(--app-line2);
+    vertical-align: middle;
+  }
+
+  th:first-child,
+  td:first-child {
+    padding-left: 0;
+  }
+
+  th:last-child,
+  td:last-child {
+    padding-right: 0;
+  }
+
+  tr:last-child td {
+    border-bottom: 0;
+  }
+}
+
+.vn {
+  display: flex;
+  align-items: center;
+  gap: variables.$space3;
+  min-width: 170px;
+  text-decoration: none;
+
+  canvas {
+    width: 24px;
+    height: 24px;
+  }
+
+  b {
+    display: block;
+    font-weight: variables.$weightMedium;
+  }
+
+  span {
+    font-size: variables.$textSizeXS;
+    color: var(--app-faint);
+  }
+}
+
+.dcell {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 132px;
+
+  > span[role='meter'] {
+    flex: 1;
+    min-width: 56px;
+    width: auto;
+  }
+
+  .num {
+    min-width: 46px;
+    font-size: variables.$textSizeXS;
+    color: variables.$textMuted;
+    text-align: right;
+    white-space: nowrap;
+  }
+}
+
+.rowActs {
+  white-space: nowrap;
+  text-align: right;
+
+  > * + * {
+    margin-left: 6px;
+  }
+}
+
+.dialog {
+  width: min(420px, calc(100vw - 24px));
+  max-height: calc(100vh - 48px);
+  padding: 0;
+  border: 1px solid var(--app-line);
+  border-radius: variables.$radius;
+  background: variables.$surface;
+  color: variables.$text;
+
+  &::backdrop {
+    background: rgba(0, 0, 0, 0.62);
+  }
+}
+
+.dialogPanel {
+  position: relative;
+  padding: 44px variables.$space4 variables.$space4;
+}
+
+.close {
+  position: absolute;
+  top: variables.$space2;
+  right: variables.$space2;
+  width: 32px;
+  height: 32px;
+  border: 0;
+  border-radius: variables.$radiusS;
+  background: none;
+  color: variables.$textMuted;
+  font-size: variables.$textSizeL;
+  cursor: pointer;
+}

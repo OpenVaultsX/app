@@ -1,0 +1,1812 @@
+// SPDX-License-Identifier: BUSL-1.1
+pragma solidity 0.8.28;
+
+import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
+import {Math} from "@openzeppelin/contracts/utils/math/Math.sol";
+import {Test} from "forge-std/Test.sol";
+import {Vm, VmSafe} from "forge-std/Vm.sol";
+
+import {PrecompileLib} from "@hyper-evm-lib/src/PrecompileLib.sol";
+import {HLConstants} from "@hyper-evm-lib/src/common/HLConstants.sol";
+
+import {OpenVault} from "../../src/OpenVault.sol";
+import {VaultFactory} from "../../src/VaultFactory.sol";
+import {IOpenVault} from "../../src/interfaces/IOpenVault.sol";
+import {BPS, HIP3_ASSET_OFFSET, SPOT_ASSET_OFFSET} from "../../src/types/Constants.sol";
+import {AssetState, CloseCost, PlatformTunables, TrackedSpot, Withdrawal} from "../../src/types/VaultTypes.sol";
+import {MockCoreDepositWallet} from "../mocks/MockCoreDepositWallet.sol";
+import {ChaosCoreWriter, FillRec, OrderRec, PxStub, SIM_CORE, SIM_WRITER, SimHyperCore} from "./StrictRandomSim.sol";
+
+/// @notice Random actions by many depositors, the leader, the trading key and outsiders against one strict (Public)
+///         vault holding many markets, while prices move and HyperCore runs orders late, refuses actions and ignores
+///         cancels. Nothing in the handler reverts on a broken rule (the campaign runs with fail_on_revert = false):
+///         every rule that breaks is recorded (`violations`, `firstViolation`) and the invariant asserts none did.
+///         See StrictRandomInvariants.t.sol for the list of rules.
+contract StrictRandomHandler is Test {
+    uint256 internal constant PRICE_SCALE = 1e30;
+    uint64 public constant BASE_PX = 250_000;
+    /// @dev Chain gas a call may use (a small HyperEVM block, knowledge W9) and the platform's own budget under it.
+    uint256 public constant CHAIN_GAS_LIMIT = 3_000_000;
+    uint256 public constant CHAIN_GAS_BUDGET = 2_500_000;
+    /// @dev M9 estimator constants (test/utils/ManyMarketsGasBase.sol).
+    uint256 internal constant CW_GAS = 30_000;
+    uint256 internal constant CDW_GAS = 80_000;
+    uint256 internal constant USDC_PROXY_GAS = 40_000;
+    uint256 internal constant FAILED_READ_GAS = 30_000;
+
+    // Call kinds (also the CoreWriter tag of the orders they send).
+    uint8 internal constant K_DEPOSIT = 1;
+    uint8 internal constant K_WITHDRAW = 2;
+    uint8 internal constant K_PROCESS = 3;
+    uint8 internal constant K_CLOSEFOR = 4;
+    uint8 internal constant K_ORDER = 5;
+    uint8 internal constant K_CANCEL = 6;
+    uint8 internal constant K_PRUNE = 7;
+    uint8 internal constant K_REACTIVATE = 8;
+    uint8 internal constant K_STOP = 9;
+    uint8 internal constant K_ECLOSE = 10;
+    uint8 internal constant K_DISTRIBUTE = 11;
+    uint8 internal constant K_OTHER = 12;
+    uint8 internal constant KINDS = 13;
+
+    /// @dev OpenVaultStop.REACTIVATE_PAST_MAX_BPS (internal): past MAX_ACTIVE a token comes back only if worth this
+    ///      share of the NAV (1%).
+    uint256 internal constant REACTIVATE_PAST_MAX_BPS = 100;
+    /// @dev Longest delay `chaos` gives an order (seconds; one block a second).
+    uint256 internal constant MAX_CHAOS_DELAY = 40;
+    /// @dev Most pay rounds the liveness drive runs before it calls a withdrawal stuck, and most distribution rounds.
+    uint256 internal constant PAY_ROUNDS = 120;
+    uint256 internal constant DIST_ROUNDS = 60;
+
+    OpenVault public immutable vault;
+    VaultFactory public immutable factory;
+    IERC20 internal immutable usdc;
+    SimHyperCore internal immutable core;
+    ChaosCoreWriter internal immutable writer;
+    PxStub internal immutable oracle;
+    address public immutable leader;
+    address public immutable trader;
+    address internal immutable platformOwner;
+    address internal immutable feeRouter;
+
+    address[] public depositors;
+    address[] public outsiders;
+    uint32[] public perps;
+    uint32[] public spotAssets;
+    mapping(uint32 asset => uint64 token) public spotToken;
+    mapping(uint32 asset => uint32 perp) public spotOraclePerp;
+
+    // ---------------------------------------------------------------- violations
+
+    uint256 public violations;
+    string public firstViolation;
+    uint256 public step;
+    mapping(bytes32 what => uint256) public violationCount;
+    /// @dev Categories a regression test already pins: counted, not failed, so the campaign goes on with the others.
+    mapping(bytes32 what => bool) public tolerated;
+
+    // ---------------------------------------------------------------- withdrawals
+
+    struct WGhost {
+        address owner;
+        uint256 assets0;
+        uint256 held;
+        uint256 keepCap;
+        uint256 received;
+        bool refund;
+        bool settled;
+    }
+
+    uint256[] public ids;
+    mapping(uint256 id => WGhost) public wg;
+    uint256 public paidGhost;
+
+    // ---------------------------------------------------------------- resting orders (client ids)
+
+    struct CloidGhost {
+        uint32 asset;
+        uint256 notional;
+        bool counted;
+    }
+
+    uint128 public nextCloid = 1;
+    uint128[] public cloids;
+    uint128[] internal counted;
+    uint256 internal ledgerCursor;
+    bool internal restingTouched;
+    mapping(uint128 cloid => CloidGhost) public cg;
+
+    // ---------------------------------------------------------------- per-call context
+
+    struct Ctx {
+        uint8 kind;
+        bool outsider;
+        bool wasEmergency;
+        int256 navBefore;
+        uint256 priceBefore;
+        uint256 supplyBefore;
+        uint256 owedBefore;
+        uint256 quoteDeposit;
+        uint256 quoteWithdraw;
+        uint256 ordersBefore;
+        bytes32 balancesBefore;
+        uint256 trackedBefore;
+        // accumulated from the call's events
+        int256 depNet;
+        uint256 minted;
+        uint256 burned;
+        uint256 paid;
+        uint256 setAside;
+        uint256 kept;
+        uint256 events;
+    }
+
+    Ctx internal c;
+
+    // ---------------------------------------------------------------- block hooks (applied at the next block start)
+
+    bool internal pendingPrices;
+    mapping(uint32 perp => uint64) internal nextOracle;
+    mapping(uint32 perp => uint64) internal nextMark;
+    uint256 internal pendingWarp;
+    int256 internal pendingDonation;
+    uint8 internal pendingDonationKind;
+    uint64 internal pendingDonationToken;
+
+    // ---------------------------------------------------------------- stats
+
+    mapping(uint8 kind => uint256) public calls;
+    mapping(uint8 kind => uint256) public callsOk;
+    mapping(uint8 kind => uint256) public maxChainGas;
+    uint256 public overBudget;
+    uint256 public gasEstimates;
+    uint256 public gasEvery = 1;
+    uint256 internal gasTick;
+    uint256 public maxActiveSeen;
+    uint256 public maxOpenPerpsSeen;
+    uint256 public chunkedRounds;
+    uint256 public measuredSettles;
+    uint256 public unmeasuredSettles;
+    uint256 public hiddenSeen;
+    uint256 public reactivations;
+    uint256 public prunes;
+    uint256 public liquidations;
+    uint256 public stops;
+    uint256 public trueExposureOver;
+    uint256 public trueExposureOverMaxBps;
+    uint256 public cancelsReleased;
+    uint256 public holdsLeftAfterDistribution;
+    uint256 public subLotDustSeen;
+    /// @dev Hidden tokens past MAX_ACTIVE worth less than 1% of the NAV, which wait for room (review 3, I-6).
+    uint256 public tokensWaitingForRoom;
+    /// @dev Pay rounds the liveness drive needed, at most (it pays until nothing is owed, bounded).
+    uint256 public payRoundsMax;
+    /// @dev Last block at which orders ran late beyond `coreCreditBlocks`.
+    uint256 public lastBeyondBlock;
+    /// @dev Measured closing costs not checked against their round's orders because of such late orders.
+    uint256 public measuredAfterLateOrders;
+    uint256 public donations;
+    uint256 public lastDonationBlock;
+    uint256 public lastUsdcDonationBlock;
+    /// @dev Simulator rounding the perp fills of the current block span may add to the NAV (see SimHyperCore).
+    uint256 internal fillSlack;
+    bool public reactivatedPastMax;
+    bool public settled;
+    bool public distributionDone;
+
+    constructor(
+        OpenVault vault_,
+        VaultFactory factory_,
+        address platformOwner_,
+        address trader_,
+        address[] memory depositors_,
+        address[] memory outsiders_,
+        uint32[] memory perps_,
+        uint32[] memory spotAssets_,
+        uint32[] memory spotOracles_
+    ) {
+        vault = vault_;
+        factory = factory_;
+        usdc = vault_.usdc();
+        core = SimHyperCore(payable(SIM_CORE));
+        writer = ChaosCoreWriter(SIM_WRITER);
+        oracle = PxStub(HLConstants.ORACLE_PX_PRECOMPILE_ADDRESS);
+        leader = vault_.leader();
+        trader = trader_;
+        platformOwner = platformOwner_;
+        feeRouter = vault_.feeRouter();
+        depositors = depositors_;
+        outsiders = outsiders_;
+        perps = perps_;
+        for (uint256 i = 0; i < spotAssets_.length; i++) {
+            spotAssets.push(spotAssets_[i]);
+            spotToken[spotAssets_[i]] = uint64(spotAssets_[i] - SPOT_ASSET_OFFSET);
+            spotOraclePerp[spotAssets_[i]] = spotOracles_[i];
+        }
+        // The seed is the first holding; the vault's id counter starts at 0.
+        _ingestExistingWithdrawals();
+    }
+
+    function setTolerated(bytes32 what, bool on) external {
+        tolerated[what] = on;
+    }
+
+    function setGasEvery(uint256 n) external {
+        gasEvery = n == 0 ? 1 : n;
+    }
+
+    function usdcGiftCount() external view returns (uint256) {
+        return usdcGifts.length;
+    }
+
+    function idCount() external view returns (uint256) {
+        return ids.length;
+    }
+
+    function depositorCount() external view returns (uint256) {
+        return depositors.length;
+    }
+
+    /*//////////////////////////////////////////////////////////////
+                                 Actions
+    //////////////////////////////////////////////////////////////*/
+
+    /// @notice A depositor (or the leader) deposits a random amount; sometimes with the quoted maxPrice.
+    function deposit(uint256 who, uint256 amount, uint256 flags) external {
+        _begin();
+        address actor = _holder(who);
+        amount = bound(amount, 1e6, 20_000e6);
+        _fundUser(actor, amount);
+        uint256 maxPrice = type(uint256).max;
+        if (flags % 3 == 0) {
+            try vault.quotePrices() returns (uint256 d, uint256) {
+                if (d != 0) maxPrice = d;
+            } catch {}
+        }
+        _call(K_DEPOSIT, actor, abi.encodeCall(vault.deposit, (amount, maxPrice)));
+        if (flags % 2 == 0) _advance(1);
+        _end();
+    }
+
+    /// @notice A holder withdraws part or all of their shares (minAssets 0, or what the quote promises).
+    function withdraw(uint256 who, uint256 fractionBps, uint256 flags) external {
+        _begin();
+        address actor = _holder(who);
+        uint256 balance = vault.balanceOf(actor);
+        if (balance > 0) {
+            uint256 shares = flags % 4 == 0 ? balance : Math.max(1, balance * bound(fractionBps, 1, BPS) / BPS);
+            _call(K_WITHDRAW, actor, abi.encodeCall(vault.withdraw, (shares, 0, new uint32[](0))));
+        }
+        if (flags % 2 == 0) _advance(1);
+        _end();
+    }
+
+    /// @notice Anyone processes a random withdrawal id: someone else's, a paid one, or one that does not exist.
+    function process(uint256 idSeed, uint256 callerSeed) external {
+        _begin();
+        _call(
+            K_PROCESS, _anyone(callerSeed), abi.encodeCall(vault.processWithdrawal, (_pickId(idSeed), new uint32[](0)))
+        );
+        if (callerSeed % 2 == 0) _advance(1);
+        _end();
+    }
+
+    /// @notice Anyone continues a random withdrawal's closing round.
+    function closeFor(uint256 idSeed, uint256 callerSeed) external {
+        _begin();
+        if (callerSeed % 5 == 0) _queueWarp(factory.tunables().closeRetryDelay);
+        if (callerSeed % 5 == 0) _advance(1);
+        _call(K_CLOSEFOR, _anyone(callerSeed), abi.encodeCall(vault.closeFor, (_pickId(idSeed), new uint32[](0))));
+        if (callerSeed % 3 != 0) _advance(1);
+        _end();
+    }
+
+    /// @notice The leader or the trading key (sometimes an outsider, which must fail) places a random order: any listed
+    ///         market (sometimes an unlisted one), either side, inside or outside the band, IOC / GTC / ALO, opening or
+    ///         reduce-only, with a fresh client id (sometimes a reused one or none).
+    function placeOrder(uint256 seed, uint256 pxSeed, uint256 szSeed) external {
+        _begin();
+        _order(seed, pxSeed, szSeed);
+        if (seed % 3 != 0) _advance(1);
+        _end();
+    }
+
+    /// @notice The leader opens small positions on several random perps at once (keeps more than CLOSES_PER_CALL open).
+    function openMany(uint256 seed, uint256 count) external {
+        _begin();
+        count = bound(count, 2, 9);
+        for (uint256 i = 0; i < count; i++) {
+            uint256 s = uint256(keccak256(abi.encode(seed, i)));
+            uint32 perp = perps[s % perps.length];
+            bool isBuy = (s >> 8) % 2 == 0;
+            uint64 px = _limitNear(perp, isBuy, 90);
+            uint64 sz = uint64(bound(s >> 16, 1, 8)) * 1e8;
+            _send(leader, Ord(perp, isBuy, px, sz, false, HLConstants.LIMIT_ORDER_TIF_IOC, 0));
+        }
+        _advance(1);
+        _end();
+    }
+
+    /// @notice The leader cancels one of its client ids, early (before the release floors) or late.
+    function cancelOrder(uint256 seed, uint256 waitSeed) external {
+        _begin();
+        if (cloids.length > 0) {
+            uint128 cloid = cloids[seed % cloids.length];
+            if (waitSeed % 3 == 0) {
+                _queueWarp(31);
+                _advance(31);
+            }
+            CloidGhost storage g = cg[cloid];
+            (uint64 placedBlock, uint64 placedAt) = vault.cloidPlaced(cloid);
+            bool release = g.counted && block.number >= placedBlock + vault.PRUNE_FLOOR_BLOCKS()
+                && block.timestamp >= placedAt + vault.CANCEL_RELEASE_SECONDS();
+            uint32 named = perps[(seed >> 8) % perps.length];
+            (bool ok,) =
+                _call(K_CANCEL, waitSeed % 2 == 0 ? leader : trader, abi.encodeCall(vault.cancelOrder, (named, cloid)));
+            if (ok && release) {
+                _uncount(cloid);
+                cancelsReleased++;
+            }
+            if (!ok && waitSeed % 2 == 0) _fail("cancelOrder by the leader refused");
+        }
+        _advance(1);
+        _end();
+    }
+
+    /// @notice Spot trading: the leader moves USDC to spot and buys, or sells, a listed token (IOC or resting).
+    function spotTrade(uint256 seed, uint256 amount) external {
+        _begin();
+        uint32 asset = spotAssets[seed % spotAssets.length];
+        address who = seed % 5 == 0 ? trader : leader;
+        if ((seed >> 4) % 3 == 0) {
+            uint64 usd = uint64(bound(amount, 20e6, 2000e6));
+            _call(K_OTHER, who, abi.encodeCall(vault.moveUsdc, (usd, false)));
+            _advance(1);
+        }
+        bool isBuy = (seed >> 8) % 3 != 0;
+        uint32 perp = spotOraclePerp[asset];
+        uint64 px = _limitNear(perp, isBuy, (seed >> 12) % 4 == 0 ? 50 : 95);
+        uint64 sz = uint64(bound(amount, 1, 40)) * 1e8;
+        if (!isBuy) {
+            uint64 bal = core.readSpotBalance(address(vault), spotToken[asset]).total;
+            sz = uint64(Math.min(sz, bal / 1e6 * 1e6));
+            if (sz == 0) sz = 1e8;
+        }
+        uint8 tif = (seed >> 16) % 3 == 0 ? HLConstants.LIMIT_ORDER_TIF_GTC : HLConstants.LIMIT_ORDER_TIF_IOC;
+        uint128 cloid = tif == HLConstants.LIMIT_ORDER_TIF_IOC ? 0 : nextCloid++;
+        _send(who, Ord(asset, isBuy, px, sz, false, tif, cloid));
+        _advance(1);
+        _end();
+    }
+
+    /// @notice Anyone prunes or reactivates a random listed (or unlisted) asset.
+    function pruneOrReactivate(uint256 seed, uint256 callerSeed) external {
+        _begin();
+        uint32 asset = _pickAsset(seed);
+        address who = _anyone(callerSeed);
+        if (seed % 3 == 0) {
+            // Mostly something that holds a balance or position outside the walks, if there is one.
+            if (seed % 2 == 0) asset = _someHidden(asset);
+            (bool ok,) = _call(K_REACTIVATE, who, abi.encodeCall(vault.reactivate, (asset)));
+            if (ok) reactivations++;
+        } else {
+            // Mostly an active asset, often after the prune window (30 blocks).
+            if (seed % 2 == 0) asset = _someActive(asset, seed);
+            if (seed % 5 < 2) _advance(31);
+            (bool ok,) = _call(K_PRUNE, who, abi.encodeCall(vault.prune, (asset)));
+            if (ok) {
+                prunes++;
+                _checkPruned(asset);
+            }
+        }
+        _end();
+    }
+
+    /// @notice Oracle and mark move at the next block: one market or all, small or large, either way; the mark
+    ///         sometimes off the oracle. Prices stay within 8% of the start, so the vault (at most 2x) is never
+    ///         liquidated.
+    function moveOracle(uint256 seed, uint256 magnitude) external {
+        _begin();
+        bool all = seed % 3 == 0;
+        bool large = magnitude % 4 == 0;
+        uint256 move = large ? bound(magnitude >> 2, 100, 600) : bound(magnitude >> 2, 1, 60);
+        bool up = (seed >> 2) % 2 == 0;
+        for (uint256 i = 0; i < perps.length; i++) {
+            uint32 perp = perps[i];
+            if (!all && perp != perps[(seed >> 4) % perps.length]) continue;
+            uint256 o = oracle.px(perp);
+            o = up ? o * (BPS + move) / BPS : o * (BPS - move) / BPS;
+            o = Math.min(Math.max(o, uint256(BASE_PX) * 92 / 100), uint256(BASE_PX) * 108 / 100);
+            uint256 skew = (seed >> 8) % 3 == 0 ? bound(uint256(keccak256(abi.encode(seed, i))), 0, 150) : 0;
+            uint256 m = (seed >> 10) % 2 == 0 ? o * (BPS + skew) / BPS : o * (BPS - skew) / BPS;
+            nextOracle[perp] = uint64(o);
+            nextMark[perp] = uint64(m);
+        }
+        pendingPrices = true;
+        _advance(1);
+        _end();
+    }
+
+    /// @notice Blocks pass (1 to 40).
+    function advance(uint256 blocks) external {
+        _begin();
+        _advance(bound(blocks, 1, 40));
+        _end();
+    }
+
+    /// @notice Time jumps at the next block: seconds, minutes, hours, to just before or after an hour, or a day.
+    function warp(uint256 seed) external {
+        _begin();
+        uint256 pick = seed % 6;
+        uint256 dt;
+        if (pick == 0) dt = bound(seed >> 3, 1, 60);
+        else if (pick == 1) dt = bound(seed >> 3, 60, 1 hours);
+        else if (pick == 2) dt = bound(seed >> 3, 1 hours, 6 hours);
+        else if (pick == 3) dt = (2 hours - block.timestamp % 1 hours - bound(seed >> 3, 1, 40)) % 1 hours + 1;
+        else if (pick == 4) dt = 1 hours - block.timestamp % 1 hours + bound(seed >> 3, 0, 5);
+        else dt = (seed >> 3) % 4 == 0 ? 1 days + 1 : bound(seed >> 3, 10 minutes, 3 hours);
+        _queueWarp(dt);
+        _advance(1);
+        _end();
+    }
+
+    /// @notice An outsider sends USDC (spot or perp) or a token (listed or not) to the vault's HyperCore account.
+    function donate(uint256 seed, uint256 amount) external {
+        _begin();
+        pendingDonationKind = uint8(seed % 4);
+        pendingDonation = int256(bound(amount, 1e6, 500e6));
+        pendingDonationToken = pendingDonationKind >= 2
+            ? (seed % 9 == 0 ? 399 : spotToken[spotAssets[(seed >> 4) % spotAssets.length]])
+            : 0;
+        _advance(1);
+        _end();
+    }
+
+    /// @notice The factory owner changes the platform tunables, each within its bounds.
+    function setTunables(uint256 seed) external {
+        _begin();
+        PlatformTunables memory t = factory.tunables();
+        uint256 pick = seed % 6;
+        uint256 v = seed >> 3;
+        if (pick == 0) t.minWithdrawal = uint32(bound(v, 1e6, 100e6));
+        else if (pick == 1) t.takerFeeBps = uint16(bound(v, 0, 20));
+        else if (pick == 2) t.closeSlippageCapBps = uint16(bound(v, 100, 500));
+        else if (pick == 3) t.closeRetryDelay = uint32(bound(v, 10, 600));
+        else if (pick == 4) t.maxTraderTtl = uint32(bound(v, 1 days, 180 days));
+        else t.coreCreditBlocks = uint16(bound(v, 5, 60));
+        vm.prank(platformOwner);
+        try factory.setTunables(t) {}
+        catch {
+            _fail("in-bounds tunables refused");
+        }
+        _end();
+    }
+
+    /// @notice The factory owner changes the builder (rate within its cap); anyone or the leader re-approves.
+    function builder(uint256 seed) external {
+        _begin();
+        if (seed % 2 == 0) {
+            vm.prank(platformOwner);
+            try factory.setBuilder(address(uint160(0xB0B0 + seed % 3)), uint64(bound(seed >> 4, 0, 100))) {} catch {}
+        }
+        (address b0, uint64 r0) = (vault.builder(), vault.builderMaxFeeRate());
+        address who = (seed >> 2) % 3 == 0 ? leader : _anyone(seed >> 6);
+        (bool ok,) = _call(K_OTHER, who, abi.encodeCall(vault.approveBuilder, ()));
+        if (ok && who != leader && vault.builderMaxFeeRate() > r0 && b0 != address(0)) {
+            _fail("an outsider raised the builder fee rate");
+        }
+        _end();
+    }
+
+    /// @notice The leader stops the vault (rarely), or someone else tries the drawdown or overdue stop.
+    function stopAttempt(uint256 seed, uint256 idSeed) external {
+        _begin();
+        if (!vault.emergency()) {
+            bool leaderStops = uint256(keccak256(abi.encode(seed, block.number))) % 40 == 0;
+            address who = leaderStops ? leader : _anyone(seed);
+            if (who == leader && !leaderStops) who = outsiders[0];
+            (bool ok,) = _call(
+                K_STOP,
+                who,
+                abi.encodeCall(
+                    vault.triggerEmergency, (_pickId(idSeed), _someListedPerps(seed), new uint32[](0), new uint64[](0))
+                )
+            );
+            if (ok && vault.emergency()) stops++;
+        }
+        _advance(1);
+        _end();
+    }
+
+    /// @notice Anyone takes an emergency closing step (naming some listed perps), at a random time.
+    function emergencyClose(uint256 seed) external {
+        _begin();
+        if (seed % 2 == 0) {
+            _queueWarp(bound(seed >> 1, 1, 90));
+            _advance(1);
+        }
+        _call(K_ECLOSE, _anyone(seed >> 8), abi.encodeCall(vault.emergencyClose, (_someListedPerps(seed))));
+        _advance(1);
+        _end();
+    }
+
+    /// @notice Anyone runs the distribution after a stop (a random batch).
+    function distribute(uint256 seed) external {
+        _begin();
+        (bool ok, bytes memory ret) =
+            _call(K_DISTRIBUTE, _anyone(seed), abi.encodeCall(vault.distribute, (bound(seed >> 8, 1, 10))));
+        if (vault.emergency()) _checkDustBlock(ok, ret);
+        _advance(1);
+        _end();
+    }
+
+    /// @notice HyperCore misbehaves for a while: orders run late (within or beyond `coreCreditBlocks`), one action kind
+    ///         is refused (USD class transfers, spot sends, orders), cancels by client id are ignored; or it heals.
+    function chaos(uint256 seed) external {
+        _begin();
+        uint256[5] memory delays = [uint256(0), 0, 3, 8, MAX_CHAOS_DELAY];
+        uint24[5] memory kinds = [
+            uint24(0),
+            0,
+            HLConstants.USD_CLASS_TRANSFER_ACTION,
+            HLConstants.SPOT_SEND_ACTION,
+            HLConstants.LIMIT_ORDER_ACTION
+        ];
+        writer.setChaos(delays[seed % 5], kinds[(seed >> 4) % 5], (seed >> 8) % 3 == 0);
+        _end();
+    }
+
+    /*//////////////////////////////////////////////////////////////
+                         Orders (leader / key / outsiders)
+    //////////////////////////////////////////////////////////////*/
+
+    function _order(uint256 seed, uint256 pxSeed, uint256 szSeed) internal {
+        uint256 who = seed % 10;
+        address sender = who < 6 ? leader : who < 9 ? trader : _outsider(seed >> 4);
+        Ord memory o;
+        uint256 pick = (seed >> 8) % 20;
+        o.asset = pick == 19
+            ? 151 + 900
+            : pick >= 16 ? spotAssets[pick % spotAssets.length] : perps[(seed >> 16) % perps.length];
+        o.isBuy = (seed >> 24) % 2 == 0;
+        o.reduceOnly = o.asset < SPOT_ASSET_OFFSET && (seed >> 25) % 4 == 0;
+        uint256 tifPick = (seed >> 27) % 4;
+        o.tif = tifPick == 0
+            ? HLConstants.LIMIT_ORDER_TIF_GTC
+            : tifPick == 1 ? HLConstants.LIMIT_ORDER_TIF_ALO : HLConstants.LIMIT_ORDER_TIF_IOC;
+        uint32 refPerp = o.asset < SPOT_ASSET_OFFSET ? o.asset : spotOraclePerp[o.asset];
+        if (refPerp == 0 || refPerp > 1000) o.px = 25e8;
+        else if (pxSeed % 7 == 0) o.px = _limitNear(refPerp, !o.isBuy, 50); // passive side: does not cross
+        else o.px = _limitNear(refPerp, o.isBuy, bound(pxSeed, 0, 160));
+        o.sz = uint64(bound(szSeed, 1, 400)) * 1e6;
+        uint256 cl = (seed >> 30) % 8;
+        if (o.tif != HLConstants.LIMIT_ORDER_TIF_IOC || cl == 0) o.cloid = nextCloid++;
+        if (cl == 1 && cloids.length > 0) o.cloid = cloids[(seed >> 33) % cloids.length];
+        if (cl == 2) o.cloid = 0;
+        _send(sender, o);
+    }
+
+    /// @dev Sends a placeOrder and checks it: outsiders never trade; an accepted opening perp order fits the exposure cap
+    ///      as the contract counts it (and is compared with what is really on its way); an accepted resting opening
+    ///      order is counted under its client id.
+    struct Ord {
+        uint32 asset;
+        bool isBuy;
+        uint64 px;
+        uint64 sz;
+        bool reduceOnly;
+        uint8 tif;
+        uint128 cloid;
+    }
+
+    uint256 internal expView;
+    uint256 internal expTrue;
+    uint256 internal expCap;
+
+    function _send(address sender, Ord memory o) internal {
+        bool perp = o.asset < SPOT_ASSET_OFFSET;
+        bool opening = perp ? !o.reduceOnly : o.isBuy;
+        uint256 notional = uint256(o.sz) * o.px / 1e10;
+        (expView, expTrue, expCap) = _exposure(notional);
+        bool reused = o.cloid != 0 && _cloidUsed(o.cloid);
+        (bool ok,) = _call(K_ORDER, sender, _orderData(o));
+        if (!ok) return;
+        if (sender != leader && sender != trader) _fail("an outsider placed an order");
+        if (reused) _fail("a client id was accepted twice");
+        if (o.cloid != 0) cloids.push(o.cloid);
+        if (perp && opening && expCap != type(uint256).max) _exposureChecked(expView, expTrue, expCap);
+        if (opening && o.tif != HLConstants.LIMIT_ORDER_TIF_IOC) {
+            cg[o.cloid] = CloidGhost(o.asset, perp ? notional : 0, true);
+            counted.push(o.cloid);
+        }
+    }
+
+    function _orderData(Ord memory o) internal view returns (bytes memory) {
+        return abi.encodeCall(vault.placeOrder, (o.asset, o.isBuy, o.px, o.sz, o.reduceOnly, o.tif, o.cloid));
+    }
+
+    function _exposureChecked(uint256 viewExposure, uint256 trueExposure, uint256 cap) internal {
+        if (viewExposure > cap) _fail("opening order accepted past the exposure cap (contract's own count)");
+        if (trueExposure > cap) {
+            trueExposureOver++;
+            uint256 overBps = (trueExposure - cap) * BPS / Math.max(cap, 1);
+            if (overBps > trueExposureOverMaxBps) trueExposureOverMaxBps = overBps;
+        }
+    }
+
+    function _cloidUsed(uint128 cloid) internal view returns (bool) {
+        (uint64 placed,) = vault.cloidPlaced(cloid);
+        return placed != 0;
+    }
+
+    /// @dev The exposure an opening perp order of `notional` would make: as the contract counts it (positions as of the
+    ///      block, opening IOCs of the last `coreCreditBlocks` the positions have not grown by, resting opening orders
+    ///      not released), and what is really there (positions, every opening perp order still on its way, resting
+    ///      ones not released), and the cap. type(uint256).max cap: no cap or no NAV.
+    function _exposure(uint256 notional) internal returns (uint256 viewExposure, uint256 trueExposure, uint256 cap) {
+        int256 nav = _nav();
+        if (nav <= 0 || vault.maxExposureBps() >= factory.NO_EXPOSURE_CAP_BPS()) return (0, 0, type(uint256).max);
+        cap = uint256(nav) * vault.maxExposureBps() / BPS;
+        uint256 positions = uint256(core.hlSummary(0, address(vault)).ntlPos);
+        uint256 window = factory.tunables().coreCreditBlocks;
+        uint256 recent = block.number > vault.recentOpenBlock() + window ? 0 : vault.recentOpen();
+        uint256 base = recent == 0 ? positions : vault.recentOpenBase();
+        uint256 landed = positions > base ? positions - base : 0;
+        viewExposure = positions + (recent > landed ? recent - landed : 0) + vault.restingOpen() + notional;
+        trueExposure = positions + writer.openInFlight(address(vault)) + vault.restingOpen() + notional;
+    }
+
+    /*//////////////////////////////////////////////////////////////
+                         The call wrapper and its checks
+    //////////////////////////////////////////////////////////////*/
+
+    /// @dev Calls the vault as `from` and checks the call: value conservation (the NAV moves only by what the call
+    ///      books), the price for the holders who stay, each withdrawal against its quote, payment order, refunds, the
+    ///      closing-cost measurement against what the closes really cost, outsiders' calls against every claim, and
+    ///      (for the queue, the stop and the distribution) the chain-gas estimate.
+    function _call(uint8 kind, address from, bytes memory data) internal returns (bool ok, bytes memory ret) {
+        calls[kind]++;
+        if (kind == K_ORDER || kind == K_CANCEL) restingTouched = true;
+        _pre(kind, from);
+        if (_gasKind(kind, data) && ++gasTick % gasEvery == 0) _estimate(kind, from, data);
+        writer.setTag(kind, 0);
+        vm.recordLogs();
+        vm.prank(from);
+        (ok, ret) = address(vault).call(data);
+        Vm.Log[] memory logs = vm.getRecordedLogs();
+        writer.setTag(0, 0);
+        if (!ok) return (ok, ret);
+        callsOk[kind]++;
+        _parse(logs);
+        _post();
+    }
+
+    function _pre(uint8 kind, address from) internal {
+        delete c;
+        c.kind = kind;
+        c.outsider = from != leader && from != trader && vault.balanceOf(from) == 0 && !_isDepositor(from);
+        c.wasEmergency = vault.emergency();
+        c.navBefore = _nav();
+        c.priceBefore = _price();
+        c.supplyBefore = vault.totalSupply();
+        c.owedBefore = vault.totalOwed();
+        c.ordersBefore = writer.orderCount();
+        try vault.quotePrices() returns (uint256 d, uint256 w) {
+            (c.quoteDeposit, c.quoteWithdraw) = (d, w);
+        } catch {}
+        if (c.outsider) c.balancesBefore = _balancesHash();
+        c.trackedBefore = _trackedMask();
+    }
+
+    function _parse(Vm.Log[] memory logs) internal {
+        uint256 reducedId = type(uint256).max;
+        uint32 reducedRound;
+        for (uint256 i = 0; i < logs.length; i++) {
+            if (logs[i].emitter != address(vault)) continue;
+            bytes32 sig = logs[i].topics[0];
+            c.events++;
+            if (sig == IOpenVault.Deposited.selector) {
+                _onDeposited(logs[i]);
+            } else if (sig == IOpenVault.Withdrawn.selector) {
+                _onWithdrawn(logs[i]);
+            } else if (sig == IOpenVault.CloseCostSettled.selector) {
+                _onSettled(logs[i]);
+            } else if (sig == IOpenVault.WithdrawalPaid.selector) {
+                _onPaid(logs[i]);
+            } else if (sig == IOpenVault.DistributionRound.selector) {
+                _onRound(logs[i]);
+            } else if (sig == IOpenVault.PositionsReduced.selector) {
+                reducedId = uint256(logs[i].topics[1]);
+                (, reducedRound) = abi.decode(logs[i].data, (uint256, uint32));
+            }
+        }
+        // Label the orders this call sent with the withdrawal round they belong to.
+        uint256 n = writer.orderCount();
+        for (uint256 j = c.ordersBefore; j < n; j++) {
+            if (reducedId != type(uint256).max) writer.relabel(j, c.kind, (reducedId << 32) | reducedRound);
+        }
+    }
+
+    function _onDeposited(Vm.Log memory log) internal {
+        (uint256 assets, uint256 shares, uint256 price) = abi.decode(log.data, (uint256, uint256, uint256));
+        c.depNet += int256(assets);
+        c.minted += shares;
+        if (c.quoteDeposit != 0 && _diff(price, c.quoteDeposit) > 1) _fail("deposit priced off its quote");
+        // What the depositor left for the others at the mark price: never negative (no dilution).
+        if (int256(assets) - int256(Math.mulDiv(shares, c.priceBefore, PRICE_SCALE)) < -2) {
+            _fail("a deposit got shares below the mark price (dilution)");
+        }
+    }
+
+    function _onWithdrawn(Vm.Log memory log) internal {
+        uint256 id = uint256(log.topics[1]);
+        address owner = address(uint160(uint256(log.topics[2])));
+        (uint256 shares, uint256 assets, uint256 closeNotional, uint256 closeFee, uint256 price) =
+            abi.decode(log.data, (uint256, uint256, uint256, uint256, uint256));
+        c.burned += shares;
+        uint256 gross = Math.mulDiv(shares, price, PRICE_SCALE);
+        PlatformTunables memory t = factory.tunables();
+        uint256 fee = Math.min(closeNotional * vault.closeFeeBps() / BPS, gross);
+        uint256 held = closeFee - Math.min(fee, closeFee);
+        // The quote: the price it was promised, and fees + hold no more than the worst case on what its closes send.
+        if (_diff(price, c.quoteWithdraw) > 1) _fail("withdrawal priced off its quote");
+        if (assets + closeFee != gross) _fail("withdrawal: assets + fees != shares x price");
+        if (
+            closeFee
+                > closeNotional * (uint256(vault.closeFeeBps()) + vault.closeSlippageBps() + t.takerFeeBps) / BPS + 1
+        ) {
+            _fail("withdrawal charged more than its worst case");
+        }
+        if (Math.mulDiv(shares, c.priceBefore, PRICE_SCALE) + 2 < assets + held) {
+            _fail("a withdrawal got more than its shares at the mark price");
+        }
+        ids.push(id);
+        WGhost storage g = wg[id];
+        (g.owner, g.assets0, g.held) = (owner, assets, held);
+        g.keepCap = Math.min(held * 5000 / BPS, gross * 500 / BPS);
+        // Still owed to nobody: the hold the contract records must be what the event says.
+        CloseCost memory cc = vault.closeCost(id);
+        if (cc.held != 0 && cc.held != held) _fail("hold recorded != hold charged");
+    }
+
+    function _onSettled(Vm.Log memory log) internal {
+        uint256 id = uint256(log.topics[1]);
+        (uint256 cost, uint256 refund, uint256 refundId) = abi.decode(log.data, (uint256, uint256, uint256));
+        WGhost storage g = wg[id];
+        if (g.settled) _fail("a closing cost settled twice");
+        g.settled = true;
+        c.kept += cost;
+        if (cost + refund != g.held) _fail("settled cost + refund != hold");
+        if (cost > g.held) _fail("settled cost above the hold");
+        if (refund > 0) {
+            Withdrawal memory r = vault.withdrawal(refundId);
+            if (r.owner != g.owner || r.assets != refund) _fail("refund record wrong owner or amount");
+            ids.push(refundId);
+            WGhost storage rg = wg[refundId];
+            (rg.owner, rg.assets0, rg.refund) = (g.owner, refund, true);
+        }
+        // Measured or the fixed estimate: an estimate is exactly `keep`; a measurement is what the round's orders cost.
+        if (cost == g.keepCap) {
+            unmeasuredSettles++;
+            return;
+        }
+        _checkMeasured(id, cost, g.held);
+    }
+
+    /// @dev A measured closing cost against what the round's orders really cost. USDC outsiders sent inside the window
+    ///      (after the baseline, which the round's first call takes): where the round's orders add nothing it must
+    ///      change nothing; where they add, a gift above what they cost there must have spoiled the window (fixed
+    ///      estimate), and a smaller one is indistinguishable from a better fill and lowers the measured cost by
+    ///      exactly its amount (SECURITY_REVIEW, random-action campaign).
+    function _checkMeasured(uint256 id, uint256 cost, uint256 held) internal {
+        RoundCost memory rc = _roundCost(id);
+        if (rc.orders > CLOSE_ORDERS_PER_ROUND_CHUNK) chunkedRounds++;
+        measuredSettles++;
+        // An order the simulator delayed beyond `coreCreditBlocks` (outside the contracts' assumption, W5) may have
+        // landed inside this window and been measured with the round (review 3: a deep run's late leader orders,
+        // sent before the baseline, ran in a window): the cost is not checked against the round's orders alone then.
+        if (lastBeyondBlock != 0 && lastBeyondBlock + MAX_CHAOS_DELAY + 1 >= _roundFirstBlock(id)) {
+            measuredAfterLateOrders++;
+            return;
+        }
+        if (!rc.allRan) _fail("closing cost measured while an order of the round was still on its way");
+        (uint256 giftSpot, uint256 giftPerp) = _giftsSince(_roundFirstBlock(id));
+        int256 tol = int256(2 + 2 * rc.orders + roundSlack);
+        if (
+            (rc.perpOrders && giftPerp > 0 && int256(giftPerp) > rc.perpCost + tol)
+                || (rc.spotOrders && giftSpot > 0 && int256(giftSpot) > rc.spotCost + tol)
+        ) {
+            _record(
+                "usdc gift inside a measurement",
+                string.concat("a gift above the cost was measured, id ", vm.toString(id))
+            );
+            return;
+        }
+        int256 expectedSigned =
+            rc.perpCost + rc.spotCost - int256(rc.perpOrders ? giftPerp : 0) - int256(rc.spotOrders ? giftSpot : 0);
+        uint256 expectedCost = expectedSigned <= 0 ? 0 : Math.min(uint256(expectedSigned), held);
+        if (_diff(cost, expectedCost) <= uint256(tol)) return;
+        _record(
+            giftSpot + giftPerp > 0
+                ? bytes32("usdc gift inside a measurement")
+                : cost > expectedCost
+                    ? bytes32("leaver charged above real cost")
+                    : bytes32("leaver charged below real cost"),
+            string.concat(
+                "measured closing cost ",
+                vm.toString(cost),
+                " != real cost of its orders less gifts ",
+                vm.toString(expectedSigned),
+                " (id ",
+                vm.toString(id),
+                ") orders:",
+                _roundOrders(id)
+            )
+        );
+    }
+
+    function _roundFirstBlock(uint256 id) internal view returns (uint256) {
+        uint256 want = (id << 32) | 1;
+        uint256 n = writer.orderCount();
+        for (uint256 i = 0; i < n; i++) {
+            OrderRec memory o = writer.order(i);
+            if (o.label == want && o.sender == address(vault)) return o.sentBlock;
+        }
+        return type(uint256).max;
+    }
+
+    /// @dev The first-round orders of withdrawal `id` and every other vault fill since its first one, for the report.
+    function _roundOrders(uint256 id) internal view returns (string memory s) {
+        uint256 want = (id << 32) | 1;
+        uint256 n = writer.orderCount();
+        uint256 firstBlock;
+        for (uint256 i = 0; i < n; i++) {
+            OrderRec memory o = writer.order(i);
+            if (o.label != want || o.sender != address(vault)) continue;
+            if (firstBlock == 0) firstBlock = o.sentBlock;
+            s = string.concat(
+                s,
+                " [",
+                vm.toString(o.asset),
+                o.isBuy ? " buy " : " sell ",
+                vm.toString(o.sz),
+                " filled ",
+                vm.toString(o.filled),
+                " cost ",
+                vm.toString(o.cost),
+                " blk ",
+                vm.toString(o.sentBlock),
+                "]"
+            );
+        }
+        s = string.concat(s, " | other vault orders since:");
+        for (uint256 i = 0; i < n; i++) {
+            OrderRec memory o = writer.order(i);
+            if (o.sender != address(vault) || o.label == want || o.sentBlock < firstBlock) continue;
+            s = string.concat(
+                s,
+                " [tag ",
+                vm.toString(o.tag),
+                " ",
+                vm.toString(o.asset),
+                o.isBuy ? " buy " : " sell ",
+                vm.toString(o.sz),
+                " filled ",
+                vm.toString(o.filled),
+                " blk ",
+                vm.toString(o.sentBlock),
+                "]"
+            );
+        }
+        s = string.concat(
+            s,
+            " | now blk ",
+            vm.toString(block.number),
+            " donations ",
+            vm.toString(donations),
+            " last at blk ",
+            vm.toString(lastDonationBlock),
+            " kind ",
+            vm.toString(pendingDonationKind)
+        );
+    }
+
+    uint256 internal constant CLOSE_ORDERS_PER_ROUND_CHUNK = 8;
+
+    /// @dev What the first round of a withdrawal really cost (slippage against the send block's mark / oracle plus the
+    ///      exchange fee), its perp closes and token sales apart, whether it sent any of each, whether all its orders
+    ///      ran, and how many it sent.
+    struct RoundCost {
+        int256 perpCost;
+        int256 spotCost;
+        bool perpOrders;
+        bool spotOrders;
+        bool allRan;
+        uint256 orders;
+    }
+
+    function _roundCost(uint256 id) internal returns (RoundCost memory r) {
+        r.allRan = true;
+        roundSlack = 0;
+        uint256 want = (id << 32) | 1;
+        uint256 n = writer.orderCount();
+        for (uint256 i = 0; i < n; i++) {
+            OrderRec memory o = writer.order(i);
+            if (o.label != want || o.sender != address(vault)) continue;
+            if (o.tag != K_WITHDRAW && o.tag != K_PROCESS && o.tag != K_CLOSEFOR) continue;
+            r.orders++;
+            if (!o.executed) r.allRan = false;
+            if (o.asset >= SPOT_ASSET_OFFSET && o.asset < HIP3_ASSET_OFFSET) {
+                (r.spotCost, r.spotOrders) = (r.spotCost + o.cost, true);
+            } else {
+                (r.perpCost, r.perpOrders) = (r.perpCost + o.cost, true);
+            }
+            roundSlack += o.sizeBefore;
+        }
+    }
+
+    /// @dev USDC outsiders sent to the vault's spot and perp accounts in blocks after `fromBlock`, up to now.
+    function _giftsSince(uint256 fromBlock) internal view returns (uint256 spot, uint256 perp) {
+        for (uint256 i = usdcGifts.length; i > 0; i--) {
+            UsdcGift memory d = usdcGifts[i - 1];
+            if (d.blockNumber <= fromBlock) break;
+            if (d.toPerp) perp += d.amount;
+            else spot += d.amount;
+        }
+    }
+
+    struct UsdcGift {
+        uint256 blockNumber;
+        uint256 amount;
+        bool toPerp;
+    }
+
+    UsdcGift[] internal usdcGifts;
+
+    /// @dev Simulator rounding the round's perp closes may put into the measurement (see SimHyperCore / OrderRec).
+    uint256 internal roundSlack;
+
+    function _onPaid(Vm.Log memory log) internal {
+        uint256 id = uint256(log.topics[1]);
+        address owner = address(uint160(uint256(log.topics[2])));
+        uint256 assets = abi.decode(log.data, (uint256));
+        c.paid += assets;
+        paidGhost += assets;
+        WGhost storage g = wg[id];
+        if (g.owner != address(0) && owner != g.owner) _fail("paid to someone else than the withdrawer");
+        g.received += assets;
+        if (g.received > g.assets0) _fail("a withdrawal received more than it was owed");
+        for (uint256 j = ledgerCursor; j < id; j++) {
+            if (!vault.withdrawal(j).paid) {
+                _fail("withdrawal paid before an earlier one");
+                break;
+            }
+        }
+    }
+
+    function _onRound(Vm.Log memory log) internal {
+        (, uint256 setAside) = abi.decode(log.data, (uint256, uint256));
+        c.setAside += setAside;
+    }
+
+    /// @dev After a call: the NAV moved only by what it booked; nobody who stayed lost; outsiders changed no claim.
+    function _post() internal {
+        int256 navAfter = _nav();
+        if (c.navBefore == type(int256).min || navAfter == type(int256).min) return;
+        int256 owedDelta = int256(vault.totalOwed()) - int256(c.owedBefore);
+        // A token joining the tracked list (a buy, `reactivate`) brings its balance into the NAV; a pruned one takes its
+        // dust out (NC-4).
+        int256 expected = c.depNet - owedDelta - int256(c.paid) - int256(c.setAside) + _trackedChange();
+        int256 diff = navAfter - c.navBefore - expected;
+        int256 tol = int256(4 + c.events);
+        if (diff > tol || diff < -tol) {
+            _record(
+                "conservation in a call",
+                string.concat(
+                    "kind ",
+                    vm.toString(c.kind),
+                    ": NAV moved by ",
+                    vm.toString(navAfter - c.navBefore),
+                    ", booked ",
+                    vm.toString(expected)
+                )
+            );
+        }
+        // The share price for those who stayed: never down (except a pruned token's dust), outside the distribution.
+        if (!c.wasEmergency && c.kind != K_DISTRIBUTE && c.priceBefore != 0) {
+            uint256 priceAfter = _price();
+            uint256 slack = c.kind == K_PRUNE ? Math.mulDiv(vault.DUST_USD(), PRICE_SCALE, c.supplyBefore) : 0;
+            if (priceAfter + priceAfter / 1e12 + 2 + slack < c.priceBefore) {
+                _record(
+                    "price fell for stayers",
+                    string.concat(
+                        "kind ", vm.toString(c.kind), ": ", vm.toString(c.priceBefore), " -> ", vm.toString(priceAfter)
+                    )
+                );
+            }
+        }
+        if (c.outsider) {
+            if (_balancesHash() != c.balancesBefore) _fail("an outsider's call moved someone's shares");
+        }
+    }
+
+    /*//////////////////////////////////////////////////////////////
+                              Gas estimate (M9)
+    //////////////////////////////////////////////////////////////*/
+
+    function _gasKind(uint8 kind, bytes memory) internal pure returns (bool) {
+        return kind == K_DEPOSIT || kind == K_WITHDRAW || kind == K_PROCESS || kind == K_CLOSEFOR || kind == K_STOP
+            || kind == K_ECLOSE || kind == K_DISTRIBUTE;
+    }
+
+    /// @dev The M9 method: record every precompile read and CoreWriter action of the call, run it again with the reads
+    ///      answered by mocks of their own results and the CoreWriter mocked out (the EVM work), and price the reads at
+    ///      2000 + 65 gas per byte (30k for a failed one), 30k per CoreWriter action, 80k per CoreDepositWallet credit
+    ///      and 40k more per USDC transfer, plus the transaction's base cost. State is restored after both runs.
+    function _estimate(uint8 kind, address from, bytes memory data) internal {
+        uint256 start = vm.snapshotState();
+        vm.startStateDiffRecording();
+        vm.prank(from);
+        (bool ok,) = address(vault).call(data);
+        VmSafe.AccountAccess[] memory accesses = vm.stopAndReturnStateDiff();
+        vm.revertToState(start);
+        if (!ok) {
+            vm.deleteStateSnapshot(start);
+            return;
+        }
+        (uint256 readGas, uint256 otherGas) = _mockAndPrice(accesses);
+        vm.mockCall(SIM_WRITER, abi.encodeWithSignature("sendRawAction(bytes)"), "");
+        vm.prank(from);
+        uint256 gas = gasleft();
+        (ok,) = address(vault).call(data);
+        uint256 evmGas = gas - gasleft();
+        vm.revertToState(start);
+        vm.deleteStateSnapshot(start);
+        vm.clearMockedCalls();
+        if (!ok) return;
+        uint256 chain = 21_000 + 16 * data.length + evmGas + readGas + otherGas;
+        gasEstimates++;
+        if (chain > maxChainGas[kind]) maxChainGas[kind] = chain;
+        if (chain > CHAIN_GAS_BUDGET) overBudget++;
+        if (chain > CHAIN_GAS_LIMIT) {
+            _record("chain gas over 3M", string.concat("kind ", vm.toString(kind), ": ", vm.toString(chain)));
+        }
+    }
+
+    function _mockAndPrice(VmSafe.AccountAccess[] memory accesses)
+        internal
+        returns (uint256 readGas, uint256 otherGas)
+    {
+        for (uint256 i = 0; i < accesses.length; i++) {
+            VmSafe.AccountAccess memory a = accesses[i];
+            if (a.kind != VmSafe.AccountAccessKind.Call && a.kind != VmSafe.AccountAccessKind.StaticCall) continue;
+            uint160 to = uint160(a.account);
+            if (to >= 0x800 && to < 0x820) {
+                (bool readOk, bytes memory out) = a.account.staticcall(a.data);
+                if (readOk) {
+                    vm.mockCall(a.account, a.data, out);
+                    readGas += 2000 + 65 * (a.data.length + out.length);
+                } else {
+                    vm.mockCallRevert(a.account, a.data, out);
+                    readGas += FAILED_READ_GAS;
+                }
+            } else if (a.account == SIM_WRITER && a.kind == VmSafe.AccountAccessKind.Call) {
+                otherGas += CW_GAS;
+            } else if (a.account == HLConstants.CORE_DEPOSIT_WALLET && a.kind == VmSafe.AccountAccessKind.Call) {
+                otherGas += CDW_GAS;
+            } else if (a.account == address(usdc) && a.kind == VmSafe.AccountAccessKind.Call) {
+                otherGas += USDC_PROXY_GAS;
+            }
+        }
+    }
+
+    /*//////////////////////////////////////////////////////////////
+                      After every action: state invariants
+    //////////////////////////////////////////////////////////////*/
+
+    function _begin() internal {
+        step++;
+        _noteBeyond();
+    }
+
+    /// @dev Records the last block at which `chaos` delayed orders beyond `coreCreditBlocks` (seconds against blocks,
+    ///      one a second): an order sent then may land up to MAX_CHAOS_DELAY later, outside what the contracts assume
+    ///      (W5), e.g. inside a measurement window that started after it.
+    function _noteBeyond() internal {
+        if (writer.orderDelay() > factory.tunables().coreCreditBlocks) lastBeyondBlock = block.number;
+    }
+
+    function _end() internal {
+        _noteBeyond();
+        _checkLedger();
+        _checkCoverage();
+        if (restingTouched) _checkResting();
+        restingTouched = false;
+    }
+
+    /// @dev totalOwed, totalHeld, cumOwed and cumPaid agree with the withdrawal records; every id before payHead is
+    ///      paid; what each was paid plus what it is still owed is what it was owed when made.
+    function _checkLedger() internal {
+        uint256 next = vault.nextWithdrawalId();
+        uint256 unpaid;
+        uint256 held;
+        uint256 head = vault.payHead();
+        bool done = true;
+        for (uint256 id = ledgerCursor; id < next; id++) {
+            Withdrawal memory w = vault.withdrawal(id);
+            uint256 h = vault.closeCost(id).held;
+            if (done && w.paid && h == 0) ledgerCursor = id + 1;
+            else done = false;
+            if (!w.paid) unpaid += w.assets;
+            held += h;
+            WGhost storage g = wg[id];
+            if (g.owner != address(0) && g.received + (w.paid ? 0 : w.assets) != g.assets0) {
+                _fail("paid + still owed != owed when made");
+            }
+            if (id < head && !w.paid) _fail("a withdrawal before payHead is unpaid");
+        }
+        if (vault.totalHeld() != held) _fail("totalHeld != sum of holds");
+        if (vault.totalOwed() != unpaid + held) _fail("totalOwed != unpaid + held");
+        if (vault.cumOwed() - vault.cumPaid() != unpaid) _fail("cumOwed - cumPaid != unpaid");
+        if (vault.cumPaid() != paidGhost) _fail("cumPaid != sum of payments");
+    }
+
+    /// @dev Every perp position and every listed token worth at least 10 USD is in the walks, or anyone can bring it
+    ///      back (`reactivate`); the active set holds at most MAX_ACTIVE unless a reactivation took it past.
+    function _checkCoverage() internal {
+        (uint32[] memory active,) = vault.activeMarkets(0);
+        TrackedSpot[] memory tracked = _tracked();
+        uint256 count = active.length + tracked.length;
+        if (count > maxActiveSeen) maxActiveSeen = count;
+        if (count > vault.MAX_ACTIVE() && !reactivatedPastMax) _fail("more than MAX_ACTIVE active");
+        uint256 open;
+        uint256 hidden;
+        for (uint256 i = 0; i < perps.length; i++) {
+            int64 szi = core.readPosition(address(vault), perps[i]).szi;
+            if (szi == 0) continue;
+            open++;
+            if (!_contains(active, perps[i])) {
+                hidden++;
+                _hidden(perps[i], count);
+            }
+        }
+        if (open > maxOpenPerpsSeen) maxOpenPerpsSeen = open;
+        for (uint256 i = 0; i < spotAssets.length; i++) {
+            uint32 asset = spotAssets[i];
+            if (_isTracked(tracked, spotToken[asset])) continue;
+            if (_tokenValue(asset) >= vault.DUST_USD()) {
+                hidden++;
+                _hidden(asset, count);
+            }
+        }
+        // What is hidden may come back past MAX_ACTIVE, by `reactivate` or a stop step naming it, now or once a
+        // measurement or a deposit in flight lets it, several at once (review 3: the flag was set only from a try).
+        if (count + hidden > vault.MAX_ACTIVE()) reactivatedPastMax = true;
+    }
+
+    /// @dev `asset` holds something the walks do not read: anyone must be able to reactivate it. It may wait
+    ///      (`NotReady`) while a closing-cost measurement runs (outside a stop) or a deposit is in flight (review 3,
+    ///      R3-2); past MAX_ACTIVE a token worth less than 1% of the NAV waits for room (`TooManyOpen`, review 3, I-6).
+    ///      `_checkCoverage` sets the MAX_ACTIVE flag from the count of hidden assets.
+    function _hidden(uint32 asset, uint256 activeCount) internal {
+        hiddenSeen++;
+        uint256 snap = vm.snapshotState();
+        vm.prank(outsiders[0]);
+        (bool ok, bytes memory ret) = address(vault).call(abi.encodeCall(vault.reactivate, (asset)));
+        vm.revertToState(snap);
+        vm.deleteStateSnapshot(snap);
+        if (ok) return;
+        bytes4 err = ret.length >= 4 ? bytes4(ret) : bytes4(0);
+        if (
+            err == IOpenVault.NotReady.selector
+                && ((vault.measuring() != 0 && !vault.emergency()) || vault.pendingToCore() != 0)
+        ) return;
+        if (err == IOpenVault.TooManyOpen.selector && asset >= SPOT_ASSET_OFFSET && activeCount >= vault.MAX_ACTIVE()) {
+            int256 nav = vault.netAssets();
+            if (nav > 0 && _tokenValue(asset) * BPS < uint256(nav) * REACTIVATE_PAST_MAX_BPS) {
+                tokensWaitingForRoom++;
+                return;
+            }
+        }
+        _record("hidden asset not reactivatable", string.concat("asset ", vm.toString(asset)));
+    }
+
+    /// @dev Resting opening orders: each market's count and the exposure notional match the client ids placed and not
+    ///      released.
+    function _checkResting() internal {
+        uint256 notional;
+        uint256 nAssets = perps.length + spotAssets.length;
+        uint256[] memory counts = new uint256[](nAssets);
+        for (uint256 i = 0; i < counted.length; i++) {
+            CloidGhost storage g = cg[counted[i]];
+            notional += g.notional;
+            counts[_assetIndex(g.asset)]++;
+        }
+        if (vault.restingOpen() != notional) _fail("restingOpen != resting opening orders not released");
+        for (uint256 i = 0; i < nAssets; i++) {
+            uint32 asset = i < perps.length ? perps[i] : spotAssets[i - perps.length];
+            (, AssetState memory s) = vault.activeMarkets(asset);
+            if (s.resting != counts[i]) {
+                _fail("a market's resting count != its orders not released");
+                break;
+            }
+        }
+    }
+
+    function _assetIndex(uint32 asset) internal view returns (uint256) {
+        if (asset < SPOT_ASSET_OFFSET) return asset - perps[0];
+        for (uint256 j = 0; j < spotAssets.length; j++) {
+            if (spotAssets[j] == asset) return perps.length + j;
+        }
+        revert("unknown asset");
+    }
+
+    function _uncount(uint128 cloid) internal {
+        cg[cloid].counted = false;
+        for (uint256 i = 0; i < counted.length; i++) {
+            if (counted[i] != cloid) continue;
+            counted[i] = counted[counted.length - 1];
+            counted.pop();
+            return;
+        }
+    }
+
+    function _checkPruned(uint32 asset) internal {
+        if (asset < SPOT_ASSET_OFFSET) {
+            if (core.readPosition(address(vault), asset).szi != 0) _fail("pruned a perp holding a position");
+        } else if (_tokenValue(asset) >= vault.DUST_USD()) {
+            _fail("pruned a token worth 10 USD or more");
+        }
+    }
+
+    /*//////////////////////////////////////////////////////////////
+                    Blocks: prices, donations, fills, NAV
+    //////////////////////////////////////////////////////////////*/
+
+    function _queueWarp(uint256 dt) internal {
+        pendingWarp += dt;
+    }
+
+    /// @dev Ends the block and runs `count` more as HyperCore would: credits land, the block rolls, prices and
+    ///      donations that were scheduled apply at the new block's start, then queued actions and resting orders run.
+    ///      The NAV may move across blocks only by price moves on what the vault holds, donations and fills (their fee,
+    ///      and for spot the gap between price and oracle); a USDC deposit still in flight gives slack (R5).
+    function _advance(uint256 count) internal {
+        fillSlack = 0;
+        int256 nav0 = _nav();
+        uint256 slack = vault.pendingToCore();
+        uint256 f0 = writer.fillCount();
+        int256 expected;
+        bool liquidated;
+        for (uint256 b = 0; b < count; b++) {
+            MockCoreDepositWallet(HLConstants.CORE_DEPOSIT_WALLET).flush();
+            vm.getRecordedLogs();
+            vm.roll(block.number + 1);
+            vm.warp(block.timestamp + 1 + pendingWarp);
+            pendingWarp = 0;
+            expected += _applyHooks();
+            if (core.isLiquidatable(address(vault))) {
+                liquidated = true;
+                liquidations++;
+            }
+            core.liquidatePositions();
+            writer.executeQueuedActions(false);
+            core.safeProcessPendingOrders();
+        }
+        expected += _fillImpact(f0);
+        int256 nav1 = _nav();
+        if (liquidated || nav0 == type(int256).min || nav1 == type(int256).min) return;
+        int256 diff = nav1 - nav0 - expected;
+        int256 tol = int256(10 + (writer.fillCount() - f0) * 4 + fillSlack) + int256(slack);
+        fillSlack = 0;
+        if (diff > tol || diff < -tol) {
+            _record(
+                "conservation across a block",
+                string.concat("NAV moved by ", vm.toString(nav1 - nav0), ", expected ", vm.toString(expected))
+            );
+        }
+    }
+
+    /// @dev Applies scheduled price moves and donations; returns what they add to the NAV.
+    function _applyHooks() internal returns (int256 expected) {
+        if (pendingPrices) {
+            pendingPrices = false;
+            for (uint256 i = 0; i < perps.length; i++) {
+                uint32 perp = perps[i];
+                if (nextOracle[perp] == 0) continue;
+                int64 szi = core.readPosition(address(vault), perp).szi;
+                expected += int256(szi) * (int256(uint256(nextMark[perp])) - int256(uint256(core.readMarkPx(perp))));
+                expected += _tokenRepricing(perp, nextOracle[perp]);
+                oracle.set(perp, nextOracle[perp]);
+                core.setMarkPx(perp, nextMark[perp]);
+                _setSpotPxFor(perp, nextOracle[perp]);
+                (nextOracle[perp], nextMark[perp]) = (0, 0);
+            }
+        }
+        if (pendingDonation != 0) {
+            expected += _donate();
+            pendingDonation = 0;
+        }
+    }
+
+    function _tokenRepricing(uint32 perp, uint64 newPx) internal returns (int256 delta) {
+        TrackedSpot[] memory tracked = _tracked();
+        for (uint256 j = 0; j < spotAssets.length; j++) {
+            uint32 asset = spotAssets[j];
+            if (spotOraclePerp[asset] != perp || !_isTracked(tracked, spotToken[asset])) continue;
+            uint256 bal = core.readSpotBalance(address(vault), spotToken[asset]).total;
+            delta += int256(bal * newPx / 1e6) - int256(bal * oracle.px(perp) / 1e6);
+        }
+    }
+
+    function _setSpotPxFor(uint32 perp, uint64 px) internal {
+        for (uint256 j = 0; j < spotAssets.length; j++) {
+            if (spotOraclePerp[spotAssets[j]] != perp) continue;
+            // Spot raw price has 6 decimals for these tokens (8 - szDecimals); oracle raw has 4.
+            core.setSpotPx(spotAssets[j] - SPOT_ASSET_OFFSET, px * 100);
+        }
+    }
+
+    /// @dev Credits the scheduled donation on HyperCore (as a send from an outsider landing at the block's start).
+    function _donate() internal returns (int256 added) {
+        donations++;
+        lastDonationBlock = block.number;
+        uint256 amount = uint256(pendingDonation);
+        uint8 kind = pendingDonationKind;
+        if (kind <= 1) {
+            lastUsdcDonationBlock = block.number;
+            usdcGifts.push(UsdcGift(block.number, amount, kind == 1));
+        }
+        if (kind == 0) {
+            uint64 cur = core.readSpotBalance(address(vault), 0).total;
+            core.forceSpotBalance(address(vault), 0, cur + uint64(amount * 100));
+            added = int256(amount);
+        } else if (kind == 1) {
+            uint64 cur = core.readPerpBalance(address(vault), 0);
+            core.forcePerpBalance(address(vault), 0, cur + uint64(amount));
+            added = int256(amount);
+        } else {
+            uint64 token = pendingDonationToken;
+            // `amount` USDC worth of the token (8 wei decimals), or a sliver under the 10 USD minimum.
+            uint256 wei_ = kind == 3 ? amount * 1e8 / 25e6 : 2e8 / 10;
+            uint64 cur = core.readSpotBalance(address(vault), token).total;
+            core.forceSpotBalance(address(vault), token, cur + uint64(wei_));
+            for (uint256 j = 0; j < spotAssets.length; j++) {
+                if (spotToken[spotAssets[j]] != token || !_isTracked(_tracked(), token)) continue;
+                added = int256(wei_ * oracle.px(spotOraclePerp[spotAssets[j]]) / 1e6);
+            }
+        }
+    }
+
+    /// @dev What the vault's fills since `from` added to the NAV: minus each perp fee; for spot, the USDC moved plus
+    ///      the tokens moved at their oracle while they are counted.
+    function _fillImpact(uint256 from) internal returns (int256 impact) {
+        uint256 n = writer.fillCount();
+        if (n == from) return 0;
+        TrackedSpot[] memory tracked = _tracked();
+        for (uint256 i = from; i < n; i++) {
+            FillRec memory f = writer.fill(i);
+            if (f.sender != address(vault)) continue;
+            if (f.asset < SPOT_ASSET_OFFSET) {
+                impact -= int256(uint256(f.perpFee));
+                fillSlack += uint256(f.tokenDelta);
+                continue;
+            }
+            impact += f.usdcDelta / 100;
+            if (_isTracked(tracked, spotToken[f.asset])) {
+                impact += f.tokenDelta * int256(uint256(oracle.px(spotOraclePerp[f.asset]))) / 1e6;
+            }
+        }
+    }
+
+    /*//////////////////////////////////////////////////////////////
+                         Liveness: everyone gets paid
+    //////////////////////////////////////////////////////////////*/
+
+    /// @notice HyperCore heals and markets calm (marks back on their oracles). Anyone drives every withdrawal to
+    ///         payment (processWithdrawal / closeFor / reactivate, time passing); then the leader stops the vault and
+    ///         anyone closes everything and distributes until every holder is paid. Every call is checked as during the
+    ///         campaign.
+    function settleAll() external {
+        // Every 16th queue / stop / distribution call is gas-estimated here (the campaign itself estimates every
+        // one): an estimate runs the call twice more, and with 30 active assets a 30-call deep-profile sequence's
+        // drive passed the test gas limit (~1.07B) at every 4th.
+        gasEvery = 16;
+        settleHeal();
+        // Until nothing is owed, bounded (review 3: 30 rounds were too few for a queue of chunked, measured rounds; a
+        // deep-run counterexample needed 31, R3_CampaignRepro). PAY_ROUNDS are hundreds of blocks and closing rounds.
+        uint256 payRounds;
+        for (; payRounds < PAY_ROUNDS && vault.totalOwed() != 0 && !vault.emergency(); payRounds++) {
+            settlePayRound(payRounds);
+        }
+        if (payRounds > payRoundsMax) payRoundsMax = payRounds;
+        settleStop();
+        core.dropAllPending(address(vault));
+        for (uint256 round = 0; round < DIST_ROUNDS && !distributionDone; round++) {
+            settleDistRound(round);
+        }
+        settleChecks();
+    }
+
+    /// @notice HyperCore heals (no late, refused or ignored actions) and marks go back onto their oracles.
+    function settleHeal() public {
+        writer.setChaos(0, 0, false);
+        for (uint256 i = 0; i < perps.length; i++) {
+            nextOracle[perps[i]] = oracle.px(perps[i]);
+            nextMark[perps[i]] = oracle.px(perps[i]);
+        }
+        pendingPrices = true;
+        // Past the longest lateness `chaos` gives an order (40 s, beyond `coreCreditBlocks`, which the contracts assume
+        // bounds it, W5), so no order sent before the heal lands inside a measurement the drive takes (review 3: a
+        // leader's order 40 s late landed in a drive round's window, which then closed and measured it as the leaver's).
+        _advance(Math.max(factory.tunables().coreCreditBlocks + 2, MAX_CHAOS_DELAY + 2));
+        // An honest leader resends the cancels HyperCore ignored while it misbehaved (W6: a failed action is silent):
+        // a resting spot buy left by an ignored cancel locks spot USDC (`hold`) that no funds request can take, and
+        // before a stop only the leader can cancel it (review 3: a deep run's drive was "stuck" 834 USDC short with
+        // 1,009 USDC on hold; anyone's way out is the overdue stop after WITHDRAWAL_GRACE, then `emergencyCancel`).
+        core.dropAllPending(address(vault));
+        _end();
+    }
+
+    /// @notice Every withdrawal is paid by now (or the vault was stopped); the leader stops the vault.
+    function settleStop() public {
+        if (vault.totalOwed() != 0 && !vault.emergency()) {
+            _record("liveness: a withdrawal is stuck", string.concat("owed ", vm.toString(vault.totalOwed())));
+        }
+        if (!vault.emergency()) {
+            _call(K_STOP, leader, abi.encodeCall(vault.triggerEmergency, (0, perps, new uint32[](0), new uint64[](0))));
+            stops++;
+        }
+    }
+
+    /// @notice One round of paying withdrawals as anyone can: time for the next closing round, reactivate what is
+    ///         hidden, processWithdrawal on the round that holds the measurement, on withdrawals (paid or not) whose
+    ///         round is still going out or whose closing cost is still held, and on up to 10 unpaid withdrawals; closeFor
+    ///         on the first unpaid one; a few blocks (every fourth round the whole credit window).
+    function settlePayRound(uint256 round) public {
+        {
+            _queueWarp(factory.tunables().closeRetryDelay);
+            _advance(1);
+            _reactivateHidden();
+            uint256 measuring = vault.measuring();
+            if (measuring != 0) {
+                _call(
+                    K_PROCESS, outsiders[0], abi.encodeCall(vault.processWithdrawal, (measuring - 1, new uint32[](0)))
+                );
+            }
+            _pushOpenRounds();
+            uint256 next = vault.nextWithdrawalId();
+            uint256 first = type(uint256).max;
+            uint256 tries;
+            for (uint256 id = vault.payHead(); id < next && tries < 10; id++) {
+                if (vault.withdrawal(id).paid) continue;
+                if (first == type(uint256).max) first = id;
+                tries++;
+                _call(K_PROCESS, outsiders[0], abi.encodeCall(vault.processWithdrawal, (id, new uint32[](0))));
+            }
+            if (first != type(uint256).max && !vault.withdrawal(first).paid) {
+                _call(K_CLOSEFOR, outsiders[0], abi.encodeCall(vault.closeFor, (first, new uint32[](0))));
+            }
+            _advance(round % 4 == 3 ? factory.tunables().coreCreditBlocks + 1 : 3);
+            _end();
+        }
+    }
+
+    /// @dev A `distribute` that reverted `PositionsOpen` while nothing an order can close is left (every perp flat,
+    ///      every tracked token's whole lots worth less than the 10 USD order minimum at its oracle, no HyperCore vault
+    ///      equity): the distribution must never wait on a balance no sale can take
+    ///      (StrictRandomRegressions.test_fixed_subLotTokenDustDoesNotBlockTheDistribution). Counts balances worth 10
+    ///      USD or more whose sellable part is less, which the old dust test waited on.
+    function _checkDustBlock(bool ok, bytes memory ret) internal {
+        TrackedSpot[] memory tracked = _tracked();
+        bool subLot;
+        for (uint256 i = 0; i < spotAssets.length; i++) {
+            uint32 asset = spotAssets[i];
+            if (!_isTracked(tracked, spotToken[asset])) continue;
+            uint256 bal = core.readSpotBalance(address(vault), spotToken[asset]).total;
+            uint256 px = oracle.px(spotOraclePerp[asset]);
+            // Lots of 0.01 token (1e6 wei); value = wei x raw oracle / 1e6 (USDC, 6 decimals).
+            if ((bal / 1e6 * 1e6) * px / 1e6 >= vault.DUST_USD()) return;
+            if (bal * px / 1e6 >= vault.DUST_USD()) subLot = true;
+        }
+        if (subLot) subLotDustSeen++;
+        if (ok || ret.length < 4 || bytes4(ret) != IOpenVault.PositionsOpen.selector) return;
+        for (uint256 i = 0; i < perps.length; i++) {
+            if (core.readPosition(address(vault), perps[i]).szi != 0) return;
+        }
+        (,,, address[] memory coreVaults) = vault.lists();
+        if (coreVaults.length != 0) return;
+        _record("token stuck under the minimum", "distribute waits on a balance no order can sell");
+    }
+
+    /// @dev processWithdrawal on up to 10 withdrawals (paid or not) whose closing round is still going out or whose
+    ///      closing cost is still held.
+    function _pushOpenRounds() internal {
+        uint256 next = vault.nextWithdrawalId();
+        uint256 pushed;
+        for (uint256 id = ledgerCursor; id < next && pushed < 10; id++) {
+            Withdrawal memory w = vault.withdrawal(id);
+            (, bool roundDone) = vault.closedInRound(id, 0);
+            if (vault.closeCost(id).held == 0 && (w.round == 0 || roundDone)) continue;
+            pushed++;
+            _call(K_PROCESS, outsiders[0], abi.encodeCall(vault.processWithdrawal, (id, new uint32[](0))));
+        }
+    }
+
+    function _reactivateHidden() internal {
+        for (uint256 i = 0; i < perps.length; i++) {
+            if (core.readPosition(address(vault), perps[i]).szi == 0) continue;
+            (, AssetState memory s) = vault.activeMarkets(perps[i]);
+            if (!s.active) _call(K_REACTIVATE, outsiders[0], abi.encodeCall(vault.reactivate, (perps[i])));
+        }
+        TrackedSpot[] memory tracked = _tracked();
+        for (uint256 i = 0; i < spotAssets.length; i++) {
+            if (_isTracked(tracked, spotToken[spotAssets[i]]) || _tokenValue(spotAssets[i]) < vault.DUST_USD()) {
+                continue;
+            }
+            _call(K_REACTIVATE, outsiders[0], abi.encodeCall(vault.reactivate, (spotAssets[i])));
+        }
+    }
+
+    /// @notice One round of the distribution as anyone can run it: emergencyClose until nothing is due, blocks for the
+    ///         fills, distribute. (A stop cancels resting orders by HyperCore order id, `emergencyCancel`; the simulator
+    ///         cannot match order ids, so `settleAll` drops them directly before the first round.)
+    function settleDistRound(uint256 round) public {
+        {
+            _queueWarp(vault.EMERGENCY_STEP_DELAY());
+            _advance(1);
+            _reactivateHidden();
+            for (uint256 k = 0; k < 6; k++) {
+                (bool ok,) = _call(K_ECLOSE, outsiders[1], abi.encodeCall(vault.emergencyClose, (perps)));
+                if (!ok) break;
+            }
+            _advance(round % 4 == 3 ? factory.tunables().coreCreditBlocks + 1 : 3);
+            for (uint256 k = 0; k < 3 && !distributionDone; k++) {
+                (bool done, bytes memory ret) =
+                    _call(K_DISTRIBUTE, outsiders[1], abi.encodeCall(vault.distribute, (10)));
+                _checkDustBlock(done, ret);
+                if (done) {
+                    uint256 paid = abi.decode(ret, (uint256));
+                    // Done once a call pays nobody with every round through, nothing left to share (below dust idle
+                    // on HyperEVM and free on HyperCore; a call that asked HyperCore for USDC pays it a block later)
+                    // and nothing owed: `distribute` alone settles every closing cost still held and pays the refunds
+                    // (StrictRandomRegressions.test_fixed_distributeSettlesEveryHoldAfterAStop); no processWithdrawal
+                    // is called after the stop.
+                    // Review 3: and no USDC asked from HyperCore still on its way (neither free there nor idle here
+                    // yet): the last request two blocks old.
+                    distributionDone = paid == 0 && vault.paidPerShare() != 0
+                        && vault.distributeCursor() >= vault.holderCount() && vault.idleAssets() < vault.DUST_USD()
+                        && _coreFree() < vault.DUST_USD() && vault.lastFundsRequestBlock() + 2 <= block.number;
+                    if (distributionDone && vault.totalOwed() != 0) {
+                        // Refunds or holds still settling (a hold whose orders may still be landing, USDC asked from
+                        // HyperCore a block ago): later calls finish them.
+                        holdsLeftAfterDistribution++;
+                        distributionDone = false;
+                    }
+                }
+                _advance(2);
+            }
+            _end();
+        }
+    }
+
+    /// @notice After the distribution: every holder paid every round, nothing owed, nothing left on HyperEVM.
+    function settleChecks() public {
+        settled = true;
+        if (!distributionDone) {
+            _record("liveness: distribution stuck", "");
+            return;
+        }
+        if (vault.totalOwed() != 0) _record("liveness: owed after stop", "");
+        uint256 pps = vault.paidPerShare();
+        for (uint256 i = 0; i < depositors.length + 2; i++) {
+            address h = i < depositors.length ? depositors[i] : i == depositors.length ? leader : feeRouter;
+            if (vault.balanceOf(h) != 0 && vault.holderPaidPerShare(h) != pps) {
+                _record("liveness: holder unpaid", vm.toString(h));
+            }
+        }
+        if (vault.idleAssets() >= vault.DUST_USD()) _record("liveness: USDC undistributed", "");
+    }
+
+    /*//////////////////////////////////////////////////////////////
+                                 Helpers
+    //////////////////////////////////////////////////////////////*/
+
+    function _record(bytes32 what, string memory detail) internal {
+        violationCount[what]++;
+        if (tolerated[what]) return;
+        violations++;
+        if (bytes(firstViolation).length == 0) {
+            firstViolation = string.concat(_str(what), " | ", detail, " | step ", vm.toString(step));
+        }
+    }
+
+    function _fail(string memory what) internal {
+        _record(_b32(what), what);
+    }
+
+    function _b32(string memory s) internal pure returns (bytes32 r) {
+        bytes memory b = bytes(s);
+        assembly {
+            r := mload(add(b, 32))
+        }
+        if (b.length < 32) r &= bytes32(type(uint256).max << (8 * (32 - b.length)));
+    }
+
+    function _str(bytes32 b) internal pure returns (string memory) {
+        uint256 n;
+        while (n < 32 && b[n] != 0) n++;
+        bytes memory s = new bytes(n);
+        for (uint256 i = 0; i < n; i++) {
+            s[i] = b[i];
+        }
+        return string(s);
+    }
+
+    function _nav() internal view returns (int256) {
+        try vault.netAssets() returns (int256 nav) {
+            return nav;
+        } catch {
+            return type(int256).min;
+        }
+    }
+
+    function _price() internal view returns (uint256) {
+        try vault.sharePrice() returns (uint256 p) {
+            return p;
+        } catch {
+            return 0;
+        }
+    }
+
+    function _diff(uint256 a, uint256 b) internal pure returns (uint256) {
+        return a > b ? a - b : b - a;
+    }
+
+    function _holder(uint256 who) internal view returns (address) {
+        uint256 n = depositors.length + 1;
+        uint256 pick = who % n;
+        return pick == depositors.length ? leader : depositors[pick];
+    }
+
+    function _outsider(uint256 who) internal view returns (address) {
+        return outsiders[who % outsiders.length];
+    }
+
+    function _anyone(uint256 who) internal view returns (address) {
+        uint256 pick = who % 4;
+        if (pick == 0) return _outsider(who >> 2);
+        if (pick == 1) return _holder(who >> 2);
+        if (pick == 2) return trader;
+        return outsiders[outsiders.length - 1];
+    }
+
+    function _isDepositor(address a) internal view returns (bool) {
+        for (uint256 i = 0; i < depositors.length; i++) {
+            if (depositors[i] == a) return true;
+        }
+        return false;
+    }
+
+    function _pickId(uint256 seed) internal view returns (uint256) {
+        uint256 next = vault.nextWithdrawalId();
+        if (next == 0 || seed % 11 == 0) return next + seed % 3;
+        // Mostly the unpaid ones near the head.
+        uint256 head = vault.payHead();
+        if (seed % 3 != 0 && head < next) return head + (seed >> 4) % (next - head);
+        return seed % next;
+    }
+
+    function _pickAsset(uint256 seed) internal view returns (uint32) {
+        uint256 pick = (seed >> 2) % (perps.length + spotAssets.length + 1);
+        if (pick < perps.length) return perps[pick];
+        if (pick < perps.length + spotAssets.length) return spotAssets[pick - perps.length];
+        return 999;
+    }
+
+    /// @dev USDC HyperCore could send to HyperEVM now (as the vault counts it): spot minus holds, withdrawable margin.
+    function _coreFree() internal returns (uint256) {
+        PrecompileLib.SpotBalance memory spot = core.readSpotBalance(address(vault), 0);
+        return (spot.total > spot.hold ? spot.total - spot.hold : 0) / 100 + core.hlWithdrawable(address(vault));
+    }
+
+    function _someHidden(uint32 fallback_) internal returns (uint32) {
+        (uint32[] memory active,) = vault.activeMarkets(0);
+        for (uint256 i = 0; i < perps.length; i++) {
+            if (core.readPosition(address(vault), perps[i]).szi != 0 && !_contains(active, perps[i])) return perps[i];
+        }
+        TrackedSpot[] memory tracked = _tracked();
+        for (uint256 i = 0; i < spotAssets.length; i++) {
+            if (!_isTracked(tracked, spotToken[spotAssets[i]]) && _tokenValue(spotAssets[i]) >= vault.DUST_USD()) {
+                return spotAssets[i];
+            }
+        }
+        return fallback_;
+    }
+
+    function _someActive(uint32 fallback_, uint256 seed) internal view returns (uint32) {
+        (uint32[] memory active,) = vault.activeMarkets(0);
+        TrackedSpot[] memory tracked = _tracked();
+        uint256 n = active.length + tracked.length;
+        if (n == 0) return fallback_;
+        uint256 pick = (seed >> 16) % n;
+        return pick < active.length ? active[pick] : uint32(SPOT_ASSET_OFFSET + tracked[pick - active.length].spotIndex);
+    }
+
+    function _someListedPerps(uint256 seed) internal view returns (uint32[] memory list) {
+        uint256 n = seed % 4;
+        list = new uint32[](n);
+        for (uint256 i = 0; i < n; i++) {
+            list[i] = perps[uint256(keccak256(abi.encode(seed, i))) % perps.length];
+        }
+    }
+
+    /// @dev A limit price `offBps` from the perp's oracle (at most 0.99% inside the 1% band when offBps < 100),
+    ///      crossing for a buy above it / a sell below it, rounded to the tick.
+    function _limitNear(uint32 perp, bool isBuy, uint256 offBps) internal view returns (uint64) {
+        uint256 o = uint256(oracle.px(perp)) * 1e4;
+        uint256 px = isBuy ? o * (BPS + offBps) / BPS : o * (BPS - offBps) / BPS;
+        return uint64(px / 1e4 * 1e4);
+    }
+
+    function _fundUser(address user, uint256 amount) internal {
+        if (usdc.balanceOf(user) < amount) deal(address(usdc), user, usdc.balanceOf(user) + amount + 100_000e6);
+        if (usdc.allowance(user, address(vault)) < amount) {
+            vm.prank(user);
+            usdc.approve(address(vault), type(uint256).max);
+        }
+    }
+
+    function _tracked() internal view returns (TrackedSpot[] memory list) {
+        (,, list,) = vault.lists();
+    }
+
+    function _isTracked(TrackedSpot[] memory list, uint64 token) internal pure returns (bool) {
+        for (uint256 i = 0; i < list.length; i++) {
+            if (list[i].token == token) return true;
+        }
+        return false;
+    }
+
+    function _contains(uint32[] memory list, uint32 x) internal pure returns (bool) {
+        for (uint256 i = 0; i < list.length; i++) {
+            if (list[i] == x) return true;
+        }
+        return false;
+    }
+
+    /// @dev The vault's balance of `asset`'s token at its oracle (USDC, 6 decimals).
+    function _tokenValue(uint32 asset) internal returns (uint256) {
+        uint256 bal = core.readSpotBalance(address(vault), spotToken[asset]).total;
+        return bal * oracle.px(spotOraclePerp[asset]) / 1e6;
+    }
+
+    /// @dev Which listed tokens are tracked, one bit each.
+    function _trackedMask() internal view returns (uint256 mask) {
+        TrackedSpot[] memory tracked = _tracked();
+        for (uint256 i = 0; i < spotAssets.length; i++) {
+            if (_isTracked(tracked, spotToken[spotAssets[i]])) mask |= 1 << i;
+        }
+    }
+
+    /// @dev The value of tokens that joined the tracked list during the call, minus that of tokens that left it.
+    function _trackedChange() internal returns (int256 change) {
+        uint256 nowMask = _trackedMask();
+        for (uint256 i = 0; i < spotAssets.length; i++) {
+            bool was = c.trackedBefore & (1 << i) != 0;
+            bool is_ = nowMask & (1 << i) != 0;
+            if (was == is_) continue;
+            int256 v = int256(_tokenValue(spotAssets[i]));
+            change += is_ ? v : -v;
+        }
+    }
+
+    function _balancesHash() internal view returns (bytes32 h) {
+        h = keccak256(abi.encode(vault.balanceOf(leader), vault.balanceOf(feeRouter)));
+        for (uint256 i = 0; i < depositors.length; i++) {
+            h = keccak256(abi.encode(h, vault.balanceOf(depositors[i])));
+        }
+    }
+
+    function _ingestExistingWithdrawals() internal {}
+}

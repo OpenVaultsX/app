@@ -1,6 +1,5 @@
 'use client';
 
-import { sharesValue } from '@/lib/vaults/math';
 import { useQuery } from '@tanstack/react-query';
 import type { Address } from 'viem';
 import { useAccount, useConfig } from 'wagmi';
@@ -8,6 +7,8 @@ import { getPublicClient, readContract, readContracts } from 'wagmi/actions';
 
 import { chain, deployment } from '@/lib/config/network';
 import { openVaultAbi, vaultAccountAbi, vaultAccountFactoryAbi } from '@/lib/contracts';
+import { usdcToNumber } from '@/lib/utils/format';
+import { sharesValue } from '@/lib/vaults/math';
 
 /** USD (6 decimals → number) the connected wallet holds in each vault, ours or Hyperliquid's through its account. */
 export type MyDeposits = Map<string, number>;
@@ -40,7 +41,7 @@ export function useMyDeposits(ourVaults: readonly Address[]) {
         ourVaults.forEach((vault, i) => {
           const shares = reads[2 * i]?.result as bigint | undefined;
           const price = reads[2 * i + 1]?.result as bigint | undefined;
-          if (shares && price) mine.set(vault.toLowerCase(), Number(sharesValue(shares, price)) / 1e6);
+          if (shares && price) mine.set(vault.toLowerCase(), usdcToNumber(sharesValue(shares, price)));
         });
       }
 
@@ -81,7 +82,7 @@ export function useMyDeposits(ourVaults: readonly Address[]) {
         if (!result) return;
         // Out of a vault but not yet sent on (`collect`) or paid (`claim`) still counts, so the vault page stays listed.
         const [equity, , onCore, claimable] = result;
-        const usd = Number(equity + onCore + claimable) / 1e6;
+        const usd = usdcToNumber(equity + onCore + claimable);
         if (usd > 0) mine.set(target, usd);
       });
       return mine;

@@ -9,6 +9,8 @@ import {HLConstants} from "@hyper-evm-lib/src/common/HLConstants.sol";
 import {CoreSimulatorLib} from "@hyper-evm-lib/test/simulation/CoreSimulatorLib.sol";
 
 import {OpenVault} from "../../src/OpenVault.sol";
+import {VaultFactory} from "../../src/VaultFactory.sol";
+import {IOpenVault} from "../../src/interfaces/IOpenVault.sol";
 import {TradingMode} from "../../src/types/VaultTypes.sol";
 import {VaultTestBase} from "../utils/VaultTestBase.sol";
 
@@ -61,7 +63,11 @@ contract StrictHandler is Test {
     /// @dev The leader sends an order with a random market, price (oracle ±3%), size (up to ~1.5× the cap) and flags.
     function placeOrder(uint256 assetSeed, uint256 pxSeed, uint256 szSeed, uint256 flags) external {
         if (vault.emergency()) return;
-        // Let pending transfers and orders land first, so the NAV seen here is the one the vault will see.
+        // Let pending transfers and orders land first. The rules are then read in the block the order is sent in
+        // (`_send` adds no block): the NAV that sizes an order is the one of its own block. A block earlier it can
+        // differ by a whole deposit: a landed deposit that a loss makes read as unseen again counts twice in
+        // `netAssets` until `pendingToCoreUntil` (residual R3-R5), and an order in the block the window ends is
+        // sized without it.
         _nextBlocks(1);
         Order memory o = _randomOrder(assetSeed, pxSeed, szSeed, flags);
         (bool navKnown, uint256 cap) = _cap();
@@ -84,6 +90,7 @@ contract StrictHandler is Test {
     function outsiderOrder(uint256 who, uint256 szSeed) external {
         Order memory o = Order(HYPE_PERP, true, uint64(_oracleE8()), uint64(bound(szSeed, 1e6, 1e8)), false, 3);
         address caller = who % 3 == 0 ? alice : who % 3 == 1 ? stranger : address(vault.factory());
+        _nextBlocks(1);
         (bool ok,,) = _send(caller, o, false);
         if (ok) ruleBreakingOrderSent = true;
     }
@@ -132,6 +139,7 @@ contract StrictHandler is Test {
         int64 szi = PrecompileLib.position(address(vault), HYPE_PERP).szi;
         Order memory o;
         o.asset = HYPE_PERP;
+        _nextBlocks(1);
         (bool ok, uint256 sent, Order memory got) = _send(stranger, o, true);
         if (!vault.emergency()) {
             if (ok) emergencyRuleBroken = true;
@@ -171,14 +179,14 @@ contract StrictHandler is Test {
         o.tif = (flags >> 3) % 2 == 0 ? HLConstants.LIMIT_ORDER_TIF_IOC : HLConstants.LIMIT_ORDER_TIF_GTC;
     }
 
-    /// @dev Sends an order as `caller` and returns whether the call went through, how many limit orders from the
-    ///      vault reached CoreWriter during it, and the last of them decoded.
+    /// @dev Sends an order as `caller` in the current block and returns whether the call went through, how many limit
+    ///      orders from the vault reached CoreWriter during it, and the last of them decoded. The caller moves to a new
+    ///      block first: pending EVM->Core transfers must land before the logs are taken (the simulator reads them
+    ///      from the logs).
     function _send(address caller, Order memory o, bool emergencyPath)
         internal
         returns (bool ok, uint256 sent, Order memory got)
     {
-        // Pending EVM->Core transfers must land before the logs are taken: the simulator reads them from the logs.
-        _nextBlocks(1);
         vm.recordLogs();
         vm.prank(caller);
         if (emergencyPath) {
@@ -203,17 +211,18 @@ contract StrictHandler is Test {
     uint128 internal lastCloid;
 
     /// @dev The vault's exposure cap, recomputed from its public state: positions as of the block's start, opening IOCs
-    ///      the positions have not grown by yet, resting opening orders, and this order, at most MAX_EXPOSURE_BPS of
-    ///      the NAV.
+    ///      the positions have not grown by yet, resting opening orders, and this order, at most the vault's
+    ///      `maxExposureBps` of the NAV.
     function _underExposureCap(uint256 notional) internal view returns (bool) {
         int256 nav = vault.netAssets();
         if (nav <= 0) return false;
         uint256 positions = PrecompileLib.accountMarginSummary(0, address(vault)).ntlPos;
-        uint256 recent = block.number > vault.recentOpenBlock() + vault.CORE_CREDIT_BLOCKS() ? 0 : vault.recentOpen();
+        uint256 window = VaultFactory(vault.factory()).tunables().coreCreditBlocks;
+        uint256 recent = block.number > vault.recentOpenBlock() + window ? 0 : vault.recentOpen();
         uint256 base = recent == 0 ? positions : vault.recentOpenBase();
         uint256 landed = positions > base ? positions - base : 0;
         uint256 exposure = positions + (recent > landed ? recent - landed : 0) + vault.restingOpen() + notional;
-        return exposure <= uint256(nav) * vault.MAX_EXPOSURE_BPS() / 10_000;
+        return exposure <= uint256(nav) * vault.maxExposureBps() / 10_000;
     }
 
     function _ordersFromLogs(Vm.Log[] memory logs) internal view returns (uint256 sent, Order memory got) {
@@ -311,6 +320,44 @@ contract StrictInvariantTest is VaultTestBase {
         }
         assertGt(handler.emergencyOrders(), 0);
         assertFalse(handler.emergencyRuleBroken());
+    }
+
+    /// @notice Regression (bounded deep run, 2026-12-26): the handler read the size cap a block before the order. A
+    ///         deposit landed, nobody settled it, and a loss made it read as unseen again, so `netAssets` counted it
+    ///         twice until `pendingToCoreUntil` (residual R3-R5). An order sent in the block the window ends is sized by
+    ///         the NAV that counts it once: `OrderTooLarge` is right. The handler now reads the rules in the order's
+    ///         own block (`placeOrder`, `_send`), where its NAV and the vault's are the same.
+    function test_regression_orderSizedByTheNavOfItsOwnBlock() public {
+        _deposit(vault, alice, 20_000e6);
+        // A 10,100 USD long (under half the ~21,000 USD NAV), executed.
+        vm.prank(leader);
+        vault.placeOrder(HYPE_PERP, true, 25.25e8, 400e8, false, HLConstants.LIMIT_ORDER_TIF_IOC, 0);
+        _nextBlocks(2);
+
+        // A deposit that lands, then a loss of about 400 USD before any call settles it.
+        vm.prank(alice);
+        vault.deposit(4000e6, type(uint256).max);
+        uint256 until = vault.pendingToCoreUntil();
+        _nextBlocks(2);
+        handler.moveOracle(242_500);
+        while (block.number < until - 1) {
+            _nextBlocks(1);
+        }
+        int256 navTwice = vault.netAssets();
+        _nextBlocks(1);
+        int256 nav = vault.netAssets();
+        assertEq(navTwice - nav, 4000e6, "the view counted the landed deposit twice until the window ended");
+
+        // Under half the NAV read a block earlier, over half the NAV of the order's block.
+        uint256 px = 24.25e8;
+        uint256 sz = (uint256(navTwice + nav) / 4) * 1e10 / px / 1e6 * 1e6;
+        uint256 notional = sz * px / 1e10;
+        uint256 cap = uint256(nav) * vault.maxOrderNotionalBps() / 10_000;
+        assertGt(notional, cap);
+        assertLe(notional, uint256(navTwice) * vault.maxOrderNotionalBps() / 10_000);
+        vm.prank(leader);
+        vm.expectRevert(abi.encodeWithSelector(IOpenVault.OrderTooLarge.selector, notional, cap));
+        vault.placeOrder(HYPE_PERP, false, uint64(px), uint64(sz), false, HLConstants.LIMIT_ORDER_TIF_IOC, 0);
     }
 
     /// @notice Strict mode: every order that reached CoreWriter came from the leader, was on a listed market, within

@@ -7,13 +7,14 @@ import { useAccount, useBalance, useReadContracts } from 'wagmi';
 
 import { chain, deployment } from '@/lib/config/network';
 import { vaultAccountFactoryAbi } from '@/lib/contracts';
+import { sameAddress } from '@/lib/utils/address';
 import { formatBps } from '@/lib/utils/format';
 import Card from '@/ui/Card/Card';
 
 import AdminRow from './AdminRow';
 import OwnerBadge from './OwnerBadge';
 import PauseSwitch from './PauseSwitch';
-import { parseHype, parseTargetPause, same, withBps, type Send } from './admin';
+import { parseHype, parseTargetPause, withBps, type Send } from './admin';
 
 import styles from './AdminPanel.module.scss';
 
@@ -40,7 +41,7 @@ const AccountsCard: React.FC<{ send: Send; pending: boolean }> = ({ send, pendin
   const accountsPaused = (accountReads.data?.[3]?.result as boolean | undefined) ?? false;
   const accountCount = (accountReads.data?.[4]?.result as bigint | undefined) ?? 0n;
   const accountFactoryHype = useBalance({ address: accountFactory, chainId: chain.id });
-  const isAccountOwner = same(user, accountOwner);
+  const isAccountOwner = sameAddress(user, accountOwner);
 
   const accountCall = (functionName: string, args: unknown[]) =>
     send(accountFactory, vaultAccountFactoryAbi as Abi, functionName, args);

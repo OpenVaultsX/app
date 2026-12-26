@@ -198,15 +198,18 @@ contract StrictCancelTest is VaultTestBase {
         vm.stopPrank();
     }
 
+    /// @dev Rule since the list caps were removed (docs/design/NO_LIST_CAPS.md): a strict vault's market list has no
+    ///      cap (was `TooMany` past MAX_MARKETS); listing walks nothing until the vault trades a market.
     function test_strictMarketLimit() public {
         VaultParams memory params = _params(TradingMode.Strict);
         params.markets = new uint32[](33);
         for (uint32 i = 0; i < 33; i++) {
             params.markets[i] = i;
         }
-        vm.prank(leader);
-        vm.expectRevert(IOpenVault.TooMany.selector);
-        factory.createVault{value: CREATION_FEE}(params, SEED);
+        OpenVault vault = _createVault(params);
+        assertEq(_markets(vault).length, 33);
+        (uint32[] memory active,) = vault.activeMarkets(0);
+        assertEq(active.length, 0);
     }
 
     function test_emergencyCancel_onlyInEmergency() public {

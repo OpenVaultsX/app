@@ -54,3 +54,8 @@ runs = 50000
 runs = 5000
 depth = 200
 fail_on_revert = false
+
+# The deep campaign's liveness drive (afterInvariant) walks large states through the simulator; the default
+# per-test gas limit runs out there before any contract does (seen 2026-12-26: OutOfGas inside the simulator).
+[profile.deep]
+gas_limit = "18446744073709551615"

@@ -1,11 +1,16 @@
 // SPDX-License-Identifier: MIT
 pragma solidity 0.8.28;
 
-import {PlatformParams, VaultParams, VaultState} from "../types/VaultTypes.sol";
+import {PlatformParams, PlatformTunables, VaultParams, VaultState} from "../types/VaultTypes.sol";
 
-/// @notice Events and errors of OpenVault and OpenVaultOps (which share them through OpenVaultBase).
+/// @notice Events and errors of OpenVault and its modules (OpenVaultQueue, OpenVaultOps, OpenVaultStop, which share
+///         them through OpenVaultBase) and of the libraries they link (CoreValuation, CoreOrders), which emit and
+///         revert with them on the vault's behalf.
 interface IOpenVault {
     event Activated(address indexed builder, address indexed agent);
+    /// @notice `approveBuilder` sent HyperCore an approval of the platform's current builder fee: up to `maxFeeRate`
+    ///         (tenths of a basis point) for `builder`.
+    event BuilderApproved(address indexed builder, uint64 maxFeeRate);
     /// @notice Shares minted for a deposit (`assets` after the platform fee) at `price`.
     event Deposited(address indexed user, uint256 assets, uint256 shares, uint256 price);
     /// @notice Shares burned for a withdrawal: `assets` owed, `closeNotional` of positions closed for it at a
@@ -26,6 +31,8 @@ interface IOpenVault {
     event DrawdownSeen(uint256 price);
     /// @notice The USDC contract refused a payout or refund to `owner`; it waits for them in `unclaimed`.
     event PaymentHeld(address indexed owner, uint256 amount);
+    /// @notice `owner` claimed `amount` of what was held for them (`claimHeld`), sent to `to`.
+    event HeldClaimed(address indexed owner, address indexed to, uint256 amount);
     event WithdrawalPaid(uint256 indexed id, address indexed user, uint256 assets);
     event CoreFundsRequested(address indexed caller, uint64 usd);
     /// @notice `user`'s withdrawal paid the performance fee on their gain: shares moved to the leader and the platform.
@@ -41,13 +48,25 @@ interface IOpenVault {
     event OrderPlaced(uint32 indexed asset, bool isBuy, uint64 limitPx, uint64 sz, bool reduceOnly, uint128 cloid);
     event OrderCancelled(uint32 indexed asset, uint128 cloid);
     event MarketAdded(uint32 indexed asset);
+    /// @notice Strict mode: listed market `asset` may hold something now (an order that may open it or buy it), so
+    ///         every walk reads it until `MarketPruned`.
+    event MarketActivated(uint32 indexed asset);
+    /// @notice Strict mode: market `asset` was empty with no order on its way, so walks no longer read it.
+    event MarketPruned(uint32 indexed asset);
     event PerpDexAdded(uint32 indexed dex);
+    /// @notice The NAV no longer reads perp dex `dex` (empty).
+    event PerpDexRemoved(uint32 indexed dex);
     event SpotTracked(uint64 indexed token, uint64 spotIndex);
+    /// @notice The NAV no longer reads spot token `token` (empty).
+    event SpotUntracked(uint64 indexed token);
     event CoreVaultTracked(address indexed vault);
+    /// @notice The NAV no longer reads the vault's equity in HyperCore vault `vault` (empty).
+    event CoreVaultUntracked(address indexed vault);
     event EmergencyTriggered(address indexed caller, uint8 reason);
-    /// @notice Withdrawal `id`'s closes cost `cost` (slippage and taker fees against the request block's mark, at
-    ///         most what was held back); the rest of what was held back is owed to its owner as withdrawal `refundId`
-    ///         (none when `refund` is 0).
+    /// @notice Withdrawal `id`'s closes cost `cost` (strict mode: slippage and taker fees against their send blocks'
+    ///         mark or oracle as measured over its first round, or the fixed estimate `closeCost(id).keep` when the
+    ///         round could not be measured, at most what was held back); the rest of what was held back is owed to its
+    ///         owner as withdrawal `refundId` (none when `refund` is 0).
     event CloseCostSettled(uint256 indexed id, uint256 cost, uint256 refund, uint256 refundId);
     /// @notice After a stop: a distribution round sets `assets` USDC aside for the holders, shared over all shares;
     ///         each has been given `paidPerShare` (USDC per share, 18 decimals) so far.
@@ -76,7 +95,6 @@ interface IOpenVault {
     error SharesLocked(uint256 until);
     error VaultInsolvent();
     error UnknownWithdrawal();
-    error AlreadyPaid();
     error AgentReused(address agent);
     error MarketNotAllowed(uint32 asset);
     error PriceOutOfBand(uint64 limitPx, uint256 oraclePx);
@@ -87,6 +105,12 @@ interface IOpenVault {
     error EmergencyConditionNotMet();
     error MarketsNotSorted();
     error TooMany();
+    /// @notice Strict mode: the order would add an asset to an active set that already holds `max` (MAX_ACTIVE);
+    ///         `prune` an empty one first.
+    error TooManyOpen(uint256 max);
+    /// @notice `prune` or an untrack found the market, dex, token or HyperCore vault still holding something, with an
+    ///         order counted or on its way, or not on the list; or `prune` came while a closing round is partly sent.
+    error CannotPrune();
     error ZeroAddress();
     error InvalidTraderExpiry(uint64 expiry);
     error MarkOffOracle(uint256 markPx, uint256 oraclePx);
@@ -101,6 +125,7 @@ interface IOpenVaultCore is IOpenVault {
         external
         payable;
 
+    function activate() external;
     function deposit(uint256 assets, uint256 maxPrice) external returns (uint256 shares);
     function withdraw(uint256 shares, uint256 minAssets, uint32[] calldata markets) external returns (uint256 id);
     function processWithdrawal(uint256 id, uint32[] calldata markets) external;
@@ -117,4 +142,17 @@ interface ISpotAllowlist {
     function hip3Dex(uint32 dex) external view returns (bool);
     /// @return Block in which the owner last set or removed spot market `spotIndex` (0: never).
     function spotMarketSetAt(uint64 spotIndex) external view returns (uint64);
+}
+
+/// @notice The platform builder fee a vault approves (`approveBuilder`), kept by the VaultFactory.
+interface IPlatformBuilder {
+    /// @return Builder address whose fee vaults approve (0: none).
+    function builder() external view returns (address);
+    /// @return Max builder fee rate vaults approve, in tenths of a basis point.
+    function builderMaxFeeRate() external view returns (uint64);
+}
+
+/// @notice The platform parameters every vault reads from its VaultFactory when it uses them.
+interface IPlatformTunables {
+    function tunables() external view returns (PlatformTunables memory);
 }

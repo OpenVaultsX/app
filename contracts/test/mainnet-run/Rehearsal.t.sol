@@ -110,6 +110,11 @@ contract RehearsalA is RehearsalBase {
         vm.stopPrank();
         _next(1);
         assertApproxEqAbs(v.netAssets(), nav, 1, "moves between dexes do not change the NAV");
+        // A spot pair enters the NAV with its first buy (active set): the gas HYPE held on spot since A1 enters it
+        // here, and W2, who bought its shares at a price without it, takes its part of that HYPE out in A8.
+        (,,,,,, uint64 hypeMark,,,) = core.perps(HYPE);
+        uint256 gasHypeShare = uint256(core.spot(a, HYPE_TOKEN)) * hypeMark / 1e6 * v.balanceOf(w2) / v.totalSupply();
+        console.log("   W2's part of the gas HYPE", _u(gasHypeShare));
         _open(v, HYPE_SPOT, true, 45e6);
         _open(v, NVDA, true, 46e6);
         _next(1);
@@ -134,7 +139,10 @@ contract RehearsalA is RehearsalBase {
         _payAll();
         _show(v);
         assertEq(v.balanceOf(w2), 0);
-        assertApproxEqAbs(usdc.balanceOf(w2), 110e6, 0.15e6, "everything back less fees and spread");
+        // Withdrawals price held perps at the side worse for the leaver, so W2 gets back at least what it put in less
+        // fees and spread, and at most that plus its part of the gas HYPE.
+        assertGe(usdc.balanceOf(w2) + 0.15e6, 110e6, "everything back less fees and spread");
+        assertLe(usdc.balanceOf(w2), 110e6 + gasHypeShare, "no more than its part of the gas HYPE on top");
         assertEq(core.refused(), 1);
         _next(15);
 
@@ -474,7 +482,8 @@ contract RehearsalIncidents is RehearsalBase {
         assertEq(paid, 2, "both holders paid");
     }
 
-    /// @dev Closes that fill only in part: the retry 30 s later closes what is missing.
+    /// @dev Closes that fill only in part: the next round closes what is missing once the last round's closing cost is
+    ///      measured (`coreCreditBlocks`, 10 blocks, after its call) and 30 s have passed.
     function test_partialFill_processAgainAfter30s() public {
         v = _create(TradingMode.Strict, _six(), address(0), 0.05 ether);
         _next(15);
@@ -499,7 +508,7 @@ contract RehearsalIncidents is RehearsalBase {
         while (!v.withdrawal(id).paid && calls < 6) {
             vm.warp(block.timestamp + 31);
             v.processWithdrawal(id, _none());
-            _next(1);
+            _next(11);
             v.processWithdrawal(id, _none());
             calls++;
         }

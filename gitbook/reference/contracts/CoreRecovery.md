@@ -9,7 +9,7 @@ Brings the vault's money back to its main perp balance from places on its own Hy
 
 External library: runs via DELEGATECALL, so `address(this)` is the vault.
 
-Source: `src/libraries/CoreRecovery.sol:14`
+Source: `src/libraries/CoreRecovery.sol:16`
 
 ## Functions
 

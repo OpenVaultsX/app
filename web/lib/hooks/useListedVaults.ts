@@ -8,6 +8,7 @@ import { useVaultHistories } from '@/lib/hooks/useVaultHistory';
 import { useVaultList } from '@/lib/hooks/useVaults';
 import { apr, returnOver, windowed } from '@/lib/performance/metrics';
 import { TradingMode } from '@/lib/types/vault';
+import { usdcToNumber } from '@/lib/utils/format';
 import { isEmptyVault } from '@/lib/vaults/empty';
 import { pathFigures, type ListedVault, type VaultTag } from '@/lib/vaults/listing';
 
@@ -52,7 +53,7 @@ export function useListedVaults() {
           leader: vault.state.leader,
           depositsClosed: vault.depositsClosed,
           tags,
-          tvl: vault.netAssets !== null ? Number(vault.netAssets) / 1e6 : 0,
+          tvl: vault.netAssets !== null ? usdcToNumber(vault.netAssets) : 0,
           month: isEmptyVault(vault.netAssets) ? null : returnOver(points, MONTH),
           apr: isEmptyVault(vault.netAssets) ? null : apr(points),
           week: isEmptyVault(vault.netAssets) ? null : returnOver(points, 7 * 86_400),

@@ -1,5 +1,7 @@
 import { encodeAbiParameters, type Address, type Hex } from 'viem';
 
+import { isMainPerpAsset } from '@/lib/types/market';
+
 /**
  * Money on the vault's Hyperliquid account in places the share price does not count (the contract cannot see or
  * value them on-chain), read from the Hyperliquid API. An API key can move money there; until someone brings it back
@@ -141,3 +143,38 @@ export function outsideFunds(input: OutsideInput): OutsideItem[] {
 
 /** The USD the share price leaves out (priced items only). */
 export const outsideTotal = (items: readonly OutsideItem[]) => items.reduce((sum, item) => sum + (item.usd ?? 0), 0);
+
+/** A listed market the vault holds something in that its walks do not read (OpenVault.reactivate brings it back). */
+export type HiddenMarket = { asset: number; label: string };
+
+/**
+ * Listed markets of a strict vault that the Hyperliquid API shows a position or token balance in while the contract
+ * does not count them: a main-dex perp outside the active set (an order that filled after the market was pruned), or
+ * a listed token off the tracked list (a buy that filled after a prune, or tokens sent to the account). Only a hint:
+ * the contract decides (`reactivate` reverts for a flat market or less than 10 USD of a token), so the page simulates
+ * the call before offering it.
+ */
+export function hiddenMarketCandidates(input: {
+  /** Listed markets (OpenVault.lists()[0]): perp ids, spot pairs as 10000 + spot index. */
+  listed: readonly number[];
+  /** Active perps (activeMarkets()[0]) and tracked spot pairs as 10000 + spot index. */
+  active: readonly number[];
+  markets: readonly { kind: string; asset: number; coin: string; label: string }[];
+  /** Coins of the account's main-dex perp positions and of its token balances above zero. */
+  positionCoins: readonly string[];
+  tokenCoins: readonly string[];
+}): HiddenMarket[] {
+  const active = new Set(input.active);
+  const positions = new Set(input.positionCoins);
+  const tokens = new Set(input.tokenCoins);
+  return input.listed.flatMap((asset) => {
+    if (active.has(asset)) return [];
+    const market = input.markets.find((m) => m.asset === asset);
+    if (!market) return [];
+    const held =
+      market.kind === 'spot'
+        ? tokens.has(market.label.split('/')[0])
+        : isMainPerpAsset(asset) && positions.has(market.coin);
+    return held ? [{ asset, label: market.label }] : [];
+  });
+}

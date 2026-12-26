@@ -12,7 +12,7 @@ Source: `src/FeeRouter.sol:13`
 | Function | Restrictions | What it does |
 |---|---|---|
 | `withdrawHype(address, uint256)` | owner only | Sends HYPE held here (creation fees) to `to`. |
-| `withdraw(address, address, uint256)` | owner only | Sends an ERC-20 held here (USDC, vault shares) to `to`. |
+| `withdraw(address, address, uint256)` | owner only | Sends an ERC-20 held here (USDC) to `to`. Vault shares cannot be transferred: redeem them with `redeemVaultShares`. |
 | `redeemVaultShares(address, uint256, uint256)` | owner only | Redeems vault shares the platform earned as performance fee. The USDC lands here at once when the vault holds it on HyperEVM, otherwise when it is paid (anyone can call the vault's `processWithdrawal`). |
 
 ## Events

@@ -1,3 +1,5 @@
+@use '@/styles/variables';
+
 .art {
   position: absolute;
   inset: 0;
@@ -137,4 +139,15 @@
   85% {
     transform: translate3d(var(--x3), var(--y3), 0) scale(1.04);
   }
+}
+
+// A still ink disc (InkDot): sized by the parent's class.
+.dot {
+  display: block;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  flex: none;
+  background: var(--ink-paper, #{variables.$inkPaper});
+  box-shadow: 0 0 0 1px var(--app-line, transparent);
 }

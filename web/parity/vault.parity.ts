@@ -110,6 +110,12 @@ async function pageView(vault: Address) {
   ]);
   return { details, core: localAccountView(view, orders) };
 }
+/** The platform's tunables (minimum withdrawal, taker fee, close retry delay, …) as every vault reads them. */
+const tunables = () =>
+  pub.readContract({ address: dep.factory, abi: vaultFactoryAbi, functionName: 'tunables' }) as Promise<{
+    takerFeeBps: number;
+    closeRetryDelay: number | bigint;
+  }>;
 const vaultRead = <T>(vault: Address, functionName: string, args: unknown[] = []) =>
   pub.readContract({ address: vault, abi: openVaultAbi, functionName, args } as never) as Promise<T>;
 
@@ -257,12 +263,10 @@ describe('withdrawals', () => {
       shares,
       entryPrice: await vaultRead<bigint>(vault, 'entryPrice', [acct.alice.address]),
       isLeader: false,
-      heldShares: await vaultRead<bigint>(vault, 'balanceOf', [acct.alice.address]),
+      price: (await vaultRead<readonly [bigint, bigint]>(vault, 'quotePrices'))[1],
       details,
       core,
-      unclosedOut: await vaultRead<bigint>(vault, 'unclosedOut', [acct.alice.address]),
-      unclosedSince: Number(await vaultRead<bigint>(vault, 'unclosedSince', [acct.alice.address])),
-      now: await now(),
+      takerFeeBps: (await tunables()).takerFeeBps,
     });
     const receipt = await send('alice', vault, openVaultAbi, 'withdraw', [shares, 0n, markets]);
     const made = events(receipt.logs, vault).find((e) => e.eventName === 'Withdrawn')?.args as {
@@ -293,6 +297,7 @@ describe('withdrawals', () => {
       cash,
       owedThrough,
       lastAsk: 0,
+      retryDelay: Number((await tunables()).closeRetryDelay),
     }).stage;
     const snapshot = await pub.request({ method: 'evm_snapshot' as never });
     await send('bob', vault, openVaultAbi, 'processWithdrawal', [id, []]);

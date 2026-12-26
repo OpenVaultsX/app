@@ -11,13 +11,19 @@
 ## Layout
 ```
 src/
-  OpenVault.sol        one vault (clone)
-  libraries/            CoreValuation (NAV, exposure), CoreOrders (pro-rata close, price band) — external,
-                        linked at deploy, keep OpenVault under the size limit
-  VaultFactory.sol      creation + platform settings
+  OpenVault.sol         one vault (clone): views, creation, forwarding stubs
+  OpenVaultBase.sol     storage, constants and helpers every module inherits (append-only storage)
+  OpenVaultQueue.sol    withdrawals, closing rounds and costs, distribution after a stop   (DELEGATECALL module)
+  OpenVaultOps.sol      leader and trading functions                                     (DELEGATECALL module)
+  OpenVaultStop.sol     deposits, stop, recovery, prune/reactivate, approveBuilder       (DELEGATECALL module)
+  libraries/            CoreValuation (NAV, lists, measurement), CoreOrders (closes, stop steps, price band),
+                        CoreRecovery — external, linked at deploy, keep the vault and its modules under 24 KB
+  VaultFactory.sol      creation + platform settings and tunables
   FeeRouter.sol         platform revenue
+  VaultAccount(Factory) per-depositor accounts; VaultProfiles leader profiles
   interfaces/           IOpenVault: events, errors, external API
   types/VaultTypes.sol  shared structs and enums
+  types/Constants.sol   shared file-level constants
 test/
   utils/VaultTestBase.sol   offline simulator + USDC/CoreDepositWallet mocks
   mocks/                    MockUSDC, MockCoreDepositWallet
@@ -27,7 +33,15 @@ script/Deploy.s.sol         writes deployments/<chainId>.json
 
 ## Patterns
 - **HyperCore access only via `hyper-evm-lib`** (`CoreWriterLib.*`, `PrecompileLib.*`, `HLConstants.*`).
-- **Events and errors live in the interface**, so the web ABI and tests share one definition.
+- **Events and errors live in the interface**, so the web ABI and tests share one definition. A library that emits
+  or reverts on the vault's behalf uses the interface's (`emit IOpenVault.SpotTracked(...)`), never its own copy.
+- **Storage is declared only in `OpenVaultBase`** and only appended to: OpenVault and the three modules must keep one
+  layout (`forge inspect <C> storageLayout`, identical but for the contract name). A variable no longer used stays.
+- **Shared values live once**, as file-level constants in `types/Constants.sol`, imported by contracts and libraries;
+  a public getter is `= Constants.X`. No copies in libraries, no bare `10_000` / `100_000` asset offsets.
+- **Units:** USDC and USD amounts 6 decimals; CoreWriter prices and sizes and `*E8` prices 1e8 × human; spot token
+  balances in wei; share prices 18 decimals (`PRICE_SCALE` 1e30 over 18-decimal shares); `*Bps` basis points; the
+  builder fee rate tenths of a basis point (HyperCore's unit).
 - **Custom errors carry the numbers** the caller needs (`OrderTooLarge(notional, maxNotional)`).
 - **Section banners** (`/*////// Name //////*/`) group functions: creation, deposits, settlement, funds, trading,
   emergency, views, internal.
@@ -36,8 +50,10 @@ script/Deploy.s.sol         writes deployments/<chainId>.json
 - `nonReentrant` on every function that moves USDC or shares.
 
 ## Contract size
-`OpenVault` runtime is ~23.2 KB (limit 24.576 KB). New logic goes into `libraries/`; check with
-`forge build src --sizes`.
+`OpenVault` runtime is ~24.3 KB, `OpenVaultQueue` ~24.5 KB, `OpenVaultOps` ~23.8 KB and `OpenVaultStop` ~24.2 KB (limit
+24.576 KB). Deposits, `prune` and `approveBuilder` run in `OpenVaultStop`, the distribution in `OpenVaultQueue` and the
+checks of `sellUntrackedSpot` in `CoreOrders.sellOffList` for size only; non-Ops modules activate the vault by calling
+its own `activate` (the code lives in Ops). New logic goes into `libraries/`; check with `forge build src --sizes`.
 
 ## Tests
 - Offline simulator: `CoreSimulatorLib.init()` + `hyperCore.setUseRealL1Read(false)` — no RPC, CI-safe.

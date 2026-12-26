@@ -40,7 +40,7 @@ contract EmergencyDistributionTest is VaultTestBase {
             vm.prank(list[i]);
             vault.deposit(amount, type(uint256).max);
         }
-        _nextBlocks(vault.CORE_CREDIT_BLOCKS());
+        _nextBlocks(_creditBlocks());
     }
 
     function test_stop_closesEverythingInOneTransaction() public {
@@ -78,7 +78,7 @@ contract EmergencyDistributionTest is VaultTestBase {
         _nextBlocks(1);
         assertEq(_szi(), 4000, "nothing filled");
 
-        _nextBlocks(vault.CORE_CREDIT_BLOCKS() + 1);
+        _nextBlocks(_creditBlocks() + 1);
         vm.expectRevert(IOpenVault.PositionsOpen.selector);
         vault.distribute(10);
 
@@ -162,7 +162,7 @@ contract EmergencyDistributionTest is VaultTestBase {
         // An Agent-mode stop that lists no market leaves the position open.
         vm.prank(leader);
         agentVault.triggerEmergency(0, new uint32[](0), new uint32[](0), new uint64[](0));
-        _nextBlocks(agentVault.CORE_CREDIT_BLOCKS() + 1);
+        _nextBlocks(_creditBlocks() + 1);
         vm.expectRevert(IOpenVault.PositionsOpen.selector);
         agentVault.distribute(10);
         assertEq(agentVault.paidPerShare(), 0);
@@ -180,7 +180,7 @@ contract EmergencyDistributionTest is VaultTestBase {
         uint256 aliceAfter = usdc.balanceOf(alice);
         uint256 cash = usdc.balanceOf(address(vault));
         assertEq(vault.distribute(10), 0, "nobody left to pay");
-        _nextBlocks(vault.CORE_CREDIT_BLOCKS() + 1);
+        _nextBlocks(_creditBlocks() + 1);
         assertEq(vault.distribute(10), 0);
         assertEq(usdc.balanceOf(alice), aliceAfter);
         assertEq(usdc.balanceOf(address(vault)), cash);
@@ -193,7 +193,15 @@ contract EmergencyDistributionTest is VaultTestBase {
         vm.prank(bob);
         uint256 id = vault.withdraw(bobShares / 20, 0, new uint32[](0));
         uint256 owed = vault.withdrawal(id).assets;
+        // Its worst-case closing cost: the leader's stop spoils the measurement (here its round still waits for the
+        // leader's order to land). Was: it came back to Bob in full; since review 2 an unmeasured round keeps the
+        // fixed estimate from everyone (`keep`) and the rest comes back (a refund record, paid first like a
+        // withdrawal; the distribution settles it before asking HyperCore for USDC).
+        uint256 held = vault.totalHeld() - vault.closeCost(id).keep;
         assertFalse(vault.withdrawal(id).paid, "waits for its USDC");
+        // Since 2026-12-25 Bob's withdrawal closes its share: let that close land before the stop (the simulator does
+        // not hold a reduce-only close to what is left, as HyperCore does).
+        _nextBlocks(2);
         _stop(vault);
 
         vm.prank(alice);
@@ -205,9 +213,9 @@ contract EmergencyDistributionTest is VaultTestBase {
         assertTrue(vault.withdrawal(id).paid, "paid first");
         assertApproxEqAbs(
             usdc.balanceOf(bob) - bobBefore,
-            owed + vault.balanceOf(bob) * vault.paidPerShare() / 1e30,
+            owed + held + vault.balanceOf(bob) * vault.paidPerShare() / 1e30,
             3,
-            "its fixed amount, then its remaining shares' part of each round"
+            "its fixed amount and its hold, then its remaining shares' part of each round"
         );
     }
 
@@ -237,7 +245,7 @@ contract EmergencyDistributionTest is VaultTestBase {
         _stop(vault);
         // Start the first round (it brings HyperCore's USDC over).
         for (uint256 i = 0; i < 4 && vault.paidPerShare() == 0; i++) {
-            _nextBlocks(vault.CORE_CREDIT_BLOCKS() + 1);
+            _nextBlocks(_creditBlocks() + 1);
             try vault.distribute(0) {} catch {}
         }
         assertGt(vault.paidPerShare(), 0);

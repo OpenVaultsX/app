@@ -1,6 +1,17 @@
 import { describe, expect, it } from 'vitest';
 
-import { formatPrice, formatSignedFraction, formatSignedUsd, formatUsdValue, parseAmount } from './format';
+import {
+  formatDrawdown,
+  formatDuration,
+  formatMultiple,
+  formatPrice,
+  formatSignedFraction,
+  formatSignedUsd,
+  formatUsdValue,
+  parseAmount,
+  sharesToNumber,
+  usdcToNumber,
+} from './format';
 
 describe('number formatting', () => {
   it('signs gains and losses with a true minus, and leaves zero unsigned', () => {
@@ -33,5 +44,32 @@ describe('number formatting', () => {
     expect(parseAmount('', 6)).toBe(0n);
     expect(parseAmount('abc', 6)).toBe(0n);
     expect(parseAmount('1', 18)).toBe(10n ** 18n);
+  });
+});
+
+describe('vault figures', () => {
+  it('turns USDC and share units into plain numbers', () => {
+    expect(usdcToNumber(1_234_560_000n)).toBe(1234.56);
+    expect(sharesToNumber(15n * 10n ** 17n)).toBe(1.5);
+  });
+
+  it('shows a drawdown with a true minus, and none as a dash', () => {
+    expect(formatDrawdown(0.124)).toBe('−12.4%');
+    expect(formatDrawdown(0)).toBe('—');
+    expect(formatDrawdown(null)).toBe('—');
+  });
+
+  it('shows a multiple of the vault value', () => {
+    expect(formatMultiple(1.234)).toBe('1.23x');
+    expect(formatMultiple(null)).toBe('—');
+  });
+
+  it('leaves a zero second unit out of a duration', () => {
+    expect(formatDuration(86_400)).toBe('1d');
+    expect(formatDuration(180 * 86_400)).toBe('180d');
+    expect(formatDuration(86_400 + 4 * 3600)).toBe('1d 4h');
+    expect(formatDuration(7200)).toBe('2h');
+    expect(formatDuration(3 * 3600 + 12 * 60)).toBe('3h 12m');
+    expect(formatDuration(45)).toBe('45s');
   });
 });

@@ -87,7 +87,7 @@ contract H9PredictableVaultAddressTest is VaultTestBase {
     /// @dev The attacker withdraws `shares` after the credits have landed. Adapted from the PoC: shares now wait
     ///      CORE_CREDIT_BLOCKS + 1 blocks after the deposit before they can be withdrawn.
     function _exit(OpenVault vault, uint256 shares) internal {
-        _nextBlocks(vault.CORE_CREDIT_BLOCKS() + 1);
+        _nextBlocks(_creditBlocks() + 1);
         vm.prank(attacker);
         uint256 id = vault.withdraw(shares, 0, new uint32[](0));
         _nextBlocks(2);
@@ -183,7 +183,7 @@ contract H9PredictableVaultAddressTest is VaultTestBase {
         assertLt(shares * 10_000, vault.totalSupply() * 2, "the attacker holds under 0.02% of the shares");
 
         // Credits land; the lock-up blocks a withdrawal for a day.
-        _nextBlocks(vault.CORE_CREDIT_BLOCKS() + 1);
+        _nextBlocks(_creditBlocks() + 1);
         vm.prank(attacker);
         vm.expectRevert();
         vault.withdraw(shares, 0, new uint32[](0));

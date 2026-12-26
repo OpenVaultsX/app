@@ -1,0 +1,114 @@
+@use '@/styles/variables';
+
+.page {
+  display: grid;
+  gap: variables.$space4;
+  min-width: 0;
+}
+
+.lead {
+  max-width: 72ch;
+  margin: 0;
+  color: variables.$textMuted;
+  font-size: variables.$textSizeS;
+}
+
+.muted {
+  color: variables.$textMuted;
+}
+
+.n {
+  font-family: var(--app-mono);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.empty {
+  padding: 40px 20px;
+  border: 1px solid var(--app-line2);
+  border-radius: variables.$radius;
+  background: variables.$surfaceRaised;
+  color: variables.$textMuted;
+  text-align: center;
+
+  h3 {
+    margin: 0 0 6px;
+    color: variables.$text;
+    font-size: variables.$textSizeM;
+  }
+}
+
+.card {
+  min-width: 0;
+  border: 1px solid var(--app-line2);
+  border-radius: variables.$radius;
+  background: variables.$surfaceRaised;
+}
+
+.tw {
+  overflow-x: auto;
+  padding: variables.$space2 20px variables.$space3;
+}
+
+.tbl {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: variables.$textSizeS;
+
+  th {
+    height: 36px;
+    padding: 0 12px;
+    border-bottom: 1px solid var(--app-line);
+    color: var(--app-faint);
+    font-size: variables.$textSize2XS;
+    font-weight: variables.$weightMedium;
+    text-align: left;
+    white-space: nowrap;
+  }
+
+  td {
+    padding: 10px 12px;
+    border-bottom: 1px solid var(--app-line2);
+    vertical-align: top;
+  }
+
+  th:first-child,
+  td:first-child {
+    padding-left: 0;
+  }
+
+  tr:last-child td {
+    border-bottom: 0;
+  }
+}
+
+.vn {
+  display: flex;
+  align-items: center;
+  gap: variables.$space3;
+  min-width: 170px;
+  color: variables.$text;
+  text-decoration: none;
+
+  canvas {
+    width: 24px;
+    height: 24px;
+    flex: none;
+  }
+
+  b {
+    display: block;
+    font-weight: variables.$weightMedium;
+  }
+}
+
+.txs {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+
+  a {
+    color: variables.$accent;
+  }
+}

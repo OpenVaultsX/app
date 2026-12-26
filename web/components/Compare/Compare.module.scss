@@ -1,0 +1,120 @@
+@use '@/styles/variables';
+
+.page {
+  display: grid;
+  gap: variables.$space4;
+  min-width: 0;
+}
+
+.up {
+  color: variables.$positive;
+}
+
+.dn {
+  color: variables.$negative;
+}
+
+.note {
+  margin: 0;
+  color: var(--app-faint);
+  font-size: variables.$textSizeXS;
+}
+
+.card {
+  min-width: 0;
+  padding: variables.$space4 20px;
+  border: 1px solid var(--app-line2);
+  border-radius: variables.$radius;
+  background: variables.$surfaceRaised;
+
+  > header h3 {
+    margin: 0 0 variables.$space2;
+    font-size: variables.$textSizeS;
+    font-weight: variables.$weightSemibold;
+  }
+}
+
+.tw {
+  overflow-x: auto;
+}
+
+.picks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+  margin: 0 0 variables.$space2;
+  padding: 0;
+  list-style: none;
+  font-size: variables.$textSizeS;
+
+  label {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+}
+
+.tbl {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: variables.$textSizeS;
+
+  th,
+  td {
+    min-width: 150px;
+    padding: 8px 12px;
+    border-bottom: 1px solid var(--app-line2);
+    text-align: left;
+    vertical-align: middle;
+  }
+
+  tbody th {
+    min-width: 120px;
+    color: variables.$textMuted;
+    font-weight: variables.$weightRegular;
+  }
+
+  td {
+    font-family: var(--app-mono);
+  }
+
+  th:first-child {
+    padding-left: 0;
+  }
+
+  tr:last-child th,
+  tr:last-child td {
+    border-bottom: 0;
+  }
+}
+
+.vn {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: variables.$text;
+  text-decoration: none;
+
+  canvas {
+    width: 26px;
+    height: 26px;
+    flex: none;
+  }
+
+  b {
+    display: block;
+    font-weight: variables.$weightMedium;
+  }
+
+  small {
+    color: var(--app-faint);
+    font-size: variables.$textSizeXS;
+    font-weight: variables.$weightRegular;
+  }
+}
+
+.spark {
+  display: block;
+  width: 140px;
+  height: 32px;
+}

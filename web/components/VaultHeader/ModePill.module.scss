@@ -12,7 +12,20 @@
     }
   }
 
-  &[open] .chevron {
+  &[open] // The pill itself; its colours (--hero-pill, --hero-ink) come from the page that shows it (the showcase).
+.pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 10px;
+    border-radius: var(--radius-chip);
+    background: var(--hero-pill);
+    color: var(--hero-ink);
+    font-size: variables.$textSizeXS;
+    font-weight: variables.$weightSemibold;
+  }
+
+  .chevron {
     transform: rotate(180deg);
   }
 }

@@ -463,3 +463,29 @@ $bookColumn: 290px;
   color: variables.$text;
   font-variant-numeric: tabular-nums;
 }
+
+.counted {
+  margin-bottom: variables.$space2;
+  padding: variables.$space2 variables.$space3;
+  border: 1px solid variables.$border;
+  border-radius: variables.$radiusS;
+  font-size: variables.$textSizeXS;
+
+  ul {
+    margin: variables.$space1 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  li {
+    display: flex;
+    align-items: center;
+    gap: variables.$space3;
+    min-height: 28px;
+    font-family: var(--font-mono, ui-monospace, monospace);
+  }
+}
+
+.countedHead {
+  font-weight: variables.$weightMedium;
+}

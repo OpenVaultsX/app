@@ -1,6 +1,6 @@
 // Builds the site as static files for GitHub Pages (out/): no server, so no middleware (proxy.ts is set aside for the
 // build), every URL carries its locale, and the pages live under the repository's name. The 404 page sends
-// /vault/<address>(/trade|/welcome) and /hyperliquid/<address> to the page prebuilt for them (components/RouteAddress).
+// /vault/<address>(/trade|/welcome|/studio) and /hyperliquid/<address> to the page prebuilt for them (components/RouteAddress).
 //
 //   NEXT_PUBLIC_BASE_PATH=/app NEXT_PUBLIC_NETWORK=local NEXT_PUBLIC_LOCAL_RPC_URL=<chain's JSON-RPC> \
 //     node scripts/build-pages.mjs
@@ -33,8 +33,8 @@ if (status !== 0) process.exit(status ?? 1);
 
 // Unknown paths: an address page goes to its prebuilt page with the address as ?a=, a path without the locale gets it.
 const redirect = `<script>(function(){var b=${JSON.stringify(base)},p=location.pathname.slice(b.length),
-m=p.match(/^\\/(?:en\\/)?(vault|hyperliquid)\\/(0x[0-9a-fA-F]{40})(?:\\/(trade|welcome))?\\/?$/);
-if(m){location.replace(b+'/en/'+m[1]+'/_/'+(m[3]?m[3]+'/':'')+'?a='+m[2]+location.hash);return}
+m=p.match(/^\\/(?:en\\/)?(vault|hyperliquid)\\/(0x[0-9a-fA-F]{40})(?:\\/(trade|welcome|studio))?\\/?$/);
+if(m){location.replace(b+'/en/'+m[1]+'/_/'+(m[3]?m[3]+'/':'')+'?a='+m[2]+location.search.replace(/^\\?/,'&')+location.hash);return}
 if(p!=='/'&&!/^\\/en(\\/|$)/.test(p))location.replace(b+'/en'+p+location.search+location.hash)})()</script>`;
 const notFound = path.join(out, '404.html');
 fs.writeFileSync(notFound, fs.readFileSync(notFound, 'utf8').replace('<head>', `<head>${redirect.replace(/\n/g, '')}`));

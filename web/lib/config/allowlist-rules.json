@@ -1,5 +1,12 @@
 {
   "maxDeviation": 0.02,
   "minVolumeUsd": 10000,
-  "approvedDexes": ["xyz", "para", "io"]
+  "approvedDexes": ["xyz", "para", "io"],
+  "spotAliases": {
+    "HXMR": "XMR",
+    "XMR2": "XMR",
+    "ONEAR": "NEAR",
+    "HSEI": "SEI",
+    "HTAO": "TAO"
+  }
 }

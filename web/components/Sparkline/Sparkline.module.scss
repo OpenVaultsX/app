@@ -14,6 +14,12 @@
   }
 }
 
+.spark path.area {
+  fill: currentColor;
+  fill-opacity: 0.14;
+  stroke: none;
+}
+
 .base {
   stroke: variables.$border;
   stroke-dasharray: 2 3;

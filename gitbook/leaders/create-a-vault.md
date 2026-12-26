@@ -12,14 +12,20 @@ On the site the form asks for the kind of vault (a public vault with rules on-ch
 | Entry fee | Charged on deposits; stays in the vault for those already in. |
 | Close fee | Paid by a withdrawer when positions are closed for them; stays in the vault. |
 | Minimum leader share | The share of the vault you must keep, at most 90%. Deposits that would dilute you below it are refused. |
-| Close slippage | Price limit of the orders that close a withdrawer's share, 0.5% to 3% from the oracle and mark. In a public vault the withdrawer pays what the closes actually cost, or this limit when that cost cannot be measured. Retry rounds widen it by the same amount each round, up to 3%. |
-| Largest order (public vault) | One order's notional as a share of the vault, from 10% (so one order reaches Hyperliquid's 10 USD minimum at the 100 USDC minimum seed) to 100%. All perp positions together stay within 3x the vault's value. |
+| Close slippage | Price limit of the orders that close a withdrawer's share, 0.5% to 3% from the oracle and mark. In a public vault a withdrawal holds back this limit plus the taker fee on its closes and pays what they actually cost; when that cannot be measured, half the amount held back, at most 5% of the withdrawal. Retry rounds widen it by the same amount each round, up to the platform's cap (3% by default; the platform may set 1% to 5%). |
+| Markets (public vault) | Validator-operated perps, spot pairs the platform allows and HIP-3 perps of dexes it allows. The list has no length limit and never changes; the vault can hold at most 30 markets and spot tokens at once. |
+| Exposure cap (public vault) | All perp positions together, in times the vault's value: 1x to 50x. At 50x there is no cap and the contract skips the check. Shown on the vault's card as its risk level. |
+| Largest order (public vault) | One order's notional as a share of the vault, from 10% (so one order reaches Hyperliquid's 10 USD minimum at the 100 USDC minimum seed) to 100%. |
 | Drawdown limit | How far the share price may fall below its daily checkpoint (or twice that below its highest daily checkpoint) and stay there for 10 minutes before anyone can stop the vault. At least 3%; 100% turns it off. The create form sends 100% (off) and does not show it. |
 | Lock-up | How long a depositor's shares stay locked after their latest deposit: they cannot be withdrawn until it ends. 0 to 7 days, set in hours. |
 | Liquidity buffer | Share of the vault's value that deposits leave as USDC on HyperEVM instead of sending it to the trading account, so withdrawals are paid in the same transaction. 0 to 20%. |
 | Seed | Your first deposit, at least 100 USDC. |
 
 Every setting must stay within limits the factory enforces. The limits apply to new vaults only.
+
+## Long market lists
+
+Each listed market costs gas at creation, about 60,000 per market. A HyperEVM small block holds 3M gas, so a long list does not fit one: the creation is then mined in a big block (30M gas, about one a minute). Your wallet address has to switch to big blocks once on Hyperliquid (the `evmUserModify` action, "use big blocks"); without it the transaction waits and fails. The form shows the estimate and says when this applies.
 
 ## What happens
 

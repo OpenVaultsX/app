@@ -2,13 +2,13 @@
 
 import React from 'react';
 import { useTranslations } from 'next-intl';
-import type { Address } from 'viem';
 import { useAccount, useConfig, useReadContract } from 'wagmi';
 
 import { chain, deployment } from '@/lib/config/network';
 import { feeRouterAbi } from '@/lib/contracts';
 import { writeContract } from '@/lib/contracts/write';
 import { useTx } from '@/lib/hooks/useTx';
+import { sameAddress } from '@/lib/utils/address';
 import Card from '@/ui/Card/Card';
 
 import AccountsCard from './AccountsCard';
@@ -17,12 +17,14 @@ import FixedCard from './FixedCard';
 import OwnerBadge from './OwnerBadge';
 import PlatformShares from './PlatformShares';
 import TreasuryCard from './TreasuryCard';
-import { same, type Send } from './admin';
+import TunablesCard from './TunablesCard';
+import type { Send } from './admin';
 import styles from './AdminPanel.module.scss';
 
 /**
  * Every platform setting in one place, read live from the contracts. Anyone can open it to review; only the owner's
- * wallet can change anything. Existing vaults are not configurable by design and are listed as fixed.
+ * wallet can change anything. An existing vault's terms are not configurable by design; the live platform
+ * parameters every vault reads have their own card, and the contracts' constants are listed as fixed.
  */
 const AdminPanel: React.FC = () => {
   const t = useTranslations('Admin');
@@ -33,7 +35,7 @@ const AdminPanel: React.FC = () => {
   const feeRouter = deployment?.feeRouter;
 
   const routerOwner = useReadContract({ address: feeRouter, abi: feeRouterAbi, functionName: 'owner' });
-  const isRouterOwner = same(user, routerOwner.data as Address | undefined);
+  const isRouterOwner = sameAddress(user, routerOwner.data);
 
   // One tx for the whole panel: a single pending state and error line across all sections.
   const send: Send = (address, abi, functionName, args, value) =>
@@ -52,6 +54,11 @@ const AdminPanel: React.FC = () => {
       {tx.error ? <p className={styles.error}>{tx.error}</p> : null}
 
       <FactoryCard
+        factory={factory}
+        send={send}
+        pending={tx.pending}
+      />
+      <TunablesCard
         factory={factory}
         send={send}
         pending={tx.pending}

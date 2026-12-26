@@ -4,6 +4,7 @@ import React from 'react';
 import { useTranslations } from 'next-intl';
 import type { Address } from 'viem';
 
+import { useHiddenMarkets, type HiddenMarketState } from '@/lib/hooks/useHiddenMarkets';
 import { useVaultActions } from '@/lib/hooks/useVaultActions';
 import { DATE_LOCALE, formatCompactUsd, shortAddress } from '@/lib/utils/format';
 import type { OutsideItem } from '@/lib/vaults/outside';
@@ -18,10 +19,22 @@ type Props = { vault: Address; items: OutsideItem[]; total: number };
  * Money on the vault's Hyperliquid account that the share price leaves out, with the recover() call that brings each
  * part back. Anyone can send it; the ones only the API key could have caused also stop the vault, and say so first.
  */
-const OutsideFunds: React.FC<Props> = ({ vault, items, total }) => {
+const OutsideFunds: React.FC<Props> = ({ vault, items: all, total }) => {
   const t = useTranslations('OutsideFunds');
   const actions = useVaultActions(vault);
-  if (items.length === 0) return null;
+  const hidden = useHiddenMarkets(vault);
+  // A listed token that `reactivate` can bring back is shown there, not as a token counted at zero.
+  const items = all.filter(
+    (item) => item.kind !== 'token' || !hidden.some((h) => h.label.startsWith(`${item.where}/`)),
+  );
+  if (items.length === 0 && hidden.length === 0) return null;
+  if (items.length === 0)
+    return (
+      <Hidden
+        markets={hidden}
+        actions={actions}
+      />
+    );
 
   const where = (item: OutsideItem) => (item.where.startsWith('0x') ? shortAddress(item.where) : item.where);
   const action = (item: OutsideItem) => {
@@ -91,6 +104,65 @@ const OutsideFunds: React.FC<Props> = ({ vault, items, total }) => {
         </tbody>
       </table>
       <p className={styles.note}>{t('note')}</p>
+      {actions.error ? <p className={styles.error}>{actions.error}</p> : null}
+      {hidden.length ? (
+        <Hidden
+          markets={hidden}
+          actions={actions}
+          nested
+        />
+      ) : null}
+    </section>
+  );
+};
+
+/**
+ * Strict vaults: listed markets the vault holds a position or token in that its walks do not read (an order that
+ * filled after a prune, tokens sent to the account), with the `reactivate` call anyone can send to count them again.
+ */
+const Hidden: React.FC<{
+  markets: HiddenMarketState[];
+  actions: ReturnType<typeof useVaultActions>;
+  nested?: boolean;
+}> = ({ markets, actions, nested }) => {
+  const t = useTranslations('OutsideFunds');
+  const rows = (
+    <>
+      <strong>{t('hidden.title')}</strong>
+      <p className={styles.lead}>{t('hidden.lead')}</p>
+      <table className={styles.table}>
+        <tbody>
+          {markets.map((market) => (
+            <tr key={market.asset}>
+              <th scope="row">
+                {market.label}
+                <br />
+                <span className={styles.where}>{market.state === 'waits' ? t('hidden.waits') : t('hidden.ready')}</span>
+              </th>
+              <td>
+                <Button
+                  size="small"
+                  theme="secondary"
+                  disabled={market.state === 'waits'}
+                  loading={actions.pending}
+                  onClick={() => void actions.reactivate(market.asset)}
+                >
+                  {t('hidden.cta')}
+                </Button>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </>
+  );
+  if (nested) return rows;
+  return (
+    <section
+      className={styles.box}
+      aria-label={t('hidden.title')}
+    >
+      {rows}
       {actions.error ? <p className={styles.error}>{actions.error}</p> : null}
     </section>
   );

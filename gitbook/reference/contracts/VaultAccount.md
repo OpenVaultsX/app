@@ -7,7 +7,7 @@ One depositor's own HyperCore account, held by a contract, invested in any nativ
 
 Deployed as an EIP-1167 clone by VaultAccountFactory, one per owner. The factory pays the USDC in (after the platform fee) and the first HYPE for Core gas; it has no other power over the account.
 
-Source: `src/VaultAccount.sol:19`
+Source: `src/VaultAccount.sol:21`
 
 ## Functions
 

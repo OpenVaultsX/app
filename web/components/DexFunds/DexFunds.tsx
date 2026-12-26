@@ -8,7 +8,7 @@ import type { Address } from 'viem';
 import { getInfoClient } from '@/lib/hyperliquid/clients';
 import { isTermsDeclined } from '@/lib/hooks/useTermsAcceptance';
 import type { TraderKey } from '@/lib/hooks/useTraderKey';
-import type { Market } from '@/lib/types/market';
+import { hip3DexOf, type Market } from '@/lib/types/market';
 import { formatCompactUsd } from '@/lib/utils/format';
 
 import styles from './DexFunds.module.scss';
@@ -23,7 +23,7 @@ const DexFunds: React.FC<{ vault: Address; market: Market; traderKey: TraderKey 
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const dexName = market.coin.split(':')[0];
-  const dexIndex = Math.floor((market.asset - 100_000) / 10_000);
+  const dexIndex = hip3DexOf(market.asset);
   const balance = useQuery({
     queryKey: ['dex-balance', vault, dexName],
     refetchInterval: 10_000,
