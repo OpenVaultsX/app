@@ -13,7 +13,7 @@ import FaucetButton from '@/components/FaucetButton/FaucetButton';
 import Sparkline from '@/components/Sparkline/Sparkline';
 import { isStudioTab, STUDIO_TABS, studioHref } from '@/components/Studio/tabs';
 import InkDot from '@/components/VaultArt/InkDot';
-import { Link, usePathname } from '@/i18n/routing';
+import { Link } from '@/i18n/routing';
 import { APP_THEMES, useAppTheme } from '@/lib/appTheme';
 import { useSavedVaults } from '@/lib/hooks/useStored';
 import { useNow } from '@/lib/hooks/useNow';
@@ -23,7 +23,7 @@ import { formatCompactUsd, formatSignedFraction, formatSignedUsd, formatUsdValue
 import { hasMonth, ledBy, pickVaults } from '@/lib/vaults/discover';
 import { portfolioSeries, type VaultStats } from '@/lib/vaults/stats';
 
-import { vaultHref } from './appPaths';
+import { usePagePath, vaultHref } from './appPaths';
 import PixelIcon, { type PixelGlyph } from './PixelIcon';
 import styles from './AppShell.module.scss';
 
@@ -43,7 +43,7 @@ type Props = {
  */
 const AppShell: React.FC<Props> = ({ title, parent, middle, children }) => {
   const t = useTranslations('App');
-  const pathname = usePathname();
+  const pathname = usePagePath();
   const { address } = useAccount();
   const { stats } = useVaultStats();
   // Phones: "Your vaults" opens the studio of the first vault the wallet leads, else the create flow.
@@ -142,7 +142,7 @@ const Sidebar: React.FC<{ isOn: (href: string) => boolean }> = ({ isOn }) => {
   const t = useTranslations('App');
   const { icon } = useTheme();
   const { address } = useAccount();
-  const pathname = usePathname();
+  const pathname = usePagePath();
   const { stats, pulse } = useVaultStats();
   const [saved] = useSavedVaults();
   const [theme, setTheme] = useAppTheme();

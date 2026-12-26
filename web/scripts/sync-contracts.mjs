@@ -43,8 +43,11 @@ const CONSTANT = /^\s*uint\d+ (?:public |internal )?constant ([A-Z0-9_]+) = ([^;
 // Values shared by every contract and library, declared once at file level; a getter `= Constants.X` reads one.
 const SHARED_FILE = 'src/types/Constants.sol';
 
-/** A constant's value: a number with an optional time unit, or a shared constant's name. Undefined otherwise. */
+/** A constant's value: a number with an optional time unit or a shared constant's name, possibly cast (`uint32(X)`).
+ *  Undefined otherwise. */
 const valueOf = (raw, shared) => {
+  const cast = raw.match(/^u?int\d+\((.+)\)$/);
+  if (cast) return valueOf(cast[1].trim(), shared);
   const name = raw.match(/^(?:Constants\.)?([A-Z][A-Z0-9_]*)$/)?.[1];
   if (name) return shared[name];
   const [number, unit] = raw.replaceAll('_', '').split(/\s+/);

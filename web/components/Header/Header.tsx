@@ -5,12 +5,12 @@ import clsx from 'clsx';
 import { useTranslations } from 'next-intl';
 import { useAccount } from 'wagmi';
 
-import { isAppShellPath } from '@/components/AppShell/appPaths';
+import { isAppShellPath, usePagePath } from '@/components/AppShell/appPaths';
 import BrandMark from '@/components/BrandMark/BrandMark';
 import ConnectButton from '@/components/ConnectButton/ConnectButton';
 import FaucetButton from '@/components/FaucetButton/FaucetButton';
 import FundWallet from '@/components/FundWallet/FundWallet';
-import { Link, usePathname } from '@/i18n/routing';
+import { Link } from '@/i18n/routing';
 import { contractsRepoUrl, docsUrl, isLocal, isTestnet } from '@/lib/config/network';
 import { useTheme } from '@/lib/theme';
 
@@ -41,7 +41,7 @@ const Icon: React.FC<{ d: string }> = ({ d }) => (
 const Header: React.FC = () => {
   const t = useTranslations('Header');
   const { icon } = useTheme();
-  const pathname = usePathname();
+  const pathname = usePagePath();
   const { isConnected } = useAccount();
   const links = [
     { href: '/app', label: t('vaults'), icon: ICONS.vaults },

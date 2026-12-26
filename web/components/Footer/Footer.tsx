@@ -4,9 +4,9 @@ import React from 'react';
 import clsx from 'clsx';
 import { useTranslations } from 'next-intl';
 
-import { isAppShellPath } from '@/components/AppShell/appPaths';
+import { isAppShellPath, usePagePath } from '@/components/AppShell/appPaths';
 import IssuesText from '@/components/IssuesText/IssuesText';
-import { Link, usePathname } from '@/i18n/routing';
+import { Link } from '@/i18n/routing';
 import { LEGAL_CONTACT } from '@/lib/config/terms';
 import shared from '@/styles/shared.module.scss';
 
@@ -15,7 +15,7 @@ import styles from './Footer.module.scss';
 /** The legal links and the contact address, under every page but the landing page and the app (they have their own). */
 const Footer: React.FC = () => {
   const t = useTranslations('Footer');
-  const pathname = usePathname();
+  const pathname = usePagePath();
   // The app shell carries the legal links in its sidebar.
   if (pathname === '/' || isAppShellPath(pathname)) return null;
   return (
