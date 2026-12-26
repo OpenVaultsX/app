@@ -159,7 +159,6 @@ const MarketPicker: React.FC<{
         ) : null}
       </div>
 
-      {kind === 'hip3' ? <p className={styles.warn}>{t('hip3Trust')}</p> : null}
       {kind === 'spot' ? <p className={styles.note}>{t('spotNote')}</p> : null}
 
       <Input

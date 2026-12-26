@@ -3,11 +3,12 @@
 
 Rules (open-risks R16, R17; facts H4, H8):
 - Spot: pairs quoted in USDC whose base token is the coin of a listed main-dex perp ("HYPE") or its Unit wrapper
-  ("UBTC" for BTC), AND whose spot price is within MAX_DEVIATION of that perp's oracle, AND that trade at least
+  ("UBTC" for BTC) or a reviewed bridge wrapper listed in SPOT_ALIASES ("HXMR" for XMR), AND whose spot price is within MAX_DEVIATION of that perp's oracle, AND that trade at least
   MIN_VOLUME a day. Spot names are first come, first served: on 2026-12-13 "TRUMP", "PUMP", "BERA" and "MON" were
   other tokens priced 60-99% away from the perp, which a name match alone would have valued at the real coin's price.
   Orders are banded by, and the token valued at, the perp's oracle; a wrapper that later de-pegs is over-valued, so
-  review the list before sending it.
+  review the list before sending it. SPOT_ALIASES holds only wrappers checked by hand (full name, issuer, price tracking the perp), never a
+  guess from the name: a wrapper of another bridge may de-peg on its own.
 - HIP-3: dexes in APPROVED_DEXES whose collateral is USDC and that have live markets.
 
 Usage: scripts/allowlist.py mainnet|testnet  -> contracts/script/allowlist/<network>.json
@@ -19,6 +20,7 @@ _RULES = json.load(open(__import__("os").path.join(__import__("os").path.dirname
 APPROVED_DEXES = set(_RULES["approvedDexes"])
 MAX_DEVIATION = _RULES["maxDeviation"]
 MIN_VOLUME = _RULES["minVolumeUsd"]
+SPOT_ALIASES = _RULES["spotAliases"]
 network = sys.argv[1] if len(sys.argv) > 1 else "mainnet"
 url = {"mainnet": "https://api.hyperliquid.xyz/info", "testnet": "https://api.hyperliquid-testnet.xyz/info"}[network]
 
@@ -40,7 +42,8 @@ for pair in spot["universe"]:
     if pair["tokens"][1] != usdc:
         continue
     base = tokens[pair["tokens"][0]]["name"]
-    coin = base if base in perps else base[1:] if base.startswith("U") and base[1:] in perps else None
+    coin = (base if base in perps else base[1:] if base.startswith("U") and base[1:] in perps
+            else SPOT_ALIASES[base] if SPOT_ALIASES.get(base) in perps else None)
     if not coin:
         continue
     ctx = ctx_by_coin.get(pair["name"], {})
