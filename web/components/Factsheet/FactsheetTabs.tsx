@@ -99,13 +99,11 @@ const Positions: React.FC<Props> = ({ vault, details, stat }) => {
   const nav = usdcToNumber(details.netAssets ?? 0n);
   const total = positions.reduce((sum, p) => sum + Math.abs(p.positionValue), 0);
   const cap = stat ? exposureCap(stat) : null;
-  const markets = useMarkets().data;
   if (core.isLoading) return <p className={styles.note}>{t('pos.loading')}</p>;
   const holdings = (
     <HoldingsTables
       spot={core.data?.spot ?? []}
       orders={core.data?.openOrders ?? []}
-      markets={markets}
     />
   );
   if (!positions.length)

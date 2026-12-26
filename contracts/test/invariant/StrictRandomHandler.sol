@@ -12,6 +12,7 @@ import {HLConstants} from "@hyper-evm-lib/src/common/HLConstants.sol";
 import {OpenVault} from "../../src/OpenVault.sol";
 import {VaultFactory} from "../../src/VaultFactory.sol";
 import {IOpenVault} from "../../src/interfaces/IOpenVault.sol";
+import {BPS, HIP3_ASSET_OFFSET, SPOT_ASSET_OFFSET} from "../../src/types/Constants.sol";
 import {AssetState, CloseCost, PlatformTunables, TrackedSpot, Withdrawal} from "../../src/types/VaultTypes.sol";
 import {MockCoreDepositWallet} from "../mocks/MockCoreDepositWallet.sol";
 import {ChaosCoreWriter, FillRec, OrderRec, PxStub, SIM_CORE, SIM_WRITER, SimHyperCore} from "./StrictRandomSim.sol";
@@ -22,13 +23,12 @@ import {ChaosCoreWriter, FillRec, OrderRec, PxStub, SIM_CORE, SIM_WRITER, SimHyp
 ///         every rule that breaks is recorded (`violations`, `firstViolation`) and the invariant asserts none did.
 ///         See StrictRandomInvariants.t.sol for the list of rules.
 contract StrictRandomHandler is Test {
-    uint256 internal constant BPS = 10_000;
     uint256 internal constant PRICE_SCALE = 1e30;
     uint64 public constant BASE_PX = 250_000;
     /// @dev Chain gas a call may use (a small HyperEVM block, knowledge W9) and the platform's own budget under it.
     uint256 public constant CHAIN_GAS_LIMIT = 3_000_000;
     uint256 public constant CHAIN_GAS_BUDGET = 2_500_000;
-    /// @dev M9 estimator constants (test/audit/M9_MarketsFitASmallBlock.t.sol).
+    /// @dev M9 estimator constants (test/utils/ManyMarketsGasBase.sol).
     uint256 internal constant CW_GAS = 30_000;
     uint256 internal constant CDW_GAS = 80_000;
     uint256 internal constant USDC_PROXY_GAS = 40_000;
@@ -48,6 +48,15 @@ contract StrictRandomHandler is Test {
     uint8 internal constant K_DISTRIBUTE = 11;
     uint8 internal constant K_OTHER = 12;
     uint8 internal constant KINDS = 13;
+
+    /// @dev OpenVaultStop.REACTIVATE_PAST_MAX_BPS (internal): past MAX_ACTIVE a token comes back only if worth this
+    ///      share of the NAV (1%).
+    uint256 internal constant REACTIVATE_PAST_MAX_BPS = 100;
+    /// @dev Longest delay `chaos` gives an order (seconds; one block a second).
+    uint256 internal constant MAX_CHAOS_DELAY = 40;
+    /// @dev Most pay rounds the liveness drive runs before it calls a withdrawal stuck, and most distribution rounds.
+    uint256 internal constant PAY_ROUNDS = 120;
+    uint256 internal constant DIST_ROUNDS = 60;
 
     OpenVault public immutable vault;
     VaultFactory public immutable factory;
@@ -172,8 +181,9 @@ contract StrictRandomHandler is Test {
     uint256 public tokensWaitingForRoom;
     /// @dev Pay rounds the liveness drive needed, at most (it pays until nothing is owed, bounded).
     uint256 public payRoundsMax;
-    /// @dev Last block at which orders ran late beyond `coreCreditBlocks`, and measured costs not checked for it.
+    /// @dev Last block at which orders ran late beyond `coreCreditBlocks`.
     uint256 public lastBeyondBlock;
+    /// @dev Measured closing costs not checked against their round's orders because of such late orders.
     uint256 public measuredAfterLateOrders;
     uint256 public donations;
     uint256 public lastDonationBlock;
@@ -210,7 +220,7 @@ contract StrictRandomHandler is Test {
         perps = perps_;
         for (uint256 i = 0; i < spotAssets_.length; i++) {
             spotAssets.push(spotAssets_[i]);
-            spotToken[spotAssets_[i]] = uint64(spotAssets_[i] - 10_000);
+            spotToken[spotAssets_[i]] = uint64(spotAssets_[i] - SPOT_ASSET_OFFSET);
             spotOraclePerp[spotAssets_[i]] = spotOracles_[i];
         }
         // The seed is the first holding; the vault's id counter starts at 0.
@@ -264,7 +274,7 @@ contract StrictRandomHandler is Test {
         address actor = _holder(who);
         uint256 balance = vault.balanceOf(actor);
         if (balance > 0) {
-            uint256 shares = flags % 4 == 0 ? balance : Math.max(1, balance * bound(fractionBps, 1, 10_000) / 10_000);
+            uint256 shares = flags % 4 == 0 ? balance : Math.max(1, balance * bound(fractionBps, 1, BPS) / BPS);
             _call(K_WITHDRAW, actor, abi.encodeCall(vault.withdraw, (shares, 0, new uint32[](0))));
         }
         if (flags % 2 == 0) _advance(1);
@@ -534,7 +544,7 @@ contract StrictRandomHandler is Test {
     ///         is refused (USD class transfers, spot sends, orders), cancels by client id are ignored; or it heals.
     function chaos(uint256 seed) external {
         _begin();
-        uint256[5] memory delays = [uint256(0), 0, 3, 8, 40];
+        uint256[5] memory delays = [uint256(0), 0, 3, 8, MAX_CHAOS_DELAY];
         uint24[5] memory kinds = [
             uint24(0),
             0,
@@ -559,12 +569,12 @@ contract StrictRandomHandler is Test {
             ? 151 + 900
             : pick >= 16 ? spotAssets[pick % spotAssets.length] : perps[(seed >> 16) % perps.length];
         o.isBuy = (seed >> 24) % 2 == 0;
-        o.reduceOnly = o.asset < 10_000 && (seed >> 25) % 4 == 0;
+        o.reduceOnly = o.asset < SPOT_ASSET_OFFSET && (seed >> 25) % 4 == 0;
         uint256 tifPick = (seed >> 27) % 4;
         o.tif = tifPick == 0
             ? HLConstants.LIMIT_ORDER_TIF_GTC
             : tifPick == 1 ? HLConstants.LIMIT_ORDER_TIF_ALO : HLConstants.LIMIT_ORDER_TIF_IOC;
-        uint32 refPerp = o.asset < 10_000 ? o.asset : spotOraclePerp[o.asset];
+        uint32 refPerp = o.asset < SPOT_ASSET_OFFSET ? o.asset : spotOraclePerp[o.asset];
         if (refPerp == 0 || refPerp > 1000) o.px = 25e8;
         else if (pxSeed % 7 == 0) o.px = _limitNear(refPerp, !o.isBuy, 50); // passive side: does not cross
         else o.px = _limitNear(refPerp, o.isBuy, bound(pxSeed, 0, 160));
@@ -594,7 +604,7 @@ contract StrictRandomHandler is Test {
     uint256 internal expCap;
 
     function _send(address sender, Ord memory o) internal {
-        bool perp = o.asset < 10_000;
+        bool perp = o.asset < SPOT_ASSET_OFFSET;
         bool opening = perp ? !o.reduceOnly : o.isBuy;
         uint256 notional = uint256(o.sz) * o.px / 1e10;
         (expView, expTrue, expCap) = _exposure(notional);
@@ -926,7 +936,7 @@ contract StrictRandomHandler is Test {
             if (o.tag != K_WITHDRAW && o.tag != K_PROCESS && o.tag != K_CLOSEFOR) continue;
             r.orders++;
             if (!o.executed) r.allRan = false;
-            if (o.asset >= 10_000 && o.asset < 100_000) {
+            if (o.asset >= SPOT_ASSET_OFFSET && o.asset < HIP3_ASSET_OFFSET) {
                 (r.spotCost, r.spotOrders) = (r.spotCost + o.cost, true);
             } else {
                 (r.perpCost, r.perpOrders) = (r.perpCost + o.cost, true);
@@ -1191,9 +1201,9 @@ contract StrictRandomHandler is Test {
             err == IOpenVault.NotReady.selector
                 && ((vault.measuring() != 0 && !vault.emergency()) || vault.pendingToCore() != 0)
         ) return;
-        if (err == IOpenVault.TooManyOpen.selector && asset >= 10_000 && activeCount >= vault.MAX_ACTIVE()) {
+        if (err == IOpenVault.TooManyOpen.selector && asset >= SPOT_ASSET_OFFSET && activeCount >= vault.MAX_ACTIVE()) {
             int256 nav = vault.netAssets();
-            if (nav > 0 && _tokenValue(asset) * 10_000 < uint256(nav) * 100) {
+            if (nav > 0 && _tokenValue(asset) * BPS < uint256(nav) * REACTIVATE_PAST_MAX_BPS) {
                 tokensWaitingForRoom++;
                 return;
             }
@@ -1224,7 +1234,7 @@ contract StrictRandomHandler is Test {
     }
 
     function _assetIndex(uint32 asset) internal view returns (uint256) {
-        if (asset < 10_000) return asset - perps[0];
+        if (asset < SPOT_ASSET_OFFSET) return asset - perps[0];
         for (uint256 j = 0; j < spotAssets.length; j++) {
             if (spotAssets[j] == asset) return perps.length + j;
         }
@@ -1242,7 +1252,7 @@ contract StrictRandomHandler is Test {
     }
 
     function _checkPruned(uint32 asset) internal {
-        if (asset < 10_000) {
+        if (asset < SPOT_ASSET_OFFSET) {
             if (core.readPosition(address(vault), asset).szi != 0) _fail("pruned a perp holding a position");
         } else if (_tokenValue(asset) >= vault.DUST_USD()) {
             _fail("pruned a token worth 10 USD or more");
@@ -1333,7 +1343,7 @@ contract StrictRandomHandler is Test {
         for (uint256 j = 0; j < spotAssets.length; j++) {
             if (spotOraclePerp[spotAssets[j]] != perp) continue;
             // Spot raw price has 6 decimals for these tokens (8 - szDecimals); oracle raw has 4.
-            core.setSpotPx(spotAssets[j] - 10_000, px * 100);
+            core.setSpotPx(spotAssets[j] - SPOT_ASSET_OFFSET, px * 100);
         }
     }
 
@@ -1377,7 +1387,7 @@ contract StrictRandomHandler is Test {
         for (uint256 i = from; i < n; i++) {
             FillRec memory f = writer.fill(i);
             if (f.sender != address(vault)) continue;
-            if (f.asset < 10_000) {
+            if (f.asset < SPOT_ASSET_OFFSET) {
                 impact -= int256(uint256(f.perpFee));
                 fillSlack += uint256(f.tokenDelta);
                 continue;
@@ -1398,29 +1408,25 @@ contract StrictRandomHandler is Test {
     ///         anyone closes everything and distributes until every holder is paid. Every call is checked as during the
     ///         campaign.
     function settleAll() external {
-        // Every fourth queue / stop / distribution call is gas-estimated here (the campaign estimates every one), so
-        // the drive fits the test gas limit after a 200-call run.
-        // Every 16th (was 4th): an estimate runs the call twice more, and with 30 active assets a 30-call deep-profile
-        // sequence's drive passed the test gas limit (~1.07B) at every 4th. The campaign itself estimates every call.
+        // Every 16th queue / stop / distribution call is gas-estimated here (the campaign itself estimates every
+        // one): an estimate runs the call twice more, and with 30 active assets a 30-call deep-profile sequence's
+        // drive passed the test gas limit (~1.07B) at every 4th.
         gasEvery = 16;
         settleHeal();
         // Until nothing is owed, bounded (review 3: 30 rounds were too few for a queue of chunked, measured rounds; a
-        // deep-run counterexample needed 31, R3_CampaignRepro). 120 rounds are hundreds of blocks and closing rounds.
-        uint256 round;
-        for (; round < PAY_ROUNDS && vault.totalOwed() != 0 && !vault.emergency(); round++) {
-            settlePayRound(round);
+        // deep-run counterexample needed 31, R3_CampaignRepro). PAY_ROUNDS are hundreds of blocks and closing rounds.
+        uint256 payRounds;
+        for (; payRounds < PAY_ROUNDS && vault.totalOwed() != 0 && !vault.emergency(); payRounds++) {
+            settlePayRound(payRounds);
         }
-        if (round > payRoundsMax) payRoundsMax = round;
+        if (payRounds > payRoundsMax) payRoundsMax = payRounds;
         settleStop();
         core.dropAllPending(address(vault));
-        for (round = 0; round < 60 && !distributionDone; round++) {
+        for (uint256 round = 0; round < DIST_ROUNDS && !distributionDone; round++) {
             settleDistRound(round);
         }
         settleChecks();
     }
-
-    /// @dev Most pay rounds the liveness drive runs before it calls a withdrawal stuck.
-    uint256 internal constant PAY_ROUNDS = 120;
 
     /// @notice HyperCore heals (no late, refused or ignored actions) and marks go back onto their oracles.
     function settleHeal() public {
@@ -1441,9 +1447,6 @@ contract StrictRandomHandler is Test {
         core.dropAllPending(address(vault));
         _end();
     }
-
-    /// @dev Longest delay `chaos` gives an order (seconds; one block a second).
-    uint256 internal constant MAX_CHAOS_DELAY = 40;
 
     /// @notice Every withdrawal is paid by now (or the vault was stopped); the leader stops the vault.
     function settleStop() public {
@@ -1727,7 +1730,7 @@ contract StrictRandomHandler is Test {
         uint256 n = active.length + tracked.length;
         if (n == 0) return fallback_;
         uint256 pick = (seed >> 16) % n;
-        return pick < active.length ? active[pick] : uint32(10_000 + tracked[pick - active.length].spotIndex);
+        return pick < active.length ? active[pick] : uint32(SPOT_ASSET_OFFSET + tracked[pick - active.length].spotIndex);
     }
 
     function _someListedPerps(uint256 seed) internal view returns (uint32[] memory list) {

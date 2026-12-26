@@ -29,9 +29,6 @@ import {RefusingCoreWriter} from "./RefusingCoreWriter.sol";
 ///             measurement reads perp and spot USD together, so a move between them changes nothing.
 contract R2SocializedSlippageTest is VaultTestBase {
     uint8 internal constant IOC = 3;
-    uint64 internal constant HYPE_SPOT = 107;
-    uint32 internal constant HYPE_SPOT_ASSET = 10_107;
-    uint64 internal constant HYPE_TOKEN = 150;
 
     function setUp() public override {
         super.setUp();

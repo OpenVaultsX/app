@@ -565,8 +565,9 @@ contract OpenVaultQueue is OpenVaultBase {
     /// @dev Starts a distribution round when the last one has gone through every holder: the USDC on HyperEVM that
     ///      nobody is owed, shared over all shares. The first waits until nothing above dust is left to close; each
     ///      asks HyperCore for its free USDC, so what is freed or arrives later is paid in a later round. Returns
-    ///      whether a round started. @param progressed The call settled or paid something: returns false rather
-    ///      than reverting `PositionsOpen`, so that stands.
+    ///      whether a round started.
+    /// @param progressed The call settled or paid something: returns false rather than reverting `PositionsOpen`, so
+    ///        that stands.
     function _newRound(bool progressed) internal returns (bool) {
         bool first = paidPerShare == 0;
         if (first && !CoreValuation.onlyDust(_perpDexes, _trackedSpots, _coreVaults, DUST_USD)) {

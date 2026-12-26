@@ -17,10 +17,6 @@ import {VaultTestBase} from "../utils/VaultTestBase.sol";
 /// @notice Outsider / depositor attacks, kept as regression tests: each passes when the attack FAILS (or, for the one
 ///         left as it is, documents the owner's lever).
 contract OutsiderAttacksTest is VaultTestBase {
-    uint64 internal constant HYPE_SPOT = 107;
-    uint64 internal constant HYPE_TOKEN = 150;
-    uint32 internal constant HYPE_SPOT_ASSET = 10_107;
-
     address internal attacker = makeAddr("attacker");
     address internal accomplice = makeAddr("accomplice");
 

@@ -12,10 +12,6 @@ import {VaultTestBase} from "./utils/VaultTestBase.sol";
 /// @notice Spot in strict vaults: only pairs the factory allows, each banded and valued by its coin's perp oracle;
 ///         and the leader cannot price a tracked token by another pair.
 contract SpotMarketsTest is VaultTestBase {
-    /// @dev HYPE/USDC in the simulator: spot index 107, token 150 (8 wei decimals, szDecimals 2).
-    uint64 internal constant HYPE_SPOT = 107;
-    uint64 internal constant HYPE_TOKEN = 150;
-    uint32 internal constant HYPE_SPOT_ASSET = 10_107;
     /// @dev spotPx has 8 - szDecimals = 6 decimals: 25 USD.
     uint64 internal constant HYPE_SPOT_RAW = 25e6;
 

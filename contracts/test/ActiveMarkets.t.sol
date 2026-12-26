@@ -18,9 +18,6 @@ import {VaultTestBase} from "./utils/VaultTestBase.sol";
 ///         buy, a HIP-3 dex from the first USDC moved to it), anyone prunes an empty one, and closing rounds and stop
 ///         steps take CLOSES_PER_CALL markets per call. Agent-mode leaders can untrack an empty item.
 contract ActiveMarketsTest is VaultTestBase {
-    uint64 internal constant HYPE_SPOT = 107;
-    uint64 internal constant HYPE_TOKEN = 150;
-    uint32 internal constant HYPE_SPOT_ASSET = 10_107;
     /// @dev 0.8% under the 25 USD oracle: inside the 1% band, and a buy there does not cross the mark (no fill).
     uint64 internal constant LOW_PX = 24.8e8;
     uint8 internal constant IOC = 3;

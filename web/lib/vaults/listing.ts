@@ -73,6 +73,11 @@ export function pathFigures(values: number[]): { drawdown: number | null; consis
   return { drawdown, consistency: ups / (values.length - 1) };
 }
 
+/** A Hyperliquid vault's value through the month, approximated as today's TVL less the month's PnL plus the PnL so far
+ *  (`pnl`: the cumulative month PnL series). */
+export const monthValues = (pnl: readonly number[], tvl: number): number[] =>
+  pnl.length ? pnl.map((p) => tvl - pnl[pnl.length - 1] + p) : [];
+
 /** Cumulative PnL over Hyperliquid's windows (the last point of each series), and the 7-day return it implies. */
 function pnlFigures(pnls: [string, string[]][], tvl: number) {
   const last = (period: string) => {
@@ -87,8 +92,7 @@ function pnlFigures(pnls: [string, string[]][], tvl: number) {
     pnlMonth: last('month'),
     pnlAll: last('allTime'),
     pnlDay: last('day'),
-    // The month's PnL on top of the value it started from approximates the vault's value through the month.
-    ...pathFigures(month.length ? month.map((pnl) => tvl - month[month.length - 1] + pnl) : []),
+    ...pathFigures(monthValues(month, tvl)),
   };
 }
 

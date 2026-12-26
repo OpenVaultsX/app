@@ -5,7 +5,7 @@
 
 Creates OpenVault clones. The creation fee is paid in HYPE and kept in the FeeRouter; the leader's USDC seed becomes the first deposit. Platform settings changed here apply to new vaults only: the owner can pause creation, switch trading modes on and off and tighten parameter limits. The one exception is `tunables` (smallest withdrawal, taker fee, widest closing band, wait between closing rounds, longest trading-key validity, HyperCore credit window), which every vault reads when it uses them, each within hard bounds written here; beyond those the owner has no power over a vault once it exists.
 
-Source: `src/VaultFactory.sol:24`
+Source: `src/VaultFactory.sol:23`
 
 ## Functions
 

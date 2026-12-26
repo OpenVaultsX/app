@@ -17,9 +17,6 @@ import {VaultTestBase} from "../utils/VaultTestBase.sol";
 ///         waiting for a measurement.
 contract R2FixesTest is VaultTestBase {
     uint8 internal constant IOC = 3;
-    uint64 internal constant HYPE_SPOT = 107;
-    uint32 internal constant HYPE_SPOT_ASSET = 10_107;
-    uint64 internal constant HYPE_TOKEN = 150;
     uint64 internal constant PENDING = type(uint64).max - 1;
     uint64 internal constant SENDING = type(uint64).max - 2;
     uint32 internal constant MANY = 30;
@@ -243,7 +240,7 @@ contract R2FixesTest is VaultTestBase {
         CoreSimulatorLib.forceSpotBalance(address(vault), HYPE_TOKEN, 2e8);
         _nextBlocks(_creditBlocks() + 1);
         vm.prank(stranger);
-        vm.expectRevert(abi.encodeWithSelector(IOpenVault.TooManyOpen.selector, uint256(30)));
+        vm.expectRevert(abi.encodeWithSelector(IOpenVault.TooManyOpen.selector, vault.MAX_ACTIVE()));
         vault.reactivate(HYPE_SPOT_ASSET);
         // 1% of the NAV, at 25 USD a token (8 wei decimals), and one token more.
         uint256 onePercent = uint256(vault.netAssets()) / 100;

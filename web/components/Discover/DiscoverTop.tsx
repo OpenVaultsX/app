@@ -39,6 +39,9 @@ import DotBar from '@/ui/DotBar/DotBar';
 import styles from './Discover.module.scss';
 import VaultCard from './VaultCard';
 
+/** The least value a ranked vault holds, as the ranking rules print it. */
+const RANKED_MIN_TVL_TEXT = formatCompactUsd(RANKED_MIN_TVL);
+
 /** Vault of the week beside Top this month, then the curated lists over leader cards. */
 const DiscoverTop: React.FC<{ vaults: VaultStats[]; loading: boolean }> = ({ vaults, loading }) => {
   const t = useTranslations('Discover');
@@ -75,11 +78,9 @@ const DiscoverTop: React.FC<{ vaults: VaultStats[]; loading: boolean }> = ({ vau
           >
             <div className={styles.eyebrow}>
               {t('votw.title')}
-              <span>{t('votw.rule', { days: VOTW_MIN_DAYS, tvl: formatCompactUsd(RANKED_MIN_TVL) })}</span>
+              <span>{t('votw.rule', { days: VOTW_MIN_DAYS, tvl: RANKED_MIN_TVL_TEXT })}</span>
             </div>
-            <p className={styles.votwNone}>
-              {t('votw.none', { days: VOTW_MIN_DAYS, tvl: formatCompactUsd(RANKED_MIN_TVL) })}
-            </p>
+            <p className={styles.votwNone}>{t('votw.none', { days: VOTW_MIN_DAYS, tvl: RANKED_MIN_TVL_TEXT })}</p>
           </section>
         )}
         <section
@@ -88,11 +89,9 @@ const DiscoverTop: React.FC<{ vaults: VaultStats[]; loading: boolean }> = ({ vau
         >
           <header>
             <h3>{t('top.title')}</h3>
-            <span className={styles.note}>{t('top.rule', { tvl: formatCompactUsd(RANKED_MIN_TVL) })}</span>
+            <span className={styles.note}>{t('top.rule', { tvl: RANKED_MIN_TVL_TEXT })}</span>
           </header>
-          {top.length === 0 ? (
-            <p className={styles.topNone}>{t('top.none', { tvl: formatCompactUsd(RANKED_MIN_TVL) })}</p>
-          ) : null}
+          {top.length === 0 ? <p className={styles.topNone}>{t('top.none', { tvl: RANKED_MIN_TVL_TEXT })}</p> : null}
           {top.map((v, i) => (
             <Link
               key={v.address}
@@ -193,7 +192,7 @@ const VaultOfTheWeek: React.FC<{ vault: VaultStats }> = ({ vault: v }) => {
     >
       <div className={styles.eyebrow}>
         {t('votw.title')}
-        <span>{t('votw.rule', { days: VOTW_MIN_DAYS, tvl: formatCompactUsd(RANKED_MIN_TVL) })}</span>
+        <span>{t('votw.rule', { days: VOTW_MIN_DAYS, tvl: RANKED_MIN_TVL_TEXT })}</span>
       </div>
       <div className={styles.vwho}>
         <LeaderMark vault={v} />

@@ -229,7 +229,7 @@
       "referralSet": "Referral code {code} is set: the vault pays 4% less in trading fees.",
       "referralMissing": "No referral code on the vault yet. Set {code} to cut its trading fees by 4%.",
       "setReferral": "Set referral",
-      "referralFailed": "Hyperliquid refused it. Wait a few seconds after activation and retry; a code that is already set cannot be changed.",
+      "referralFailed": "Hyperliquid refused it. Wait a few seconds after activation and retry.",
       "toCoreAll": "Move {amount} to Hyperliquid",
       "botHowTo": "For a bot (freqtrade, your scripts): trade the vault’s Hyperliquid account with this API key. Keep the key secret: it can trade the vault (it cannot withdraw).",
       "botWallet": "Account (walletAddress)",

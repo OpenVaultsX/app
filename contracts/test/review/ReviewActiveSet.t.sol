@@ -26,9 +26,6 @@ import {LateOrderCoreWriter} from "./LateOrderCoreWriter.sol";
 ///         releases a counted order only once it is PRUNE_FLOOR_BLOCKS and 30 s old; the `test_fixed_H2_*` tests.
 contract ReviewActiveSetTest is VaultTestBase {
     uint32 internal constant OTHER_PERP = HYPE_PERP + 1;
-    uint64 internal constant HYPE_SPOT = 107;
-    uint64 internal constant HYPE_TOKEN = 150;
-    uint32 internal constant HYPE_SPOT_ASSET = 10_107;
     uint8 internal constant GTC = 2;
     uint8 internal constant IOC = 3;
     uint64 internal constant USDC_TOKEN = 0;

@@ -16,6 +16,7 @@ import {OpenVaultOps} from "../../src/OpenVaultOps.sol";
 import {OpenVaultQueue} from "../../src/OpenVaultQueue.sol";
 import {OpenVaultStop} from "../../src/OpenVaultStop.sol";
 import {VaultFactory} from "../../src/VaultFactory.sol";
+import {SPOT_ASSET_OFFSET} from "../../src/types/Constants.sol";
 import {AssetState, TrackedSpot, TradingMode, VaultParams, Withdrawal} from "../../src/types/VaultTypes.sol";
 import {LateVaultCoreWriter, VAULT_TRANSFER_BLOCKS} from "../mocks/LateVaultCoreWriter.sol";
 import {MockCoreDepositWallet} from "../mocks/MockCoreDepositWallet.sol";
@@ -29,6 +30,11 @@ abstract contract VaultTestBase is Test {
     uint32 internal constant HYPE_PERP = 150;
     /// @dev HYPE perp has szDecimals = 2: the oracle reports 4 decimals, so 250_000 = 25 USD.
     uint64 internal constant HYPE_ORACLE_RAW = 250_000;
+    /// @dev HYPE/USDC in the simulator: spot index 107, token 150 (8 wei decimals, szDecimals 2), order asset id
+    ///      SPOT_ASSET_OFFSET + 107.
+    uint64 internal constant HYPE_SPOT = 107;
+    uint64 internal constant HYPE_TOKEN = 150;
+    uint32 internal constant HYPE_SPOT_ASSET = uint32(SPOT_ASSET_OFFSET + HYPE_SPOT);
     uint256 internal constant CREATION_FEE = 10e18;
     uint256 internal constant SEED = 1000e6;
     uint16 internal constant PLATFORM_FEE_SHARE_BPS = 2000;

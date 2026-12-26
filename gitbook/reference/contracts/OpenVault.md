@@ -65,13 +65,13 @@ Source: `src/OpenVault.sol:36`
 |---|---|---|
 | `BPS` | `uint256` | Basis points: 10,000 = 100%. |
 | `PRICE_SCALE` | `uint256` | Share price = USDC per whole share with 18 decimals: assets (6 dec) * PRICE_SCALE / shares (18 dec). |
-| `OPS` | `address` | Shared OpenVaultOps the forwarded functions run in. Immutable in the implementation's code, so every clone forwards to the same one. |
 | `INITIAL_PRICE` | `uint256` | Share price at creation: 1 USDC per share (18 decimals). |
+| `OPS` | `address` | Shared OpenVaultOps the forwarded functions run in. Immutable in the implementation's code, so every clone forwards to the same one. |
 | `DEAD_SHARES` | `uint256` | Burned at creation so the share supply never returns to zero (inflation-attack guard). |
-| `QUEUE` | `address` | Shared OpenVaultQueue the withdrawal and distribution functions run in. |
 | `DEAD_ADDRESS` | `address` | — |
-| `STOP` | `address` | Shared OpenVaultStop the deposit, stop and recovery functions (and `prune`, `reactivate`, `approveBuilder`) run in. |
+| `QUEUE` | `address` | Shared OpenVaultQueue the withdrawal and distribution functions run in. |
 | `MAX_ACTIVATION_CUT` | `uint256` | At activation the leader's shares are cut by what HyperCore took for opening the account (1 USDC, knowledge X3); more missing means the seed has not landed yet, and activation waits. No more slack than that: an account someone funded in advance could otherwise let the vault activate on a seed still on its way. |
+| `STOP` | `address` | Shared OpenVaultStop the deposit, stop and recovery functions (and `prune`, `reactivate`, `approveBuilder`) run in. |
 | `AGENT_NAME` | `string` | — |
 | `USDC_TOKEN` | `uint64` | USDC's token index on HyperCore. |
 | `WITHDRAWAL_GRACE` | `uint256` | A withdrawal still unpaid this long after its request, with HyperCore unable to free the USDC, lets anyone stop the vault. |

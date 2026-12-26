@@ -245,7 +245,7 @@ contract OpenVaultOps is OpenVaultBase {
     function addPerpDex(uint32 dex) external onlyLeader notEmergency {
         // A strict vault uses only the HIP-3 dexes of the markets it listed at creation.
         if (mode == TradingMode.Strict && dex != 0 && !_listedDex[dex]) revert MarketNotAllowed(dex);
-        _listsFixed();
+        _whenListsFixed();
         _trackPerpDex(dex);
     }
 
@@ -269,7 +269,7 @@ contract OpenVaultOps is OpenVaultBase {
     /// @dev See OpenVault.trackSpot.
     function trackSpot(uint64 token, uint64 spotIndex) external onlyLeader notEmergency {
         if (CoreValuation.spotToken(spotIndex) != token) revert SpotMismatch(token, spotIndex);
-        _listsFixed();
+        _whenListsFixed();
         // Only pairs mapped to a perp oracle: a token the leader can price on a thin book of their own would let them
         // raise the NAV at will. A strict vault takes only the spot markets it listed at creation, at the oracle it
         // stored then; an Agent-mode vault only pairs the factory set before the vault was created, so a mapping
@@ -296,7 +296,7 @@ contract OpenVaultOps is OpenVaultBase {
     /// @dev See OpenVault.trackCoreVault.
     function trackCoreVault(address vault) external onlyLeader notEmergency {
         if (_isCoreVault[vault]) return;
-        _listsFixed();
+        _whenListsFixed();
         if (_coreVaults.length >= MAX_CORE_VAULTS) revert TooMany();
         PrecompileLib.userVaultEquity(address(this), vault);
         _isCoreVault[vault] = true;

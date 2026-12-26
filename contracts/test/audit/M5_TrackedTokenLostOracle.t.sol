@@ -14,9 +14,6 @@ import {VaultTestBase} from "../utils/VaultTestBase.sol";
 ///         sell it. Now anyone sells such a token on its own book, stopped or not, through `sellUntrackedSpot`: a
 ///         quarter at a time, at most once a minute, banded under the highest spot price seen.
 contract M5TrackedTokenLostOracleTest is VaultTestBase {
-    uint64 internal constant HYPE_SPOT = 107;
-    uint64 internal constant HYPE_TOKEN = 150;
-    uint32 internal constant HYPE_SPOT_ASSET = 10_107;
     uint64 internal constant HYPE_SPOT_RAW = 25e6;
 
     OpenVault internal vault;

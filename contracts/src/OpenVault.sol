@@ -188,14 +188,13 @@ contract OpenVault is OpenVaultBase, IOpenVaultCore {
     ///         First settles what it held back for closing (a refund becomes a new withdrawal record), then pays
     ///         withdrawals in request order up to `id` while HyperEVM holds the USDC (MAX_PER_CALL of them, 3 when the
     ///         call may also go on with a closing round, its own or the one it is redirected to, or settle a
-    ///         measurement). A strict vault's closing round that needs more calls, or that
-    ///         waited, goes on (at most CLOSES_PER_CALL orders per call, paid or not); while another withdrawal's round
-    ///         holds the closing-cost measurement (`measuring`) or is partly sent, the call sends that round's next
-    ///         chunk instead. If USDC is
+    ///         measurement). A strict vault's closing round that needs more calls, or that waited, goes on (at most
+    ///         CLOSES_PER_CALL orders per call, paid or not); while another withdrawal's round holds the closing-cost
+    ///         measurement (`measuring`) or is partly sent, the call sends that round's next chunk instead. If USDC is
     ///         still missing it closes what free USDC can no longer cover (a strict vault its own markets, with no list
-    ///         needed; an Agent-mode vault `markets`, the perp markets with positions) and asks HyperCore for free
-    ///         USDC (never while a measurement runs), which a later call pays out. Does nothing, without an error, if
-    ///         it is paid.
+    ///         needed; an Agent-mode vault `markets`, the perp markets with positions) and asks HyperCore for free USDC
+    ///         (never while a measurement runs), which a later call pays out. Does nothing, without an error, if it is
+    ///         paid.
     function processWithdrawal(uint256, uint32[] calldata) external {
         _delegate(QUEUE);
     }
@@ -387,19 +386,18 @@ contract OpenVault is OpenVaultBase, IOpenVaultCore {
         _delegate(STOP);
     }
 
-    /// @notice After a stop anyone pays the holders, in rounds. First it settles up to 3 closing costs withdrawals still
-    ///         hold back (in request order; the stop spoiled their windows, so each keeps the fixed estimate, or nothing
-    ///         if its round sent nothing) and the refunds join the queue, so `distribute` calls alone resolve every
-    ///         hold. Withdrawals requested before the stop are paid first at their fixed amounts (the first unpaid one
-    ///         takes what there is); a call that settled or paid any of these does not revert even while positions
-    ///         are still open before the first round (it returns 0 instead of `PositionsOpen`). Once the last
+    /// @notice After a stop anyone pays the holders, in rounds. First it settles up to 3 closing costs withdrawals
+    ///         still hold back (in request order; the stop spoiled their windows, so each keeps the fixed estimate, or
+    ///         nothing if its round sent nothing) and the refunds join the queue, so `distribute` calls alone resolve
+    ///         every hold. Withdrawals requested before the stop are paid first at their fixed amounts (the first
+    ///         unpaid one takes what there is); a call that settled or paid any of these does not revert even while
+    ///         positions are still open before the first round (it returns 0 instead of `PositionsOpen`). Once the last
     ///         round has reached every holder, a call asks HyperCore for its free USDC and starts a new round with the
-    ///         USDC on HyperEVM nobody
-    ///         is owed, shared over all shares (`paidPerShare`); the first round waits until nothing above dust
-    ///         (10 USD) is left to close, later ones need at least 10 USDC. Each call pays up to `maxHolders` holders
-    ///         their part of every round so far, less the performance fee on their own gain (paid to the leader and
-    ///         the platform). Shares are not burned. USDC asked for lands a block later, so call again after a call
-    ///         that paid nothing.
+    ///         USDC on HyperEVM nobody is owed, shared over all shares (`paidPerShare`); the first round waits until
+    ///         nothing above dust (10 USD) is left to close, later ones need at least 10 USDC. Each call pays up to
+    ///         `maxHolders` holders their part of every round so far, less the performance fee on their own gain (paid
+    ///         to the leader and the platform). Shares are not burned. USDC asked for lands a block later, so call
+    ///         again after a call that paid nothing.
     function distribute(uint256) external returns (uint256) {
         _delegate(QUEUE);
     }

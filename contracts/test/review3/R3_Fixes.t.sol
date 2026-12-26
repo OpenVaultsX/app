@@ -19,9 +19,6 @@ contract R3FixesTest is VaultTestBase {
     uint32 internal constant DEX2 = 2;
     uint32 internal constant HIP3 = 110_000; // dex 1, perp index 10000
     uint32 internal constant HIP3_2 = 120_000; // dex 2
-    uint64 internal constant HYPE_SPOT = 107;
-    uint64 internal constant HYPE_TOKEN = 150;
-    uint32 internal constant HYPE_SPOT_ASSET = 10_107;
 
     OpenVault internal vault;
 

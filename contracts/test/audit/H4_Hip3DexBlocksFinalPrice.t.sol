@@ -28,8 +28,6 @@ contract H4Hip3DexBlocksFinalPriceTest is VaultTestBase {
     uint32 internal constant USDC_DEX = 1;
     uint32 internal constant USDH_DEX = 2;
     uint64 internal constant USDH = 360;
-    uint64 internal constant HYPE_SPOT = 107;
-    uint64 internal constant HYPE_TOKEN = 150;
 
     address internal outsider = makeAddr("outsider");
 

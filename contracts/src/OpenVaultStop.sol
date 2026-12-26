@@ -321,7 +321,7 @@ contract OpenVaultStop is OpenVaultBase {
     function recover(uint8 kind, bytes calldata args) external nonReentrant whenActivated {
         // Money moved in from places the NAV does not read would add to what an unseen deposit or a closing-cost
         // measurement is judged by: it waits for both.
-        _listsFixed();
+        _whenListsFixed();
         bool keyOnly = CoreRecovery.recover(kind, args, _coreVaults, _perpDexes);
         // Only the API key can put money there: in Agent mode that ends its access, so it cannot park the money
         // again each time a lock runs out.

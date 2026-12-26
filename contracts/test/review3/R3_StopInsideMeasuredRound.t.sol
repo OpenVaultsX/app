@@ -24,8 +24,6 @@ import {PxStub} from "../invariant/StrictRandomSim.sol";
 ///         regressions; the controls stay (a leader's stop, and a round with no stop that is still measured).
 ///         Runs on the random campaign's simulator (HyperCore's account value and realised USD, reduce-only).
 contract R3StopInsideMeasuredRoundTest is StrictRandomBase {
-    uint8 internal constant IOC = 3;
-
     struct Case {
         bool drawdownStop;
         uint64 shortSize; // 1e8 x units per short (16 flat markets first, then 14 shorts)
@@ -79,10 +77,10 @@ contract R3StopInsideMeasuredRoundTest is StrictRandomBase {
     function _book(uint64 shortSize, uint256 flat) internal {
         vm.startPrank(leader);
         for (uint256 i = 0; i < flat; i++) {
-            v.placeOrder(perpList[i], true, 24.8e8, 1e8, false, IOC, 0);
+            v.placeOrder(perpList[i], true, 24.8e8, 1e8, false, HLConstants.LIMIT_ORDER_TIF_IOC, 0);
         }
         for (uint256 i = 16; i < 30; i++) {
-            v.placeOrder(perpList[i], false, 24.8e8, shortSize, false, IOC, 0);
+            v.placeOrder(perpList[i], false, 24.8e8, shortSize, false, HLConstants.LIMIT_ORDER_TIF_IOC, 0);
         }
         vm.stopPrank();
         _nextBlocks(2);
@@ -119,8 +117,8 @@ contract R3StopInsideMeasuredRoundTest is StrictRandomBase {
             v.moveUsdc(2000e6, false);
             _nextBlocks(2);
             vm.startPrank(leader);
-            v.placeOrder(spotList[0], true, 25.2e8, 40e8, false, IOC, 0);
-            v.placeOrder(spotList[0], true, 24.8e8, 4e8, false, 2, 777);
+            v.placeOrder(spotList[0], true, 25.2e8, 40e8, false, HLConstants.LIMIT_ORDER_TIF_IOC, 0);
+            v.placeOrder(spotList[0], true, 24.8e8, 4e8, false, HLConstants.LIMIT_ORDER_TIF_GTC, 777);
             vm.stopPrank();
             _nextBlocks(_creditBlocks() + 2);
             assertEq(PrecompileLib.spotBalance(address(v), FIRST_SPOT).total, 40e8, "40 tokens bought");

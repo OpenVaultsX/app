@@ -15,7 +15,6 @@ import {HLConstants} from "@hyper-evm-lib/src/common/HLConstants.sol";
 import {IOpenVault, IOpenVaultCore, IPlatformTunables, ISpotAllowlist} from "./interfaces/IOpenVault.sol";
 import {CoreValuation} from "./libraries/CoreValuation.sol";
 import "./types/Constants.sol" as Constants;
-import {ABSTRACTION_STANDARD, HIP3_DEX_ASSETS} from "./types/Constants.sol";
 import {
     AssetState,
     CloidPlaced,
@@ -381,7 +380,7 @@ abstract contract OpenVaultBase is IOpenVault, ERC20, Initializable, ReentrancyG
             ERC20._update(leader, address(0), Math.min(supply - worth, balanceOf(leader)));
         }
 
-        CoreWriterLib.setAbstraction(address(this), ABSTRACTION_STANDARD);
+        CoreWriterLib.setAbstraction(address(this), Constants.ABSTRACTION_STANDARD);
         if (builder != address(0)) CoreWriterLib.approveBuilderFee(builderMaxFeeRate, builder);
         if (mode == TradingMode.Agent && agent != address(0)) _registerAgent(agent);
         emit Activated(builder, agent);
@@ -473,7 +472,7 @@ abstract contract OpenVaultBase is IOpenVault, ERC20, Initializable, ReentrancyG
     ///      knowledge X2) have risen by all of it since it was sent, at most until `pendingToCoreUntil` (the larger
     ///      of `coreCreditBlocks` and IN_FLIGHT_FLOOR_BLOCKS when it was sent; W5). No USDC leaves HyperCore while
     ///      some is on its way in, none is sent in within `coreCreditBlocks` of USDC leaving, and nothing adds to the
-    ///      lists the NAV reads meanwhile (`_listsFixed`): only PnL, fees and funding, moves within the account and
+    ///      lists the NAV reads meanwhile (`_whenListsFixed`): only PnL, fees and funding, moves within the account and
     ///      USDC someone sends to it move the two. A move within the account lifts at most one of them; to lift both
     ///      by the deposit someone must send at least the deposit, which costs more than pricing shares without it
     ///      can return. A loss in the window keeps the deposit counted until `pendingToCoreUntil` (deposits and
@@ -497,7 +496,7 @@ abstract contract OpenVaultBase is IOpenVault, ERC20, Initializable, ReentrancyG
     ///      NAV reads, so nothing may add to that meanwhile) or a closing cost is measured (the measured USD and
     ///      positions are read from the same lists): adding a token, a perp dex or a HyperCore vault to the lists,
     ///      reactivating one, and moving money in from places the NAV does not read wait a few blocks.
-    function _listsFixed() internal {
+    function _whenListsFixed() internal {
         if (_measuring != 0 || _settleInFlight()) revert NotReady(block.number + 1);
     }
 
@@ -657,7 +656,7 @@ abstract contract OpenVaultBase is IOpenVault, ERC20, Initializable, ReentrancyG
 
     /// @dev HIP-3 dex of HIP-3 perp `asset` (order asset id 100000 + dex × 10000 + index).
     function _dexOf(uint32 asset) internal pure returns (uint32) {
-        return (asset - HIP3_ASSET_OFFSET) / HIP3_DEX_ASSETS;
+        return (asset - HIP3_ASSET_OFFSET) / Constants.HIP3_DEX_ASSETS;
     }
 
     /// @dev Whether order asset id `asset` is a spot pair (10000 + spot index), not a perp.

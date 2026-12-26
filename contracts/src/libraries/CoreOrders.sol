@@ -103,8 +103,7 @@ library CoreOrders {
     ///         `positions`, the hash of what the market holds now for what it holds once the order fills (the vault
     ///         records the hash of every position and balance at the baseline, so a fill of anything else between
     ///         the baseline and the walk still shows at the settlement), so a round spread over calls is measured as
-    ///         one: when
-    ///         `measured` (a first round being measured) it adds them to `hold`, counts a call that sent in
+    ///         one: when `measured` (a first round being measured) it adds them to `hold`, counts a call that sent in
     ///         `hold.closeSends` (OpenVaultBase.closeSends at the baseline plus the round's sending calls, as the vault
     ///         counts each of them once: any other close since leaves the vault's count ahead) and, once the round is
     ///         out, records its last block (`sentBlock`; 0 if no call sent anything: nothing to charge).
@@ -151,7 +150,10 @@ library CoreOrders {
                 left--;
                 (r.sent, r.perpSent) = (true, true);
                 // What its order moves: the position it read now for the one it leaves.
-                r.positions = _subPosition(_addPosition(r.positions, asset, size), asset, before);
+                unchecked {
+                    r.positions =
+                        bytes32(uint256(r.positions) + _positionKey(asset, size) - _positionKey(asset, before));
+                }
             }
             r.notional += part;
             r.expected += gain;
@@ -165,7 +167,10 @@ library CoreOrders {
                 left--;
                 r.sent = true;
                 uint32 market = uint32(SPOT_ASSET_OFFSET + spot.spotIndex);
-                r.positions = _subBalance(_addBalance(r.positions, market, balance), market, before);
+                unchecked {
+                    r.positions =
+                        bytes32(uint256(r.positions) + _balanceKey(market, balance) - _balanceKey(market, before));
+                }
             }
             r.notional += part;
             // A sale at the oracle adds its notional to spot USDC.
@@ -263,55 +268,37 @@ library CoreOrders {
         view
         returns (bytes32 positions)
     {
+        uint256 sum;
         uint256 n = perps.length;
         for (uint256 i = 0; i < n; i++) {
             uint32 asset = perps[i];
-            positions = _addPosition(
-                positions, asset, PrecompileLib.position(address(this), CoreValuation.perpIndex(asset)).szi
-            );
+            uint256 key = _positionKey(asset, PrecompileLib.position(address(this), CoreValuation.perpIndex(asset)).szi);
+            unchecked {
+                sum += key;
+            }
         }
         n = spots.length;
         for (uint256 i = 0; i < n; i++) {
             TrackedSpot memory spot = spots[i];
-            positions = _addBalance(
-                positions,
-                uint32(SPOT_ASSET_OFFSET + spot.spotIndex),
-                PrecompileLib.spotBalance(address(this), spot.token).total
+            uint256 key = _balanceKey(
+                uint32(SPOT_ASSET_OFFSET + spot.spotIndex), PrecompileLib.spotBalance(address(this), spot.token).total
             );
+            unchecked {
+                sum += key;
+            }
         }
+        positions = bytes32(sum);
     }
 
-    /// @dev Adds position `size` of `asset` to `positions`. A sum, so the order of the list does not matter, and a flat
-    ///      position adds nothing, so neither does pruning one (`prune` takes only flat markets).
-    function _addPosition(bytes32 positions, uint32 asset, int64 size) private pure returns (bytes32) {
-        if (size == 0) return positions;
-        unchecked {
-            return bytes32(uint256(positions) + uint256(keccak256(abi.encode(asset, size))));
-        }
+    /// @dev Summand of position `size` of `asset` in a positions hash. A sum, so the order of the list does not
+    ///      matter, and a flat position adds nothing, so neither does pruning one (`prune` takes only flat markets).
+    function _positionKey(uint32 asset, int64 size) private pure returns (uint256) {
+        return size == 0 ? 0 : uint256(keccak256(abi.encode(asset, size)));
     }
 
-    /// @dev Adds token balance `balance` (wei) of spot market `asset` to `positions`, as `_addPosition`.
-    function _addBalance(bytes32 positions, uint32 asset, uint64 balance) private pure returns (bytes32) {
-        if (balance == 0) return positions;
-        unchecked {
-            return bytes32(uint256(positions) + uint256(keccak256(abi.encode(asset, balance))));
-        }
-    }
-
-    /// @dev Takes position `size` of `asset` off `positions` (the inverse of `_addPosition`).
-    function _subPosition(bytes32 positions, uint32 asset, int64 size) private pure returns (bytes32) {
-        if (size == 0) return positions;
-        unchecked {
-            return bytes32(uint256(positions) - uint256(keccak256(abi.encode(asset, size))));
-        }
-    }
-
-    /// @dev Takes token balance `balance` of spot market `asset` off `positions` (the inverse of `_addBalance`).
-    function _subBalance(bytes32 positions, uint32 asset, uint64 balance) private pure returns (bytes32) {
-        if (balance == 0) return positions;
-        unchecked {
-            return bytes32(uint256(positions) - uint256(keccak256(abi.encode(asset, balance))));
-        }
+    /// @dev Summand of token balance `balance` (wei) of spot market `asset` in a positions hash, as `_positionKey`.
+    function _balanceKey(uint32 asset, uint64 balance) private pure returns (uint256) {
+        return balance == 0 ? 0 : uint256(keccak256(abi.encode(asset, balance)));
     }
 
     /// @notice Withdraws `num / den` of the unlocked equity in each HyperCore vault of `vaults`.
@@ -328,7 +315,8 @@ library CoreOrders {
     /// @dev Closes `c.num / c.den` of the position in perp `asset` (see `closePerp`).
     /// @return notional Notional sent (6 decimals; 0 when flat or the slice is skipped under the exchange minimum).
     /// @return expected Realised USD it adds at the mark: + for a sale, - for a buy.
-    /// @return left Position size once it fills. @return before Position size now (as of the block's start).
+    /// @return left Position size once it fills (the size now if nothing is sent).
+    /// @return before Position size now (as of the block's start).
     function _closePerp(uint32 asset, CloseArgs memory c)
         private
         returns (uint256 notional, int256 expected, int64 left, int64 before)
@@ -415,7 +403,8 @@ library CoreOrders {
     /// @notice `OpenVault.sellUntrackedSpot`: sells UNTRACKED_STEP_BPS of spot token `token` (market `spotIndex`) on
     ///         its book, at most once per EMERGENCY_STEP_DELAY per token (`closedAt`, by 10000 + spot index): an
     ///         untracked token after a stop (`stoppedAt`, 0 while running), a tracked one whose perp oracle cannot be
-    ///         read, or any tracked one a day after the stop. Reverts `NothingToClose` if nothing was offered; returns the notional.
+    ///         read, or any tracked one a day after the stop. Reverts `NothingToClose` if nothing was offered; returns
+    ///         the notional.
     function sellOffList(
         TrackedSpot[] storage spots,
         mapping(uint64 => bool) storage isTracked,

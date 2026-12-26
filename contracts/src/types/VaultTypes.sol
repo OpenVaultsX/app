@@ -209,8 +209,8 @@ struct Withdrawal {
 ///         spot USDC, `spotBase`), the USD its orders add if they fill at their send blocks' prices (`expected`, of
 ///         which `sold` by token sales to spot USDC, the rest by perp closes), and the sum of hashes of every position
 ///         and token balance the orders should leave (`positions`: the baseline's, with each walked market's swapped
-///         for what its order leaves). See `OpenVault.closeCost` for the states of
-///         `sentBlock` and `CoreValuation.roundCost` for the measurement.
+///         for what its order leaves). See `OpenVault.closeCost` for the states of `sentBlock` and
+///         `CoreValuation.roundCost` for the measurement.
 /// @param held Held back until measured (6 decimals). @param keep What a round that cannot be measured keeps.
 /// @param sentAt Time of the baseline (funding is paid hourly, so the measurement must stay in its hour).
 /// @param baseBlock Block of the baseline (while waiting for it: the block the round reserved the measurement).

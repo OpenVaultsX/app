@@ -18,7 +18,9 @@ import { avatarSrc, type VaultProfile } from '@/lib/types/profile';
 import { TradingMode } from '@/lib/types/vault';
 import { sameAddress } from '@/lib/utils/address';
 import { usdcToNumber, sharesToNumber } from '@/lib/utils/format';
+import { MONTH_DAYS } from '@/lib/vaults/discover';
 import { isEmptyVault } from '@/lib/vaults/empty';
+import { monthValues } from '@/lib/vaults/listing';
 import {
   DAY,
   dayFlow,
@@ -221,17 +223,16 @@ export function useVaultStats() {
 }
 
 /**
- * A Hyperliquid vault's month as a share-price-like path starting at 1: its value through the month is approximated as
- * today's TVL less the month's PnL plus the PnL so far (as in listing.ts), and the evenly spaced points are spread over
- * the 30 days ending `now`.
+ * A Hyperliquid vault's month as a share-price-like path starting at 1: its value through the month (`monthValues`),
+ * the evenly spaced points spread over the MONTH_DAYS ending `now`.
  */
 function hyperliquidPath(pnl: readonly number[], tvl: number, now: number): VaultStats['history'] {
-  const last = pnl.at(-1) ?? 0;
-  const start = tvl - last + (pnl[0] ?? 0);
-  if (pnl.length < 2 || start <= 0) return [];
-  const step = (30 * DAY) / (pnl.length - 1);
-  return pnl.map((p, k) => ({
-    time: Math.round(now - (pnl.length - 1 - k) * step),
-    value: (tvl - last + p) / start,
+  const values = monthValues(pnl, tvl);
+  const start = values[0] ?? 0;
+  if (values.length < 2 || start <= 0) return [];
+  const step = (MONTH_DAYS * DAY) / (values.length - 1);
+  return values.map((value, k) => ({
+    time: Math.round(now - (values.length - 1 - k) * step),
+    value: value / start,
   }));
 }

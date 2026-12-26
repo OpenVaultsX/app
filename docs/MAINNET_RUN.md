@@ -339,6 +339,7 @@ then after (released; the second order goes through). Client ids are never reuse
 | T6.3 | Order from the site terminal on `L2`                                                           | carries the site's builder fee                                                                    |
 | T6.4 | A strict vault's order (T1)                                                                    | no builder fee (CoreWriter orders have no builder field)                                          |
 | T6.5 | `X` calls `approveBuilder()` on `L2` while the factory's values equal the vault's              | refused for `X` (only the leader resends the same values); `L2`'s leader may call it              |
+| T6.6 | On `L2` read a fill of T6.2 in `userFills`                                                    | `fee` = base fee + `builderFee` (knowledge V12): the builder fee is paid on top                   |
 
 **T7. Tunables** (Safe; vault `L1`)
 
@@ -363,6 +364,13 @@ GTC; `U3` deposited 30 and has a queued withdrawal)
 **T9. Pricing on the worse side** (vault `L1` with open perps): read `quotePrices()` before a deposit and a
 withdrawal; the deposit's shares match the deposit price, the withdrawal's assets the withdrawal price; record the gap
 between them against mark and oracle.
+
+**T10. Referral code (later, not needed for the deploy)** — needs the platform's own code: an ordinary wallet
+(the builder `B` fits) with $10,000 of its own volume creates it on app.hyperliquid.xyz/referrals (knowledge V11).
+Then `NEXT_PUBLIC_REFERRAL_CODE` is set on the site; no contract changes. Check on an API vault (`L2`): the leader
+panel applies the code with the vault's API key. Open question V11: whether an API wallet may set a referrer at all
+(if not, the step fails and the feature stays off; public vaults have no API key, so it never applies to them). If it
+works: `info` `referral` for the vault shows the code, a fill's base fee is 4% lower, and `B`'s referral rewards grow.
 
 **Optional, if the budget allows:** `MAX_ACTIVE` — a 31st active asset on a strict vault reverts (30 positions of 11
 USD); an API vault (`L4`) with HLP through `vaultTransfer`, then `recover` as in B7.

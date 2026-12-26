@@ -15,9 +15,9 @@ The contracts are tested with Foundry against a simulator of HyperCore: unit tes
 
 | Invariant | What it guarantees | Source |
 |---|---|---|
-| `invariant_strictOrdersFollowTheRules` | — | `test/invariant/StrictInvariants.t.sol:321` |
-| `invariant_validStrictOrdersGoThrough` | — | `test/invariant/StrictInvariants.t.sol:326` |
-| `invariant_emergencyOrdersReduceOnlyNearOracle` | — | `test/invariant/StrictInvariants.t.sol:331` |
+| `invariant_strictOrdersFollowTheRules` | — | `test/invariant/StrictInvariants.t.sol:366` |
+| `invariant_validStrictOrdersGoThrough` | — | `test/invariant/StrictInvariants.t.sol:371` |
+| `invariant_emergencyOrdersReduceOnlyNearOracle` | — | `test/invariant/StrictInvariants.t.sol:376` |
 | `invariant_strictRandom` | — | `test/invariant/StrictRandomInvariants.t.sol:265` |
 | `invariant_accountMoneyIsConserved` | — | `test/invariant/VaultAccountInvariants.t.sol:244` |
 | `invariant_onlyOwnerGetsPaid` | — | `test/invariant/VaultAccountInvariants.t.sol:255` |
@@ -38,7 +38,6 @@ The contracts are tested with Foundry against a simulator of HyperCore: unit tes
 | `invariant_outsidersChangeNothing` | — | `test/invariant/VaultInvariants.t.sol:1109` |
 | `invariant_apiKeysNeverReused` | — | `test/invariant/VaultInvariants.t.sol:1118` |
 | `invariant_deadSharesLocked` | — | `test/invariant/VaultInvariants.t.sol:1123` |
-| `invariant_r3_allRules` | — | `test/review3/R3_CampaignDiag.t.sol:62` |
 
 ## Run them
 

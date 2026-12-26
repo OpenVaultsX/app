@@ -53,6 +53,9 @@ export const discoverable = (vaults: readonly VaultStats[]) => vaults.filter((v)
 /** Vaults that compete in the ranked lists: ours and Hyperliquid's, running, not test cases. */
 export const listable = (vaults: readonly VaultStats[]) => vaults.filter((v) => !v.stopped && !v.testCase);
 
+/** The month Discover ranks on: the span of the 30-day return and drawdown, and the record a vault needs first. */
+export const MONTH_DAYS = 30;
+
 /** Least value in a vault before it can be vault of the week or top this month, so a tiny vault's lucky month does
  *  not lead the page. */
 export const RANKED_MIN_TVL = 10_000;
@@ -86,9 +89,6 @@ export function vaultOfTheWeek(vaults: readonly VaultStats[]): VaultStats | null
   );
   return candidates.sort((a, b) => score(b) - score(a) || b.tvl - a.tvl)[0] ?? null;
 }
-
-/** A month of record before a vault ranks on its 30-day return. */
-export const MONTH_DAYS = 30;
 
 export const hasMonth = (v: VaultStats) => (v.ageDays ?? 0) >= MONTH_DAYS && v.month !== null;
 

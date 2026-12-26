@@ -32,9 +32,6 @@ import {VaultTestBase} from "../utils/VaultTestBase.sol";
 contract H2FinalPriceLateUsdcTest is VaultTestBase {
     uint8 internal constant RECOVER_CORE_VAULT = 0;
     uint64 internal constant USDC_TOKEN = 0;
-    uint64 internal constant HYPE_SPOT = 107;
-    uint64 internal constant HYPE_TOKEN = 150;
-    uint32 internal constant HYPE_SPOT_ASSET = 10_107;
     uint64 internal constant HYPE_SPOT_RAW = 25e6; // 25 USD
     uint64 internal constant BID_PX = 24.8e8; // 0.8% under the oracle, inside the 1% band: the bid rests
 

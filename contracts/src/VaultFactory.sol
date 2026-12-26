@@ -11,7 +11,6 @@ import {HLConstants} from "@hyper-evm-lib/src/common/HLConstants.sol";
 
 import {IOpenVaultCore, ISpotAllowlist} from "./interfaces/IOpenVault.sol";
 import "./types/Constants.sol" as Constants;
-import {BPS, SPOT_ASSET_OFFSET} from "./types/Constants.sol";
 import {FactoryLimits, PlatformParams, PlatformTunables, TradingMode, VaultParams} from "./types/VaultTypes.sol";
 
 /// @title VaultFactory
@@ -64,7 +63,7 @@ contract VaultFactory is Ownable2Step, ISpotAllowlist {
     uint16 public constant MAX_LIQUIDITY_BUFFER_BPS = 2000;
     /// @notice Strict mode: lowest exposure cap a leader may set (1x the NAV): one order may be the whole NAV
     ///         (`maxOrderNotionalBps` up to 10_000), so a lower cap would refuse orders the order cap allows.
-    uint32 public constant MIN_EXPOSURE_BPS = 10_000;
+    uint32 public constant MIN_EXPOSURE_BPS = uint32(Constants.BPS);
     /// @notice Strict mode: an exposure cap of this (50x) means no cap; nothing higher is accepted. Hyperliquid's
     ///         margin tables go up to 50x (knowledge H3), so a cap at 50x could never bind anyway.
     uint32 public constant NO_EXPOSURE_CAP_BPS = Constants.NO_EXPOSURE_CAP_BPS;
@@ -365,7 +364,7 @@ contract VaultFactory is Ownable2Step, ISpotAllowlist {
     function setSpotMarket(uint64 spotIndex, uint32 oraclePerp, bool allowed) external onlyOwner {
         if (allowed) {
             if (PrecompileLib.spotInfo(spotIndex).tokens[1] != 0) revert InvalidParams("spotIndex");
-            if (oraclePerp >= SPOT_ASSET_OFFSET) revert InvalidParams("oraclePerp");
+            if (oraclePerp >= Constants.SPOT_ASSET_OFFSET) revert InvalidParams("oraclePerp");
             PrecompileLib.perpAssetInfo(oraclePerp);
             if (spotOracle[spotIndex] == 0) _spotMarkets.push(spotIndex);
             spotOracle[spotIndex] = oraclePerp + 1;
@@ -422,7 +421,9 @@ contract VaultFactory is Ownable2Step, ISpotAllowlist {
         }
         // At least 3%: HyperCore keeps 1 USDC of the seed, so a tighter limit could be tripped right after creation.
         // 10_000 (100%) turns the drawdown stop off.
-        if (params.maxDrawdownBps < 300 || params.maxDrawdownBps > BPS) revert InvalidParams("maxDrawdownBps");
+        if (params.maxDrawdownBps < 300 || params.maxDrawdownBps > Constants.BPS) {
+            revert InvalidParams("maxDrawdownBps");
+        }
         if (params.lockupSeconds > MAX_LOCKUP) revert InvalidParams("lockupSeconds");
         if (params.liquidityBufferBps > MAX_LIQUIDITY_BUFFER_BPS) revert InvalidParams("liquidityBufferBps");
         if (params.mode == TradingMode.Strict) {
@@ -431,8 +432,8 @@ contract VaultFactory is Ownable2Step, ISpotAllowlist {
                 revert InvalidParams("priceBandBps");
             }
             // At the minimum seed one order may still reach HyperCore's 10 USD minimum; at most the whole NAV.
-            uint256 minOrderBps = (MIN_ORDER_USD * BPS + limits_.minSeed - 1) / limits_.minSeed;
-            if (params.maxOrderNotionalBps < minOrderBps || params.maxOrderNotionalBps > BPS) {
+            uint256 minOrderBps = (MIN_ORDER_USD * Constants.BPS + limits_.minSeed - 1) / limits_.minSeed;
+            if (params.maxOrderNotionalBps < minOrderBps || params.maxOrderNotionalBps > Constants.BPS) {
                 revert InvalidParams("maxOrderNotionalBps");
             }
             if (params.maxExposureBps < MIN_EXPOSURE_BPS || params.maxExposureBps > NO_EXPOSURE_CAP_BPS) {

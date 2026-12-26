@@ -19,9 +19,6 @@ import {VaultTestBase} from "../utils/VaultTestBase.sol";
 ///         lists the NAV reads meanwhile (`reactivate`, `recover`, `trackSpot`, `addPerpDex`, `trackCoreVault` revert
 ///         `NotReady`). The PoCs are now `test_fixed_*` regressions.
 contract R3InFlightMisreadTest is VaultTestBase {
-    uint64 internal constant HYPE_SPOT = 107;
-    uint64 internal constant HYPE_TOKEN = 150;
-    uint32 internal constant HYPE_SPOT_ASSET = 10_107;
     address internal mallory = makeAddr("mallory");
 
     OpenVault internal vault;
