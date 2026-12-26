@@ -128,6 +128,13 @@ Findings and fixes in `docs/SECURITY_REVIEW.md`, "Independent review of the bran
   round only while the vault holds at most `CLOSES_PER_CALL` active assets (gas); otherwise the next call sends it and
   is measured. Leader activity in the window makes an unmeasured round cost a non-leader nothing; the hold is capped
   at 5% of the withdrawal.
+- **A cursor, not marks; calls stop at the 8th order (RA-6, 2026-12-26).** A call that walked on past its 8th order
+  through every market left, writing `_closedInRound` for each, reached 3.07M with 27 perps and 3 tokens. A strict
+  round now keeps one cursor (`_walk`: withdrawal id, perps and tokens walked) instead of a mark per market, stops at
+  its 8th order or after 16 markets looked at (`CoreOrders.MARKETS_PER_CALL`), and only one round is partly sent at a
+  time (`closeFor` / `processWithdrawal` go on with it); `prune` waits until it is out, so the lists only grow
+  meanwhile and each market is walked once. A market with nothing to send still costs no order, but it costs a look:
+  a flat 9th market now takes one more call (measured as one round, so only time). Agent mode keeps its marks.
 - **One measurement at a time (M-1)** replaces "a round that needs more calls keeps the worst case" for overlapping
   withdrawals: another withdrawal's closes wait until the running measurement settles (a block or two).
 - **Payments per call (L-1):** 5 in a withdrawal or deposit, 10 in `processWithdrawal` / `distribute`.

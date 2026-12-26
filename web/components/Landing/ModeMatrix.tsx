@@ -9,12 +9,12 @@ import { EXPOSURE_MIN_X, EXPOSURE_NONE_X } from '@/lib/types/vault';
 import { MAX_OPEN, MAX_PRICE_BAND_PCT } from './facts';
 import styles from './Landing.module.scss';
 
-type Cell = 'allowed' | 'rejected' | 'notEnforced' | 'impossible';
+type Cell = 'allowed' | 'rejected' | 'notEnforced' | 'impossible' | 'noList';
 
 /** What each mode does with a leader's attempt: the contract's checks in a public vault, none in an API vault. */
 const ROWS: { key: string; strict: Cell; agent: Cell }[] = [
-  { key: 'listed', strict: 'allowed', agent: 'allowed' },
-  { key: 'unlisted', strict: 'rejected', agent: 'notEnforced' },
+  { key: 'listed', strict: 'allowed', agent: 'noList' },
+  { key: 'unlisted', strict: 'rejected', agent: 'noList' },
   { key: 'open', strict: 'rejected', agent: 'notEnforced' },
   { key: 'band', strict: 'rejected', agent: 'notEnforced' },
   { key: 'exposure', strict: 'rejected', agent: 'notEnforced' },
@@ -28,6 +28,7 @@ const CELL_CLASS: Record<Cell, string> = {
   rejected: styles.cellNo,
   impossible: styles.cellNo,
   notEnforced: styles.cellTrust,
+  noList: styles.cellTrust,
 };
 
 /** Section 02's panel: the can / cannot matrix of the two modes. */

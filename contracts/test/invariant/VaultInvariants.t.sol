@@ -746,7 +746,8 @@ contract VaultHandler is Test {
                     try vault.closeFor(ids[i], _openMarkets()) {} catch {}
                 }
             }
-            _nextBlocks(2);
+            // A retry round waits `coreCreditBlocks` after the vault's last close (R2-M1): give it that long.
+            _nextBlocks(_creditBlocks() + 1);
             expectedNav += vault.netAssets() - navBefore;
         }
         if (!vault.emergency()) return;

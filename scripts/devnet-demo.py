@@ -42,7 +42,7 @@ USDC = "0xb88339CB7199b77E23DB6E890353E22632Ba630f"
 ADMIN_PK = "0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80"
 DAY = 86_400
 DAYS = 30
-VAULT_PARAMS = "(string,string,uint8,uint16,uint16,uint16,uint16,uint16,uint16,uint16,uint16,address,uint32[],uint32,uint16)"
+VAULT_PARAMS = "(string,string,uint8,uint16,uint16,uint16,uint16,uint16,uint16,uint16,uint16,address,uint32[],uint32,uint16,uint32)"
 
 random.seed(7)
 
@@ -128,7 +128,7 @@ class Vault:
             self.agent_pk, self.agent = fresh_key()
         mode, markets = ("1", f"[{strict_market}]") if strict_market is not None else ("0", "[]")
         send(self.leader_pk, USDC, "approve(address,uint256)", FACTORY, str(seed * 10**6))
-        params = f"({name},{symbol},{mode},2000,0,10,1000,3000,200,100,5000,{self.agent},{markets},0,0)"
+        params = f"({name},{symbol},{mode},2000,0,10,1000,3000,200,100,5000,{self.agent},{markets},0,0,30000)"
         send(self.leader_pk, FACTORY, f"createVault({VAULT_PARAMS},uint256)", params, str(seed * 10**6), value="10.2ether")
         self.address = cast("call", FACTORY, "vaults()(address[])").strip("[]").split(", ")[-1]
         send(self.leader_pk, self.address, "activate()")

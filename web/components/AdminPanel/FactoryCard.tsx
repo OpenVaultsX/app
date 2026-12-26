@@ -6,6 +6,7 @@ import { formatEther, isAddress, zeroAddress, type Abi, type Address } from 'vie
 import { useAccount } from 'wagmi';
 
 import { vaultFactoryAbi } from '@/lib/contracts';
+import { factoryConstants as F } from '@/lib/contracts/generated/constants';
 import { TradingMode } from '@/lib/types/vault';
 import { sameAddress } from '@/lib/utils/address';
 import { formatBps, shortAddress } from '@/lib/utils/format';
@@ -127,7 +128,10 @@ const FactoryCard: React.FC<{ factory: Address; send: Send; pending: boolean }> 
       />
       <AdminRow
         label={t('builder')}
-        hint={t('builderHint')}
+        hint={t('builderHint', {
+          max: Number(F.MAX_BUILDER_FEE_RATE),
+          cap: formatBps(Number(F.MAX_BUILDER_FEE_RATE) / 10),
+        })}
         current={s.builder === zeroAddress ? t('none') : `${shortAddress(s.builder)}, ${Number(s.builderRate) / 10} bp`}
         canEdit={isOwner}
         pending={pending}

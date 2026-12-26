@@ -51,7 +51,7 @@ struct CloidPlaced {
 /// @param bandBps Price band around oracle and mark (perps) or the oracle (spot).
 /// @param atLeastMinimum Close at least the exchange minimum of a perp instead of skipping a smaller slice.
 /// @param atMark Price perp closes off the mark alone (a day after a stop).
-/// @param max Most markets the walk takes in this call.
+/// @param max Most orders the walk sends in this call (it stops at the last; see also CoreOrders.MARKETS_PER_CALL).
 struct CloseArgs {
     uint256 num;
     uint256 den;
@@ -61,20 +61,37 @@ struct CloseArgs {
     uint256 max;
 }
 
+/// @notice Strict mode: the one closing round partly sent (`CoreOrders.closeRound`): it walks the active perps, then
+///         the tracked tokens, in list order, and each call goes on where the last one stopped. Only one round is
+///         partly sent at a time (every `closeFor` and `processWithdrawal` goes on with it) and `prune` waits until it
+///         is out, so the lists only grow meanwhile and each market is walked once in the round.
+/// @param id Withdrawal id + 1 (0: no round partly sent). @param perps Perps of `_active` walked so far.
+/// @param spots Tokens of `_trackedSpots` walked so far.
+struct RoundWalk {
+    uint128 id;
+    uint32 perps;
+    uint32 spots;
+}
+
 /// @notice What one call of a closing round (`CoreOrders.closeRound`) did.
 /// @param notional Notional sent (6 decimals).
 /// @param expected USD the orders of this call add to the account if they fill at this block's prices: a perp close's
 ///        realised USD at the mark, a token sale's USDC at the token's oracle (6 decimals).
-/// @param positions Sum of hashes of the perp positions and token balances the markets this call walked hold once
-///        its orders fill in full: summed over every call of a round, comparable with `CoreOrders.positionsHash`.
-/// @param done Every market of the lists is done in the round.
+/// @param positions For each market this call sent an order to, the hash of what it holds once the order fills less
+///        the hash of what it holds now (a sum, wrapping): added to the hash of every position at the round's
+///        baseline over every call of the round, comparable with `CoreOrders.positionsHash` at the settlement.
+/// @param done Every market of the lists has been walked in the round.
 /// @param sent The call sent at least one order.
+/// @param sold Notional of the token sales it sent, at the tokens' oracles (the part of `expected` they add to spot
+///        USDC; 6 decimals). @param perpSent It sent a perp close (which adds to a perp dex's realised USD).
 struct CloseResult {
     uint256 notional;
     int256 expected;
     bytes32 positions;
     bool done;
     bool sent;
+    uint256 sold;
+    bool perpSent;
 }
 
 /// @notice Parameters a leader chooses when creating a vault. Immutable after creation, except that perp dexes,
@@ -133,7 +150,6 @@ struct PlatformTunables {
     uint16 coreCreditBlocks;
 }
 
-/// @notice Platform settings snapshotted into each vault at creation.
 /// @notice Bounds the factory owner sets for new vaults' parameters, each within a hard cap in VaultFactory.
 struct FactoryLimits {
     uint16 maxPerformanceFeeBps;
@@ -147,6 +163,7 @@ struct FactoryLimits {
     uint256 minSeed;
 }
 
+/// @notice Platform settings snapshotted into each vault at creation.
 struct PlatformParams {
     address feeRouter;
     /// @dev Platform's share of the performance fee, in basis points of the fee.
@@ -187,15 +204,18 @@ struct Withdrawal {
 }
 
 /// @notice Worst-case closing cost held back from a withdrawal (Strict mode) and what measures its actual cost, over
-///         every call of its first closing round: the account's USD before the round (`CoreValuation.cashValue`: the
-///         realised USD of every perp dex, spot USDC and HyperCore vault equity), the USD its orders add if they fill
-///         at their send blocks' prices (`expected`), and the sum of hashes of every position and token balance the
-///         orders should leave (`positions`). See `OpenVault.closeCost` for the states of `sentBlock`.
+///         every call of its first closing round: the account's USD before the round in its two places
+///         (`CoreValuation.cashParts`: the realised USD of every perp dex with HyperCore vault equity, `rawBase`, and
+///         spot USDC, `spotBase`), the USD its orders add if they fill at their send blocks' prices (`expected`, of
+///         which `sold` by token sales to spot USDC, the rest by perp closes), and the sum of hashes of every position
+///         and token balance the orders should leave (`positions`: the baseline's, with each walked market's swapped
+///         for what its order leaves). See `OpenVault.closeCost` for the states of
+///         `sentBlock` and `CoreValuation.roundCost` for the measurement.
 /// @param held Held back until measured (6 decimals). @param keep What a round that cannot be measured keeps.
 /// @param sentAt Time of the baseline (funding is paid hourly, so the measurement must stay in its hour).
 /// @param baseBlock Block of the baseline (while waiting for it: the block the round reserved the measurement).
 /// @param closeSends `OpenVaultBase.closeSends` after the round's last order: other closes since spoil the window.
-/// @param sent Some call of the round sent an order.
+/// @param sent Some call of the round sent an order. @param perpSent Some call of the round sent a perp close.
 struct CloseCost {
     uint128 held;
     uint64 sentBlock;
@@ -207,6 +227,9 @@ struct CloseCost {
     uint64 baseBlock;
     uint120 keep;
     bool sent;
+    uint128 spotBase;
+    uint120 sold;
+    bool perpSent;
 }
 
 /// @notice Snapshot returned to the frontend in one call.

@@ -214,7 +214,9 @@ contract ReviewActiveSetTest is VaultTestBase {
     ///         that is flat or already active (`NothingToClose`), and in Agent mode (`WrongMode`).
     function test_reactivate_refusedUnlistedSpotFlatOrActive() public {
         OpenVault vault = _lateOpen(0);
-        _nextBlocks(2);
+        // Review 3 (R3-2): `reactivate` waits while a deposit is in flight, and a deposit counts as landed only once
+        // the account rose by all of it (the open position's fee keeps it short): past the in-flight window.
+        _nextBlocks(_creditBlocks() + 1);
         vm.startPrank(keeper);
         vm.expectRevert(abi.encodeWithSelector(IOpenVault.MarketNotAllowed.selector, HYPE_PERP + 2));
         vault.reactivate(HYPE_PERP + 2);

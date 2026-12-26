@@ -79,10 +79,11 @@ contract ReviewWorstCaseTest is VaultTestBase {
 
     /// @notice Regression for F3 (H-3). The same withdrawal (a quarter of Alice's shares, ~2.4x vault) with and
     ///         without one opening IOC the leader sends just before it on the 9th listed market (0.5% off the mark: it
-    ///         fills nothing). Was: with it the round needed two calls and the hold was kept in full. Fixed: the flat
-    ///         9th market takes no place, so the round's perp closes still fit one call and are measured (the next
-    ///         call sends them, since the withdrawal's own walks now cover 9 markets); the leader's order in the
-    ///         window makes the cost nothing for Alice.
+    ///         fills nothing). Was: with it the round needed two calls and the hold was kept in full. Fixed: a round
+    ///         spread over calls is measured as one (review 2), so the 9th market costs a call, not the hold. Since
+    ///         RA-6 a call stops at its CLOSES_PER_CALL-th order: the next call sends the 8 perp closes (the
+    ///         withdrawal's own walks now cover 9 markets) and the one after walks the flat 9th; the leader's order in
+    ///         the window makes the cost nothing for Alice.
     function test_fixed_leaderFlipsToNineActive_holdComesBack() public {
         OpenVault vault = _vault(200, 30_000, 5, 250e8, COUNT - 1); // 8 x 6,250 = 50,000 notional on 21,000
         uint256 quarter = vault.balanceOf(alice) / 4;
@@ -113,7 +114,11 @@ contract ReviewWorstCaseTest is VaultTestBase {
         vm.prank(keeper);
         vault.closeFor(id, new uint32[](0));
         (, bool done) = vault.closedInRound(id, HYPE_PERP);
-        assertTrue(done, "one call: the flat 9th market took no place");
+        assertFalse(done, "the call stops at its 8th order");
+        vm.prank(keeper);
+        vault.closeFor(id, new uint32[](0));
+        (, done) = vault.closedInRound(id, HYPE_PERP);
+        assertTrue(done, "the next call walks the flat 9th market");
         uint256 receivedB = _drive(vault, alice, before);
 
         emit log_named_uint("held back (worst case)", heldA);

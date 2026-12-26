@@ -847,6 +847,21 @@ export const openVaultAbi = [
             "name": "sent",
             "type": "bool",
             "internalType": "bool"
+          },
+          {
+            "name": "spotBase",
+            "type": "uint128",
+            "internalType": "uint128"
+          },
+          {
+            "name": "sold",
+            "type": "uint120",
+            "internalType": "uint120"
+          },
+          {
+            "name": "perpSent",
+            "type": "bool",
+            "internalType": "bool"
           }
         ]
       }
@@ -3200,6 +3215,31 @@ export const openVaultAbi = [
   },
   {
     "type": "event",
+    "name": "HeldClaimed",
+    "inputs": [
+      {
+        "name": "owner",
+        "type": "address",
+        "indexed": true,
+        "internalType": "address"
+      },
+      {
+        "name": "to",
+        "type": "address",
+        "indexed": true,
+        "internalType": "address"
+      },
+      {
+        "name": "amount",
+        "type": "uint256",
+        "indexed": false,
+        "internalType": "uint256"
+      }
+    ],
+    "anonymous": false
+  },
+  {
+    "type": "event",
     "name": "Initialized",
     "inputs": [
       {
@@ -3608,11 +3648,6 @@ export const openVaultAbi = [
   {
     "type": "error",
     "name": "AlreadyActivated",
-    "inputs": []
-  },
-  {
-    "type": "error",
-    "name": "AlreadyPaid",
     "inputs": []
   },
   {

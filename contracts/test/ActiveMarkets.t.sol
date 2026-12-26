@@ -354,6 +354,50 @@ contract ActiveMarketsTest is VaultTestBase {
         }
     }
 
+    /// @notice RA-6: a strict round keeps no mark per market, only where its calls stopped (`CoreOrders.closeRound`).
+    ///         So that each market is walked once, only one round is partly sent at a time and `prune` waits for it:
+    ///         with 12 perps holding and a 13th active but flat (prunable), Alice's first call sends 8 closes; prune
+    ///         is refused; Bob's withdrawal and calls naming Bob go on with Alice's round (4 closes and the flat 13th);
+    ///         then prune goes through.
+    function test_round_partlySentRoundGoesFirstAndPruneWaits() public {
+        uint32 count = 12;
+        OpenVault vault = _strict(_perps(count + 1));
+        _deposit(vault, bob, 5000e6);
+        for (uint32 i = 0; i < count; i++) {
+            _open(vault, HYPE_PERP + i, HYPE_ORACLE_RAW, 26e8, 4e8, true);
+        }
+        // The 13th: an opening order under the mark that fills nothing.
+        _mockOraclePx(HYPE_PERP + count, HYPE_ORACLE_RAW);
+        CoreSimulatorLib.setMarkPx(HYPE_PERP + count, HYPE_ORACLE_RAW);
+        vm.prank(leader);
+        vault.placeOrder(HYPE_PERP + count, true, LOW_PX, 1e8, false, IOC, 0);
+        _nextBlocks(_pruneBlocks() + 1);
+        assertEq(_activeCount(vault), count + 1);
+
+        uint256 shares = vault.balanceOf(alice) / 2;
+        vm.prank(alice);
+        uint256 id = vault.withdraw(shares, 0, new uint32[](0));
+        _nextBlocks(_creditBlocks() + 1);
+        uint32[] memory none = new uint32[](0);
+        vm.prank(keeper);
+        vault.closeFor(id, none);
+        assertEq(_closedIn(vault, id, count + 1), vault.CLOSES_PER_CALL(), "8 closes, then it stops");
+        _pruneRefused(vault, HYPE_PERP + count);
+
+        shares = vault.balanceOf(bob) / 2;
+        vm.prank(bob);
+        uint256 bobId = vault.withdraw(shares, 0, new uint32[](0));
+        assertEq(_closedIn(vault, bobId, count + 1), 0, "Bob's round waits");
+        vm.prank(keeper);
+        vault.closeFor(bobId, none);
+        (, bool done) = vault.closedInRound(id, HYPE_PERP);
+        assertTrue(done, "the call naming Bob sent the rest of Alice's round");
+        assertEq(_closedIn(vault, bobId, count + 1), 0, "and none of Bob's");
+
+        _prune(vault, HYPE_PERP + count);
+        assertEq(_activeCount(vault), count);
+    }
+
     /// @dev Markets HYPE_PERP .. HYPE_PERP + count - 1 that round 1 of withdrawal `id` closed.
     function _closedIn(OpenVault vault, uint256 id, uint32 count) internal view returns (uint256 closed) {
         for (uint32 i = 0; i < count; i++) {

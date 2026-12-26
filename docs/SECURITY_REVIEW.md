@@ -223,9 +223,10 @@ What changed (Strict mode; Agent mode only gains the untracks in the last row):
   and no `moveDexUsdc` to or from it is that recent. Works after a stop too.
 - Mark check (`requireMarksNearOracle`), the closing-cost positions hash, the NAV's dex and spot terms, the closable
   value, `spotOraclesOk` and `onlyDust` read the active sets only.
-- Closing in chunks: a withdrawal round and a stop step take at most `CLOSES_PER_CALL` = 8 markets (perps and tokens
-  together) per call, marking each per round (`_closedInRound`) or per step (`emergencyClosedAt`, spot tokens as
-  10000 + spot index); the round is done when every active market was sent; HyperCore vault exits go with the last
+- Closing in chunks: a withdrawal round and a stop step send at most `CLOSES_PER_CALL` = 8 orders (perps and tokens
+  together) per call and look at most at `CoreOrders.MARKETS_PER_CALL` = 16 markets; a round remembers where its last
+  call stopped (`_walk`, since RA-6; was a mark per market in `_closedInRound`), a step marks each market
+  (`emergencyClosedAt`, spot tokens as 10000 + spot index); the round is done when every active market was walked; HyperCore vault exits go with the last
   call of a round and once a minute in a stop. `closeFor`, `processWithdrawal` (for an unfinished round also without a
   market list) and `emergencyClose` go on with it; `emergencyClose` reverts `NotReady` once every due market went out.
 - A withdrawal whose round needs more than one call sends none of it in the withdrawal itself (its own mark check and
@@ -539,17 +540,20 @@ have produced. That holds only if nothing else changed them between the baseline
 
 - Nothing of the vault's own does: while a withdrawal holds the measurement no other withdrawal's closes go out (they
   wait, or the call is redirected to the holder's round), no funds request (`_requestFunds` returns), no deposit to
-  HyperCore (`_deployIdle` returns), no token is pruned or reactivated (both refuse), and a retry of the same
-  withdrawal is refused. Moves between perp, spot and dexes, and HyperCore vault exits, leave `cashValue` unchanged.
+  HyperCore (`_deployIdle` returns), no token or HIP-3 dex is pruned and nothing is reactivated (both refuse), the
+  leader adds no token, perp dex or HyperCore vault to the lists and nothing is recovered into the account (all
+  revert `NotReady`; review 3, L-1), and a retry of the same withdrawal is refused. Moves between perp, spot and dexes, and HyperCore vault exits, leave `cashValue` unchanged.
 - Whatever was sent before has landed: the baseline needs the last close, funds request and leader activity to be
   `coreCreditBlocks` old (W5) or a settled measurement to have seen its closes land, and no deposit in flight.
-- The leader's activity after the baseline, any stop step (`closeSends`), a funds request or deposit after the
+- The leader's activity after the baseline, any stop step or other close (`closeSends`, counted from the baseline
+  plus the round's own sending calls since review 3, R3-1), a funds request or deposit after the
   baseline, or a new funding hour (M6) make the window unmeasurable; a position or balance that differs from the sum
   after `coreCreditBlocks` (a partial fill, a resting order that filled, a token sent in) does too. Then the fixed
   estimate is kept, whoever withdraws.
 - Each call's `expected` is priced at its own block (the perp mark, M2, and the token oracle), and each market is walked
-  once per round (`_closedInRound`), so the sums over calls equal one call over all markets. A flat market adds
-  nothing to the hash, so pruning a flat perp mid-round changes nothing; a token with dust would, so tokens wait.
+  once per round (since RA-6 by list position, `_walk`: one round partly sent at a time and no `prune` meanwhile; was
+  `_closedInRound`), so the sums over calls equal one call over all markets. A flat market adds nothing to the hash,
+  so pruning a flat perp between rounds changes nothing; a token with dust would, so tokens wait for the measurement.
 
 **Why one fixed estimate.** Any rule that keeps more or less depending on who spoiled a window lets the leader pick who
 pays (R2-H3). With one estimate the leader's second address pays like anyone. Half the worst case: a leaver who spoils
@@ -625,3 +629,277 @@ replaces the 5% hold cap test; the others wait for the funds request), `LeaderSt
 
 Sizes: OpenVault 23,680 B, OpenVaultQueue 24,425 B, OpenVaultOps 23,532 B, OpenVaultStop 23,978 B, CoreOrders
 12,814 B, CoreValuation 11,316 B, VaultFactory 14,866 B (limit 24,576).
+
+### Random-action campaign (2026-12-25) and fixes
+
+A stateful fuzz campaign against one strict (Public) vault: `contracts/test/invariant/StrictRandomSim.sol` (simulator
+pieces), `StrictRandomHandler.sol` (actions and checks), `StrictRandomInvariants.t.sol` (setup, the invariant, the
+liveness drive, a seeded walk and two sanity tests), `StrictRandomRegressions.t.sol` (its findings as standalone tests,
+named `test_fixed_*`). Not yet reviewed by a second person.
+
+**What it does.** 32 listed perps and 4 listed spot pairs (so the active set can reach `MAX_ACTIVE` and a round needs
+several calls), four depositors, the leader, its trading key and two outsiders. Actions in any order: deposits (with or
+without the quoted `maxPrice`), withdrawals (part or all), `processWithdrawal` and `closeFor` on any id (someone
+else's, a paid one, one that does not exist), orders of every kind (any listed or an unlisted market, either side, in
+and out of the band, IOC / GTC / ALO, opening or reduce-only, fresh, reused or no client id) by the leader, the key and
+outsiders, several perps opened at once, early and late cancels, spot buys and sells with USD moves, `prune` and
+`reactivate` on any asset, oracle and mark moves (one market or all, small or large, mark off the oracle), block and
+time jumps (to just before and after an hour, a day), USDC and token gifts to the HyperCore account, platform tunables
+and builder changes, stops of every kind, `emergencyClose`, `distribute`. HyperCore misbehaves on and off: orders run
+late (within and beyond `coreCreditBlocks`), one action kind is refused, cancels by client id are ignored. The simulator
+keeps HyperCore's account value (whole unrealised PnL), reduce-only, IOC expiry, cancels, spot holds and transfer margin.
+
+**What it checks after every call** (nothing reverts on a broken rule; every rule that breaks is recorded):
+conservation of the NAV within a call (only deposits, what withdrawals are owed and held, settled costs and distribution
+set-asides move it) and across blocks (only price moves on what the vault holds, gifts and its own fills); no dilution
+(a deposit at no less than the mark price, a withdrawal no more than its shares at the mark, the price for those who stay
+never falls); each withdrawal at its quoted price and charged no more than close fee + worst case on what its closes
+send; a measured closing cost equal to what its round's orders really cost (slippage against the send block's mark or
+oracle plus fees, from the simulator's own fill ledger), an unmeasured one exactly the fixed estimate, cost + refund =
+hold; the USDC-gift rule below; `totalOwed`, `totalHeld`, `cumOwed`, `cumPaid` against the records and payment strictly in
+request order; every perp position and listed token at or above dust active or reactivatable by anyone, at most
+`MAX_ACTIVE` active; resting counts against client ids; every accepted opening order within the exposure cap as the
+contract counts it (and how far over the cap what is really in flight goes); outsiders' calls never move shares,
+outsiders never trade, client ids never reused; the chain-gas estimate (M9 method) of every deposit, withdrawal,
+`processWithdrawal`, `closeFor`, stop, `emergencyClose` and `distribute` under 3M (over 2.5M counted). Afterwards
+(`afterInvariant`) HyperCore heals and anyone drives every withdrawal to payment, then the leader stops the vault and
+anyone closes and distributes with `emergencyClose` and `distribute` only, until every holder is paid and nothing is owed.
+
+**What it cannot express.** Fills come from a book-less simulator: a perp IOC fills at the mark, a spot IOC at the spot
+price set to the oracle, so slippage, partial fills of IOCs and fills better than the mark never happen (the gift rule's
+residual and the "better fill keeps the estimate" path below are exercised only by gifts); fees are the simulator's
+(perp 1.5 bps, not HyperCore's tiers); funding is never paid (only the hour boundary is); prices stay within 8% so the
+vault is never liquidated; one main perp dex, no HIP-3 dex and no HyperCore vault (HLP); tokens of one shape (8 wei
+decimals, lots of 0.01); `sellUntrackedSpot`, `recover`, `moveDexUsdc`, `withdrawFromCore`, `deployToCore` and a USDC
+contract that refuses a payment (`claimHeld`) are not among the actions; Agent mode is not covered (it has its own
+`VaultInvariants`); the order of actions within and between neighbouring blocks (W8) only as far as late orders model it;
+gas is the M9 estimate, not HyperEVM.
+
+| # | Finding | Fix | Tests |
+|---|---|---|---|
+| RA-1 | **USDC sent into a measurement window was booked as negative closing cost** (low; an outsider's action changed claims). The measured quantity (`cashValue`: realised USD of every perp dex + spot USDC + HyperCore vault equity, one sum) rose by the gift and the positions hash does not see USDC, so the window counted as clean: the leaver's refund grew by min(gift, real cost) and the stayers got the rest of the gift. Found at step 85 of a default-profile run (a 100-plus USD spot gift two blocks after a two-order round; measured 0 against 0.21 USD real). | The account's USD is measured **where the round's orders add it** (`CoreValuation.roundCost`): the realised USD of every perp dex with HyperCore vault equity for perp closes (`CloseCost.rawBase`, `perpSent`), spot USDC for token sales (`spotBase`, `sold`). A place none of its orders adds to is **not read**, so USDC sent there changes nothing. A place that grew by **more** than its orders add at their send blocks' prices is unexplained and the round keeps the fixed estimate, as any spoiled window. Why this option, below. | `StrictRandomRegressions.test_fixed_usdcSentInsideTheWindowIsNotBookedAsNegativeCost`, `test_fixed_usdcSentToThePerpAccountKeepsTheFixedEstimate`, control `test_measuredCost_noDonation_isTheRealCost`; campaign rule; `StrictRandomInvariants.test_sanity_usdcGiftInsideAMeasurementIsChecked` (fails under the old single sum) |
+| RA-2 | **Token dust just under the order minimum blocked `distribute` after a stop** (liveness, griefable by anyone holding a listed token). `onlyDust` valued a token at its oracle (10 USD or more blocks), but a sale is sized in whole lots and skipped under the 10 USD order minimum, and `sellUntrackedSpot` sells a quarter: a balance worth 10 USD or more whose whole lots are worth less was never sold, and `distribute` reverted `PositionsOpen` while the oracle stayed in that band. Anyone could make it: send that amount of a listed token, then `reactivate` it. Found by the CI-profile campaign. | `onlyDust` uses the test the sale uses: `CoreValuation.sellable`, the value at the oracle of the balance's whole lots (what `CoreOrders._sellSpot` would order for all of it), below 10 USD is dust. "Nothing above dust is left to close" keeps its meaning: what stays can never be sold by an order (under one lot, plus whole lots under the minimum). | `test_fixed_subLotTokenDustDoesNotBlockTheDistribution`, control `test_sellableTokenStillHoldsTheDistributionUntilSold`; campaign rule (a `distribute` that reverts `PositionsOpen` with every perp flat and every tracked token's whole lots under the minimum is a violation; the driver no longer sends the extra lot) |
+| RA-3 | `closeFor` on an id that does not exist panicked (0x11: `cumAssets - cumPaid` on an empty record) instead of `UnknownWithdrawal`, which `processWithdrawal` returns (informational). | `closeFor` reverts `UnknownWithdrawal` for `id >= nextWithdrawalId`. | `test_fixed_closeForUnknownIdRevertsUnknownWithdrawal` |
+| RA-4 | (NatSpec corrected in review 3, R3-1: after a stop every open hold keeps the fixed estimate; the "measured if its last call went out after the stop's last step" case below never existed and a stop step between a round's calls was missed.) After a stop `distribute` settled only the measurement in progress; other withdrawals' holds (refunds and kept costs) stayed in `totalOwed` until someone called `processWithdrawal(id)` for each, paid or not (behaviour). | Each `distribute` call first settles up to `ON_THE_SIDE` (3) outstanding holds in request order (`_settleHolds`, from `_holdCursor`, looking at most 4 × `MAX_PER_CALL` ids per call; one that may still be landing waits, and those after it), then pays the queue, refunds included. The stop spoils every open window (its closes count in `closeSends`; no baseline is taken after it), so these keep the fixed estimate, or the measurement if their round's last call went out after the stop's last closing step and the window stayed clean. | `test_fixed_distributeSettlesEveryHoldAfterAStop` (fails without the change); campaign drive calls no `processWithdrawal` after the stop and requires `totalOwed` = 0 |
+| RA-5 | Found by the CI-profile campaign after RA-4 (liveness): a round whose cost was kept unmeasured before all its calls were out held the measurement slot (`measuring`) until its last chunk was sent. After a stop only `processWithdrawal`/`closeFor` sent it; `distribute` asked HyperCore for no USDC while the slot was held (`_requestFunds` returns), so what sat on HyperCore never reached the holders. | After a stop the slot frees once the measuring withdrawal's cost is settled (`_settleOpen`, which `distribute` and `processWithdrawal` run): the stop closes the round's rest. | `test_fixed_distributeFreesTheSlotOfARoundKeptUnmeasuredBeforeItWasOut` (fails without the change) |
+
+**Why RA-1 is fixed this way.** On HyperCore a close's USDC and USDC someone sends land in the same balance, and no
+precompile shows fills (only positions, balances, account summaries, prices and the top of the book), so one number
+cannot tell a gift from a better fill. The three options:
+
+- *A hash or exact expectation over USDC.* Where the round's orders add USDC, the amount depends on the fill price, which
+  the vault cannot know, so it cannot be hashed. Where they add none, an exact expectation is "unchanged". Not reading
+  that place at all gives the same protection and adds no way to spoil a window (a gift there changes nothing, rather
+  than forcing the estimate).
+- *A lower bound from the fill evidence.* The evidence is that every IOC filled in full within its band: that bounds the
+  cost from above (the hold), not from below. A sell can fill above the mark when bids sit above it, and the fee rate
+  is not fixed (HyperCore's tiers; the simulator's 1.5 bps against the platform's 5): any floor above zero overcharges
+  some real round, and a floor of zero is what the code already had.
+- *Spoil on unexplained USDC* (chosen, per place). A place the round adds to may grow by at most what its orders add at
+  the mark (perps) or oracle (tokens); more is unexplained and keeps the fixed estimate.
+
+Nobody can game it, the leaver included: a gift to a place the round does not add to does nothing; a gift to a place
+it adds to changes the outcome to the estimate only if it exceeds what the orders there really cost, and then the leaver
+has paid the gift plus the estimate, more than the real cost; a smaller gift lowers her cost by exactly its amount, so she
+gets back what she sent and nobody else gains or loses. A third party's gift to an untouched place now goes wholly to the
+holders (the regression case: a perp-only round and a spot gift measure exactly).
+
+Residuals, added to the list above:
+
+| # | Risk | Bound | Status |
+|---|---|---|---|
+| RA-R1 | USDC someone sends to a place the round's orders add to (spot USDC for a round that sells tokens, a perp dex for one that closes perps), less than what those orders cost there, cannot be told from a better fill and lowers the leaver's measured cost by its amount. | At most the real cost of the orders there (at most the hold); the sender loses the whole gift; the stayers receive the gift less that amount. A larger gift spoils the window (fixed estimate). | accepted (inherent: no fill data on HyperEVM) |
+| RA-R2 | A round whose fills beat the mark (perps) or oracle (tokens) by more than their fees in one place now keeps the fixed estimate instead of charging nothing. | Real books rarely give a taker more than the mark plus the fee; the leaver then pays at most half the worst case, as in any spoiled window (R2-1). | accepted |
+| RA-R3 | After a stop holds settle three per `distribute` call; the distribution's first round can start before all of them are settled (holds stay in `totalOwed`, so `idleAssets` excludes them) and later rounds share what they keep. | Delay only. | accepted |
+
+**Campaign results** (after the fixes, no rule tolerated): default profile (32 runs × 40 calls) and CI profile (128 ×
+60) pass, as do the seeded 150-action walk and the sanity tests; deep profile for `invariant_strictRandom` with a
+10-minute limit, two runs. The first reached 101 runs × 200 calls (20,200 calls, 440 s), then the liveness drive ran
+out of the test's gas (~1.07B) in its pay rounds, before the stop: each drive call it gas-estimates runs twice more, and
+with 30 active assets every fourth was too many. The drive now estimates every sixteenth (the campaign still estimates
+every call); the replay passes. The second reached 62 runs (12,206 calls) and found RA-6 (fixed, below). One unrelated finding of this session: the Agent-mode `VaultInvariants` liveness drive gave
+each retry round 2 blocks, while a retry waits `coreCreditBlocks` after the vault's last close (R2-M1); a 4-call
+sequence (deposit, open long, withdrawal, the leader's withdrawal) left 5,922 USDC unpaid after its 8 rounds. Its drive
+now waits `coreCreditBlocks` + 1 blocks per round (test change only).
+
+Gas (M9 scenario): worst call 2.28M (the withdrawal sending its whole round of 8 markets in the call, was 2.26M: one more
+storage slot per measured round for `spotBase`, `sold`, `perpSent`), deposit 2.29M unchanged, chunks 1.05-1.43M,
+settlements 1.07-1.64M, stop steps 0.70-1.12M. `distribute` (campaign estimate): at most 0.33M seen in the sanity and
+seeded runs; settling 3 holds adds about 0.4M at most (three refund records) plus one storage read per id looked at.
+
+**RA-6 (fixed 2026-12-26; found by the deep run, predates the fixes above).** A `closeFor` chunk of a round still going
+out (here on a paid withdrawal, no measurement running) with 27 active perps and 3 tokens was estimated at 3.07M chain
+gas, over the 3M small block: 8 closes (0.24M), about 1.6M of precompile reads (each walked perp reads position, asset
+info, mark and oracle, and the walk went on past the eighth order through every market with nothing to send) and 1.2M
+of EVM gas, mostly one new `_closedInRound` storage write per market walked. The M9 scenario (22 perps + 8 tokens,
+1.92M) did not reach it.
+
+Fix (`CoreOrders.closeRound`, `closeDue`, `OpenVaultQueue`, `OpenVaultStop.prune`):
+
+- A call stops at its `CLOSES_PER_CALL`-th order and also after looking at `CoreOrders.MARKETS_PER_CALL` = 16 markets
+  (orders or not), so its reads are bounded whatever the active set holds. The stop's steps (`closeDue`) follow the
+  same two limits (their marks per market stay: a step needs them per minute).
+- No storage write per market: a strict round keeps one cursor, `_walk` (withdrawal id + 1, perps walked, tokens
+  walked; one slot appended to `OpenVaultBase`), written once per call and cleared when the round is out. Agent mode
+  keeps `_closedInRound` (its markets come from the caller).
+- Rounds stay correct: the cursor walks `_active`, then `_trackedSpots`, by position. Only one strict round is partly
+  sent at a time: `closeFor` and `processWithdrawal` go on with it whatever id they name (as they already did for the
+  measuring round), and a withdrawal's own call sends nothing while another round is partly sent; `prune` reverts
+  `CannotPrune` until the round is out (anyone can send its rest), so the lists only grow meanwhile (new perps and
+  tokens are appended and walked in the same round, as with the marks) and every active asset is walked exactly once.
+  A round's calls still add to one hold, so its cost is measured over all of them.
+- Behaviour change: a market with nothing to send still costs no order but costs a look, and the 8th order ends the
+  call, so a round can take one call more (a flat 9th market: two calls, still measured as one;
+  `ReviewWorstCase.test_fixed_leaderFlipsToNineActive_holdComesBack` updated). `closedInRound(id, asset)` keeps its
+  signature; for a strict vault the first value now comes from the cursor (the current round for an active market its
+  calls have walked or once the round is out, otherwise the round before).
+
+Tests: `M9.test_fixed_variant27PerpsAnd3TokensFits`, `test_fixed_variant30PerpsFits` (deposit, chunked withdrawal and
+chunked stop), `test_fixed_slicesUnderTheMinimumCostLooksNotCalls` (27 + 3 with every other perp so small that half of
+Alice's shares close a slice under the minimum: each such market is read in full and sends nothing, the RA-6 shape;
+15 looks and 8 orders, then 14 and 8, then 1), `test_fixed_flatActivesDoNotPushTheRoundOut_measured` (now three calls:
+8 orders, 16 looks, the last 6 tokens), `ActiveMarkets.test_round_partlySentRoundGoesFirstAndPruneWaits`. No
+counterexample file is left under `contracts/cache/invariant/` (the campaign runs of this fix persisted into
+`contracts/cache/qa-invariant*`). Campaign after the fix: default and CI profile (128 runs × 60 calls) pass. A
+deep-profile run (10-minute limit) reported one failure of `invariant_strictRandom` ("EvmError: Revert", no rule
+named) and then shrank it for hours until it was stopped; no sequence was printed or persisted. **Open:** reproduce
+with a bounded deep run (fixed runs/depth, a small `shrink_run_limit`) and look at the sequence.
+
+Gas after RA-6 (M9 estimate, every call within 2.5M):
+
+| Scenario | Deposit | Withdrawal | Round chunks | Settles | Stop steps |
+|---|---|---|---|---|---|
+| 22 perps + 8 tokens | 2.29M | 2.20M | 0.88-1.16M (4 calls) | 1.19M | 0.70-1.05M |
+| 25 + 5 | 2.23M | 2.13M | 0.86-1.16M (4) | 1.07M | 0.71-1.07M |
+| 27 + 3 (RA-6) | 2.18M | 2.10M | 0.88-1.16M (4) | 1.07M | 0.73-1.07M |
+| 30 + 0 | 2.12M | 2.05M | 0.89-1.16M (4) | 1.08M | 0.76-1.07M |
+| 27 + 3, half the perps under the minimum | — | 2.13M | 1.57M, 1.50M, 0.26M | 1.43M | 0.73-1.07M |
+| 8 of 22 perps holding + 8 tokens | — | 2.00M | 1.16M, 0.59M, 0.67M | 1.64M | — |
+| one-call round (6 perps + 2 tokens) | — | 2.11M | in the withdrawal | 1.43M | — |
+
+Interface changes (web ABIs to sync, `npm run contracts:sync`): `closeCost(uint256)` returns `CloseCost` with three new
+trailing fields `spotBase` (uint128), `sold` (uint120), `perpSent` (bool), and `rawBase` now holds only the perp dexes'
+realised USD with HyperCore vault equity (spot USDC moved to `spotBase`); `closeFor` reverts `UnknownWithdrawal` for an
+unknown id; `distribute` also settles up to 3 holds per call and, after a stop, frees the measurement slot once its cost
+is settled. No event or error added. Libraries (relinked at deploy): `CoreValuation.cashValue` removed, new
+`recordBase(hold, dexes, vaults)` and `roundCost(hold, dexes, vaults)` (external), `cashParts` and `sellable` (internal);
+`onlyDust` measures tokens by `sellable`; `CoreOrders.closeRound` takes the hold and `closeSends` after the call and adds
+the call's orders to the hold itself (moved out of `OpenVaultQueue` for size); `CloseResult` gains `sold` and
+`perpSent`. Storage: `_holdCursor` appended to `OpenVaultBase`.
+
+Sizes: OpenVault 23,829 B, OpenVaultQueue 24,347 B (229 B left), OpenVaultOps 23,532 B, OpenVaultStop 23,978 B,
+CoreOrders 13,560 B, CoreValuation 11,915 B, VaultFactory 14,866 B (limit 24,576).
+
+### RA-6 fix and code-quality pass (2026-12-26)
+
+RA-6 is described above. A strict read of `contracts/src` against `contracts/AGENTS.md` and `contracts/docs/CODESTYLE.md`
+(the branch's diff from `master`) followed; storage layouts of OpenVault and the three modules were compared with
+`forge inspect <C> storageLayout` before and after: unchanged but for `_walk` appended at slot 77, and the four
+identical but for the contract name.
+
+Fixed: the unused error `AlreadyPaid` removed; CoreValuation's own copies of `SpotTracked`, `SpotUntracked`,
+`PerpDexRemoved`, `CoreVaultUntracked` removed (it emits IOpenVault's, same topics) and its unused
+`MIN_ORDER_NOTIONAL`; the dead `send` flag of `CoreOrders._closePerp` / `_sellSpot` (only the old walk peeked);
+literal asset offsets in the libraries named (`SPOT_ASSET_OFFSET`, `HIP3_ASSET_OFFSET`), the HIP-3 dex id
+(`HIP3_DEX_ASSETS`, `_dexOf`), the spot range check (`_isSpotAsset`, was five copies), the account mode
+(`ABSTRACTION_STANDARD`); shared helpers for repeated code (`_spotFree` for `_coreFree` and `_requestFunds`,
+`_closable` through `_coreValue`, `CoreOrders._exitVaults`); unused imports (`forge lint --only-lint unused-import`
+clean for `src`); `claimHeld` emits the new `HeldClaimed(owner, to, amount)` and `withdrawFromCore` emits
+`CoreFundsRequested` (no event before); NatSpec brought in line with the code (module placement in OpenVault,
+OpenVaultBase and IOpenVault titles, `CloseCostSettled` priced at the send blocks or the fixed estimate,
+`ON_THE_SIDE` / `MAX_PER_CALL`, `emergencyClosedAt`, `CLOSES_PER_CALL` counting orders, the deposit-block wait of
+`withdraw`, a double `@notice` on `FactoryLimits`, over-long lines); `_closeFor`'s flag `strict` renamed `reverts` (it
+read as the trading mode).
+
+Left, with reasons: `MAX_HOLD_BPS` now caps what an unmeasured round keeps, not the hold, but the site reads it by name
+(`web/lib/vaults/math.ts`); `sellOffList` reverts `SpotMismatch` for a tracked token whose oracle works before a day
+after the stop (a misleading error; changing it changes what callers see); CoreRecovery keeps its own `Recovered`
+event and errors outside IOpenVault and a literal 30,000 for the precompile gas (not in this branch's diff; moving them
+changes the vault ABI); `_gainFee` (distribution) repeats `_performanceFeeShares` at another scale (unifying changes
+rounding); `ON_THE_SIDE` is internal while `MAX_PER_CALL` is public (a getter would cost the near-full modules);
+constants repeated across libraries (USDC token, 10 USD minimum, offsets) for want of a shared constants file; no event
+for `moveUsdc`, `emergencyCancel` or a measurement taking the slot (`measuring()` shows it); error names reused for
+neighbouring meanings (`CannotPrune` for untracks, `NothingToClose` from `reactivate`, `TooMany` vs `TooManyOpen`);
+VaultFactory's default tunables are literals. Outside the edited folders: `ARCHITECTURE.md` (CLOSES_PER_CALL "per
+call", `ON_THE_SIDE`, `perpOut`) and the generated `gitbook/reference` need a refresh.
+
+Interface changes (web ABIs to sync, `npm run contracts:sync`): event `HeldClaimed` added, error `AlreadyPaid` removed;
+`withdrawFromCore` emits `CoreFundsRequested`; `prune` reverts `CannotPrune` while a closing round is partly sent;
+`closeFor` / `processWithdrawal` go on with the partly sent round whatever id they name; `closedInRound` same signature,
+strict values from the cursor (the site reads only its second value). Libraries (relinked at deploy):
+`CoreOrders.closeRound(perps, spots, walk, id, c, hold, sends)` (was `sent` mapping and `round`), new view
+`CoreOrders.walked`; CoreValuation's ABI loses its event copies. Type `RoundWalk` added; storage `_walk` appended.
+
+Sizes: OpenVault 24,119 B, OpenVaultQueue 24,218 B, OpenVaultOps 23,559 B, OpenVaultStop 23,929 B, CoreOrders
+14,179 B, CoreValuation 11,915 B, VaultFactory 14,866 B (limit 24,576).
+
+### Third review (2026-12-26) and fixes
+
+Findings of the third review of `feat/no-market-caps` (PoCs in `contracts/test/review3/`, now regressions named
+`test_fixed_*`, controls kept). Not yet reviewed by a second person.
+
+| # | Finding | Fix | Status | Tests (`test/review3/`) |
+|---|---|---|---|---|
+| R3-1 (Medium) | **A stop step inside a measured multi-call round was charged to the leaver.** `_settleCost` compared `closeSends` with the value the round wrote at its *last* sending call (`closeRound` overwrote `hold.closeSends`), so a stop step (drawdown or overdue stop, `emergencyClose`) between two of its calls was not seen; the stop's buy-backs on markets the round walked afterwards moved the measured realised USD, and the leaver paid up to the whole hold (in the PoC 1,050 USD, ~11% of the withdrawal, for closes that cost ~2 USD). Reachable through the site's own flow (another leaver's `processWithdrawal` redirected to the round). | The round records `closeSends` **at its baseline** (`_baseline`) and `CoreOrders.closeRound` adds one per sending call of the round (the vault counts each such call once in `_sendCloses`), so any other close or stop step in the window, before, between or after the round's calls, leaves `closeSends` ahead and the round keeps the fixed estimate. No baseline is taken after a stop and the stop's first step goes out with the stop itself, so **after a stop no hold is measured**: each keeps the fixed estimate (a round that sent nothing keeps nothing). `_settleHolds`/RA-4 NatSpec corrected (the "measured if its last call went out after the stop's last step" case did not exist). | fixed | `R3_StopInsideMeasuredRound.test_fixed_R3_1_drawdownStopInsideTheRound_fixedEstimate`, `test_fixed_R3_1_leveragedBook_fixedEstimateCapped`, `test_fixed_R3_1_honestFlow_anotherLeaversProcessWithdrawalCompletesTheRound`; controls `test_R3_1_control_leaderStopKeepsTheFixedEstimate`, `test_R3_1_control_noStop_roundOverThreeCallsStillMeasured` (16 looks, 8 closes, 6 closes: measured) |
+| R3-2 (Medium) | **Anyone could make an unseen deposit look landed.** A deposit counted as in flight only while the HyperCore value stayed below its value at the send plus half the deposit: a USDC or token gift, anyone's `reactivate` of a listed token held off the list, `recover` kind 1, or the leader's `trackSpot` / `addPerpDex` / `trackCoreVault` lifted it, the `NotReady` guard fell and deposits went through at a NAV short by the deposit (PoC: 6,100 USDC taken with a 6,000 USD token; profit after a 5,000 USDC gift with a 500,000 USDC deposit). | `_inFlight`: a deposit counts as landed only once **both** the HyperCore value and the **main perp dex's account value** (where the CoreDepositWallet credits it, knowledge X2; snapshotted at the send in the new `_pendingPerpBase`, read through `CoreValuation.mainPerpValue`) have risen by **all** of it; until then it stays counted and deposits and withdrawals wait (`NotReady`), at most until `pendingToCoreUntil` as before. `reactivate`, `recover`, `trackSpot`, `addPerpDex` and `trackCoreVault` revert `NotReady` while a deposit is unseen (`_listsFixed`, also in its send block). Found by the bounded deep campaign after the fix: the reading is a view and a landing becomes final only when a call settles it (`_settleInFlight`); with the whole-amount rule a deposit that landed exactly read as unseen again once a `prune` took 5 USD of dust off the NAV, which then counted the 10,000 twice. `prune`, a sized order (`_checkOrder`) and a drawdown sighting now settle a landed deposit before they read or change the NAV; deposits and withdrawals already did (and revert while it reads unseen). Views (`netAssets`, `sharePrice`) can still flap between a landing and the next settling call (residual R3-R5). Why both: the account value (not `rawUsd`, which moves by the whole notional of every perp fill, so any close or short would fake or hide a landing) moves only by PnL, fees, funding and transfers; a move within the account (spot→perp, HIP-3 dex→main, a HyperCore vault exit) lifts only the perp dex, a gift to spot or a token only the HyperCore value; lifting both by the deposit takes USDC sent to the main perp dex worth the whole deposit, and then the gift stands in for the unseen deposit: the sender's gain (their share f < 1 of the deposit) is below the gift. | fixed | `R3_InFlightMisread.test_fixed_R3_2_reactivateWaitsWhileADepositIsUnseen`, `test_fixed_R3_2_usdcGiftDoesNotLiftTheGuard` (half and whole deposit to spot), `test_fixed_R3_2_moveWithinTheAccountDoesNotLiftTheGuard`, `test_fixed_R3_2_giftOfTheWholeDepositCostsMoreThanItReturns`, `test_fixed_R3_2_listChangesWaitWhileADepositIsUnseen`, `test_fixed_R3_2_lossInTheWindowDelaysTheReadingUntilTheWindowEnds` (R5), `test_fixed_R3_2_pruneAfterTheCreditLandedDoesNotCountItAgain` |
+| L-1 (Low) | During a measurement the leader's strict `trackSpot` / `addPerpDex` and anyone's prune of a HIP-3 dex changed the lists the measured USD and positions are read from (shifting the measured amount by a dex's USD, or forcing the estimate). The "why sound" note above claimed only that tokens wait. | `trackSpot`, `addPerpDex`, `trackCoreVault` and `recover` revert `NotReady` while a measurement runs (`_listsFixed`); `prune` leaves a HIP-3 dex on the list while one runs (`CannotPrune` if nothing else was pruned). Note above corrected. | fixed | `R3_Fixes.test_fixed_L1_listChangesWaitForTheMeasurement` |
+| I-1 | `processWithdrawal` on an id whose own round was done, redirected to another withdrawal's partly sent or measured round, paid up to MAX_PER_CALL (10) and then sent a chunk. | It pays at most ON_THE_SIDE (3) whenever a round is partly sent or a measurement holds the slot (`rounds` also true for `_walk.id != 0 \|\| _measuring != 0`). Found while fixing: `_closeFor` computed `cumAssets - cumPaid` before checking `paid` and panicked (0x11) for a paid withdrawal it was redirected from or called on; it now reads a paid withdrawal as owing nothing. | fixed | `R3_DistributeGas.test_fixed_I1_redirectedProcessWithdrawalPaysThreeAndFits` (3 payments + an 8-close chunk: 1.16M) |
+| I-2 | `distribute` worst case (holds, payments, first-round walks, HIP-3 sweeps) was not measured together. | Measured, no bound needed: after R3-1 no settlement in `distribute` walks the positions. The first `distribute(1)` in the M9 vault settling 3 holds, paying 10 queued withdrawals, walking every dex and token (`onlyDust`), asking HyperCore for USDC and sweeping all 7 HIP-3 dexes: 2.38M (41 reads, 9 CoreWriter actions, 11 transfers); without sweeps 2.16M. `maxHolders` is the caller's bound on the holder loop (~50-70k per holder paid). | done | `R3_DistributeGas.test_fixed_I2_distributeWithHip3SweepsFits`, `test_R3_firstDistributeWithHoldsAndQueue_gas` (now asserts ≤ 2.5M) |
+| I-3 | `distribute` before the first round reverted `PositionsOpen` while positions were open, rolling back the holds it had settled and the withdrawals it had paid. | A call that settled a hold or paid anything (`totalHeld` or `cumPaid` changed) returns 0 instead of reverting; one that did nothing still reverts `PositionsOpen`. | fixed | `R3_Fixes.test_fixed_I3_distributeKeepsItsSettlementsWhilePositionsAreOpen` |
+| I-5 | Prune NatSpec said "less than 10 USD", the code took up to and including 10 USD (tokens and HIP-3 dexes). | Code made strict: `CoreValuation.untrackSpot` refuses a balance worth 10 USD or more, `removeDex` an account value of 10 USD or more (Agent mode's `maxLeft` 0 unchanged: removable at zero or below). Complements `reactivate` (at least 10 USD). | fixed | `R3_Fixes.test_fixed_I5_pruneStrictlyBelowTenUsd` |
+| I-6 | Anyone could `reactivate` donated listed tokens past MAX_ACTIVE without bound: 10 USD of each of N listed tokens pushes every deposit's and withdrawal's walk past the gas budget (listed markets are uncapped). | Decision: with the active set at MAX_ACTIVE, a token comes back only if worth at least 1% of the NAV (`REACTIVATE_PAST_MAX_BPS` = 100, `TooManyOpen` otherwise); perps are unchanged (a position needs the vault's own orders, nobody can donate one). Pushing walks ~20 assets past the budget now costs gifts of about 20% of the NAV, all to the holders. Why not "only after a stop": a large late fill of a pruned token (up to `maxOrderNotionalBps` of the NAV) would stay out of the NAV while the set is full, mispricing every deposit; with the 1% rule what can stay out is under 1% of the NAV per token, until a `prune` frees room or a stop (then `sellUntrackedSpot`). | fixed (decision) | `review2/R2_Fixes.test_fixed_reactivateSpot_pastMaxActive` (50 USD refused, 1% accepted) |
+| R3-F (found while fixing, predates review 3) | **A fill of something else before the round walked it was measured as the leaver's cost.** Each call of a measured round hashed what the markets it walked held *at the walk*, so an order resting from before the baseline (here the leader's spot buy) that filled after the baseline on a market the round had not walked yet was absorbed into the expected positions, while its USD moved the measured perp or spot USD: the leaver paid for the leader's fill (deep run: 7.43 USD charged, the whole hold, for 0.09 USD of real cost). | The baseline records the hash of every active position and tracked balance (`CoreOrders.positionsHash`, in `_baseline`) and each walk that sends an order swaps the market's hash at the walk for what its order leaves (`closeRound` gets the position or balance before the order from `_closePerp` / `_sellSpot`), so anything that changed a market between the baseline and its walk leaves the sum apart at the settlement and the window keeps the fixed estimate. A market with nothing to send no longer adds to the hash (its term cancels). Costs one walk of the positions in the call that takes the baseline. | fixed | `R3_StopInsideMeasuredRound.test_fixed_restingFillBeforeTheWalk_keepsTheFixedEstimate`; control `test_R3_1_control_noStop_roundOverThreeCallsStillMeasured` |
+| Campaign | Harness: the liveness drive gave up after 30 pay rounds (the deep-run counterexample needed 31); the MAX_ACTIVE flag was set only from a reactivation try, which the check skips during a measurement; the distribution was called done while USDC asked from HyperCore was on its way. | `settleAll` pays until nothing is owed (at most `PAY_ROUNDS` = 120) and runs up to 60 distribution rounds; `_checkCoverage` sets the flag whenever the active set plus the hidden assets exceed MAX_ACTIVE (a per-asset rule was not enough: the first bounded deep run after the fixes reported "more than MAX_ACTIVE active" in the liveness drive, step 210, where several hidden assets can come back at once; its replay passes with this rule) and `_hidden` accepts a `NotReady` only while a measurement runs or a deposit is in flight, and `TooManyOpen` only for a token under 1% of the NAV past MAX_ACTIVE (I-6, counted in `tokensWaitingForRoom`); "done" also needs the last funds request two blocks old; and `settleHeal` now waits out the longest lateness `chaos` gives an order (40 s, beyond the `coreCreditBlocks` the contracts assume, W5) before the drive (a bounded deep run after the fixes found a leader's order sent 40 s late landing inside a drive round's measurement, which closed and measured it as the leaver's cost: 1.24 USD against 0.01 real; outside the contracts' assumption, the replay passes with the longer heal); at the heal the leader also resends the cancels HyperCore ignored while it misbehaved (the simulator drops the vault's resting orders), as an honest leader does after a silent failure (W6): another deep run's drive was "stuck" 834 USDC short with 1,009 USDC of spot USDC on hold for a resting spot buy whose cancel had been ignored, which before a stop only the leader can cancel (anyone's way out is the overdue stop after WITHDRAWAL_GRACE, then `emergencyCancel`; not a contract fault). The same late orders inside the campaign itself: a measured cost is not checked against the round's own orders when `chaos` delayed orders beyond `coreCreditBlocks` within MAX_CHAOS_DELAY before the round (counted in `measuredAfterLateOrders`): an order sent before the baseline that runs inside the window is measured with the round, which the contracts exclude only by assuming W5 (`lastOrderBlock` + `coreCreditBlocks` before the baseline; open risk R21 for a window shorter than HyperCore's real delay). `R3_CampaignDiag` (the reviewer's variant with rules tolerated) now tolerates nothing and is opt-in (`R3_DIAG=true`). | fixed | `R3_CampaignRepro.test_fixed_campaignCounterexample_paidByTheLongerDrive` (31 rounds) |
+
+Kept as regressions: `R3_WalkSlot` (`_walk` in slot 77 for every module), `R3_DistributeGas`.
+
+**Campaign results** (no rule tolerated; failures persisted under `contracts/cache/fix3/`): default profile (32 runs ×
+40 calls) and CI profile (128 × 60) pass. Bounded deep runs of `invariant_strictRandom` (deep profile, depth 200,
+`FOUNDRY_INVARIANT_TIMEOUT` 420-540 s, shrink limit 10-50) found, in order: the MAX_ACTIVE flag rule (harness), the
+in-flight double count after a `prune` (contract, fixed above under R3-2), a leader order 40 s late landing in a drive
+window (harness), a drive "stuck" on a resting buy's spot hold (harness), late orders inside a campaign window
+(harness rule), and R3-F (contract, fixed). Each replay passes after its fix (checked by replaying the persisted
+sequence, and for the `prune` case also failing again with the fix taken out). The last run, with every fix: 1,533
+runs × 200 calls (306,600 calls) in 7 min 9 s, no failure; no call over 2.5M.
+
+**Soundness of the R3-1 count.** `closeSends` is raised by exactly two code paths: `_sendCloses` (once per call that sent
+an order: a withdrawal's chunk or round) and `_closeStep` (every stop step, the first inside `triggerEmergency`). A
+measured round writes the counter's value at its baseline and adds one in `closeRound` for each of its calls that sent,
+in the same call that `_sendCloses` raises the counter. So at settlement the two are equal exactly when no other
+withdrawal's call and no stop step sent anything between the baseline and the settlement. Other withdrawals' closes are
+already held back while the measurement runs; what this adds is the stop. `sellUntrackedSpot` (after a stop only) does
+not count, but every window open at a stop is already spoiled by the stop's first step.
+
+**Residuals** (added to the lists above):
+
+| # | Risk | Bound | Status |
+|---|---|---|---|
+| R3-R1 | A gain of the whole pending deposit within its in-flight window, on the main perp dex and on the account (or USDC worth the whole deposit sent to the main perp dex), still reads a late credit as landed (R5). | At most the pending amount, for at most max(`coreCreditBlocks`, 10) blocks; a gift costs the sender more than it returns. | accepted |
+| R3-R2 | A loss, fee or funding in the window keeps a landed deposit counted until `pendingToCoreUntil`: deposits, withdrawals, `reactivate`, `recover` and the leader's list changes wait meanwhile (was: tolerated up to half the deposit). | Delay only, at most max(`coreCreditBlocks`, 10) blocks (~10 s) after a deposit. | accepted (cost on users) |
+| R3-R3 | `recover` and the leader's list changes also wait while a measurement runs. | Delay only (a measurement lasts a few blocks, at most 4 × `coreCreditBlocks` to start). | accepted |
+| R3-R5 | Between a deposit's landing and the next call that settles it, a loss (or any drop of the account value) makes the views `netAssets` / `sharePrice` / `quotePrices` count the deposit again; the same was possible before for a loss of half the deposit. | Views only: every call that prices shares or sizes an order, `prune`, `reactivate`, the list changes and a drawdown sighting settle it first (or revert `NotReady` while it reads unseen); at most until `pendingToCoreUntil`. | accepted |
+| R3-R4 | Past MAX_ACTIVE a listed token worth less than 1% of the NAV stays out of the NAV until a `prune` frees room or a stop. | Under 1% of the NAV per such token; holders lose nothing (the token stays on the account), a deposit meanwhile buys at a price that leaves it out. | accepted |
+
+Gas (M9 estimate, every call within 2.5M): deposit 2.31M (was 2.29M: one more precompile read and one storage write for
+`_pendingPerpBase`), withdrawal 2.20M, one-call round 2.25M (was 2.11M: the baseline now hashes every position,
+R3-F), the round call that takes the baseline up to 2.13M (27 + 3 with half the perps under the minimum), other chunks
+0.59-1.16M, settlements 0.97-1.28M, stop steps 0.70-1.05M; `distribute` worst built 2.38M; redirected
+`processWithdrawal` with a chunk 1.16M.
+
+Interface changes (web ABIs to sync, `npm run contracts:sync`): no external function, event or error added or removed on
+the vault. Behaviour: `reactivate` also reverts `NotReady` while a deposit is unseen and `TooManyOpen(30)` for a token
+under 1% of the NAV past MAX_ACTIVE; `trackSpot`, `addPerpDex`, `trackCoreVault`, `recover` revert `NotReady` while a
+deposit is unseen or a measurement runs; `prune` keeps a HIP-3 dex while a measurement runs and takes tokens and dexes
+strictly under 10 USD; `distribute` returns 0 instead of reverting `PositionsOpen` when it settled or paid something;
+`processWithdrawal` pays at most 3 while a round is partly sent or measured; `closeCost(id).closeSends` now holds
+`closeSends` at the baseline plus the round's sending calls. Libraries (relinked at deploy):
+`CoreOrders.closeRound(..., CloseCost hold, bool measured)` (was `uint64 sends`; `CloseResult.positions` is now a
+net swap of hashes, `closeCost(id).positions` starts from the baseline's hash), new `CoreValuation.mainPerpValue()`.
+Storage: `_pendingPerpBase` (int256) appended at slot 78; `forge inspect <C> storageLayout` of OpenVault, OpenVaultQueue,
+OpenVaultOps and OpenVaultStop identical but for the contract name.
+
+Sizes: OpenVault 24,279 B, OpenVaultQueue 24,495 B (81 B left), OpenVaultOps 23,830 B, OpenVaultStop 24,262 B,
+CoreOrders 14,417 B, CoreValuation 11,972 B, VaultFactory 14,866 B (limit 24,576).
+
+Old tests changed (each says so): `review2/R2_Fixes.test_fixed_reactivateSpot_pastMaxActive` (I-6),
+`review/ReviewActiveSet.test_reactivate_refusedUnlistedSpotFlatOrActive` (waits out the in-flight window, R3-2).

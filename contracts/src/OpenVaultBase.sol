@@ -13,26 +13,22 @@ import {PrecompileLib} from "@hyper-evm-lib/src/PrecompileLib.sol";
 import {HLConstants} from "@hyper-evm-lib/src/common/HLConstants.sol";
 
 import {IOpenVault, IOpenVaultCore, IPlatformTunables, ISpotAllowlist} from "./interfaces/IOpenVault.sol";
-import {CoreOrders} from "./libraries/CoreOrders.sol";
-import {CoreRecovery} from "./libraries/CoreRecovery.sol";
 import {CoreValuation} from "./libraries/CoreValuation.sol";
 import {
     AssetState,
     CloidPlaced,
     CloseCost,
-    PlatformParams,
     PlatformTunables,
+    RoundWalk,
     TrackedSpot,
     TradingMode,
-    VaultParams,
-    VaultState,
     Withdrawal
 } from "./types/VaultTypes.sol";
 
 /// @title OpenVaultBase
-/// @notice Storage, constants and helpers shared by OpenVault, OpenVaultQueue and OpenVaultOps. All three inherit it
-///         unchanged and declare no storage of their own, so the modules' code runs on the vault's storage through
-///         DELEGATECALL.
+/// @notice Storage, constants and helpers shared by OpenVault, OpenVaultQueue, OpenVaultOps and OpenVaultStop. All four
+///         inherit it unchanged and declare no storage of their own, so the modules' code runs on the vault's storage
+///         through DELEGATECALL. Storage is append-only: a new variable goes after the last one.
 abstract contract OpenVaultBase is IOpenVault, ERC20, Initializable, ReentrancyGuard {
     using SafeERC20 for IERC20;
 
@@ -52,6 +48,8 @@ abstract contract OpenVaultBase is IOpenVault, ERC20, Initializable, ReentrancyG
     string public constant AGENT_NAME = "leader";
     /// @dev USDC's token index on HyperCore.
     uint64 public constant USDC_TOKEN = 0;
+    /// @dev HyperCore account mode with separate spot, perp and dex balances (CoreRecovery.ABSTRACTION_STANDARD).
+    uint8 internal constant ABSTRACTION_STANDARD = 1;
     // The smallest withdrawal, the taker fee and the widest band a withdrawal's closes pay, the wait between closing
     // rounds, the longest trading-key validity and the blocks a CoreWriter action or a USDC credit may take to show on
     // HyperCore (`coreCreditBlocks`, 10 by default: actions are "delayed onchain for up to a few seconds", knowledge
@@ -81,13 +79,15 @@ abstract contract OpenVaultBase is IOpenVault, ERC20, Initializable, ReentrancyG
     /// @dev Widest emergency price band.
     uint256 public constant EMERGENCY_PRICE_BAND_BPS = 500;
     /// @dev Withdrawals a deposit or a withdrawal pays on the side, at most, before its own work (a withdrawal that
-    ///      sends its whole closing round in the call: 1). Their walks over 30 active assets and every perp dex leave
-    ///      room for about this many payments in 2.5M (measured in test/audit/M9_MarketsFitASmallBlock.t.sol, review 2:
-    ///      with 5 and 8 perp dexes a one-call round reached 2.56M).
+    ///      sends its whole closing round in the call: 1); also what `processWithdrawal` pays when it goes on with a
+    ///      closing round, and the holds one `distribute` call settles. Their walks over 30 active assets and every perp
+    ///      dex leave room for about this many payments in 2.5M (measured in test/audit/M9_MarketsFitASmallBlock.t.sol,
+    ///      review 2: with 5 and 8 perp dexes a one-call round reached 2.56M).
     uint256 internal constant ON_THE_SIDE = 3;
     /// @dev `processWithdrawal` and `distribute` pay at most this many queued withdrawals per call (a deposit or a
-    ///      withdrawal pays at most 3): each payment is a USDC transfer (~50-70k gas with Circle's proxied token), and
-    ///      the call may also settle a closing cost and send a closing chunk, all within a small block (knowledge W9).
+    ///      withdrawal at most ON_THE_SIDE): each payment is a USDC transfer (~50-70k gas with Circle's proxied token),
+    ///      and the call may also settle a closing cost and send a closing chunk, all within a small block (knowledge
+    ///      W9).
     uint256 public constant MAX_PER_CALL = 10;
     /// @dev Fewest blocks a market waits after its last opening order or cancel (or a HIP-3 dex after its last USDC
     ///      move) before `prune`, whatever the platform's `coreCreditBlocks` (5-60). An order that lands after the
@@ -106,10 +106,11 @@ abstract contract OpenVaultBase is IOpenVault, ERC20, Initializable, ReentrancyG
     ///      credit delay (0.35-0.43 s, knowledge X2). Fixed per deposit when it is sent (`pendingToCoreUntil`), so a
     ///      later change of the parameter cannot end its count early.
     uint256 public constant IN_FLIGHT_FLOOR_BLOCKS = 10;
-    /// @dev Strict mode: most markets (perps and spot tokens) one call of a withdrawal's closing round or of the stop
-    ///      takes; the next call goes on with the rest. Every call must fit a small HyperEVM block (3M gas, knowledge
-    ///      W9) with room to spare: measured at the precompile and CoreWriter costs of W9 in
-    ///      test/audit/M9_MarketsFitASmallBlock.t.sol.
+    /// @dev Strict mode: most orders (perp closes and token sales) one call of a withdrawal's closing round or of the
+    ///      stop sends; the call stops at the last, and also after looking at CoreOrders.MARKETS_PER_CALL markets
+    ///      (each costs its precompile reads, orders or not); the next call goes on with the rest. Every call must fit
+    ///      a small HyperEVM block (3M gas, knowledge W9) with room to spare: measured at the precompile and CoreWriter
+    ///      costs of W9 in test/audit/M9_MarketsFitASmallBlock.t.sol.
     uint256 public constant CLOSES_PER_CALL = 8;
     /// @dev Strict mode: most assets (perps and spot tokens together) the active set holds at once. Every deposit and
     ///      withdrawal walks the active set, so this bounds them to a small block (measured in
@@ -120,6 +121,8 @@ abstract contract OpenVaultBase is IOpenVault, ERC20, Initializable, ReentrancyG
     uint32 public constant SPOT_ASSET_OFFSET = 10_000;
     /// @dev HIP-3 perps have order asset ids 100000 + dex * 10000 + index.
     uint32 public constant HIP3_ASSET_OFFSET = 100_000;
+    /// @dev Order asset ids of one HIP-3 dex (its perps' indexes).
+    uint32 internal constant HIP3_DEX_ASSETS = 10_000;
     /// @dev A `maxExposureBps` at or above this (50x, VaultFactory.NO_EXPOSURE_CAP_BPS) means no exposure cap.
     uint256 internal constant NO_EXPOSURE_CAP_BPS = 500_000;
     /// @dev Agent mode: most perp dexes (main and HIP-3) the NAV counts. A strict vault counts the dexes it holds
@@ -181,7 +184,8 @@ abstract contract OpenVaultBase is IOpenVault, ERC20, Initializable, ReentrancyG
     /// @dev When a drawdown past the limit was first seen (0: none).
     uint64 public drawdownSeenAt;
     uint64 public emergencyAt;
-    /// @dev Last emergency step for tracked spot and HyperCore vault balances, and per perp market.
+    /// @dev Last emergency step for the HyperCore vault balances (and an Agent-mode vault's tracked tokens), and per
+    ///      market: perps by asset id, a strict vault's tokens and `sellUntrackedSpot`'s sales by 10000 + spot index.
     uint64 public lastEmergencyCloseAt;
     mapping(uint32 asset => uint64) public emergencyClosedAt;
     uint64 public lastFundsRequestAt;
@@ -194,8 +198,8 @@ abstract contract OpenVaultBase is IOpenVault, ERC20, Initializable, ReentrancyG
     uint256 public totalUnclaimed;
 
     /// @dev USDC sent to HyperCore, last in `pendingToCoreBlock`, and the HyperCore value before it was sent. Until
-    ///      HyperCore shows it (its value up by at least half of it), for at most `coreCreditBlocks`, the money is on
-    ///      neither side and is counted from here.
+    ///      HyperCore shows it (see `_inFlight`), for at most `pendingToCoreUntil`, the money is on neither side and is
+    ///      counted from here.
     uint256 public pendingToCore;
     uint256 public pendingToCoreBlock;
     int256 public pendingCoreBase;
@@ -313,6 +317,13 @@ abstract contract OpenVaultBase is IOpenVault, ERC20, Initializable, ReentrancyG
     uint64 internal _landedThrough;
     /// @dev Strict mode: block and time each client order id was placed at, never cleared (an id is used once).
     mapping(uint128 cloid => CloidPlaced) public cloidPlaced;
+    /// @dev After a stop: the first withdrawal id that may still hold back a closing cost (`distribute` settles them).
+    uint256 internal _holdCursor;
+    /// @dev Strict mode: the closing round partly sent and how far its calls have walked the active set.
+    RoundWalk internal _walk;
+    /// @dev The main perp dex's account value before the USDC in `pendingToCore` was sent (the dex it is credited
+    ///      to): with `pendingCoreBase`, what tells that it landed (`_inFlight`).
+    int256 internal _pendingPerpBase;
 
     // The checks live in functions so each modifier use costs a jump, not a copy (the contract is near 24 KB).
     modifier onlyLeader() {
@@ -353,11 +364,11 @@ abstract contract OpenVaultBase is IOpenVault, ERC20, Initializable, ReentrancyG
     }
 
     /// @dev Sets the account to standard mode (separate spot and perp balances, which the NAV assumes), approves the
-    ///      builder and registers the API key. It always runs before
-    ///      the call that triggered it does anything, so nobody but the leader (and a platform fee share, if a gift
-    ///      lifted the price before) holds shares yet and nothing has been traded. HyperCore takes a fee for the new
-    ///      account out of the seed; the leader's shares are cut to what is left, so the share price starts at
-    ///      INITIAL_PRICE and the fee does not show as the vault's loss. The amount is read from the account itself.
+    ///      builder and registers the API key. It always runs before the call that triggered it does anything, so
+    ///      nobody but the leader (and a platform fee share, if a gift lifted the price before) holds shares yet and
+    ///      nothing has been traded. HyperCore takes a fee for the new account out of the seed; the leader's shares are
+    ///      cut to what is left, so the share price starts at INITIAL_PRICE and the fee does not show as the vault's
+    ///      loss. The amount is read from the account itself.
     function _activate() internal {
         // In the creation block the seed still counts as in flight, so an account someone opened in advance at this
         // address would let the vault activate on money HyperCore may not show the next block.
@@ -374,7 +385,7 @@ abstract contract OpenVaultBase is IOpenVault, ERC20, Initializable, ReentrancyG
             ERC20._update(leader, address(0), Math.min(supply - worth, balanceOf(leader)));
         }
 
-        CoreWriterLib.setAbstraction(address(this), 1);
+        CoreWriterLib.setAbstraction(address(this), ABSTRACTION_STANDARD);
         if (builder != address(0)) CoreWriterLib.approveBuilderFee(builderMaxFeeRate, builder);
         if (mode == TradingMode.Agent && agent != address(0)) _registerAgent(agent);
         emit Activated(builder, agent);
@@ -461,16 +472,37 @@ abstract contract OpenVaultBase is IOpenVault, ERC20, Initializable, ReentrancyG
         return false;
     }
 
-    /// @dev USDC sent to HyperCore that HyperCore does not show yet: always within its own block; after that while the
-    ///      HyperCore value `core` has not risen by half of it, until `pendingToCoreUntil` (the larger of
-    ///      `coreCreditBlocks` and IN_FLIGHT_FLOOR_BLOCKS when it was sent; knowledge W5, X2). No USDC leaves HyperCore
-    ///      while some is on its way in, and none is sent in within `coreCreditBlocks` of USDC leaving, so `core`
-    ///      moves only by the vault's trading meanwhile.
+    /// @dev USDC sent to HyperCore that HyperCore does not show yet: always within its own block; after that until
+    ///      both the HyperCore value `core` and the account value of the main perp dex (where the credit lands,
+    ///      knowledge X2) have risen by all of it since it was sent, at most until `pendingToCoreUntil` (the larger
+    ///      of `coreCreditBlocks` and IN_FLIGHT_FLOOR_BLOCKS when it was sent; W5). No USDC leaves HyperCore while
+    ///      some is on its way in, none is sent in within `coreCreditBlocks` of USDC leaving, and nothing adds to the
+    ///      lists the NAV reads meanwhile (`_listsFixed`): only PnL, fees and funding, moves within the account and
+    ///      USDC someone sends to it move the two. A move within the account lifts at most one of them; to lift both
+    ///      by the deposit someone must send at least the deposit, which costs more than pricing shares without it
+    ///      can return. A loss in the window keeps the deposit counted until `pendingToCoreUntil` (deposits and
+    ///      withdrawals wait meanwhile); a gain of all of it misreads a late credit (open risks R5).
     function _inFlight(int256 core) internal view returns (uint256) {
         uint256 pending = pendingToCore;
         if (block.number == pendingToCoreBlock || pending == 0) return pending;
-        if (core < pendingCoreBase + int256(pending / 2) && block.number < pendingToCoreUntil) return pending;
+        if (block.number >= pendingToCoreUntil) return 0;
+        if (core < pendingCoreBase + int256(pending) || _perpValue() < _pendingPerpBase + int256(pending)) {
+            return pending;
+        }
         return 0;
+    }
+
+    /// @dev Account value of the main perp dex (6 decimals), as of the block's start.
+    function _perpValue() internal view returns (int256) {
+        return CoreValuation.mainPerpValue();
+    }
+
+    /// @dev Reverts while USDC sent to HyperCore is not seen there yet (`_inFlight` judges its landing by what the
+    ///      NAV reads, so nothing may add to that meanwhile) or a closing cost is measured (the measured USD and
+    ///      positions are read from the same lists): adding a token, a perp dex or a HyperCore vault to the lists,
+    ///      reactivating one, and moving money in from places the NAV does not read wait a few blocks.
+    function _listsFixed() internal {
+        if (_measuring != 0 || _settleInFlight()) revert NotReady(block.number + 1);
     }
 
     /// @dev The platform parameters, read from the factory now (one call; see PlatformTunables).
@@ -515,8 +547,13 @@ abstract contract OpenVaultBase is IOpenVault, ERC20, Initializable, ReentrancyG
 
     /// @dev USDC HyperCore can send to HyperEVM now: spot USDC not held by orders plus withdrawable perp margin.
     function _coreFree() internal view returns (uint256) {
+        return _spotFree() + PrecompileLib.withdrawable(address(this));
+    }
+
+    /// @dev Spot USDC not held by resting orders (6 decimals; HyperCore's spot USDC has 8).
+    function _spotFree() internal view returns (uint256) {
         PrecompileLib.SpotBalance memory spot = PrecompileLib.spotBalance(address(this), USDC_TOKEN);
-        return (spot.total > spot.hold ? spot.total - spot.hold : 0) / 100 + PrecompileLib.withdrawable(address(this));
+        return (spot.total > spot.hold ? spot.total - spot.hold : 0) / 100;
     }
 
     /// @param fromPerp Perp USD moved to spot first. @param total Spot USDC sent to HyperEVM (both 6 decimals).
@@ -566,8 +603,7 @@ abstract contract OpenVaultBase is IOpenVault, ERC20, Initializable, ReentrancyG
         if (lastFundsRequestBlock == block.number || _measuring != 0) return 0;
         uint256 balance = _cash();
         if (target <= balance || _settleInFlight()) return 0;
-        PrecompileLib.SpotBalance memory spot = PrecompileLib.spotBalance(address(this), USDC_TOKEN);
-        uint256 spotFree = (spot.total > spot.hold ? spot.total - spot.hold : 0) / 100;
+        uint256 spotFree = _spotFree();
         uint256 amount = Math.min(target - balance, spotFree + PrecompileLib.withdrawable(address(this)));
         uint256 fromPerp = amount - Math.min(amount, spotFree);
         if (amount > 0) _bridgeUsdcToEvm(uint64(fromPerp), uint64(amount));
@@ -593,7 +629,7 @@ abstract contract OpenVaultBase is IOpenVault, ERC20, Initializable, ReentrancyG
     function _addMarket(uint32 asset) internal {
         if (isMarket[asset]) return;
         if (asset >= HIP3_ASSET_OFFSET) {
-            uint32 dex = (asset - HIP3_ASSET_OFFSET) / 10_000;
+            uint32 dex = _dexOf(asset);
             if (!ISpotAllowlist(factory).hip3Dex(dex)) revert MarketNotAllowed(asset);
             _listedDex[dex] = true;
         } else if (asset >= SPOT_ASSET_OFFSET) {
@@ -616,11 +652,21 @@ abstract contract OpenVaultBase is IOpenVault, ERC20, Initializable, ReentrancyG
         _assetState[asset].active = true;
         _active.push(asset);
         if (asset >= HIP3_ASSET_OFFSET) {
-            uint32 dex = (asset - HIP3_ASSET_OFFSET) / 10_000;
+            uint32 dex = _dexOf(asset);
             _activeOnDex[dex]++;
             _trackPerpDex(dex);
         }
         emit MarketActivated(asset);
+    }
+
+    /// @dev HIP-3 dex of HIP-3 perp `asset` (order asset id 100000 + dex × 10000 + index).
+    function _dexOf(uint32 asset) internal pure returns (uint32) {
+        return (asset - HIP3_ASSET_OFFSET) / HIP3_DEX_ASSETS;
+    }
+
+    /// @dev Whether order asset id `asset` is a spot pair (10000 + spot index), not a perp.
+    function _isSpotAsset(uint32 asset) internal pure returns (bool) {
+        return asset >= SPOT_ASSET_OFFSET && asset < HIP3_ASSET_OFFSET;
     }
 
     /// @dev Counts perp dex `dex` in the NAV (reading it once, so one that does not exist reverts here).
@@ -677,7 +723,7 @@ abstract contract OpenVaultBase is IOpenVault, ERC20, Initializable, ReentrancyG
         if (idle == 0) return 0;
         CoreWriterLib.bridgeUsdcToCoreFor(address(this), idle, HLConstants.DEFAULT_PERP_DEX);
         if (!sameBlock) {
-            pendingCoreBase = core;
+            (pendingCoreBase, _pendingPerpBase) = (core, _perpValue());
             pendingToCoreUntil = uint64(block.number + Math.max(window, IN_FLIGHT_FLOOR_BLOCKS));
         }
         pendingToCore += idle;
@@ -727,9 +773,9 @@ abstract contract OpenVaultBase is IOpenVault, ERC20, Initializable, ReentrancyG
         return Math.mulDiv(shares, (price - entry) * performanceFeeBps, price * BPS);
     }
 
-    /// @dev Share price from the NAV now (0 if nothing is left). Before
-    ///      activation it is the price activation will set, which the first deposit gets: the account fee HyperCore
-    ///      took from the seed is the leader's (see `_activate`).
+    /// @dev Share price from the NAV now (0 if nothing is left). Before activation it is the price activation will
+    ///      set, which the first deposit gets: the account fee HyperCore took from the seed is the leader's (see
+    ///      `_activate`).
     function _livePrice() internal view returns (uint256) {
         int256 nav = _netAssets();
         if (nav <= 0) return 0;

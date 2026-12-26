@@ -6,6 +6,7 @@ import { zeroAddress, type Address } from 'viem';
 import { useAccount } from 'wagmi';
 
 import VaultCard from '@/components/Discover/VaultCard';
+import { vaultConstants } from '@/lib/contracts/generated/constants';
 import { EXPOSURE_NONE_X, TradingMode, type CreateVaultFormValues } from '@/lib/types/vault';
 import { formatDuration } from '@/lib/utils/format';
 import type { VaultStats } from '@/lib/vaults/stats';
@@ -63,7 +64,11 @@ const CreatePreview: React.FC<Props> = ({ values, shortLabel, platformShare }) =
   const strict = values.mode === TradingMode.Strict;
   const pct = (value: number) => `${Number.isFinite(value) ? +value.toFixed(2) : 0}%`;
   const rows: [string, string, string?][] = [
-    [t('terms.mode'), strict ? t('modePublic') : t('modeFriends'), strict ? t('modePublicLine') : t('modeApiLine')],
+    [
+      t('terms.mode'),
+      strict ? t('modePublic') : t('modeFriends'),
+      strict ? t('modePublicLine', { max: Number(vaultConstants.MAX_ACTIVE) }) : t('modeApiLine'),
+    ],
     ...(strict
       ? ([
           [t('terms.markets'), values.markets.map(shortLabel).join(', ') || '—'],

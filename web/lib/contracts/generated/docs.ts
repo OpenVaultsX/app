@@ -32,13 +32,13 @@ export const CONTRACT_DOCS: DocContract[] = [
     "name": "OpenVault",
     "kind": "contract",
     "file": "src/OpenVault.sol",
-    "line": 41,
+    "line": 36,
     "notice": "A pooled trading vault whose funds live on its own HyperCore account (same address as this contract). Depositors hold ERC-20 shares. The leader can trade the account but has no way to withdraw it: funds leave HyperCore only through this contract, pro rata to shares.",
-    "details": "Deployed as an EIP-1167 clone by VaultFactory. Deposits and withdrawals are priced at once at the live share price (NAV read from HyperCore precompiles); a large withdrawal closes its share of every position, and each is paid once the USDC is on HyperEVM. The deposit and withdrawal queue is forwarded to OpenVaultQueue, the leader and trading functions to OpenVaultOps, and the stop, distribution and recovery to OpenVaultStop (all shared by every vault), by DELEGATECALL; their code is there.",
+    "details": "Deployed as an EIP-1167 clone by VaultFactory. Deposits and withdrawals are priced at once at the live share price (NAV read from HyperCore precompiles); a withdrawal closes its share of every position, and each is paid once the USDC is on HyperEVM. Withdrawals and the distribution after a stop are forwarded to OpenVaultQueue, the leader and trading functions to OpenVaultOps, and deposits, the stop, recovery, `prune`, `reactivate` and `approveBuilder` to OpenVaultStop (all shared by every vault), by DELEGATECALL; their code is there.",
     "functions": [
       {
         "name": "initialize",
-        "line": 67,
+        "line": 63,
         "head": "function initialize(VaultParams calldata params, PlatformParams calldata platform, address leader_, uint256 seed) external payable initializer",
         "mutability": "payable",
         "access": [
@@ -72,7 +72,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "deposit",
-        "line": 138,
+        "line": 134,
         "head": "function deposit(uint256, uint256) external returns (uint256)",
         "mutability": "nonpayable",
         "access": [],
@@ -100,7 +100,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "depositWithPermit",
-        "line": 143,
+        "line": 139,
         "head": "function depositWithPermit(uint256, uint256, uint256, uint8, bytes32, bytes32) external returns (uint256)",
         "mutability": "nonpayable",
         "access": [],
@@ -148,11 +148,11 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "withdraw",
-        "line": 170,
+        "line": 164,
         "head": "function withdraw(uint256, uint256, uint32[] calldata) external returns (uint256)",
         "mutability": "nonpayable",
         "access": [],
-        "notice": "Burns `shares` and fixes the USDC owed at once, at the withdrawal price: the live share price with held perps (strict mode) valued at the side worse for the leaver, longs at the lower of mark and oracle, shorts at the higher (`quotePrices`). First `performanceFeeBps` of the caller's gain above their entry price (`entryPrice`) moves to the leader and the platform as shares, as on Hyperliquid's vaults; the rest is burned. Every withdrawal closes its share of every position (a strict vault its own active markets, in this call when they are at most CLOSES_PER_CALL, otherwise through `processWithdrawal` and `closeFor`; an Agent-mode vault `markets`, the perp markets with positions; slices under the exchange's 10 USD minimum are skipped and not charged; slices are sized on the shares burned, after the performance fee) and pays `closeFeeBps` of the slices it sends, kept by the vault. A strict vault also holds back the worst case (`closeSlippageBps` + the platform's taker fee on that notional) and keeps only what its round's perp closes and token sales actually cost against their send blocks' mark and oracle, measured over all the round's calls (one measurement runs at a time and waits for a quiet account, so its closes may wait a few blocks); a round that cannot be measured keeps one fixed estimate, half the worst case and at most 5% of the withdrawal, from everyone alike. The rest is owed back as a later withdrawal record (`processWithdrawal` settles it; `closeCost` shows the state). An Agent-mode vault charges the taker fee instead. Reverts below the platform's `minWithdrawal` (unless it takes all the caller's shares), below `minAssets` (the second argument), while the shares are locked, while the vault is worth nothing at the leaver's side (`VaultInsolvent`, as a deposit then), or after a stop (`distribute` pays everyone then). Paid in the same call as far as HyperEVM holds the USDC (it pays at most 3 queued withdrawals, 1 when it sends its whole round itself); otherwise the USDC is asked from HyperCore and `processWithdrawal` (anyone, a block later) pays it, in request order.",
+        "notice": "Burns `shares` and fixes the USDC owed at once, at the withdrawal price: the live share price with held perps (strict mode) valued at the side worse for the leaver, longs at the lower of mark and oracle, shorts at the higher (`quotePrices`). First `performanceFeeBps` of the caller's gain above their entry price (`entryPrice`) moves to the leader and the platform as shares, as on Hyperliquid's vaults; the rest is burned. Every withdrawal closes its share of every position (a strict vault its own active markets, in this call when they are at most CLOSES_PER_CALL, otherwise through `processWithdrawal` and `closeFor`; an Agent-mode vault `markets`, the perp markets with positions; slices under the exchange's 10 USD minimum are skipped and not charged; slices are sized on the shares burned, after the performance fee) and pays `closeFeeBps` of the slices it sends, kept by the vault. A strict vault also holds back the worst case (`closeSlippageBps` + the platform's taker fee on that notional) and keeps only what its round's perp closes and token sales actually cost against their send blocks' mark and oracle, measured over all the round's calls (one measurement runs at a time and waits for a quiet account, so its closes may wait a few blocks); a round that cannot be measured keeps one fixed estimate, half the worst case and at most 5% of the withdrawal, from everyone alike. The rest is owed back as a later withdrawal record (`processWithdrawal` settles it; `closeCost` shows the state). An Agent-mode vault charges the taker fee instead. Reverts below the platform's `minWithdrawal` (unless it takes all the caller's shares), below `minAssets` (the second argument), while the shares are locked or the caller's last deposit is within `coreCreditBlocks`, while the vault is worth nothing at the leaver's side (`VaultInsolvent`, as a deposit then), or after a stop (`distribute` pays everyone then). Paid in the same call as far as HyperEVM holds the USDC (it pays at most 3 queued withdrawals, 1 when it sends its whole round itself); otherwise the USDC is asked from HyperCore and `processWithdrawal` (anyone, a block later) pays it, in request order.",
         "details": "",
         "params": [
           {
@@ -181,7 +181,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "claimHeld",
-        "line": 175,
+        "line": 169,
         "head": "function claimHeld(address to) external nonReentrant",
         "mutability": "nonpayable",
         "access": [],
@@ -198,7 +198,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "checkpoint",
-        "line": 184,
+        "line": 179,
         "head": "function checkpoint() external nonReentrant",
         "mutability": "nonpayable",
         "access": [],
@@ -209,11 +209,11 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "processWithdrawal",
-        "line": 202,
+        "line": 199,
         "head": "function processWithdrawal(uint256, uint32[] calldata) external",
         "mutability": "nonpayable",
         "access": [],
-        "notice": "Finishes withdrawal `id` as far as it can; anyone can call it, no signature of the withdrawer's needed. First settles what it held back for closing (a refund becomes a new withdrawal record), then pays withdrawals in request order up to `id` while HyperEVM holds the USDC (MAX_PER_CALL of them, 3 when the call also goes on with a closing round). A strict vault's closing round that needs more calls, or that waited, goes on (CLOSES_PER_CALL markets per call, paid or not); while another withdrawal's round holds the closing-cost measurement (`measuring`), the call sends that round's next chunk instead. If USDC is still missing it closes what free USDC can no longer cover (a strict vault its own markets, with no list needed; an Agent-mode vault `markets`, the perp markets with positions) and asks HyperCore for free USDC (never while a measurement runs), which a later call pays out. Does nothing, without an error, if it is paid.",
+        "notice": "Finishes withdrawal `id` as far as it can; anyone can call it, no signature of the withdrawer's needed. First settles what it held back for closing (a refund becomes a new withdrawal record), then pays withdrawals in request order up to `id` while HyperEVM holds the USDC (MAX_PER_CALL of them, 3 when the call may also go on with a closing round, its own or the one it is redirected to, or settle a measurement). A strict vault's closing round that needs more calls, or that waited, goes on (at most CLOSES_PER_CALL orders per call, paid or not); while another withdrawal's round holds the closing-cost measurement (`measuring`) or is partly sent, the call sends that round's next chunk instead. If USDC is still missing it closes what free USDC can no longer cover (a strict vault its own markets, with no list needed; an Agent-mode vault `markets`, the perp markets with positions) and asks HyperCore for free USDC (never while a measurement runs), which a later call pays out. Does nothing, without an error, if it is paid.",
         "details": "",
         "params": [
           {
@@ -231,11 +231,11 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "closeFor",
-        "line": 215,
+        "line": 213,
         "head": "function closeFor(uint256, uint32[] calldata) external",
         "mutability": "nonpayable",
         "access": [],
-        "notice": "Closes withdrawal `id`'s share of the positions (a strict vault's own active markets and tokens, CLOSES_PER_CALL per call, whatever is listed; an Agent-mode vault's listed ones, as many per call as fit in a block) and of tracked spot and HyperCore vault balances; anyone can call it (also once the withdrawal is paid), and the withdrawal has already paid for it. Each market is closed once per round, and a call goes on with the round where the last one stopped (so does `processWithdrawal`; while another withdrawal's round holds the measurement, with that one). When every one is done and USDC is still missing the platform's `closeRetryDelay` after the round's last call, and `coreCreditBlocks` after the vault's last close, and its own measurement is settled, the next call starts a new round sized to what is missing, with the price band widened by `closeSlippageBps`.",
+        "notice": "Closes withdrawal `id`'s share of the positions (a strict vault's own active markets and tokens, in list order, whatever is listed: a call stops at its CLOSES_PER_CALL-th order or after looking at 16 markets; an Agent-mode vault's listed ones, as many per call as fit in a block) and of tracked spot and HyperCore vault balances; anyone can call it (also once the withdrawal is paid), and the withdrawal has already paid for it. Each market is closed once per round, and a call goes on with the round where the last one stopped (so does `processWithdrawal`; while another withdrawal's round holds the measurement or is partly sent, with that one: one strict round is partly sent at a time). When every one is done and USDC is still missing the platform's `closeRetryDelay` after the round's last call, and `coreCreditBlocks` after the vault's last close, and its own measurement is settled, the next call starts a new round sized to what is missing, with the price band widened by `closeSlippageBps`.",
         "details": "",
         "params": [
           {
@@ -253,7 +253,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "activate",
-        "line": 223,
+        "line": 221,
         "head": "function activate() external",
         "mutability": "nonpayable",
         "access": [],
@@ -264,7 +264,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "approveBuilder",
-        "line": 235,
+        "line": 233,
         "head": "function approveBuilder() external",
         "mutability": "nonpayable",
         "access": [
@@ -277,7 +277,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "deployToCore",
-        "line": 241,
+        "line": 239,
         "head": "function deployToCore() external",
         "mutability": "nonpayable",
         "access": [
@@ -292,7 +292,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "withdrawFromCore",
-        "line": 246,
+        "line": 244,
         "head": "function withdrawFromCore(uint64) external",
         "mutability": "nonpayable",
         "access": [
@@ -311,7 +311,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "fundCoreGas",
-        "line": 251,
+        "line": 249,
         "head": "function fundCoreGas() external payable",
         "mutability": "payable",
         "access": [],
@@ -322,7 +322,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "setAgent",
-        "line": 259,
+        "line": 257,
         "head": "function setAgent(address) external",
         "mutability": "nonpayable",
         "access": [
@@ -343,7 +343,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "setTrader",
-        "line": 267,
+        "line": 265,
         "head": "function setTrader(address, uint64) external payable",
         "mutability": "payable",
         "access": [
@@ -368,7 +368,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "placeOrder",
-        "line": 277,
+        "line": 275,
         "head": "function placeOrder(uint32, bool, uint64, uint64, bool, uint8, uint128) external",
         "mutability": "nonpayable",
         "access": [
@@ -418,7 +418,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "cancelOrder",
-        "line": 287,
+        "line": 285,
         "head": "function cancelOrder(uint32, uint128) external",
         "mutability": "nonpayable",
         "access": [
@@ -446,7 +446,7 @@ export const CONTRACT_DOCS: DocContract[] = [
         "head": "function prune(uint32) external",
         "mutability": "nonpayable",
         "access": [],
-        "notice": "Strict mode: anyone takes active market `asset` off the walks once it holds nothing (a perp with no position, a token worth less than 10 USD at its oracle), no resting order on it is counted and no order or cancel on it is newer than the platform's `coreCreditBlocks`, and never newer than PRUNE_FLOOR_BLOCKS; a token also only while no spot buy of any token rests (no USDC on hold) and no sell of it rests (none of it on hold); for a HIP-3 market, also its dex once no perp of it is active, it holds no position and less than 10 USD, and no USDC move to or from it is that recent. A token is not pruned while a closing-cost measurement runs.",
+        "notice": "Strict mode: anyone takes active market `asset` off the walks once it holds nothing (a perp with no position, a token worth less than 10 USD at its oracle), no resting order on it is counted and no order or cancel on it is newer than the platform's `coreCreditBlocks`, and never newer than PRUNE_FLOOR_BLOCKS; a token also only while no spot buy of any token rests (no USDC on hold) and no sell of it rests (none of it on hold); for a HIP-3 market, also its dex once no perp of it is active, it holds no position and less than 10 USD, and no USDC move to or from it is that recent. Neither a token nor a HIP-3 dex is pruned while a closing-cost measurement runs (the measurement reads them), and no market while a closing round is partly sent (its calls go on by list position; anyone can send its rest with `closeFor`).",
         "details": "",
         "params": [
           {
@@ -459,11 +459,11 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "reactivate",
-        "line": 308,
+        "line": 310,
         "head": "function reactivate(uint32) external",
         "mutability": "nonpayable",
         "access": [],
-        "notice": "Strict mode: anyone puts listed market `asset` back in the active set when the vault holds something in it that the walks do not read: a perp position (an order HyperCore ran after the market was pruned), or a token balance worth at least 10 USD at its oracle (a buy that filled after a prune, or tokens sent to the account), so the NAV, withdrawals, the stop and the worse-side pricing see it again. Works after a stop and past MAX_ACTIVE; waits (`NotReady`) while a closing-cost measurement runs, except after a stop. Reverts `MarketNotAllowed` for an unlisted market, `NothingToClose` if it is active, flat or dust.",
+        "notice": "Strict mode: anyone puts listed market `asset` back in the active set when the vault holds something in it that the walks do not read: a perp position (an order HyperCore ran after the market was pruned), or a token balance worth at least 10 USD at its oracle (a buy that filled after a prune, or tokens sent to the account), so the NAV, withdrawals, the stop and the worse-side pricing see it again. Works after a stop and past MAX_ACTIVE (a token past MAX_ACTIVE only if worth at least 1% of the NAV, otherwise `TooManyOpen`: anyone can send tokens); waits (`NotReady`) while a closing-cost measurement runs (except after a stop) and while a deposit HyperCore does not show yet is in flight. Reverts `MarketNotAllowed` for an unlisted market, `NothingToClose` if it is active, flat or dust.",
         "details": "",
         "params": [
           {
@@ -476,7 +476,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "moveUsdc",
-        "line": 314,
+        "line": 316,
         "head": "function moveUsdc(uint64, bool) external",
         "mutability": "nonpayable",
         "access": [
@@ -501,7 +501,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "moveDexUsdc",
-        "line": 321,
+        "line": 323,
         "head": "function moveDexUsdc(uint32, uint64, bool) external",
         "mutability": "nonpayable",
         "access": [
@@ -531,14 +531,14 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "addPerpDex",
-        "line": 327,
+        "line": 331,
         "head": "function addPerpDex(uint32) external",
         "mutability": "nonpayable",
         "access": [
           "leader only",
           "not in emergency"
         ],
-        "notice": "Counts another perp dex (HIP-3) in the NAV (a strict vault: a dex of its markets). Leader only.",
+        "notice": "Counts another perp dex (HIP-3) in the NAV (a strict vault: a dex of its markets). Leader only. Waits (`NotReady`) while a deposit HyperCore does not show yet is in flight or a closing cost is measured, as do `trackSpot`, `trackCoreVault` and `recover`.",
         "details": "Reads the dex once, so one that does not exist reverts here instead of breaking every later NAV read.",
         "params": [
           {
@@ -551,7 +551,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "removePerpDex",
-        "line": 332,
+        "line": 336,
         "head": "function removePerpDex(uint32) external",
         "mutability": "nonpayable",
         "access": [
@@ -571,7 +571,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "trackSpot",
-        "line": 340,
+        "line": 344,
         "head": "function trackSpot(uint64, uint64) external",
         "mutability": "nonpayable",
         "access": [
@@ -596,7 +596,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "untrackSpot",
-        "line": 345,
+        "line": 349,
         "head": "function untrackSpot(uint64) external",
         "mutability": "nonpayable",
         "access": [
@@ -616,7 +616,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "trackCoreVault",
-        "line": 350,
+        "line": 354,
         "head": "function trackCoreVault(address) external",
         "mutability": "nonpayable",
         "access": [
@@ -636,7 +636,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "untrackCoreVault",
-        "line": 355,
+        "line": 359,
         "head": "function untrackCoreVault(address) external",
         "mutability": "nonpayable",
         "access": [
@@ -656,7 +656,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "triggerEmergency",
-        "line": 370,
+        "line": 374,
         "head": "function triggerEmergency(uint256, uint32[] calldata, uint32[] calldata, uint64[] calldata) external",
         "mutability": "nonpayable",
         "access": [
@@ -691,11 +691,11 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "emergencyClose",
-        "line": 381,
+        "line": 386,
         "head": "function emergencyClose(uint32[] calldata) external",
         "mutability": "nonpayable",
         "access": [],
-        "notice": "After a stop anyone closes what is left of every position (as `triggerEmergency` does; listed markets sorted, a strict vault's own active ones, CLOSES_PER_CALL per call, so call it again until it reverts `NotReady`; a strict vault also takes any listed perp named that holds a position outside its active set, as `reactivate` does), at most once per EMERGENCY_STEP_DELAY per market, at no worse than a band around the oracle and mark that starts at EMERGENCY_BAND_START_BPS and widens by EMERGENCY_BAND_PER_HOUR_BPS an hour up to EMERGENCY_PRICE_BAND_BPS. The contract sizes and prices the orders, so nobody can sell the vault's positions into their own order at a discount.",
+        "notice": "After a stop anyone closes what is left of every position (as `triggerEmergency` does; listed markets sorted, a strict vault's own active ones, at most CLOSES_PER_CALL orders and 16 markets looked at per call, so call it again until it reverts `NotReady`; a strict vault also takes any listed perp named that holds a position outside its active set, as `reactivate` does), at most once per EMERGENCY_STEP_DELAY per market, at no worse than a band around the oracle and mark that starts at EMERGENCY_BAND_START_BPS and widens by EMERGENCY_BAND_PER_HOUR_BPS an hour up to EMERGENCY_PRICE_BAND_BPS. The contract sizes and prices the orders, so nobody can sell the vault's positions into their own order at a discount.",
         "details": "",
         "params": [
           {
@@ -708,11 +708,11 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "distribute",
-        "line": 393,
+        "line": 403,
         "head": "function distribute(uint256) external returns (uint256)",
         "mutability": "nonpayable",
         "access": [],
-        "notice": "After a stop anyone pays the holders, in rounds. Withdrawals requested before the stop are paid first at their fixed amounts (the first unpaid one takes what there is). Once the last round has reached every holder, a call asks HyperCore for its free USDC and starts a new round with the USDC on HyperEVM nobody is owed, shared over all shares (`paidPerShare`); the first round waits until nothing above dust (10 USD) is left to close, later ones need at least 10 USDC. Each call pays up to `maxHolders` holders their part of every round so far, less the performance fee on their own gain (paid to the leader and the platform). Shares are not burned. USDC asked for lands a block later, so call again after a call that paid nothing.",
+        "notice": "After a stop anyone pays the holders, in rounds. First it settles up to 3 closing costs withdrawals still hold back (in request order; the stop spoiled their windows, so each keeps the fixed estimate, or nothing if its round sent nothing) and the refunds join the queue, so `distribute` calls alone resolve every hold. Withdrawals requested before the stop are paid first at their fixed amounts (the first unpaid one takes what there is); a call that settled or paid any of these does not revert even while positions are still open before the first round (it returns 0 instead of `PositionsOpen`). Once the last round has reached every holder, a call asks HyperCore for its free USDC and starts a new round with the USDC on HyperEVM nobody is owed, shared over all shares (`paidPerShare`); the first round waits until nothing above dust (10 USD) is left to close, later ones need at least 10 USDC. Each call pays up to `maxHolders` holders their part of every round so far, less the performance fee on their own gain (paid to the leader and the platform). Shares are not burned. USDC asked for lands a block later, so call again after a call that paid nothing.",
         "details": "",
         "params": [
           {
@@ -731,7 +731,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "sellUntrackedSpot",
-        "line": 403,
+        "line": 413,
         "head": "function sellUntrackedSpot(uint64 token, uint64 spotIndex) external nonReentrant",
         "mutability": "nonpayable",
         "access": [],
@@ -753,7 +753,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "revokeAgent",
-        "line": 420,
+        "line": 430,
         "head": "function revokeAgent() external",
         "mutability": "nonpayable",
         "access": [],
@@ -764,7 +764,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "emergencyCancel",
-        "line": 425,
+        "line": 435,
         "head": "function emergencyCancel(uint32 asset, uint64 orderId) external",
         "mutability": "nonpayable",
         "access": [],
@@ -786,7 +786,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "recover",
-        "line": 434,
+        "line": 444,
         "head": "function recover(uint8, bytes calldata) external",
         "mutability": "nonpayable",
         "access": [
@@ -810,7 +810,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "netAssets",
-        "line": 444,
+        "line": 454,
         "head": "function netAssets() external view returns (int256)",
         "mutability": "view",
         "access": [],
@@ -827,7 +827,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "sharePrice",
-        "line": 450,
+        "line": 460,
         "head": "function sharePrice() external view returns (uint256)",
         "mutability": "view",
         "access": [],
@@ -844,7 +844,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "quotePrices",
-        "line": 460,
+        "line": 470,
         "head": "function quotePrices() external view returns (uint256 depositPrice, uint256 withdrawalPrice)",
         "mutability": "view",
         "access": [],
@@ -866,7 +866,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "holderCount",
-        "line": 473,
+        "line": 483,
         "head": "function holderCount() external view returns (uint256)",
         "mutability": "view",
         "access": [],
@@ -883,7 +883,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "withdrawal",
-        "line": 478,
+        "line": 488,
         "head": "function withdrawal(uint256 id) external view returns (Withdrawal memory)",
         "mutability": "view",
         "access": [],
@@ -906,7 +906,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "closeCost",
-        "line": 488,
+        "line": 498,
         "head": "function closeCost(uint256 id) external view returns (CloseCost memory)",
         "mutability": "view",
         "access": [],
@@ -929,7 +929,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "measuring",
-        "line": 495,
+        "line": 505,
         "head": "function measuring() external view returns (uint256)",
         "mutability": "view",
         "access": [],
@@ -946,7 +946,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "lists",
-        "line": 500,
+        "line": 510,
         "head": "function lists() external view returns (uint32[] memory, uint32[] memory, TrackedSpot[] memory, address[] memory)",
         "mutability": "view",
         "access": [],
@@ -978,7 +978,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "activeMarkets",
-        "line": 505,
+        "line": 515,
         "head": "function activeMarkets(uint32 asset) external view returns (uint32[] memory, AssetState memory)",
         "mutability": "view",
         "access": [],
@@ -1006,11 +1006,11 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "closedInRound",
-        "line": 511,
+        "line": 523,
         "head": "function closedInRound(uint256 id, uint32 asset) external view returns (uint32, bool)",
         "mutability": "view",
         "access": [],
-        "notice": "The last closing round of withdrawal `id` that closed market `asset` (spot tokens as 10000 + spot index; 0: none), and whether its current round has gone out in full (no more calls needed for it).",
+        "notice": "The last closing round of withdrawal `id` that closed market `asset` (spot tokens as 10000 + spot index; 0: none), and whether its current round has gone out in full (no more calls needed for it). A strict vault keeps no mark per market: for an active market the current round once it is out or its calls have walked the market, otherwise the round before.",
         "details": "",
         "params": [
           {
@@ -1039,7 +1039,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "state",
-        "line": 515,
+        "line": 531,
         "head": "function state() external view returns (VaultState memory)",
         "mutability": "view",
         "access": [],
@@ -1058,7 +1058,7 @@ export const CONTRACT_DOCS: DocContract[] = [
     "getters": [
       {
         "name": "BPS",
-        "line": 40,
+        "line": 36,
         "head": "uint256 public constant BPS = 10_000",
         "notice": "",
         "details": "Basis points: 10,000 = 100%.",
@@ -1066,7 +1066,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "PRICE_SCALE",
-        "line": 42,
+        "line": 38,
         "head": "uint256 public constant PRICE_SCALE = 1e30",
         "notice": "",
         "details": "Share price = USDC per whole share with 18 decimals: assets (6 dec) * PRICE_SCALE / shares (18 dec).",
@@ -1074,31 +1074,31 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "INITIAL_PRICE",
-        "line": 44,
+        "line": 40,
         "head": "uint256 public constant INITIAL_PRICE = 1e18",
         "notice": "",
         "details": "Share price at creation: 1 USDC per share (18 decimals).",
         "type": "uint256"
       },
       {
-        "name": "DEAD_SHARES",
-        "line": 46,
-        "head": "uint256 public constant DEAD_SHARES = 1e15",
-        "notice": "",
-        "details": "Burned at creation so the share supply never returns to zero (inflation-attack guard).",
-        "type": "uint256"
-      },
-      {
         "name": "OPS",
-        "line": 46,
+        "line": 41,
         "head": "address public immutable OPS",
         "notice": "Shared OpenVaultOps the forwarded functions run in. Immutable in the implementation's code, so every clone forwards to the same one.",
         "details": "",
         "type": "address"
       },
       {
+        "name": "DEAD_SHARES",
+        "line": 42,
+        "head": "uint256 public constant DEAD_SHARES = 1e15",
+        "notice": "",
+        "details": "Burned at creation so the share supply never returns to zero (inflation-attack guard).",
+        "type": "uint256"
+      },
+      {
         "name": "DEAD_ADDRESS",
-        "line": 47,
+        "line": 43,
         "head": "address public constant DEAD_ADDRESS = 0x000000000000000000000000000000000000dEaD",
         "notice": "",
         "details": "",
@@ -1106,15 +1106,15 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "QUEUE",
-        "line": 49,
+        "line": 44,
         "head": "address public immutable QUEUE",
-        "notice": "Shared OpenVaultQueue the deposit and withdrawal functions run in.",
+        "notice": "Shared OpenVaultQueue the withdrawal and distribution functions run in.",
         "details": "",
         "type": "address"
       },
       {
         "name": "MAX_ACTIVATION_CUT",
-        "line": 51,
+        "line": 47,
         "head": "uint256 public constant MAX_ACTIVATION_CUT = 1e6",
         "notice": "",
         "details": "At activation the leader's shares are cut by what HyperCore took for opening the account (1 USDC, knowledge X3); more missing means the seed has not landed yet, and activation waits. No more slack than that: an account someone funded in advance could otherwise let the vault activate on a seed still on its way.",
@@ -1122,7 +1122,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "AGENT_NAME",
-        "line": 52,
+        "line": 48,
         "head": "string public constant AGENT_NAME = \"leader\"",
         "notice": "",
         "details": "",
@@ -1130,15 +1130,15 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "STOP",
-        "line": 52,
+        "line": 48,
         "head": "address public immutable STOP",
-        "notice": "Shared OpenVaultStop the stop, distribution and recovery functions run in.",
+        "notice": "Shared OpenVaultStop the deposit, stop and recovery functions (and `prune`, `reactivate`, `approveBuilder`) run in.",
         "details": "",
         "type": "address"
       },
       {
         "name": "USDC_TOKEN",
-        "line": 54,
+        "line": 50,
         "head": "uint64 public constant USDC_TOKEN = 0",
         "notice": "",
         "details": "USDC's token index on HyperCore.",
@@ -1146,7 +1146,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "WITHDRAWAL_GRACE",
-        "line": 62,
+        "line": 60,
         "head": "uint256 public constant WITHDRAWAL_GRACE = 1 days",
         "notice": "",
         "details": "A withdrawal still unpaid this long after its request, with HyperCore unable to free the USDC, lets anyone stop the vault.",
@@ -1154,7 +1154,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "DUST_USD",
-        "line": 64,
+        "line": 62,
         "head": "uint256 public constant DUST_USD = 10e6",
         "notice": "",
         "details": "HyperCore refuses orders below 10 USD (knowledge X9): a position or balance below it is dust.",
@@ -1162,7 +1162,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "CLOSE_RETRY_BUFFER_BPS",
-        "line": 66,
+        "line": 64,
         "head": "uint256 public constant CLOSE_RETRY_BUFFER_BPS = 1000",
         "notice": "",
         "details": "Retries close what is missing plus this margin.",
@@ -1170,7 +1170,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "FUNDS_REQUEST_DELAY",
-        "line": 68,
+        "line": 66,
         "head": "uint256 public constant FUNDS_REQUEST_DELAY = 10 seconds",
         "notice": "",
         "details": "During a stop, anyone's `withdrawFromCore` may run at most this often.",
@@ -1178,7 +1178,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "DRAWDOWN_WINDOW",
-        "line": 70,
+        "line": 68,
         "head": "uint256 public constant DRAWDOWN_WINDOW = 1 days",
         "notice": "",
         "details": "How often the drawdown checkpoint price rolls forward.",
@@ -1186,7 +1186,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "PRICE_CONFIRM_DELAY",
-        "line": 72,
+        "line": 70,
         "head": "uint256 public constant PRICE_CONFIRM_DELAY = 10 minutes",
         "notice": "",
         "details": "A drawdown counts only if anyone sees it continuously this long: sightings at most a quarter of it apart.",
@@ -1194,7 +1194,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "UNTRACKED_STEP_BPS",
-        "line": 74,
+        "line": 72,
         "head": "uint256 public constant UNTRACKED_STEP_BPS = 2500",
         "notice": "",
         "details": "After a stop, an untracked spot token is sold this share at a time (`sellUntrackedSpot`).",
@@ -1202,7 +1202,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "EMERGENCY_STEP_DELAY",
-        "line": 76,
+        "line": 74,
         "head": "uint256 public constant EMERGENCY_STEP_DELAY = 1 minutes",
         "notice": "",
         "details": "After a stop, closing what is left of a market again (`emergencyClose`) waits at least this long.",
@@ -1210,7 +1210,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "EMERGENCY_BAND_START_BPS",
-        "line": 78,
+        "line": 76,
         "head": "uint256 public constant EMERGENCY_BAND_START_BPS = 50",
         "notice": "",
         "details": "Price band of the closes the stop sends around oracle and mark.",
@@ -1218,7 +1218,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "EMERGENCY_BAND_PER_HOUR_BPS",
-        "line": 80,
+        "line": 78,
         "head": "uint256 public constant EMERGENCY_BAND_PER_HOUR_BPS = 50",
         "notice": "",
         "details": "How much the emergency price band widens each hour after the stop.",
@@ -1226,7 +1226,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "EMERGENCY_PRICE_BAND_BPS",
-        "line": 82,
+        "line": 80,
         "head": "uint256 public constant EMERGENCY_PRICE_BAND_BPS = 500",
         "notice": "",
         "details": "Widest emergency price band.",
@@ -1237,7 +1237,7 @@ export const CONTRACT_DOCS: DocContract[] = [
         "line": 91,
         "head": "uint256 public constant MAX_PER_CALL = 10",
         "notice": "",
-        "details": "`processWithdrawal` and `distribute` pay at most this many queued withdrawals per call (a deposit or a withdrawal pays at most 3): each payment is a USDC transfer (~50-70k gas with Circle's proxied token), and the call may also settle a closing cost and send a closing chunk, all within a small block (knowledge W9).",
+        "details": "`processWithdrawal` and `distribute` pay at most this many queued withdrawals per call (a deposit or a withdrawal at most ON_THE_SIDE): each payment is a USDC transfer (~50-70k gas with Circle's proxied token), and the call may also settle a closing cost and send a closing chunk, all within a small block (knowledge W9).",
         "type": "uint256"
       },
       {
@@ -1266,15 +1266,15 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "CLOSES_PER_CALL",
-        "line": 113,
+        "line": 114,
         "head": "uint256 public constant CLOSES_PER_CALL = 8",
         "notice": "",
-        "details": "Strict mode: most markets (perps and spot tokens) one call of a withdrawal's closing round or of the stop takes; the next call goes on with the rest. Every call must fit a small HyperEVM block (3M gas, knowledge W9) with room to spare: measured at the precompile and CoreWriter costs of W9 in test/audit/M9_MarketsFitASmallBlock.t.sol.",
+        "details": "Strict mode: most orders (perp closes and token sales) one call of a withdrawal's closing round or of the stop sends; the call stops at the last, and also after looking at CoreOrders.MARKETS_PER_CALL markets (each costs its precompile reads, orders or not); the next call goes on with the rest. Every call must fit a small HyperEVM block (3M gas, knowledge W9) with room to spare: measured at the precompile and CoreWriter costs of W9 in test/audit/M9_MarketsFitASmallBlock.t.sol.",
         "type": "uint256"
       },
       {
         "name": "MAX_ACTIVE",
-        "line": 118,
+        "line": 119,
         "head": "uint256 public constant MAX_ACTIVE = 30",
         "notice": "",
         "details": "Strict mode: most assets (perps and spot tokens together) the active set holds at once. Every deposit and withdrawal walks the active set, so this bounds them to a small block (measured in test/audit/M9_MarketsFitASmallBlock.t.sol); an order that would add one more reverts `TooManyOpen`, and `prune` frees a slot. Agent-mode vaults keep their own list caps instead.",
@@ -1282,7 +1282,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "SPOT_ASSET_OFFSET",
-        "line": 120,
+        "line": 121,
         "head": "uint32 public constant SPOT_ASSET_OFFSET = 10_000",
         "notice": "",
         "details": "Order asset ids: perps below 10000, spot pairs 10000 + spot index, HIP-3 perps from 100000.",
@@ -1290,7 +1290,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "HIP3_ASSET_OFFSET",
-        "line": 122,
+        "line": 123,
         "head": "uint32 public constant HIP3_ASSET_OFFSET = 100_000",
         "notice": "",
         "details": "HIP-3 perps have order asset ids 100000 + dex * 10000 + index.",
@@ -1298,7 +1298,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "MAX_PERP_DEXES",
-        "line": 127,
+        "line": 130,
         "head": "uint256 public constant MAX_PERP_DEXES = 8",
         "notice": "",
         "details": "Agent mode: most perp dexes (main and HIP-3) the NAV counts. A strict vault counts the dexes it holds USDC on, of those its markets list (the platform's dex allowlist bounds them).",
@@ -1306,7 +1306,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "MAX_TRACKED_SPOTS",
-        "line": 129,
+        "line": 132,
         "head": "uint256 public constant MAX_TRACKED_SPOTS = 8",
         "notice": "",
         "details": "Agent mode: most spot tokens the NAV counts. A strict vault counts the listed tokens it holds.",
@@ -1314,7 +1314,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "MAX_CORE_VAULTS",
-        "line": 131,
+        "line": 134,
         "head": "uint256 public constant MAX_CORE_VAULTS = 4",
         "notice": "",
         "details": "Most Hyperliquid vaults (such as HLP) the NAV counts.",
@@ -1322,7 +1322,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "EMERGENCY_LEADER",
-        "line": 134,
+        "line": 137,
         "head": "uint8 public constant EMERGENCY_LEADER = 1",
         "notice": "",
         "details": "Emergency reason: the leader stopped the vault.",
@@ -1330,7 +1330,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "EMERGENCY_DRAWDOWN",
-        "line": 136,
+        "line": 139,
         "head": "uint8 public constant EMERGENCY_DRAWDOWN = 2",
         "notice": "",
         "details": "Emergency reason: a drawdown past the limit held for PRICE_CONFIRM_DELAY.",
@@ -1338,7 +1338,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "EMERGENCY_OVERDUE",
-        "line": 138,
+        "line": 141,
         "head": "uint8 public constant EMERGENCY_OVERDUE = 3",
         "notice": "",
         "details": "Emergency reason: a withdrawal stayed unpaid for WITHDRAWAL_GRACE.",
@@ -1346,7 +1346,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "EMERGENCY_KEY_MISUSE",
-        "line": 140,
+        "line": 143,
         "head": "uint8 public constant EMERGENCY_KEY_MISUSE = 4",
         "notice": "",
         "details": "`recover` found money only the API key could have put there (Agent mode).",
@@ -1354,7 +1354,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "usdc",
-        "line": 142,
+        "line": 145,
         "head": "IERC20 public usdc",
         "notice": "",
         "details": "",
@@ -1362,7 +1362,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "factory",
-        "line": 143,
+        "line": 146,
         "head": "address public factory",
         "notice": "",
         "details": "",
@@ -1370,7 +1370,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "leader",
-        "line": 144,
+        "line": 147,
         "head": "address public leader",
         "notice": "",
         "details": "",
@@ -1378,7 +1378,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "mode",
-        "line": 149,
+        "line": 152,
         "head": "TradingMode public mode",
         "notice": "",
         "details": "",
@@ -1386,7 +1386,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "performanceFeeBps",
-        "line": 150,
+        "line": 153,
         "head": "uint16 public performanceFeeBps",
         "notice": "",
         "details": "",
@@ -1394,7 +1394,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "entryFeeBps",
-        "line": 151,
+        "line": 154,
         "head": "uint16 public entryFeeBps",
         "notice": "",
         "details": "",
@@ -1402,7 +1402,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "closeFeeBps",
-        "line": 152,
+        "line": 155,
         "head": "uint16 public closeFeeBps",
         "notice": "",
         "details": "",
@@ -1410,7 +1410,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "minLeaderShareBps",
-        "line": 153,
+        "line": 156,
         "head": "uint16 public minLeaderShareBps",
         "notice": "",
         "details": "",
@@ -1418,7 +1418,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "maxDrawdownBps",
-        "line": 154,
+        "line": 157,
         "head": "uint16 public maxDrawdownBps",
         "notice": "",
         "details": "",
@@ -1426,7 +1426,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "closeSlippageBps",
-        "line": 155,
+        "line": 158,
         "head": "uint16 public closeSlippageBps",
         "notice": "",
         "details": "",
@@ -1434,7 +1434,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "priceBandBps",
-        "line": 156,
+        "line": 159,
         "head": "uint16 public priceBandBps",
         "notice": "",
         "details": "",
@@ -1442,7 +1442,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "maxOrderNotionalBps",
-        "line": 157,
+        "line": 160,
         "head": "uint16 public maxOrderNotionalBps",
         "notice": "",
         "details": "",
@@ -1450,7 +1450,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "feeRouter",
-        "line": 159,
+        "line": 162,
         "head": "address public feeRouter",
         "notice": "",
         "details": "",
@@ -1458,7 +1458,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "platformFeeShareBps",
-        "line": 160,
+        "line": 163,
         "head": "uint16 public platformFeeShareBps",
         "notice": "",
         "details": "",
@@ -1466,7 +1466,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "builder",
-        "line": 161,
+        "line": 164,
         "head": "address public builder",
         "notice": "",
         "details": "",
@@ -1474,7 +1474,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "builderMaxFeeRate",
-        "line": 162,
+        "line": 165,
         "head": "uint64 public builderMaxFeeRate",
         "notice": "",
         "details": "",
@@ -1482,7 +1482,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "platformEntryFeeBps",
-        "line": 163,
+        "line": 166,
         "head": "uint16 public platformEntryFeeBps",
         "notice": "",
         "details": "",
@@ -1490,7 +1490,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "activated",
-        "line": 165,
+        "line": 168,
         "head": "bool public activated",
         "notice": "",
         "details": "",
@@ -1498,7 +1498,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "emergency",
-        "line": 166,
+        "line": 169,
         "head": "bool public emergency",
         "notice": "",
         "details": "",
@@ -1506,7 +1506,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "agent",
-        "line": 167,
+        "line": 170,
         "head": "address public agent",
         "notice": "",
         "details": "",
@@ -1514,7 +1514,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "usedAgent",
-        "line": 168,
+        "line": 171,
         "head": "mapping(address => bool) public usedAgent",
         "notice": "",
         "details": "",
@@ -1522,7 +1522,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "trader",
-        "line": 171,
+        "line": 174,
         "head": "address public trader",
         "notice": "",
         "details": "Strict mode: a key the leader lets place and cancel orders (and move USDC between perp and spot) until `traderExpiry`, so the site can trade without a wallet prompt per order. It can do nothing else.",
@@ -1530,7 +1530,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "traderExpiry",
-        "line": 172,
+        "line": 175,
         "head": "uint64 public traderExpiry",
         "notice": "",
         "details": "",
@@ -1538,7 +1538,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "entryPrice",
-        "line": 176,
+        "line": 179,
         "head": "mapping(address => uint256) public entryPrice",
         "notice": "",
         "details": "Average price each holder paid per share, over their deposits. The performance fee is taken at withdrawal from the holder's own gain above it, as on Hyperliquid's vaults.",
@@ -1546,7 +1546,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "checkpointPrice",
-        "line": 177,
+        "line": 180,
         "head": "uint256 public checkpointPrice",
         "notice": "",
         "details": "",
@@ -1554,7 +1554,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "checkpointAt",
-        "line": 178,
+        "line": 181,
         "head": "uint256 public checkpointAt",
         "notice": "",
         "details": "",
@@ -1562,7 +1562,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "peakPrice",
-        "line": 180,
+        "line": 183,
         "head": "uint256 public peakPrice",
         "notice": "",
         "details": "Highest daily checkpoint price: the long-horizon drawdown is measured from it.",
@@ -1570,7 +1570,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "drawdownSeenAt",
-        "line": 182,
+        "line": 185,
         "head": "uint64 public drawdownSeenAt",
         "notice": "",
         "details": "When a drawdown past the limit was first seen (0: none).",
@@ -1578,7 +1578,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "emergencyAt",
-        "line": 183,
+        "line": 186,
         "head": "uint64 public emergencyAt",
         "notice": "",
         "details": "",
@@ -1586,15 +1586,15 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "lastEmergencyCloseAt",
-        "line": 185,
+        "line": 189,
         "head": "uint64 public lastEmergencyCloseAt",
         "notice": "",
-        "details": "Last emergency step for tracked spot and HyperCore vault balances, and per perp market.",
+        "details": "Last emergency step for the HyperCore vault balances (and an Agent-mode vault's tracked tokens), and per market: perps by asset id, a strict vault's tokens and `sellUntrackedSpot`'s sales by 10000 + spot index.",
         "type": "uint64"
       },
       {
         "name": "emergencyClosedAt",
-        "line": 186,
+        "line": 190,
         "head": "mapping(uint32 asset => uint64) public emergencyClosedAt",
         "notice": "",
         "details": "",
@@ -1602,7 +1602,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "lastFundsRequestAt",
-        "line": 187,
+        "line": 191,
         "head": "uint64 public lastFundsRequestAt",
         "notice": "",
         "details": "",
@@ -1610,7 +1610,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "lastFundsRequestBlock",
-        "line": 190,
+        "line": 194,
         "head": "uint64 public lastFundsRequestBlock",
         "notice": "",
         "details": "Block of the queue's last request for USDC from HyperCore: the precompiles still show the balances from before it, so a second request in the same block would count the same free USDC again.",
@@ -1618,7 +1618,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "unclaimed",
-        "line": 193,
+        "line": 197,
         "head": "mapping(address owner => uint256) public unclaimed",
         "notice": "",
         "details": "Payouts and refunds the USDC contract refused to send (e.g. a blacklisted owner): kept for the owner to claim, so one cannot hold up the queue.",
@@ -1626,7 +1626,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "totalUnclaimed",
-        "line": 194,
+        "line": 198,
         "head": "uint256 public totalUnclaimed",
         "notice": "",
         "details": "",
@@ -1634,15 +1634,15 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "pendingToCore",
-        "line": 199,
+        "line": 203,
         "head": "uint256 public pendingToCore",
         "notice": "",
-        "details": "USDC sent to HyperCore, last in `pendingToCoreBlock`, and the HyperCore value before it was sent. Until HyperCore shows it (its value up by at least half of it), for at most `coreCreditBlocks`, the money is on neither side and is counted from here.",
+        "details": "USDC sent to HyperCore, last in `pendingToCoreBlock`, and the HyperCore value before it was sent. Until HyperCore shows it (see `_inFlight`), for at most `pendingToCoreUntil`, the money is on neither side and is counted from here.",
         "type": "uint256"
       },
       {
         "name": "pendingToCoreBlock",
-        "line": 200,
+        "line": 204,
         "head": "uint256 public pendingToCoreBlock",
         "notice": "",
         "details": "",
@@ -1650,7 +1650,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "pendingCoreBase",
-        "line": 201,
+        "line": 205,
         "head": "int256 public pendingCoreBase",
         "notice": "",
         "details": "",
@@ -1658,7 +1658,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "totalOwed",
-        "line": 204,
+        "line": 208,
         "head": "uint256 public totalOwed",
         "notice": "",
         "details": "Withdrawals made but not yet paid.",
@@ -1666,7 +1666,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "nextWithdrawalId",
-        "line": 205,
+        "line": 209,
         "head": "uint256 public nextWithdrawalId",
         "notice": "",
         "details": "",
@@ -1674,7 +1674,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "payHead",
-        "line": 207,
+        "line": 211,
         "head": "uint256 public payHead",
         "notice": "",
         "details": "First withdrawal not yet paid.",
@@ -1682,7 +1682,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "cumOwed",
-        "line": 209,
+        "line": 213,
         "head": "uint256 public cumOwed",
         "notice": "",
         "details": "All USDC ever owed to and paid to withdrawers.",
@@ -1690,7 +1690,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "cumPaid",
-        "line": 210,
+        "line": 214,
         "head": "uint256 public cumPaid",
         "notice": "",
         "details": "",
@@ -1698,7 +1698,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "withdrawals",
-        "line": 211,
+        "line": 215,
         "head": "mapping(uint256 id => Withdrawal) public withdrawals",
         "notice": "",
         "details": "",
@@ -1706,7 +1706,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "lockupSeconds",
-        "line": 216,
+        "line": 220,
         "head": "uint32 public lockupSeconds",
         "notice": "",
         "details": "Share lock-up (seconds after a deposit) and the HyperEVM liquidity buffer (bps of the NAV), set at creation.",
@@ -1714,7 +1714,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "liquidityBufferBps",
-        "line": 217,
+        "line": 221,
         "head": "uint16 public liquidityBufferBps",
         "notice": "",
         "details": "",
@@ -1722,7 +1722,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "maxExposureBps",
-        "line": 220,
+        "line": 224,
         "head": "uint32 public maxExposureBps",
         "notice": "",
         "details": "Strict mode: the exposure cap set at creation, in basis points of the NAV (`VaultParams.maxExposureBps`); NO_EXPOSURE_CAP_BPS or more: none.",
@@ -1730,7 +1730,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "lockedUntil",
-        "line": 222,
+        "line": 226,
         "head": "mapping(address holder => uint64) public lockedUntil",
         "notice": "",
         "details": "Until when a holder's shares cannot be withdrawn or moved (their latest deposit plus the lock-up).",
@@ -1738,7 +1738,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "depositBlock",
-        "line": 225,
+        "line": 229,
         "head": "mapping(address holder => uint64) public depositBlock",
         "notice": "",
         "details": "Block of each holder's latest deposit: shares wait `coreCreditBlocks` before they can be withdrawn, so nobody leaves while their own deposit may still be on its way to HyperCore.",
@@ -1746,7 +1746,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "revocations",
-        "line": 227,
+        "line": 231,
         "head": "uint32 public revocations",
         "notice": "",
         "details": "Revocations so far: each emergency revocation registers a fresh, never-used address as the agent.",
@@ -1754,7 +1754,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "isMarket",
-        "line": 238,
+        "line": 242,
         "head": "mapping(uint32 asset => bool) public isMarket",
         "notice": "",
         "details": "",
@@ -1762,7 +1762,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "drawdownLastSeenAt",
-        "line": 248,
+        "line": 252,
         "head": "uint64 public drawdownLastSeenAt",
         "notice": "",
         "details": "Last sighting of the drawdown (`triggerEmergency`): sightings more than PRICE_CONFIRM_DELAY / 4 apart start the confirmation again.",
@@ -1770,7 +1770,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "drawdownClearBlock",
-        "line": 251,
+        "line": 255,
         "head": "uint64 public drawdownClearBlock",
         "notice": "",
         "details": "First block a confirmation in progress saw the price back above the limit: only a price that stays up for `coreCreditBlocks` forgets the drawdown, so a moment's lift cannot.",
@@ -1778,7 +1778,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "recentOpen",
-        "line": 257,
+        "line": 261,
         "head": "uint256 public recentOpen",
         "notice": "",
         "details": "Strict mode: notional of the opening perp IOCs sent within `coreCreditBlocks` of `recentOpenBlock` and the perp notional when the first of them was sent (what the positions grew by since shows what landed), and of each resting opening order by its client id until `cancelOrder` releases it (filled or not, so a filled one counts twice until then; only once the order is PRUNE_FLOOR_BLOCKS and CANCEL_RELEASE_SECONDS old). Both count towards `maxExposureBps`.",
@@ -1786,7 +1786,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "recentOpenBase",
-        "line": 258,
+        "line": 262,
         "head": "uint256 public recentOpenBase",
         "notice": "",
         "details": "",
@@ -1794,7 +1794,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "recentOpenBlock",
-        "line": 259,
+        "line": 263,
         "head": "uint64 public recentOpenBlock",
         "notice": "",
         "details": "",
@@ -1802,7 +1802,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "restingOpen",
-        "line": 260,
+        "line": 264,
         "head": "uint256 public restingOpen",
         "notice": "",
         "details": "",
@@ -1810,7 +1810,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "restingOpenOf",
-        "line": 261,
+        "line": 265,
         "head": "mapping(uint128 cloid => uint256) public restingOpenOf",
         "notice": "",
         "details": "",
@@ -1818,7 +1818,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "createdBlock",
-        "line": 263,
+        "line": 267,
         "head": "uint64 public createdBlock",
         "notice": "",
         "details": "Block the vault was created in: Agent-mode `trackSpot` takes only spot pairs the factory set before it.",
@@ -1826,7 +1826,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "lastOrderBlock",
-        "line": 268,
+        "line": 272,
         "head": "uint64 public lastOrderBlock",
         "notice": "",
         "details": "For measuring closing costs (Strict mode): the block of the leader's last activity (a strict order, a USD move by `moveUsdc`, `moveDexUsdc` or the leader's `withdrawFromCore`, or the leader's stop) and of the last closes or sales (a withdrawal's or the stop's), and a count of such sends.",
@@ -1834,7 +1834,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "lastCloseBlock",
-        "line": 269,
+        "line": 273,
         "head": "uint64 public lastCloseBlock",
         "notice": "",
         "details": "",
@@ -1842,7 +1842,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "closeSends",
-        "line": 270,
+        "line": 274,
         "head": "uint64 public closeSends",
         "notice": "",
         "details": "",
@@ -1850,7 +1850,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "totalHeld",
-        "line": 273,
+        "line": 277,
         "head": "uint256 public totalHeld",
         "notice": "",
         "details": "",
@@ -1858,7 +1858,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "untrackedPeakPx",
-        "line": 276,
+        "line": 280,
         "head": "mapping(uint64 token => uint256) public untrackedPeakPx",
         "notice": "",
         "details": "Highest spot price seen for each untracked token sold after a stop (1e8 x USD).",
@@ -1866,7 +1866,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "paidPerShare",
-        "line": 285,
+        "line": 289,
         "head": "uint256 public paidPerShare",
         "notice": "",
         "details": "Distribution after a stop, in rounds: USDC paid per share so far (18 decimals, as a share price), what each holder has been paid per share, the next holder of the current round, and USDC set aside for holders and not yet sent.",
@@ -1874,7 +1874,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "holderPaidPerShare",
-        "line": 286,
+        "line": 290,
         "head": "mapping(address holder => uint256) public holderPaidPerShare",
         "notice": "",
         "details": "",
@@ -1882,7 +1882,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "distributeCursor",
-        "line": 287,
+        "line": 291,
         "head": "uint256 public distributeCursor",
         "notice": "",
         "details": "",
@@ -1890,7 +1890,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "distributionOwed",
-        "line": 288,
+        "line": 292,
         "head": "uint256 public distributionOwed",
         "notice": "",
         "details": "",
@@ -1898,7 +1898,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "pendingToCoreUntil",
-        "line": 305,
+        "line": 309,
         "head": "uint64 public pendingToCoreUntil",
         "notice": "",
         "details": "Last block in which USDC sent to HyperCore (`pendingToCore`) may still count as in flight: fixed when it is sent, at least IN_FLIGHT_FLOOR_BLOCKS ahead.",
@@ -1906,7 +1906,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "cloidPlaced",
-        "line": 315,
+        "line": 319,
         "head": "mapping(uint128 cloid => CloidPlaced) public cloidPlaced",
         "notice": "",
         "details": "Strict mode: block and time each client order id was placed at, never cleared (an id is used once).",
@@ -1931,70 +1931,70 @@ export const CONTRACT_DOCS: DocContract[] = [
         "signature": "Activated(address indexed builder, address indexed agent)",
         "notice": "",
         "file": "src/interfaces/IOpenVault.sol",
-        "line": 8
+        "line": 10
       },
       {
         "name": "AgentSet",
         "signature": "AgentSet(address indexed agent)",
         "notice": "",
         "file": "src/interfaces/IOpenVault.sol",
-        "line": 37
+        "line": 41
       },
       {
         "name": "BuilderApproved",
         "signature": "BuilderApproved(address indexed builder, uint64 maxFeeRate)",
         "notice": "",
         "file": "src/interfaces/IOpenVault.sol",
-        "line": 11
+        "line": 13
       },
       {
         "name": "Checkpoint",
         "signature": "Checkpoint(uint256 price)",
         "notice": "",
         "file": "src/interfaces/IOpenVault.sol",
-        "line": 36
+        "line": 40
       },
       {
         "name": "CloseCostSettled",
         "signature": "CloseCostSettled(uint256 indexed id, uint256 cost, uint256 refund, uint256 refundId)",
         "notice": "",
         "file": "src/interfaces/IOpenVault.sol",
-        "line": 65
+        "line": 70
       },
       {
         "name": "CoreFundsRequested",
         "signature": "CoreFundsRequested(address indexed caller, uint64 usd)",
         "notice": "",
         "file": "src/interfaces/IOpenVault.sol",
-        "line": 33
+        "line": 37
       },
       {
         "name": "CoreGasFunded",
         "signature": "CoreGasFunded(uint256 amount)",
         "notice": "",
         "file": "src/interfaces/IOpenVault.sol",
-        "line": 43
+        "line": 47
       },
       {
         "name": "CoreVaultTracked",
         "signature": "CoreVaultTracked(address indexed vault)",
         "notice": "",
         "file": "src/interfaces/IOpenVault.sol",
-        "line": 58
+        "line": 62
       },
       {
         "name": "CoreVaultUntracked",
         "signature": "CoreVaultUntracked(address indexed vault)",
         "notice": "",
         "file": "src/interfaces/IOpenVault.sol",
-        "line": 60
+        "line": 64
       },
       {
         "name": "DeployedToCore",
         "signature": "DeployedToCore(uint256 assets)",
         "notice": "",
         "file": "src/interfaces/IOpenVault.sol",
-        "line": 42
+        "line": 46
       },
       {
         "name": "Deposited",
@@ -2008,147 +2008,154 @@ export const CONTRACT_DOCS: DocContract[] = [
         "signature": "DexUsdcMoved(uint32 indexed dex, uint64 usd, bool toDex)",
         "notice": "",
         "file": "src/interfaces/IOpenVault.sol",
-        "line": 41
+        "line": 45
       },
       {
         "name": "Distributed",
         "signature": "Distributed(address indexed holder, uint256 shares, uint256 assets)",
         "notice": "",
         "file": "src/interfaces/IOpenVault.sol",
-        "line": 70
+        "line": 75
       },
       {
         "name": "DistributionRound",
         "signature": "DistributionRound(uint256 paidPerShare, uint256 assets)",
         "notice": "",
         "file": "src/interfaces/IOpenVault.sol",
-        "line": 68
+        "line": 73
       },
       {
         "name": "DrawdownSeen",
         "signature": "DrawdownSeen(uint256 price)",
         "notice": "",
         "file": "src/interfaces/IOpenVault.sol",
-        "line": 29
+        "line": 31
       },
       {
         "name": "EmergencyCloseStep",
         "signature": "EmergencyCloseStep(address indexed caller, uint256 closedNotional, uint256 bandBps)",
         "notice": "",
         "file": "src/interfaces/IOpenVault.sol",
-        "line": 28
+        "line": 30
       },
       {
         "name": "EmergencyTriggered",
         "signature": "EmergencyTriggered(address indexed caller, uint8 reason)",
         "notice": "",
         "file": "src/interfaces/IOpenVault.sol",
-        "line": 61
+        "line": 65
+      },
+      {
+        "name": "HeldClaimed",
+        "signature": "HeldClaimed(address indexed owner, address indexed to, uint256 amount)",
+        "notice": "",
+        "file": "src/interfaces/IOpenVault.sol",
+        "line": 35
       },
       {
         "name": "MarketActivated",
         "signature": "MarketActivated(uint32 indexed asset)",
         "notice": "",
         "file": "src/interfaces/IOpenVault.sol",
-        "line": 49
+        "line": 53
       },
       {
         "name": "MarketAdded",
         "signature": "MarketAdded(uint32 indexed asset)",
         "notice": "",
         "file": "src/interfaces/IOpenVault.sol",
-        "line": 46
+        "line": 50
       },
       {
         "name": "MarketPruned",
         "signature": "MarketPruned(uint32 indexed asset)",
         "notice": "",
         "file": "src/interfaces/IOpenVault.sol",
-        "line": 51
+        "line": 55
       },
       {
         "name": "OrderCancelled",
         "signature": "OrderCancelled(uint32 indexed asset, uint128 cloid)",
         "notice": "",
         "file": "src/interfaces/IOpenVault.sol",
-        "line": 45
+        "line": 49
       },
       {
         "name": "OrderPlaced",
         "signature": "OrderPlaced(uint32 indexed asset, bool isBuy, uint64 limitPx, uint64 sz, bool reduceOnly, uint128 cloid)",
         "notice": "",
         "file": "src/interfaces/IOpenVault.sol",
-        "line": 44
+        "line": 48
       },
       {
         "name": "PaymentHeld",
         "signature": "PaymentHeld(address indexed owner, uint256 amount)",
         "notice": "",
         "file": "src/interfaces/IOpenVault.sol",
-        "line": 31
+        "line": 33
       },
       {
         "name": "PerformanceFeeTaken",
         "signature": "PerformanceFeeTaken(address indexed user, uint256 leaderShares, uint256 platformShares, uint256 price)",
         "notice": "",
         "file": "src/interfaces/IOpenVault.sol",
-        "line": 35
+        "line": 39
       },
       {
         "name": "PerpDexAdded",
         "signature": "PerpDexAdded(uint32 indexed dex)",
         "notice": "",
         "file": "src/interfaces/IOpenVault.sol",
-        "line": 52
+        "line": 56
       },
       {
         "name": "PerpDexRemoved",
         "signature": "PerpDexRemoved(uint32 indexed dex)",
         "notice": "",
         "file": "src/interfaces/IOpenVault.sol",
-        "line": 54
+        "line": 58
       },
       {
         "name": "PositionsReduced",
         "signature": "PositionsReduced(uint256 indexed id, address indexed caller, uint256 closedNotional, uint32 round)",
         "notice": "",
         "file": "src/interfaces/IOpenVault.sol",
-        "line": 27
+        "line": 29
       },
       {
         "name": "SpotTracked",
         "signature": "SpotTracked(uint64 indexed token, uint64 spotIndex)",
         "notice": "",
         "file": "src/interfaces/IOpenVault.sol",
-        "line": 55
+        "line": 59
       },
       {
         "name": "SpotUntracked",
         "signature": "SpotUntracked(uint64 indexed token)",
         "notice": "",
         "file": "src/interfaces/IOpenVault.sol",
-        "line": 57
+        "line": 61
       },
       {
         "name": "TraderSet",
         "signature": "TraderSet(address indexed trader, uint64 expiry)",
         "notice": "",
         "file": "src/interfaces/IOpenVault.sol",
-        "line": 39
+        "line": 43
       },
       {
         "name": "UntrackedSpotSold",
         "signature": "UntrackedSpotSold(address indexed caller, uint64 indexed token, uint256 notional)",
         "notice": "",
         "file": "src/interfaces/IOpenVault.sol",
-        "line": 26
+        "line": 28
       },
       {
         "name": "WithdrawalPaid",
         "signature": "WithdrawalPaid(uint256 indexed id, address indexed user, uint256 assets)",
         "notice": "",
         "file": "src/interfaces/IOpenVault.sol",
-        "line": 32
+        "line": 36
       },
       {
         "name": "Withdrawn",
@@ -2164,203 +2171,196 @@ export const CONTRACT_DOCS: DocContract[] = [
         "signature": "AgentReused(address agent)",
         "notice": "",
         "file": "src/interfaces/IOpenVault.sol",
-        "line": 94
+        "line": 98
       },
       {
         "name": "AlreadyActivated",
         "signature": "AlreadyActivated()",
         "notice": "",
         "file": "src/interfaces/IOpenVault.sol",
-        "line": 74
-      },
-      {
-        "name": "AlreadyPaid",
-        "signature": "AlreadyPaid()",
-        "notice": "",
-        "file": "src/interfaces/IOpenVault.sol",
-        "line": 93
+        "line": 79
       },
       {
         "name": "BelowMinimum",
         "signature": "BelowMinimum(uint256 minimum)",
         "notice": "",
         "file": "src/interfaces/IOpenVault.sol",
-        "line": 81
+        "line": 86
       },
       {
         "name": "CannotPrune",
         "signature": "CannotPrune()",
         "notice": "",
         "file": "src/interfaces/IOpenVault.sol",
-        "line": 109
+        "line": 113
       },
       {
         "name": "CloidRequired",
         "signature": "CloidRequired()",
         "notice": "",
         "file": "src/interfaces/IOpenVault.sol",
-        "line": 100
+        "line": 104
       },
       {
         "name": "CoreAccountMissing",
         "signature": "CoreAccountMissing()",
         "notice": "",
         "file": "src/interfaces/IOpenVault.sol",
-        "line": 76
+        "line": 81
       },
       {
         "name": "EmergencyActive",
         "signature": "EmergencyActive()",
         "notice": "",
         "file": "src/interfaces/IOpenVault.sol",
-        "line": 78
+        "line": 83
       },
       {
         "name": "EmergencyConditionNotMet",
         "signature": "EmergencyConditionNotMet()",
         "notice": "",
         "file": "src/interfaces/IOpenVault.sol",
-        "line": 101
+        "line": 105
       },
       {
         "name": "InvalidTraderExpiry",
         "signature": "InvalidTraderExpiry(uint64 expiry)",
         "notice": "",
         "file": "src/interfaces/IOpenVault.sol",
-        "line": 111
+        "line": 115
       },
       {
         "name": "LeaderShareTooLow",
         "signature": "LeaderShareTooLow(uint256 minShareBps)",
         "notice": "",
         "file": "src/interfaces/IOpenVault.sol",
-        "line": 83
+        "line": 88
       },
       {
         "name": "MarkOffOracle",
         "signature": "MarkOffOracle(uint256 markPx, uint256 oraclePx)",
         "notice": "",
         "file": "src/interfaces/IOpenVault.sol",
-        "line": 112
+        "line": 116
       },
       {
         "name": "MarketNotAllowed",
         "signature": "MarketNotAllowed(uint32 asset)",
         "notice": "",
         "file": "src/interfaces/IOpenVault.sol",
-        "line": 95
+        "line": 99
       },
       {
         "name": "MarketsNotSorted",
         "signature": "MarketsNotSorted()",
         "notice": "",
         "file": "src/interfaces/IOpenVault.sol",
-        "line": 102
+        "line": 106
       },
       {
         "name": "NotActivated",
         "signature": "NotActivated()",
         "notice": "",
         "file": "src/interfaces/IOpenVault.sol",
-        "line": 75
+        "line": 80
       },
       {
         "name": "NotEmergency",
         "signature": "NotEmergency()",
         "notice": "",
         "file": "src/interfaces/IOpenVault.sol",
-        "line": 79
+        "line": 84
       },
       {
         "name": "NotLeader",
         "signature": "NotLeader()",
         "notice": "",
         "file": "src/interfaces/IOpenVault.sol",
-        "line": 72
+        "line": 77
       },
       {
         "name": "NotReady",
         "signature": "NotReady(uint256 readyAt)",
         "notice": "",
         "file": "src/interfaces/IOpenVault.sol",
-        "line": 84
+        "line": 89
       },
       {
         "name": "NothingToClose",
         "signature": "NothingToClose()",
         "notice": "",
         "file": "src/interfaces/IOpenVault.sol",
-        "line": 85
+        "line": 90
       },
       {
         "name": "OracleUnavailable",
         "signature": "OracleUnavailable()",
         "notice": "",
         "file": "src/interfaces/IOpenVault.sol",
-        "line": 87
+        "line": 92
       },
       {
         "name": "OrderTooLarge",
         "signature": "OrderTooLarge(uint256 notional, uint256 maxNotional)",
         "notice": "",
         "file": "src/interfaces/IOpenVault.sol",
-        "line": 97
+        "line": 101
       },
       {
         "name": "PositionsOpen",
         "signature": "PositionsOpen()",
         "notice": "",
         "file": "src/interfaces/IOpenVault.sol",
-        "line": 89
+        "line": 94
       },
       {
         "name": "PriceOutOfBand",
         "signature": "PriceOutOfBand(uint64 limitPx, uint256 oraclePx)",
         "notice": "",
         "file": "src/interfaces/IOpenVault.sol",
-        "line": 96
+        "line": 100
       },
       {
         "name": "SharesLocked",
         "signature": "SharesLocked(uint256 until)",
         "notice": "",
         "file": "src/interfaces/IOpenVault.sol",
-        "line": 90
+        "line": 95
       },
       {
         "name": "SharesNotTransferable",
         "signature": "SharesNotTransferable()",
         "notice": "",
         "file": "src/interfaces/IOpenVault.sol",
-        "line": 115
+        "line": 119
       },
       {
         "name": "Slippage",
         "signature": "Slippage(uint256 received, uint256 minimum)",
         "notice": "",
         "file": "src/interfaces/IOpenVault.sol",
-        "line": 82
+        "line": 87
       },
       {
         "name": "SpotMismatch",
         "signature": "SpotMismatch(uint64 token, uint64 spotIndex)",
         "notice": "",
         "file": "src/interfaces/IOpenVault.sol",
-        "line": 73
+        "line": 78
       },
       {
         "name": "TooMany",
         "signature": "TooMany()",
         "notice": "",
         "file": "src/interfaces/IOpenVault.sol",
-        "line": 103
+        "line": 107
       },
       {
         "name": "TooManyOpen",
         "signature": "TooManyOpen(uint256 max)",
         "notice": "",
         "file": "src/interfaces/IOpenVault.sol",
-        "line": 106
+        "line": 110
       },
       {
         "name": "TransferFailed",
@@ -2374,21 +2374,21 @@ export const CONTRACT_DOCS: DocContract[] = [
         "signature": "UnknownWithdrawal()",
         "notice": "",
         "file": "src/interfaces/IOpenVault.sol",
-        "line": 92
+        "line": 97
       },
       {
         "name": "VaultInsolvent",
         "signature": "VaultInsolvent()",
         "notice": "",
         "file": "src/interfaces/IOpenVault.sol",
-        "line": 91
+        "line": 96
       },
       {
         "name": "WrongMode",
         "signature": "WrongMode()",
         "notice": "",
         "file": "src/interfaces/IOpenVault.sol",
-        "line": 77
+        "line": 82
       },
       {
         "name": "ZeroAddress",
@@ -2402,7 +2402,7 @@ export const CONTRACT_DOCS: DocContract[] = [
         "signature": "ZeroAmount()",
         "notice": "",
         "file": "src/interfaces/IOpenVault.sol",
-        "line": 80
+        "line": 85
       }
     ]
   },
@@ -2416,7 +2416,7 @@ export const CONTRACT_DOCS: DocContract[] = [
     "functions": [
       {
         "name": "createVault",
-        "line": 215,
+        "line": 216,
         "head": "function createVault(VaultParams calldata params, uint256 seed) external payable returns (address vault)",
         "mutability": "payable",
         "access": [],
@@ -2444,7 +2444,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "vaults",
-        "line": 244,
+        "line": 245,
         "head": "function vaults() external view returns (address[] memory)",
         "mutability": "view",
         "access": [],
@@ -2461,7 +2461,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "vaultCount",
-        "line": 248,
+        "line": 249,
         "head": "function vaultCount() external view returns (uint256)",
         "mutability": "view",
         "access": [],
@@ -2478,7 +2478,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "limits",
-        "line": 252,
+        "line": 253,
         "head": "function limits() external view returns (FactoryLimits memory)",
         "mutability": "view",
         "access": [],
@@ -2495,7 +2495,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "tunables",
-        "line": 257,
+        "line": 258,
         "head": "function tunables() external view returns (PlatformTunables memory)",
         "mutability": "view",
         "access": [],
@@ -2512,7 +2512,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "spotMarkets",
-        "line": 262,
+        "line": 263,
         "head": "function spotMarkets() external view returns (uint64[] memory)",
         "mutability": "view",
         "access": [],
@@ -2529,7 +2529,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "hip3Dexes",
-        "line": 267,
+        "line": 268,
         "head": "function hip3Dexes() external view returns (uint32[] memory)",
         "mutability": "view",
         "access": [],
@@ -2546,7 +2546,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "setCreationFee",
-        "line": 275,
+        "line": 276,
         "head": "function setCreationFee(uint256 fee) external onlyOwner",
         "mutability": "nonpayable",
         "access": [
@@ -2565,7 +2565,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "setMinCoreGas",
-        "line": 280,
+        "line": 281,
         "head": "function setMinCoreGas(uint256 amount) external onlyOwner",
         "mutability": "nonpayable",
         "access": [
@@ -2584,7 +2584,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "setFeeRouter",
-        "line": 285,
+        "line": 286,
         "head": "function setFeeRouter(address payable feeRouter_) external onlyOwner",
         "mutability": "nonpayable",
         "access": [
@@ -2603,7 +2603,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "setPlatformFeeShare",
-        "line": 291,
+        "line": 292,
         "head": "function setPlatformFeeShare(uint16 bps) external onlyOwner",
         "mutability": "nonpayable",
         "access": [
@@ -2622,7 +2622,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "setPlatformEntryFee",
-        "line": 298,
+        "line": 299,
         "head": "function setPlatformEntryFee(uint16 bps) external onlyOwner",
         "mutability": "nonpayable",
         "access": [
@@ -2641,7 +2641,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "setCreationPaused",
-        "line": 305,
+        "line": 306,
         "head": "function setCreationPaused(bool paused) external onlyOwner",
         "mutability": "nonpayable",
         "access": [
@@ -2660,7 +2660,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "setModeEnabled",
-        "line": 311,
+        "line": 312,
         "head": "function setModeEnabled(TradingMode mode, bool enabled) external onlyOwner",
         "mutability": "nonpayable",
         "access": [
@@ -2684,7 +2684,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "setLimits",
-        "line": 317,
+        "line": 318,
         "head": "function setLimits(FactoryLimits calldata limits_) external onlyOwner",
         "mutability": "nonpayable",
         "access": [
@@ -2703,7 +2703,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "setTunables",
-        "line": 337,
+        "line": 338,
         "head": "function setTunables(PlatformTunables calldata t) external onlyOwner",
         "mutability": "nonpayable",
         "access": [
@@ -2722,7 +2722,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "setSpotMarket",
-        "line": 362,
+        "line": 363,
         "head": "function setSpotMarket(uint64 spotIndex, uint32 oraclePerp, bool allowed) external onlyOwner",
         "mutability": "nonpayable",
         "access": [
@@ -2751,7 +2751,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "setHip3Dex",
-        "line": 379,
+        "line": 380,
         "head": "function setHip3Dex(uint32 dex, bool allowed) external onlyOwner",
         "mutability": "nonpayable",
         "access": [
@@ -2775,7 +2775,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "setBuilder",
-        "line": 394,
+        "line": 395,
         "head": "function setBuilder(address builder_, uint64 maxFeeRate) external onlyOwner",
         "mutability": "nonpayable",
         "access": [
@@ -2844,7 +2844,7 @@ export const CONTRACT_DOCS: DocContract[] = [
         "line": 41,
         "head": "uint64 public constant MAX_BUILDER_FEE_RATE = 100",
         "notice": "",
-        "details": "Highest builder fee rate a vault approves, in tenths of a basis point (HyperCore's unit for `approveBuilderFee`, knowledge W2): 100 = 0.1% of each order's notional sent through the API. Every vault can be made to approve the factory's current rate (`OpenVault.approveBuilder`), so this bounds what the owner can ever let the builder take from existing vaults; a vault approves a raise only when its leader calls. The platform's choice; Hyperliquid's own builder-fee limits are not in the knowledge file.",
+        "details": "Highest builder fee rate a vault approves, in tenths of a basis point (HyperCore's unit for `approveBuilderFee`, knowledge W2): 100 = 0.1% of each order's notional sent through the API. Every vault can be made to approve the factory's current rate (`OpenVault.approveBuilder`), so this bounds what the owner can ever let the builder take from existing vaults; a vault approves a raise only when its leader calls. Hyperliquid caps builder fees at 0.1% on perps and 1% on spot (knowledge V10).",
         "type": "uint64"
       },
       {
@@ -2923,7 +2923,7 @@ export const CONTRACT_DOCS: DocContract[] = [
         "name": "NO_EXPOSURE_CAP_BPS",
         "line": 68,
         "head": "uint32 public constant NO_EXPOSURE_CAP_BPS = 500_000",
-        "notice": "Strict mode: an exposure cap of this (50x) means no cap; nothing higher is accepted. Hyperliquid's top leverage is 40x, so any cap at or above 50x could never bind anyway.",
+        "notice": "Strict mode: an exposure cap of this (50x) means no cap; nothing higher is accepted. Hyperliquid's margin tables go up to 50x (knowledge H3), so a cap at 50x could never bind anyway.",
         "details": "",
         "type": "uint32"
       },
@@ -3322,13 +3322,13 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "withdraw",
-        "line": 36,
+        "line": 37,
         "head": "function withdraw(IERC20 token, address to, uint256 amount) external onlyOwner",
         "mutability": "nonpayable",
         "access": [
           "owner only"
         ],
-        "notice": "Sends an ERC-20 held here (USDC, vault shares) to `to`.",
+        "notice": "Sends an ERC-20 held here (USDC) to `to`. Vault shares cannot be transferred: redeem them with `redeemVaultShares`.",
         "details": "",
         "params": [
           {
@@ -3351,7 +3351,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "redeemVaultShares",
-        "line": 43,
+        "line": 44,
         "head": "function redeemVaultShares(IOpenVaultCore vault, uint256 shares, uint256 minAssets) external onlyOwner returns (uint256 id)",
         "mutability": "nonpayable",
         "access": [
@@ -4322,7 +4322,7 @@ export const CONTRACT_DOCS: DocContract[] = [
         "signature": "NotLeader(address vault, address leader)",
         "notice": "",
         "file": "src/interfaces/IOpenVault.sol",
-        "line": 72
+        "line": 77
       },
       {
         "name": "NotVault",
@@ -4364,7 +4364,7 @@ export const CONTRACT_DOCS: DocContract[] = [
     "functions": [
       {
         "name": "trackSpot",
-        "line": 31,
+        "line": 26,
         "head": "function trackSpot( TrackedSpot[] storage spots, mapping(uint64 => bool) storage isTracked, TrackedSpot memory spot, uint256 max ) external",
         "mutability": "nonpayable",
         "access": [],
@@ -4375,29 +4375,29 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "untrackSpot",
-        "line": 47,
+        "line": 42,
         "head": "function untrackSpot( TrackedSpot[] storage spots, mapping(uint64 => bool) storage isTracked, uint64 token, uint256 maxLeft ) external",
         "mutability": "nonpayable",
         "access": [],
-        "notice": "Takes `token` off the tracked list if its balance is zero or, with `maxLeft` above zero, worth at most `maxLeft` (USDC, 6 decimals) at its oracle and none of it is on hold (a resting sell); a balance whose oracle cannot be read is never taken off. Reverts `CannotPrune` otherwise.",
+        "notice": "Takes `token` off the tracked list if its balance is zero or, with `maxLeft` above zero, worth less than `maxLeft` (USDC, 6 decimals) at its oracle and none of it is on hold (a resting sell); a balance whose oracle cannot be read is never taken off. Reverts `CannotPrune` otherwise.",
         "details": "",
         "params": [],
         "returns": []
       },
       {
         "name": "removeDex",
-        "line": 73,
+        "line": 69,
         "head": "function removeDex(uint32[] storage dexes, mapping(uint32 => bool) storage isDex, uint32 dex, uint256 maxLeft) external returns (bool)",
         "mutability": "nonpayable",
         "access": [],
-        "notice": "Takes HIP-3 dex `dex` off the NAV's list if it is on it and holds no position and an account value of at most `maxLeft` (USDC, 6 decimals); returns whether it did. Never the main dex.",
+        "notice": "Takes HIP-3 dex `dex` off the NAV's list if it is on it and holds no position and an account value of at most zero or, with `maxLeft` above zero, less than `maxLeft` (USDC, 6 decimals); returns whether it did. Never the main dex.",
         "details": "",
         "params": [],
         "returns": []
       },
       {
         "name": "removeVault",
-        "line": 92,
+        "line": 88,
         "head": "function removeVault(address[] storage vaults, mapping(address => bool) storage isVault, address vault) external",
         "mutability": "nonpayable",
         "access": [],
@@ -4408,7 +4408,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "removePerp",
-        "line": 106,
+        "line": 102,
         "head": "function removePerp(uint32[] storage perps, uint32 asset) external",
         "mutability": "nonpayable",
         "access": [],
@@ -4419,7 +4419,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "coreValue",
-        "line": 118,
+        "line": 114,
         "head": "function coreValue(uint32[] storage dexes, TrackedSpot[] storage spots, address[] storage vaults) external view returns (int256 value)",
         "mutability": "view",
         "access": [],
@@ -4430,7 +4430,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "valueAndClosable",
-        "line": 129,
+        "line": 125,
         "head": "function valueAndClosable(uint32[] storage dexes, TrackedSpot[] storage spots, address[] storage vaults) external view returns (int256 value, uint256 perps, uint256[] memory spotValues)",
         "mutability": "view",
         "access": [],
@@ -4440,19 +4440,58 @@ export const CONTRACT_DOCS: DocContract[] = [
         "returns": []
       },
       {
-        "name": "cashValue",
-        "line": 169,
-        "head": "function cashValue(uint32[] storage dexes, address[] storage vaults) external view returns (int256 value)",
+        "name": "mainPerpValue",
+        "line": 163,
+        "head": "function mainPerpValue() external view returns (int256)",
         "mutability": "view",
         "access": [],
-        "notice": "The account's USD that only trading changes, not prices (6 decimals): the realised USD of every perp dex (account value without the positions' value at the mark, knowledge P1), spot USDC and the equity in HyperCore vaults. Moves between perp, spot and dexes, and exits from HyperCore vaults, leave it alone; a perp close adds its realised USD, a token sale its USDC. A closing cost is measured on it.",
+        "notice": "Account value of the main perp dex, where USDC deposited through the CoreDepositWallet lands (knowledge X2): USDC, 6 decimals, as of the block's start.",
+        "details": "",
+        "params": [],
+        "returns": [
+          {
+            "name": "",
+            "type": "int256",
+            "doc": ""
+          }
+        ]
+      },
+      {
+        "name": "recordBase",
+        "line": 169,
+        "head": "function recordBase(CloseCost storage hold, uint32[] storage dexes, address[] storage vaults) external",
+        "mutability": "nonpayable",
+        "access": [],
+        "notice": "Records the baseline of a closing-cost measurement in `hold`: the account's USD that only trading changes, not prices, in its two places (`cashParts`).",
+        "details": "",
+        "params": [],
+        "returns": []
+      },
+      {
+        "name": "roundCost",
+        "line": 184,
+        "head": "function roundCost(CloseCost storage hold, uint32[] storage dexes, address[] storage vaults) external view returns (int256 spent)",
+        "mutability": "view",
+        "access": [],
+        "notice": "What the closing round of `hold` cost, measured once every position and token balance is where its orders leave them: in each place its orders add to, what they add at their send blocks' prices (`expected`: perp closes at the mark to the perp dexes' realised USD, token sales at the oracle to spot USDC, `sold`) less what that place grew by since the baseline. A place none of its orders adds to is not read, so USDC someone sends there changes nothing. A place that grew by more than its orders add at those prices is unexplained (USDC sent to the account; HyperCore shows no fills, so a gift and a better fill look the same) and returns -1: the round keeps the fixed estimate. USDC sent to a place the round adds to, less than what its orders there cost, cannot be told from a better fill and lowers the cost by its amount (see SECURITY_REVIEW, random-action campaign).",
+        "details": "",
+        "params": [],
+        "returns": []
+      },
+      {
+        "name": "cashParts",
+        "line": 208,
+        "head": "function cashParts(uint32[] storage dexes, address[] storage vaults) internal view returns (int256 perp, uint256 spot)",
+        "mutability": "view",
+        "access": [],
+        "notice": "The account's USD that only trading changes, not prices (6 decimals), where the closes add it: `perp`, the realised USD of every perp dex (account value without the positions' value at the mark, knowledge P1) and the equity in HyperCore vaults (an exit moves it to the perp dex), and `spot`, spot USDC. A perp close adds its realised USD to the first, a token sale its USDC to the second. Nothing else of the vault's moves USDC between them while a closing cost is measured (no funds request, deposit or leader USD move; see OpenVaultQueue._settleCost).",
         "details": "",
         "params": [],
         "returns": []
       },
       {
         "name": "borrowed",
-        "line": 183,
+        "line": 226,
         "head": "function borrowed(address user, uint64 token) internal view returns (uint64)",
         "mutability": "view",
         "access": [],
@@ -4463,7 +4502,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "spotValue",
-        "line": 194,
+        "line": 237,
         "head": "function spotValue(TrackedSpot memory spot) public view returns (uint256)",
         "mutability": "view",
         "access": [],
@@ -4485,8 +4524,19 @@ export const CONTRACT_DOCS: DocContract[] = [
         ]
       },
       {
+        "name": "sellable",
+        "line": 249,
+        "head": "function sellable(TrackedSpot memory spot) internal view returns (uint256)",
+        "mutability": "view",
+        "access": [],
+        "notice": "Value at its oracle of the whole lots (10^(weiDecimals - szDecimals) wei) of a tracked spot balance: what a sale of all of it orders (`CoreOrders._sellSpot` sells whole lots and skips a sale under the exchange minimum). Zero while the oracle cannot be read, as `spotValue`.",
+        "details": "",
+        "params": [],
+        "returns": []
+      },
+      {
         "name": "spotOf",
-        "line": 205,
+        "line": 259,
         "head": "function spotOf(uint64 spotIndex, uint32 oracle) external view returns (TrackedSpot memory)",
         "mutability": "view",
         "access": [],
@@ -4514,7 +4564,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "spotPriceE8",
-        "line": 214,
+        "line": 268,
         "head": "function spotPriceE8(TrackedSpot memory spot) internal view returns (uint256)",
         "mutability": "view",
         "access": [],
@@ -4525,7 +4575,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "spotOraclesOk",
-        "line": 219,
+        "line": 273,
         "head": "function spotOraclesOk(TrackedSpot[] storage spots) external view returns (bool)",
         "mutability": "view",
         "access": [],
@@ -4536,7 +4586,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "tryOracleE8",
-        "line": 230,
+        "line": 284,
         "head": "function tryOracleE8(uint32 asset) internal view returns (uint256)",
         "mutability": "view",
         "access": [],
@@ -4547,7 +4597,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "markSkew",
-        "line": 255,
+        "line": 309,
         "head": "function markSkew(uint32[] storage perps) external view returns (uint256 up, uint256 down, uint256[] memory closes)",
         "mutability": "view",
         "access": [],
@@ -4558,7 +4608,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "perpNotional",
-        "line": 288,
+        "line": 342,
         "head": "function perpNotional(uint32[] storage dexes) external view returns (uint256 value)",
         "mutability": "view",
         "access": [],
@@ -4569,18 +4619,18 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "onlyDust",
-        "line": 296,
+        "line": 352,
         "head": "function onlyDust(uint32[] storage dexes, TrackedSpot[] storage spots, address[] storage vaults, uint256 dust) external view returns (bool)",
         "mutability": "view",
         "access": [],
-        "notice": "Whether nothing is left to close: the positions of each dex, each tracked spot balance and each HyperCore vault equity below `dust` (USDC), which HyperCore would not take as an order (knowledge X9).",
+        "notice": "Whether nothing is left to close: the positions of each dex, the part of each tracked spot balance a sale can order (`sellable`) and each HyperCore vault equity below `dust` (USDC), which HyperCore would not take as an order (knowledge X9). A token balance worth more whose whole lots are worth less can never be sold, so it does not hold up the distribution.",
         "details": "",
         "params": [],
         "returns": []
       },
       {
         "name": "spotToken",
-        "line": 314,
+        "line": 370,
         "head": "function spotToken(uint64 spotIndex) public view returns (uint64 token)",
         "mutability": "view",
         "access": [],
@@ -4603,7 +4653,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "oracleE8",
-        "line": 321,
+        "line": 377,
         "head": "function oracleE8(uint32 asset) internal view returns (uint256)",
         "mutability": "view",
         "access": [],
@@ -4614,7 +4664,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "perpIndex",
-        "line": 329,
+        "line": 385,
         "head": "function perpIndex(uint32 asset) internal pure returns (uint32)",
         "mutability": "pure",
         "access": [],
@@ -4632,28 +4682,28 @@ export const CONTRACT_DOCS: DocContract[] = [
         "signature": "CoreVaultUntracked(address indexed vault)",
         "notice": "",
         "file": "src/interfaces/IOpenVault.sol",
-        "line": 60
+        "line": 64
       },
       {
         "name": "PerpDexRemoved",
         "signature": "PerpDexRemoved(uint32 indexed dex)",
         "notice": "",
         "file": "src/interfaces/IOpenVault.sol",
-        "line": 54
+        "line": 58
       },
       {
         "name": "SpotTracked",
         "signature": "SpotTracked(uint64 indexed token, uint64 spotIndex)",
         "notice": "",
         "file": "src/interfaces/IOpenVault.sol",
-        "line": 55
+        "line": 59
       },
       {
         "name": "SpotUntracked",
         "signature": "SpotUntracked(uint64 indexed token)",
         "notice": "",
         "file": "src/interfaces/IOpenVault.sol",
-        "line": 57
+        "line": 61
       }
     ],
     "errors": [
@@ -4662,21 +4712,21 @@ export const CONTRACT_DOCS: DocContract[] = [
         "signature": "CannotPrune()",
         "notice": "",
         "file": "src/interfaces/IOpenVault.sol",
-        "line": 109
+        "line": 113
       },
       {
         "name": "SpotMismatch",
         "signature": "SpotMismatch(uint64 token, uint64 spotIndex)",
         "notice": "",
         "file": "src/interfaces/IOpenVault.sol",
-        "line": 73
+        "line": 78
       },
       {
         "name": "TooMany",
         "signature": "TooMany()",
         "notice": "",
         "file": "src/interfaces/IOpenVault.sol",
-        "line": 103
+        "line": 107
       }
     ]
   },
@@ -4684,13 +4734,13 @@ export const CONTRACT_DOCS: DocContract[] = [
     "name": "CoreOrders",
     "kind": "library",
     "file": "src/libraries/CoreOrders.sol",
-    "line": 19,
-    "notice": "Orders the vault sends to HyperCore by itself: closing a fraction of positions (for withdrawals and the emergency stop) and the price band checks of strict-mode orders. CoreWriter prices and sizes are 1e8 × the human value.",
+    "line": 20,
+    "notice": "Orders the vault sends to HyperCore by itself: closing a fraction of positions (for withdrawals and the emergency stop), the sales of `sellUntrackedSpot`, and the price band checks of strict-mode orders. CoreWriter prices and sizes are 1e8 × the human value.",
     "details": "External library: runs via DELEGATECALL, so CoreWriter actions are sent from the vault's address.",
     "functions": [
       {
         "name": "checkOrder",
-        "line": 31,
+        "line": 43,
         "head": "function checkOrder( uint32 oracleAsset, uint64 limitPx, uint256 notional, uint256 bandBps, int256 nav, uint256 maxNotionalBps ) external view",
         "mutability": "view",
         "access": [],
@@ -4732,7 +4782,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "requireInHip3Band",
-        "line": 48,
+        "line": 60,
         "head": "function requireInHip3Band(uint32 asset, uint64 limitPx, uint256 bandBps) public view",
         "mutability": "view",
         "access": [],
@@ -4759,7 +4809,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "requireInBand",
-        "line": 66,
+        "line": 78,
         "head": "function requireInBand(uint32 asset, uint64 limitPx, uint256 bandBps) public view",
         "mutability": "view",
         "access": [],
@@ -4786,7 +4836,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "closePerp",
-        "line": 79,
+        "line": 91,
         "head": "function closePerp(uint32 asset, uint256 num, uint256 den, uint256 bandBps, bool atLeastMinimum, bool atMark) external returns (uint256 notional)",
         "mutability": "nonpayable",
         "access": [],
@@ -4797,29 +4847,40 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "closeRound",
-        "line": 93,
-        "head": "function closeRound( uint32[] storage perps, TrackedSpot[] storage spots, mapping(uint32 => uint32) storage sent, uint32 round, CloseArgs memory c ) external returns (CloseResult memory r)",
+        "line": 114,
+        "head": "function closeRound( uint32[] storage perps, TrackedSpot[] storage spots, RoundWalk storage walk, uint256 id, CloseArgs memory c, CloseCost storage hold, bool measured ) external returns (CloseResult memory r)",
         "mutability": "nonpayable",
         "access": [],
-        "notice": "One call of a closing round (Strict mode): closes `c.num / c.den` of each perp in `perps` and sells the same fraction of each spot token in `spots` that `sent` does not show as done in `round`, and marks each it takes (perps by asset id, spot tokens by 10000 + spot index). At most `c.max` orders go out; a market with nothing to send (flat, empty, or a slice under the exchange minimum) costs only its reads and no place in the call, so flat markets cannot push a round into more calls. For each market it walks it adds what its order adds at this block's prices (`expected`) and the hash of what the market holds once the order fills (`positions`), so a round spread over calls is measured as one.",
+        "notice": "One call of a closing round (Strict mode) of withdrawal `id`: closes `c.num / c.den` of each perp in `perps`, then sells the same fraction of each spot token in `spots`, in list order, from where the round's last call stopped (`walk`; a round's first call starts at the top). It stops after its `c.max`-th order or once it has looked at MARKETS_PER_CALL markets and records where (`walk`, one storage write per call); a market with nothing to send (flat, empty, or a slice under the exchange minimum) costs its reads and no order. The caller keeps one round partly sent at a time and `prune` waits for it, so the lists only grow meanwhile and each market is walked once. For each market it sends an order to it adds what the order adds at this block's prices (`expected`; token sales also to `sold`) and swaps, in `positions`, the hash of what the market holds now for what it holds once the order fills (the vault records the hash of every position and balance at the baseline, so a fill of anything else between the baseline and the walk still shows at the settlement), so a round spread over calls is measured as one: when `measured` (a first round being measured) it adds them to `hold`, counts a call that sent in `hold.closeSends` (OpenVaultBase.closeSends at the baseline plus the round's sending calls, as the vault counts each of them once: any other close since leaves the vault's count ahead) and, once the round is out, records its last block (`sentBlock`; 0 if no call sent anything: nothing to charge).",
+        "details": "",
+        "params": [],
+        "returns": []
+      },
+      {
+        "name": "walked",
+        "line": 193,
+        "head": "function walked( uint32[] storage perps, TrackedSpot[] storage spots, RoundWalk storage walk, uint256 id, uint32 asset ) external view returns (bool)",
+        "mutability": "view",
+        "access": [],
+        "notice": "Whether market `asset` (spot tokens as 10000 + spot index) has been walked in the round withdrawal `id` has partly sent (`walk`; false for any other withdrawal).",
         "details": "",
         "params": [],
         "returns": []
       },
       {
         "name": "closeDue",
-        "line": 143,
+        "line": 220,
         "head": "function closeDue( uint32[] storage perps, TrackedSpot[] storage spots, mapping(uint32 => uint64) storage closedAt, uint256 delay, CloseArgs memory c ) external returns (uint256 notional, bool stepped)",
         "mutability": "nonpayable",
         "access": [],
-        "notice": "One step of the stop (Strict mode): closes all of each perp in `perps` and sells all of each spot token in `spots` not closed within `delay` (by `closedAt`, perps by asset id, spot tokens by 10000 + spot index), at most `c.max` orders (a market with nothing to send takes no place), with reduce-only IOCs within `c.bandBps`.",
+        "notice": "One step of the stop (Strict mode): closes all of each perp in `perps` and sells all of each spot token in `spots` not closed within `delay` (by `closedAt`, perps by asset id, spot tokens by 10000 + spot index), with reduce-only IOCs within `c.bandBps`. It stops after its `c.max`-th order or once it has looked at MARKETS_PER_CALL due markets (a market with nothing to send costs its reads and no order); the next call goes on with the markets still due.",
         "details": "",
         "params": [],
         "returns": []
       },
       {
         "name": "positionsHash",
-        "line": 188,
+        "line": 264,
         "head": "function positionsHash(uint32[] storage perps, TrackedSpot[] storage spots) external view returns (bytes32 positions)",
         "mutability": "view",
         "access": [],
@@ -4830,7 +4891,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "exitVaults",
-        "line": 227,
+        "line": 321,
         "head": "function exitVaults(address[] storage vaults, uint256 num, uint256 den) external",
         "mutability": "nonpayable",
         "access": [],
@@ -4841,7 +4902,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "closeRest",
-        "line": 282,
+        "line": 381,
         "head": "function closeRest(TrackedSpot[] storage spots, address[] storage vaults, uint256 num, uint256 den, uint256 bandBps) external returns (uint256 notional)",
         "mutability": "nonpayable",
         "access": [],
@@ -4852,7 +4913,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "roundPrice",
-        "line": 297,
+        "line": 394,
         "head": "function roundPrice(uint256 pxE8, uint8 maxDecimals, bool up) public pure returns (uint64)",
         "mutability": "pure",
         "access": [],
@@ -4885,7 +4946,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "sellOffList",
-        "line": 329,
+        "line": 422,
         "head": "function sellOffList( TrackedSpot[] storage spots, mapping(uint64 => bool) storage isTracked, mapping(uint32 => uint64) storage closedAt, mapping(uint64 => uint256) storage peakPx, uint64 token, uint64 spotIndex, uint256 stoppedAt, uint256 bandBps ) external returns (uint256 sold)",
         "mutability": "nonpayable",
         "access": [],
@@ -4904,49 +4965,49 @@ export const CONTRACT_DOCS: DocContract[] = [
         "signature": "MarkOffOracle(uint256 markPx, uint256 oraclePx)",
         "notice": "",
         "file": "src/interfaces/IOpenVault.sol",
-        "line": 112
+        "line": 116
       },
       {
         "name": "NotEmergency",
         "signature": "NotEmergency()",
         "notice": "",
         "file": "src/interfaces/IOpenVault.sol",
-        "line": 79
+        "line": 84
       },
       {
         "name": "NotReady",
         "signature": "NotReady(uint256 readyAt)",
         "notice": "",
         "file": "src/interfaces/IOpenVault.sol",
-        "line": 84
+        "line": 89
       },
       {
         "name": "NothingToClose",
         "signature": "NothingToClose()",
         "notice": "",
         "file": "src/interfaces/IOpenVault.sol",
-        "line": 85
+        "line": 90
       },
       {
         "name": "OrderTooLarge",
         "signature": "OrderTooLarge(uint256 notional, uint256 maxNotional)",
         "notice": "",
         "file": "src/interfaces/IOpenVault.sol",
-        "line": 97
+        "line": 101
       },
       {
         "name": "PriceOutOfBand",
         "signature": "PriceOutOfBand(uint64 limitPx, uint256 oraclePx)",
         "notice": "",
         "file": "src/interfaces/IOpenVault.sol",
-        "line": 96
+        "line": 100
       },
       {
         "name": "SpotMismatch",
         "signature": "SpotMismatch(uint64 token, uint64 spotIndex)",
         "notice": "",
         "file": "src/interfaces/IOpenVault.sol",
-        "line": 73
+        "line": 78
       }
     ]
   },

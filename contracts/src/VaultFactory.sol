@@ -37,7 +37,7 @@ contract VaultFactory is Ownable2Step, ISpotAllowlist {
     ///      `approveBuilderFee`, knowledge W2): 100 = 0.1% of each order's notional sent through the API. Every
     ///      vault can be made to approve the factory's current rate (`OpenVault.approveBuilder`), so this bounds what
     ///      the owner can ever let the builder take from existing vaults; a vault approves a raise only when its
-    ///      leader calls. The platform's choice; Hyperliquid's own builder-fee limits are not in the knowledge file.
+    ///      leader calls. Hyperliquid caps builder fees at 0.1% on perps and 1% on spot (knowledge V10).
     uint64 public constant MAX_BUILDER_FEE_RATE = 100;
     /// @dev Widest price band of the orders that close a withdrawer's share; the withdrawer pays the actual cost.
     uint16 public constant MAX_CLOSE_SLIPPAGE_BPS = 300;
@@ -63,8 +63,8 @@ contract VaultFactory is Ownable2Step, ISpotAllowlist {
     /// @notice Strict mode: lowest exposure cap a leader may set (1x the NAV): one order may be the whole NAV
     ///         (`maxOrderNotionalBps` up to 10_000), so a lower cap would refuse orders the order cap allows.
     uint32 public constant MIN_EXPOSURE_BPS = 10_000;
-    /// @notice Strict mode: an exposure cap of this (50x) means no cap; nothing higher is accepted. Hyperliquid's top
-    ///         leverage is 40x, so any cap at or above 50x could never bind anyway.
+    /// @notice Strict mode: an exposure cap of this (50x) means no cap; nothing higher is accepted. Hyperliquid's
+    ///         margin tables go up to 50x (knowledge H3), so a cap at 50x could never bind anyway.
     uint32 public constant NO_EXPOSURE_CAP_BPS = 500_000;
 
     // Platform parameters every vault reads when it uses them (`tunables`), with the hard bounds the owner can never
@@ -203,7 +203,7 @@ contract VaultFactory is Ownable2Step, ISpotAllowlist {
             takerFeeBps: 5,
             closeSlippageCapBps: MAX_CLOSE_SLIPPAGE_BPS,
             closeRetryDelay: 30 seconds,
-            maxTraderTtl: 180 days,
+            maxTraderTtl: MAX_MAX_TRADER_TTL,
             coreCreditBlocks: 10
         });
         emit TunablesSet(_tunables);
@@ -211,7 +211,8 @@ contract VaultFactory is Ownable2Step, ISpotAllowlist {
 
     /// @notice Creates a vault led by the caller. Pulls `seed` USDC from the caller.
     /// @dev msg.value = creationFee (HYPE, kept in the FeeRouter) + at least `minCoreGas` HYPE for the vault's
-    ///      HyperCore gas (Core -> EVM transfers pay gas from it). From the next block the vault activates itself on its first call (or anyone calls `activate()`).
+    ///      HyperCore gas (Core -> EVM transfers pay gas from it). From the next block the vault activates itself on
+    ///      its first call (or anyone calls `activate()`).
     function createVault(VaultParams calldata params, uint256 seed) external payable returns (address vault) {
         if (creationPaused) revert CreationPaused();
         if (!modeEnabled[params.mode]) revert ModeDisabled(params.mode);

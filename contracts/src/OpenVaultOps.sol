@@ -1,31 +1,17 @@
 // SPDX-License-Identifier: BUSL-1.1
 pragma solidity 0.8.28;
 
-import {Initializable} from "@openzeppelin/contracts/proxy/utils/Initializable.sol";
-import {ERC20} from "@openzeppelin/contracts/token/ERC20/ERC20.sol";
 import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
 import {SafeERC20} from "@openzeppelin/contracts/token/ERC20/utils/SafeERC20.sol";
-import {ReentrancyGuard} from "@openzeppelin/contracts/utils/ReentrancyGuard.sol";
-import {Math} from "@openzeppelin/contracts/utils/math/Math.sol";
 
 import {CoreWriterLib} from "@hyper-evm-lib/src/CoreWriterLib.sol";
 import {PrecompileLib} from "@hyper-evm-lib/src/PrecompileLib.sol";
 import {HLConstants} from "@hyper-evm-lib/src/common/HLConstants.sol";
 
-import {IOpenVault, IOpenVaultCore, ISpotAllowlist} from "./interfaces/IOpenVault.sol";
+import {ISpotAllowlist} from "./interfaces/IOpenVault.sol";
 import {CoreOrders} from "./libraries/CoreOrders.sol";
-import {CoreRecovery} from "./libraries/CoreRecovery.sol";
 import {CoreValuation} from "./libraries/CoreValuation.sol";
-import {
-    AssetState,
-    CloidPlaced,
-    PlatformParams,
-    TrackedSpot,
-    TradingMode,
-    VaultParams,
-    VaultState,
-    Withdrawal
-} from "./types/VaultTypes.sol";
+import {AssetState, CloidPlaced, TradingMode} from "./types/VaultTypes.sol";
 
 import {OpenVaultBase} from "./OpenVaultBase.sol";
 
@@ -73,6 +59,7 @@ contract OpenVaultOps is OpenVaultBase {
         // No USDC leaves while a deposit is on its way in: HyperCore's value would fall under it and count it twice.
         if (_settleInFlight()) revert NotReady(pendingToCoreUntil);
         _bridgeUsdcToEvm(usd, usd);
+        emit CoreFundsRequested(msg.sender, usd);
     }
 
     /// @dev See OpenVault.fundCoreGas.
@@ -118,7 +105,7 @@ contract OpenVaultOps is OpenVaultBase {
         if (mode != TradingMode.Strict) revert WrongMode();
         if (!isMarket[asset]) revert MarketNotAllowed(asset);
         // Perps (main dex and HIP-3) are banded by their own prices; a spot pair by its coin's perp oracle.
-        bool perp = asset < SPOT_ASSET_OFFSET || asset >= HIP3_ASSET_OFFSET;
+        bool perp = !_isSpotAsset(asset);
         uint256 notional = _checkOrder(asset, perp, limitPx, sz, reduceOnly, tif);
         // A client id is used once: a cancel by it can never reach another order than the one it was given to.
         if (cloid != 0) {
@@ -141,6 +128,9 @@ contract OpenVaultOps is OpenVaultBase {
     {
         bool sized = !(reduceOnly && perp);
         notional = sized ? uint256(sz) * limitPx / 1e10 : 0;
+        // A deposit HyperCore shows by now is settled before the NAV sizes the order, so a later loss cannot make the
+        // NAV count it again (`_inFlight` needs the value up by all of it until it is settled).
+        if (sized) _settleInFlight();
         int256 nav = sized ? _netAssets() : int256(0);
         CoreOrders.checkOrder(
             perp ? asset : _listedSpot[asset].oracle - 1, limitPx, notional, priceBandBps, nav, maxOrderNotionalBps
@@ -254,6 +244,7 @@ contract OpenVaultOps is OpenVaultBase {
     function addPerpDex(uint32 dex) external onlyLeader notEmergency {
         // A strict vault uses only the HIP-3 dexes of the markets it listed at creation.
         if (mode == TradingMode.Strict && dex != 0 && !_listedDex[dex]) revert MarketNotAllowed(dex);
+        _listsFixed();
         _trackPerpDex(dex);
     }
 
@@ -277,6 +268,7 @@ contract OpenVaultOps is OpenVaultBase {
     /// @dev See OpenVault.trackSpot.
     function trackSpot(uint64 token, uint64 spotIndex) external onlyLeader notEmergency {
         if (CoreValuation.spotToken(spotIndex) != token) revert SpotMismatch(token, spotIndex);
+        _listsFixed();
         // Only pairs mapped to a perp oracle: a token the leader can price on a thin book of their own would let them
         // raise the NAV at will. A strict vault takes only the spot markets it listed at creation, at the oracle it
         // stored then; an Agent-mode vault only pairs the factory set before the vault was created, so a mapping
@@ -303,6 +295,7 @@ contract OpenVaultOps is OpenVaultBase {
     /// @dev See OpenVault.trackCoreVault.
     function trackCoreVault(address vault) external onlyLeader notEmergency {
         if (_isCoreVault[vault]) return;
+        _listsFixed();
         if (_coreVaults.length >= MAX_CORE_VAULTS) revert TooMany();
         PrecompileLib.userVaultEquity(address(this), vault);
         _isCoreVault[vault] = true;

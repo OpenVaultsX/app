@@ -238,8 +238,17 @@ contract R2FixesTest is VaultTestBase {
         }
         (uint32[] memory active,) = vault.activeMarkets(0);
         assertEq(active.length, MANY, "MAX_ACTIVE active");
+        // Review 3 (I-6): past MAX_ACTIVE only a balance worth at least 1% of the NAV comes back (anyone can send
+        // tokens); 50 USD of a ~20,000 USD vault waits for room.
         CoreSimulatorLib.forceSpotBalance(address(vault), HYPE_TOKEN, 2e8);
         _nextBlocks(_creditBlocks() + 1);
+        vm.prank(stranger);
+        vm.expectRevert(abi.encodeWithSelector(IOpenVault.TooManyOpen.selector, uint256(30)));
+        vault.reactivate(HYPE_SPOT_ASSET);
+        // 1% of the NAV, at 25 USD a token (8 wei decimals), and one token more.
+        uint256 onePercent = uint256(vault.netAssets()) / 100;
+        CoreSimulatorLib.forceSpotBalance(address(vault), HYPE_TOKEN, uint64(onePercent * 1e8 / 25e6 + 1e8));
+        _nextBlocks(1);
         vm.prank(stranger);
         vault.reactivate(HYPE_SPOT_ASSET);
         assertEq(_trackedSpots(vault).length, 1, "31 assets read by the walks");

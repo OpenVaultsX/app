@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: BUSL-1.1
 pragma solidity 0.8.28;
 
-import {ERC20} from "@openzeppelin/contracts/token/ERC20/ERC20.sol";
 import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
 import {IERC20Permit} from "@openzeppelin/contracts/token/ERC20/extensions/IERC20Permit.sol";
 import {SafeERC20} from "@openzeppelin/contracts/token/ERC20/utils/SafeERC20.sol";
@@ -30,6 +29,9 @@ contract OpenVaultStop is OpenVaultBase {
     /// @dev Lowest share price a deposit is taken at (1e-6 USDC): below it the price has too few digits, and a loss of
     ///      one unit would cost a new depositor a large part of their money.
     uint256 internal constant MIN_DEPOSIT_PRICE = 1e12;
+    /// @dev Past MAX_ACTIVE anyone's `reactivate` takes back a listed token only if its balance is worth at least this
+    ///      share of the NAV (1%).
+    uint256 internal constant REACTIVATE_PAST_MAX_BPS = 100;
 
     /*//////////////////////////////////////////////////////////////
                                 Deposits
@@ -124,6 +126,8 @@ contract OpenVaultStop is OpenVaultBase {
     ///      confirmation starts again. Calls that see the price back above the limit `coreCreditBlocks` apart forget
     ///      the drawdown, so a lift for a moment cannot; with none seen, it reverts.
     function _drawdownConfirmed() internal returns (bool) {
+        // A landed deposit is settled first, so a loss cannot make the price count it again (see `prune`).
+        _settleInFlight();
         uint256 price = _livePrice();
         if (!_belowDrawdown(price)) {
             if (drawdownSeenAt == 0) revert EmergencyConditionNotMet();
@@ -192,7 +196,7 @@ contract OpenVaultStop is OpenVaultBase {
             for (uint256 i = 0; i < markets.length; i++) {
                 uint32 asset = markets[i];
                 if (i > 0 && asset <= markets[i - 1]) revert MarketsNotSorted();
-                if (asset >= SPOT_ASSET_OFFSET && asset < HIP3_ASSET_OFFSET) continue;
+                if (_isSpotAsset(asset)) continue;
                 uint64 last = emergencyClosedAt[asset];
                 if (last != 0 && block.timestamp < last + EMERGENCY_STEP_DELAY) continue;
                 emergencyClosedAt[asset] = uint64(block.timestamp);
@@ -215,15 +219,24 @@ contract OpenVaultStop is OpenVaultBase {
         if (mode != TradingMode.Strict) revert WrongMode();
         if (!isMarket[asset]) revert MarketNotAllowed(asset);
         // A closing-cost measurement compares every active position and balance: one added meanwhile would spoil it,
-        // so it waits a few blocks for the measurement to settle (after a stop it never waits).
-        if (_measuring != 0 && !emergency) revert NotReady(block.number + 1);
-        // Past MAX_ACTIVE and after a stop too: a position or balance the walks do not read must never stay so.
-        if (asset >= SPOT_ASSET_OFFSET && asset < HIP3_ASSET_OFFSET) {
+        // so it waits a few blocks for the measurement to settle (after a stop it never waits). So does a deposit
+        // HyperCore does not show yet: its landing is judged by the value the NAV reads (`_inFlight`).
+        if ((_measuring != 0 && !emergency) || _settleInFlight()) revert NotReady(block.number + 1);
+        // Past MAX_ACTIVE and after a stop too: a position the walks do not read must never stay so.
+        if (_isSpotAsset(asset)) {
             // A listed token holding at least the exchange minimum off the tracked list (a buy that filled after
-            // the token was pruned, or tokens someone sent): the NAV, the closes and the stop read it again.
+            // the token was pruned, or tokens someone sent): the NAV, the closes and the stop read it again. Anyone
+            // can send tokens, so past MAX_ACTIVE only a balance worth REACTIVATE_PAST_MAX_BPS of the NAV comes
+            // back: lifting every walk past its gas budget then costs gifts of a large part of the NAV (to the
+            // holders), and a smaller balance waits for room (a `prune`) or is sold after a stop.
             AssetState storage state = _assetState[asset];
             TrackedSpot memory spot = _listedSpot[asset];
-            if (state.active || CoreValuation.spotValue(spot) < DUST_USD) revert NothingToClose();
+            uint256 value = CoreValuation.spotValue(spot);
+            if (state.active || value < DUST_USD) revert NothingToClose();
+            if (_active.length + _trackedSpots.length >= MAX_ACTIVE) {
+                int256 nav = _netAssets();
+                if (nav > 0 && value * BPS < uint256(nav) * REACTIVATE_PAST_MAX_BPS) revert TooManyOpen(MAX_ACTIVE);
+            }
             state.active = true;
             _trackSpot(spot);
             emit MarketActivated(asset);
@@ -235,16 +248,16 @@ contract OpenVaultStop is OpenVaultBase {
 
     /// @dev Strict mode: whether `asset` is a listed perp, outside the active set, holding a position.
     function _hidden(uint32 asset) internal view returns (bool) {
-        if (!isMarket[asset] || _assetState[asset].active || (asset >= SPOT_ASSET_OFFSET && asset < HIP3_ASSET_OFFSET))
-        {
-            return false;
-        }
+        if (!isMarket[asset] || _assetState[asset].active || _isSpotAsset(asset)) return false;
         return PrecompileLib.position(address(this), CoreValuation.perpIndex(asset)).szi != 0;
     }
 
     /// @dev See OpenVault.prune. (Here rather than in OpenVaultOps only for the 24 KB contract size limit.)
     function prune(uint32 asset) external nonReentrant {
         if (mode != TradingMode.Strict) revert WrongMode();
+        // A deposit HyperCore shows by now is settled first: dust leaving the NAV must not make it read as unseen
+        // again (`_inFlight` needs the value up by all of it).
+        _settleInFlight();
         AssetState storage state = _assetState[asset];
         bool pruned;
         // Never shorter than PRUNE_FLOOR_BLOCKS, whatever the platform parameter.
@@ -252,8 +265,9 @@ contract OpenVaultStop is OpenVaultBase {
         if (state.active) {
             // A counted resting order, or an order or cancel still on its way, could fill after the walks stop
             // reading the market (if one lands later still, `reactivate` brings the market back).
-            if (state.resting != 0 || block.number <= state.orderBlock + window) revert CannotPrune();
-            if (asset >= SPOT_ASSET_OFFSET && asset < HIP3_ASSET_OFFSET) {
+            // Nor while a closing round is partly sent: its next call goes on by list position (anyone can send it).
+            if (state.resting != 0 || block.number <= state.orderBlock + window || _walk.id != 0) revert CannotPrune();
+            if (_isSpotAsset(asset)) {
                 // A token pruned with dust left would change the balances a closing-cost measurement compares (a
                 // flat perp adds nothing to them), so tokens wait for it to settle.
                 if (_measuring != 0) revert CannotPrune();
@@ -266,7 +280,7 @@ contract OpenVaultStop is OpenVaultBase {
                 CoreValuation.untrackSpot(_trackedSpots, _isTrackedSpot, _listedSpot[asset].token, DUST_USD);
             } else {
                 CoreValuation.removePerp(_active, asset);
-                if (asset >= HIP3_ASSET_OFFSET) _activeOnDex[(asset - HIP3_ASSET_OFFSET) / 10_000]--;
+                if (asset >= HIP3_ASSET_OFFSET) _activeOnDex[_dexOf(asset)]--;
             }
             state.active = false;
             pruned = true;
@@ -274,9 +288,10 @@ contract OpenVaultStop is OpenVaultBase {
         }
         if (asset >= HIP3_ASSET_OFFSET) {
             // The dex of a HIP-3 market goes too once no perp of it is active and no USDC move is on its way; dust may
-            // stay (anyone can send USDC there) and `recover` can bring it back once the dex is off the list.
-            uint32 dex = (asset - HIP3_ASSET_OFFSET) / 10_000;
-            if (_activeOnDex[dex] == 0 && block.number > _dexMovedBlock[dex] + window) {
+            // stay (anyone can send USDC there) and `recover` can bring it back once the dex is off the list. Not
+            // while a closing cost is measured: the measured USD is read over the dexes on the list.
+            uint32 dex = _dexOf(asset);
+            if (_activeOnDex[dex] == 0 && block.number > _dexMovedBlock[dex] + window && _measuring == 0) {
                 if (CoreValuation.removeDex(_perpDexes, _isPerpDex, dex, DUST_USD)) pruned = true;
             }
         }
@@ -304,6 +319,9 @@ contract OpenVaultStop is OpenVaultBase {
 
     /// @dev See OpenVault.recover.
     function recover(uint8 kind, bytes calldata args) external nonReentrant whenActivated {
+        // Money moved in from places the NAV does not read would add to what an unseen deposit or a closing-cost
+        // measurement is judged by: it waits for both.
+        _listsFixed();
         bool keyOnly = CoreRecovery.recover(kind, args, _coreVaults, _perpDexes);
         // Only the API key can put money there: in Agent mode that ends its access, so it cannot park the money
         // again each time a lock runs out.
