@@ -5,7 +5,7 @@
 
 Deposits HyperEVM USDC into any native Hyperliquid vault through a personal VaultAccount (one per depositor for all vaults, created on their first deposit). Takes the platform fee on deposits. The owner can stop new deposits (everywhere or into one vault) and tune fees; it can never touch money already deposited.
 
-Source: `src/VaultAccountFactory.sol:21`
+Source: `src/VaultAccountFactory.sol:22`
 
 ## Functions
 

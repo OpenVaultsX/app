@@ -73,7 +73,7 @@ const PhoneDeck: React.FC<Props> = ({ list, empty, filters }) => {
 
   return (
     <>
-      <div className={styles.dtop}>
+      <div className={styles.deckTop}>
         <Button
           theme="secondary"
           size="small"
@@ -100,7 +100,7 @@ const PhoneDeck: React.FC<Props> = ({ list, empty, filters }) => {
           <>
             <h3>{t('deck.emptyTitle')}</h3>
             <p>{state.history.length || saved.length ? t('deck.emptySeen') : t('deck.emptyNone')}</p>
-            <div className={styles.dtop}>
+            <div className={styles.deckTop}>
               {state.skipped.length ? (
                 <Button
                   theme="secondary"

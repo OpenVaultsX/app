@@ -10,6 +10,8 @@ import {PrecompileLib} from "@hyper-evm-lib/src/PrecompileLib.sol";
 import {HLConstants} from "@hyper-evm-lib/src/common/HLConstants.sol";
 
 import {IOpenVaultCore, ISpotAllowlist} from "./interfaces/IOpenVault.sol";
+import "./types/Constants.sol" as Constants;
+import {BPS, SPOT_ASSET_OFFSET} from "./types/Constants.sol";
 import {FactoryLimits, PlatformParams, PlatformTunables, TradingMode, VaultParams} from "./types/VaultTypes.sol";
 
 /// @title VaultFactory
@@ -51,7 +53,7 @@ contract VaultFactory is Ownable2Step, ISpotAllowlist {
     ///      dead shares alone would put the leader below it.
     uint16 public constant MAX_MIN_LEADER_SHARE_BPS = 9000;
     /// @dev HyperCore's smallest order (knowledge X9): a strict vault's order cap must allow it at the minimum seed.
-    uint256 public constant MIN_ORDER_USD = 10e6;
+    uint256 public constant MIN_ORDER_USD = Constants.MIN_ORDER_USD;
     /// @dev Strict mode: a wider band would let a leader trade a listed market against their own account at a loss.
     uint16 public constant MAX_PRICE_BAND_BPS = 200;
     /// @dev Hard floor for the seed: covers the 1 USDC HyperCore account fee and leaves a meaningful first deposit.
@@ -65,7 +67,7 @@ contract VaultFactory is Ownable2Step, ISpotAllowlist {
     uint32 public constant MIN_EXPOSURE_BPS = 10_000;
     /// @notice Strict mode: an exposure cap of this (50x) means no cap; nothing higher is accepted. Hyperliquid's
     ///         margin tables go up to 50x (knowledge H3), so a cap at 50x could never bind anyway.
-    uint32 public constant NO_EXPOSURE_CAP_BPS = 500_000;
+    uint32 public constant NO_EXPOSURE_CAP_BPS = Constants.NO_EXPOSURE_CAP_BPS;
 
     // Platform parameters every vault reads when it uses them (`tunables`), with the hard bounds the owner can never
     // leave. Defaults are the values the vaults used as constants before they became tunable.
@@ -363,7 +365,7 @@ contract VaultFactory is Ownable2Step, ISpotAllowlist {
     function setSpotMarket(uint64 spotIndex, uint32 oraclePerp, bool allowed) external onlyOwner {
         if (allowed) {
             if (PrecompileLib.spotInfo(spotIndex).tokens[1] != 0) revert InvalidParams("spotIndex");
-            if (oraclePerp >= 10_000) revert InvalidParams("oraclePerp");
+            if (oraclePerp >= SPOT_ASSET_OFFSET) revert InvalidParams("oraclePerp");
             PrecompileLib.perpAssetInfo(oraclePerp);
             if (spotOracle[spotIndex] == 0) _spotMarkets.push(spotIndex);
             spotOracle[spotIndex] = oraclePerp + 1;
@@ -420,7 +422,7 @@ contract VaultFactory is Ownable2Step, ISpotAllowlist {
         }
         // At least 3%: HyperCore keeps 1 USDC of the seed, so a tighter limit could be tripped right after creation.
         // 10_000 (100%) turns the drawdown stop off.
-        if (params.maxDrawdownBps < 300 || params.maxDrawdownBps > 10_000) revert InvalidParams("maxDrawdownBps");
+        if (params.maxDrawdownBps < 300 || params.maxDrawdownBps > BPS) revert InvalidParams("maxDrawdownBps");
         if (params.lockupSeconds > MAX_LOCKUP) revert InvalidParams("lockupSeconds");
         if (params.liquidityBufferBps > MAX_LIQUIDITY_BUFFER_BPS) revert InvalidParams("liquidityBufferBps");
         if (params.mode == TradingMode.Strict) {
@@ -429,8 +431,8 @@ contract VaultFactory is Ownable2Step, ISpotAllowlist {
                 revert InvalidParams("priceBandBps");
             }
             // At the minimum seed one order may still reach HyperCore's 10 USD minimum; at most the whole NAV.
-            uint256 minOrderBps = (MIN_ORDER_USD * 10_000 + limits_.minSeed - 1) / limits_.minSeed;
-            if (params.maxOrderNotionalBps < minOrderBps || params.maxOrderNotionalBps > 10_000) {
+            uint256 minOrderBps = (MIN_ORDER_USD * BPS + limits_.minSeed - 1) / limits_.minSeed;
+            if (params.maxOrderNotionalBps < minOrderBps || params.maxOrderNotionalBps > BPS) {
                 revert InvalidParams("maxOrderNotionalBps");
             }
             if (params.maxExposureBps < MIN_EXPOSURE_BPS || params.maxExposureBps > NO_EXPOSURE_CAP_BPS) {

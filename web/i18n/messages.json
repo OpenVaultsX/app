@@ -2258,8 +2258,8 @@
       "risk4": "very high risk",
       "votw": {
         "title": "Vault of the week",
-        "rule": "best 30-day return per point of max drawdown, {days}+ days running",
-        "none": "No vault qualifies yet: it takes {days} days of record and a gain over the last 30 days.",
+        "rule": "best 30-day return per point of 30-day drawdown; {days}+ days running, {tvl}+ in the vault; ours and Hyperliquid's",
+        "none": "No vault qualifies yet: it takes {days} days of record, {tvl} in the vault and a gain over the last 30 days.",
         "by": "by {leader}, {days} days running, {mode}",
         "last30": "last 30 days",
         "chart": "{name} share price",
@@ -2270,8 +2270,8 @@
       },
       "top": {
         "title": "Top this month",
-        "rule": "by 30-day return",
-        "none": "No vault has a month of record yet.",
+        "rule": "by 30-day return, {tvl}+ in the vault",
+        "none": "No vault has a month of record and {tvl} in it yet.",
         "sub": "{leader}, {risk}",
         "barLabel": "30-day return against the best this month",
         "barText": "{pct} over 30 days",

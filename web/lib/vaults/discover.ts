@@ -1,7 +1,7 @@
-import { vaultConstants } from '@/lib/contracts/generated/constants';
+import { sharedConstants, vaultConstants } from '@/lib/contracts/generated/constants';
 import { sameAddress } from '@/lib/utils/address';
 
-import type { VaultStats } from './stats';
+import { DAY, type VaultStats } from './stats';
 
 /**
  * The rules behind Discover, as plain functions over VaultStats: the risk level, the vault of the week, the ranked
@@ -24,7 +24,7 @@ export function riskLevel(vault: Pick<VaultStats, 'maxDrawdown' | 'ageDays'>): R
 export function exposureCap(vault: Pick<VaultStats, 'mode' | 'exposureCapBps'>): number | 'none' | 'offchain' | null {
   if (vault.mode === 'api') return 'offchain';
   if (vault.mode !== 'public' || vault.exposureCapBps === null) return null;
-  if (vault.exposureCapBps >= Number(vaultConstants.NO_EXPOSURE_CAP_BPS)) return 'none';
+  if (vault.exposureCapBps >= Number(sharedConstants.NO_EXPOSURE_CAP_BPS)) return 'none';
   return vault.exposureCapBps / Number(vaultConstants.BPS);
 }
 
@@ -50,20 +50,39 @@ export const pickVaults = (vaults: readonly VaultStats[], addresses: readonly st
 /** Vaults Discover lists at all: every vault but the mainnet test cases (they have their own tab). */
 export const discoverable = (vaults: readonly VaultStats[]) => vaults.filter((v) => !v.testCase);
 
-/** Vaults that compete in the ranked lists: ours, running, not test cases. */
-export const listable = (vaults: readonly VaultStats[]) =>
-  vaults.filter((v) => v.mode !== 'hyperliquid' && !v.stopped && !v.testCase);
+/** Vaults that compete in the ranked lists: ours and Hyperliquid's, running, not test cases. */
+export const listable = (vaults: readonly VaultStats[]) => vaults.filter((v) => !v.stopped && !v.testCase);
+
+/** Least value in a vault before it can be vault of the week or top this month, so a tiny vault's lucky month does
+ *  not lead the page. */
+export const RANKED_MIN_TVL = 10_000;
+
+/** Fall from the peak over the last 30 days. Hyperliquid's stats give only the month's drawdown, so every vault is
+ *  scored on the same span: ours from the share-price history (the whole-record drawdown when there is none). */
+export function monthDrawdown(v: Pick<VaultStats, 'mode' | 'maxDrawdown' | 'history'>): number | null {
+  if (v.mode === 'hyperliquid') return v.maxDrawdown;
+  const end = v.history.at(-1)?.time;
+  if (end === undefined) return v.maxDrawdown;
+  let peak = 0;
+  let worst = 0;
+  for (const p of v.history) {
+    if (p.time < end - MONTH_DAYS * DAY || p.value <= 0) continue;
+    peak = Math.max(peak, p.value);
+    worst = Math.max(worst, 1 - p.value / peak);
+  }
+  return worst;
+}
 
 /** Fall-from-peak floor in the vault-of-the-week score, so a vault that never fell does not divide by zero. */
 export const VOTW_MIN_DRAWDOWN = 0.01;
 export const VOTW_MIN_DAYS = 90;
 
-/** Vault of the week: the best 30-day return per point of max drawdown among vaults running 90 days or more with a
- *  positive month. Null when none qualifies. */
+/** Vault of the week: the best 30-day return per point of 30-day drawdown among vaults (ours and Hyperliquid's)
+ *  running 90 days or more, holding at least RANKED_MIN_TVL, with a positive month. Null when none qualifies. */
 export function vaultOfTheWeek(vaults: readonly VaultStats[]): VaultStats | null {
-  const score = (v: VaultStats) => (v.month ?? 0) / Math.max(v.maxDrawdown ?? 0, VOTW_MIN_DRAWDOWN);
+  const score = (v: VaultStats) => (v.month ?? 0) / Math.max(monthDrawdown(v) ?? 0, VOTW_MIN_DRAWDOWN);
   const candidates = listable(vaults).filter(
-    (v) => (v.ageDays ?? 0) >= VOTW_MIN_DAYS && v.month !== null && v.month > 0,
+    (v) => (v.ageDays ?? 0) >= VOTW_MIN_DAYS && v.tvl >= RANKED_MIN_TVL && v.month !== null && v.month > 0,
   );
   return candidates.sort((a, b) => score(b) - score(a) || b.tvl - a.tvl)[0] ?? null;
 }
@@ -73,10 +92,10 @@ export const MONTH_DAYS = 30;
 
 export const hasMonth = (v: VaultStats) => (v.ageDays ?? 0) >= MONTH_DAYS && v.month !== null;
 
-/** Top this month: the six best 30-day returns among vaults with a month of record. */
+/** Top this month: the six best 30-day returns among vaults with a month of record and at least RANKED_MIN_TVL. */
 export const topThisMonth = (vaults: readonly VaultStats[], count = 6) =>
   listable(vaults)
-    .filter(hasMonth)
+    .filter((v) => hasMonth(v) && v.tvl >= RANKED_MIN_TVL)
     .sort((a, b) => (b.month ?? 0) - (a.month ?? 0))
     .slice(0, count);
 

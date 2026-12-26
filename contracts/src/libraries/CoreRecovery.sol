@@ -5,6 +5,8 @@ import {CoreWriterLib} from "@hyper-evm-lib/src/CoreWriterLib.sol";
 import {PrecompileLib} from "@hyper-evm-lib/src/PrecompileLib.sol";
 import {HLConstants} from "@hyper-evm-lib/src/common/HLConstants.sol";
 
+import {ABSTRACTION_STANDARD, USDC_TOKEN} from "../types/Constants.sol";
+
 /// @title CoreRecovery
 /// @notice Brings the vault's money back to its main perp balance from places on its own HyperCore account that the
 ///         NAV does not count and withdrawals cannot reach. An API key (Agent mode) can move money there without the
@@ -28,10 +30,6 @@ library CoreRecovery {
     uint8 internal constant ACCOUNT_MODE = 5;
     /// @dev Free USDC of a sub-account on a perp dex other than the main one (args: sub-account address, dex index).
     uint8 internal constant SUB_ACCOUNT_DEX = 6;
-
-    uint64 internal constant USDC_TOKEN = 0;
-    uint32 internal constant SPOT_DEX = type(uint32).max;
-    uint8 internal constant ABSTRACTION_STANDARD = 1;
 
     event Recovered(uint8 indexed kind, address indexed caller, bytes args, uint64 amount);
 
@@ -83,7 +81,7 @@ library CoreRecovery {
             if (perp > 0) CoreWriterLib.sendAsset(self, sub, 0, 0, USDC_TOKEN, perp * 100);
             PrecompileLib.SpotBalance memory spot = PrecompileLib.spotBalance(sub, USDC_TOKEN);
             uint64 spotFree = spot.total > spot.hold ? spot.total - spot.hold : 0;
-            if (spotFree > 0) CoreWriterLib.sendAsset(self, sub, SPOT_DEX, 0, USDC_TOKEN, spotFree);
+            if (spotFree > 0) CoreWriterLib.sendAsset(self, sub, HLConstants.SPOT_DEX, 0, USDC_TOKEN, spotFree);
             amount = perp + spotFree / 100;
         } else if (kind == SUB_ACCOUNT_DEX) {
             (address sub, uint32 dex) = abi.decode(args, (address, uint32));

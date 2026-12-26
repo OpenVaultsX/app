@@ -11,6 +11,7 @@ import {HLConstants} from "@hyper-evm-lib/src/common/HLConstants.sol";
 import {ISpotAllowlist} from "./interfaces/IOpenVault.sol";
 import {CoreOrders} from "./libraries/CoreOrders.sol";
 import {CoreValuation} from "./libraries/CoreValuation.sol";
+import {NO_EXPOSURE_CAP_BPS} from "./types/Constants.sol";
 import {AssetState, CloidPlaced, TradingMode} from "./types/VaultTypes.sol";
 
 import {OpenVaultBase} from "./OpenVaultBase.sol";

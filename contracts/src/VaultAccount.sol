@@ -9,6 +9,8 @@ import {CoreWriterLib} from "@hyper-evm-lib/src/CoreWriterLib.sol";
 import {PrecompileLib} from "@hyper-evm-lib/src/PrecompileLib.sol";
 import {HLConstants} from "@hyper-evm-lib/src/common/HLConstants.sol";
 
+import "./types/Constants.sol" as Constants;
+
 /// @title VaultAccount
 /// @notice One depositor's own HyperCore account, held by a contract, invested in any native Hyperliquid vaults.
 ///         It behaves exactly like depositing on Hyperliquid yourself: the money goes straight into the vault,
@@ -19,7 +21,7 @@ import {HLConstants} from "@hyper-evm-lib/src/common/HLConstants.sol";
 contract VaultAccount is Initializable {
     using SafeERC20 for IERC20;
 
-    uint64 public constant USDC_TOKEN = 0;
+    uint64 public constant USDC_TOKEN = Constants.USDC_TOKEN;
     /// @dev HyperCore charges this much USDC from the first credit to create an account.
     uint64 public constant ACCOUNT_FEE = 1e6;
     /// @dev HyperCore refuses a vault deposit under $5 and a withdrawal that leaves between nothing and $5 in the vault

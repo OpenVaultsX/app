@@ -23,7 +23,7 @@ const vault = (over: Partial<VaultStats>): VaultStats => ({
   mode: 'public',
   stopped: false,
   depositsClosed: false,
-  tvl: 1000,
+  tvl: 20_000,
   sharePrice: 1,
   month: 0.02,
   sinceLaunch: 0.05,
@@ -75,13 +75,22 @@ describe('vaultOfTheWeek', () => {
     expect(vaultOfTheWeek([wild, steady, young])?.name).toBe('steady');
   });
 
-  it('floors the drawdown at 1% and skips losing, stopped and Hyperliquid vaults', () => {
+  it('floors the drawdown at 1% and skips losing, stopped and small vaults', () => {
     const calm = vault({ name: 'calm', month: 0.01, maxDrawdown: 0 }); // 1.0, not infinite
     const good = vault({ name: 'good', month: 0.04, maxDrawdown: 0.03 }); // 1.33
     expect(vaultOfTheWeek([calm, good])?.name).toBe('good');
     expect(
-      vaultOfTheWeek([vault({ month: -0.01 }), vault({ stopped: true }), vault({ mode: 'hyperliquid', month: 0.5 })]),
+      vaultOfTheWeek([vault({ month: -0.01 }), vault({ stopped: true }), vault({ month: 0.5, tvl: 5_000 })]),
     ).toBeNull();
+  });
+});
+
+describe('Hyperliquid vaults rank too', () => {
+  it('scores a Hyperliquid vault on its month drawdown next to ours', () => {
+    const hl = vault({ name: 'hl', mode: 'hyperliquid', month: 0.06, maxDrawdown: 0.02 }); // 3.0
+    const ours = vault({ name: 'ours', month: 0.04, maxDrawdown: 0.5 });
+    expect(vaultOfTheWeek([ours, hl])?.name).toBe('hl');
+    expect(topThisMonth([ours, hl]).map((v) => v.name)).toEqual(['hl', 'ours']);
   });
 });
 

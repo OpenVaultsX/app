@@ -1,4 +1,4 @@
-import { ordersConstants, queueConstants, vaultConstants as V } from '@/lib/contracts/generated/constants';
+import { queueConstants, sharedConstants, vaultConstants as V } from '@/lib/contracts/generated/constants';
 import type { CorePositionView } from '@/lib/types/core';
 
 /**
@@ -82,7 +82,7 @@ export function performanceFeeShares(input: {
 }
 
 /** HyperCore refuses orders under 10 USD: a close slice below it is not sent and not charged (CoreOrders). */
-export const MIN_CLOSE_SLICE = ordersConstants.MIN_ORDER_NOTIONAL;
+export const MIN_CLOSE_SLICE = sharedConstants.MIN_ORDER_USD;
 /** Most a strict round that cannot be measured keeps, in bps of the withdrawal (OpenVaultQueue.MAX_HOLD_BPS). It no
  *  longer caps the hold: a measured cost is charged in full. */
 export const MAX_HOLD_BPS = queueConstants.MAX_HOLD_BPS;

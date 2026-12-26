@@ -7,6 +7,7 @@ import {PrecompileLib} from "@hyper-evm-lib/src/PrecompileLib.sol";
 import {HLConstants} from "@hyper-evm-lib/src/common/HLConstants.sol";
 
 import {IOpenVault} from "../interfaces/IOpenVault.sol";
+import {HIP3_ASSET_OFFSET, USDC_TOKEN} from "../types/Constants.sol";
 import {CloseCost, TrackedSpot} from "../types/VaultTypes.sol";
 
 /// @title CoreValuation
@@ -16,11 +17,6 @@ import {CloseCost, TrackedSpot} from "../types/VaultTypes.sol";
 library CoreValuation {
     /// @dev Gas for a precompile read that may fail: its cost is 2000 + 65 per byte of input and output.
     uint256 internal constant PRECOMPILE_GAS = 30_000;
-
-    /// @dev USDC's token index on HyperCore.
-    uint64 internal constant USDC_TOKEN = 0;
-    /// @dev HIP-3 perps have order asset ids from 100000 (OpenVaultBase.HIP3_ASSET_OFFSET).
-    uint32 internal constant HIP3_ASSET_OFFSET = 100_000;
 
     /// @notice Appends `spot` to the tracked list unless it is USDC or already tracked.
     function trackSpot(

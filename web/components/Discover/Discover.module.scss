@@ -1024,7 +1024,7 @@
   font-variant-numeric: tabular-nums;
 }
 
-.dtop {
+.deckTop {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -1177,7 +1177,7 @@
     font-size: variables.$textSizeM;
   }
 
-  .dtop {
+  .deckTop {
     justify-content: center;
   }
 }

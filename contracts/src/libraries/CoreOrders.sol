@@ -9,6 +9,14 @@ import {PrecompileLib} from "@hyper-evm-lib/src/PrecompileLib.sol";
 import {HLConstants} from "@hyper-evm-lib/src/common/HLConstants.sol";
 
 import {IOpenVault} from "../interfaces/IOpenVault.sol";
+import {
+    BPS,
+    EMERGENCY_STEP_DELAY,
+    HIP3_ASSET_OFFSET,
+    MIN_ORDER_USD,
+    SPOT_ASSET_OFFSET,
+    UNTRACKED_STEP_BPS
+} from "../types/Constants.sol";
 import {CloseArgs, CloseCost, CloseResult, RoundWalk, TrackedSpot} from "../types/VaultTypes.sol";
 import {CoreValuation} from "./CoreValuation.sol";
 
@@ -18,21 +26,10 @@ import {CoreValuation} from "./CoreValuation.sol";
 ///         CoreWriter prices and sizes are 1e8 × the human value.
 /// @dev External library: runs via DELEGATECALL, so CoreWriter actions are sent from the vault's address.
 library CoreOrders {
-    /// @dev Basis points: 10,000 = 100%.
-    uint256 internal constant BPS = 10_000;
-    /// @dev HyperCore rejects orders below 10 USD notional, except a reduce-only order closing a whole position.
-    uint256 internal constant MIN_ORDER_NOTIONAL = 10e6;
     /// @dev Perp prices have at most 6 - szDecimals decimals (Hyperliquid tick rules).
     uint8 internal constant PERP_MAX_DECIMALS = 6;
     /// @dev Spot prices have at most 8 - szDecimals decimals (Hyperliquid tick rules).
     uint8 internal constant SPOT_MAX_DECIMALS = 8;
-    /// @dev OpenVaultBase.SPOT_ASSET_OFFSET and HIP3_ASSET_OFFSET: spot pairs are 10000 + spot index, HIP-3 perps
-    ///      from 100000.
-    uint32 internal constant SPOT_ASSET_OFFSET = 10_000;
-    uint32 internal constant HIP3_ASSET_OFFSET = 100_000;
-    /// @dev OpenVaultBase.EMERGENCY_STEP_DELAY and UNTRACKED_STEP_BPS, for `sellOffList`.
-    uint256 internal constant STEP_DELAY = 1 minutes;
-    uint256 internal constant UNTRACKED_STEP_BPS = 2500;
     /// @dev Most markets one call of a closing round or of a stop step looks at, whether it sends them an order or not
     ///      (a held perp costs four precompile reads, a flat one or a token fewer): with OpenVaultBase.CLOSES_PER_CALL
     ///      orders the call fits a small block whatever the active set holds (test/audit/M9_MarketsFitASmallBlock).
@@ -409,16 +406,16 @@ library CoreOrders {
     {
         part = Math.min(Math.mulDiv(size, num, den), size);
         notional = Math.mulDiv(part, px, unit);
-        if (notional >= MIN_ORDER_NOTIONAL) return (part, notional);
+        if (notional >= MIN_ORDER_USD) return (part, notional);
         if (!atLeastMinimum) return (0, 0);
-        part = Math.min(Math.mulDiv(MIN_ORDER_NOTIONAL, unit, px, Math.Rounding.Ceil), size);
+        part = Math.min(Math.mulDiv(MIN_ORDER_USD, unit, px, Math.Rounding.Ceil), size);
         notional = Math.mulDiv(part, px, unit);
     }
 
     /// @notice `OpenVault.sellUntrackedSpot`: sells UNTRACKED_STEP_BPS of spot token `token` (market `spotIndex`) on
-    ///         its book, at most once per STEP_DELAY per token (`closedAt`, by 10000 + spot index): an untracked token
-    ///         after a stop (`stoppedAt`, 0 while running), a tracked one whose perp oracle cannot be read, or any
-    ///         tracked one a day after the stop. Reverts `NothingToClose` if nothing was offered; returns the notional.
+    ///         its book, at most once per EMERGENCY_STEP_DELAY per token (`closedAt`, by 10000 + spot index): an
+    ///         untracked token after a stop (`stoppedAt`, 0 while running), a tracked one whose perp oracle cannot be
+    ///         read, or any tracked one a day after the stop. Reverts `NothingToClose` if nothing was offered; returns the notional.
     function sellOffList(
         TrackedSpot[] storage spots,
         mapping(uint64 => bool) storage isTracked,
@@ -439,7 +436,9 @@ library CoreOrders {
         }
         uint32 asset = uint32(SPOT_ASSET_OFFSET + spotIndex);
         uint256 last = closedAt[asset];
-        if (last != 0 && block.timestamp < last + STEP_DELAY) revert IOpenVault.NotReady(last + STEP_DELAY);
+        if (last != 0 && block.timestamp < last + EMERGENCY_STEP_DELAY) {
+            revert IOpenVault.NotReady(last + EMERGENCY_STEP_DELAY);
+        }
         closedAt[asset] = uint64(block.timestamp);
         sold = _sellUntracked(peakPx, token, spotIndex, UNTRACKED_STEP_BPS, BPS, bandBps);
         if (sold == 0) revert IOpenVault.NothingToClose();
@@ -491,7 +490,7 @@ library CoreOrders {
 
         uint256 px = Math.max(CoreValuation.spotPriceE8(spot), floorPx);
         notional = Math.mulDiv(part, px, 10 ** (spot.weiDecimals + 2));
-        if (notional < MIN_ORDER_NOTIONAL) return (0, left, before);
+        if (notional < MIN_ORDER_USD) return (0, left, before);
         _sendSale(spot, px * (BPS - bandBps) / BPS, part);
         left -= uint64(part);
     }

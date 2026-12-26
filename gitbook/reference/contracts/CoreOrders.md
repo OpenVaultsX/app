@@ -9,7 +9,7 @@ Orders the vault sends to HyperCore by itself: closing a fraction of positions (
 
 External library: runs via DELEGATECALL, so CoreWriter actions are sent from the vault's address.
 
-Source: `src/libraries/CoreOrders.sol:20`
+Source: `src/libraries/CoreOrders.sol:28`
 
 ## Functions
 
@@ -26,7 +26,7 @@ Source: `src/libraries/CoreOrders.sol:20`
 | `exitVaults()` | — | Withdraws `num / den` of the unlocked equity in each HyperCore vault of `vaults`. |
 | `closeRest()` | — | Sells `num / den` of every tracked spot balance (at no less than `bandBps` below its price) and withdraws the same fraction of unlocked HyperCore vault equity. Returns the spot notional sent. |
 | `roundPrice(uint256, uint8, bool)` | read-only | Rounds a price (1e8 × human) to a valid HyperCore tick: at most 5 significant figures and at most `maxDecimals` decimals. Rounding direction is chosen so the order stays executable. |
-| `sellOffList()` | — | `OpenVault.sellUntrackedSpot`: sells UNTRACKED_STEP_BPS of spot token `token` (market `spotIndex`) on its book, at most once per STEP_DELAY per token (`closedAt`, by 10000 + spot index): an untracked token after a stop (`stoppedAt`, 0 while running), a tracked one whose perp oracle cannot be read, or any tracked one a day after the stop. Reverts `NothingToClose` if nothing was offered; returns the notional. |
+| `sellOffList()` | — | `OpenVault.sellUntrackedSpot`: sells UNTRACKED_STEP_BPS of spot token `token` (market `spotIndex`) on its book, at most once per EMERGENCY_STEP_DELAY per token (`closedAt`, by 10000 + spot index): an untracked token after a stop (`stoppedAt`, 0 while running), a tracked one whose perp oracle cannot be read, or any tracked one a day after the stop. Reverts `NothingToClose` if nothing was offered; returns the notional. |
 
 ## Errors
 

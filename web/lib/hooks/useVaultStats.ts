@@ -167,7 +167,7 @@ export function useVaultStats() {
         lockupSeconds: null,
         markets: null,
         exposureCapBps: null,
-        history: v.spark.map((value, k) => ({ time: k, value })),
+        history: hyperliquidPath(v.spark, v.tvl, now),
         flowDay: null,
         mine: mine?.get(v.address.toLowerCase()),
         profile: null,
@@ -218,4 +218,20 @@ export function useVaultStats() {
     isDeployed: listed.ours.isDeployed,
     byAddress: (address: Address) => stats.find((v) => sameAddress(v.address, address)),
   };
+}
+
+/**
+ * A Hyperliquid vault's month as a share-price-like path starting at 1: its value through the month is approximated as
+ * today's TVL less the month's PnL plus the PnL so far (as in listing.ts), and the evenly spaced points are spread over
+ * the 30 days ending `now`.
+ */
+function hyperliquidPath(pnl: readonly number[], tvl: number, now: number): VaultStats['history'] {
+  const last = pnl.at(-1) ?? 0;
+  const start = tvl - last + (pnl[0] ?? 0);
+  if (pnl.length < 2 || start <= 0) return [];
+  const step = (30 * DAY) / (pnl.length - 1);
+  return pnl.map((p, k) => ({
+    time: Math.round(now - (pnl.length - 1 - k) * step),
+    value: (tvl - last + p) / start,
+  }));
 }

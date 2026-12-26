@@ -23,6 +23,7 @@ src/
   VaultAccount(Factory) per-depositor accounts; VaultProfiles leader profiles
   interfaces/           IOpenVault: events, errors, external API
   types/VaultTypes.sol  shared structs and enums
+  types/Constants.sol   shared file-level constants
 test/
   utils/VaultTestBase.sol   offline simulator + USDC/CoreDepositWallet mocks
   mocks/                    MockUSDC, MockCoreDepositWallet
@@ -36,8 +37,8 @@ script/Deploy.s.sol         writes deployments/<chainId>.json
   or reverts on the vault's behalf uses the interface's (`emit IOpenVault.SpotTracked(...)`), never its own copy.
 - **Storage is declared only in `OpenVaultBase`** and only appended to: OpenVault and the three modules must keep one
   layout (`forge inspect <C> storageLayout`, identical but for the contract name). A variable no longer used stays.
-- **A library mirrors a Base constant** it needs as an `internal constant` with a `@dev` naming the original
-  (`CoreOrders.STEP_DELAY` = `OpenVaultBase.EMERGENCY_STEP_DELAY`); no bare `10_000` / `100_000` asset offsets.
+- **Shared values live once**, as file-level constants in `types/Constants.sol`, imported by contracts and libraries;
+  a public getter is `= Constants.X`. No copies in libraries, no bare `10_000` / `100_000` asset offsets.
 - **Units:** USDC and USD amounts 6 decimals; CoreWriter prices and sizes and `*E8` prices 1e8 × human; spot token
   balances in wei; share prices 18 decimals (`PRICE_SCALE` 1e30 over 18-decimal shares); `*Bps` basis points; the
   builder fee rate tenths of a basis point (HyperCore's unit).

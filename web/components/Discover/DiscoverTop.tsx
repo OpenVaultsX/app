@@ -25,6 +25,7 @@ import {
   depositorsText,
   isLedBy,
   MONTH_DAYS,
+  RANKED_MIN_TVL,
   riskLevel,
   STAKE_FULL,
   topThisMonth,
@@ -74,9 +75,11 @@ const DiscoverTop: React.FC<{ vaults: VaultStats[]; loading: boolean }> = ({ vau
           >
             <div className={styles.eyebrow}>
               {t('votw.title')}
-              <span>{t('votw.rule', { days: VOTW_MIN_DAYS })}</span>
+              <span>{t('votw.rule', { days: VOTW_MIN_DAYS, tvl: formatCompactUsd(RANKED_MIN_TVL) })}</span>
             </div>
-            <p className={styles.votwNone}>{t('votw.none', { days: VOTW_MIN_DAYS })}</p>
+            <p className={styles.votwNone}>
+              {t('votw.none', { days: VOTW_MIN_DAYS, tvl: formatCompactUsd(RANKED_MIN_TVL) })}
+            </p>
           </section>
         )}
         <section
@@ -85,9 +88,11 @@ const DiscoverTop: React.FC<{ vaults: VaultStats[]; loading: boolean }> = ({ vau
         >
           <header>
             <h3>{t('top.title')}</h3>
-            <span className={styles.note}>{t('top.rule')}</span>
+            <span className={styles.note}>{t('top.rule', { tvl: formatCompactUsd(RANKED_MIN_TVL) })}</span>
           </header>
-          {top.length === 0 ? <p className={styles.topNone}>{t('top.none')}</p> : null}
+          {top.length === 0 ? (
+            <p className={styles.topNone}>{t('top.none', { tvl: formatCompactUsd(RANKED_MIN_TVL) })}</p>
+          ) : null}
           {top.map((v, i) => (
             <Link
               key={v.address}
@@ -188,7 +193,7 @@ const VaultOfTheWeek: React.FC<{ vault: VaultStats }> = ({ vault: v }) => {
     >
       <div className={styles.eyebrow}>
         {t('votw.title')}
-        <span>{t('votw.rule', { days: VOTW_MIN_DAYS })}</span>
+        <span>{t('votw.rule', { days: VOTW_MIN_DAYS, tvl: formatCompactUsd(RANKED_MIN_TVL) })}</span>
       </div>
       <div className={styles.vwho}>
         <LeaderMark vault={v} />

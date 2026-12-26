@@ -9,7 +9,7 @@ Reads the vault's HyperCore account through precompiles and values it in USDC (6
 
 External library: runs via DELEGATECALL, so `address(this)` is the vault. Every precompile failure reverts — an unreadable balance is never counted as zero.
 
-Source: `src/libraries/CoreValuation.sol:16`
+Source: `src/libraries/CoreValuation.sol:17`
 
 ## Functions
 
