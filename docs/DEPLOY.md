@@ -113,7 +113,7 @@ is no `transferOwnership` / `acceptOwnership` step.
 
 | What                       | Detail                                                                                                                                                                                                                       |
 | -------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Deployer keystore          | `cast wallet import hypervaults-deployer --interactive` (or the one of the first deploy). Any EOA: it owns nothing afterwards.                                                                                                 |
+| Deployer keystore          | `ov-deployer-2` (0xF7393E1Bf7D6BD278997c64949b39e19ab6A6e98), made with `cast wallet new ~/.foundry/keystores ov-deployer-2`. Any EOA: it owns nothing afterwards.                                                                                                 |
 | HYPE for gas               | The dry run measured about 33M gas (43M gas limit) over 9 transactions. At 1 gwei that is 0.033–0.043 HYPE; keep 0.5 HYPE on the deployer for a high big-block fee and a retry.                                                |
 | Big blocks                 | 7 of the 9 transactions need 3.4–7.0M gas, above a small block (3M). The deployer exists on HyperCore (1+ USDC there) and sends `evmUserModify {usingBigBlocks: true}` before, `false` after (section 1.3).                  |
 | Builder account            | The platform's fee address, an EOA (a plain wallet): builder fees are claimed with the user-signed `claimRewards`, which a contract such as FeeRouter or the Safe cannot send (knowledge V10). Standard account mode and ≥ 100 USDC of **perp** account value on HyperCore: `curl -s https://api.hyperliquid.xyz/info -d '{"type":"clearinghouseState","user":"<BUILDER>"}' \| jq .marginSummary.accountValue`. Vaults send `approveBuilderFee` at activation; it fails while the builder lacks this. |
@@ -159,10 +159,10 @@ It prints the gas of every transaction and writes the batches to `deployments/re
 
 ```sh
 # 1. Simulation only (reads mainnet state, sends nothing): checks Safe code, FeeRouter / account factory owners.
-forge script script/Deploy.s.sol --rpc-url hyperliquid --disable-block-gas-limit --account hypervaults-deployer
+forge script script/Deploy.s.sol --rpc-url hyperliquid --disable-block-gas-limit --account ov-deployer-2
 
 # 2. Big blocks on for the deployer (section 1.3), then:
-forge script script/Deploy.s.sol --rpc-url hyperliquid --account hypervaults-deployer \
+forge script script/Deploy.s.sol --rpc-url hyperliquid --account ov-deployer-2 \
   --broadcast --slow --disable-block-gas-limit --legacy --verify --verifier sourcify
 
 # 3. Big blocks off.
