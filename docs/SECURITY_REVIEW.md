@@ -1,6 +1,6 @@
 # Security review, December 2026
 
-Status as of the fixes after two internal reviews and review #1 by 0xKube (last section); the invariant suite and the fuzz campaigns (512 runs × 100 calls, several seeds) pass on every "done" item. The end-to-end run on a local devnet was not repeated after review #1.
+This file is the chronological log of reviews, findings and fixes (sections in the order they happened; review #1 by 0xKube is "Audit #1"). The current status of every risk, with the test that covers it, is one row of `docs/knowledge/open-risks.md`; where the two differ, that table is current. The invariant suite and the fuzz campaigns pass on every "done" item (the last run is in "Third review", Campaign results). The end-to-end run on a local devnet was not repeated after review #1; the mainnet rehearsal is `docs/MAINNET_RUN.md`.
 
 Internal review of `contracts/src`: two independent passes (economic attacks; HyperCore semantics), checked against
 the code and the Hyperliquid docs. Each item lists the fix that keeps the no-backend rule (no keepers, relayers or

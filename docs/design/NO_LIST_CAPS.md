@@ -1,8 +1,12 @@
 # Design: no caps on a strict vault's markets
 
-Status: proposed, 2026-12-25. Branch `feat/no-market-caps`. Replaces the per-vault list caps `MAX_MARKETS` (6),
-`MAX_TRACKED_SPOTS` (8), `MAX_PERP_DEXES` (8) for Strict (Public) vaults. Needs a new OpenVault implementation and a
-new VaultFactory (the factory's `implementation` is immutable).
+Status: implemented; live on the mainnet platform deployed 2026-12-26 (every contract new). Branch `feat/no-market-caps`.
+Replaced the per-vault list caps `MAX_MARKETS` (6), `MAX_TRACKED_SPOTS` (8), `MAX_PERP_DEXES` (8) for Strict (Public)
+vaults (API vaults keep the last two). Needed a new OpenVault implementation and a new VaultFactory (the factory's
+`implementation` is immutable). This document is the design and its history; the function and constant names in "Why
+the caps exist" are those of the code before the change. The current state of the risks it touches is in
+`docs/knowledge/open-risks.md`: R12 (gas), R21 (tunables), R22 and R23 (fills after a prune), R24 (balances counted
+from activation).
 
 ## Why the caps exist
 
@@ -109,7 +113,8 @@ Deviations and choices, with reasons:
   closeRetryDelay 10 s–10 min, maxTraderTtl 1–180 days, coreCreditBlocks 5–60). A `maxTraderTtl` change applies to
   the next `setTrader`; a key already set keeps its expiry.
 - Item 5: every window now reads `coreCreditBlocks`; OD-1 lists what a value shorter than HyperCore's delay breaks
-  (prune and in-flight deposits above all). No fixed floor was added, since the owner set 5–60.
+  (prune and in-flight deposits above all). No fixed floor was added at this pass, since the owner set 5–60; the
+  independent review added floors for prune and in-flight deposits (risk R21).
 - Item 6: `MAX_ACTIVE` = 30 measured at 22 perps + 8 tokens and 25 + 5 with marks off the oracle: deposit 1.75M,
   withdrawal 1.87M, a withdrawal whose 8-market round goes out in the call 2.07M, every follow-up call under 1.1M.
 
@@ -143,11 +148,12 @@ Findings and fixes in `docs/SECURITY_REVIEW.md`, "Independent review of the bran
   close fee and hold are charged only on slices the closes send.
 - **Modules (size):** deposits run in `OpenVaultStop`, the distribution in `OpenVaultQueue`.
 
-## Next mainnet deploy: required settings (owner, 2026-12-25)
+## Mainnet deploy of 2026-12-26: required settings (owner, 2026-12-25; done)
 
 - **Builder fee on.** Deploy the factory with `BUILDER` = the platform's fee address (where fees collect) and a max
-  fee rate (`BUILDER_MAX_FEE_RATE`, tenths of a bp), and set `NEXT_PUBLIC_BUILDER_FEE` on the server. The current
-  mainnet factory has builder `0x0` (fees off). Before choosing the address check: the builder needs ≥ 100 USDC of perp
+  fee rate (`BUILDER_MAX_FEE_RATE`, tenths of a bp), and set `NEXT_PUBLIC_BUILDER_FEE` on the server. The first
+  mainnet factory (2026-12-24) had builder `0x0` (fees off); the platform deployed 2026-12-26 has it on. The builder
+  fee is added on top of Hyperliquid's base fee, not carved out of it (knowledge V12). Before choosing the address check: the builder needs ≥ 100 USDC of perp
   account value on HyperCore (MAINNET_RUN role `B`), and builder fees accrue to that address's HyperCore account — a
   contract address (FeeRouter) can only use them through its own CoreWriter logic, so an EOA or the Safe is simpler.
 - **Re-approval for existing vaults.** A vault sends `approveBuilderFee` at activation; `approveBuilder()` (done,
