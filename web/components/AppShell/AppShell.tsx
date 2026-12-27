@@ -38,7 +38,7 @@ type Props = {
 /**
  * The app's frame: a quiet live sidebar (your money, the vaults you lead and saved, the platform's pulse, the theme),
  * one wallet control at the top right, and the page on a lifted surface. Phones get bottom tabs instead of the
- * sidebar. Sets the app's colour tokens (four dark themes; graphite is the landing page's) and its faces.
+ * sidebar. Sets the app's colour tokens (the landing page's Graphite palette) and its faces.
  */
 const AppShell: React.FC<Props> = ({ title, parent, middle, children }) => {
   const t = useTranslations('App');
