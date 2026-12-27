@@ -41,11 +41,11 @@ Does the vault's HyperCore account exist before this EVM block?            [W7]
 | P | Counted? | Why / fact |
 |---|---|---|
 | USDC on HyperEVM (minus held payouts, owed withdrawals) | yes | our NAV formula |
-| USDC sent to HyperCore this block | yes, this block only | W5, X2 → R5 |
+| USDC sent to HyperCore | yes, until HyperCore shows it landed, at most `coreCreditBlocks` | W5, X2 → R5, R21 |
 | Spot USDC, perp account value on tracked dexes | yes, in standard mode | X8 → R3 |
 | Tracked spot tokens (factory-allowed pairs) | at the same coin's perp oracle only | P4, M1, M3 → R16 |
 | Tracked Hyperliquid vaults | at `equity` | X6, X7 → R7 |
-| Borrowed USDC | counted as cash, debt subtracted (`borrowLendUserState`, 30k gas; a failing read means no debt) | A8, P6 → R2; units: testnet item 42 |
+| Borrowed USDC | counted as cash, debt subtracted (`CoreValuation.borrowed` reads the borrow-lend precompile with 30k gas; a failing read means no debt) | A8, P6 → R2; units: testnet item 42 |
 | Sub-accounts, staking, lending supply, untracked vaults/dexes/tokens | no | the contract cannot see or value them on-chain |
 
 ## 4. Can the contract bring money back from P?
@@ -83,6 +83,7 @@ Public (strict) vault:
   held at once      → at most 30 active assets (perps + tokens): each held one is read on every
                       deposit and withdrawal, and 30 is what fits a small block with room   [W9, V9: median vault holds 2]
   closing           → in chunks of CLOSES_PER_CALL per call, continued by anyone
+  held but unread   → a fill after a prune or a balance that arrived early: anyone's reactivate   [R23, R24]
 API (agent) vault   → no cap on positions: the NAV reads one margin summary per dex, and
                       closes are listed by the caller, market by market            [W9]
 ```

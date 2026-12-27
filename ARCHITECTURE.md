@@ -76,9 +76,12 @@ deposit(assets, maxPrice) or depositWithPermit(assets, maxPrice, deadline, v, r,
 allowance; a failing read means no debt).
 A failed precompile read reverts — never zero (except a tracked spot token's oracle, read with a fixed gas allowance:
 while it fails the token counts as zero and deposits revert with `OracleUnavailable`). USDC sent to HyperCore counts as
-`pendingToCore` until HyperCore's value rises by half of it, for at most the platform's `coreCreditBlocks` (default 10, at least `IN_FLIGHT_FLOOR_BLOCKS`): CoreDepositWallet
-credits it as a CoreWriter action, "delayed onchain for up to a few seconds" (knowledge X2, W5). `_settleInFlight`
-sets it to 0 once the arrival is seen or the window ends, so it is never counted again. For the test to read only
+`pendingToCore` until both HyperCore's value and the main perp dex's account value (where the credit lands) have risen
+by all of it (`_inFlight`), for at most the platform's `coreCreditBlocks` (default 10, at least `IN_FLIGHT_FLOOR_BLOCKS`,
+fixed per deposit when sent): CoreDepositWallet credits it as a CoreWriter action, "delayed onchain for up to a few
+seconds" (knowledge X2, W5). `_settleInFlight` sets it to 0 once the arrival is seen or the window ends, so it is never
+counted again; deposits, withdrawals, `reactivate`, `recover` and the leader's list changes wait (`NotReady`) while a
+deposit is unseen. Residuals: risk R5. For the test to read only
 the deposit, HyperCore's value must move by nothing but trading meanwhile: no USDC goes HyperCore→HyperEVM while a
 deposit is unseen in flight (funds requests wait, `withdrawFromCore` reverts `NotReady`), and `_deployIdle` sends
 nothing within `coreCreditBlocks` of USDC leaving HyperCore (`lastFundsRequestBlock`): it stays on HyperEVM, where
@@ -122,18 +125,19 @@ Closing cost (strict mode). A withdrawal's first round is measured over all its 
 (`measuring()` gives id + 1 of the one holding the measurement). Its first try takes the measurement and waits for a
 quiet account (no close, funds request, leader activity or deposit in flight within `coreCreditBlocks`, not in an
 hour's last 2 × `coreCreditBlocks` seconds; at most 4 × `coreCreditBlocks` blocks, then unmeasured); then the baseline
-is the account's USD that only trading changes (`CoreValuation.cashValue`: realised USD of every perp dex, spot USDC
+is the account's USD that only trading changes (`CoreValuation.cashParts`: realised USD of every perp dex, spot USDC
 and HyperCore vault equity, as of the block's start, so token sales are measured and perp↔spot moves need no
 bookkeeping). Each call adds what its orders should add at its block's mark and oracle (`expected`) and the hash of
 every position and token balance as its orders, filled in full, leave them. While the measurement runs no other
 withdrawal's closes go out (a call for one sends the holder's next chunk instead), no funds request, no deposit to
 HyperCore, no token prune and no `reactivate`. After the last call `processWithdrawal` settles it: cost = expected −
-Δ`cashValue`, clamped to [0, held], charged in full. A window that cannot be measured (the leader's activity, another
+Δ measured USD, clamped to [0, held], charged in full. A window that cannot be measured (the leader's activity, another
 close or a stop step after the baseline, a funding hour, a partial fill, a token sent to the account) keeps one fixed
 estimate from everyone alike, `CloseCost.keep` = min(held / 2, 5% of the withdrawal). The rest of what was held back
 is owed as a new withdrawal record (`CloseCostSettled`); `closeCost(id)` shows `held`, `keep` and the state
 (`sentBlock`). A retry round waits for its own measurement and `coreCreditBlocks` after the vault's last close. Holds
-not yet settled (`totalHeld`) count in the price deposits pay.
+not yet settled (`totalHeld`) count in the price deposits pay. What the measurement can still get wrong: risk R18 in
+`docs/knowledge/open-risks.md`.
 
 ### 4. Trading
 Strict mode (site: "Public vault", rules on-chain) is the main mode and the create form's default; Agent mode is
@@ -196,7 +200,10 @@ Agent mode is trust-based. The key can move money out of the account by trading 
 token the leader created, or trading a thin market against the leader's other account. The contract cannot limit
 what an API key signs. Money the key only moves *within* the account comes back through `recover`; where only the key
 could have put it (an untracked Hyperliquid vault, staking, lending), `recover` also stops the vault, which revokes the
-key, so it cannot park the money again each time a lock ends. Strict mode has no key.
+key, so it cannot park the money again each time a lock ends. Strict mode has no key. An API vault is on the leader's
+conscience (owner decision 2026-12-27): the site shows it no outside-funds or account-mode notices; those panels and the
+`reactivate` hint are for public vaults. Every known risk, with its status and the test that covers it, is one row of
+`docs/knowledge/open-risks.md` (API vaults: R3, R8a, R9, R15).
 
 ## External dependencies
 

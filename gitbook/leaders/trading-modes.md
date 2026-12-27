@@ -34,7 +34,7 @@ In the contracts these are `TradingMode.Strict` (public vault) and `TradingMode.
 | Speed | Instant | A few seconds |
 | Wallet prompts | None after setup | None after Enable trading |
 | Extra cost per order | None | HyperEVM gas, a fraction of a cent |
-| Can move money off the account (sub-accounts, Earn, other vaults) | Yes; only `recover()` and the site's warnings limit it | No |
+| Can move money off the account (sub-accounts, Earn, other vaults) | Yes; only `recover()` limits it (the site shows no warning for an API vault) | No |
 | Who checks an order | Hyperliquid only | The contract, before sending |
 | Markets | Any | Perps, allowed spot pairs and allowed HIP-3 perps chosen at creation, any number; at most 30 held at once; the list never changes |
 | Leverage | Can be changed | Hyperliquid's default per position (CoreWriter cannot change it); all perp positions together within the exposure cap the leader set, 1x to 50x the vault's value (50x means no cap) |

@@ -96,8 +96,9 @@ reads all six with one call (`tunables()`). They apply to every vault of this fa
 | `coreCreditBlocks`    | 10       | 5 – 60 blocks      | blocks an action or a USDC credit may take to show on HyperCore: in-flight deposits, the wait after a deposit, prune, exposure, closing-cost windows, drawdown reset | at least 5 s of small blocks (a credit measured 0.35–0.43 s, X2; actions "a few seconds", W5); at most a minute, since it delays every withdrawal after a deposit |
 
 What the owner cannot do with them: take any money (the taker fee stays in the vault or is refunded after
-measurement), block a full exit, or reach past the bounds. What a bad value can do is in `docs/SECURITY_REVIEW.md`
-("Owner decisions of 2026-12-25"), above all a `coreCreditBlocks` shorter than HyperCore's real delay.
+measurement), block a full exit, or reach past the bounds. What a bad value can do is risk R21 in
+`docs/knowledge/open-risks.md` (history: `docs/SECURITY_REVIEW.md`, "Owner decisions of 2026-12-25", OD-1 and OD-8),
+above all a `coreCreditBlocks` shorter than HyperCore's real delay.
 
 ## 3. Chosen by the leader when creating a vault (fixed for the vault's life)
 

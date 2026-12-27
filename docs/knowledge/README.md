@@ -7,7 +7,7 @@ HyperCore, HyperEVM, CoreWriter or API wallets behave cite a fact from here.
 |---|---|
 | [hyperliquid-facts.md](hyperliquid-facts.md) | Facts with IDs, each with its primary source and a confidence: C confirmed, I inferred, U unknown |
 | [decision-tree.md](decision-tree.md) | Questions that come up in design and the facts that answer them |
-| [open-risks.md](open-risks.md) | Risks in our code that follow from the facts, with proposed fixes and status |
+| [open-risks.md](open-risks.md) | One row per risk in our code: the fix, the test that covers it, what is left, and the status; other docs link to the row id |
 | [performance-fee.md](performance-fee.md) | Options for charging the performance fee, how each can be abused, and the choice |
 
 Rules:

@@ -28,5 +28,5 @@ Changes to a vault's platform fees apply only to vaults created afterwards. The 
 
 ## Outside the contracts
 
-* A builder fee on orders sent through the Hyperliquid API from the OpenVaults terminal, up to the rate the vault approved. The factory caps that rate at 0.1% of an order's notional (`MAX_BUILDER_FEE_RATE`); an existing vault takes a higher rate only from its leader (`approveBuilder`). A public vault's orders go through its contract and carry no builder fee.
+* A builder fee on orders sent through the Hyperliquid API from the OpenVaults terminal, up to the rate the vault approved. The factory caps that rate at 0.1% of an order's notional (`MAX_BUILDER_FEE_RATE`); an existing vault takes a higher rate only from its leader (`approveBuilder`). It is added on top of Hyperliquid's own fee, not taken out of it. A public vault's orders go through its contract and carry no builder fee.
 * Hyperliquid's referral programme, applied to each vault's key: the platform earns a part of the vault's trading fees, and the vault pays less.
