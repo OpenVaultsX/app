@@ -416,7 +416,6 @@
         "hintKey": "The contract keeps a cancelled resting order in the exposure cap until it is {blocks} blocks and {seconds} s old. This page sends the cancel again then, with the trading key.",
         "hintWallet": "The contract keeps a cancelled resting order in the exposure cap until it is {blocks} blocks and {seconds} s old. Press Release once it can be released (one wallet transaction), or enable trading to have it sent for you."
       },
-      "dexMargin": "Margin on {dex}: {value}, {free} free",
       "mid": "Mid",
       "closeDialog": "Close",
       "closeFailed": "Could not close the position.",
@@ -1010,6 +1009,9 @@
       },
       "trackSpot": {
         "title": "Count a spot token in the vault"
+      },
+      "moveDexUsdc": {
+        "title": "Move USDC margin to a HIP-3 dex"
       }
     },
     "Emergency": {
@@ -1517,12 +1519,6 @@
       "enable": "Enable trading",
       "disable": "Turn off",
       "topUp": "Top up {amount}"
-    },
-    "DexFunds": {
-      "balance": "{dex} keeps its own USDC: {value} here, {free} free. Move margin here from the main perp balance before trading.",
-      "amount": "USDC",
-      "toDex": "Move here",
-      "back": "Back to main"
     },
     "Constants": {
       "metaTitle": "Hardcoded values",
@@ -3317,8 +3313,19 @@
       "note": "Allowed by the platform but not counted in the vault's NAV yet, so they are not in the list. Add one and its markets appear.",
       "dex": "{label}: {count} HIP-3 markets",
       "addDex": "Add {dex} to the vault's NAV",
-      "trackSpot": "Track {token}",
-      "margin": "A HIP-3 dex keeps its own USDC. Move margin there with your API key before trading."
+      "trackSpot": "Track {token}"
+    },
+    "DexMargin": {
+      "line": "Margin on {dex}: {value} ({free} free), main: {main}",
+      "unknownDex": "Margin on {dex}: not read yet, main: {main}",
+      "amount": "USDC",
+      "toDex": "To {dex}",
+      "back": "Back to main",
+      "moving": "Moving…",
+      "noKey": "This vault’s API key is not in this browser, so margin cannot be moved from here. Create a new key on the vault page, Settings; it replaces the old one.",
+      "noToken": "USDC’s token id has not been read from Hyperliquid yet.",
+      "badAmount": "Enter a USDC amount above zero.",
+      "hint": "A HIP-3 dex keeps its own USDC. Margin moved there counts in the vault’s NAV; move it back to trade main-dex perps with it."
     }
   }
 }

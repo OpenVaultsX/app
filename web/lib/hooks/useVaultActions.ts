@@ -186,6 +186,11 @@ export function useVaultActions(vault: Address) {
       run('recover', () => writeContract(config, { ...base, functionName: 'recover', args: [kind, args] })),
     moveUsdc: (usd: bigint, toPerp: boolean) =>
       run('moveUsdc', () => writeContract(config, { ...base, functionName: 'moveUsdc', args: [usd, toPerp] })),
+    /** Strict mode: moves `usd` (6 decimals) of USDC margin from the main perp dex to HIP-3 dex `dex`, or back. */
+    moveDexUsdc: (dex: number, usd: bigint, toDex: boolean) =>
+      run('moveDexUsdc', () =>
+        writeContract(config, { ...base, functionName: 'moveDexUsdc', args: [dex, usd, toDex] }),
+      ),
     emergencyCancel: (asset: number, orderId: bigint) =>
       run('emergencyCancel', () =>
         writeContract(config, { ...base, functionName: 'emergencyCancel', args: [asset, orderId] }),
