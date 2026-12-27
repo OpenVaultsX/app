@@ -24,6 +24,7 @@ import {
 
 import type { Fill } from '@/lib/hooks/useFills';
 import type { Candle } from '@/lib/hooks/useMarketData';
+import { changeDecimals, formatDuration, intervalSeconds, measure } from '@/lib/terminal/chartMath';
 import { useChartColors } from '@/lib/theme';
 
 import styles from './PriceChart.module.scss';
@@ -31,12 +32,21 @@ import { formatSignedUsd, NUMBER_LOCALE } from '@/lib/utils/format';
 
 /** The vault's position in this market, drawn as its entry and liquidation lines. */
 export type ChartPosition = { size: number; entryPx: number; unrealizedPnl: number; liquidationPx: number | null };
-/** A resting order in this market, drawn as a dashed line at its price. */
-export type ChartOrder = { px: number; sz: number; isBuy: boolean; reduceOnly: boolean };
+/** A resting order in this market, drawn as a dashed line at its price (a trigger order at its trigger price). */
+export type ChartOrder = {
+  px: number;
+  sz: number;
+  isBuy: boolean;
+  reduceOnly: boolean;
+  /** A stop or take-profit order: Hyperliquid's type name ("Stop Market") goes on the line. */
+  trigger?: string | null;
+};
 
 type Props = {
   candles: Candle[];
   last: Candle | null;
+  /** Candle interval ("15m"): the measure tool turns bars into time with it. */
+  interval: string;
   /** The vault's trades in this market: B under the candle it happened in, S over it. */
   fills?: Fill[];
   position?: ChartPosition | null;
@@ -45,11 +55,15 @@ type Props = {
   priceDecimals: number;
 };
 
-/** A point of the Shift-drag ruler, in chart pixels and in price / bar terms. */
+/** A point of the ruler, in chart pixels and in price / bar terms. */
 type Point = { x: number; y: number; price: number; bar: number };
+type Ruler = { from: Point; to: Point; done: boolean };
+/** The right-click menu: where it opened and what was under the pointer. */
+type Menu = { x: number; y: number; price: number; time: number | null };
 
-const PriceChart: React.FC<Props> = ({ candles, last, fills, position, orders, priceDecimals }) => {
+const PriceChart: React.FC<Props> = ({ candles, last, interval, fills, position, orders, priceDecimals }) => {
   const t = useTranslations('Terminal');
+  const wrap = useRef<HTMLDivElement>(null);
   const container = useRef<HTMLDivElement>(null);
   const chart = useRef<IChartApi | null>(null);
   const series = useRef<ISeriesApi<'Candlestick'> | null>(null);
@@ -57,13 +71,25 @@ const PriceChart: React.FC<Props> = ({ candles, last, fills, position, orders, p
   const markers = useRef<ISeriesMarkersPluginApi<Time> | null>(null);
   const lines = useRef<IPriceLine[]>([]);
   const [hovered, setHovered] = useState<Candle | null>(null);
-  const [ruler, setRuler] = useState<{ from: Point; to: Point; done: boolean } | null>(null);
+  const [ruler, setRuler] = useState<Ruler | null>(null);
+  const [measuring, setMeasuring] = useState(false);
+  const [menu, setMenu] = useState<Menu | null>(null);
+  const [copied, setCopied] = useState<string | null>(null);
+  // The pointer handlers are bound once; they read the current tool state through refs.
+  const measuringRef = useRef(false);
+  const rulerRef = useRef<Ruler | null>(null);
   const colors = useChartColors();
   const toVolume = (c: Candle) => ({
     time: c.time as UTCTimestamp,
     value: c.volume,
     color: c.close >= c.open ? colors.positiveVolume : colors.negativeVolume,
   });
+  useEffect(() => {
+    measuringRef.current = measuring;
+  }, [measuring]);
+  useEffect(() => {
+    rulerRef.current = ruler;
+  }, [ruler]);
 
   useEffect(() => {
     if (!container.current) return;
@@ -76,9 +102,14 @@ const PriceChart: React.FC<Props> = ({ candles, last, fills, position, orders, p
         attributionLogo: false,
       },
       grid: { vertLines: { color: colors.grid }, horzLines: { color: colors.grid } },
-      // Both crosshair lines follow the pointer exactly instead of snapping to the candle.
-      crosshair: { mode: CrosshairMode.Normal },
-      timeScale: { timeVisible: true, borderVisible: false },
+      // Both crosshair lines follow the pointer exactly instead of snapping to the candle; the price under the
+      // pointer shows on the right axis and its time on the bottom one.
+      crosshair: {
+        mode: CrosshairMode.Normal,
+        vertLine: { labelVisible: true, style: LineStyle.Dashed },
+        horzLine: { labelVisible: true, style: LineStyle.Dashed },
+      },
+      timeScale: { timeVisible: true, secondsVisible: false, borderVisible: false },
       rightPriceScale: { borderVisible: false, scaleMargins: { top: 0.08, bottom: 0.22 } },
     });
     series.current = instance.addSeries(CandlestickSeries, {
@@ -192,7 +223,8 @@ const PriceChart: React.FC<Props> = ({ candles, last, fills, position, orders, p
     });
   }, [priceDecimals, colors]);
 
-  // Position and order lines, as on Hyperliquid: entry with the unrealized PnL, liquidation, each resting order.
+  // Position and order lines, as on Hyperliquid: entry with the unrealized PnL and size, liquidation, each resting
+  // order at its price, each stop or take-profit at its trigger.
   useEffect(() => {
     const target = series.current;
     if (!target) return;
@@ -223,25 +255,29 @@ const PriceChart: React.FC<Props> = ({ candles, last, fills, position, orders, p
       }
     }
     for (const order of orders ?? []) {
+      if (!(order.px > 0)) continue;
       next.push(
         target.createPriceLine({
           price: order.px,
-          color: order.isBuy ? colors.positive : colors.negative,
+          color: order.trigger ? colors.accent : order.isBuy ? colors.positive : colors.negative,
           lineWidth: 1,
           lineStyle: LineStyle.Dotted,
           axisLabelVisible: true,
-          title: `${order.isBuy ? t('buyLine') : t('sellLine')} ${order.sz} | ${order.reduceOnly ? t('closeLine') : t('limitLine')}`,
+          title: order.trigger
+            ? `${order.trigger} ${order.sz}`
+            : `${order.isBuy ? t('buyLine') : t('sellLine')} ${order.sz} | ${order.reduceOnly ? t('closeLine') : t('limitLine')}`,
         }),
       );
     }
     lines.current = next;
   }, [position, orders, colors, t]);
 
-  // Shift + drag measures: change in % and price, and the number of candles. Esc or a plain click clears it.
+  // The ruler: Shift + drag, or the Measure tool (one click starts it, the next ends it). Esc or a plain click clears
+  // a finished one. The right-click menu offers the price and time under the pointer.
   useEffect(() => {
     const el = container.current;
     if (!el) return;
-    const pointAt = (event: PointerEvent): Point | null => {
+    const pointAt = (event: MouseEvent): Point | null => {
       const box = el.getBoundingClientRect();
       const x = event.clientX - box.left;
       const y = event.clientY - box.top;
@@ -251,66 +287,139 @@ const PriceChart: React.FC<Props> = ({ candles, last, fills, position, orders, p
     };
     let dragging = false;
     const down = (event: PointerEvent) => {
-      if (!event.shiftKey) {
-        setRuler(null);
+      if (event.button !== 0) return;
+      setMenu(null);
+      const armed = measuringRef.current;
+      if (!event.shiftKey && !armed) {
+        setRuler((current) => (current?.done ? null : current));
         return;
       }
-      const from = pointAt(event);
-      if (!from) return;
+      const point = pointAt(event);
+      if (!point) return;
       // Keep the chart from panning while the ruler is drawn.
       event.stopPropagation();
       event.preventDefault();
+      if (armed && !event.shiftKey) {
+        const live = rulerRef.current;
+        if (live && !live.done) {
+          setRuler({ ...live, to: point, done: true });
+          setMeasuring(false);
+        } else {
+          setRuler({ from: point, to: point, done: false });
+        }
+        return;
+      }
       dragging = true;
       el.setPointerCapture(event.pointerId);
-      setRuler({ from, to: from, done: false });
+      setRuler({ from: point, to: point, done: false });
     };
     const move = (event: PointerEvent) => {
-      if (!dragging) return;
+      const live = rulerRef.current;
+      if (!dragging && !(measuringRef.current && live && !live.done)) return;
       const to = pointAt(event);
-      if (to) setRuler((current) => (current ? { ...current, to } : current));
+      if (to) setRuler((current) => (current && !current.done ? { ...current, to } : current));
     };
     const up = () => {
       if (!dragging) return;
       dragging = false;
       setRuler((current) => (current ? { ...current, done: true } : current));
     };
+    const context = (event: MouseEvent) => {
+      const point = pointAt(event);
+      if (!point) return;
+      event.preventDefault();
+      const time = chart.current?.timeScale().coordinateToTime(point.x);
+      setMenu({ x: point.x, y: point.y, price: point.price, time: typeof time === 'number' ? time : null });
+    };
     const key = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setRuler(null);
+      if (event.key !== 'Escape') return;
+      setRuler(null);
+      setMeasuring(false);
+      setMenu(null);
+    };
+    // The menu sits beside the chart in the wrapper: a press anywhere else closes it.
+    const outside = (event: MouseEvent) => {
+      if (!wrap.current?.contains(event.target as Node)) setMenu(null);
     };
     el.addEventListener('pointerdown', down, true);
     el.addEventListener('pointermove', move);
     el.addEventListener('pointerup', up);
+    el.addEventListener('contextmenu', context);
     window.addEventListener('keydown', key);
+    document.addEventListener('mousedown', outside);
     return () => {
       el.removeEventListener('pointerdown', down, true);
       el.removeEventListener('pointermove', move);
       el.removeEventListener('pointerup', up);
+      el.removeEventListener('contextmenu', context);
       window.removeEventListener('keydown', key);
+      document.removeEventListener('mousedown', outside);
     };
   }, []);
 
-  const measure = ruler
+  const fmt = (value: number) =>
+    value.toLocaleString(NUMBER_LOCALE, { minimumFractionDigits: priceDecimals, maximumFractionDigits: priceDecimals });
+  const clock = (seconds: number) =>
+    new Date(seconds * 1000).toLocaleString(undefined, {
+      day: 'numeric',
+      month: 'short',
+      year: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+    });
+  const copy = async (text: string, label: string) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopied(label);
+      window.setTimeout(() => setCopied(null), 1500);
+    } catch {
+      setCopied(null);
+    }
+    setMenu(null);
+  };
+
+  const reading = ruler ? measure(ruler.from, ruler.to, intervalSeconds(interval)) : null;
+  const box = ruler
     ? {
         left: Math.min(ruler.from.x, ruler.to.x),
         top: Math.min(ruler.from.y, ruler.to.y),
         width: Math.abs(ruler.to.x - ruler.from.x),
         height: Math.abs(ruler.to.y - ruler.from.y),
-        change: ruler.to.price - ruler.from.price,
-        pct: ruler.from.price ? (ruler.to.price / ruler.from.price - 1) * 100 : 0,
-        bars: Math.round(ruler.to.bar - ruler.from.bar),
       }
     : null;
   const legend = hovered ?? last ?? candles[candles.length - 1] ?? null;
-  const fmt = (value: number) =>
-    value.toLocaleString(NUMBER_LOCALE, { minimumFractionDigits: priceDecimals, maximumFractionDigits: priceDecimals });
-  const digits = (value: number) => (Math.abs(value) >= 100 ? 2 : Math.abs(value) >= 1 ? 4 : 6);
+  const sign = (value: number) => (value >= 0 ? '+' : '−');
 
   return (
-    <div className={styles.wrap}>
+    <div
+      ref={wrap}
+      className={styles.wrap}
+    >
       <div
         ref={container}
-        className={styles.chart}
+        className={clsx(styles.chart, measuring && styles.measuring)}
       />
+      <div className={styles.tools}>
+        <button
+          type="button"
+          className={clsx(styles.tool, measuring && styles.toolOn)}
+          aria-pressed={measuring}
+          title={t('measureHint')}
+          onClick={() => {
+            setMeasuring((value) => !value);
+            setRuler(null);
+          }}
+        >
+          {t('measure')}
+        </button>
+        <button
+          type="button"
+          className={styles.tool}
+          onClick={() => chart.current?.timeScale().fitContent()}
+        >
+          {t('resetView')}
+        </button>
+      </div>
       {legend ? (
         <div
           className={clsx(styles.legend, legend.close >= legend.open ? styles.up : styles.down)}
@@ -330,29 +439,94 @@ const PriceChart: React.FC<Props> = ({ candles, last, fills, position, orders, p
           </span>
           <span>
             <b>
-              {legend.close - legend.open >= 0 ? '+' : '−'}
-              {fmt(Math.abs(legend.close - legend.open))} ({legend.close - legend.open >= 0 ? '+' : '−'}
+              {sign(legend.close - legend.open)}
+              {fmt(Math.abs(legend.close - legend.open))} ({sign(legend.close - legend.open)}
               {Math.abs(legend.open ? (legend.close / legend.open - 1) * 100 : 0).toFixed(2)}%)
             </b>
           </span>
         </div>
       ) : null}
-      {measure && ruler ? (
+      {measuring && !ruler ? <p className={styles.hint}>{t('measureStart')}</p> : null}
+      {reading && ruler && box ? (
         <div
-          className={clsx(styles.ruler, measure.change >= 0 ? styles.up : styles.down)}
-          style={{ left: measure.left, top: measure.top, width: measure.width, height: measure.height }}
+          className={clsx(styles.ruler, reading.change >= 0 ? styles.up : styles.down)}
+          style={box}
           aria-hidden="true"
         >
           <span
             className={styles.rulerLabel}
             style={ruler.to.y >= ruler.from.y ? { top: '100%' } : { bottom: '100%' }}
           >
-            {measure.pct >= 0 ? '+' : '−'}
-            {Math.abs(measure.pct).toFixed(2)}% ({measure.change >= 0 ? '+' : '−'}
-            {Math.abs(measure.change).toFixed(digits(ruler.from.price))}),{' '}
-            {t('bars', { count: Math.abs(measure.bars) })}
+            <span>
+              {sign(reading.change)}
+              {Math.abs(reading.change).toLocaleString(NUMBER_LOCALE, {
+                maximumFractionDigits: changeDecimals(ruler.from.price),
+              })}{' '}
+              ({sign(reading.pct)}
+              {Math.abs(reading.pct).toFixed(2)}%)
+            </span>
+            <span>
+              {t('bars', { count: Math.abs(reading.bars) })}, {formatDuration(reading.seconds)}
+            </span>
           </span>
         </div>
+      ) : null}
+      {menu ? (
+        <div
+          className={styles.menu}
+          role="menu"
+          style={{ left: menu.x, top: menu.y }}
+        >
+          <button
+            type="button"
+            role="menuitem"
+            onClick={() => void copy(menu.price.toFixed(priceDecimals), t('copiedPrice'))}
+          >
+            {t('copyPrice', { price: fmt(menu.price) })}
+          </button>
+          {menu.time !== null ? (
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => void copy(new Date(menu.time! * 1000).toISOString(), t('copiedTime'))}
+            >
+              {t('copyTime', { time: clock(menu.time) })}
+            </button>
+          ) : null}
+          <button
+            type="button"
+            role="menuitem"
+            onClick={() => {
+              setMeasuring(true);
+              const bar = chart.current?.timeScale().coordinateToLogical(menu.x);
+              if (bar != null) {
+                const point = { x: menu.x, y: menu.y, price: menu.price, bar };
+                setRuler({ from: point, to: point, done: false });
+              }
+              setMenu(null);
+            }}
+          >
+            {t('measureFromHere')}
+          </button>
+          <button
+            type="button"
+            role="menuitem"
+            onClick={() => {
+              chart.current?.timeScale().fitContent();
+              setMenu(null);
+            }}
+          >
+            {t('resetView')}
+          </button>
+        </div>
+      ) : null}
+      {copied ? (
+        <p
+          className={styles.copied}
+          role="status"
+        >
+          {copied}
+        </p>
       ) : null}
     </div>
   );

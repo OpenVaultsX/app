@@ -17,7 +17,7 @@ import {
 } from '@/lib/utils/format';
 import { prefersReducedMotion } from '@/lib/utils/motion';
 import { swipeMove, type DeckMove } from '@/lib/vaults/deck';
-import { depositorsText } from '@/lib/vaults/discover';
+import { depositorsText, type Period } from '@/lib/vaults/discover';
 import type { GapField, VaultStats } from '@/lib/vaults/stats';
 import Button from '@/ui/Button/Button';
 
@@ -26,6 +26,8 @@ import styles from './Discover.module.scss';
 
 type Props = {
   cards: VaultStats[];
+  /** The period of the cards' headline figure and chart. */
+  period: Period;
   /** Whether the front card is the connected wallet's own vault (Back it opens its studio). */
   isOwn: (vault: VaultStats) => boolean;
   onMove: (vault: VaultStats, move: DeckMove) => void;
@@ -40,7 +42,7 @@ const FLY_MS = 220;
  * deposit, or the studio of your own vault). Buttons and keys do the same: arrow keys or Enter, Space flips the card for
  * its figures, Z undoes. Without motion the card simply goes.
  */
-const Deck: React.FC<Props> = ({ cards, isOwn, onMove, onUndo, empty }) => {
+const Deck: React.FC<Props> = ({ cards, period, isOwn, onMove, onUndo, empty }) => {
   const t = useTranslations('Discover');
   const [drag, setDrag] = useState<{ x: number; y: number } | null>(null);
   const [flying, setFlying] = useState<DeckMove | null>(null);
@@ -192,6 +194,7 @@ const Deck: React.FC<Props> = ({ cards, isOwn, onMove, onUndo, empty }) => {
                   <VaultCard
                     vault={v}
                     look="chart"
+                    period={period}
                     bare
                   />
                 )}

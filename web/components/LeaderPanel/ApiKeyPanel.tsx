@@ -1,17 +1,21 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { useTranslations } from 'next-intl';
-import type { Address } from 'viem';
+import { zeroAddress, type Address } from 'viem';
 
 import { isLocal, referralCode } from '@/lib/config/network';
+import { useNow } from '@/lib/hooks/useNow';
 import { useReferral } from '@/lib/hooks/useReferral';
 import { useTermsAcceptance } from '@/lib/hooks/useTermsAcceptance';
 import type { VaultDetails } from '@/lib/hooks/useVault';
 import { useVaultActions } from '@/lib/hooks/useVaultActions';
 import { createAgentKey, loadAgentKey, saveAgentKey, type AgentKey } from '@/lib/hyperliquid/agentKey';
+import { getInfoClient } from '@/lib/hyperliquid/clients';
 import { applyReferral } from '@/lib/hyperliquid/referral';
-import { shortAddress } from '@/lib/utils/format';
+import { DATE_LOCALE, shortAddress } from '@/lib/utils/format';
+import { keyExpiry } from '@/lib/vaults/leader';
 import Button from '@/ui/Button/Button';
 import Card from '@/ui/Card/Card';
 import Confirm from '@/ui/Confirm/Confirm';
@@ -21,8 +25,9 @@ import styles from './LeaderPanel.module.scss';
 type Props = { vault: Address; details: VaultDetails };
 
 /**
- * The leader's API key, on the vault page itself (API vault): whether this browser holds it, exporting it for a
- * bot, replacing it, and the platform's referral code applied through it.
+ * The leader's API key, on the vault page itself (API vault): the key the vault registered and how long Hyperliquid
+ * keeps it (`extraAgents.validUntil`, 180 days at most: knowledge X14), whether this browser holds it, exporting it
+ * for a bot, replacing it, and the platform's referral code applied through it.
  */
 const ApiKeyPanel: React.FC<Props> = ({ vault, details }) => {
   const t = useTranslations('LeaderPanel');
@@ -33,7 +38,18 @@ const ApiKeyPanel: React.FC<Props> = ({ vault, details }) => {
   const referral = useReferral(vault);
   const { ensureAccepted } = useTermsAcceptance();
   const [referralPending, setReferralPending] = useState(false);
-  const [referralFailed, setReferralFailed] = useState(false);
+  const [referralFailed, setReferralFailed] = useState<string | null>(null);
+  const now = useNow(60_000);
+  // The same cache entry useVaultReadiness fills (one request for both), once a minute here.
+  const agents = useQuery({
+    queryKey: ['extra-agents', vault],
+    enabled: !isLocal && state.agent !== zeroAddress,
+    staleTime: 60_000,
+    refetchInterval: 60_000,
+    queryFn: () => getInfoClient().extraAgents({ user: vault }),
+  });
+  const expiry = isLocal ? null : keyExpiry(agents.data, state.agent, now * 1000);
+  const expiresOn = (at: number) => new Date(at).toLocaleDateString(DATE_LOCALE, { dateStyle: 'medium' });
 
   useEffect(() => setAgentKey(loadAgentKey(vault)), [vault]);
 
@@ -51,7 +67,7 @@ const ApiKeyPanel: React.FC<Props> = ({ vault, details }) => {
     setReferralPending(true);
     const applied = await applyReferral(agentKey, 1);
     setReferralPending(false);
-    setReferralFailed(!applied);
+    setReferralFailed(applied.ok ? null : applied.reason);
     await referral.refetch();
   };
 
@@ -59,6 +75,25 @@ const ApiKeyPanel: React.FC<Props> = ({ vault, details }) => {
     <Card title={t('apiKey')}>
       <div className={styles.block}>
         <p className={styles.note}>{t('apiKeyNote')}</p>
+        {state.agent !== zeroAddress ? (
+          <div className={styles.key}>
+            <span>{t('keyRow', { address: shortAddress(state.agent) })}</span>
+            {expiry === null || expiry.status === 'unknown' ? null : expiry.status === 'missing' ? (
+              <span className={styles.warning}>{t('keyMissing')}</span>
+            ) : expiry.status === 'expired' ? (
+              <span className={styles.warning}>{t('keyExpired', { date: expiresOn(expiry.expiresAt) })}</span>
+            ) : expiry.expiresAt === null ? (
+              <span className={styles.note}>{t('keyLive')}</span>
+            ) : (
+              <span className={expiry.soon ? styles.warning : styles.note}>
+                {t(expiry.soon ? 'keySoon' : 'keyExpires', {
+                  date: expiresOn(expiry.expiresAt),
+                  days: expiry.daysLeft ?? 0,
+                })}
+              </span>
+            )}
+          </div>
+        ) : null}
         {agentKey ? (
           <div className={styles.key}>
             <span>{t('keyInBrowser', { address: shortAddress(agentKey.address) })}</span>
@@ -128,7 +163,11 @@ const ApiKeyPanel: React.FC<Props> = ({ vault, details }) => {
                   {t('setReferral')}
                 </Button>
               ) : null}
-              {referralFailed ? <span className={styles.warning}>{t('referralFailed')}</span> : null}
+              {referralFailed !== null ? (
+                <span className={styles.warning}>
+                  {t('referralFailed')} {referralFailed}
+                </span>
+              ) : null}
             </div>
           )
         ) : null}

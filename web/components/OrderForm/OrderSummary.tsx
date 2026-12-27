@@ -9,7 +9,7 @@ import type { Market } from '@/lib/types/market';
 import { formatUsdValue } from '@/lib/utils/format';
 import { HL_MAKER_FEE_PCT, HL_TAKER_FEE_PCT } from '@/lib/vaults/math';
 
-import type { OrderType } from './orderMath';
+import { fillsAtMarket, isTriggerType, type OrderType } from './orderMath';
 import styles from './OrderForm.module.scss';
 
 type Props = {
@@ -19,12 +19,18 @@ type Props = {
   notional: number;
   leverage: number;
   limitPrice: string;
+  /** Rounded trigger price of a stop or take-profit order. */
+  triggerPx: string;
   slippage: number;
+  /** Scale: the rungs that will be sent. */
+  rungs: { price: string; size: string }[];
+  /** TWAP: running time in minutes. */
+  twapMinutes: number;
   /** The builder fee is added to the fee line. */
   withBuilder: boolean;
 };
 
-/** The order's liquidation estimate, value, margin, slippage and fees. */
+/** The order's liquidation estimate, value, margin, slippage and fees; the trigger, ladder or runtime of a Pro type. */
 const OrderSummary: React.FC<Props> = ({
   market,
   type,
@@ -32,11 +38,15 @@ const OrderSummary: React.FC<Props> = ({
   notional,
   leverage,
   limitPrice,
+  triggerPx,
   slippage,
+  rungs,
+  twapMinutes,
   withBuilder,
 }) => {
   const t = useTranslations('OrderForm');
   const feeLine = `${HL_TAKER_FEE_PCT}% / ${HL_MAKER_FEE_PCT}%`;
+  const show = (price: string) => (price ? displayPrice(Number(price), market.szDecimals, market.kind) : '—');
 
   return (
     <dl className={styles.summary}>
@@ -44,6 +54,32 @@ const OrderSummary: React.FC<Props> = ({
         <div title={t('liquidationHint')}>
           <dt>{t('liquidation')}</dt>
           <dd>{liquidation !== null ? displayPrice(liquidation, market.szDecimals, market.kind) : '—'}</dd>
+        </div>
+      ) : null}
+      {isTriggerType(type) ? (
+        <div title={t('triggerHint')}>
+          <dt>{t('triggerPrice')}</dt>
+          <dd>{show(triggerPx)}</dd>
+        </div>
+      ) : null}
+      {type === 'scale' ? (
+        <div>
+          <dt>{t('scaleLadder')}</dt>
+          <dd>
+            {rungs.length
+              ? t('scaleLadderValue', {
+                  count: rungs.length,
+                  start: show(rungs[0].price),
+                  end: show(rungs[rungs.length - 1].price),
+                })
+              : '—'}
+          </dd>
+        </div>
+      ) : null}
+      {type === 'twap' ? (
+        <div title={t('twapHint')}>
+          <dt>{t('runtime')}</dt>
+          <dd>{twapMinutes ? t('runtimeValue', { minutes: twapMinutes }) : '—'}</dd>
         </div>
       ) : null}
       <div>
@@ -54,7 +90,7 @@ const OrderSummary: React.FC<Props> = ({
         <dt>{t('marginRequired')}</dt>
         <dd>{notional > 0 && market.kind === 'perp' ? formatUsdValue(notional / leverage) : '—'}</dd>
       </div>
-      {type === 'market' ? (
+      {fillsAtMarket(type) && type !== 'twap' ? (
         <div title={t('slippageHint', { price: limitPrice || '—' })}>
           <dt>{t('slippage')}</dt>
           <dd className={styles.accentValue}>{t('slippageMax', { pct: +(slippage * 100).toFixed(2) })}</dd>

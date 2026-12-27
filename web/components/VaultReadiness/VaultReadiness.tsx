@@ -1,78 +1,120 @@
 'use client';
 
-import React, { useEffect, useRef } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import clsx from 'clsx';
 import { useTranslations } from 'next-intl';
 import type { Address } from 'viem';
 
+import { studioHref } from '@/components/Studio/tabs';
+import { Link } from '@/i18n/routing';
 import type { VaultDetails } from '@/lib/hooks/useVault';
 import { loadAgentKey } from '@/lib/hyperliquid/agentKey';
 import { applyReferral } from '@/lib/hyperliquid/referral';
+import { useTermsAcceptance } from '@/lib/hooks/useTermsAcceptance';
 import { useVaultActions } from '@/lib/hooks/useVaultActions';
+import { accountKeys } from '@/lib/vaults/sources/account';
 import type { ReadinessStep } from '@/lib/hooks/useVaultReadiness';
-import Button from '@/ui/Button/Button';
-import Spinner from '@/ui/Spinner/Spinner';
+import { nextSetupStep } from '@/lib/vaults/setupSteps';
+import Button, { buttonClass } from '@/ui/Button/Button';
 
+import SetupSteps from './SetupSteps';
 import styles from './VaultReadiness.module.scss';
 
 type Props = { vault: Address; details: VaultDetails; steps: ReadinessStep[]; isLeader: boolean; compact?: boolean };
 
-/** "Getting your vault ready": each step with its live state, instead of order errors right after creation. */
+/**
+ * "Finish setting up your vault": the whole setup list (setupSteps, read from the chain and Hyperliquid, so it is the
+ * same after a reload) with the next step named first and, when it needs the leader, its button.
+ */
 const VaultReadiness: React.FC<Props> = ({ vault, details, steps, isLeader, compact = false }) => {
   const t = useTranslations('Readiness');
+  const ts = useTranslations('Setup');
   const actions = useVaultActions(vault);
-  const current = steps.find((step) => !step.done)?.key;
+  const queryClient = useQueryClient();
+  const { ensureAccepted } = useTermsAcceptance();
   // Once the API key generated in this browser is live on Hyperliquid, it sets the platform referral code (signed by
-  // the key, not the wallet). Best effort, once per visit; the API key card has a button for it too.
+  // the key, not the wallet): once per visit by itself, and from the step's button. A refusal is shown, not skipped.
   const keyLive = steps.some((step) => step.key === 'key' && step.done);
+  const referralOpen = steps.some((step) => step.key === 'referral' && !step.done);
+  const [referralBusy, setReferralBusy] = useState(false);
+  const [referralError, setReferralError] = useState<string | null>(null);
+  // Read in an effect: the key lives in this browser's storage, which the server render does not have.
+  const [keyHere, setKeyHere] = useState(false);
+  useEffect(() => {
+    const key = isLeader ? loadAgentKey(vault) : null;
+    setKeyHere(Boolean(key && key.address.toLowerCase() === details.state.agent.toLowerCase()));
+  }, [isLeader, vault, details.state.agent]);
+  const setReferral = useCallback(
+    async (attempts: number) => {
+      const key = loadAgentKey(vault);
+      if (!key) return;
+      setReferralBusy(true);
+      const result = await applyReferral(key, attempts);
+      setReferralBusy(false);
+      setReferralError(result.ok ? null : result.reason || ts('referralUnknown'));
+      await queryClient.invalidateQueries({ queryKey: accountKeys.referral(vault) });
+    },
+    [vault, queryClient, ts],
+  );
   const referralTried = useRef(false);
   useEffect(() => {
-    if (!isLeader || !keyLive || referralTried.current) return;
-    const key = loadAgentKey(vault);
-    if (!key || key.address.toLowerCase() !== details.state.agent.toLowerCase()) return;
+    if (!isLeader || !keyLive || !referralOpen || !keyHere || referralTried.current) return;
     referralTried.current = true;
-    void applyReferral(key, 3);
-  }, [isLeader, keyLive, vault, details.state.agent]);
+    void setReferral(3);
+  }, [isLeader, keyLive, referralOpen, keyHere, setReferral]);
+
+  const next = nextSetupStep(steps);
+  const activateButton =
+    next?.key === 'activate' && isLeader ? (
+      <Button
+        size="small"
+        loading={actions.pending}
+        onClick={() => actions.activate()}
+      >
+        {t('activate')}
+      </Button>
+    ) : next?.key === 'referral' && isLeader ? (
+      keyHere ? (
+        <Button
+          size="small"
+          theme="secondary"
+          loading={referralBusy}
+          onClick={async () => {
+            if (await ensureAccepted()) await setReferral(1);
+          }}
+        >
+          {ts('setReferral')}
+        </Button>
+      ) : (
+        <span>{ts('referralOtherBrowser')}</span>
+      )
+    ) : next?.key === 'key' && next.wallet && isLeader ? (
+      <Link
+        href={studioHref(vault, 'settings')}
+        className={buttonClass({ size: 'small', theme: 'secondary' })}
+      >
+        {ts('openSettings')}
+      </Link>
+    ) : null;
 
   return (
-    <div className={clsx(styles.box, compact && styles.compact)}>
-      <strong>{t('title')}</strong>
-      <ol className={styles.steps}>
-        {steps.map((step) => (
-          <li
-            key={step.key}
-            className={clsx(step.done ? styles.done : step.key === current ? styles.now : styles.later)}
-          >
-            {step.key === current && !step.done ? (
-              <Spinner className={styles.dot} />
-            ) : (
-              <span
-                className={styles.dot}
-                aria-hidden="true"
-              />
-            )}
-            <span>
-              {t(`steps.${step.key}`)}
-              {step.key === current ? (
-                <em>
-                  {' '}
-                  — {step.key === 'key' && /^0x0+$/.test(details.state.agent) ? t('noKey') : t(`waiting.${step.key}`)}
-                </em>
-              ) : null}
-            </span>
-          </li>
-        ))}
-      </ol>
-      {current === 'activated' && isLeader ? (
-        <Button
-          fullwidth
-          loading={actions.pending}
-          onClick={() => actions.activate()}
-        >
-          {t('activate')}
-        </Button>
-      ) : null}
+    <div
+      className={clsx(styles.box, compact && styles.compact)}
+      role="region"
+      aria-label={ts('title')}
+    >
+      <strong>{ts('title')}</strong>
+      {next ? <p className={styles.next}>{ts('banner', { step: ts(`steps.${next.key}`) })}</p> : null}
+      <SetupSteps
+        steps={steps}
+        signing={actions.pending && next?.key === 'activate' ? 'activate' : null}
+        action={activateButton}
+      />
       {actions.error ? <p className={styles.error}>{actions.error}</p> : null}
+      {referralError && referralOpen ? (
+        <p className={styles.error}>{ts('referralFailed', { reason: referralError })}</p>
+      ) : null}
       {details.state.emergency ? <p className={styles.error}>{t('stopped')}</p> : null}
     </div>
   );

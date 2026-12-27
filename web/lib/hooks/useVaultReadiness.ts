@@ -10,17 +10,23 @@ import { useCoreAccount } from '@/lib/hooks/useCoreAccount';
 import type { VaultDetails } from '@/lib/hooks/useVault';
 import { getInfoClient } from '@/lib/hyperliquid/clients';
 import { TradingMode } from '@/lib/types/vault';
+import { sameAddress } from '@/lib/utils/address';
+import { referralEnabled, useReferral } from '@/lib/hooks/useReferral';
+import { nextSetupStep, setupSteps, tradeReady, type SetupStep } from '@/lib/vaults/setupSteps';
 
-export type ReadinessStep = { key: 'activated' | 'funded' | 'key'; done: boolean };
+export type ReadinessStep = SetupStep;
 
 /**
- * What a new vault still needs before its leader can trade: the seed arriving on Hyperliquid and, in API-key mode,
- * activation (the first deposit does it too) and the API key registered there. Polls until everything is done.
+ * Where a vault's setup stands, from the chain and Hyperliquid (so a reload shows the same thing): the full list of
+ * setupSteps with the steps before creation done, the seed arriving on Hyperliquid and, in API-key mode, activation
+ * (the first deposit does it too), the API key registered there and the platform referral code set on the account
+ * (optional: `tradeReady` does not wait for it). Polls until everything is done.
  */
 export function useVaultReadiness(vault: Address, details: VaultDetails | null) {
   const strict = details?.state.mode === TradingMode.Strict;
   const agent = details?.state.agent ?? zeroAddress;
   const core = useCoreAccount(vault);
+  const activated = Boolean(details?.state.activated);
 
   const localAgent = useReadContract({
     address: deployment?.localCore,
@@ -28,31 +34,36 @@ export function useVaultReadiness(vault: Address, details: VaultDetails | null) 
     functionName: 'agentOf',
     args: [vault],
     chainId: chain.id,
-    query: { enabled: isLocal && !strict && Boolean(deployment?.localCore), refetchInterval: 3_000 },
+    query: {
+      enabled: Boolean(details) && isLocal && !strict && Boolean(deployment?.localCore),
+      refetchInterval: (query) => (sameAddress(query.state.data, agent) && agent !== zeroAddress ? false : 3_000),
+    },
   });
   const liveAgents = useQuery({
     queryKey: ['extra-agents', vault],
-    enabled: !isLocal && !strict && agent !== zeroAddress,
-    refetchInterval: 5_000,
+    enabled: Boolean(details) && !isLocal && !strict && agent !== zeroAddress,
+    refetchInterval: (query) => (query.state.data?.some((a) => sameAddress(a.address, agent)) ? 60_000 : 5_000),
     queryFn: () => getInfoClient().extraAgents({ user: vault }),
   });
 
-  if (!details) return { ready: false, steps: [] as ReadinessStep[], loading: true };
-  const { state } = details;
-  const keyDone = strict
+  const referral = useReferral(vault, Boolean(details) && !strict);
+
+  if (!details)
+    return { ready: false, tradeReady: false, steps: [] as ReadinessStep[], next: null, loading: true, referral };
+  const keyLive = strict
     ? true
     : isLocal
-      ? (localAgent.data ?? zeroAddress).toLowerCase() === agent.toLowerCase() && agent !== zeroAddress
-      : Boolean(liveAgents.data?.some((a) => a.address.toLowerCase() === agent.toLowerCase()));
-  // Strict mode needs no activation step: the leader's first order activates the vault in the same transaction.
-  const steps: ReadinessStep[] = [
-    { key: 'funded', done: (core.data?.accountValue ?? 0) > 0 },
-    ...(strict
-      ? []
-      : [
-          { key: 'activated' as const, done: state.activated },
-          { key: 'key' as const, done: keyDone },
-        ]),
-  ];
-  return { ready: steps.every((step) => step.done), steps, loading: false };
+      ? sameAddress(localAgent.data, agent) && agent !== zeroAddress
+      : Boolean(liveAgents.data?.some((a) => sameAddress(a.address, agent)));
+  const steps = setupSteps({
+    strict,
+    created: true,
+    funded: (core.data?.accountValue ?? 0) > 0,
+    activated,
+    hasAgent: agent !== zeroAddress,
+    keyLive,
+    referral: !strict && referralEnabled && referral.isSuccess ? referral.data !== null : undefined,
+  });
+  const next = nextSetupStep(steps);
+  return { ready: next === null, tradeReady: tradeReady(steps), steps, next, loading: false, referral };
 }

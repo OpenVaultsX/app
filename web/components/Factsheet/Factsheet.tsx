@@ -18,6 +18,7 @@ import { Link } from '@/i18n/routing';
 import { explorerUrl } from '@/lib/config/network';
 import { useOutsideFunds } from '@/lib/hooks/useOutsideFunds';
 import { useVault } from '@/lib/hooks/useVault';
+import { useOurVaultDetail } from '@/lib/hooks/useVaultDetail';
 import { useVaultHistory } from '@/lib/hooks/useVaultHistory';
 import { useVaultReadiness } from '@/lib/hooks/useVaultReadiness';
 import { useVaultStats } from '@/lib/hooks/useVaultStats';
@@ -30,9 +31,11 @@ import {
   formatFraction,
   formatSharePrice,
   formatSignedFraction,
+  sharesToNumber,
   shortAddress,
   usdcToNumber,
 } from '@/lib/utils/format';
+import { kindOfMode } from '@/lib/vaults/kinds';
 import { hasMonth, STAKE_FULL } from '@/lib/vaults/discover';
 import { DAY } from '@/lib/vaults/stats';
 import Button from '@/ui/Button/Button';
@@ -51,8 +54,11 @@ import Protect from './Protect';
  */
 const Factsheet: React.FC<{ vault: Address }> = ({ vault }) => {
   const t = useTranslations('Factsheet');
+  const tc = useTranslations('PerfChart');
   const { details, user, isLoading, error } = useVault(vault);
   const history = useVaultHistory(vault);
+  const priceNow = details?.sharePrice != null ? sharesToNumber(details.sharePrice) : null;
+  const detail = useOurVaultDetail(vault, details ? kindOfMode(details.state.mode) : 'public', priceNow);
   const { byAddress, stats } = useVaultStats();
   const stat = byAddress(vault);
   const [tab, setTab] = useState<FactsheetTab>('positions');
@@ -85,11 +91,15 @@ const Factsheet: React.FC<{ vault: Address }> = ({ vault }) => {
 
   const isLeader = sameAddress(user, details.state.leader);
   const strict = details.state.mode === TradingMode.Strict;
-  const points = (history.data?.points ?? []).map((p) => ({ time: p.time, value: p.sharePrice }));
+  // The share price's 24-hour change from the samples (with the price now as the last point); a vault younger than a
+  // day shows its change since launch instead (shares start at $1.0000), whatever the samples did.
+  const points = detail.series.byPeriod.allTime.price ?? [];
   const last = points.at(-1);
   const dayAgo = last ? points.filter((p) => p.time <= last.time - DAY).at(-1) : undefined;
   const day = last && dayAgo ? last.value / dayAgo.value - 1 : null;
-  const fresh = points.length < 2;
+  const sinceLaunch = priceNow !== null ? priceNow - 1 : null;
+  const series = detail.series;
+  const failedSamples = series.priceSamples?.failed ?? 0;
   const openTab = (next: FactsheetTab) => {
     setTab(next);
     tabsRef.current?.scrollIntoView({ block: 'start', behavior: 'smooth' });
@@ -120,23 +130,24 @@ const Factsheet: React.FC<{ vault: Address }> = ({ vault }) => {
           >
             {strict ? t('manage') : t('apiKey')}
           </Link>
-          {strict ? (
-            <Link
-              href={terminalHref(vault)}
-              className={styles.stripLink}
-            >
-              {t('terminal')}
-            </Link>
-          ) : null}
+          <Link
+            href={terminalHref(vault)}
+            className={styles.stripLink}
+          >
+            {t('terminal')}
+          </Link>
         </div>
       ) : null}
       {details.state.emergency ? <EmergencyPanel vault={vault} /> : null}
       <SuspicionNotice suspicion={suspicion} />
-      <OutsideFunds
-        vault={vault}
-        items={outside.items}
-        total={outside.total}
-      />
+      {/* An API vault is on the leader's conscience: no "outside the share price" warning (owner, 2026-12-27). */}
+      {details.state.mode === TradingMode.Strict ? (
+        <OutsideFunds
+          vault={vault}
+          items={outside.items}
+          total={outside.total}
+        />
+      ) : null}
       {isLeader && !readiness.ready && !readiness.loading && !details.state.emergency ? (
         <VaultReadiness
           vault={vault}
@@ -195,99 +206,47 @@ const Factsheet: React.FC<{ vault: Address }> = ({ vault }) => {
         </div>
       </header>
 
-      <dl className={styles.kstrip}>
-        <KeyFigure
-          label={t('k.price')}
-          value={details.sharePrice ? formatSharePrice(details.sharePrice) : '—'}
-          sub={
-            fresh ? (
-              t('k.priceStart')
-            ) : (
-              <>
-                <span className={(day ?? 0) >= 0 ? styles.up : styles.dn}>{formatSignedFraction(day)}</span>{' '}
-                {t('k.day')}
-              </>
-            )
-          }
-        />
-        <KeyFigure
-          label={t('k.tvl')}
-          value={formatCompactUsd(stat?.tvl ?? usdcToNumber(details.netAssets ?? 0n))}
-          sub={t('k.tvlSub')}
-        />
-        <KeyFigure
-          label={t('k.month')}
-          value={
-            stat && hasMonth(stat) && !stat.stopped
-              ? formatSignedFraction(stat.month, 1)
-              : stat?.stopped
-                ? '—'
-                : t('k.new')
-          }
-          sub={stat && !hasMonth(stat) && !stat.stopped ? t('k.days', { days: stat.ageDays ?? 0 }) : t('k.monthSub')}
-          tone={stat && hasMonth(stat) && !stat.stopped ? ((stat.month ?? 0) >= 0 ? styles.up : styles.dn) : undefined}
-        />
-        <KeyFigure
-          label={t('k.all')}
-          value={formatSignedFraction(stat?.sinceLaunch ?? null, 1)}
-          sub={t('k.record', { days: stat?.ageDays ?? 0 })}
-          tone={(stat?.sinceLaunch ?? 0) >= 0 ? styles.up : styles.dn}
-        />
-        <KeyFigure
-          label={t('k.drawdown')}
-          value={formatDrawdown(stat?.maxDrawdown)}
-          sub={t('k.drawdownSub')}
-          tone={stat?.maxDrawdown ? styles.dn : undefined}
-        />
-        <KeyFigure
-          label={t('k.depositors')}
-          value={stat?.depositors ?? '—'}
-          sub={inProfit !== null ? t('k.inProfit', { pct: formatFraction(inProfit, 0) }) : undefined}
-        >
-          {inProfit !== null ? (
-            <DotBar
-              value={inProfit}
-              max={1}
-              rows={2}
-              tone="up"
-              label={t('k.inProfitLabel')}
-              text={t('k.inProfit', { pct: formatFraction(inProfit, 0) })}
-            />
-          ) : null}
-        </KeyFigure>
-        <KeyFigure
-          label={t('k.stake')}
-          value={formatFraction(stat?.leaderStake ?? null, 0)}
-          sub={
-            stat?.leaderStakeUsd != null ? t('k.stakeSub', { usd: formatCompactUsd(stat.leaderStakeUsd) }) : undefined
-          }
-        >
-          {stat?.leaderStake ? (
-            <DotBar
-              value={stat.leaderStake}
-              max={STAKE_FULL}
-              rows={2}
-              label={t('k.stake')}
-              text={t('k.stakeText', { pct: formatFraction(stat.leaderStake, 0) })}
-            />
-          ) : null}
-        </KeyFigure>
-      </dl>
-
       <div className={styles.vgrid}>
         <section
           className={styles.vchart}
           aria-label={t('chart.label')}
         >
           <HistoryChart
-            points={points}
-            label={t('k.price')}
-            value={details.sharePrice ? formatSharePrice(details.sharePrice) : '—'}
+            data={series.byPeriod}
+            valueLabel={series.source === 'portfolio' ? tc('accountValue') : tc('tvl')}
             ariaLabel={t('chart.aria', { name: details.name })}
+            captions={
+              series.source === 'portfolio' && series.scope === 'perp'
+                ? { pnl: t('chart.captionPnl'), value: t('chart.captionValue'), return: t('chart.captionReturn') }
+                : undefined
+            }
+            note={(_period, mode) =>
+              mode === 'price'
+                ? failedSamples > 0
+                  ? t('chart.samplesFailed', { failed: failedSamples, asked: series.priceSamples?.asked ?? 0 })
+                  : t('chart.priceNote')
+                : series.source === 'portfolio'
+                  ? t('chart.accountNote')
+                  : series.status === 'error'
+                    ? t('chart.accountFailed')
+                    : null
+            }
             empty={
               <div className={styles.empty}>
-                <h3>{history.isLoading ? t('chart.loading') : t('chart.none')}</h3>
-                {history.isLoading ? null : <p>{t('chart.noneBody')}</p>}
+                <h3>
+                  {series.status === 'loading'
+                    ? t('chart.loading')
+                    : series.status === 'error'
+                      ? t('chart.failed')
+                      : t('chart.none')}
+                </h3>
+                <p>
+                  {series.status === 'error'
+                    ? t('chart.failedBody')
+                    : series.status === 'ready'
+                      ? t('chart.noneBody')
+                      : null}
+                </p>
               </div>
             }
           />
@@ -303,6 +262,92 @@ const Factsheet: React.FC<{ vault: Address }> = ({ vault }) => {
             onTerms={() => openTab('terms')}
           />
         </aside>
+        <dl className={clsx(styles.kstrip, styles.vkeys)}>
+          <KeyFigure
+            label={t('k.price')}
+            value={details.sharePrice ? formatSharePrice(details.sharePrice) : '—'}
+            sub={
+              day !== null ? (
+                <>
+                  <span className={day >= 0 ? styles.up : styles.dn}>{formatSignedFraction(day, 1)}</span> {t('k.day')}
+                </>
+              ) : sinceLaunch !== null ? (
+                <>
+                  <span className={sinceLaunch >= 0 ? styles.up : styles.dn}>
+                    {formatSignedFraction(sinceLaunch, 2)}
+                  </span>{' '}
+                  {t('k.sinceLaunch')}
+                </>
+              ) : (
+                t('k.priceStart')
+              )
+            }
+          />
+          <KeyFigure
+            label={t('k.tvl')}
+            value={formatCompactUsd(stat?.tvl ?? usdcToNumber(details.netAssets ?? 0n))}
+            sub={t('k.tvlSub')}
+          />
+          <KeyFigure
+            label={t('k.month')}
+            value={
+              stat && hasMonth(stat) && !stat.stopped
+                ? formatSignedFraction(stat.month, 1)
+                : stat?.stopped
+                  ? '—'
+                  : t('k.new')
+            }
+            sub={stat && !hasMonth(stat) && !stat.stopped ? t('k.days', { days: stat.ageDays ?? 0 }) : t('k.monthSub')}
+            tone={
+              stat && hasMonth(stat) && !stat.stopped ? ((stat.month ?? 0) >= 0 ? styles.up : styles.dn) : undefined
+            }
+          />
+          <KeyFigure
+            label={t('k.all')}
+            value={formatSignedFraction(stat?.sinceLaunch ?? null, 1)}
+            sub={t('k.record', { days: stat?.ageDays ?? 0 })}
+            tone={(stat?.sinceLaunch ?? 0) >= 0 ? styles.up : styles.dn}
+          />
+          <KeyFigure
+            label={t('k.drawdown')}
+            value={formatDrawdown(stat?.maxDrawdown)}
+            sub={t('k.drawdownSub')}
+            tone={stat?.maxDrawdown ? styles.dn : undefined}
+          />
+          <KeyFigure
+            label={t('k.depositors')}
+            value={stat?.depositors ?? '—'}
+            sub={inProfit !== null ? t('k.inProfit', { pct: formatFraction(inProfit, 0) }) : undefined}
+          >
+            {inProfit !== null ? (
+              <DotBar
+                value={inProfit}
+                max={1}
+                rows={2}
+                tone="up"
+                label={t('k.inProfitLabel')}
+                text={t('k.inProfit', { pct: formatFraction(inProfit, 0) })}
+              />
+            ) : null}
+          </KeyFigure>
+          <KeyFigure
+            label={t('k.stake')}
+            value={formatFraction(stat?.leaderStake ?? null, 0)}
+            sub={
+              stat?.leaderStakeUsd != null ? t('k.stakeSub', { usd: formatCompactUsd(stat.leaderStakeUsd) }) : undefined
+            }
+          >
+            {stat?.leaderStake ? (
+              <DotBar
+                value={stat.leaderStake}
+                max={STAKE_FULL}
+                rows={2}
+                label={t('k.stake')}
+                text={t('k.stakeText', { pct: formatFraction(stat.leaderStake, 0) })}
+              />
+            ) : null}
+          </KeyFigure>
+        </dl>
         <section
           ref={tabsRef}
           className={styles.vtabs}

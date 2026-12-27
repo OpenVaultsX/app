@@ -1,6 +1,7 @@
 'use client';
 
 import { zeroAddress, type Address } from 'viem';
+import { useRef } from 'react';
 import { useAccount, useReadContracts } from 'wagmi';
 
 import { usdcAddress } from '@/lib/config/network';
@@ -62,7 +63,12 @@ export function useVault(vault: Address) {
     query: { enabled: Boolean(user), refetchInterval: 10_000 },
   });
 
-  const details = parseVaultDetails(vaultReads.data);
+  // A refetch the RPC refused (rate limit, a lagging node) must not blank a vault that has loaded: keep the last good
+  // read until a new one arrives.
+  const lastDetails = useRef<VaultDetails | null>(null);
+  const fresh = parseVaultDetails(vaultReads.data);
+  if (fresh) lastDetails.current = fresh;
+  const details = fresh ?? lastDetails.current;
 
   let position: UserPosition | null = null;
   const u = userReads.data;
@@ -75,5 +81,5 @@ export function useVault(vault: Address) {
     };
   }
 
-  return { details, position, user, isLoading: vaultReads.isLoading, error: vaultReads.error };
+  return { details, position, user, isLoading: vaultReads.isLoading, error: details ? null : vaultReads.error };
 }

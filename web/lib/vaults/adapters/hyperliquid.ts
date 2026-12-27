@@ -1,10 +1,10 @@
 import type { Address } from 'viem';
 
-import { historyFromPortfolio, type PortfolioPeriod } from '@/lib/performance/portfolio';
+import { returnOver } from '@/lib/performance/metrics';
+import { historyFromPortfolio, portfolioWindows, type PortfolioPeriod } from '@/lib/performance/portfolio';
 
 import type { ListedVault } from '../listing';
-import { monthFromApr } from '../listing';
-import { DAY, windowDrawdown, type GapField, type GapReason, type VaultStats } from '../stats';
+import { DAY, returnOverWindow, WEEK, windowDrawdown, type GapField, type GapReason, type VaultStats } from '../stats';
 
 /**
  * The one place a native Hyperliquid vault becomes VaultStats. Two Hyperliquid sources feed it:
@@ -37,7 +37,13 @@ export type HyperliquidDetailFigures = {
   history: { time: number; value: number }[];
   /** USD: the latest account value in the portfolio history. */
   tvl: number;
+  /** Time-weighted returns of the PnL index over the last 24 hours, 7 days and 30 days (stats.ts
+   *  `returnOverWindow`): the same definition as our vaults' (adapters/ours.ts). */
+  day: number | null;
+  week: number | null;
   month: number | null;
+  /** Hyperliquid's own APR (`vaultDetails.apr`), kept only as a secondary figure for the vault page. */
+  apr: number | null;
   sinceLaunch: number | null;
   maxDrawdown: number | null;
   monthDrawdown: number | null;
@@ -59,10 +65,21 @@ export const hyperliquidLockupSeconds = (relationship: 'normal' | 'parent' | 'ch
 const depositorsOf = (followers: HyperliquidDetailsInput['followers']) =>
   followers.filter((f) => f.user !== 'Leader' && Number(f.vaultEquity) > 0);
 
+/**
+ * The 30-day return every vault is ranked on (Discover, vault of the week, top this month): the change of the PnL index
+ * (historyFromPortfolio, a time-weighted return from the account's `portfolio`) over the last 30 days. The same function
+ * serves our vaults (adapters/ours.ts), so the two kinds compare like with like; Hyperliquid's APR × 30 / 365 is a
+ * different figure (Hyperliquid's own method) and is no longer ranked on.
+ */
+export function monthReturn(points: readonly { time: number; sharePrice: number }[]): number | null {
+  if (points.length < 2) return null;
+  return returnOver(points as { time: number; sharePrice: number; nav: number; earned: number }[], MONTH);
+}
+
 /** Every figure vaultDetails gives, on VaultStats' definitions. */
 export function hyperliquidDetailFigures(details: HyperliquidDetailsInput): HyperliquidDetailFigures {
-  const periods = Object.fromEntries(details.portfolio) as Partial<Record<string, PortfolioPeriod>>;
-  const points = historyFromPortfolio({ allTime: periods.allTime, month: periods.month, week: periods.week });
+  const { windows } = portfolioWindows(details.portfolio);
+  const points = historyFromPortfolio({ allTime: windows.allTime, month: windows.month, week: windows.week });
   const history = points.map((p) => ({ time: p.time, value: p.sharePrice }));
   const first = history[0]?.value;
   const last = history.at(-1)?.value;
@@ -77,7 +94,10 @@ export function hyperliquidDetailFigures(details: HyperliquidDetailsInput): Hype
   return {
     history,
     tvl: points.at(-1)?.nav ?? 0,
-    month: monthFromApr(details.apr),
+    day: returnOverWindow(history, DAY),
+    week: returnOverWindow(history, WEEK),
+    month: monthReturn(points),
+    apr: Number.isFinite(details.apr) ? details.apr : null,
     sinceLaunch: history.length >= 2 && first && last !== undefined ? last / first - 1 : null,
     maxDrawdown: history.length >= 2 ? worst : null,
     monthDrawdown: windowDrawdown(history, MONTH),
@@ -122,7 +142,9 @@ export function hyperliquidStats(
     medianResult: 'hlNotGiven',
     flowDay: 'hlNotGiven',
     ageDays: row ? 'hlNotGiven' : 'loading',
-    month: row || f ? 'hlNotGiven' : 'loading',
+    day: f ? 'noRecord' : pending,
+    week: f ? 'noRecord' : pending,
+    month: f ? 'noRecord' : pending,
   };
   if (f) {
     if (f.depositorsCapped) gaps.inProfit = 'hlCapped';
@@ -150,7 +172,9 @@ export function hyperliquidStats(
     depositsClosed: f?.depositsClosed ?? false,
     tvl,
     sharePrice: null,
-    month: row?.month ?? f?.month ?? null,
+    day: f?.day ?? null,
+    week: f?.week ?? null,
+    month: f?.month ?? null,
     sinceLaunch: f?.sinceLaunch ?? null,
     maxDrawdown: f?.maxDrawdown ?? null,
     monthDrawdown: f?.monthDrawdown ?? null,

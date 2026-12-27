@@ -31,6 +31,8 @@ export function useCreateVault(
   const tx = useTx();
   const { ensureAccepted } = useTermsAcceptance();
   const [step, setStep] = useState<Step>('form');
+  // The Terms are signed once per wallet; after that `ensureAccepted` answers at once, so this only lights the step.
+  const [termsSigned, setTermsSigned] = useState(false);
   const [agentKey, setAgentKey] = useState<AgentKey | null>(null);
   const factory = deployment?.factory;
 
@@ -43,7 +45,9 @@ export function useCreateVault(
   const onSubmit = async (input: CreateVaultFormValues) => {
     if (!factory || !address) return;
     // The signed Terms first, before a key is made or the wallet is asked for anything.
-    if (!(await ensureAccepted())) return;
+    setStep('terms');
+    if (!(await ensureAccepted())) return setStep('form');
+    setTermsSigned(true);
     // API-key mode with no key given: create one here, so the new vault can trade from this browser right away.
     let key = agentKey;
     if (input.mode === TradingMode.Agent && !input.initialAgent && !key) {
@@ -96,11 +100,12 @@ export function useCreateVault(
     const vault = event.args.vault as Address;
     // Only a key generated here is ours to keep; an address typed in belongs to a key held elsewhere.
     if (key && values.initialAgent.toLowerCase() === key.address.toLowerCase()) saveAgentKey(vault, key);
+    setStep('created');
 
     // No activation transaction: the vault activates itself on its first deposit, order or withdrawal; in API-key
     // mode the vault page offers it to trade before that, and applies the referral code once the key is live.
     router.push(`/vault/${vault}`);
   };
 
-  return { step, agentKey, generateKey, onSubmit, txError: tx.error };
+  return { step, termsSigned, agentKey, generateKey, onSubmit, txError: tx.error };
 }

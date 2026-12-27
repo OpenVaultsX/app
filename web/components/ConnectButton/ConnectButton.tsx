@@ -8,6 +8,7 @@ import { useAccount, useConnect, useDisconnect, useSwitchChain, type Connector }
 
 import { Link } from '@/i18n/routing';
 import { chain, explorerUrl } from '@/lib/config/network';
+import { useHydrated } from '@/lib/hooks/useHydrated';
 import { useHyperEvmBalances } from '@/lib/hooks/useHyperEvmBalances';
 import { formatUsd, shortAddress } from '@/lib/utils/format';
 import Button from '@/ui/Button/Button';
@@ -25,9 +26,14 @@ function useWallets(connectors: readonly Connector[]) {
   return unique.length > 0 ? unique : connectors;
 }
 
+const DISCONNECTED = { address: undefined, chainId: undefined, isConnected: false, status: 'disconnected' } as const;
+
 const ConnectButton: React.FC = () => {
   const t = useTranslations('Wallet');
-  const { address, chainId, isConnected, status } = useAccount();
+  // While React hydrates, the wallet the server saw (none): wagmi may already have restored it from localStorage.
+  const hydrated = useHydrated();
+  const account = useAccount();
+  const { address, chainId, isConnected, status } = hydrated ? account : DISCONNECTED;
   const { connect, connectors, isPending, error: connectError, reset: resetConnect } = useConnect();
   const { disconnect } = useDisconnect();
   const { switchChain, isPending: isSwitching, error: switchError, reset: resetSwitch } = useSwitchChain();

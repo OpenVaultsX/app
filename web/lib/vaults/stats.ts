@@ -31,6 +31,8 @@ export type GapReason = 'loading' | 'unavailable' | 'noRecord' | 'hlNoShares' | 
 /** The figures that can carry a gap reason. */
 export type GapField =
   | 'sharePrice'
+  | 'day'
+  | 'week'
   | 'month'
   | 'sinceLaunch'
   | 'maxDrawdown'
@@ -59,8 +61,12 @@ export type VaultStats = {
   tvl: number;
   /** USDC per share. Hyperliquid: null ('hlNoShares'), its vaults keep equity per depositor. */
   sharePrice: number | null;
-  /** 30-day return. Ours: share-price change over 30 days. Hyperliquid: its `apr` × 30 / 365 (the APR is the 30-day
-   *  return annualised without compounding), the same number app.hyperliquid.xyz shows. */
+  /** Returns over the last 24 hours and 7 days: `returnOverWindow` on `history`, the same PnL-index definition as
+   *  `month` and `sinceLaunch`, for every kind of vault. Optional only for drafts (the create form's preview). */
+  day?: number | null;
+  week?: number | null;
+  /** 30-day return: `returnOverWindow(history, 30 days)`. Ours: the PnL index of the vault's Hyperliquid account
+   *  (share-price samples on the devnet). Hyperliquid: the PnL index from vaultDetails, not its `apr` × 30 / 365. */
   month: number | null;
   /** Change since the first record. Ours: share price. Hyperliquid: the PnL index (`history`) from vaultDetails. */
   sinceLaunch: number | null;
@@ -117,6 +123,29 @@ export function gapOf(vault: Pick<VaultStats, 'gaps'> & Partial<VaultStats>, fie
   return missing ? vault.gaps?.[field] : undefined;
 }
 
+/**
+ * Change of a history over its last `seconds` (the whole record for null): the last point against the last point at or
+ * before the window's start, or the first point when the record is younger than the window. The one definition of a
+ * return over a period for every kind of vault, whatever series the adapter built (the PnL index of the vault's
+ * Hyperliquid account, share-price samples on the devnet). Null under two points or from a start at or below zero.
+ */
+export function returnOverWindow(
+  history: readonly { time: number; value: number }[],
+  seconds: number | null,
+): number | null {
+  if (history.length < 2) return null;
+  const last = history[history.length - 1];
+  let start = history[0];
+  if (seconds !== null) {
+    const from = last.time - seconds;
+    for (const point of history) {
+      if (point.time > from) break;
+      start = point;
+    }
+  }
+  return start.value > 0 ? last.value / start.value - 1 : null;
+}
+
 /** Largest fall from a peak over the last `seconds` of a history (the window ends at its last point). */
 export function windowDrawdown(history: readonly { time: number; value: number }[], seconds: number): number | null {
   const end = history.at(-1)?.time;
@@ -137,8 +166,9 @@ export function leaderLabel(vault: Pick<VaultStats, 'leader' | 'profile'>, short
   return name ? name : short(vault.leader);
 }
 
-/** Seconds in a day. */
+/** Seconds in a day and in a week. */
 export const DAY = 86_400;
+export const WEEK = 7 * DAY;
 
 /** One holder at the end of the history: what their shares are worth and what they made. */
 export type HolderResult = {

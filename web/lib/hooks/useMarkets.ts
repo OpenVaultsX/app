@@ -1,6 +1,6 @@
 'use client';
 
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { isLocal, LOCAL_MARKETS, LOCAL_SPOTS } from '@/lib/config/network';
 import { getInfoClient } from '@/lib/hyperliquid/clients';
@@ -8,6 +8,7 @@ import { hip3Asset, spotAsset, type Market } from '@/lib/types/market';
 
 /** Perps of the default dex, spot pairs and HIP-3 perps (every builder dex), in Hyperliquid's own order. */
 export function useMarkets() {
+  const queryClient = useQueryClient();
   return useQuery({
     queryKey: ['markets', isLocal],
     staleTime: 5 * 60_000,
@@ -42,12 +43,18 @@ export function useMarkets() {
             coin: pair.name,
             label: `${base.name}/${quote.name}`,
             szDecimals: base.szDecimals,
+            token: base.index,
           },
         ];
       });
 
       // HIP-3: dex i of perpDexs (0 is the main dex) has order asset ids 100000 + i * 10000 + index (knowledge P5).
-      const dexes = await info.perpDexs();
+      // The same cache entry as usePerpDexs (useVaultLists), so the dex list is read once.
+      const dexes = await queryClient.fetchQuery({
+        queryKey: ['perp-dexs'],
+        staleTime: 10 * 60_000,
+        queryFn: () => info.perpDexs(),
+      });
       const hip3 = (
         await Promise.all(
           dexes.map(async (dex, i) => {

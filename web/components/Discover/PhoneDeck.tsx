@@ -22,7 +22,7 @@ import {
   type DeckMove,
   type DeckState,
 } from '@/lib/vaults/deck';
-import { hasMonth, isLedBy, pickVaults } from '@/lib/vaults/discover';
+import { hasPeriod, isLedBy, periodReturn, pickVaults, type Period } from '@/lib/vaults/discover';
 import type { VaultStats } from '@/lib/vaults/stats';
 import Button, { buttonClass } from '@/ui/Button/Button';
 
@@ -30,13 +30,13 @@ import Deck from './Deck';
 import Sheet from './Sheet';
 import styles from './Discover.module.scss';
 
-type Props = { list: VaultStats[]; empty: React.ReactNode; filters: React.ReactNode };
+type Props = { list: VaultStats[]; period: Period; empty: React.ReactNode; filters: React.ReactNode };
 
 /**
  * Discover on a phone: the swipe deck over the filtered list, with the filters and the saved vaults in bottom sheets.
  * Saved vaults can be picked (up to three) for the compare view. Skips last for the visit; saves are kept.
  */
-const PhoneDeck: React.FC<Props> = ({ list, empty, filters }) => {
+const PhoneDeck: React.FC<Props> = ({ list, period, empty, filters }) => {
   const t = useTranslations('Discover');
   const router = useRouter();
   const { address } = useAccount();
@@ -93,6 +93,7 @@ const PhoneDeck: React.FC<Props> = ({ list, empty, filters }) => {
       </div>
       <Deck
         cards={cards}
+        period={period}
         isOwn={(v) => isLedBy(v, address)}
         onMove={move}
         onUndo={state.history.length ? back : undefined}
@@ -155,7 +156,13 @@ const PhoneDeck: React.FC<Props> = ({ list, empty, filters }) => {
                     />
                     <Link href={vaultHref(v)}>{v.name}</Link>
                     <span className={styles.num}>
-                      {v.stopped ? t('card.final') : hasMonth(v) ? formatSignedFraction(v.month, 1) : t('card.new')}
+                      {v.stopped
+                        ? t('card.final')
+                        : periodReturn(v, period) === null
+                          ? '—'
+                          : hasPeriod(v, period)
+                            ? formatSignedFraction(periodReturn(v, period), 1)
+                            : t('card.new')}
                     </span>
                     <button
                       type="button"

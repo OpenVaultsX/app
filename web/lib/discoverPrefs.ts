@@ -1,4 +1,13 @@
 import { createStored } from '@/lib/hooks/useStored';
+import { DEFAULT_FILTER, isDiscoverFilter, type DiscoverFilter } from '@/lib/vaults/discover';
+
+/** The Discover filters (kind, period, order, the sliders, stopped vaults) as the visitor last left them. A stored
+ *  shape this version does not know falls back to the defaults. */
+export const useDiscoverFilter = createStored<DiscoverFilter>(
+  'openvaults:discover-filter',
+  DEFAULT_FILTER,
+  isDiscoverFilter,
+);
 
 /** How Discover lists all vaults on a desktop, and which card look it uses. */
 export const DISCOVER_VIEWS = ['cards', 'table'] as const;

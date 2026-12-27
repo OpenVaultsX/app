@@ -4,99 +4,140 @@ import React, { useState } from 'react';
 import clsx from 'clsx';
 import { useTranslations } from 'next-intl';
 
-import ShareChart, { DrawdownBand, worstDrawdown } from '@/components/ShareChart/ShareChart';
-import { windowed } from '@/lib/performance/metrics';
-import { formatFraction, formatSignedFraction } from '@/lib/utils/format';
-import { DAY } from '@/lib/vaults/stats';
+import ShareChart from '@/components/ShareChart/ShareChart';
+import { CHART_PERIODS, changeOf, ratioOf, type ChartPeriod, type PerfSeries } from '@/lib/performance/perfSeries';
+import { formatAxisUsd } from '@/lib/utils/chartAxis';
+import { formatSignedFraction, formatSignedUsd, formatUsdValue } from '@/lib/utils/format';
 
 import styles from './Factsheet.module.scss';
 
-const PERIODS = ['7', '30', '90', 'all'] as const;
-type Period = (typeof PERIODS)[number];
+/** USDC per share, as the key figures write it. */
+const priceText = (v: number) => `$${v.toFixed(4)}`;
+
+const MODES = ['pnl', 'value', 'return', 'price'] as const;
+export type Mode = (typeof MODES)[number];
 
 type Props = {
-  /** The whole series, oldest first (unix seconds). */
-  points: readonly { time: number; value: number }[];
-  /** The head: what the line is, and optionally its current value. */
-  label: string;
-  value?: React.ReactNode;
+  /** The lines for each period (VaultDetail.series.byPeriod); a `price` line adds the "Share price" series. */
+  data: Record<ChartPeriod, PerfSeries>;
+  /** What the value line is called: "Account value" (Hyperliquid) or "TVL" (ours). */
+  valueLabel: string;
   /** Accessible name of the chart. */
   ariaLabel: string;
-  /** Shown instead of the chart while there are fewer than two points. */
+  /** Shown instead of the chart when the vault has no history at all. */
   empty: React.ReactNode;
-  /** A line under the drawdown band. */
-  note?: React.ReactNode;
+  /** Captions in place of the default ones (e.g. which Hyperliquid windows the lines come from). */
+  captions?: Partial<Record<Mode, string>>;
+  /** One short line under the chart for this period and series, only when something needs saying. */
+  note?: (period: ChartPeriod, mode: Mode) => React.ReactNode;
 };
 
 /**
- * A vault's history on its factsheet: the line over the chosen period (7, 30, 90 days or all) with its change, and
- * the falls from the peak under it. A period starts from the value at its left edge (`windowed`), not from the first
- * sample inside it, which in a sparse series can be days later. A period with fewer than two points shows the whole
- * series.
+ * A vault's history on its page, the same for our vaults and Hyperliquid's: PnL in USD (default), the vault's size in
+ * USD, the time-weighted return in percent, and for our vaults the share price, over 24 hours, 7 or 30 days or since
+ * launch. The head gives the
+ * period's PnL and return; the strip under the chart gives the PnL of every period at once.
  */
-const HistoryChart: React.FC<Props> = ({ points, label, value, ariaLabel, empty, note }) => {
-  const t = useTranslations('Factsheet');
-  const [period, setPeriod] = useState<Period>('90');
-  const shown = period === 'all' ? points : windowed(points, Number(period) * DAY);
-  const series = shown.length >= 2 ? shown : points;
-  const change = series.length >= 2 ? series[series.length - 1].value / series[0].value - 1 : null;
+const HistoryChart: React.FC<Props> = ({ data, valueLabel, ariaLabel, empty, captions, note }) => {
+  const t = useTranslations('PerfChart');
+  const [mode, setMode] = useState<Mode>('pnl');
+  const [period, setPeriod] = useState<ChartPeriod>('month');
+  const all = data;
+  const shown = all[period];
+  const hasPrice = Boolean(all.allTime.price);
+  const modes = MODES.filter((m) => m !== 'price' || hasPrice);
+  if (all.allTime.pnl.length < 2 && all.allTime.index.length < 2 && (all.allTime.price?.length ?? 0) < 2)
+    return <>{empty}</>;
+
+  const pnl = changeOf(shown.pnl);
+  const ret = mode === 'price' ? ratioOf(shown.price ?? []) : ratioOf(shown.index);
+  const line =
+    mode === 'pnl' ? shown.pnl : mode === 'value' ? shown.value : mode === 'price' ? (shown.price ?? []) : shown.index;
+  const tone = (v: number | null) => (v === null ? undefined : v >= 0 ? styles.up : styles.dn);
 
   return (
-    <>
+    <div className={styles.perf}>
       <div className={styles.chead}>
-        <div>
-          <span className={styles.lab}>{label}</span>
-          {value !== undefined ? <span className={styles.px}>{value}</span> : null}
-          {change !== null ? (
-            <>
-              <span className={clsx(styles.chg, change >= 0 ? styles.up : styles.dn)}>
-                {formatSignedFraction(change)}
-              </span>
-              <span className={styles.per}>
-                {period === 'all' ? t('chart.sinceLaunch') : t('chart.over', { days: period })}
-              </span>
-            </>
-          ) : null}
+        <div className={styles.ctitle}>
+          <span className={styles.lab}>
+            <b>{mode === 'value' ? valueLabel : t(`title.${mode}`)}</b>
+            <span>{captions?.[mode] ?? (mode === 'value' ? t('caption.value') : t(`caption.${mode}`))}</span>
+          </span>
+          <span className={styles.figs}>
+            <span className={tone(pnl)}>{pnl === null ? '—' : formatSignedUsd(pnl, true)}</span>
+            <span className={styles.sep}>·</span>
+            <span className={tone(ret)}>{formatSignedFraction(ret, 1)}</span>
+            <span className={styles.per}>{t(`over.${period}`)}</span>
+          </span>
         </div>
-        <span
-          className={styles.seg}
-          role="group"
-          aria-label={t('chart.period')}
-        >
-          {PERIODS.map((p) => (
-            <button
-              key={p}
-              type="button"
-              aria-pressed={period === p}
-              className={clsx(period === p && styles.on)}
-              onClick={() => setPeriod(p)}
-            >
-              {p === 'all' ? t('chart.all') : t('chart.days', { days: p })}
-            </button>
-          ))}
-        </span>
+        <div className={styles.ctools}>
+          <span
+            className={styles.seg}
+            role="group"
+            aria-label={t('seriesLabel')}
+          >
+            {modes.map((m) => (
+              <button
+                key={m}
+                type="button"
+                aria-pressed={mode === m}
+                className={clsx(mode === m && styles.on)}
+                onClick={() => setMode(m)}
+              >
+                {m === 'value' ? t('mode.value', { label: valueLabel }) : t(`mode.${m}`)}
+              </button>
+            ))}
+          </span>
+          <span
+            className={styles.seg}
+            role="group"
+            aria-label={t('periodLabel')}
+          >
+            {CHART_PERIODS.map((p) => (
+              <button
+                key={p}
+                type="button"
+                aria-pressed={period === p}
+                className={clsx(period === p && styles.on)}
+                onClick={() => setPeriod(p)}
+              >
+                {t(`period.${p}`)}
+              </button>
+            ))}
+          </span>
+        </div>
       </div>
-      {series.length >= 2 ? (
-        <>
+      <div className={styles.plot}>
+        {line.length >= 2 ? (
           <ShareChart
-            points={series}
-            height={270}
+            key={mode}
+            points={line}
             label={ariaLabel}
+            relative={mode === 'return'}
+            zero={mode === 'pnl' || mode === 'return'}
+            format={mode === 'price' ? priceText : (v) => formatAxisUsd(v, mode === 'pnl')}
+            readout={mode === 'pnl' ? (v) => formatSignedUsd(v) : mode === 'price' ? priceText : formatUsdValue}
           />
-          <div className={styles.ddlab}>
-            <span>{t('chart.drawdown')}</span>
-            <b>{t('chart.worst', { pct: formatFraction(worstDrawdown(series)) })}</b>
-          </div>
-          <DrawdownBand
-            points={series}
-            label={t('chart.drawdownAria')}
-          />
-          {note}
-        </>
-      ) : (
-        empty
-      )}
-    </>
+        ) : (
+          <p className={styles.plotNone}>{t('noData')}</p>
+        )}
+      </div>
+      <dl
+        className={styles.pnlStrip}
+        aria-label={t('stripLabel')}
+      >
+        {CHART_PERIODS.map((p) => {
+          const v = changeOf(all[p].pnl);
+          return (
+            <div key={p}>
+              <dt>{t(`strip.${p}`)}</dt>
+              <dd className={tone(v)}>{v === null ? '—' : formatSignedUsd(v, true)}</dd>
+            </div>
+          );
+        })}
+      </dl>
+      {note?.(period, mode) ? <p className={styles.cnote}>{note(period, mode)}</p> : null}
+    </div>
   );
 };
 

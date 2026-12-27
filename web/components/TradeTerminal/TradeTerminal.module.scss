@@ -195,6 +195,12 @@ $bookColumn: 290px;
   overflow-y: auto !important;
 }
 
+.dexLine {
+  margin: variables.$space2 variables.$space3 0;
+  color: variables.$textMuted;
+  font-size: variables.$textSizeS;
+}
+
 .accountPanel {
   grid-area: account;
 }

@@ -124,6 +124,10 @@ export function useVaultActions(vault: Address) {
       run('setAgent', () => writeContract(config, { ...base, functionName: 'setAgent', args: [agent] })),
     addPerpDex: (dex: number) =>
       run('addPerpDex', () => writeContract(config, { ...base, functionName: 'addPerpDex', args: [dex] })),
+    trackSpot: (token: number, spotIndex: number) =>
+      run('trackSpot', () =>
+        writeContract(config, { ...base, functionName: 'trackSpot', args: [BigInt(token), BigInt(spotIndex)] }),
+      ),
     trackCoreVault: (coreVault: Address) =>
       run('trackCoreVault', () =>
         writeContract(config, { ...base, functionName: 'trackCoreVault', args: [coreVault] }),

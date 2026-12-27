@@ -17,27 +17,45 @@ import {
   formatSignedFraction,
   shortAddress,
 } from '@/lib/utils/format';
-import { hasMonth, isLedBy, sortTable, type TableSort } from '@/lib/vaults/discover';
-import type { VaultStats } from '@/lib/vaults/stats';
+import {
+  hasPeriod,
+  isLedBy,
+  PERIOD_FIELD,
+  periodReturn,
+  sortTable,
+  type Period,
+  type TableSort,
+} from '@/lib/vaults/discover';
+import type { GapField, VaultStats } from '@/lib/vaults/stats';
 import { buttonClass } from '@/ui/Button/Button';
 
 import styles from './Discover.module.scss';
 
-const COLUMNS: TableSort[] = ['month', 'maxDrawdown', 'leaderStake', 'ageDays', 'tvl', 'feeBps'];
+const COLUMNS: TableSort[] = ['return', 'maxDrawdown', 'leaderStake', 'ageDays', 'tvl', 'feeBps'];
 
-/** All vaults as a sortable table: one row per vault, the figures in columns, Save and Deposit at the end. */
-const VaultTable: React.FC<{ vaults: VaultStats[]; empty: React.ReactNode }> = ({ vaults, empty }) => {
+/** All vaults as a sortable table: one row per vault, the figures in columns, Save and Deposit at the end. The rows
+ *  come in Discover's order until a column header is clicked; the return column reads `period`. */
+const VaultTable: React.FC<{ vaults: VaultStats[]; period: Period; empty: React.ReactNode }> = ({
+  vaults,
+  period,
+  empty,
+}) => {
   const t = useTranslations('Discover');
   const { address } = useAccount();
   const router = useRouter();
   const hint = useGapHint();
-  const [sort, setSort] = useState<{ key: TableSort; ascending: boolean }>({ key: 'month', ascending: false });
-  const rows = sortTable(vaults, sort.key, sort.ascending);
+  const [sort, setSort] = useState<{ key: TableSort; ascending: boolean } | null>(null);
+  const rows = sort ? sortTable(vaults, sort.key, sort.ascending, period) : vaults;
+  const gapField = (key: TableSort): GapField | null =>
+    key === 'return' ? PERIOD_FIELD[period] : key === 'tvl' ? null : key;
 
   const cell = (v: VaultStats, key: TableSort) => {
     switch (key) {
-      case 'month':
-        return v.stopped ? t('table.stopped') : hasMonth(v) ? formatSignedFraction(v.month, 1) : t('table.new');
+      case 'return': {
+        if (v.stopped) return t('table.stopped');
+        const r = periodReturn(v, period);
+        return r === null ? '—' : hasPeriod(v, period) ? formatSignedFraction(r, 1) : t('table.new');
+      }
       case 'maxDrawdown':
         return formatDrawdown(v.maxDrawdown);
       case 'leaderStake':
@@ -61,15 +79,15 @@ const VaultTable: React.FC<{ vaults: VaultStats[]; empty: React.ReactNode }> = (
             {COLUMNS.map((key) => (
               <th
                 key={key}
-                className={clsx(styles.n, sort.key === key && styles.sorted)}
-                aria-sort={sort.key === key ? (sort.ascending ? 'ascending' : 'descending') : 'none'}
+                className={clsx(styles.n, sort?.key === key && styles.sorted)}
+                aria-sort={sort?.key === key ? (sort.ascending ? 'ascending' : 'descending') : 'none'}
               >
                 <button
                   type="button"
-                  onClick={() => setSort({ key, ascending: sort.key === key ? !sort.ascending : false })}
+                  onClick={() => setSort({ key, ascending: sort?.key === key ? !sort.ascending : false })}
                 >
-                  {t(`table.${key}`)}
-                  {sort.key === key ? (sort.ascending ? ' ↑' : ' ↓') : ''}
+                  {key === 'return' ? t(`table.returns.${period}`) : t(`table.${key}`)}
+                  {sort?.key === key ? (sort.ascending ? ' ↑' : ' ↓') : ''}
                 </button>
               </th>
             ))}
@@ -115,16 +133,22 @@ const VaultTable: React.FC<{ vaults: VaultStats[]; empty: React.ReactNode }> = (
                     </div>
                   </td>
                   <td>
-                    <RiskBadge vault={v} />
+                    <RiskBadge
+                      vault={v}
+                      short
+                    />
                   </td>
                   {COLUMNS.map((key) => (
                     <td
                       key={key}
                       className={clsx(
                         styles.n,
-                        key === 'month' && hasMonth(v) && !v.stopped && ((v.month ?? 0) >= 0 ? styles.up : styles.dn),
+                        key === 'return' &&
+                          hasPeriod(v, period) &&
+                          !v.stopped &&
+                          ((periodReturn(v, period) ?? 0) >= 0 ? styles.up : styles.dn),
                       )}
-                      title={key === 'tvl' ? undefined : hint(v, key)}
+                      title={gapField(key) ? hint(v, gapField(key)!) : undefined}
                     >
                       {cell(v, key)}
                     </td>

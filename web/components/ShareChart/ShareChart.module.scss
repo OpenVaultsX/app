@@ -1,5 +1,14 @@
 @use '@/styles/variables';
 
+.box {
+  min-width: 0;
+}
+
+// Takes the height its parent gives (the chart draws to it).
+.fill {
+  height: 100%;
+}
+
 .chart {
   display: block;
   width: 100%;
@@ -23,6 +32,10 @@
 
 .grid {
   stroke: var(--app-line2, #{variables.$border});
+}
+
+.zero {
+  stroke: var(--app-line, #{variables.$border});
 }
 
 .line {
@@ -54,8 +67,25 @@
     fill: currentColor;
   }
 
+  rect {
+    fill: variables.$surfaceRaised;
+    stroke: var(--app-line, #{variables.$border});
+  }
+
   text {
     fill: variables.$text;
     font-size: variables.$textSizeXS;
+  }
+}
+
+// The last value on the right axis.
+.pill {
+  rect {
+    fill: currentColor;
+  }
+
+  text {
+    fill: variables.$accentInk;
+    font-weight: variables.$weightMedium;
   }
 }

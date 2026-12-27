@@ -504,3 +504,13 @@
   font-size: variables.$textSizeS;
   color: variables.$negative;
 }
+
+.setup {
+  display: flex;
+  flex-direction: column;
+  gap: variables.$space2;
+  padding: variables.$space3;
+  border: 1px solid variables.$border;
+  border-radius: variables.$radiusS;
+  font-size: variables.$textSizeS;
+}

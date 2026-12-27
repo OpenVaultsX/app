@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback } from 'react';
+import { useCallback, useMemo } from 'react';
 import type { ExchangeClient } from '@nktkas/hyperliquid';
 import { useTranslations } from 'next-intl';
 import { useAccount, useConfig } from 'wagmi';
@@ -23,6 +23,15 @@ import { countsUntilReleased, freshCloid, rememberCloid, track, usedCloids } fro
 export type Tif = 'Gtc' | 'Ioc' | 'Alo';
 export const CORE_WRITER_TIF: Record<Tif, number> = { Alo: 1, Gtc: 2, Ioc: 3 };
 
+/** A stop or take-profit condition: the order goes to the book once the mark price reaches `px` (knowledge M2). */
+export type OrderTrigger = {
+  /** Trigger price, rounded to the market's rules. */
+  px: string;
+  /** Fires a market order (`price` is then the worst price taken) or a limit at `price`. */
+  isMarket: boolean;
+  tpsl: 'tp' | 'sl';
+};
+
 export type OrderRequest = {
   asset: number;
   isBuy: boolean;
@@ -31,11 +40,72 @@ export type OrderRequest = {
   size: string;
   reduceOnly: boolean;
   tif: Tif;
+  /** Set for stop and take-profit orders; API vaults only. */
+  trigger?: OrderTrigger;
 };
+
+/**
+ * How several orders in one request belong together (Hyperliquid's `grouping`): `na` independent orders;
+ * `normalTpsl` an entry with TP/SL children of a fixed size; `positionTpsl` TP/SL that follow the position's size.
+ */
+export type OrderGrouping = 'na' | 'normalTpsl' | 'positionTpsl';
+
 export type OrderOutcome =
   { kind: 'filled'; size: string; price: string } | { kind: 'resting' } | { kind: 'sent' } | { kind: 'sentStrict' };
 
+export type TwapRequest = {
+  asset: number;
+  isBuy: boolean;
+  size: string;
+  reduceOnly: boolean;
+  /** Running time in whole minutes, 5–1440. */
+  minutes: number;
+  randomize: boolean;
+};
+
+/** What this vault's route can send, and the one-line reason when it cannot. */
+export type OrderCapabilities = {
+  /** Stop / take-profit triggers, TP/SL on entry and for a position. */
+  trigger: boolean;
+  /** Several orders in one request (scale, entry with TP/SL). */
+  batch: boolean;
+  twap: boolean;
+  /** Changing a market's leverage. */
+  leverage: boolean;
+  reason: string | null;
+};
+
 const randomBytes = () => crypto.getRandomValues(new Uint8Array(16));
+
+type ExchangeOrder = Parameters<ExchangeClient['order']>[0]['orders'][number];
+
+const toExchangeOrder = (order: OrderRequest): ExchangeOrder => ({
+  a: order.asset,
+  b: order.isBuy,
+  p: order.price,
+  s: order.size,
+  r: order.reduceOnly,
+  t: order.trigger
+    ? { trigger: { isMarket: order.trigger.isMarket, triggerPx: order.trigger.px, tpsl: order.trigger.tpsl } }
+    : { limit: { tif: order.tif } },
+});
+
+/** The first order's result as Hyperliquid reports it. */
+function readOutcome(statuses: unknown[], rejected: (reason: string) => Error): OrderOutcome {
+  const [result] = statuses;
+  const outcome = result as
+    | { filled: { totalSz: string; avgPx: string } }
+    | { resting: { oid: number } }
+    | { error: string }
+    | string
+    | undefined;
+  if (outcome && typeof outcome === 'object') {
+    if ('error' in outcome) throw rejected(outcome.error);
+    if ('filled' in outcome) return { kind: 'filled', size: outcome.filled.totalSz, price: outcome.filled.avgPx };
+    if ('resting' in outcome) return { kind: 'resting' };
+  }
+  return { kind: 'sent' };
+}
 
 /**
  * One way to place an order for the vault, whatever its mode: through the contract (rules on-chain), signed by the API
@@ -60,56 +130,83 @@ export function usePlaceOrder(
   const builder = details?.builder ?? zeroAddress;
   const withBuilder = builder !== zeroAddress && builderFee > 0;
   const ready = strict || Boolean(exchange) || (isLocal && Boolean(agentKey));
+  const viaDevnet = !strict && isLocal && Boolean(agentKey);
 
-  const place = useCallback(
+  // A public vault's orders are CoreWriter limit orders (knowledge W2: action 1 is a limit order with a tif), so no
+  // trigger, TWAP or leverage action exists for it; the devnet simulates those limit orders only.
+  const capabilities = useMemo<OrderCapabilities>(
+    () =>
+      strict
+        ? { trigger: false, batch: false, twap: false, leverage: false, reason: t('strictLimitOnly') }
+        : viaDevnet
+          ? { trigger: false, batch: false, twap: false, leverage: true, reason: t('devnetLimitOnly') }
+          : { trigger: true, batch: true, twap: true, leverage: true, reason: null },
+    [strict, viaDevnet, t],
+  );
+
+  /** One order through the vault contract: a fresh client id, the rules checked on-chain. */
+  const placeStrict = useCallback(
     async (order: OrderRequest): Promise<OrderOutcome> => {
-      // Every route below is a write: the signed Terms come first (throws TermsDeclinedError if declined).
-      await requireAccepted();
-      if (strict) {
-        // A client id is used once (the contract refuses one it has seen: `cloidPlaced`): 128 random bits, never one
-        // this browser sent before, checked against the chain as well.
-        let cloid = freshCloid(usedCloids(vault), randomBytes);
-        for (;;) {
-          const [placedBlock] = await readContract(config, {
-            address: vault,
-            abi: openVaultAbi,
-            functionName: 'cloidPlaced',
-            args: [cloid],
-            chainId: chain.id,
-          });
-          if (placedBlock === 0n) break;
-          rememberCloid(vault, cloid);
-          cloid = freshCloid(usedCloids(vault), randomBytes);
-        }
+      // A client id is used once (the contract refuses one it has seen: `cloidPlaced`): 128 random bits, never one
+      // this browser sent before, checked against the chain as well.
+      let cloid = freshCloid(usedCloids(vault), randomBytes);
+      for (;;) {
+        const [placedBlock] = await readContract(config, {
+          address: vault,
+          abi: openVaultAbi,
+          functionName: 'cloidPlaced',
+          args: [cloid],
+          chainId: chain.id,
+        });
+        if (placedBlock === 0n) break;
         rememberCloid(vault, cloid);
-        const strictOrder = {
-          asset: order.asset,
-          isBuy: order.isBuy,
-          limitPx: toCoreWriterUnits(order.price),
-          sz: toCoreWriterUnits(order.size),
-          reduceOnly: order.reduceOnly,
-          tif: CORE_WRITER_TIF[order.tif],
-          cloid,
-        };
-        // A resting opening order (or spot buy) stays counted until released (useReleaseRestingOrders).
-        const remember = () => {
-          if (countsUntilReleased(order.asset, order.reduceOnly, order.tif, order.isBuy)) {
-            track(vault, order.asset, strictOrder.cloid, Date.now());
-          }
-        };
-        if (isLeader && traderKey.active) {
-          const o = strictOrder;
-          await traderKey.send('placeOrder', [o.asset, o.isBuy, o.limitPx, o.sz, o.reduceOnly, o.tif, o.cloid]);
-          remember();
-          return { kind: 'sentStrict' };
+        cloid = freshCloid(usedCloids(vault), randomBytes);
+      }
+      rememberCloid(vault, cloid);
+      const strictOrder = {
+        asset: order.asset,
+        isBuy: order.isBuy,
+        limitPx: toCoreWriterUnits(order.price),
+        sz: toCoreWriterUnits(order.size),
+        reduceOnly: order.reduceOnly,
+        tif: CORE_WRITER_TIF[order.tif],
+        cloid,
+      };
+      // A resting opening order (or spot buy) stays counted until released (useReleaseRestingOrders).
+      const remember = () => {
+        if (countsUntilReleased(order.asset, order.reduceOnly, order.tif, order.isBuy)) {
+          track(vault, order.asset, strictOrder.cloid, Date.now());
         }
-        const receipt = await actions.placeOrder(strictOrder);
-        if (!receipt) throw new Error(actions.lastError() ?? t('failed'));
+      };
+      if (isLeader && traderKey.active) {
+        const o = strictOrder;
+        await traderKey.send('placeOrder', [o.asset, o.isBuy, o.limitPx, o.sz, o.reduceOnly, o.tif, o.cloid]);
         remember();
         return { kind: 'sentStrict' };
       }
-      if (isLocal && agentKey) {
-        await localOrder.place(agentKey, {
+      const receipt = await actions.placeOrder(strictOrder);
+      if (!receipt) throw new Error(actions.lastError() ?? t('failed'));
+      remember();
+      return { kind: 'sentStrict' };
+    },
+    [vault, config, isLeader, traderKey, actions, t],
+  );
+
+  /**
+   * Several orders in one request, grouped as Hyperliquid takes them (an entry with its TP/SL, a scale ladder). Only
+   * the exchange API takes a group: a public vault sends one contract order per request and the devnet one signed
+   * order, so a group of one goes through them and a larger one is refused with the reason.
+   */
+  const placeGroup = useCallback(
+    async (orders: OrderRequest[], grouping: OrderGrouping = 'na'): Promise<OrderOutcome> => {
+      if (!orders.length) throw new Error(t('failed'));
+      // Every route below is a write: the signed Terms come first (throws TermsDeclinedError if declined).
+      await requireAccepted();
+      if (strict || viaDevnet) {
+        if (orders.length > 1 || orders.some((o) => o.trigger)) throw new Error(capabilities.reason ?? t('failed'));
+        const [order] = orders;
+        if (strict) return placeStrict(order);
+        await localOrder.place(agentKey as AgentKey, {
           asset: order.asset,
           isBuy: order.isBuy,
           limitPx: toCoreWriterUnits(order.price),
@@ -123,48 +220,54 @@ export function usePlaceOrder(
       }
       if (!exchange) throw new Error(t('noKey'));
       const response = await exchange.order({
-        orders: [
-          {
-            a: order.asset,
-            b: order.isBuy,
-            p: order.price,
-            s: order.size,
-            r: order.reduceOnly,
-            t: { limit: { tif: order.tif } },
-          },
-        ],
-        grouping: 'na',
+        orders: orders.map(toExchangeOrder),
+        grouping,
         ...(withBuilder ? { builder: { b: builder, f: builderFee } } : {}),
       });
-      const [result] = response.response.data.statuses as unknown[];
-      const outcome = result as
-        | { filled: { totalSz: string; avgPx: string } }
-        | { resting: { oid: number } }
-        | { error: string }
-        | string
-        | undefined;
-      if (outcome && typeof outcome === 'object') {
-        if ('error' in outcome) throw new Error(t('rejected', { reason: outcome.error }));
-        if ('filled' in outcome) return { kind: 'filled', size: outcome.filled.totalSz, price: outcome.filled.avgPx };
-        if ('resting' in outcome) return { kind: 'resting' };
+      const statuses = response.response.data.statuses as unknown[];
+      // Every order of the group is checked: one refused child (a TP on the wrong side) is a refusal.
+      for (const status of statuses) {
+        if (status && typeof status === 'object' && 'error' in status) {
+          throw new Error(t('rejected', { reason: String((status as { error: string }).error) }));
+        }
       }
-      return { kind: 'sent' };
+      return readOutcome(statuses, (reason) => new Error(t('rejected', { reason })));
     },
     [
       strict,
-      isLeader,
-      actions,
-      traderKey,
-      agentKey,
+      viaDevnet,
+      capabilities.reason,
+      placeStrict,
       localOrder,
+      agentKey,
       exchange,
       withBuilder,
       builder,
       t,
       requireAccepted,
-      vault,
-      config,
     ],
+  );
+
+  const place = useCallback((order: OrderRequest) => placeGroup([order], 'na'), [placeGroup]);
+
+  /** A TWAP through the exchange API (knowledge A3: an API wallet can TWAP); not a contract action. */
+  const twap = useCallback(
+    async (request: TwapRequest) => {
+      await requireAccepted();
+      if (!capabilities.twap) throw new Error(capabilities.reason ?? t('failed'));
+      if (!exchange) throw new Error(t('noKey'));
+      await exchange.twapOrder({
+        twap: {
+          a: request.asset,
+          b: request.isBuy,
+          s: request.size,
+          r: request.reduceOnly,
+          m: request.minutes,
+          t: request.randomize,
+        },
+      });
+    },
+    [capabilities, exchange, t, requireAccepted],
   );
 
   /** Leverage for `asset` (cross). Strict vaults cannot: no CoreWriter action sets leverage. */
@@ -178,5 +281,5 @@ export function usePlaceOrder(
     [agentKey, exchange, localOrder, t, requireAccepted],
   );
 
-  return { place, setLeverage, ready, strict, withBuilder, actions, traderKey };
+  return { place, placeGroup, twap, setLeverage, ready, strict, withBuilder, actions, traderKey, capabilities };
 }

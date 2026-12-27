@@ -16,6 +16,7 @@ import Factsheet from '@/components/Factsheet/Factsheet';
 import Studio from '@/components/Studio/Studio';
 import { isStudioTab, type StudioTab } from '@/components/Studio/tabs';
 import { openVaultAbi } from '@/lib/contracts';
+import { useHydrated } from '@/lib/hooks/useHydrated';
 import { shortAddress } from '@/lib/utils/format';
 import { ADDRESS_PLACEHOLDER } from '@/lib/vaults/routeAddress';
 
@@ -39,7 +40,9 @@ function useRouteAddress(param: string): Address | null {
 /** The vault's name for the top bar (its address until read). */
 function VaultName({ vault }: { vault: Address }) {
   const name = useReadContract({ address: vault, abi: openVaultAbi, functionName: 'name' });
-  return <>{name.data ?? shortAddress(vault)}</>;
+  // Hydrating, the server's text: the address (the name may already be in the query cache by then).
+  const hydrated = useHydrated();
+  return <>{(hydrated && name.data) || shortAddress(vault)}</>;
 }
 
 /** A vault of this site's factory, in the app shell under Discover: a link can point at a look-alike contract. */
@@ -84,7 +87,10 @@ export function StudioRoute({ address }: { address: string }) {
 
 export function TradeRoute({ address }: { address: string }) {
   const vault = useRouteAddress(address);
+  // No app shell here to hold the page back until hydrated (see useHydrated): the page is browser-only itself.
+  const hydrated = useHydrated();
   if (!vault) return <NotFound />;
+  if (!hydrated) return null;
   return (
     <FactoryVaultGate vault={vault}>
       <TradeTerminal vault={vault} />
@@ -95,7 +101,10 @@ export function TradeRoute({ address }: { address: string }) {
 /** A vault's showcase: only for the factory's vaults, so a look-alike contract gets no welcome page. */
 export function ShowcaseRoute({ address }: { address: string }) {
   const vault = useRouteAddress(address);
+  // No app shell here to hold the page back until hydrated (see useHydrated): the page is browser-only itself.
+  const hydrated = useHydrated();
   if (!vault) return <NotFound />;
+  if (!hydrated) return null;
   return (
     <FactoryVaultGate vault={vault}>
       <VaultShowcase vault={vault} />

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import type { HolderEvent } from '@/lib/performance/mine';
 
-import { dayFlow, depositorFigures, holderResults, portfolioSeries } from './stats';
+import { DAY, dayFlow, depositorFigures, holderResults, portfolioSeries, returnOverWindow, WEEK } from './stats';
 
 const ZERO = '0x0000000000000000000000000000000000000000';
 const LEADER = '0x00000000000000000000000000000000000000aa';
@@ -81,5 +81,45 @@ describe('portfolioSeries', () => {
     );
     expect(series[0]).toBeCloseTo(100);
     expect(series[1]).toBeCloseTo(110);
+  });
+});
+
+describe('returnOverWindow', () => {
+  // An index sampled unevenly: weekly far back, then finer in the last days.
+  const history = [
+    { time: 0, value: 1 },
+    { time: 7 * DAY, value: 1.1 },
+    { time: 14 * DAY, value: 1.0 },
+    { time: 20 * DAY, value: 1.25 },
+    { time: 20.5 * DAY, value: 1.2 },
+    { time: 21 * DAY, value: 1.32 },
+  ];
+
+  it('measures from the last point at or before the window start to the last point', () => {
+    // 24 h back is day 20: the point there, not the one half a day later.
+    expect(returnOverWindow(history, DAY)).toBeCloseTo(1.32 / 1.25 - 1, 12);
+    // 7 days back is day 14: a point lies exactly on the edge and is the start.
+    expect(returnOverWindow(history, WEEK)).toBeCloseTo(1.32 / 1.0 - 1, 12);
+    // A window between samples takes the point before it.
+    expect(returnOverWindow(history, 10 * DAY)).toBeCloseTo(1.32 / 1.1 - 1, 12);
+  });
+
+  it('takes the whole record for null, and the first point when the record is younger than the window', () => {
+    expect(returnOverWindow(history, null)).toBeCloseTo(0.32, 12);
+    expect(returnOverWindow(history, 30 * DAY)).toBeCloseTo(0.32, 12);
+  });
+
+  it('has no figure under two points or from a start at zero', () => {
+    expect(returnOverWindow([], DAY)).toBeNull();
+    expect(returnOverWindow([{ time: 0, value: 1 }], null)).toBeNull();
+    expect(
+      returnOverWindow(
+        [
+          { time: 0, value: 0 },
+          { time: DAY, value: 1 },
+        ],
+        null,
+      ),
+    ).toBeNull();
   });
 });

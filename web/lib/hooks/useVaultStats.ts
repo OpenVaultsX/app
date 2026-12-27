@@ -7,6 +7,7 @@ import { useReadContracts } from 'wagmi';
 import { SMALL_TVL_USD } from '@/lib/config/constants';
 import { chain } from '@/lib/config/network';
 import { openVaultAbi, vaultProfilesAbi } from '@/lib/contracts';
+import { useAccountPortfolios } from '@/lib/hooks/useAccountPortfolio';
 import { useHyperliquidVaultFacts } from '@/lib/hooks/useHyperliquidVaultFacts';
 import { useListedVaults } from '@/lib/hooks/useListedVaults';
 import { useMarkets } from '@/lib/hooks/useMarkets';
@@ -54,6 +55,9 @@ export function useVaultStats() {
     })),
     query: { enabled: Boolean(vaultProfilesAddress) && ours.length > 0, staleTime: 120_000 },
   });
+  // Each of our vaults' HyperCore `portfolio` (one info request a minute per vault): the PnL index their returns are
+  // ranked on, the same definition as Hyperliquid's vaults (adapters/ours.ts).
+  const portfolios = useAccountPortfolios(ours.map((v) => v.address));
   const mine = listed.mine;
   const hyperliquid = useMemo(() => {
     const all = listed.hyperliquid.data ?? [];
@@ -88,6 +92,7 @@ export function useVaultStats() {
           markets: read<readonly [readonly number[], ...unknown[]]>(3)?.[0],
         },
         profile: rawProfile?.status === 'success' ? (rawProfile.result as VaultProfile) : undefined,
+        portfolio: portfolios[i],
         now,
         marketLabel: label,
         mine: mine?.get(v.address.toLowerCase()),
@@ -107,6 +112,7 @@ export function useVaultStats() {
     mine,
     terms.data,
     profiles.data,
+    portfolios,
     hyperliquid,
     facts.facts,
     facts.failed,

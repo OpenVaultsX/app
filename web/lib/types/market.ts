@@ -8,6 +8,9 @@ const HIP3_OFFSET = Number(vaultConstants.HIP3_ASSET_OFFSET);
 
 /** The order asset id of spot pair `spotIndex`. */
 export const spotAsset = (spotIndex: number) => SPOT_OFFSET + spotIndex;
+/** The spot index of a spot pair's asset id. */
+export const spotIndexOf = (asset: number) => asset - SPOT_OFFSET;
+export const isSpotAsset = (asset: number) => asset >= SPOT_OFFSET && asset < HIP3_OFFSET;
 /** A perp on any dex (main or HIP-3), not a spot pair. */
 export const isPerpAsset = (asset: number) => asset < SPOT_OFFSET || asset >= HIP3_OFFSET;
 export const isMainPerpAsset = (asset: number) => asset < SPOT_OFFSET;
@@ -33,6 +36,8 @@ export type Market = {
   maxLeverage?: number;
   /** HIP-3 perps: the builder dex's name ("XYZ"); undefined on the main dex and spot. */
   dex?: string;
+  /** Spot pairs: the base token's index (what OpenVault.trackSpot takes). */
+  token?: number;
 };
 
 /** A market's name by order asset id ("BTC-PERP"), "#id" while the market list does not have it. */

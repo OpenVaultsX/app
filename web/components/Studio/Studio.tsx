@@ -84,11 +84,14 @@ const Studio: React.FC<{ vault: Address; tab: StudioTab }> = ({ vault, tab }) =>
     <div className={styles.page}>
       {details.state.emergency ? <EmergencyPanel vault={vault} /> : null}
       <SuspicionNotice suspicion={suspicion} />
-      <OutsideFunds
-        vault={vault}
-        items={outside.items}
-        total={outside.total}
-      />
+      {/* An API vault is on the leader's conscience: no "outside the share price" warning (owner, 2026-12-27). */}
+      {details.state.mode === TradingMode.Strict ? (
+        <OutsideFunds
+          vault={vault}
+          items={outside.items}
+          total={outside.total}
+        />
+      ) : null}
       {!readiness.ready && !readiness.loading && !details.state.emergency ? (
         <VaultReadiness
           vault={vault}
@@ -121,7 +124,7 @@ const Studio: React.FC<{ vault: Address; tab: StudioTab }> = ({ vault, tab }) =>
           >
             {t('publicPage')}
           </Link>
-          {strict && !details.state.emergency ? (
+          {!details.state.emergency ? (
             <Link
               href={terminalHref(vault)}
               className={buttonClass({ theme: 'secondary', size: 'small' })}

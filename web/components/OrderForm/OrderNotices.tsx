@@ -20,6 +20,10 @@ type Props = {
   hasExchange: boolean;
   strictBlocked: boolean;
   tooLarge: boolean;
+  /** Below Hyperliquid's minimum order value. */
+  tooSmall: boolean;
+  /** Why the Pro types and TP/SL are not offered on this route; null when they are. */
+  capabilityNote: string | null;
   strictMax: number | null;
   outOfBand: boolean;
   /** A vault transaction is in flight. */
@@ -37,6 +41,8 @@ const OrderNotices: React.FC<Props> = ({
   hasExchange,
   strictBlocked,
   tooLarge,
+  tooSmall,
+  capabilityNote,
   strictMax,
   outOfBand,
   pending,
@@ -72,6 +78,8 @@ const OrderNotices: React.FC<Props> = ({
         </p>
       ) : null}
       {outOfBand ? <p className={styles.warning}>{t('outOfBand', { pct: details.priceBandBps / 100 })}</p> : null}
+      {tooSmall ? <p className={styles.warning}>{t('tooSmall')}</p> : null}
+      {capabilityNote && isLeader ? <p className={styles.note}>{capabilityNote}</p> : null}
       {strict && strictMax !== null && !tooLarge ? (
         <p className={styles.note}>
           {t('strictLimits', { max: formatUsdValue(strictMax), band: details.priceBandBps / 100 })}

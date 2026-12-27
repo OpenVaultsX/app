@@ -8,6 +8,9 @@ export const hyperEvmMainnet = defineChain({
   nativeCurrency: { name: 'HYPE', symbol: 'HYPE', decimals: 18 },
   rpcUrls: { default: { http: ['https://rpc.hyperliquid.xyz/evm'] } },
   blockExplorers: { default: { name: 'Hyperliquid Explorer', url: 'https://app.hyperliquid.xyz/explorer' } },
+  // Multicall3 at its canonical address (deployed on both HyperEVM networks): wagmi folds a component's reads into one
+  // eth_call, which keeps the site under the public RPC's rate limit.
+  contracts: { multicall3: { address: '0xcA11bde05977b3631167028862bE2a173976CA11' } },
 });
 
 export const hyperEvmTestnet = defineChain({
@@ -18,6 +21,7 @@ export const hyperEvmTestnet = defineChain({
   blockExplorers: {
     default: { name: 'Hyperliquid Explorer', url: 'https://app.hyperliquid-testnet.xyz/explorer' },
   },
+  contracts: { multicall3: { address: '0xcA11bde05977b3631167028862bE2a173976CA11' } },
   testnet: true,
 });
 
