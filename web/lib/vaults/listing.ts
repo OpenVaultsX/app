@@ -78,6 +78,9 @@ export function pathFigures(values: number[]): { drawdown: number | null; consis
 export const monthValues = (pnl: readonly number[], tvl: number): number[] =>
   pnl.length ? pnl.map((p) => tvl - pnl[pnl.length - 1] + p) : [];
 
+/** Hyperliquid's APR is the 30-day return scaled to a year without compounding: back to the 30-day return. */
+export const monthFromApr = (apr: number): number | null => (Number.isFinite(apr) ? (apr * 30) / 365 : null);
+
 /** Cumulative PnL over Hyperliquid's windows (the last point of each series), and the 7-day return it implies. */
 function pnlFigures(pnls: [string, string[]][], tvl: number) {
   const last = (period: string) => {
@@ -107,8 +110,7 @@ export function fromHyperliquid(stats: HyperliquidVaultStats[]): ListedVault[] {
       leader: summary.leader,
       tags: [summary.relationship.type === 'parent' ? 'protocol' : 'leader'] as VaultTag[],
       tvl: Number(summary.tvl),
-      // Hyperliquid's APR is the 30-day return scaled to a year without compounding.
-      month: Number.isFinite(apr) ? (apr * 30) / 365 : null,
+      month: monthFromApr(apr),
       apr: Number.isFinite(apr) ? apr : null,
       ...pnlFigures(pnls, Number(summary.tvl)),
       createdAt: Math.floor(summary.createTimeMillis / 1000),

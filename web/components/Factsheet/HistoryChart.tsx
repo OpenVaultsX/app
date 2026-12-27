@@ -5,6 +5,7 @@ import clsx from 'clsx';
 import { useTranslations } from 'next-intl';
 
 import ShareChart, { DrawdownBand, worstDrawdown } from '@/components/ShareChart/ShareChart';
+import { windowed } from '@/lib/performance/metrics';
 import { formatFraction, formatSignedFraction } from '@/lib/utils/format';
 import { DAY } from '@/lib/vaults/stats';
 
@@ -29,13 +30,14 @@ type Props = {
 
 /**
  * A vault's history on its factsheet: the line over the chosen period (7, 30, 90 days or all) with its change, and
- * the falls from the peak under it. A period with fewer than two points shows the whole series.
+ * the falls from the peak under it. A period starts from the value at its left edge (`windowed`), not from the first
+ * sample inside it, which in a sparse series can be days later. A period with fewer than two points shows the whole
+ * series.
  */
 const HistoryChart: React.FC<Props> = ({ points, label, value, ariaLabel, empty, note }) => {
   const t = useTranslations('Factsheet');
   const [period, setPeriod] = useState<Period>('90');
-  const last = points.at(-1);
-  const shown = period === 'all' || !last ? points : points.filter((p) => p.time >= last.time - Number(period) * DAY);
+  const shown = period === 'all' ? points : windowed(points, Number(period) * DAY);
   const series = shown.length >= 2 ? shown : points;
   const change = series.length >= 2 ? series[series.length - 1].value / series[0].value - 1 : null;
 

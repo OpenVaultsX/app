@@ -30,6 +30,14 @@ const dateOf = (time: number, long: boolean) =>
     long ? { month: 'short', year: '2-digit' } : { month: 'short', day: 'numeric' },
   );
 
+/**
+ * Four axis dates evenly spaced in time. The line's x is time, so picking the dates by point index bunched them where
+ * samples are dense (Hyperliquid's: a week apart, then hours apart in the last days) and the labels overlapped.
+ */
+export function dateTicks(t0: number, t1: number): number[] {
+  return t1 > t0 ? [0, 1, 2, 3].map((k) => Math.round(t0 + ((t1 - t0) * k) / 3)) : [t0];
+}
+
 /** A share price through time: line and soft area in the direction's colour, three price lines, four dates, and a
  *  read-out of the point under the pointer. */
 const ShareChart: React.FC<Props> = ({
@@ -61,7 +69,7 @@ const ShareChart: React.FC<Props> = ({
   const line = points.map((p, i) => `${i ? 'L' : 'M'}${x(p.time, i).toFixed(1)} ${y(p.value).toFixed(1)}`).join('');
   const up = values[values.length - 1] >= values[0];
   const long = t1 - t0 > 180 * DAY;
-  const ticks = [0, Math.round((points.length - 1) / 3), Math.round((2 * (points.length - 1)) / 3), points.length - 1];
+  const ticks = dateTicks(t0, t1);
   const at = hover === null ? null : points[hover];
 
   const onMove = (event: React.MouseEvent<SVGRectElement>) => {
@@ -119,14 +127,14 @@ const ShareChart: React.FC<Props> = ({
         </g>
       ))}
       {dated
-        ? ticks.map((i, k) => (
+        ? ticks.map((time, k) => (
             <text
               key={k}
-              x={x(points[i].time, i)}
+              x={x(time, 0)}
               y={height - 5}
-              textAnchor={k === 0 ? 'start' : k === 3 ? 'end' : 'middle'}
+              textAnchor={k === 0 ? 'start' : k === ticks.length - 1 ? 'end' : 'middle'}
             >
-              {dateOf(points[i].time, long)}
+              {dateOf(time, long)}
             </text>
           ))
         : null}
