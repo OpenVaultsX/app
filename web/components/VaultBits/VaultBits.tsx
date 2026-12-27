@@ -8,22 +8,36 @@ import InkDot from '@/components/VaultArt/InkDot';
 import { useSavedVaults } from '@/lib/hooks/useStored';
 import { formatFraction, shortAddress } from '@/lib/utils/format';
 import { exposureCap, riskLevel, RISK_STEPS } from '@/lib/vaults/discover';
-import { leaderLabel, type VaultStats } from '@/lib/vaults/stats';
+import { gapOf, leaderLabel, type GapField, type VaultStats } from '@/lib/vaults/stats';
 import Button from '@/ui/Button/Button';
 import DotBar from '@/ui/DotBar/DotBar';
 
 import styles from './VaultBits.module.scss';
 
+/** Why a figure shows "—": the adapter's reason as a sentence (for a `title` or a note), undefined when the figure is
+ *  there or no reason is known. */
+export function useGapHint() {
+  const t = useTranslations('VaultBits');
+  return (vault: Pick<VaultStats, 'gaps'> & Partial<VaultStats>, field: GapField): string | undefined => {
+    const reason = gapOf(vault, field);
+    return reason ? t(`gap.${reason}`) : undefined;
+  };
+}
+
 /** The risk level as a badge with a four-step meter. Its tooltip gives the rule (the drawdown steps) and, for our
  *  vaults, what the contract does about exposure. */
 export const RiskBadge: React.FC<{ vault: VaultStats }> = ({ vault }) => {
   const t = useTranslations('VaultBits');
+  const hint = useGapHint();
   const level = riskLevel(vault);
   const label = t(`risk.level${level}`);
   const cap = exposureCap(vault);
   const why = [
     t('risk.rule', {
-      dd: vault.maxDrawdown === null ? t('risk.noneYet') : `−${formatFraction(vault.maxDrawdown)}`,
+      dd:
+        vault.maxDrawdown === null
+          ? (hint(vault, 'maxDrawdown') ?? t('risk.noneYet'))
+          : `−${formatFraction(vault.maxDrawdown)}`,
       low: RISK_STEPS[0] * 100,
       medium: RISK_STEPS[1] * 100,
       high: RISK_STEPS[2] * 100,

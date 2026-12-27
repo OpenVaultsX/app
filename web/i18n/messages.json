@@ -506,10 +506,12 @@
       "leaderVault": "Leader vault",
       "open": "Open",
       "closed": "Closed",
-      "noShares": "no shares: Hyperliquid vaults track equity per depositor",
+      "depositsOff": "Deposits off",
+      "record": "{days}-day record",
       "tvlSub": "account value on Hyperliquid",
       "pnlBased": "Hyperliquid's APR × 30 / 365, as in Discover",
-      "drawdownSub": "last 30 days, from Hyperliquid's month PnL",
+      "allSub": "PnL index since launch",
+      "drawdownSub": "worst fall of the PnL index since launch",
       "followersCapped": "Hyperliquid lists at most 100 depositors.",
       "stakeSub": "{usd} of the vault",
       "fee": "Leader fee",
@@ -2236,6 +2238,14 @@
         "meter": "Risk level",
         "meterText": "{label}, {level} of 4",
         "noRecord": "No record yet"
+      },
+      "gap": {
+        "loading": "Loading…",
+        "unavailable": "The source did not answer. It is asked again in a minute.",
+        "noRecord": "Not enough history to measure yet.",
+        "hlNoShares": "Hyperliquid vaults have no shares: Hyperliquid keeps each depositor’s equity instead.",
+        "hlNotGiven": "Hyperliquid’s API does not give this figure.",
+        "hlCapped": "Hyperliquid lists at most 100 depositors, so this cannot be worked out for the whole vault."
       }
     },
     "Discover": {

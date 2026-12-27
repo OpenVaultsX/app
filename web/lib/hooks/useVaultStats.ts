@@ -5,49 +5,37 @@ import type { Address } from 'viem';
 import { useReadContracts } from 'wagmi';
 
 import { SMALL_TVL_USD } from '@/lib/config/constants';
-import { chain, feeHolders } from '@/lib/config/network';
-import { isTestCase } from '@/lib/config/testCases';
+import { chain } from '@/lib/config/network';
 import { openVaultAbi, vaultProfilesAbi } from '@/lib/contracts';
 import { useHyperliquidVaultFacts } from '@/lib/hooks/useHyperliquidVaultFacts';
 import { useListedVaults } from '@/lib/hooks/useListedVaults';
 import { useMarkets } from '@/lib/hooks/useMarkets';
 import { useNow } from '@/lib/hooks/useNow';
+import { useSavedVaults } from '@/lib/hooks/useStored';
 import { vaultProfilesAddress } from '@/lib/hooks/useVaultProfile';
 import { marketLabel } from '@/lib/types/market';
-import { avatarSrc, type VaultProfile } from '@/lib/types/profile';
-import { TradingMode } from '@/lib/types/vault';
+import type { VaultProfile } from '@/lib/types/profile';
 import { sameAddress } from '@/lib/utils/address';
-import { usdcToNumber, sharesToNumber } from '@/lib/utils/format';
-import { MONTH_DAYS } from '@/lib/vaults/discover';
-import { isEmptyVault } from '@/lib/vaults/empty';
-import { monthValues } from '@/lib/vaults/listing';
-import {
-  DAY,
-  dayFlow,
-  depositorFigures,
-  depositsWithin,
-  holderResults,
-  pathStats,
-  type LeaderProfile,
-  type VaultStats,
-} from '@/lib/vaults/stats';
+import { hyperliquidStats, identityOf, type DetailsState } from '@/lib/vaults/adapters/hyperliquid';
+import { ourHolding, ourVaultStats } from '@/lib/vaults/adapters/ours';
+import { depositsWithin, type VaultStats } from '@/lib/vaults/stats';
 
 /** Per-vault terms read beside the list's summary, in this order. */
 const TERMS = ['performanceFeeBps', 'lockupSeconds', 'maxExposureBps', 'lists'] as const;
-/** Hyperliquid vaults shown in the app: the largest ones (their list runs to thousands). */
+/** Hyperliquid vaults shown in Discover: the largest ones (their list runs to thousands). Vaults the wallet saved or
+ *  has money in are added whatever their size, so the sidebar, compare and portfolio always find them. */
 const HYPERLIQUID_SHOWN = 40;
-/** Of those, how many get the leader's share and fee (one rate-limited vaultDetails call each). */
-const HYPERLIQUID_FACTS = 12;
 
 /**
- * Every vault's statistics in the VaultStats shape: the one place the app gets them from. Today: our vaults from
- * on-chain reads and their event logs (useListedVaults, useVaultHistory), Hyperliquid's from its public stats file
- * and vaultDetails. Swap the body for an indexer later; the pages keep reading VaultStats.
+ * Every vault's statistics in the VaultStats shape: the one place the app gets them from. Each source goes through
+ * its adapter (lib/vaults/adapters/ours.ts: on-chain reads and event logs; lib/vaults/adapters/hyperliquid.ts:
+ * Hyperliquid's stats file and vaultDetails). Swap the reads for an indexer later; the pages keep reading VaultStats.
  */
 export function useVaultStats() {
   const listed = useListedVaults();
   const now = useNow(30_000);
   const markets = useMarkets();
+  const [saved] = useSavedVaults();
   const ours = listed.ours.vaults;
   const terms = useReadContracts({
     contracts: ours.flatMap((v) =>
@@ -66,117 +54,65 @@ export function useVaultStats() {
     })),
     query: { enabled: Boolean(vaultProfilesAddress) && ours.length > 0, staleTime: 120_000 },
   });
-  const hyperliquid = useMemo(
-    () =>
-      (listed.hyperliquid.data ?? [])
-        .filter((v) => v.tvl >= SMALL_TVL_USD)
-        .sort((a, b) => b.tvl - a.tvl)
-        .slice(0, HYPERLIQUID_SHOWN),
-    [listed.hyperliquid.data],
-  );
-  const facts = useHyperliquidVaultFacts(hyperliquid.slice(0, HYPERLIQUID_FACTS).map((v) => v.address));
+  const mine = listed.mine;
+  const hyperliquid = useMemo(() => {
+    const all = listed.hyperliquid.data ?? [];
+    const top = all
+      .filter((v) => v.tvl >= SMALL_TVL_USD)
+      .sort((a, b) => b.tvl - a.tvl)
+      .slice(0, HYPERLIQUID_SHOWN);
+    const wanted = new Set([...saved, ...(mine?.keys() ?? [])]);
+    const extra = all.filter((v) => wanted.has(v.address.toLowerCase()) && !top.includes(v));
+    return [...top, ...extra];
+  }, [listed.hyperliquid.data, saved, mine]);
+  const facts = useHyperliquidVaultFacts(hyperliquid.map((v) => v.address));
 
   const stats = useMemo<VaultStats[]>(() => {
     const label = (asset: number) => marketLabel(markets.data, asset);
-    const mine = listed.mine;
     const ourStats = ours.map((v, i): VaultStats => {
-      const history = listed.histories[i]?.data;
-      const points = history?.points ?? [];
       const read = <T>(k: number) => {
         const r = terms.data?.[i * TERMS.length + k];
         return r?.status === 'success' ? (r.result as T) : undefined;
       };
-      const strict = v.state.mode === TradingMode.Strict;
-      const tvl = v.netAssets !== null ? usdcToNumber(v.netAssets) : 0;
-      const price = v.sharePrice !== null ? sharesToNumber(v.sharePrice) : null;
-      const empty = isEmptyVault(v.netAssets);
-      const path = pathStats(points, now);
-      const supply = sharesToNumber(v.state.totalSupply);
-      const leaderShares = history?.depositors.find((d) => sameAddress(d.account, v.state.leader));
-      const stake = leaderShares && supply > 0 ? sharesToNumber(leaderShares.shares) / supply : history ? 0 : null;
-      const results =
-        history && price !== null ? holderResults(history.holderEvents, price, v.state.leader, feeHolders) : null;
-      const figures = results ? depositorFigures(results) : null;
-      const lists = read<readonly [readonly number[], ...unknown[]]>(3);
       const fee = read<number>(0);
       const lockup = read<number>(1);
       const cap = read<number>(2);
       const rawProfile = profiles.data?.[i];
-      const written = rawProfile?.status === 'success' ? (rawProfile.result as VaultProfile) : undefined;
-      const profile: LeaderProfile | null =
-        written && written.name !== ''
-          ? {
-              name: written.name,
-              headline: written.headline,
-              pitch: written.pitch,
-              avatar: avatarSrc(written.avatar),
-              accent: Number(written.accent),
-            }
-          : null;
-      return {
-        address: v.address,
-        name: v.name,
-        leader: v.state.leader,
-        mode: strict ? 'public' : 'api',
-        stopped: v.state.emergency,
-        depositsClosed: v.depositsClosed,
-        tvl,
-        sharePrice: price,
-        month: empty ? null : path.month,
-        sinceLaunch: empty ? null : path.sinceLaunch,
-        maxDrawdown: empty ? null : path.maxDrawdown,
-        createdAt: path.createdAt,
-        ageDays: path.ageDays,
-        leaderStake: stake,
-        leaderStakeUsd: stake !== null ? stake * tvl : null,
-        depositors: results ? results.length : null,
-        inProfit: figures?.inProfit ?? null,
-        medianResult: figures?.median ?? null,
-        feeBps: fee === undefined ? null : Number(fee),
-        lockupSeconds: lockup === undefined ? null : Number(lockup),
-        markets: strict && lists ? lists[0].map(label) : null,
-        exposureCapBps: strict && cap !== undefined ? Number(cap) : null,
-        history: points.map((p) => ({ time: p.time, value: p.sharePrice })),
-        flowDay: history ? dayFlow(history.activity, now) : null,
+      return ourVaultStats({
+        vault: v,
+        history: listed.histories[i]?.data,
+        terms: {
+          feeBps: fee === undefined ? undefined : Number(fee),
+          lockupSeconds: lockup === undefined ? undefined : Number(lockup),
+          exposureCapBps: cap === undefined ? undefined : Number(cap),
+          markets: read<readonly [readonly number[], ...unknown[]]>(3)?.[0],
+        },
+        profile: rawProfile?.status === 'success' ? (rawProfile.result as VaultProfile) : undefined,
+        now,
+        marketLabel: label,
         mine: mine?.get(v.address.toLowerCase()),
-        profile,
-        testCase: isTestCase(v.address),
-      };
+      });
     });
     const hlStats = hyperliquid.map((v, i): VaultStats => {
-      const f = i < HYPERLIQUID_FACTS ? facts.facts[i] : undefined;
-      const ageDays = v.createdAt ? Math.max(0, Math.floor((now - v.createdAt) / DAY)) : null;
-      return {
-        address: v.address,
-        name: v.name,
-        leader: v.leader,
-        mode: 'hyperliquid',
-        stopped: false,
-        depositsClosed: false,
-        tvl: v.tvl,
-        sharePrice: null,
-        month: v.month,
-        sinceLaunch: null,
-        // The stats file gives a month of PnL only: its drawdown is the month's, not the whole record's.
-        maxDrawdown: v.drawdown ?? null,
-        createdAt: v.createdAt,
-        ageDays,
-        leaderStake: f ? f.leaderShare : null,
-        leaderStakeUsd: f ? f.leaderShare * v.tvl : null,
-        depositors: f ? f.followers : null,
-        depositorsCapped: f?.followersCapped,
-        feeBps: f ? Math.round(f.leaderFee * 10_000) : null,
-        lockupSeconds: null,
-        markets: null,
-        exposureCapBps: null,
-        history: hyperliquidPath(v.spark, v.tvl, now),
-        flowDay: null,
-        mine: mine?.get(v.address.toLowerCase()),
-        profile: null,
-      };
+      const figures = facts.facts[i];
+      const details: DetailsState = figures
+        ? { status: 'ready', figures }
+        : { status: facts.failed[i] ? 'error' : 'loading' };
+      return hyperliquidStats(identityOf(v), v, details, now, mine?.get(v.address.toLowerCase()));
     });
     return [...ourStats, ...hlStats];
-  }, [ours, listed.histories, listed.mine, terms.data, profiles.data, hyperliquid, facts.facts, markets.data, now]);
+  }, [
+    ours,
+    listed.histories,
+    mine,
+    terms.data,
+    profiles.data,
+    hyperliquid,
+    facts.facts,
+    facts.failed,
+    markets.data,
+    now,
+  ]);
 
   /** Platform figures from the same reads: value held, deposits in the last hour, vaults running. */
   const pulse = useMemo(() => {
@@ -201,12 +137,8 @@ export function useVaultStats() {
         .filter((v) => (v.mine ?? 0) > 0)
         .map((v) => {
           const i = ours.findIndex((o) => o.address === v.address);
-          const history = i >= 0 ? listed.histories[i]?.data : undefined;
-          const me =
-            history && v.sharePrice !== null
-              ? holderResults(history.holderEvents, v.sharePrice, '').find((r) => sameAddress(r.account, user))
-              : undefined;
-          return { vault: v, value: v.mine ?? 0, result: me ?? null };
+          const result = i >= 0 ? ourHolding(listed.histories[i]?.data, v.sharePrice, user) : null;
+          return { vault: v, value: v.mine ?? 0, result };
         })
         .sort((a, b) => b.value - a.value),
     [stats, ours, listed.histories],
@@ -220,19 +152,4 @@ export function useVaultStats() {
     isDeployed: listed.ours.isDeployed,
     byAddress: (address: Address) => stats.find((v) => sameAddress(v.address, address)),
   };
-}
-
-/**
- * A Hyperliquid vault's month as a share-price-like path starting at 1: its value through the month (`monthValues`),
- * the evenly spaced points spread over the MONTH_DAYS ending `now`.
- */
-function hyperliquidPath(pnl: readonly number[], tvl: number, now: number): VaultStats['history'] {
-  const values = monthValues(pnl, tvl);
-  const start = values[0] ?? 0;
-  if (values.length < 2 || start <= 0) return [];
-  const step = (MONTH_DAYS * DAY) / (values.length - 1);
-  return values.map((value, k) => ({
-    time: Math.round(now - (values.length - 1 - k) * step),
-    value: value / start,
-  }));
 }

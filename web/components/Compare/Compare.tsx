@@ -8,7 +8,7 @@ import { useTranslations } from 'next-intl';
 import { vaultHref } from '@/components/AppShell/appPaths';
 import Sparkline from '@/components/Sparkline/Sparkline';
 import InkDot from '@/components/VaultArt/InkDot';
-import { leaderName, ModeTag, RiskBadge } from '@/components/VaultBits/VaultBits';
+import { leaderName, ModeTag, RiskBadge, useGapHint } from '@/components/VaultBits/VaultBits';
 import { Link, useRouter } from '@/i18n/routing';
 import { useSavedVaults } from '@/lib/hooks/useStored';
 import { useVaultStats } from '@/lib/hooks/useVaultStats';
@@ -22,7 +22,7 @@ import {
 } from '@/lib/utils/format';
 import { COMPARE_MAX, parseCompare, toggleCompare } from '@/lib/vaults/deck';
 import { depositorsText, exposureCap, hasMonth, pickVaults } from '@/lib/vaults/discover';
-import type { VaultStats } from '@/lib/vaults/stats';
+import type { GapField, VaultStats } from '@/lib/vaults/stats';
 
 import styles from './Compare.module.scss';
 
@@ -42,8 +42,9 @@ const Compare: React.FC = () => {
     const next = toggleCompare(picked, address);
     if (!next.refused) router.replace(`/compare?v=${next.picks.join(',')}`);
   };
+  const hint = useGapHint();
   const tone = (value: number | null | undefined) => (value == null ? undefined : value >= 0 ? styles.up : styles.dn);
-  const rows: [string, (v: VaultStats) => React.ReactNode][] = [
+  const rows: [string, (v: VaultStats) => React.ReactNode, GapField?][] = [
     [
       t('month'),
       (v) => (
@@ -51,19 +52,25 @@ const Compare: React.FC = () => {
           {hasMonth(v) ? formatSignedFraction(v.month, 1) : t('new')}
         </span>
       ),
+      'month',
     ],
-    [t('since'), (v) => <span className={tone(v.sinceLaunch)}>{formatSignedFraction(v.sinceLaunch, 1)}</span>],
-    [t('drawdown'), (v) => formatDrawdown(v.maxDrawdown)],
+    [
+      t('since'),
+      (v) => <span className={tone(v.sinceLaunch)}>{formatSignedFraction(v.sinceLaunch, 1)}</span>,
+      'sinceLaunch',
+    ],
+    [t('drawdown'), (v) => formatDrawdown(v.maxDrawdown), 'maxDrawdown'],
     [t('risk'), (v) => <RiskBadge vault={v} />],
     [t('tvl'), (v) => formatCompactUsd(v.tvl)],
-    [t('depositors'), depositorsText],
-    [t('inProfit'), (v) => formatFraction(v.inProfit ?? null, 0)],
-    [t('median'), (v) => formatSignedFraction(v.medianResult ?? null, 1)],
-    [t('stake'), (v) => formatFraction(v.leaderStake, 0)],
-    [t('fee'), (v) => (v.feeBps === null ? '—' : formatBps(v.feeBps))],
+    [t('depositors'), depositorsText, 'depositors'],
+    [t('inProfit'), (v) => formatFraction(v.inProfit ?? null, 0), 'inProfit'],
+    [t('median'), (v) => formatSignedFraction(v.medianResult ?? null, 1), 'medianResult'],
+    [t('stake'), (v) => formatFraction(v.leaderStake, 0), 'leaderStake'],
+    [t('fee'), (v) => (v.feeBps === null ? '—' : formatBps(v.feeBps)), 'feeBps'],
     [
       t('lockup'),
       (v) => (v.lockupSeconds === null ? '—' : v.lockupSeconds ? formatDuration(v.lockupSeconds) : t('none')),
+      'lockupSeconds',
     ],
     [t('mode'), (v) => <ModeTag vault={v} />],
     [
@@ -86,6 +93,7 @@ const Compare: React.FC = () => {
         ) : (
           '—'
         ),
+      'history',
     ],
   ];
 
@@ -145,11 +153,16 @@ const Compare: React.FC = () => {
               </tr>
             </thead>
             <tbody>
-              {rows.map(([label, cell]) => (
+              {rows.map(([label, cell, field]) => (
                 <tr key={label}>
                   <th>{label}</th>
                   {vaults.map((v) => (
-                    <td key={v.address}>{cell(v)}</td>
+                    <td
+                      key={v.address}
+                      title={field ? hint(v, field) : undefined}
+                    >
+                      {cell(v)}
+                    </td>
                   ))}
                 </tr>
               ))}

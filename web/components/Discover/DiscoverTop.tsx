@@ -8,7 +8,7 @@ import { useAccount } from 'wagmi';
 import { vaultHref } from '@/components/AppShell/appPaths';
 import ShareChart from '@/components/ShareChart/ShareChart';
 import Sparkline from '@/components/Sparkline/Sparkline';
-import { LeaderMark, leaderName, RiskBadge, SaveButton } from '@/components/VaultBits/VaultBits';
+import { LeaderMark, leaderName, RiskBadge, SaveButton, useGapHint } from '@/components/VaultBits/VaultBits';
 import { Link } from '@/i18n/routing';
 import {
   formatBps,
@@ -178,10 +178,16 @@ const VaultOfTheWeek: React.FC<{ vault: VaultStats }> = ({ vault: v }) => {
   const t = useTranslations('Discover');
   const { address } = useAccount();
   const href = vaultHref(v);
-  const term = (label: string, value: React.ReactNode, tone?: string, extra?: React.ReactNode) => (
+  const hint = useGapHint();
+  const term = (label: string, value: React.ReactNode, tone?: string, extra?: React.ReactNode, why?: string) => (
     <div>
       <dt>{label}</dt>
-      <dd className={tone}>{value}</dd>
+      <dd
+        className={tone}
+        title={why}
+      >
+        {value}
+      </dd>
       {extra}
     </div>
   );
@@ -219,7 +225,7 @@ const VaultOfTheWeek: React.FC<{ vault: VaultStats }> = ({ vault: v }) => {
         label={t('votw.chart', { name: v.name })}
       />
       <dl className={styles.vterms}>
-        {term(t('stat.maxDrawdown'), formatDrawdown(v.maxDrawdown), styles.dn)}
+        {term(t('stat.maxDrawdown'), formatDrawdown(v.maxDrawdown), styles.dn, null, hint(v, 'maxDrawdown'))}
         {term(
           t('stat.stake'),
           formatFraction(v.leaderStake, 0),
@@ -230,8 +236,15 @@ const VaultOfTheWeek: React.FC<{ vault: VaultStats }> = ({ vault: v }) => {
             label={t('card.stake')}
             text={t('card.stakeText', { pct: formatFraction(v.leaderStake, 0) })}
           />,
+          hint(v, 'leaderStake'),
         )}
-        {term(t('stat.fee'), v.feeBps === null ? '—' : t('votw.feeValue', { fee: formatBps(v.feeBps) }))}
+        {term(
+          t('stat.fee'),
+          v.feeBps === null ? '—' : t('votw.feeValue', { fee: formatBps(v.feeBps) }),
+          undefined,
+          null,
+          hint(v, 'feeBps'),
+        )}
         {term(
           t('stat.lockup'),
           v.lockupSeconds === null ? '—' : v.lockupSeconds ? formatDuration(v.lockupSeconds) : t('votw.none2'),
@@ -249,6 +262,7 @@ const VaultOfTheWeek: React.FC<{ vault: VaultStats }> = ({ vault: v }) => {
               text={t('card.inProfitText', { pct: formatFraction(v.inProfit, 0) })}
             />
           ) : null,
+          hint(v, 'inProfit'),
         )}
         {term(t('stat.risk'), <RiskBadge vault={v} />)}
       </dl>

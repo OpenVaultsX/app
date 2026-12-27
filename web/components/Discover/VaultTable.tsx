@@ -7,7 +7,7 @@ import { useAccount } from 'wagmi';
 
 import { vaultHref } from '@/components/AppShell/appPaths';
 import InkDot from '@/components/VaultArt/InkDot';
-import { ModeTag, RiskBadge, SaveButton } from '@/components/VaultBits/VaultBits';
+import { ModeTag, RiskBadge, SaveButton, useGapHint } from '@/components/VaultBits/VaultBits';
 import { Link, useRouter } from '@/i18n/routing';
 import {
   formatBps,
@@ -30,6 +30,7 @@ const VaultTable: React.FC<{ vaults: VaultStats[]; empty: React.ReactNode }> = (
   const t = useTranslations('Discover');
   const { address } = useAccount();
   const router = useRouter();
+  const hint = useGapHint();
   const [sort, setSort] = useState<{ key: TableSort; ascending: boolean }>({ key: 'month', ascending: false });
   const rows = sortTable(vaults, sort.key, sort.ascending);
 
@@ -123,6 +124,7 @@ const VaultTable: React.FC<{ vaults: VaultStats[]; empty: React.ReactNode }> = (
                         styles.n,
                         key === 'month' && hasMonth(v) && !v.stopped && ((v.month ?? 0) >= 0 ? styles.up : styles.dn),
                       )}
+                      title={key === 'tvl' ? undefined : hint(v, key)}
                     >
                       {cell(v, key)}
                     </td>
