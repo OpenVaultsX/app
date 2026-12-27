@@ -4,18 +4,10 @@ import { useQueries, type UseQueryResult } from '@tanstack/react-query';
 import type { Address } from 'viem';
 
 import { getInfoClient } from '@/lib/hyperliquid/clients';
+import { hyperliquidDetailFigures, type HyperliquidDetailFigures } from '@/lib/vaults/adapters/hyperliquid';
 
-/** What the vault list shows about a native Hyperliquid vault beyond the stats file. */
-export type VaultFacts = {
-  /** Hyperliquid usually cuts the follower list at 100, so exactly 100 reads as "100 or more" (`followersCapped`). */
-  followers: number;
-  followersCapped: boolean;
-  leaderShare: number;
-  leaderFee: number;
-};
-
-/** Hyperliquid's vaultDetails lists at most this many followers. */
-export const FOLLOWERS_CAP = 100;
+/** What the vault list shows about a native Hyperliquid vault beyond the stats file (the adapter's figures). */
+export type VaultFacts = HyperliquidDetailFigures;
 // vaultDetails weighs 20 of the 1200 per minute Hyperliquid allows an IP; 40 a minute leaves room for the rest of the app.
 const MAX_CONCURRENT = 4;
 const MAX_PER_MINUTE = 40;
@@ -55,13 +47,7 @@ async function acquire(signal: AbortSignal) {
 async function readFacts(vault: Address, signal: AbortSignal): Promise<VaultFacts> {
   await acquire(signal);
   try {
-    const details = await getInfoClient().vaultDetails({ vaultAddress: vault }, signal);
-    return {
-      followers: details.followers.length,
-      followersCapped: details.followers.length >= FOLLOWERS_CAP,
-      leaderShare: details.leaderFraction,
-      leaderFee: details.leaderCommission,
-    };
+    return hyperliquidDetailFigures(await getInfoClient().vaultDetails({ vaultAddress: vault }, signal));
   } catch (error) {
     // Most likely the rate limit: stop asking for a minute; whatever is queued fails fast and shows no details.
     if (!signal.aborted) pausedUntil = Date.now() + MINUTE;
@@ -74,21 +60,25 @@ async function readFacts(vault: Address, signal: AbortSignal): Promise<VaultFact
 
 const combine = (results: UseQueryResult<VaultFacts>[]) => ({
   facts: results.map((result) => result.data),
+  failed: results.map((result) => result.status === 'error'),
   settled: results.every((result) => result.status !== 'pending'),
 });
 
 /**
- * Followers, leader share and fee of a few Hyperliquid vaults (the top of the list), a vaultDetails call each, paced
- * well under Hyperliquid's rate limit. A vault moving out of the list cancels its queued call. `facts` is in the order
- * of `vaults`; `settled` once every call has answered or failed.
+ * The vaultDetails figures (history, followers, leader share, fee) of the Hyperliquid vaults the app shows, a call
+ * each, paced well under Hyperliquid's rate limit, in the order given (the largest first). A vault moving out of the
+ * list cancels its queued call. `facts` and `failed` are in the order of `vaults`; `settled` once every call has
+ * answered or failed.
  */
 export function useHyperliquidVaultFacts(vaults: Address[]) {
   return useQueries({
     queries: vaults.map((vault) => ({
-      queryKey: ['hyperliquid-vault-facts', vault.toLowerCase()],
+      queryKey: ['hyperliquid-vault-figures', vault.toLowerCase()],
       staleTime: 5 * MINUTE,
       gcTime: 15 * MINUTE,
-      retry: false,
+      // A failed call (most likely the rate limit) pauses every call for a minute; try again after that.
+      retry: 2,
+      retryDelay: MINUTE + 5_000,
       refetchOnWindowFocus: false,
       queryFn: ({ signal }: { signal: AbortSignal }) => readFacts(vault, signal),
     })),

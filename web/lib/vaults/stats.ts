@@ -5,10 +5,12 @@ import type { HolderEvent } from '@/lib/performance/mine';
 import { usdcToNumber } from '@/lib/utils/format';
 
 /**
- * Every vault statistic the app shows (Discover, the sidebar, the vault page, the portfolio) has this one shape, so
- * where the numbers come from can change in one place (lib/hooks/useVaultStats). Today they are computed in the
- * browser from on-chain reads and the vault's event log; a field nobody can compute from those stays undefined or
- * null and the page shows "—" for it. Fractions are 0.05 for 5%; USD as numbers.
+ * Every vault statistic the app shows (Discover, the sidebar, the vault page, the portfolio, compare) has this one
+ * shape, whichever source the vault comes from. Each source has one adapter that fills it (lib/vaults/adapters/ours.ts
+ * from on-chain reads and the vault's event log, lib/vaults/adapters/hyperliquid.ts from Hyperliquid's stats file and
+ * vaultDetails), and each field below states what it means and where each source takes it from. A figure a source
+ * cannot give is null, never another number in its place, and `gaps` says why, so the page can show the reason next
+ * to "—". Fractions are 0.05 for 5%; USD as numbers.
  */
 export type VaultMode = 'public' | 'api' | 'hyperliquid';
 
@@ -22,44 +24,81 @@ export type LeaderProfile = {
   accent: number;
 };
 
+/** Why a figure is null. 'loading': asked for, not answered yet; 'unavailable': the source did not answer;
+ *  'noRecord': too little history to measure; the rest are limits of Hyperliquid's API (see `gapHint`). */
+export type GapReason = 'loading' | 'unavailable' | 'noRecord' | 'hlNoShares' | 'hlNotGiven' | 'hlCapped';
+
+/** The figures that can carry a gap reason. */
+export type GapField =
+  | 'sharePrice'
+  | 'month'
+  | 'sinceLaunch'
+  | 'maxDrawdown'
+  | 'monthDrawdown'
+  | 'ageDays'
+  | 'leaderStake'
+  | 'depositors'
+  | 'inProfit'
+  | 'medianResult'
+  | 'feeBps'
+  | 'lockupSeconds'
+  | 'flowDay'
+  | 'history';
+
 export type VaultStats = {
   address: Address;
   name: string;
   leader: Address;
   mode: VaultMode;
   stopped: boolean;
-  /** The contract would refuse a deposit now (stopped, or the leader at their minimum share). */
+  /** A deposit would be refused now. Ours: the contract (stopped, or the leader at their minimum share).
+   *  Hyperliquid: vaultDetails `allowDeposits` is false (false until vaultDetails answers). */
   depositsClosed: boolean;
+  /** USD. Ours: `netAssets`. Hyperliquid: the stats file's `summary.tvl` (vaultDetails' latest account value on the
+   *  vault page when the stats file has not loaded). */
   tvl: number;
-  /** USDC per share; null for Hyperliquid vaults (they have no shares). */
+  /** USDC per share. Hyperliquid: null ('hlNoShares'), its vaults keep equity per depositor. */
   sharePrice: number | null;
-  /** Share price change over 30 days and since creation. */
+  /** 30-day return. Ours: share-price change over 30 days. Hyperliquid: its `apr` × 30 / 365 (the APR is the 30-day
+   *  return annualised without compounding), the same number app.hyperliquid.xyz shows. */
   month: number | null;
+  /** Change since the first record. Ours: share price. Hyperliquid: the PnL index (`history`) from vaultDetails. */
   sinceLaunch: number | null;
-  /** Largest fall from a peak over the whole record, positive. */
+  /** Largest fall from a peak over the whole record, positive. Ours: share price. Hyperliquid: the PnL index from
+   *  vaultDetails (weekly samples before the last month, so it can miss a fall inside a week). */
   maxDrawdown: number | null;
-  /** Unix seconds of creation, and whole days since. */
+  /** Largest fall from a peak over the last 30 days of `history` (what Discover ranks on). Optional only for drafts
+   *  (the create form's preview); both adapters fill it. */
+  monthDrawdown?: number | null;
+  /** Unix seconds of creation, and whole days since. Ours: the first history point. Hyperliquid: the stats file's
+   *  `createTimeMillis` (null on the vault page until the stats file loads). */
   createdAt: number | null;
   ageDays: number | null;
-  /** The leader's own part of the vault (0..1) and its USD value. */
+  /** The leader's own part of the vault (0..1) and its USD value. Hyperliquid: vaultDetails `leaderFraction`. */
   leaderStake: number | null;
   leaderStakeUsd: number | null;
-  /** People with money in, the leader not counted. `depositorsCapped`: "or more" (Hyperliquid lists 100 at most). */
+  /** People with money in, the leader not counted. Hyperliquid: vaultDetails `followers` with equity above zero,
+   *  less its "Leader" entry; the list stops at 100 entries, so then `depositorsCapped`: "this many or more". */
   depositors: number | null;
   depositorsCapped?: boolean;
-  /** Share of those depositors whose result is positive, and the median result (fraction of what they put in). */
+  /** Share of those depositors whose all-time result is positive. Hyperliquid: followers' `allTimePnl` > 0, only when
+   *  the list is complete ('hlCapped' otherwise: the 100 listed are the largest, not a fair sample). */
   inProfit?: number | null;
+  /** Median depositor result (fraction of what they put in). Hyperliquid: null ('hlNotGiven'), it does not give
+   *  what each follower put in. */
   medianResult?: number | null;
-  /** Performance fee in bps, lock-up in seconds. */
+  /** Performance fee in bps. Hyperliquid: vaultDetails `leaderCommission` (HLP: 0). */
   feeBps: number | null;
+  /** Lock-up after each deposit, seconds. Hyperliquid: 4 days for HLP, 1 day for leaders' vaults (knowledge V1). */
   lockupSeconds: number | null;
   /** Markets listed at creation (labels); null when the vault does not list them (API and Hyperliquid vaults). */
   markets: string[] | null;
   /** Public vaults: most perp notional of all positions together, in bps of the NAV (≥ 500_000: no cap). */
   exposureCapBps: number | null;
-  /** Share price (Hyperliquid: an index from its PnL) through time, oldest first. */
+  /** Ours: share price through time. Hyperliquid: the PnL index from vaultDetails (historyFromPortfolio), the same
+   *  line the vault page charts. Oldest first. */
   history: { time: number; value: number }[];
-  /** Net USD in (deposits − withdrawals) over the last 24 hours; null when unknown. */
+  /** Net USD in (deposits − withdrawals) over the last 24 hours. Hyperliquid: null ('hlNotGiven'). */
   flowDay: number | null;
   /** USD the connected wallet has in it. */
   mine?: number;
@@ -67,7 +106,30 @@ export type VaultStats = {
   profile?: LeaderProfile | null;
   /** A mainnet test-case vault (lib/config/testCases.ts): listed under Test cases, not in Discover. */
   testCase?: boolean;
+  /** Why a null figure above is null. */
+  gaps?: Partial<Record<GapField, GapReason>>;
 };
+
+/** The reason `field` is null, when the adapter gave one and the figure really is missing. */
+export function gapOf(vault: Pick<VaultStats, 'gaps'> & Partial<VaultStats>, field: GapField): GapReason | undefined {
+  const value = vault[field];
+  const missing = value === null || value === undefined || (Array.isArray(value) && value.length < 2);
+  return missing ? vault.gaps?.[field] : undefined;
+}
+
+/** Largest fall from a peak over the last `seconds` of a history (the window ends at its last point). */
+export function windowDrawdown(history: readonly { time: number; value: number }[], seconds: number): number | null {
+  const end = history.at(-1)?.time;
+  if (end === undefined || history.length < 2) return null;
+  let peak = 0;
+  let worst = 0;
+  for (const p of history) {
+    if (p.time < end - seconds || p.value <= 0) continue;
+    peak = Math.max(peak, p.value);
+    worst = Math.max(worst, 1 - p.value / peak);
+  }
+  return worst;
+}
 
 /** The leader as cards show them: the profile's name, else the short address. */
 export function leaderLabel(vault: Pick<VaultStats, 'leader' | 'profile'>, short: (address: string) => string): string {

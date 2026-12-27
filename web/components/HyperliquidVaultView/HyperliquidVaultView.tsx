@@ -10,13 +10,16 @@ import HistoryChart from '@/components/Factsheet/HistoryChart';
 import KeyFigure from '@/components/Factsheet/KeyFigure';
 import PositionsTable from '@/components/Factsheet/PositionsTable';
 import InkDot from '@/components/VaultArt/InkDot';
-import { ModeTag, SaveButton } from '@/components/VaultBits/VaultBits';
+import { ModeTag, SaveButton, useGapHint } from '@/components/VaultBits/VaultBits';
 import WrapperPanel from '@/components/WrapperPanel/WrapperPanel';
 import { hyperliquidAppUrl } from '@/lib/config/network';
 import { useCoreAccount } from '@/lib/hooks/useCoreAccount';
 import { useHyperliquidVault } from '@/lib/hooks/useHyperliquidVault';
-import { FOLLOWERS_CAP } from '@/lib/hooks/useHyperliquidVaultFacts';
+import { useHyperliquidVaults } from '@/lib/hooks/useHyperliquidVaults';
+import { useNow } from '@/lib/hooks/useNow';
+import { sameAddress } from '@/lib/utils/address';
 import {
+  formatBps,
   formatCompactUsd,
   formatDrawdown,
   formatFraction,
@@ -25,25 +28,29 @@ import {
   formatUsdValue,
   shortAddress,
 } from '@/lib/utils/format';
+import { hyperliquidStats } from '@/lib/vaults/adapters/hyperliquid';
 import { depositorsText, STAKE_FULL } from '@/lib/vaults/discover';
+import { DAY } from '@/lib/vaults/stats';
 import DotBar from '@/ui/DotBar/DotBar';
 
 import styles from './HyperliquidVaultView.module.scss';
 
-/** HLP: deposits stay locked for 4 days; leaders' vaults: 1 day (Hyperliquid's rules, not ours). */
-const lockDaysOf = (relationship: string) => (relationship === 'parent' ? 4 : 1);
 const TABS = ['positions', 'depositors', 'about'] as const;
 type Tab = (typeof TABS)[number];
 
 /**
  * A native Hyperliquid vault in the factsheet layout of our vaults: who leads it and its key numbers, the PnL-based
  * index with its falls from the peak, positions, depositors and its description, and the way in through an OpenVaults
- * account beside them. Its rules are Hyperliquid's: no share price and no contract terms, so those show "—".
+ * account beside them. The key numbers are its VaultStats from the Hyperliquid adapter, the same ones Discover,
+ * the sidebar and compare show; a figure Hyperliquid does not give shows "—" with the reason.
  */
 const HyperliquidVaultView: React.FC<{ vault: Address }> = ({ vault }) => {
   const t = useTranslations('HyperliquidVault');
   const tf = useTranslations('Factsheet');
   const { data, isLoading, error } = useHyperliquidVault(vault);
+  const list = useHyperliquidVaults();
+  const now = useNow(60_000);
+  const hint = useGapHint();
   const account = useCoreAccount(vault, true);
   const [tab, setTab] = useState<Tab>('positions');
 
@@ -51,12 +58,17 @@ const HyperliquidVaultView: React.FC<{ vault: Address }> = ({ vault }) => {
   if (error || !data) return <p className={fs.note}>{t('notFound')}</p>;
 
   const protocol = data.relationship.type === 'parent';
-  const lockDays = lockDaysOf(data.relationship.type);
-  // 30-day return and drawdown on Discover's definitions (Hyperliquid's APR, the month PnL path), so both agree.
-  const { tvl, month, drawdown } = data;
-  const series = data.history.map((p) => ({ time: p.time, value: p.sharePrice }));
-  const followers = data.followers.length;
-  const capped = followers >= FOLLOWERS_CAP;
+  // The stats-file row adds the creation time; the same adapter as Discover makes every figure below.
+  const row = list.data?.find((v) => sameAddress(v.address, vault)) ?? null;
+  const stat = hyperliquidStats(
+    { address: vault, name: data.name, leader: data.leader, relationship: data.relationship.type },
+    row,
+    { status: 'ready', figures: data.figures },
+    now,
+  );
+  const lockDays = Math.round((stat.lockupSeconds ?? 0) / DAY);
+  const { tvl, month } = stat;
+  const capped = stat.depositorsCapped === true;
   const positions = account.data?.positions ?? [];
 
   return (
@@ -80,6 +92,7 @@ const HyperliquidVaultView: React.FC<{ vault: Address }> = ({ vault }) => {
         <div className={fs.vtitle}>
           <h1>{data.name}</h1>
           <div className={fs.vmeta}>
+            {stat.ageDays !== null ? <span>{t('record', { days: stat.ageDays })}</span> : null}
             <span>
               {t('by')}{' '}
               <a
@@ -93,8 +106,8 @@ const HyperliquidVaultView: React.FC<{ vault: Address }> = ({ vault }) => {
             </span>
             <ModeTag vault={{ mode: 'hyperliquid' }} />
             <span className={fs.pill}>{protocol ? t('protocol') : t('leaderVault')}</span>
-            <span className={clsx(fs.pill, data.isClosed && fs.pillStop)}>
-              {data.isClosed ? t('closed') : t('open')}
+            <span className={clsx(fs.pill, (data.isClosed || stat.depositsClosed) && fs.pillStop)}>
+              {data.isClosed ? t('closed') : stat.depositsClosed ? t('depositsOff') : t('open')}
             </span>
           </div>
         </div>
@@ -104,11 +117,6 @@ const HyperliquidVaultView: React.FC<{ vault: Address }> = ({ vault }) => {
       </header>
 
       <dl className={fs.kstrip}>
-        <KeyFigure
-          label={tf('k.price')}
-          value="—"
-          sub={t('noShares')}
-        />
         <KeyFigure
           label={tf('k.tvl')}
           value={formatCompactUsd(tvl)}
@@ -121,32 +129,44 @@ const HyperliquidVaultView: React.FC<{ vault: Address }> = ({ vault }) => {
           tone={month === null ? undefined : month >= 0 ? fs.up : fs.dn}
         />
         <KeyFigure
+          label={tf('k.all')}
+          value={formatSignedFraction(stat.sinceLaunch, 1)}
+          sub={hint(stat, 'sinceLaunch') ?? t('allSub')}
+          tone={stat.sinceLaunch === null ? undefined : stat.sinceLaunch >= 0 ? fs.up : fs.dn}
+        />
+        <KeyFigure
           label={tf('k.drawdown')}
-          value={formatDrawdown(drawdown)}
-          sub={t('drawdownSub')}
-          tone={drawdown ? fs.dn : undefined}
+          value={formatDrawdown(stat.maxDrawdown)}
+          sub={hint(stat, 'maxDrawdown') ?? t('drawdownSub')}
+          tone={stat.maxDrawdown ? fs.dn : undefined}
         />
         <KeyFigure
           label={tf('k.depositors')}
-          value={depositorsText({ depositors: followers, depositorsCapped: capped })}
-          sub={capped ? t('followersCapped') : undefined}
+          value={depositorsText(stat)}
+          sub={
+            stat.inProfit !== null && stat.inProfit !== undefined
+              ? tf('k.inProfit', { pct: formatFraction(stat.inProfit, 0) })
+              : capped
+                ? t('followersCapped')
+                : undefined
+          }
         />
         <KeyFigure
           label={tf('k.stake')}
-          value={formatFraction(data.leaderFraction, 1)}
-          sub={t('stakeSub', { usd: formatCompactUsd(data.leaderFraction * tvl) })}
+          value={formatFraction(stat.leaderStake, 1)}
+          sub={t('stakeSub', { usd: formatCompactUsd(stat.leaderStakeUsd ?? 0) })}
         >
           <DotBar
-            value={data.leaderFraction}
+            value={stat.leaderStake ?? 0}
             max={STAKE_FULL}
             rows={2}
             label={tf('k.stake')}
-            text={formatFraction(data.leaderFraction, 1)}
+            text={formatFraction(stat.leaderStake, 1)}
           />
         </KeyFigure>
         <KeyFigure
           label={t('fee')}
-          value={formatFraction(data.leaderCommission, 0)}
+          value={stat.feeBps === null ? '—' : formatBps(stat.feeBps)}
           sub={t('feeSub')}
         />
         <KeyFigure
@@ -162,7 +182,7 @@ const HyperliquidVaultView: React.FC<{ vault: Address }> = ({ vault }) => {
           aria-label={t('chart')}
         >
           <HistoryChart
-            points={series}
+            points={stat.history}
             label={t('chart')}
             ariaLabel={t('chartAria', { name: data.name })}
             note={<p className={fs.note}>{t('chartNote')}</p>}
@@ -217,7 +237,7 @@ const HyperliquidVaultView: React.FC<{ vault: Address }> = ({ vault }) => {
               )
             ) : null}
             {tab === 'depositors' ? (
-              followers ? (
+              data.followers.length ? (
                 <div className={fs.tw}>
                   <table className={fs.tbl}>
                     <thead>
@@ -229,21 +249,23 @@ const HyperliquidVaultView: React.FC<{ vault: Address }> = ({ vault }) => {
                       </tr>
                     </thead>
                     <tbody>
-                      {data.followers.map((f) => (
-                        <tr key={f.user}>
-                          <td
-                            className={fs.num}
-                            title={f.user}
-                          >
-                            {f.user === 'Leader' ? t('dep.leader') : shortAddress(f.user)}
-                          </td>
-                          <td className={fs.n}>{formatUsdValue(Number(f.vaultEquity))}</td>
-                          <td className={clsx(fs.n, Number(f.allTimePnl) >= 0 ? fs.up : fs.dn)}>
-                            {formatSignedUsd(Number(f.allTimePnl))}
-                          </td>
-                          <td className={fs.n}>{f.daysFollowing}</td>
-                        </tr>
-                      ))}
+                      {data.followers
+                        .filter((f) => Number(f.vaultEquity) > 0)
+                        .map((f) => (
+                          <tr key={f.user}>
+                            <td
+                              className={fs.num}
+                              title={f.user}
+                            >
+                              {f.user === 'Leader' ? t('dep.leader') : shortAddress(f.user)}
+                            </td>
+                            <td className={fs.n}>{formatUsdValue(Number(f.vaultEquity))}</td>
+                            <td className={clsx(fs.n, Number(f.allTimePnl) >= 0 ? fs.up : fs.dn)}>
+                              {formatSignedUsd(Number(f.allTimePnl))}
+                            </td>
+                            <td className={fs.n}>{f.daysFollowing}</td>
+                          </tr>
+                        ))}
                     </tbody>
                   </table>
                   {capped ? <p className={fs.note}>{t('followersCapped')}</p> : null}

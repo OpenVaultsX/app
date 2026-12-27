@@ -29,7 +29,8 @@ export type ListedVault = {
   consistency?: number | null;
   /** Unix seconds. */
   createdAt: number | null;
-  /** Evenly spaced values for the sparkline: share price for ours, cumulative PnL for Hyperliquid vaults. */
+  /** Evenly spaced values for the sparkline: share price for ours, the stats file's month PnL for Hyperliquid vaults
+   *  (VaultStats.history, from vaultDetails, is what the app draws for them). */
   spark: number[];
   /** USD the connected wallet has in it, when any. */
   mine?: number;
@@ -73,15 +74,11 @@ export function pathFigures(values: number[]): { drawdown: number | null; consis
   return { drawdown, consistency: ups / (values.length - 1) };
 }
 
-/** A Hyperliquid vault's value through the month, approximated as today's TVL less the month's PnL plus the PnL so far
- *  (`pnl`: the cumulative month PnL series). */
-export const monthValues = (pnl: readonly number[], tvl: number): number[] =>
-  pnl.length ? pnl.map((p) => tvl - pnl[pnl.length - 1] + p) : [];
-
 /** Hyperliquid's APR is the 30-day return scaled to a year without compounding: back to the 30-day return. */
 export const monthFromApr = (apr: number): number | null => (Number.isFinite(apr) ? (apr * 30) / 365 : null);
 
-/** Cumulative PnL over Hyperliquid's windows (the last point of each series), and the 7-day return it implies. */
+/** Cumulative PnL over Hyperliquid's windows (the last point of each series), and the 7-day return it implies. The
+ *  stats file's 12 samples a window are too coarse for a drawdown: that comes from vaultDetails (adapters/hyperliquid). */
 function pnlFigures(pnls: [string, string[]][], tvl: number) {
   const last = (period: string) => {
     const series = pnls.find(([name]) => name === period)?.[1];
@@ -89,17 +86,16 @@ function pnlFigures(pnls: [string, string[]][], tvl: number) {
   };
   const week = last('week');
   const start = week === null ? 0 : tvl - week;
-  const month = (pnls.find(([name]) => name === 'month')?.[1] ?? []).map(Number);
   return {
     week: week !== null && start > 0 ? week / start : null,
     pnlMonth: last('month'),
     pnlAll: last('allTime'),
     pnlDay: last('day'),
-    ...pathFigures(monthValues(month, tvl)),
   };
 }
 
-/** Open, top-level Hyperliquid vaults (HLP's internal strategies are children and are skipped). */
+/** Open, top-level Hyperliquid vaults (HLP's internal strategies are children and are skipped): the stats-file half
+ *  of a Hyperliquid vault's figures. adapters/hyperliquid.ts turns a row into VaultStats. */
 export function fromHyperliquid(stats: HyperliquidVaultStats[]): ListedVault[] {
   return stats
     .filter(({ summary }) => !summary.isClosed && summary.relationship.type !== 'child')

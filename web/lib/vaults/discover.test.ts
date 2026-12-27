@@ -28,6 +28,7 @@ const vault = (over: Partial<VaultStats>): VaultStats => ({
   month: 0.02,
   sinceLaunch: 0.05,
   maxDrawdown: 0.04,
+  monthDrawdown: 0.04,
   createdAt: 0,
   ageDays: 120,
   leaderStake: 0.1,
@@ -68,27 +69,38 @@ describe('exposureCap', () => {
 });
 
 describe('vaultOfTheWeek', () => {
-  it('picks the best 30-day return per point of max drawdown among vaults of 90+ days', () => {
-    const steady = vault({ name: 'steady', month: 0.03, maxDrawdown: 0.02 }); // 1.5
-    const wild = vault({ name: 'wild', month: 0.2, maxDrawdown: 0.3 }); // 0.67
-    const young = vault({ name: 'young', month: 0.1, maxDrawdown: 0.01, ageDays: 89 });
+  it('picks the best 30-day return per point of 30-day drawdown among vaults of 90+ days', () => {
+    const steady = vault({ name: 'steady', month: 0.03, monthDrawdown: 0.02 }); // 1.5
+    const wild = vault({ name: 'wild', month: 0.2, monthDrawdown: 0.3 }); // 0.67
+    const young = vault({ name: 'young', month: 0.1, monthDrawdown: 0.01, ageDays: 89 });
     expect(vaultOfTheWeek([wild, steady, young])?.name).toBe('steady');
   });
 
-  it('floors the drawdown at 1% and skips losing, stopped and small vaults', () => {
-    const calm = vault({ name: 'calm', month: 0.01, maxDrawdown: 0 }); // 1.0, not infinite
-    const good = vault({ name: 'good', month: 0.04, maxDrawdown: 0.03 }); // 1.33
+  it('ranks on the 30-day drawdown, not the whole record', () => {
+    const recovered = vault({ name: 'recovered', month: 0.05, monthDrawdown: 0.01, maxDrawdown: 0.6 }); // 5.0
+    const calm = vault({ name: 'calm', month: 0.05, monthDrawdown: 0.02, maxDrawdown: 0.02 }); // 2.5
+    expect(vaultOfTheWeek([calm, recovered])?.name).toBe('recovered');
+  });
+
+  it('floors the drawdown at 1% and skips losing, stopped, small and unmeasured vaults', () => {
+    const calm = vault({ name: 'calm', month: 0.01, monthDrawdown: 0 }); // 1.0, not infinite
+    const good = vault({ name: 'good', month: 0.04, monthDrawdown: 0.03 }); // 1.33
     expect(vaultOfTheWeek([calm, good])?.name).toBe('good');
     expect(
-      vaultOfTheWeek([vault({ month: -0.01 }), vault({ stopped: true }), vault({ month: 0.5, tvl: 5_000 })]),
+      vaultOfTheWeek([
+        vault({ month: -0.01 }),
+        vault({ stopped: true }),
+        vault({ month: 0.5, tvl: 5_000 }),
+        vault({ month: 0.5, monthDrawdown: null }),
+      ]),
     ).toBeNull();
   });
 });
 
 describe('Hyperliquid vaults rank too', () => {
-  it('scores a Hyperliquid vault on its month drawdown next to ours', () => {
-    const hl = vault({ name: 'hl', mode: 'hyperliquid', month: 0.06, maxDrawdown: 0.02 }); // 3.0
-    const ours = vault({ name: 'ours', month: 0.04, maxDrawdown: 0.5 });
+  it('scores a Hyperliquid vault on its 30-day drawdown next to ours', () => {
+    const hl = vault({ name: 'hl', mode: 'hyperliquid', month: 0.06, monthDrawdown: 0.02 }); // 3.0
+    const ours = vault({ name: 'ours', month: 0.04, monthDrawdown: 0.5 });
     expect(vaultOfTheWeek([ours, hl])?.name).toBe('hl');
     expect(topThisMonth([ours, hl]).map((v) => v.name)).toEqual(['hl', 'ours']);
   });

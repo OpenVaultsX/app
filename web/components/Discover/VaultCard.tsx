@@ -8,7 +8,7 @@ import { useAccount } from 'wagmi';
 import { vaultHref } from '@/components/AppShell/appPaths';
 import Sparkline from '@/components/Sparkline/Sparkline';
 import InkDot from '@/components/VaultArt/InkDot';
-import { LeaderMark, leaderName, ModeTag, RiskBadge, SaveButton } from '@/components/VaultBits/VaultBits';
+import { LeaderMark, leaderName, ModeTag, RiskBadge, SaveButton, useGapHint } from '@/components/VaultBits/VaultBits';
 import { Link } from '@/i18n/routing';
 import type { CardStyle } from '@/lib/discoverPrefs';
 import {
@@ -45,12 +45,13 @@ export function useHeadline() {
 
 export const Stake: React.FC<{ vault: VaultStats }> = ({ vault }) => {
   const t = useTranslations('Discover');
+  const hint = useGapHint();
   const pct = vault.leaderStake;
   return (
     <div className={styles.stk}>
       <div className={styles.stkRow}>
         <span title={t('card.stakeHint')}>{t('card.stake')}</span>
-        <b>
+        <b title={hint(vault, 'leaderStake')}>
           {pct === null
             ? '—'
             : t('card.stakeValue', {
@@ -71,10 +72,16 @@ export const Stake: React.FC<{ vault: VaultStats }> = ({ vault }) => {
 
 export const InProfit: React.FC<{ vault: VaultStats }> = ({ vault }) => {
   const t = useTranslations('Discover');
-  if (vault.mode === 'hyperliquid') return <div className={styles.prof}>{t('card.profitOnHl')}</div>;
+  const hint = useGapHint();
   if (vault.inProfit === null || vault.inProfit === undefined)
     return (
-      <div className={styles.prof}>{vault.depositors === 0 ? t('card.noDepositors') : t('card.profitUnknown')}</div>
+      <div className={styles.prof}>
+        {vault.depositors === 0
+          ? t('card.noDepositors')
+          : vault.mode === 'hyperliquid'
+            ? (hint(vault, 'inProfit') ?? t('card.profitOnHl'))
+            : t('card.profitUnknown')}
+      </div>
     );
   return (
     <div className={styles.prof}>
@@ -103,6 +110,7 @@ const VaultCard: React.FC<{ vault: VaultStats; look: CardStyle | 'feat'; preview
   const t = useTranslations('Discover');
   const { address } = useAccount();
   const headline = useHeadline()(vault);
+  const hint = useGapHint();
   const you = preview || isLedBy(vault, address);
   const href = vaultHref(vault);
   const values = vault.history.map((p) => p.value);
@@ -164,14 +172,17 @@ const VaultCard: React.FC<{ vault: VaultStats; look: CardStyle | 'feat'; preview
           className={styles.gspark}
         />
       ) : (
-        <span className={styles.none}>{t('card.noHistory')}</span>
+        <span className={styles.none}>{hint(vault, 'history') ?? t('card.noHistory')}</span>
       )}
       {kind === 'tall' ? <div className={styles.gov}>{hero}</div> : null}
     </div>
   );
   const chips = (
     <div className={styles.fchips}>
-      <span className={styles.fchip}>
+      <span
+        className={styles.fchip}
+        title={hint(vault, 'feeBps')}
+      >
         {vault.feeBps === null ? t('card.feeUnknown') : t('card.fee', { fee: formatBps(vault.feeBps) })}
       </span>
       {vault.lockupSeconds !== null ? (
@@ -193,7 +204,7 @@ const VaultCard: React.FC<{ vault: VaultStats; look: CardStyle | 'feat'; preview
   const foot = (
     <div className={styles.gfoot}>
       <span>{t('card.tvl', { tvl: formatCompactUsd(vault.tvl) })}</span>
-      <span>{t('card.depositors', { count: depositorsText(vault) })}</span>
+      <span title={hint(vault, 'depositors')}>{t('card.depositors', { count: depositorsText(vault) })}</span>
       <span>{vault.ageDays === null ? '—' : t('card.days', { days: vault.ageDays })}</span>
     </div>
   );
@@ -202,17 +213,25 @@ const VaultCard: React.FC<{ vault: VaultStats; look: CardStyle | 'feat'; preview
       <div className={styles.pk}>
         <div>
           <span>{t('stat.sinceLaunch')}</span>
-          <b className={(vault.sinceLaunch ?? 0) >= 0 ? undefined : styles.dn}>
+          <b
+            className={(vault.sinceLaunch ?? 0) >= 0 ? undefined : styles.dn}
+            title={hint(vault, 'sinceLaunch')}
+          >
             {formatSignedFraction(vault.sinceLaunch, 1)}
           </b>
         </div>
         <div>
           <span>{t('stat.maxDrawdown')}</span>
-          <b className={vault.maxDrawdown ? styles.dn : undefined}>{formatDrawdown(vault.maxDrawdown)}</b>
+          <b
+            className={vault.maxDrawdown ? styles.dn : undefined}
+            title={hint(vault, 'maxDrawdown')}
+          >
+            {formatDrawdown(vault.maxDrawdown)}
+          </b>
         </div>
         <div>
           <span>{t('stat.median')}</span>
-          <b>{formatSignedFraction(vault.medianResult ?? null, 1)}</b>
+          <b title={hint(vault, 'medianResult')}>{formatSignedFraction(vault.medianResult ?? null, 1)}</b>
         </div>
       </div>
     </div>
@@ -270,15 +289,20 @@ const VaultCard: React.FC<{ vault: VaultStats; look: CardStyle | 'feat'; preview
         <dl className={styles.gm}>
           <div>
             <dt>{t('stat.maxDrawdown')}</dt>
-            <dd className={vault.maxDrawdown ? styles.dn : undefined}>{formatDrawdown(vault.maxDrawdown)}</dd>
+            <dd
+              className={vault.maxDrawdown ? styles.dn : undefined}
+              title={hint(vault, 'maxDrawdown')}
+            >
+              {formatDrawdown(vault.maxDrawdown)}
+            </dd>
           </div>
           <div>
             <dt>{t('stat.stake')}</dt>
-            <dd>{formatFraction(vault.leaderStake, 0)}</dd>
+            <dd title={hint(vault, 'leaderStake')}>{formatFraction(vault.leaderStake, 0)}</dd>
           </div>
           <div>
             <dt>{t('stat.fee')}</dt>
-            <dd>{vault.feeBps === null ? '—' : formatBps(vault.feeBps)}</dd>
+            <dd title={hint(vault, 'feeBps')}>{vault.feeBps === null ? '—' : formatBps(vault.feeBps)}</dd>
           </div>
           <div>
             <dt>{t('stat.tvl')}</dt>
@@ -286,11 +310,11 @@ const VaultCard: React.FC<{ vault: VaultStats; look: CardStyle | 'feat'; preview
           </div>
           <div>
             <dt>{t('stat.depositors')}</dt>
-            <dd>{depositorsText(vault)}</dd>
+            <dd title={hint(vault, 'depositors')}>{depositorsText(vault)}</dd>
           </div>
           <div>
             <dt>{t('stat.inProfit')}</dt>
-            <dd>{formatFraction(vault.inProfit ?? null, 0)}</dd>
+            <dd title={hint(vault, 'inProfit')}>{formatFraction(vault.inProfit ?? null, 0)}</dd>
           </div>
         </dl>
         <Stake vault={vault} />
