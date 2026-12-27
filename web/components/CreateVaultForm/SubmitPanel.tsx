@@ -8,14 +8,15 @@ import type { UseFormReturn } from 'react-hook-form';
 
 import FundWallet from '@/components/FundWallet/FundWallet';
 import SetupSteps from '@/components/VaultReadiness/SetupSteps';
-import { chain, deployment, usdcAddress } from '@/lib/config/network';
+import { chain, deployment, isLocal, usdcAddress } from '@/lib/config/network';
 import { erc20Abi } from '@/lib/contracts';
+import { useBigBlocks } from '@/lib/hooks/useBigBlocks';
 import { createVaultSchema, type CreateVaultFormValues } from '@/lib/types/vault';
 import { formatUsd } from '@/lib/utils/format';
 import { setupSteps, signaturesLeft, type SetupKey } from '@/lib/vaults/setupSteps';
 import Button from '@/ui/Button/Button';
 
-import { coreGasWei, hypeAmount, parseUnitsSafe, type Step } from './formMath';
+import { coreGasWei, creationGas, hypeAmount, parseUnitsSafe, type Step } from './formMath';
 import styles from './CreateVaultForm.module.scss';
 
 type Props = {
@@ -31,7 +32,12 @@ type Props = {
 };
 
 /** The setup step whose wallet prompt is open during each stage of the create flow. */
-const SIGNING: Partial<Record<Step, SetupKey>> = { terms: 'terms', approving: 'approve', creating: 'create' };
+const SIGNING: Partial<Record<Step, SetupKey>> = {
+  terms: 'terms',
+  approving: 'approve',
+  bigBlocks: 'bigBlocks',
+  creating: 'create',
+};
 
 /** The side column: the depositor's preview, what creating costs now, and the submit button with what blocks it. */
 const SubmitPanel: React.FC<Props> = ({
@@ -75,14 +81,20 @@ const SubmitPanel: React.FC<Props> = ({
     query: { enabled: Boolean(address && deployment?.factory), refetchInterval: step === 'form' ? false : 4_000 },
   });
   const passed = (stage: Step) => {
-    const order: Step[] = ['form', 'terms', 'approving', 'creating', 'created'];
+    const order: Step[] = ['form', 'terms', 'approving', 'bigBlocks', 'creating', 'created'];
     return order.indexOf(step) > order.indexOf(stage);
   };
+  // A long market list is created in a big block: the wallet's block type is read from the RPC (not on the devnet,
+  // whose blocks hold everything) and polled while the flow waits for the switch to land.
+  const bigBlock = strict && !isLocal && creationGas(draft.markets.length).bigBlock;
+  const bigBlocks = useBigBlocks(bigBlock || step === 'created' ? address : undefined, step === 'bigBlocks');
   const steps = setupSteps({
     strict,
     created: step === 'created',
     termsSigned: termsSigned || passed('terms'),
     approved: passed('approving') || (seedValue > 0n && allowance.data !== undefined && allowance.data >= seedValue),
+    bigBlock,
+    bigBlocksOn: bigBlocks.data,
   });
 
   return (

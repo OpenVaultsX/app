@@ -6,7 +6,6 @@ import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useTranslations } from 'next-intl';
 
-import { Link } from '@/i18n/routing';
 import { useHyperEvmBalances } from '@/lib/hooks/useHyperEvmBalances';
 import { useMarkets } from '@/lib/hooks/useMarkets';
 import { createVaultSchema, TradingMode, type CreateVaultFormValues } from '@/lib/types/vault';
@@ -21,7 +20,7 @@ import ModeChoice from './ModeChoice';
 import RuleRows from './RuleRows';
 import SeedBlock from './SeedBlock';
 import SubmitPanel from './SubmitPanel';
-import { creationGas, DEFAULTS, type PctKey } from './formMath';
+import { DEFAULTS, type PctKey } from './formMath';
 import { useCreateVault } from './useCreateVault';
 import { useFactoryReads } from './useFactoryReads';
 import styles from './CreateVaultForm.module.scss';
@@ -107,7 +106,6 @@ const CreateVaultForm: React.FC = () => {
 
   const fieldError = (key: keyof CreateVaultFormValues) => (errors[key] ? t('invalid') : undefined);
   const key = STEPS[step];
-  const gas = creationGas(strict ? values.markets.length : 0);
   const next = async () => {
     if (await trigger(FIELDS[key])) setStep((s) => Math.min(STEPS.length - 1, s + 1));
   };
@@ -155,12 +153,6 @@ const CreateVaultForm: React.FC = () => {
           shortLabel={shortLabel}
         />
         <p className={styles.hint}>{t('marketsNoCap', { count: values.markets.length })}</p>
-        {gas.bigBlock ? (
-          <div className={styles.bigBlock}>
-            <p>{t('bigBlock', { count: values.markets.length, gas: (Number(gas.limit) / 1e6).toFixed(1) })}</p>
-            <Link href="/docs/leaders/create-a-vault">{t('bigBlockDocs')}</Link>
-          </div>
-        ) : null}
         <ExposureField
           value={values.maxExposureX}
           onChange={(x) => setValue('maxExposureX', x, { shouldValidate: true })}

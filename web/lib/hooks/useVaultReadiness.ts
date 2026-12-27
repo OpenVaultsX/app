@@ -2,10 +2,11 @@
 
 import { useQuery } from '@tanstack/react-query';
 import { zeroAddress, type Address } from 'viem';
-import { useReadContract } from 'wagmi';
+import { useAccount, useReadContract } from 'wagmi';
 
 import { chain, deployment, isLocal } from '@/lib/config/network';
 import { localCoreAbi } from '@/lib/contracts';
+import { useBigBlocks } from '@/lib/hooks/useBigBlocks';
 import { useCoreAccount } from '@/lib/hooks/useCoreAccount';
 import type { VaultDetails } from '@/lib/hooks/useVault';
 import { getInfoClient } from '@/lib/hyperliquid/clients';
@@ -47,6 +48,11 @@ export function useVaultReadiness(vault: Address, details: VaultDetails | null) 
   });
 
   const referral = useReferral(vault, Boolean(details) && !strict);
+  // The leader's own wallet only: while it is still on big blocks (a long market list at creation), the list offers
+  // the switch back to normal blocks as an optional last step.
+  const { address } = useAccount();
+  const leaderHere = Boolean(details) && sameAddress(address, details?.state.leader);
+  const bigBlocks = useBigBlocks(leaderHere ? address : undefined);
 
   if (!details)
     return { ready: false, tradeReady: false, steps: [] as ReadinessStep[], next: null, loading: true, referral };
@@ -63,6 +69,7 @@ export function useVaultReadiness(vault: Address, details: VaultDetails | null) 
     hasAgent: agent !== zeroAddress,
     keyLive,
     referral: !strict && referralEnabled && referral.isSuccess ? referral.data !== null : undefined,
+    bigBlocksOn: leaderHere ? bigBlocks.data : undefined,
   });
   const next = nextSetupStep(steps);
   return { ready: next === null, tradeReady: tradeReady(steps), steps, next, loading: false, referral };

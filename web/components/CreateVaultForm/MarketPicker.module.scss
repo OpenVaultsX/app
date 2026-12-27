@@ -34,23 +34,10 @@
   }
 }
 
-.warn {
-  margin: 0;
-  padding: variables.$space2 variables.$space3;
-  border: 1px solid color-mix(in srgb, variables.$warning 45%, transparent);
-  border-radius: variables.$radiusS;
-  color: variables.$text;
-  font-size: variables.$textSizeS;
-}
-
 .note {
   margin: 0;
   color: variables.$textMuted;
   font-size: variables.$textSizeS;
-
-  &.over {
-    color: variables.$warning;
-  }
 }
 
 .table {

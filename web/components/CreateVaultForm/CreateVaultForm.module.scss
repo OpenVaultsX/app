@@ -147,22 +147,6 @@
   }
 }
 
-.bigBlock {
-  padding: 10px 12px;
-  border: 1px solid color-mix(in srgb, variables.$warning 45%, transparent);
-  border-radius: variables.$radiusS;
-  background: var(--app-warn-wash);
-  font-size: variables.$textSizeXS;
-
-  p {
-    margin: 0 0 4px;
-  }
-
-  a {
-    color: variables.$warning;
-  }
-}
-
 // Exposure cap: a range with the risk level read out beside it
 .exposure {
   display: grid;

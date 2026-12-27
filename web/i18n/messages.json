@@ -55,10 +55,14 @@
       "submit": "Create vault",
       "step": {
         "approving": "Approving USDC…",
+        "bigBlocks": "Switching your wallet to big blocks…",
         "creating": "Creating vault…",
         "terms": "Waiting for the Terms signature…",
         "created": "Opening your vault…"
       },
+      "bigBlocksNoAccount": "Your wallet has no Hyperliquid account yet, so it cannot sign the switch to big blocks. Send any USDC or HYPE to this wallet's address on Hyperliquid first (from another Hyperliquid account, or from HyperEVM through the Hyperliquid app): the first credit opens the account. Then press Create vault again.",
+      "bigBlocksSlow": "Hyperliquid accepted the switch to big blocks, but the network does not show it yet. Wait a moment and press Create vault again.",
+      "bigBlocksFailed": "The switch to big blocks did not go through: {reason}",
       "markets": "Perp markets",
       "entryFee": "Entry fee",
       "entryFeeHint": "Kept in the vault, up to 1%.",
@@ -127,8 +131,7 @@
         "addFill": "Add the top {count} perps by volume",
         "addAllSpot": "Add all {count} allowed pairs",
         "addDex": "Add all of {dex} ({count})",
-        "fitsSmallBlock": "{count} picked. Up to {max} markets fit a normal block; more need a big block on your wallet.",
-        "overSmallBlock": "{count} picked, over {max}: the creation needs a big block on your wallet (see the note below).",
+        "picked": "{count, plural, =0 {No market picked yet} one {# market picked} other {# markets picked}} (perps, HIP-3 and spot together). Any number can be listed; up to {max} fit a normal block, a longer list is created in a big block, which the create step switches on for you.",
         "market": "Market",
         "dex": "Deployed by",
         "price": "Price",
@@ -155,8 +158,6 @@
       "modeApiLine": "the leader trades through an API key; limits are not enforced on-chain, depositors trust the leader",
       "basicsHint": "Depositors see the name on your card. The share symbol is the ERC-20 symbol of the vault's shares (letters and digits, up to 12).",
       "marketsNoCap": "{count, plural, =0 {No market listed yet.} one {# market listed.} other {# markets listed.}} The list has no cap; the vault can hold positions in at most 30 of them at once.",
-      "bigBlock": "{count} markets make the creation about {gas}M gas, more than a HyperEVM small block holds (3M). It is then mined in a big block (30M gas, about one a minute), which your wallet address has to switch to once on Hyperliquid (the evmUserModify action, \"use big blocks\"). Without it the transaction waits and fails.",
-      "bigBlockDocs": "How to create a vault, in the docs",
       "exposure": "Exposure cap",
       "exposureValue": "{x}x the NAV",
       "exposureNone": "No cap (50x)",
@@ -3276,11 +3277,13 @@
       "steps": {
         "terms": "Accept the Terms",
         "approve": "Approve USDC for the seed",
+        "bigBlocks": "Use big blocks for this wallet",
         "create": "Create the vault",
         "funded": "Seed arrives on Hyperliquid",
         "activate": "Activate the vault",
         "key": "API key live on Hyperliquid",
-        "referral": "Set the referral code"
+        "referral": "Set the referral code",
+        "bigBlocksOff": "Switch back to normal blocks"
       },
       "status": {
         "done": "done",
@@ -3293,13 +3296,17 @@
       "why": {
         "terms": "One signed message, no fee. Skipped if this wallet signed the current Terms before.",
         "approve": "Lets the factory take your seed USDC in the next step. Skipped if it already may.",
+        "bigBlocks": "Your market list needs more gas than a normal HyperEVM block holds, so the creation goes in a big block. One signed message to Hyperliquid, no fee, sets your wallet to big blocks; the site waits until the network confirms it, then creates. Skipped if the wallet is already on big blocks.",
         "create": "Deploys the vault and sends your seed and the HYPE for gas with it.",
         "funded": "No signature needed. HyperEVM passes the seed to the vault's Hyperliquid account, usually within a few seconds.",
         "activate": "Opens the vault's Hyperliquid account for trading and registers your API key there. The first deposit would do it too, but then you cannot trade before someone deposits.",
         "key": "No signature needed. Hyperliquid lists the key a few seconds after activation.",
         "keyMissing": "This vault has no API key yet. Create one in the studio's Settings: one more transaction.",
-        "referral": "Referral code not set. With it the vault pays 4% less in trading fees. The API key in this browser signs it; no wallet fee."
+        "referral": "Referral code not set. With it the vault pays 4% less in trading fees. The API key in this browser signs it; no wallet fee.",
+        "bigBlocksOff": "Optional. Your wallet still sends every transaction to big blocks, which arrive about once a minute. One signed message to Hyperliquid, no fee, puts it back on normal blocks (every second)."
       },
+      "switchBack": "Switch back",
+      "bigBlocksOffFailed": "The switch back did not go through: {reason}",
       "setReferral": "Set referral",
       "referralOtherBrowser": "Open this page in the browser that holds the API key to set it.",
       "referralFailed": "Hyperliquid did not accept the referral code: {reason}",
