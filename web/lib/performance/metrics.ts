@@ -70,8 +70,8 @@ export function cumulativeEarned(samples: { time: number; sharePrice: number; su
 }
 
 /** Points no older than `seconds` before the last one; everything for `null`. */
-export function windowed(points: HistoryPoint[], seconds: number | null): HistoryPoint[] {
-  if (seconds === null || points.length === 0) return points;
+export function windowed<P extends { time: number }>(points: readonly P[], seconds: number | null): P[] {
+  if (seconds === null || points.length === 0) return points.slice();
   const from = points[points.length - 1].time - seconds;
   const inside = points.filter((point) => point.time >= from);
   // Start the window from the value it had at its left edge, so a quiet period still draws a line.

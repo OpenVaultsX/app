@@ -4,14 +4,12 @@ import { useQuery } from '@tanstack/react-query';
 import type { Address } from 'viem';
 
 import { getInfoClient } from '@/lib/hyperliquid/clients';
-import type { HistoryPoint } from '@/lib/performance/metrics';
-import { historyFromPortfolio, type PortfolioPeriod } from '@/lib/performance/portfolio';
+import { hyperliquidVaultFigures, type HyperliquidVaultFigures } from '@/lib/vaults/hyperliquidDetails';
 
-export type HyperliquidVault = Awaited<ReturnType<ReturnType<typeof getInfoClient>['vaultDetails']>> & {
-  history: HistoryPoint[];
-};
+export type HyperliquidVault = Awaited<ReturnType<ReturnType<typeof getInfoClient>['vaultDetails']>> &
+  HyperliquidVaultFigures;
 
-/** A native Hyperliquid vault from the info API, with its PnL history turned into a share-price-like index. */
+/** A native Hyperliquid vault from the info API, with its key figures on Discover's definitions and a PnL index. */
 export function useHyperliquidVault(vault: Address) {
   return useQuery({
     queryKey: ['hyperliquid-vault', vault],
@@ -19,9 +17,7 @@ export function useHyperliquidVault(vault: Address) {
     refetchInterval: 60_000,
     queryFn: async (): Promise<HyperliquidVault> => {
       const details = await getInfoClient().vaultDetails({ vaultAddress: vault });
-      const periods = Object.fromEntries(details.portfolio) as Record<string, PortfolioPeriod>;
-      const history = historyFromPortfolio({ allTime: periods.allTime, month: periods.month, week: periods.week });
-      return { ...details, history };
+      return { ...details, ...hyperliquidVaultFigures(details) };
     },
   });
 }

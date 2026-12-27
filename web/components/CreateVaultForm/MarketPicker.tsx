@@ -9,6 +9,8 @@ import { hip3DexOf, type Market } from '@/lib/types/market';
 import { formatCompactUsd, formatPct, formatPrice } from '@/lib/utils/format';
 import Input from '@/ui/Input/Input';
 import Tabs from '@/ui/Tabs/Tabs';
+
+import { SMALL_BLOCK_MARKETS } from './formMath';
 import type { MarketKind } from '@/lib/hyperliquid/precision';
 
 import styles from './MarketPicker.module.scss';
@@ -51,37 +53,30 @@ const MarketPicker: React.FC<{
         .map((m) => ({ key: `p${m.asset}`, label: m.label, asset: m.asset, stats: stats.get(m.coin) })),
     [markets, stats],
   );
+  // Only what the platform allows: Hyperliquid lists hundreds of spot pairs and HIP-3 perps a vault could never pick.
   const spotRows: Row[] = useMemo(
     () =>
-      markets
-        .filter((m) => m.kind === 'spot')
-        .map((m) => {
-          const oracle = allowedSpots.get(m.asset);
-          return {
+      markets.flatMap((m) => {
+        const oracle = m.kind === 'spot' ? allowedSpots.get(m.asset) : undefined;
+        if (oracle === undefined) return [];
+        return [
+          {
             key: `s${m.asset}`,
             label: m.label,
-            asset: oracle === undefined ? null : m.asset,
+            asset: m.asset,
             stats: stats.get(m.coin),
-            note: oracle === undefined ? t('spotNotAllowed') : t('pricedBy', { perp: name(oracle) }),
-          };
-        }),
+            note: t('pricedBy', { perp: name(oracle) }),
+          },
+        ];
+      }),
     [markets, allowedSpots, stats, t],
   );
   const hip3Rows: Row[] = useMemo(
     () =>
       markets
-        .filter((m) => m.dex)
-        .map((m) => {
-          const allowed = allowedHip3.has(hip3DexOf(m.asset));
-          return {
-            key: `h${m.asset}`,
-            label: m.label,
-            asset: allowed ? m.asset : null,
-            stats: stats.get(m.coin),
-            note: allowed ? m.dex : t('hip3NotAllowed', { dex: m.dex ?? '' }),
-          };
-        }),
-    [markets, allowedHip3, stats, t],
+        .filter((m) => m.dex && allowedHip3.has(hip3DexOf(m.asset)))
+        .map((m) => ({ key: `h${m.asset}`, label: m.label, asset: m.asset, stats: stats.get(m.coin), note: m.dex })),
+    [markets, allowedHip3, stats],
   );
 
   const rows = kind === 'perp' ? perpRows : kind === 'spot' ? spotRows : hip3Rows;
@@ -109,11 +104,18 @@ const MarketPicker: React.FC<{
   const toggle = (asset: number) =>
     onChange(selected.includes(asset) ? selected.filter((a) => a !== asset) : [...selected, asset]);
   const add = (assets: number[]) => onChange([...new Set([...selected, ...assets])]);
-  const topByVolume = [...perpRows]
-    .sort((a, b) => (b.stats?.dayVolume ?? 0) - (a.stats?.dayVolume ?? 0))
-    .slice(0, 10)
-    .map((r) => r.asset!);
+  const byVolume = (list: Row[]) => [...list].sort((a, b) => (b.stats?.dayVolume ?? 0) - (a.stats?.dayVolume ?? 0));
+  // Top perps by volume up to what still fits a small block, counting what is already picked.
+  const room = Math.max(0, SMALL_BLOCK_MARKETS - selected.length);
+  const fill = byVolume(perpRows)
+    .map((r) => r.asset!)
+    .filter((a) => !selected.includes(a))
+    .slice(0, room);
   const majors = perpRows.filter((r) => MAJORS.includes(r.label.replace('-PERP', ''))).map((r) => r.asset!);
+  const dexes = [...new Set(hip3Rows.map((r) => r.note ?? ''))].map((dex) => ({
+    dex,
+    assets: hip3Rows.filter((r) => r.note === dex).map((r) => r.asset!),
+  }));
 
   const header = (key: SortKey, label: string) => (
     <button
@@ -133,31 +135,58 @@ const MarketPicker: React.FC<{
           value={kind}
           options={[
             { value: 'perp', label: t('perps', { count: perpRows.length }) },
-            { value: 'spot', label: t('spot', { count: spotRows.filter((r) => r.asset !== null).length }) },
-            { value: 'hip3', label: t('hip3', { count: hip3Rows.filter((r) => r.asset !== null).length }) },
+            { value: 'spot', label: t('spot', { count: spotRows.length }) },
+            { value: 'hip3', label: t('hip3', { count: hip3Rows.length }) },
           ]}
           onChange={(next) => {
             setKind(next);
             setQuery('');
           }}
         />
-        {kind === 'perp' ? (
-          <div className={styles.quick}>
+        <div className={styles.quick}>
+          {kind === 'perp' ? (
+            <>
+              <button
+                type="button"
+                onClick={() => add(majors)}
+              >
+                {t('addMajors')}
+              </button>
+              <button
+                type="button"
+                disabled={fill.length === 0}
+                onClick={() => add(fill)}
+              >
+                {t('addFill', { count: fill.length })}
+              </button>
+            </>
+          ) : kind === 'spot' ? (
             <button
               type="button"
-              onClick={() => add(majors)}
+              disabled={spotRows.length === 0}
+              onClick={() => add(spotRows.map((r) => r.asset!))}
             >
-              {t('addMajors')}
+              {t('addAllSpot', { count: spotRows.length })}
             </button>
-            <button
-              type="button"
-              onClick={() => add(topByVolume)}
-            >
-              {t('addTop')}
-            </button>
-          </div>
-        ) : null}
+          ) : (
+            dexes.map(({ dex, assets }) => (
+              <button
+                key={dex}
+                type="button"
+                onClick={() => add(assets)}
+              >
+                {t('addDex', { dex, count: assets.length })}
+              </button>
+            ))
+          )}
+        </div>
       </div>
+
+      <p className={clsx(styles.note, selected.length > SMALL_BLOCK_MARKETS && styles.over)}>
+        {selected.length > SMALL_BLOCK_MARKETS
+          ? t('overSmallBlock', { count: selected.length, max: SMALL_BLOCK_MARKETS })
+          : t('fitsSmallBlock', { count: selected.length, max: SMALL_BLOCK_MARKETS })}
+      </p>
 
       {kind === 'spot' ? <p className={styles.note}>{t('spotNote')}</p> : null}
 

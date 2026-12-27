@@ -22,9 +22,21 @@ function interpolate(samples: Sample[], time: number): number {
 }
 
 /**
+ * One step's return: its PnL over the capital that was in the vault during the step. The samples (a week apart in the
+ * all-time series) do not say when within the step money came in or went out, so the base is the larger of the account
+ * value before the step and the one after it less the PnL (before plus net deposits). Dividing by the value before
+ * alone breaks when a deposit lands mid-step and the larger account then loses more than the starting value: the step
+ * falls below −100% and the index turns negative. With this base a step can lose at most everything.
+ */
+export function stepReturn(navBefore: number, navAfter: number, pnl: number): number | null {
+  const base = Math.max(navBefore, navAfter - pnl);
+  return base > 0 ? pnl / base : null;
+}
+
+/**
  * Stitches Hyperliquid's all-time, month and week series (each coarser further back) into one history, and turns
- * PnL into a share-price-like index: each step's return is its PnL over the account value before it, so deposits and
- * withdrawals do not move the index (a time-weighted return, what a share price measures in our vaults).
+ * PnL into a share-price-like index from `stepReturn`, so deposits and withdrawals do not move the index (a
+ * time-weighted return, what a share price measures in our vaults). It stays above zero.
  */
 export function historyFromPortfolio(
   periods: Partial<Record<'allTime' | 'month' | 'week', PortfolioPeriod>>,
@@ -52,7 +64,8 @@ export function historyFromPortfolio(
   let index = 1;
   return samples.map((sample, i) => {
     const previous = samples[i - 1];
-    if (previous && previous.nav > 0) index *= 1 + (sample.earned - previous.earned) / previous.nav;
+    const step = previous ? stepReturn(previous.nav, sample.nav, sample.earned - previous.earned) : null;
+    if (step !== null) index *= 1 + step;
     return { time: sample.time, nav: sample.nav, earned: sample.earned, sharePrice: index };
   });
 }

@@ -16,7 +16,6 @@ import { hyperliquidAppUrl } from '@/lib/config/network';
 import { useCoreAccount } from '@/lib/hooks/useCoreAccount';
 import { useHyperliquidVault } from '@/lib/hooks/useHyperliquidVault';
 import { FOLLOWERS_CAP } from '@/lib/hooks/useHyperliquidVaultFacts';
-import { maxDrawdown, returnOver } from '@/lib/performance/metrics';
 import {
   formatCompactUsd,
   formatDrawdown,
@@ -27,7 +26,6 @@ import {
   shortAddress,
 } from '@/lib/utils/format';
 import { depositorsText, STAKE_FULL } from '@/lib/vaults/discover';
-import { DAY } from '@/lib/vaults/stats';
 import DotBar from '@/ui/DotBar/DotBar';
 
 import styles from './HyperliquidVaultView.module.scss';
@@ -54,11 +52,9 @@ const HyperliquidVaultView: React.FC<{ vault: Address }> = ({ vault }) => {
 
   const protocol = data.relationship.type === 'parent';
   const lockDays = lockDaysOf(data.relationship.type);
-  const points = data.history;
-  const tvl = points.at(-1)?.nav ?? 0;
-  const month = points.length >= 2 ? returnOver(points, 30 * DAY) : null;
-  const drawdown = points.length >= 2 ? maxDrawdown(points) : null;
-  const series = points.map((p) => ({ time: p.time, value: p.sharePrice }));
+  // 30-day return and drawdown on Discover's definitions (Hyperliquid's APR, the month PnL path), so both agree.
+  const { tvl, month, drawdown } = data;
+  const series = data.history.map((p) => ({ time: p.time, value: p.sharePrice }));
   const followers = data.followers.length;
   const capped = followers >= FOLLOWERS_CAP;
   const positions = account.data?.positions ?? [];

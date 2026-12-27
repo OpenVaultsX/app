@@ -5,6 +5,7 @@ import { useTranslations } from 'next-intl';
 import { formatUnits, type Address, maxUint256 } from 'viem';
 import { useConfig } from 'wagmi';
 
+import ConnectButton from '@/components/ConnectButton/ConnectButton';
 import UsdcShortfall from '@/components/FundWallet/UsdcShortfall';
 import { writeContract } from '@/lib/contracts/write';
 import { chain, hyperliquidAppUrl, usdcAddress } from '@/lib/config/network';
@@ -281,7 +282,7 @@ const WrapperPanel: React.FC<Props> = ({ target, lockDays }) => {
         ) : null}
 
         {!user ? (
-          <p className={styles.muted}>{t('connect')}</p>
+          <ConnectButton />
         ) : paused ? (
           <p className={styles.muted}>{t('paused')}</p>
         ) : (
