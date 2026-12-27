@@ -4,7 +4,7 @@ import React, { useState } from 'react';
 import clsx from 'clsx';
 import { useTranslations } from 'next-intl';
 
-import { CARD_STYLES, DISCOVER_VIEWS, useCardStyle, useDiscoverView } from '@/lib/appTheme';
+import { CARD_STYLES, DISCOVER_VIEWS, useCardStyle, useDiscoverView } from '@/lib/discoverPrefs';
 import { useNarrow } from '@/lib/hooks/useNarrow';
 import { useVaultStats } from '@/lib/hooks/useVaultStats';
 import {

@@ -45,6 +45,9 @@ jobs:
           NEXT_PUBLIC_NETWORK: ${{ vars.PAGES_NETWORK }}
           NEXT_PUBLIC_LOCAL_RPC_URL: ${{ vars.PAGES_RPC_URL }}
           NEXT_PUBLIC_CONTRACTS_REPO: ${{ github.server_url }}/${{ github.repository }}
+          # Builder fee on terminal orders (tenths of a bp; the factory approves at most 50) and the platform referral code.
+          NEXT_PUBLIC_BUILDER_FEE: '50'
+          NEXT_PUBLIC_REFERRAL_CODE: OPENVAULTS
       - uses: actions/upload-pages-artifact@v3
         with:
           path: web/out

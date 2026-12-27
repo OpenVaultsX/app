@@ -2191,13 +2191,6 @@
         "depositsHour": "Deposits, last hour",
         "live": "Vaults running"
       },
-      "theme": {
-        "label": "Theme",
-        "graphite": "Graphite",
-        "midnight": "Midnight",
-        "gold": "Obsidian Gold",
-        "forest": "Forest"
-      },
       "row": {
         "stopped": "stopped",
         "new": "new",

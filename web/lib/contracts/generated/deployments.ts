@@ -6,12 +6,12 @@ export type Deployment = { chainId: number; startBlock: number; factory: Address
 
 export const deployments: Record<number, Deployment> = {
   "999": {
-    "accountFactory": "0xcbe6018bd0d8087a3DD9084834dE9CA3a736F91b",
+    "accountFactory": "0x90B9a305c94f06B6FbA9924DD535952ac94886e8",
     "chainId": 999,
-    "factory": "0x0f222435F4e4AC23BeA0e8DCd24d6D41de59f732",
-    "feeRouter": "0x5c71270d858de1596fEE6aa4d3A1f824902c0139",
-    "implementation": "0x03d912524590d718FC08503af5DF2a1921045b2E",
-    "startBlock": 54767458,
-    "vaultProfiles": "0xcDe30BcF5B73AF929A0A34a5f897aeC477852CfF"
+    "factory": "0xAdE7264De79DB1a2A096A811e9b615A4C4288a65",
+    "feeRouter": "0x7b49c12fb4A92ADAB613eF0C7C99345c05606822",
+    "implementation": "0x595e89867F9501B72e894DE42D2ef64B1A5623fD",
+    "startBlock": 54971579,
+    "vaultProfiles": "0xe642F9b4e35c97E032bc0e8d0b7F75777Bc3e0ce"
   }
 };

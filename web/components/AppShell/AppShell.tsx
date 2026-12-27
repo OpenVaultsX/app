@@ -13,8 +13,7 @@ import FaucetButton from '@/components/FaucetButton/FaucetButton';
 import Sparkline from '@/components/Sparkline/Sparkline';
 import { isStudioTab, STUDIO_TABS, studioHref } from '@/components/Studio/tabs';
 import InkDot from '@/components/VaultArt/InkDot';
-import { Link, usePathname } from '@/i18n/routing';
-import { APP_THEMES, useAppTheme } from '@/lib/appTheme';
+import { Link } from '@/i18n/routing';
 import { useSavedVaults } from '@/lib/hooks/useStored';
 import { useNow } from '@/lib/hooks/useNow';
 import { useVaultStats } from '@/lib/hooks/useVaultStats';
@@ -23,7 +22,7 @@ import { formatCompactUsd, formatSignedFraction, formatSignedUsd, formatUsdValue
 import { hasMonth, ledBy, pickVaults } from '@/lib/vaults/discover';
 import { portfolioSeries, type VaultStats } from '@/lib/vaults/stats';
 
-import { vaultHref } from './appPaths';
+import { usePagePath, vaultHref } from './appPaths';
 import PixelIcon, { type PixelGlyph } from './PixelIcon';
 import styles from './AppShell.module.scss';
 
@@ -39,11 +38,11 @@ type Props = {
 /**
  * The app's frame: a quiet live sidebar (your money, the vaults you lead and saved, the platform's pulse, the theme),
  * one wallet control at the top right, and the page on a lifted surface. Phones get bottom tabs instead of the
- * sidebar. Sets the app's colour tokens (four dark themes; graphite is the landing page's) and its faces.
+ * sidebar. Sets the app's colour tokens (the landing page's Graphite palette) and its faces.
  */
 const AppShell: React.FC<Props> = ({ title, parent, middle, children }) => {
   const t = useTranslations('App');
-  const pathname = usePathname();
+  const pathname = usePagePath();
   const { address } = useAccount();
   const { stats } = useVaultStats();
   // Phones: "Your vaults" opens the studio of the first vault the wallet leads, else the create flow.
@@ -142,10 +141,9 @@ const Sidebar: React.FC<{ isOn: (href: string) => boolean }> = ({ isOn }) => {
   const t = useTranslations('App');
   const { icon } = useTheme();
   const { address } = useAccount();
-  const pathname = usePathname();
+  const pathname = usePagePath();
   const { stats, pulse } = useVaultStats();
   const [saved] = useSavedVaults();
-  const [theme, setTheme] = useAppTheme();
   const now = useNow(60_000);
 
   const led = ledBy(stats, address);
@@ -292,24 +290,6 @@ const Sidebar: React.FC<{ isOn: (href: string) => boolean }> = ({ isOn }) => {
       </div>
 
       <div className={styles.sfoot}>
-        <div
-          className={styles.thm}
-          role="group"
-          aria-label={t('theme.label')}
-        >
-          <span className={styles.lt}>{t('theme.label')}</span>
-          {APP_THEMES.map((name) => (
-            <button
-              key={name}
-              type="button"
-              className={clsx(styles.sws, styles[`sw-${name}`], theme === name && styles.on)}
-              aria-pressed={theme === name}
-              aria-label={t(`theme.${name}`)}
-              title={t(`theme.${name}`)}
-              onClick={() => setTheme(name)}
-            />
-          ))}
-        </div>
         {item('/test-cases', t('nav.testCases'), 'tests')}
         {item('/', t('nav.about'), 'about')}
         {item('/docs', t('nav.docs'), 'docs')}
