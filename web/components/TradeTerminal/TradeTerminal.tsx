@@ -46,12 +46,12 @@ import { formatMultiple, formatSignedUsd, formatUsd, formatUsdValue } from '@/li
 
 import FavoritesBar from './FavoritesBar';
 import MarketBar from './MarketBar';
-import DexFunds from '@/components/DexFunds/DexFunds';
 import MoreMarkets from '@/components/MoreMarkets/MoreMarkets';
 import TraderKeyBar from '@/components/TraderKeyBar/TraderKeyBar';
 
 import type { CloseOrder } from './ClosePositionDialog';
 import CountedOrders from './CountedOrders';
+import DexMargin from './DexMargin';
 import TerminalAccount from './TerminalAccount';
 import type { TpslLeg, TpslRequest } from './TpslDialog';
 import styles from './TradeTerminal.module.scss';
@@ -399,21 +399,18 @@ const TradeTerminal: React.FC<{ vault: Address }> = ({ vault }) => {
             account={summary}
           />
         )}
-        {market && market.dex && strict && isLeader ? (
-          <DexFunds
+        {market && market.dex ? (
+          <DexMargin
             vault={vault}
             market={market}
-            traderKey={traderKey}
+            strict={strict}
+            canMove={isLeader && !details.state.emergency}
+            traderKey={strict ? traderKey : undefined}
+            exchange={strict ? undefined : exchange}
+            dex={dexMargin ? { value: dexMargin.accountValue, free: dexMargin.withdrawable } : undefined}
+            main={summary ? { value: summary.accountValue, free: summary.withdrawable } : undefined}
+            onMoved={() => account.refetch()}
           />
-        ) : null}
-        {market && market.dex && !strict && dexMargin ? (
-          <p className={styles.dexLine}>
-            {t('dexMargin', {
-              dex: market.dex,
-              value: formatUsdValue(dexMargin.accountValue),
-              free: formatUsdValue(dexMargin.withdrawable),
-            })}
-          </p>
         ) : null}
         {isLeader && !strict && !details.state.emergency ? (
           <MoreMarkets

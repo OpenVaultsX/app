@@ -66,7 +66,6 @@ const MoreMarkets: React.FC<Props> = ({ vault, dexes, spots, onAdded }) => {
           ))}
         </tbody>
       </table>
-      {dexes.length ? <p className={styles.note}>{t('margin')}</p> : null}
       {actions.error ? <p className={styles.error}>{actions.error}</p> : null}
     </details>
   );
