@@ -1,9 +1,8 @@
 # App map: where every figure comes from, what the vault settings do, what is missing
 
 Status: survey, 2026-12-27, branch `feat/no-market-caps`. Code citations are `file:line` as of this branch. Hyperliquid
-behaviour cites `docs/knowledge/hyperliquid-facts.md` IDs or a live read made today (section 2 and appendix A) on our
-a fresh mainnet API vault (1000 USDC seed,
-created block 54977146) and on the Hyperliquid vault Winwin a Hyperliquid vault.
+behaviour cites `docs/knowledge/hyperliquid-facts.md` IDs or a live read made today (section 2 and appendix A) on an
+API vault of ours and on the Hyperliquid vault Winwin.
 
 Three kinds of vault appear on the site. Everything below is organised by kind:
 
