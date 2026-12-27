@@ -32,7 +32,9 @@
   font-size: variables.$textSizeS;
 }
 
-.primary {
+// Themes sit on .button so a button drawn as a link keeps its colour where a page styles links (the app shell
+// makes links inherit their text colour).
+.button.primary {
   background: variables.$accent;
   color: variables.$accentInk;
 
@@ -41,7 +43,7 @@
   }
 }
 
-.secondary {
+.button.secondary {
   background: variables.$surfaceRaised;
   border-color: variables.$border;
   color: variables.$text;
@@ -51,18 +53,18 @@
   }
 }
 
-.danger {
+.button.danger {
   background: transparent;
   border-color: variables.$negative;
   color: variables.$negative;
 }
 
-.buy {
+.button.buy {
   background: variables.$positive;
   color: variables.$accentInk;
 }
 
-.sell {
+.button.sell {
   background: variables.$negative;
   color: #fff;
 }
