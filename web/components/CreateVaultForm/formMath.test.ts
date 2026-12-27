@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { SMALL_BLOCK_GAS } from '@/lib/config/constants';
 import { EXPOSURE_MIN_X, EXPOSURE_NONE_X } from '@/lib/types/vault';
 
-import { creationGas, exposureLevel } from './formMath';
+import { creationGas, exposureLevel, SMALL_BLOCK_MARKETS } from './formMath';
 
 describe('creation gas', () => {
   it('fits a small block with a short list and needs a big block with a long one', () => {
@@ -28,5 +28,12 @@ describe('exposure level', () => {
     expect(exposureLevel(10)).toBe(3);
     expect(exposureLevel(20)).toBe(4);
     expect(exposureLevel(50)).toBe(4);
+  });
+});
+
+describe('small-block market limit', () => {
+  it('is the last count that fits a small block', () => {
+    expect(creationGas(SMALL_BLOCK_MARKETS).bigBlock).toBe(false);
+    expect(creationGas(SMALL_BLOCK_MARKETS + 1).bigBlock).toBe(true);
   });
 });

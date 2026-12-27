@@ -47,6 +47,10 @@
   margin: 0;
   color: variables.$textMuted;
   font-size: variables.$textSizeS;
+
+  &.over {
+    color: variables.$warning;
+  }
 }
 
 .table {

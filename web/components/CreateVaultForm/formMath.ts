@@ -152,3 +152,10 @@ export function creationGas(markets: number): { limit: bigint; bigBlock: boolean
   const limit = (estimate * 13n) / 10n;
   return { limit, bigBlock: limit > SMALL_BLOCK_GAS };
 }
+
+/** Most markets a vault can list and still be created in a small block. */
+export const SMALL_BLOCK_MARKETS = (() => {
+  let n = 0;
+  while (!creationGas(n + 1).bigBlock) n++;
+  return n;
+})();
