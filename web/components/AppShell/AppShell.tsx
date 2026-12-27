@@ -4,6 +4,7 @@ import React, { Suspense, useMemo } from 'react';
 import clsx from 'clsx';
 import { useTranslations } from 'next-intl';
 import { useSearchParams } from 'next/navigation';
+import type { Address } from 'viem';
 import { useAccount } from 'wagmi';
 
 import { productFonts } from '@/app/fonts';
@@ -14,10 +15,14 @@ import Sparkline from '@/components/Sparkline/Sparkline';
 import { isStudioTab, STUDIO_TABS, studioHref } from '@/components/Studio/tabs';
 import InkDot from '@/components/VaultArt/InkDot';
 import { Link } from '@/i18n/routing';
+import { useHydrated } from '@/lib/hooks/useHydrated';
 import { useSavedVaults } from '@/lib/hooks/useStored';
 import { useNow } from '@/lib/hooks/useNow';
+import { useVault } from '@/lib/hooks/useVault';
+import { useVaultReadiness } from '@/lib/hooks/useVaultReadiness';
 import { useVaultStats } from '@/lib/hooks/useVaultStats';
 import { useTheme } from '@/lib/theme';
+import { sameAddress } from '@/lib/utils/address';
 import { formatCompactUsd, formatSignedFraction, formatSignedUsd, formatUsdValue } from '@/lib/utils/format';
 import { hasMonth, ledBy, pickVaults } from '@/lib/vaults/discover';
 import { portfolioSeries, type VaultStats } from '@/lib/vaults/stats';
@@ -43,7 +48,9 @@ type Props = {
 const AppShell: React.FC<Props> = ({ title, parent, middle, children }) => {
   const t = useTranslations('App');
   const pathname = usePagePath();
-  const { address } = useAccount();
+  const hydrated = useHydrated();
+  const account = useAccount();
+  const address = hydrated ? account.address : undefined;
   const { stats } = useVaultStats();
   // Phones: "Your vaults" opens the studio of the first vault the wallet leads, else the create flow.
   const firstLed = ledBy(stats, address)[0];
@@ -71,7 +78,10 @@ const AppShell: React.FC<Props> = ({ title, parent, middle, children }) => {
 
   return (
     <div className={clsx(styles.shell, productFonts)}>
-      <Sidebar isOn={isOn} />
+      <Sidebar
+        isOn={isOn}
+        hydrated={hydrated}
+      />
       <div className={styles.main}>
         <header className={styles.top}>
           <Link
@@ -114,7 +124,9 @@ const AppShell: React.FC<Props> = ({ title, parent, middle, children }) => {
           <ConnectButton />
         </header>
         <div className={styles.surface}>
-          <div className={styles.content}>{children}</div>
+          {/* The page renders in the browser only: its figures come from the wallet, the chain and the clock, none of
+              which the server has (see useHydrated). */}
+          <div className={styles.content}>{hydrated ? children : null}</div>
         </div>
       </div>
       <nav
@@ -137,12 +149,18 @@ const AppShell: React.FC<Props> = ({ title, parent, middle, children }) => {
   );
 };
 
-const Sidebar: React.FC<{ isOn: (href: string) => boolean }> = ({ isOn }) => {
+const NO_STATS: VaultStats[] = [];
+
+const Sidebar: React.FC<{ isOn: (href: string) => boolean; hydrated: boolean }> = ({ isOn, hydrated }) => {
   const t = useTranslations('App');
   const { icon } = useTheme();
-  const { address } = useAccount();
+  const account = useAccount();
+  const address = hydrated ? account.address : undefined;
   const pathname = usePagePath();
-  const { stats, pulse } = useVaultStats();
+  const live = useVaultStats();
+  // Until hydrated, what the server rendered: no vaults and no figures (the query cache may already hold them).
+  const stats = hydrated ? live.stats : NO_STATS;
+  const pulse = hydrated ? live.pulse : { ...live.pulse, loaded: false };
   const [saved] = useSavedVaults();
   const now = useNow(60_000);
 
@@ -232,6 +250,7 @@ const Sidebar: React.FC<{ isOn: (href: string) => boolean }> = ({ isOn }) => {
                   on={current}
                   href={studioHref(v.address)}
                 />
+                {v.mode !== 'hyperliquid' && !v.stopped ? <SetupNote vault={v.address} /> : null}
                 {current ? (
                   <Suspense fallback={null}>
                     <StudioSections vault={v.address} />
@@ -299,6 +318,26 @@ const Sidebar: React.FC<{ isOn: (href: string) => boolean }> = ({ isOn }) => {
         </p>
       </div>
     </aside>
+  );
+};
+
+/**
+ * Under a vault the wallet leads, while its setup is not finished (setupSteps, read from the chain and Hyperliquid):
+ * the next step, linking to the studio where the full list and its button are. Nothing once setup is done.
+ */
+const SetupNote: React.FC<{ vault: Address }> = ({ vault }) => {
+  const ts = useTranslations('Setup');
+  const { details, user } = useVault(vault);
+  const readiness = useVaultReadiness(vault, details);
+  if (!details || readiness.ready || readiness.loading || details.state.emergency) return null;
+  if (!sameAddress(user, details.state.leader) || !readiness.next) return null;
+  return (
+    <Link
+      href={studioHref(vault)}
+      className={styles.ssetup}
+    >
+      <span className={styles.lt}>{ts('sidebar', { step: ts(`steps.${readiness.next.key}`) })}</span>
+    </Link>
   );
 };
 

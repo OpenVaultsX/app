@@ -4,10 +4,11 @@ import React, { useEffect, useMemo, useState } from 'react';
 import clsx from 'clsx';
 import { useTranslations } from 'next-intl';
 import type { Address } from 'viem';
+import { useReadContract } from 'wagmi';
 
 import OrderBook, { type Aggregation } from '@/components/OrderBook/OrderBook';
-import OrderForm, { type CloseRequest } from '@/components/OrderForm/OrderForm';
-import { marketSlippage } from '@/components/OrderForm/orderMath';
+import OrderForm from '@/components/OrderForm/OrderForm';
+import { TRIGGER_MARKET_SLIPPAGE } from '@/components/OrderForm/orderMath';
 import VaultReadiness from '@/components/VaultReadiness/VaultReadiness';
 import PriceChart from '@/components/PriceChart/PriceChart';
 import { Link } from '@/i18n/routing';
@@ -16,6 +17,9 @@ import { useLocalAgentOrder } from '@/lib/hooks/useLocalAgentOrder';
 import { useAgentExchange } from '@/lib/hooks/useAgentExchange';
 import { useCoreAccount } from '@/lib/hooks/useCoreAccount';
 import { useVaultReadiness } from '@/lib/hooks/useVaultReadiness';
+import { usePlatformMarkets, useVaultLists } from '@/lib/hooks/useVaultLists';
+import { openVaultAbi } from '@/lib/contracts';
+import { terminalMarkets } from '@/lib/terminal/markets';
 import { useFills } from '@/lib/hooks/useFills';
 import { usePlaceOrder } from '@/lib/hooks/usePlaceOrder';
 import { useReleaseRestingOrders } from '@/lib/hooks/useReleaseRestingOrders';
@@ -43,10 +47,13 @@ import { formatMultiple, formatSignedUsd, formatUsd, formatUsdValue } from '@/li
 import FavoritesBar from './FavoritesBar';
 import MarketBar from './MarketBar';
 import DexFunds from '@/components/DexFunds/DexFunds';
+import MoreMarkets from '@/components/MoreMarkets/MoreMarkets';
 import TraderKeyBar from '@/components/TraderKeyBar/TraderKeyBar';
 
+import type { CloseOrder } from './ClosePositionDialog';
 import CountedOrders from './CountedOrders';
 import TerminalAccount from './TerminalAccount';
+import type { TpslLeg, TpslRequest } from './TpslDialog';
 import styles from './TradeTerminal.module.scss';
 
 const INTERVALS: readonly CandleInterval[] = ['1m', '5m', '15m', '1h', '4h', '1d'];
@@ -70,8 +77,7 @@ const TradeTerminal: React.FC<{ vault: Address }> = ({ vault }) => {
   const { requireAccepted } = useTermsAcceptance();
   const [market, setMarket] = useState<Market | undefined>();
   const [interval, setCandleInterval] = useState<CandleInterval>('15m');
-  const [pickedPrice, setPickedPrice] = useState<number | null>(null);
-  const [closeRequest, setCloseRequest] = useState<CloseRequest | null>(null);
+  const [pickedPrice, setPickedPrice] = useState<{ price: number; nonce: number } | null>(null);
   const orders = usePlaceOrder(vault, details, exchange, agentKey);
   const { traderKey } = orders;
   const leaderView = !!details && sameAddress(user, details.state.leader);
@@ -84,14 +90,30 @@ const TradeTerminal: React.FC<{ vault: Address }> = ({ vault }) => {
   );
   const fills = useFills(vault, markets.data);
 
-  // A strict vault trades only the markets listed at creation: search, favourites and the first pick show only those.
-  const tradable = useMemo(() => {
-    const all = markets.data ?? [];
-    // HIP-3 perps only where a strict vault lists them: the terminal does not read other dexes' balances yet.
-    if (details?.state.mode !== TradingMode.Strict) return all.filter((m) => !m.dex);
-    const listed = new Set(details.markets);
-    return all.filter((m) => listed.has(m.asset));
-  }, [markets.data, details]);
+  // Only what the vault may trade and counts in its NAV (lib/terminal/markets): a strict vault's listed markets; an API
+  // vault's main perps plus the HIP-3 dexes and spot tokens it tracks. Search, favourites and the first pick use it.
+  const lists = useVaultLists(vault);
+  const platform = usePlatformMarkets();
+  const createdBlock = useReadContract({
+    address: vault,
+    abi: openVaultAbi,
+    functionName: 'createdBlock',
+    query: { staleTime: Infinity },
+  });
+  const { tradable, more } = useMemo(
+    () =>
+      terminalMarkets({
+        all: markets.data ?? [],
+        strict: details?.state.mode === TradingMode.Strict,
+        listed: details?.markets ?? [],
+        trackedDexes: lists.trackedDexes,
+        trackedSpots: lists.trackedSpots.map((s) => s.spotIndex),
+        allowedDexes: platform.dexes,
+        allowedSpots: platform.spots,
+        createdBlock: createdBlock.data ?? null,
+      }),
+    [markets.data, details, lists.trackedDexes, lists.trackedSpots, platform.dexes, platform.spots, createdBlock.data],
+  );
 
   useEffect(() => {
     if (!market && tradable.length) setMarket(tradable.find((m) => m.coin === 'BTC') ?? tradable[0]);
@@ -140,8 +162,11 @@ const TradeTerminal: React.FC<{ vault: Address }> = ({ vault }) => {
       if (!(mark > 0)) return p;
       const unrealizedPnl = p.size * (mark - p.entryPx);
       const margin = (Math.abs(p.size) * p.entryPx) / (p.leverage || 1);
-      pnlChange += unrealizedPnl - p.unrealizedPnl;
-      marginChange += (Math.abs(p.size) * mark - p.positionValue) / (p.leverage || 1);
+      // The account value and free margin shown are the main dex's: a HIP-3 position moves its own dex's balance.
+      if (!p.dex) {
+        pnlChange += unrealizedPnl - p.unrealizedPnl;
+        marginChange += (Math.abs(p.size) * mark - p.positionValue) / (p.leverage || 1);
+      }
       return {
         ...p,
         markPx: mark,
@@ -173,7 +198,13 @@ const TradeTerminal: React.FC<{ vault: Address }> = ({ vault }) => {
     () =>
       (summary?.openOrders ?? [])
         .filter((o) => o.coin === market?.coin)
-        .map((o) => ({ px: Number(o.limitPx), sz: Number(o.sz), isBuy: o.side === 'B', reduceOnly: o.reduceOnly })),
+        .map((o) => ({
+          px: o.triggerPx ?? Number(o.limitPx),
+          sz: Number(o.sz),
+          isBuy: o.side === 'B',
+          reduceOnly: o.reduceOnly,
+          trigger: o.trigger !== null ? o.orderType : null,
+        })),
     [summary?.openOrders, market?.coin],
   );
   const unrealized = summary?.positions.reduce((sum, p) => sum + p.unrealizedPnl, 0) ?? 0;
@@ -181,11 +212,15 @@ const TradeTerminal: React.FC<{ vault: Address }> = ({ vault }) => {
   if (!details) return <p className={styles.note}>{isLoading ? t('loading') : t('notFound')}</p>;
   const isLeader = sameAddress(user, details.state.leader);
   const strict = details.state.mode === TradingMode.Strict;
+  const marketDex = market?.coin.includes(':') ? market.coin.split(':')[0] : null;
+  const dexMargin = marketDex ? account.data?.dexes?.find((d) => d.dex === marketDex) : undefined;
   const select = (next: Market) => {
     setMarket(next);
     setPickedPrice(null);
     setAggregation(null);
   };
+  // Tapping a price in the book fills the ticket's limit price; the same price twice must fill it twice.
+  const pick = (price: number) => setPickedPrice({ price, nonce: Date.now() });
 
   const assetOf = (coin: string) => {
     const asset = assetByCoin.get(coin);
@@ -225,34 +260,45 @@ const TradeTerminal: React.FC<{ vault: Address }> = ({ vault }) => {
     });
 
   const marketOf = (coin: string) => markets.data?.find((m) => m.coin === coin);
-  // Whole position, reduce-only IOC within the usual slippage of the mid (strict vaults: within their price band).
-  const marketClose = async (p: CorePositionView) => {
+  const midOf = (coin: string) => ctxs[coin]?.midPx ?? (mids[coin] ? Number(mids[coin]) : null);
+  // A close from the positions table: reduce-only, a limit (GTC) at the chosen price or a market order (IOC) at the
+  // worst price the dialog showed; part of the position or all of it.
+  const closePosition = async (p: CorePositionView, order: CloseOrder) => {
     const target = marketOf(p.coin);
-    const px = ctxs[p.coin]?.midPx ?? Number(mids[p.coin] ?? p.markPx);
-    if (!target || !(px > 0)) throw new Error(t('unknownMarket', { coin: p.coin }));
-    const slippage = marketSlippage(strict, details.priceBandBps);
+    if (!target) throw new Error(t('unknownMarket', { coin: p.coin }));
     await orders.place({
       asset: target.asset,
       isBuy: p.size < 0,
-      price: marketPrice(px, p.size < 0, slippage, target.szDecimals, target.kind),
-      size: formatSize(Math.abs(p.size), target.szDecimals),
+      price: order.price,
+      size: order.size,
       reduceOnly: true,
-      tif: 'Ioc',
+      tif: order.type === 'market' ? 'Ioc' : 'Gtc',
     });
     await account.refetch();
   };
-  const limitClose = (p: CorePositionView) => {
+  // TP/SL for a position (API vaults: the contract has no trigger order): the legs it replaces are cancelled, the new
+  // ones go in one request as reduce-only trigger orders that follow the position's size unless an amount was set.
+  const setTpsl = async (p: CorePositionView, request: TpslRequest) => {
     const target = marketOf(p.coin);
-    if (!target) return;
-    select(target);
-    setCloseRequest({
-      coin: p.coin,
-      size: p.size,
-      type: 'limit',
-      price: ctxs[p.coin]?.midPx ?? Number(mids[p.coin] ?? p.markPx),
-      nonce: Date.now(),
+    if (!target) throw new Error(t('unknownMarket', { coin: p.coin }));
+    const isBuy = p.size < 0;
+    const size = request.size ?? formatSize(Math.abs(p.size), target.szDecimals);
+    const leg = (tpsl: 'tp' | 'sl', l: TpslLeg) => ({
+      asset: target.asset,
+      isBuy,
+      price:
+        l.limitPx ?? marketPrice(Number(l.triggerPx), isBuy, TRIGGER_MARKET_SLIPPAGE, target.szDecimals, target.kind),
+      size,
+      reduceOnly: true,
+      tif: 'Gtc' as const,
+      trigger: { px: l.triggerPx, isMarket: l.limitPx === null, tpsl },
     });
+    const legs = [...(request.tp ? [leg('tp', request.tp)] : []), ...(request.sl ? [leg('sl', request.sl)] : [])];
+    if (cancel) for (const old of request.replace) await cancel(old);
+    await orders.placeGroup(legs, request.size ? 'normalTpsl' : 'positionTpsl');
+    await account.refetch();
   };
+  const canAct = isLeader && orders.ready && !details.state.emergency;
 
   return (
     <div className={styles.terminal}>
@@ -309,6 +355,7 @@ const TradeTerminal: React.FC<{ vault: Address }> = ({ vault }) => {
           <PriceChart
             candles={candles}
             last={last}
+            interval={interval}
             fills={fills.data?.filter((fill) => fill.coin === market?.coin)}
             position={chartPosition}
             orders={chartOrders}
@@ -327,12 +374,12 @@ const TradeTerminal: React.FC<{ vault: Address }> = ({ vault }) => {
           trades={trades}
           priceDecimals={priceDecimals}
           sizeDecimals={sizeDecimals}
-          onPick={setPickedPrice}
+          onPick={pick}
         />
       </section>
 
       <section className={styles.orderPanel}>
-        {!market ? null : isLeader && !readiness.ready ? (
+        {!market ? null : isLeader && !readiness.tradeReady ? (
           <VaultReadiness
             vault={vault}
             details={details}
@@ -350,7 +397,6 @@ const TradeTerminal: React.FC<{ vault: Address }> = ({ vault }) => {
             agentKey={agentKey}
             isLeader={isLeader}
             account={summary}
-            closeRequest={closeRequest}
           />
         )}
         {market && market.dex && strict && isLeader ? (
@@ -358,6 +404,23 @@ const TradeTerminal: React.FC<{ vault: Address }> = ({ vault }) => {
             vault={vault}
             market={market}
             traderKey={traderKey}
+          />
+        ) : null}
+        {market && market.dex && !strict && dexMargin ? (
+          <p className={styles.dexLine}>
+            {t('dexMargin', {
+              dex: market.dex,
+              value: formatUsdValue(dexMargin.accountValue),
+              free: formatUsdValue(dexMargin.withdrawable),
+            })}
+          </p>
+        ) : null}
+        {isLeader && !strict && !details.state.emergency ? (
+          <MoreMarkets
+            vault={vault}
+            dexes={more.dexes}
+            spots={more.spots}
+            onAdded={() => void lists.refetch()}
           />
         ) : null}
       </section>
@@ -374,8 +437,16 @@ const TradeTerminal: React.FC<{ vault: Address }> = ({ vault }) => {
         <TerminalAccount
           account={summary}
           fills={fills.data}
-          onMarketClose={isLeader && orders.ready && !details.state.emergency ? marketClose : undefined}
-          onLimitClose={isLeader && orders.ready && !details.state.emergency ? limitClose : undefined}
+          onClose={canAct ? closePosition : undefined}
+          tpsl={
+            canAct
+              ? { reason: orders.capabilities.trigger ? null : orders.capabilities.reason, onConfirm: setTpsl }
+              : undefined
+          }
+          marketOf={marketOf}
+          midOf={midOf}
+          strict={strict}
+          priceBandBps={details.priceBandBps}
           onCancel={cancel}
           canCancel={(order) => !strict || Boolean(order.cloid)}
           onPickCoin={(coin) => {

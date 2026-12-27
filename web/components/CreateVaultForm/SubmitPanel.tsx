@@ -2,14 +2,17 @@
 
 import React from 'react';
 import { useTranslations } from 'next-intl';
-import { formatEther } from 'viem';
-import { useAccount } from 'wagmi';
+import { formatEther, zeroAddress } from 'viem';
+import { useAccount, useReadContract } from 'wagmi';
 import type { UseFormReturn } from 'react-hook-form';
 
-import { chain } from '@/lib/config/network';
 import FundWallet from '@/components/FundWallet/FundWallet';
+import SetupSteps from '@/components/VaultReadiness/SetupSteps';
+import { chain, deployment, usdcAddress } from '@/lib/config/network';
+import { erc20Abi } from '@/lib/contracts';
 import { createVaultSchema, type CreateVaultFormValues } from '@/lib/types/vault';
 import { formatUsd } from '@/lib/utils/format';
+import { setupSteps, signaturesLeft, type SetupKey } from '@/lib/vaults/setupSteps';
 import Button from '@/ui/Button/Button';
 
 import { coreGasWei, hypeAmount, parseUnitsSafe, type Step } from './formMath';
@@ -22,12 +25,27 @@ type Props = {
   minCoreGas: bigint | undefined;
   balances: { usdc?: bigint; hype?: bigint };
   step: Step;
+  /** The create flow got past the Terms in this visit. */
+  termsSigned: boolean;
   txError: string | null;
 };
 
+/** The setup step whose wallet prompt is open during each stage of the create flow. */
+const SIGNING: Partial<Record<Step, SetupKey>> = { terms: 'terms', approving: 'approve', creating: 'create' };
+
 /** The side column: the depositor's preview, what creating costs now, and the submit button with what blocks it. */
-const SubmitPanel: React.FC<Props> = ({ form, strict, creationFee, minCoreGas, balances, step, txError }) => {
+const SubmitPanel: React.FC<Props> = ({
+  form,
+  strict,
+  creationFee,
+  minCoreGas,
+  balances,
+  step,
+  termsSigned,
+  txError,
+}) => {
   const t = useTranslations('CreateVault');
+  const ts = useTranslations('Setup');
   const { address, chainId } = useAccount();
   const { watch } = form;
 
@@ -46,6 +64,26 @@ const SubmitPanel: React.FC<Props> = ({ form, strict, creationFee, minCoreGas, b
   const incomplete = missing.length > 0 || !createVaultSchema.safeParse(draft).success;
   const shortUsdc = address !== undefined && balances.usdc !== undefined && seedValue > balances.usdc;
   const shortHype = address !== undefined && balances.hype !== undefined && hypeNeeded > balances.hype;
+  // The approval step is skipped when the factory may already take the seed: read from the chain, so a reload after
+  // an approval that went through (and a createVault that did not) starts at "Create the vault".
+  const allowance = useReadContract({
+    address: usdcAddress,
+    abi: erc20Abi,
+    functionName: 'allowance',
+    args: [address ?? zeroAddress, deployment?.factory ?? zeroAddress],
+    chainId: chain.id,
+    query: { enabled: Boolean(address && deployment?.factory), refetchInterval: step === 'form' ? false : 4_000 },
+  });
+  const passed = (stage: Step) => {
+    const order: Step[] = ['form', 'terms', 'approving', 'creating', 'created'];
+    return order.indexOf(step) > order.indexOf(stage);
+  };
+  const steps = setupSteps({
+    strict,
+    created: step === 'created',
+    termsSigned: termsSigned || passed('terms'),
+    approved: passed('approving') || (seedValue > 0n && allowance.data !== undefined && allowance.data >= seedValue),
+  });
 
   return (
     <div className={styles.block}>
@@ -83,6 +121,14 @@ const SubmitPanel: React.FC<Props> = ({ form, strict, creationFee, minCoreGas, b
         >
           {step === 'form' ? t('submit') : t(`step.${step}`)}
         </Button>
+        <div className={styles.setup}>
+          <p className={styles.note}>{ts('intro', { count: signaturesLeft(steps) })}</p>
+          <SetupSteps
+            steps={steps}
+            signing={SIGNING[step] ?? null}
+          />
+          <p className={styles.note}>{ts('afterCreate')}</p>
+        </div>
         {!address ? (
           <p className={styles.note}>{t('connectFirst')}</p>
         ) : wrongChain ? (

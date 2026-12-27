@@ -33,6 +33,9 @@
 .rulerLabel {
   position: absolute;
   left: 50%;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
   margin: 4px 0;
   padding: 3px 8px;
   border-radius: var(--radius-tiny);
@@ -43,6 +46,104 @@
   font-size: variables.$textSizeXS;
   font-weight: variables.$weightSemibold;
   font-variant-numeric: tabular-nums;
+  text-align: center;
+
+  > span:last-child {
+    font-weight: variables.$weightRegular;
+  }
+}
+
+// The Measure tool is armed: the pointer says so.
+.measuring {
+  cursor: crosshair;
+}
+
+// Chart tools over the top right corner: Measure (toggle) and Reset view.
+.tools {
+  position: absolute;
+  top: 4px;
+  right: 60px;
+  z-index: 3;
+  display: flex;
+  gap: 2px;
+}
+
+.tool {
+  height: 22px;
+  padding: 0 variables.$space2;
+  border: 1px solid transparent;
+  border-radius: var(--radius-tiny);
+  background: color-mix(in srgb, variables.$surface 85%, transparent);
+  color: variables.$textMuted;
+  font-size: variables.$textSize2XS;
+  cursor: pointer;
+
+  &:hover {
+    color: variables.$text;
+  }
+}
+
+.toolOn {
+  color: variables.$text;
+  border-color: variables.$accent;
+}
+
+.hint {
+  position: absolute;
+  top: 32px;
+  right: 60px;
+  z-index: 3;
+  padding: 3px 8px;
+  border-radius: var(--radius-tiny);
+  background: color-mix(in srgb, variables.$surface 85%, transparent);
+  color: variables.$textMuted;
+  font-size: variables.$textSize2XS;
+  pointer-events: none;
+}
+
+// Right-click menu: copy the price or time under the pointer, measure from here, reset the view.
+.menu {
+  position: absolute;
+  z-index: 4;
+  display: flex;
+  flex-direction: column;
+  min-width: 180px;
+  padding: 4px;
+  border: 1px solid variables.$border;
+  border-radius: var(--radius-control);
+  background: variables.$surface;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.25);
+
+  button {
+    height: 28px;
+    padding: 0 variables.$space2;
+    border: none;
+    border-radius: var(--radius-tiny);
+    background: none;
+    color: variables.$text;
+    font-size: variables.$textSizeXS;
+    text-align: left;
+    font-variant-numeric: tabular-nums;
+    cursor: pointer;
+
+    &:hover {
+      background: variables.$surfaceRaised;
+    }
+  }
+}
+
+.copied {
+  position: absolute;
+  bottom: 28px;
+  left: 50%;
+  z-index: 4;
+  padding: 4px 10px;
+  border-radius: var(--radius-tiny);
+  transform: translateX(-50%);
+  background: variables.$text;
+  color: variables.$bg;
+  font-size: variables.$textSizeXS;
+  pointer-events: none;
 }
 
 // O H L C of the candle under the pointer (the last one otherwise), over the top left of the chart.

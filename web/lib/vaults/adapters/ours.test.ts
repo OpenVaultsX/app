@@ -45,6 +45,7 @@ const prices: [number, number][] = [
 ];
 const history = {
   points: prices.map(([day, sharePrice]) => ({ time: day * DAY, sharePrice, nav: 1000 * sharePrice, earned: 0 })),
+  samples: { asked: prices.length, failed: 0 },
   activity: [],
   depositors: [{ account: LEADER, shares: 200n * E18 }],
   holderEvents: [],
@@ -60,6 +61,15 @@ describe('our adapter', () => {
     expect(s.history).toHaveLength(prices.length);
   });
 
+  it('measures the 24-hour and 7-day returns on the same series as the month', () => {
+    const s = ourVaultStats({ vault, history, terms: {}, profile: undefined, now: NOW, marketLabel: String });
+    // The last samples are at days 190 and 200: both short windows start from day 190 (the last point before them).
+    expect(s.week).toBeCloseTo(1.1 / 1.02 - 1, 10);
+    expect(s.day).toBeCloseTo(1.1 / 1.02 - 1, 10);
+    expect(s.month).toBeCloseTo(1.1 / 1.0 - 1, 10);
+    expect(s.sinceLaunch).toBeCloseTo(0.1, 10);
+  });
+
   it('says what is still loading instead of guessing', () => {
     const s = ourVaultStats({
       vault,
@@ -71,5 +81,7 @@ describe('our adapter', () => {
     });
     expect(s).toMatchObject({ maxDrawdown: null, leaderStake: null, feeBps: null, depositors: null });
     expect(s.gaps).toMatchObject({ maxDrawdown: 'loading', feeBps: 'loading', depositors: 'loading' });
+    expect(s).toMatchObject({ day: null, week: null, month: null });
+    expect(s.gaps).toMatchObject({ day: 'loading', week: 'loading', month: 'loading' });
   });
 });

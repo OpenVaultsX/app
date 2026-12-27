@@ -1,0 +1,13 @@
+[
+  null,
+  { "name": "xyz", "fullName": "XYZ" },
+  { "name": "flx", "fullName": "Felix Exchange" },
+  { "name": "vntl", "fullName": "Ventuals" },
+  { "name": "hyna", "fullName": "HyENA" },
+  { "name": "km", "fullName": "Markets by Kinetiq" },
+  { "name": "abcd", "fullName": "ABCDEx" },
+  { "name": "cash", "fullName": "dreamcash" },
+  { "name": "para", "fullName": "Paragon" },
+  { "name": "mkts", "fullName": "Markets By Kinetiq" },
+  { "name": "io", "fullName": "EntropyIO" }
+]

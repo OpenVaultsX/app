@@ -5,6 +5,7 @@ import clsx from 'clsx';
 import { useTranslations } from 'next-intl';
 import type { Address } from 'viem';
 
+import GasNotice from '@/components/Ticket/GasNotice';
 import type { VaultDetails } from '@/lib/hooks/useVault';
 import { useNow } from '@/lib/hooks/useNow';
 import { useOpenMarkets } from '@/lib/hooks/useOpenMarkets';
@@ -37,6 +38,7 @@ const WithdrawalsPanel: React.FC<Props> = ({ vault, details, user }) => {
   return (
     <Card title={t('title')}>
       <p className={styles.explain}>{t('explain')}</p>
+      {unpaid.length ? <GasNotice vault={vault} /> : null}
       {shown.length === 0 ? (
         <p className={styles.muted}>{t('none')}</p>
       ) : (

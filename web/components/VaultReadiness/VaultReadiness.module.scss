@@ -26,8 +26,12 @@
 
   li {
     display: flex;
-    align-items: baseline;
+    align-items: flex-start;
     gap: variables.$space2;
+  }
+
+  li > .dot {
+    margin-top: 4px;
   }
 
   em {
@@ -69,4 +73,54 @@
 .error {
   color: variables.$negative;
   font-size: variables.$textSizeXS;
+}
+
+.body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px variables.$space2;
+}
+
+.num {
+  font-family: var(--app-mono);
+  font-size: variables.$textSizeXS;
+  color: variables.$textMuted;
+}
+
+.state {
+  margin-left: auto;
+  font-size: variables.$textSizeXS;
+}
+
+.now {
+  color: variables.$text;
+
+  .state {
+    color: variables.$text;
+    font-weight: variables.$weightMedium;
+  }
+}
+
+.why {
+  margin: 0;
+  font-size: variables.$textSizeXS;
+  color: variables.$textMuted;
+}
+
+.act {
+  margin-top: 4px;
+}
+
+.next {
+  margin: 0;
+  font-weight: variables.$weightMedium;
 }

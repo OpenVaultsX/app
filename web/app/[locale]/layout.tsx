@@ -21,7 +21,6 @@ import { getMessages, setRequestLocale } from 'next-intl/server';
 
 import Footer from '@/components/Footer/Footer';
 import Header from '@/components/Header/Header';
-import { DEFAULT_ICON, iconUrl } from '@/lib/config/brandIcons';
 import { themeBootScript } from '@/lib/theme';
 import { routing } from '@/i18n/routing';
 import shared from '@/styles/shared.module.scss';
@@ -81,10 +80,11 @@ const zillaSlab = Zilla_Slab({
 });
 const accent = Instrument_Serif({ subsets: ['latin'], weight: '400', style: 'italic', variable: '--font-accent' });
 
+// The tab icon is app/icon.svg, a copy of public/brand/icons/mark-d-green-gold.svg (DEFAULT_ICON): Next links it on
+// every page, the root not-found included, so browsers no longer fall back to asking for /favicon.ico.
 export const metadata: Metadata = {
   title: 'OpenVaults',
   description: 'Trading vaults on Hyperliquid, held by HyperEVM contracts.',
-  icons: { icon: iconUrl(DEFAULT_ICON) },
 };
 
 export function generateStaticParams() {

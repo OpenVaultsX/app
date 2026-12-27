@@ -28,10 +28,8 @@ const earnedOver = (points: { time: number; earned: number }[], seconds: number)
  */
 export function useListedVaults() {
   const ours = useVaultList();
-  const histories = useVaultHistories(
-    ours.vaults.map((vault) => vault.address),
-    48,
-  );
+  // The same sample count as the vault page (HISTORY_SAMPLES): one cache entry per vault for both.
+  const histories = useVaultHistories(ours.vaults.map((vault) => vault.address));
   const hyperliquid = useHyperliquidVaults();
   const myDeposits = useMyDeposits(ours.vaults.map((vault) => vault.address));
   const mine = myDeposits.data;

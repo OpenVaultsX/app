@@ -25,12 +25,14 @@ export function useGapHint() {
 }
 
 /** The risk level as a badge with a four-step meter. Its tooltip gives the rule (the drawdown steps) and, for our
- *  vaults, what the contract does about exposure. */
-export const RiskBadge: React.FC<{ vault: VaultStats }> = ({ vault }) => {
+ *  vaults, what the contract does about exposure. `short`: "Very high" without "risk", where a column or the card
+ *  already says it is the risk (and a narrow card needs the room). */
+export const RiskBadge: React.FC<{ vault: VaultStats; short?: boolean }> = ({ vault, short }) => {
   const t = useTranslations('VaultBits');
   const hint = useGapHint();
   const level = riskLevel(vault);
   const label = t(`risk.level${level}`);
+  const shown = short ? t(`risk.short${level}`) : label;
   const cap = exposureCap(vault);
   const why = [
     t('risk.rule', {
@@ -55,7 +57,7 @@ export const RiskBadge: React.FC<{ vault: VaultStats }> = ({ vault }) => {
   return (
     <span
       className={clsx(styles.risk, styles[`r${level}`])}
-      title={why}
+      title={short ? `${label}. ${why}` : why}
     >
       <DotBar
         value={level}
@@ -66,7 +68,7 @@ export const RiskBadge: React.FC<{ vault: VaultStats }> = ({ vault }) => {
         label={t('risk.meter')}
         text={level ? t('risk.meterText', { label, level }) : t('risk.noRecord')}
       />
-      {label}
+      {shown}
     </span>
   );
 };

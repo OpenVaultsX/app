@@ -19,6 +19,12 @@
   color: var(--app-faint);
 }
 
+.hlp {
+  cursor: help;
+  text-decoration: underline dotted var(--app-faint);
+  text-underline-offset: 3px;
+}
+
 .spacer {
   flex: 1;
 }
@@ -174,7 +180,8 @@
 
 .vterms {
   display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
+  // The risk badge takes its own width; the five figures share the rest. Three by two below 1320px.
+  grid-template-columns: repeat(5, minmax(0, 1fr)) auto;
   margin: 4px 0 variables.$space4;
   border-top: 1px solid var(--app-line2);
 
@@ -382,6 +389,19 @@
       color: variables.$text;
       font-weight: variables.$weightMedium;
     }
+  }
+}
+
+// The count beside a vault-type chip: how many vaults it would list.
+.fcount {
+  margin-left: 5px;
+  font-family: var(--app-mono);
+  font-size: variables.$textSize2XS;
+  font-weight: variables.$weightRegular;
+  color: var(--app-faint);
+
+  .on > & {
+    color: variables.$textMuted;
   }
 }
 

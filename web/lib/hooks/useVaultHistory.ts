@@ -10,8 +10,14 @@ import { cumulativeEarned, type HistoryPoint } from '@/lib/performance/metrics';
 import type { HolderEvent } from '@/lib/performance/mine';
 import { PRICE_DECIMALS, SHARE_DECIMALS, USDC_DECIMALS } from '@/lib/utils/format';
 
-/** Samples per history: enough for a smooth month, few enough for one batched round of RPC calls. */
-const SAMPLES = 120;
+/**
+ * Share-price samples per history, the same for the vault page and the vault list so both share one cache entry. The
+ * page's PnL, account value and return come from the account's `portfolio` (lib/vaults/providers); these samples only
+ * draw the share-price line and the 24-hour change. Each sample is one Multicall3 eth_call (share price, supply, NAV
+ * at that block) plus its block header: 24 × 2 = 48 calls, three JSON-RPC batches of at most 20 (lib/config/wagmi.ts),
+ * where the old 120 × 3 reads + 120 headers hit the public RPC's `-32005 rate limited`.
+ */
+export const HISTORY_SAMPLES = 24;
 const DEAD_ADDRESS = '0x000000000000000000000000000000000000dEaD';
 const usd = (value: bigint) => Number(formatUnits(value, USDC_DECIMALS));
 
@@ -28,6 +34,8 @@ export type Depositor = { account: Address; shares: bigint };
 
 export type VaultHistory = {
   points: HistoryPoint[];
+  /** Share-price samples asked for and how many the RPC failed to answer (never dropped silently: the chart says so). */
+  samples: { asked: number; failed: number };
   activity: ActivityItem[];
   depositors: Depositor[];
   /** Every holder's share moves and USDC in/out, for per-holder earnings. */
@@ -39,25 +47,30 @@ export type VaultHistory = {
  * log (deposits, withdrawals, fees, share transfers). No indexer: on a chain whose RPC refuses historical state the
  * chart falls back to the prices recorded in events.
  */
-export function useVaultHistory(vault: Address | undefined, samples = SAMPLES) {
+export function useVaultHistory(vault: Address | undefined, samples = HISTORY_SAMPLES) {
   const client = usePublicClient({ chainId: chain.id });
   return useQuery({
     queryKey: ['vault-history', vault, samples],
     enabled: Boolean(vault && client && deployment?.factory),
     staleTime: 60_000,
     refetchInterval: 60_000,
+    retry: 3,
+    retryDelay: (attempt) => Math.min(30_000, 2_000 * 2 ** attempt),
     queryFn: () => readHistory(client as PublicClient, vault as Address, samples),
   });
 }
 
 /** Histories of several vaults at once, for the vault list. */
-export function useVaultHistories(vaults: Address[], samples: number) {
+export function useVaultHistories(vaults: Address[], samples = HISTORY_SAMPLES) {
   const client = usePublicClient({ chainId: chain.id });
   return useQueries({
     queries: vaults.map((vault) => ({
       queryKey: ['vault-history', vault, samples],
       enabled: Boolean(client && deployment?.factory),
       staleTime: 60_000,
+      refetchInterval: 60_000,
+      retry: 3,
+      retryDelay: (attempt: number) => Math.min(30_000, 2_000 * 2 ** attempt),
       queryFn: () => readHistory(client as PublicClient, vault, samples),
     })),
   });
@@ -75,7 +88,7 @@ async function readHistory(client: PublicClient, vault: Address, samples: number
   });
   const start = created[0]?.blockNumber ?? latest;
 
-  const [points, logs] = await Promise.all([
+  const [sampled, logs] = await Promise.all([
     samplePrices(client, vault, start, latest, samples),
     client.getLogs({ address: vault, fromBlock: start, toBlock: latest }),
   ]);
@@ -138,48 +151,78 @@ async function readHistory(client: PublicClient, vault: Address, samples: number
     });
   }
 
-  return { points, activity: activity.reverse(), depositors, holderEvents };
+  return {
+    points: sampled.points,
+    samples: { asked: sampled.asked, failed: sampled.failed },
+    activity: activity.reverse(),
+    depositors,
+    holderEvents,
+  };
 }
 
+/**
+ * Share price, supply and NAV at `samples` evenly spaced blocks from creation, one Multicall3 call per block. Failed
+ * blocks are counted, not hidden; when every block failed the read throws, so react-query retries and keeps the last
+ * good answer instead of showing an empty history.
+ */
 async function samplePrices(
   client: PublicClient,
   vault: Address,
   from: bigint,
   to: bigint,
   samples: number,
-): Promise<HistoryPoint[]> {
+): Promise<{ points: HistoryPoint[]; asked: number; failed: number }> {
   const span = to - from;
   const count = BigInt(Math.max(2, Math.min(samples, Number(span) + 1)));
   const blocks = [
     ...new Set(Array.from({ length: Number(count) }, (_, i) => from + (span * BigInt(i)) / (count - 1n))),
   ];
 
+  const contract = { address: vault, abi: openVaultAbi } as const;
   const read = (blockNumber: bigint) =>
-    Promise.all([
-      client.readContract({ address: vault, abi: openVaultAbi, functionName: 'sharePrice', blockNumber }),
-      client.readContract({ address: vault, abi: openVaultAbi, functionName: 'totalSupply', blockNumber }),
-      client.readContract({ address: vault, abi: openVaultAbi, functionName: 'netAssets', blockNumber }),
-    ]);
-  const [values, times] = await Promise.all([Promise.allSettled(blocks.map(read)), blockTimes(client, blocks)]);
+    client.multicall({
+      contracts: [
+        { ...contract, functionName: 'sharePrice' },
+        { ...contract, functionName: 'totalSupply' },
+        { ...contract, functionName: 'netAssets' },
+      ],
+      allowFailure: false,
+      blockNumber,
+    });
+  const [values, times] = await Promise.all([Promise.allSettled(blocks.map(read)), sampleTimes(client, blocks)]);
 
+  let failed = 0;
   const rows = blocks.flatMap((block, i) => {
     const value = values[i];
-    if (value.status !== 'fulfilled') return [];
+    const time = times.get(block);
+    if (value.status !== 'fulfilled' || time === undefined) {
+      failed++;
+      return [];
+    }
     const [price, supply, nav] = value.value;
     if (price === 0n) return [];
     return [
       {
-        time: times.get(block) ?? 0,
+        time,
         sharePrice: Number(formatUnits(price, PRICE_DECIMALS)),
         supply: Number(formatUnits(supply, SHARE_DECIMALS)),
         nav: Number(formatUnits(nav, USDC_DECIMALS)),
       },
     ];
   });
-  return cumulativeEarned(rows);
+  if (failed === blocks.length) throw new Error(`share price history: all ${failed} samples failed`);
+  return { points: cumulativeEarned(rows), asked: blocks.length, failed };
 }
 
 async function blockTimes(client: PublicClient, blocks: bigint[]): Promise<Map<bigint, number>> {
   const headers = await Promise.all(blocks.map((blockNumber) => client.getBlock({ blockNumber })));
   return new Map(headers.map((header) => [header.number, Number(header.timestamp)]));
+}
+
+/** Block times of the sample blocks, each on its own: a refused header fails that sample only. */
+async function sampleTimes(client: PublicClient, blocks: bigint[]): Promise<Map<bigint, number>> {
+  const headers = await Promise.allSettled(blocks.map((blockNumber) => client.getBlock({ blockNumber })));
+  return new Map(
+    headers.flatMap((h) => (h.status === 'fulfilled' ? [[h.value.number, Number(h.value.timestamp)] as const] : [])),
+  );
 }

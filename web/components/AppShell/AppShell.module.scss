@@ -215,6 +215,19 @@ $mono: var(--font-landing-mono), ui-monospace, Menlo, monospace;
   }
 }
 
+.ssetup {
+  display: block;
+  margin: 0 0 4px 36px;
+  padding: 2px 8px;
+  border-left: 2px solid variables.$warning;
+  font-size: variables.$textSizeXS;
+  color: variables.$text;
+
+  &:hover {
+    color: variables.$accent;
+  }
+}
+
 .sgate,
 .snote {
   padding: 2px 8px;
@@ -435,6 +448,7 @@ $mono: var(--font-landing-mono), ui-monospace, Menlo, monospace;
 
   .lt,
   .nsec,
+  .ssetup,
   .sgate,
   .snote,
   .spf,

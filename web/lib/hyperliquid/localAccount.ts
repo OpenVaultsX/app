@@ -48,6 +48,8 @@ export function localAccountView(view: LocalAccount, orders: LocalOrders): CoreA
       reduceOnly: order.reduceOnly,
       timestamp: null,
       trigger: null,
+      triggerPx: null,
+      positionTpsl: false,
       // The devnet's book only holds API-key orders, which carry no client order id.
       cloid: null,
     })),

@@ -23,8 +23,8 @@ import {
   CURATED_KEYS,
   type CuratedKey,
   depositorsText,
+  heroSeries,
   isLedBy,
-  MONTH_DAYS,
   RANKED_MIN_TVL,
   riskLevel,
   STAKE_FULL,
@@ -32,7 +32,7 @@ import {
   vaultOfTheWeek,
   VOTW_MIN_DAYS,
 } from '@/lib/vaults/discover';
-import { DAY, type VaultStats } from '@/lib/vaults/stats';
+import type { VaultStats } from '@/lib/vaults/stats';
 import { buttonClass } from '@/ui/Button/Button';
 import DotBar from '@/ui/DotBar/DotBar';
 
@@ -115,9 +115,8 @@ const DiscoverTop: React.FC<{ vaults: VaultStats[]; loading: boolean }> = ({ vau
                 />
               </span>
               <Sparkline
-                values={v.history
-                  .filter((p) => p.time >= (v.history.at(-1)?.time ?? 0) - MONTH_DAYS * DAY)
-                  .map((p) => p.value)}
+                values={heroSeries(v).map((p) => p.value)}
+                times={heroSeries(v).map((p) => p.time)}
                 className={styles.trowSpark}
               />
               <span className={clsx(styles.n, (v.month ?? 0) >= 0 ? styles.up : styles.dn)}>
@@ -180,17 +179,14 @@ const VaultOfTheWeek: React.FC<{ vault: VaultStats }> = ({ vault: v }) => {
   const href = vaultHref(v);
   const hint = useGapHint();
   const term = (label: string, value: React.ReactNode, tone?: string, extra?: React.ReactNode, why?: string) => (
-    <div>
-      <dt>{label}</dt>
-      <dd
-        className={tone}
-        title={why}
-      >
-        {value}
-      </dd>
+    <div title={why}>
+      <dt className={why ? styles.hlp : undefined}>{label}</dt>
+      <dd className={tone}>{value}</dd>
       {extra}
     </div>
   );
+  const series = heroSeries(v);
+  const profitKnown = v.inProfit !== null && v.inProfit !== undefined;
   return (
     <section
       className={styles.votw}
@@ -219,13 +215,23 @@ const VaultOfTheWeek: React.FC<{ vault: VaultStats }> = ({ vault: v }) => {
           <small>{t('votw.last30')}</small>
         </div>
       </div>
-      <ShareChart
-        points={v.history}
-        height={200}
-        label={t('votw.chart', { name: v.name })}
-      />
+      {series.length >= 2 ? (
+        <ShareChart
+          points={series}
+          height={180}
+          relative
+          zero
+          label={t('votw.chart', { name: v.name })}
+        />
+      ) : null}
       <dl className={styles.vterms}>
-        {term(t('stat.maxDrawdown'), formatDrawdown(v.maxDrawdown), styles.dn, null, hint(v, 'maxDrawdown'))}
+        {term(
+          t('stat.maxDrawdown'),
+          formatDrawdown(v.maxDrawdown),
+          v.maxDrawdown ? styles.dn : undefined,
+          null,
+          hint(v, 'maxDrawdown'),
+        )}
         {term(
           t('stat.stake'),
           formatFraction(v.leaderStake, 0),
@@ -240,31 +246,45 @@ const VaultOfTheWeek: React.FC<{ vault: VaultStats }> = ({ vault: v }) => {
         )}
         {term(
           t('stat.fee'),
-          v.feeBps === null ? '—' : t('votw.feeValue', { fee: formatBps(v.feeBps) }),
+          v.feeBps === null ? '—' : formatBps(v.feeBps),
           undefined,
           null,
-          hint(v, 'feeBps'),
+          v.feeBps === null ? hint(v, 'feeBps') : t('votw.feeTitle', { fee: formatBps(v.feeBps) }),
         )}
         {term(
           t('stat.lockup'),
           v.lockupSeconds === null ? '—' : v.lockupSeconds ? formatDuration(v.lockupSeconds) : t('votw.none2'),
+          undefined,
+          null,
+          hint(v, 'lockupSeconds'),
         )}
+        {profitKnown
+          ? term(
+              t('stat.inProfit'),
+              formatFraction(v.inProfit ?? 0, 0),
+              styles.up,
+              <DotBar
+                value={v.inProfit ?? 0}
+                max={1}
+                tone="up"
+                label={t('card.inProfitLabel')}
+                text={t('card.inProfitText', { pct: formatFraction(v.inProfit ?? 0, 0) })}
+              />,
+            )
+          : term(
+              t('stat.depositors'),
+              depositorsText(v),
+              undefined,
+              null,
+              hint(v, 'inProfit') ?? hint(v, 'depositors'),
+            )}
         {term(
-          t('stat.inProfit'),
-          formatFraction(v.inProfit ?? null, 0),
-          styles.up,
-          v.inProfit !== null && v.inProfit !== undefined ? (
-            <DotBar
-              value={v.inProfit}
-              max={1}
-              tone="up"
-              label={t('card.inProfitLabel')}
-              text={t('card.inProfitText', { pct: formatFraction(v.inProfit, 0) })}
-            />
-          ) : null,
-          hint(v, 'inProfit'),
+          t('stat.risk'),
+          <RiskBadge
+            vault={v}
+            short
+          />,
         )}
-        {term(t('stat.risk'), <RiskBadge vault={v} />)}
       </dl>
       <div className={styles.vacts}>
         {isLedBy(v, address) ? (
@@ -293,7 +313,9 @@ const VaultOfTheWeek: React.FC<{ vault: VaultStats }> = ({ vault: v }) => {
           {t('votw.full')}
         </Link>
         <span className={styles.note}>
-          {t('votw.foot', { tvl: formatCompactUsd(v.tvl), depositors: depositorsText(v) })}
+          {profitKnown
+            ? t('votw.foot', { tvl: formatCompactUsd(v.tvl), depositors: depositorsText(v) })
+            : t('votw.footTvl', { tvl: formatCompactUsd(v.tvl) })}
         </span>
       </div>
     </section>

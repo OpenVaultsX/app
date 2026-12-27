@@ -8,10 +8,15 @@ import type { Tif } from '@/lib/hooks/usePlaceOrder';
 
 import type { SizeUnit } from '@/lib/types/market';
 
-import type { OrderType } from './orderMath';
+import { hasLimitPrice, isTriggerType, TWAP_MINUTES, type OrderType } from './orderMath';
 import styles from './OrderForm.module.scss';
 
 const TICKS = [0, 25, 50, 75, 100];
+/** Quick picks for a TWAP's running time, in minutes. */
+const TWAP_PRESETS = [30, 60, 240, 720];
+
+export type ScaleFields = { start: string; end: string; count: string; skew: string };
+export type TwapFields = { minutes: string; randomize: boolean };
 
 type Props = {
   type: OrderType;
@@ -19,6 +24,12 @@ type Props = {
   onPrice: (price: string) => void;
   /** Fills the price with the mid; absent when there is no mid. */
   onMid: (() => void) | null;
+  triggerPrice: string;
+  onTriggerPrice: (price: string) => void;
+  scale: ScaleFields;
+  onScale: (patch: Partial<ScaleFields>) => void;
+  twap: TwapFields;
+  onTwap: (patch: Partial<TwapFields>) => void;
   size: string;
   onSize: (size: string) => void;
   unit: SizeUnit;
@@ -33,12 +44,19 @@ type Props = {
   onTif: (tif: Tif) => void;
 };
 
-/** Limit price, size with its unit, the size slider, reduce-only and time in force. */
+/** The fields of the chosen type: trigger and limit prices, the scale ladder, the TWAP time, then size, slider,
+ *  reduce-only and time in force. */
 const OrderFields: React.FC<Props> = ({
   type,
   price,
   onPrice,
   onMid,
+  triggerPrice,
+  onTriggerPrice,
+  scale,
+  onScale,
+  twap,
+  onTwap,
   size,
   onSize,
   unit,
@@ -52,32 +70,70 @@ const OrderFields: React.FC<Props> = ({
   onTif,
 }) => {
   const t = useTranslations('OrderForm');
+  const numberField = (label: string, value: string, onChange: (next: string) => void, extra?: React.ReactNode) => (
+    <label className={styles.field}>
+      <span>{label}</span>
+      <input
+        type="number"
+        inputMode="decimal"
+        value={value}
+        placeholder="0"
+        onChange={(event) => onChange(event.target.value)}
+      />
+      {extra}
+    </label>
+  );
+  const midButton = onMid ? (
+    <button
+      type="button"
+      className={styles.fieldAction}
+      onClick={onMid}
+    >
+      {t('mid')}
+    </button>
+  ) : null;
 
   return (
     <>
-      {type === 'limit' ? (
-        <label className={styles.field}>
-          <span>{t('price')}</span>
-          <input
-            type="number"
-            inputMode="decimal"
-            value={price}
-            placeholder="0"
-            onChange={(event) => onPrice(event.target.value)}
-          />
-          {onMid ? (
-            <button
-              type="button"
-              className={styles.fieldAction}
-              onClick={onMid}
+      {isTriggerType(type)
+        ? numberField(
+            t('triggerPrice'),
+            triggerPrice,
+            onTriggerPrice,
+            <span
+              className={styles.fieldHint}
+              title={t('triggerHint')}
             >
-              {t('mid')}
-            </button>
-          ) : null}
-        </label>
+              ?
+            </span>,
+          )
+        : null}
+      {hasLimitPrice(type) ? numberField(t('price'), price, onPrice, midButton) : null}
+      {type === 'scale' ? (
+        <>
+          <div className={styles.pair}>
+            {numberField(t('scaleStart'), scale.start, (start) => onScale({ start }))}
+            {numberField(t('scaleEnd'), scale.end, (end) => onScale({ end }))}
+          </div>
+          <div className={styles.pair}>
+            {numberField(t('scaleCount'), scale.count, (count) => onScale({ count }))}
+            {numberField(
+              t('scaleSkew'),
+              scale.skew,
+              (skew) => onScale({ skew }),
+              <span
+                className={styles.fieldHint}
+                title={t('scaleSkewHint')}
+              >
+                ?
+              </span>,
+            )}
+          </div>
+        </>
       ) : null}
+
       <label className={styles.field}>
-        <span>{t('size')}</span>
+        <span>{type === 'twap' ? t('totalSize') : t('size')}</span>
         <input
           type="number"
           inputMode="decimal"
@@ -137,6 +193,35 @@ const OrderFields: React.FC<Props> = ({
         </label>
       </div>
 
+      {type === 'twap' ? (
+        <>
+          <label className={styles.field}>
+            <span>{t('runningTime')}</span>
+            <input
+              type="number"
+              inputMode="numeric"
+              min={TWAP_MINUTES.min}
+              max={TWAP_MINUTES.max}
+              value={twap.minutes}
+              onChange={(event) => onTwap({ minutes: event.target.value })}
+            />
+            <span className={styles.unitWord}>{t('minutes')}</span>
+          </label>
+          <div className={styles.chips}>
+            {TWAP_PRESETS.map((minutes) => (
+              <button
+                key={minutes}
+                type="button"
+                className={clsx(styles.chip, Number(twap.minutes) === minutes && styles.chipOn)}
+                onClick={() => onTwap({ minutes: String(minutes) })}
+              >
+                {minutes < 60 ? `${minutes}m` : `${minutes / 60}h`}
+              </button>
+            ))}
+          </div>
+        </>
+      ) : null}
+
       <div className={styles.options}>
         <label className={styles.check}>
           <input
@@ -146,7 +231,20 @@ const OrderFields: React.FC<Props> = ({
           />
           {t('reduceOnly')}
         </label>
-        {type === 'limit' ? (
+        {type === 'twap' ? (
+          <label
+            className={styles.check}
+            title={t('randomizeHint')}
+          >
+            <input
+              type="checkbox"
+              checked={twap.randomize}
+              onChange={(event) => onTwap({ randomize: event.target.checked })}
+            />
+            {t('randomize')}
+          </label>
+        ) : null}
+        {type === 'limit' || type === 'scale' ? (
           <label className={styles.tifLabel}>
             <span title={t('tifHint')}>TIF</span>
             <select

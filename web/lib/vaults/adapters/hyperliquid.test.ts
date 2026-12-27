@@ -2,15 +2,22 @@ import { describe, expect, it } from 'vitest';
 
 import alpha032 from '../__fixtures__/alpha-032.vaultDetails.json';
 import { fromHyperliquid } from '../listing';
-import { DAY } from '../stats';
+import { DAY, returnOverWindow, WEEK } from '../stats';
 import {
   FOLLOWERS_CAP,
   hyperliquidDetailFigures,
   hyperliquidLockupSeconds,
   hyperliquidStats,
   identityOf,
+  monthReturn,
   type HyperliquidDetailsInput,
 } from './hyperliquid';
+import { historyFromPortfolio, portfolioWindows } from '@/lib/performance/portfolio';
+
+const windowsOf = (d: HyperliquidDetailsInput) => {
+  const { windows } = portfolioWindows(d.portfolio);
+  return { allTime: windows.allTime, month: windows.month, week: windows.week };
+};
 
 // vaultDetails of alpha-032 (0x7d97…6e7ef) read from mainnet on 2026-12-27, trimmed to allTime/month/week and two
 // followers (one who left, equity 0, and one with $23). Its all-time series is weekly; in the week to 2026-08-26 it
@@ -55,10 +62,27 @@ describe('Hyperliquid adapter: vaultDetails figures (alpha-032)', () => {
     expect(f.monthDrawdown!).toBeLessThan(f.maxDrawdown!);
   });
 
-  it('takes the 30-day return from Hyperliquid’s APR, as app.hyperliquid.xyz does', () => {
-    expect(f.month).toBeCloseTo((details.apr * 30) / 365, 12);
-    expect(f.month).toBeCloseTo(0.1927, 4);
+  it('takes the 30-day return from the PnL index, the definition our vaults share; the APR stays aside', () => {
+    // Index over 30 days: +20.05%. Hyperliquid's APR × 30 / 365 says +19.27%: a different method, no longer ranked on.
+    expect(f.month).toBeCloseTo(0.2005, 4);
+    expect(f.month).toBeCloseTo(monthReturn(historyFromPortfolio(windowsOf(details)))!, 12);
+    expect(f.apr).toBe(details.apr);
+    expect((details.apr * 30) / 365).toBeCloseTo(0.1927, 4);
     expect(f.tvl).toBeCloseTo(277_467.05, 2);
+  });
+
+  it('takes the 24-hour and 7-day returns from the same PnL index, one definition for every period', () => {
+    const index = historyFromPortfolio(windowsOf(details)).map((p) => ({ time: p.time, value: p.sharePrice }));
+    expect(f.day).toBeCloseTo(returnOverWindow(index, DAY)!, 12);
+    expect(f.week).toBeCloseTo(returnOverWindow(index, WEEK)!, 12);
+    expect(f.month).toBeCloseTo(returnOverWindow(index, 30 * DAY)!, 12);
+    expect(f.sinceLaunch).toBeCloseTo(returnOverWindow(index, null)!, 12);
+    // The week window samples about hourly, so the day's start is within an hour and a half of 24 h ago.
+    const end = index.at(-1)!.time;
+    const dayStart = index.filter((p) => p.time <= end - DAY).at(-1)!;
+    expect(end - DAY - dayStart.time).toBeLessThan(1.5 * 3600);
+    expect(f.day).not.toBeNull();
+    expect(f.week).not.toBe(f.month);
   });
 
   it('reads leader share, commission and whether deposits are open', () => {
@@ -119,7 +143,9 @@ describe('Hyperliquid adapter: VaultStats', () => {
     const r = row();
     const s = hyperliquidStats(identityOf(r), r, { status: 'loading' }, NOW);
     expect(s).toMatchObject({ mode: 'hyperliquid', tvl: 277_467.052918, maxDrawdown: null, leaderStake: null });
-    expect(s.month).toBeCloseTo(0.1927, 4);
+    // The 30-day return waits for vaultDetails' PnL index: the stats file's APR is not the ranked figure.
+    expect(s.month).toBeNull();
+    expect(s.gaps?.month).toBe('loading');
     expect(s.ageDays).toBe(324);
     expect(s.gaps).toMatchObject({
       maxDrawdown: 'loading',

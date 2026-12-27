@@ -43,7 +43,9 @@ export const DEFAULTS: CreateVaultFormValues = {
   gasHype: 0.05,
 };
 
-export type Step = 'form' | 'approving' | 'creating';
+/** Where the create flow is: the form, or waiting on the wallet for the Terms, the approval or createVault, or done
+ *  (on the way to the new vault's page). */
+export type Step = 'form' | 'terms' | 'approving' | 'creating' | 'created';
 
 /** VaultFactory.limits() as read from the chain, in basis points. */
 type FactoryLimits = {

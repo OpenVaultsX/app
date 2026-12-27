@@ -69,6 +69,107 @@
   border-bottom-color: variables.$accent;
 }
 
+// The Pro tab opens the list of trigger, scale and TWAP types under itself.
+.proWrap {
+  position: relative;
+  display: flex;
+}
+
+.proMenu {
+  position: absolute;
+  top: calc(100% + 2px);
+  left: 0;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  min-width: 170px;
+  padding: 4px;
+  border: 1px solid variables.$border;
+  border-radius: var(--radius-control);
+  background: variables.$surface;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.25);
+}
+
+.proItem {
+  height: 28px;
+  padding: 0 variables.$space2;
+  border: none;
+  border-radius: var(--radius-tiny);
+  background: none;
+  color: variables.$text;
+  font-size: variables.$textSizeXS;
+  text-align: left;
+  cursor: pointer;
+
+  &:hover {
+    background: variables.$surfaceRaised;
+  }
+}
+
+.proItemOn {
+  color: variables.$accent;
+}
+
+.pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+
+// A "?" at the end of a field with the explanation on hover.
+.fieldHint {
+  width: 16px;
+  height: 16px;
+  border: 1px solid variables.$border;
+  border-radius: 50%;
+  color: variables.$textMuted;
+  font-size: variables.$textSize2XS;
+  line-height: 14px;
+  text-align: center;
+  cursor: help;
+}
+
+.unitWord {
+  color: variables.$textMuted;
+  white-space: nowrap;
+}
+
+// Quick picks under a field (TWAP running time).
+.chips {
+  display: flex;
+  gap: 4px;
+  margin-top: calc(-1 * variables.$space1);
+}
+
+.chip {
+  height: 22px;
+  padding: 0 variables.$space2;
+  border: 1px solid variables.$border;
+  border-radius: var(--radius-chip);
+  background: none;
+  color: variables.$textMuted;
+  font-size: variables.$textSize2XS;
+  cursor: pointer;
+
+  &:hover {
+    color: variables.$text;
+  }
+}
+
+.chipOn {
+  border-color: variables.$accent;
+  color: variables.$text;
+}
+
+// TP/SL on entry: the rows under the checkbox, set off by a thin rule.
+.tpsl {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: variables.$space2;
+  border-top: 1px solid variables.$border;
+}
+
 .sides {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -129,6 +230,7 @@
   display: flex;
   align-items: center;
   gap: variables.$space2;
+  min-width: 0;
   height: 36px;
   padding: 0 variables.$space3;
   border: 1px solid variables.$border;

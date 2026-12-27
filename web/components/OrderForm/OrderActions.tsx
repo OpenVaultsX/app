@@ -7,7 +7,7 @@ import { useTranslations } from 'next-intl';
 import type { Address } from 'viem';
 
 import { isLocal } from '@/lib/config/network';
-import type { OrderRequest, usePlaceOrder } from '@/lib/hooks/usePlaceOrder';
+import type { OrderGrouping, OrderRequest, TwapRequest, usePlaceOrder } from '@/lib/hooks/usePlaceOrder';
 import { isTermsDeclined } from '@/lib/hooks/useTermsAcceptance';
 import type { Market } from '@/lib/types/market';
 import { formatUsdValue } from '@/lib/utils/format';
@@ -16,6 +16,10 @@ import styles from './OrderForm.module.scss';
 
 type Status = { tone: 'ok' | 'error'; text: string } | null;
 
+/** What the ticket sends: one or more orders in a group (an entry with TP/SL, a scale ladder), or a TWAP. */
+export type TicketRequest =
+  { kind: 'orders'; orders: OrderRequest[]; grouping: OrderGrouping } | { kind: 'twap'; twap: TwapRequest };
+
 type Props = {
   vault: Address;
   orders: ReturnType<typeof usePlaceOrder>;
@@ -23,12 +27,12 @@ type Props = {
   coin: string;
   isBuy: boolean;
   isLeader: boolean;
-  /** The order to send, or null while it cannot be sent. */
-  order: OrderRequest | null;
+  /** The request to send, or null while it cannot be sent. */
+  request: TicketRequest | null;
   /** Margin the order needs against the free margin, when it is short. */
   shortfall: { need: number; free: number } | null;
   onStatus: (status: Status) => void;
-  /** The order went out to the exchange: the size field is cleared. */
+  /** The request went out to the exchange: the size field is cleared. */
   onSent: () => void;
 };
 
@@ -40,7 +44,7 @@ const OrderActions: React.FC<Props> = ({
   coin,
   isBuy,
   isLeader,
-  order,
+  request,
   shortfall,
   onStatus,
   onSent,
@@ -65,22 +69,37 @@ const OrderActions: React.FC<Props> = ({
     }
   };
 
+  const refresh = () => {
+    // Show the result now rather than at the next poll: the account and fills are read again at once.
+    void queryClient.invalidateQueries({ queryKey: ['core-account', vault.toLowerCase()] });
+    void queryClient.invalidateQueries({ queryKey: ['fills', vault] });
+  };
+
   const submit = async () => {
-    if (!order) return;
+    if (!request) return;
     onStatus(null);
     setBusy(true);
     try {
-      const outcome = await orders.place(order);
-      // Show the result now rather than at the next poll: the account and fills are read again at once.
-      void queryClient.invalidateQueries({ queryKey: ['core-account', vault] });
-      void queryClient.invalidateQueries({ queryKey: ['fills', vault] });
+      if (request.kind === 'twap') {
+        await orders.twap(request.twap);
+        refresh();
+        onStatus({ tone: 'ok', text: t('twapStarted') });
+        onSent();
+        return;
+      }
+      const outcome = await orders.placeGroup(request.orders, request.grouping);
+      refresh();
+      const ladder = request.grouping === 'na' && request.orders.length > 1;
       onStatus({
         tone: 'ok',
-        text:
-          outcome.kind === 'filled'
+        text: ladder
+          ? t('scaleSent', { count: request.orders.length })
+          : outcome.kind === 'filled'
             ? t('filled', { size: outcome.size, price: outcome.price })
             : outcome.kind === 'resting'
-              ? t('resting')
+              ? request.orders[0].trigger
+                ? t('triggerResting')
+                : t('resting')
               : outcome.kind === 'sentStrict'
                 ? t('sentStrict')
                 : isLocal
@@ -94,6 +113,17 @@ const OrderActions: React.FC<Props> = ({
     } finally {
       setBusy(false);
     }
+  };
+
+  const label = () => {
+    if (busy) return t('sending');
+    if (request?.kind === 'twap') return t('submitTwap');
+    if (request?.kind === 'orders' && request.grouping === 'na' && request.orders.length > 1) {
+      return t('submitScale', { count: request.orders.length });
+    }
+    return market.kind === 'perp'
+      ? t(isBuy ? 'submitLong' : 'submitShort', { coin })
+      : t(isBuy ? 'submitBuy' : 'submitSell', { coin: market.label });
   };
 
   return (
@@ -112,14 +142,10 @@ const OrderActions: React.FC<Props> = ({
         <button
           type="button"
           className={clsx(styles.submit, isBuy ? styles.submitBuy : styles.submitSell)}
-          disabled={busy || !order || !orders.ready}
+          disabled={busy || !request || !orders.ready}
           onClick={submit}
         >
-          {busy
-            ? t('sending')
-            : market.kind === 'perp'
-              ? t(isBuy ? 'submitLong' : 'submitShort', { coin })
-              : t(isBuy ? 'submitBuy' : 'submitSell', { coin: market.label })}
+          {label()}
         </button>
       )}
       {needsTradingKey ? <p className={styles.blocked}>{t('enableTradingHint')}</p> : null}

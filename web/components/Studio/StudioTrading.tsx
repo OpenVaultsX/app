@@ -125,7 +125,7 @@ const StudioTrading: React.FC<StudioProps> = ({ vault, details, stat }) => {
             </tbody>
           </table>
           {strict ? <p className={styles.note}>{t('trade.contractNote')}</p> : null}
-          {strict && !details.state.emergency ? (
+          {!details.state.emergency ? (
             <Link
               href={terminalHref(vault)}
               className={buttonClass({ size: 'small', className: styles.meter })}

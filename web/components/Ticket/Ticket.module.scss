@@ -212,6 +212,25 @@
   font-size: variables.$textSizeS;
 }
 
+// The vault is short of HYPE for sending the withdrawal's USDC back: a quiet line with the top-up, not an alarm.
+.gas {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: variables.$space2 variables.$space3;
+  margin-bottom: variables.$space3;
+  padding: 10px 12px;
+  border: 1px solid var(--app-line, #{variables.$border});
+  border-radius: variables.$radiusS;
+  color: variables.$textMuted;
+  font-size: variables.$textSizeXS;
+  line-height: 1.5;
+
+  > span:first-child {
+    flex: 1 1 200px;
+  }
+}
+
 .locked {
   padding: variables.$space3;
   border: 1px solid var(--app-line, #{variables.$border});

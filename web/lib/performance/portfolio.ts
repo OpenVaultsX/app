@@ -5,7 +5,55 @@ export type PortfolioPeriod = {
   accountValueHistory: [number, string][];
   /** PnL since the start of the period: trading only, deposits and withdrawals excluded. */
   pnlHistory: [number, string][];
+  /** Traded volume in the period, USD (absent in older answers and trimmed fixtures). */
+  vlm?: string;
 };
+
+/** The four chart periods by their Hyperliquid names. */
+export type PortfolioWindows = Partial<Record<'day' | 'week' | 'month' | 'allTime', PortfolioPeriod>>;
+/** Which family of windows a series came from: `perp*` (perp account only) or the plain ones (spot included). */
+export type PortfolioScope = 'perp' | 'all';
+
+const PERP_NAMES = { day: 'perpDay', week: 'perpWeek', month: 'perpMonth', allTime: 'perpAllTime' } as const;
+
+/**
+ * The windows a vault's charts and returns use, from a `portfolio` (or `vaultDetails.portfolio`) answer. The `perp*`
+ * windows are preferred: the plain ones add spot balances at USD value, so on our vaults they move with the HYPE kept
+ * for gas, which the share price does not count (live 2026-12-27, knowledge V15). Hyperliquid's own vaults trade perps
+ * only (V3), so for them both families are equal (Winwin, live). Answers without `perp*` windows (older vaultDetails
+ * reads) fall back to the plain ones, per window.
+ */
+export function portfolioWindows(raw: readonly (readonly [string, PortfolioPeriod])[]): {
+  windows: PortfolioWindows;
+  scope: PortfolioScope;
+} {
+  const byName = new Map(raw.map(([name, period]) => [name, period]));
+  const hasPerp = Object.values(PERP_NAMES).some((name) => byName.has(name));
+  const windows: PortfolioWindows = {};
+  for (const [plain, perp] of Object.entries(PERP_NAMES) as [keyof PortfolioWindows, string][]) {
+    const found = (hasPerp ? byName.get(perp) : undefined) ?? byName.get(plain);
+    if (found) windows[plain] = trimLeadingEmpty(found);
+  }
+  return { windows, scope: hasPerp ? 'perp' : 'all' };
+}
+
+/**
+ * A window from the last empty point before the account first held money: Hyperliquid pads a young account's windows
+ * with zeros back to the window's start (our first vault: a zero point a day before it existed, then one at its
+ * creation), which would date the record before the vault existed. The last zero is kept: the PnL made between it and
+ * the first funded point (a deposit and trades inside one weekly step) belongs to the record.
+ */
+export function trimLeadingEmpty(period: PortfolioPeriod): PortfolioPeriod {
+  const first = period.accountValueHistory.findIndex(([, value]) => Number(value) !== 0);
+  if (first < 0) return { ...period, accountValueHistory: [], pnlHistory: [] };
+  if (first <= 1) return period;
+  const from = period.accountValueHistory[first - 1][0];
+  return {
+    ...period,
+    accountValueHistory: period.accountValueHistory.slice(first - 1),
+    pnlHistory: period.pnlHistory.filter(([ms]) => ms >= from),
+  };
+}
 
 type Sample = { time: number; nav: number; earned: number };
 

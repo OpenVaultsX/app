@@ -235,10 +235,13 @@
 .vgrid {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 360px;
+  // Chart and deposit ticket on top; the key figures right under the chart, beside the (taller) ticket, so they stay
+  // on the first screen; then the tabs.
   grid-template-areas:
     'chart side'
+    'keys side'
     'tabs side';
-  gap: 36px;
+  gap: variables.$space5 36px;
   align-items: start;
 
   @media (max-width: 1280px) {
@@ -254,9 +257,21 @@
     grid-template-columns: minmax(0, 1fr);
     grid-template-areas:
       'chart'
+      'keys'
       'side'
       'tabs';
     gap: 28px;
+  }
+}
+
+.vkeys {
+  grid-area: keys;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  row-gap: variables.$space2;
+  margin: 0;
+
+  @media (min-width: 1440px) {
+    grid-template-columns: repeat(7, minmax(0, 1fr));
   }
 }
 
@@ -282,41 +297,125 @@
   }
 }
 
+// The history chart (HistoryChart): title and period figures, series and period switches, the plot, PnL by period.
+.perf {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
 .chead {
   display: flex;
   flex-wrap: wrap;
   align-items: flex-end;
   justify-content: space-between;
-  gap: variables.$space3;
-  margin-bottom: variables.$space4;
+  gap: variables.$space2 variables.$space3;
+  margin-bottom: variables.$space3;
+}
+
+.ctitle {
+  min-width: 0;
 }
 
 .lab {
-  display: block;
-  margin-bottom: 2px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px variables.$space2;
+  font-size: variables.$textSizeXS;
+  color: var(--app-faint);
+
+  b {
+    font-size: variables.$textSizeS;
+    font-weight: variables.$weightSemibold;
+    color: variables.$text;
+  }
+}
+
+.figs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 variables.$space2;
+  margin-top: 4px;
+  font-family: var(--app-mono);
+  font-size: variables.$textSizeL;
+  letter-spacing: -0.03em;
+  line-height: 1.2;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.sep {
+  color: var(--app-faint);
+}
+
+.per {
+  font-family: inherit;
+  font-size: variables.$textSizeXS;
+  letter-spacing: 0;
+  color: var(--app-faint);
+}
+
+.ctools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: variables.$space2;
+}
+
+// Tall enough to read, short enough that the key figures stay on the first screen (1280×800 and up).
+.plot {
+  height: clamp(200px, 34vh, 340px);
+  min-width: 0;
+
+  @media (max-width: 899px) {
+    height: 220px;
+  }
+}
+
+.plotNone {
+  display: grid;
+  place-items: center;
+  height: 100%;
   font-size: variables.$textSizeXS;
   color: var(--app-faint);
 }
 
-.px {
-  font-family: var(--app-mono);
-  font-size: variables.$textSize2XL;
-  letter-spacing: -0.035em;
-  line-height: 1.1;
+.pnlStrip {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  margin: variables.$space2 0 0;
+  border-top: 1px solid var(--app-line2);
 
-  @media (max-width: 899px) {
-    font-size: variables.$textSizeXL;
+  > div {
+    min-width: 0;
+    padding: variables.$space2 variables.$space2 0 0;
+  }
+
+  > div + div {
+    padding-left: variables.$space3;
+    border-left: 1px solid var(--app-line2);
+  }
+
+  dt {
+    font-size: variables.$textSize2XS;
+    color: var(--app-faint);
+    white-space: nowrap;
+  }
+
+  dd {
+    margin: 2px 0 0;
+    overflow: hidden;
+    font-family: var(--app-mono);
+    font-size: variables.$textSizeS;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    font-variant-numeric: tabular-nums;
   }
 }
 
-.chg {
-  margin-left: 10px;
-  font-family: var(--app-mono);
-  font-size: variables.$textSizeS;
-}
-
-.per {
-  margin-left: 6px;
+.cnote {
+  margin-top: variables.$space2;
   font-size: variables.$textSizeXS;
   color: var(--app-faint);
 }
@@ -347,22 +446,6 @@
       background: var(--app-panel3);
       color: variables.$text;
     }
-  }
-}
-
-.ddlab {
-  display: flex;
-  justify-content: space-between;
-  margin: variables.$space3 0 4px;
-  padding-top: variables.$space3;
-  border-top: 1px solid var(--app-line2);
-  font-size: variables.$textSizeXS;
-  color: var(--app-faint);
-
-  b {
-    font-family: var(--app-mono);
-    font-weight: variables.$weightRegular;
-    color: variables.$negative;
   }
 }
 

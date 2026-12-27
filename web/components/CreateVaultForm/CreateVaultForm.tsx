@@ -84,6 +84,7 @@ const CreateVaultForm: React.FC = () => {
   } = form;
   const {
     step: txStep,
+    termsSigned,
     agentKey,
     generateKey,
     onSubmit,
@@ -234,6 +235,7 @@ const CreateVaultForm: React.FC = () => {
           minCoreGas={factoryReads.minCoreGas}
           balances={balances}
           step={txStep}
+          termsSigned={termsSigned}
           txError={txError}
         />
       </>

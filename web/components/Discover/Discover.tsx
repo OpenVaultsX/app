@@ -1,22 +1,26 @@
 'use client';
 
-import React, { useState } from 'react';
+import React from 'react';
 import clsx from 'clsx';
 import { useTranslations } from 'next-intl';
 
-import { CARD_STYLES, DISCOVER_VIEWS, useCardStyle, useDiscoverView } from '@/lib/discoverPrefs';
+import { CARD_STYLES, DISCOVER_VIEWS, useCardStyle, useDiscoverFilter, useDiscoverView } from '@/lib/discoverPrefs';
 import { useNarrow } from '@/lib/hooks/useNarrow';
 import { useVaultStats } from '@/lib/hooks/useVaultStats';
 import {
   AGE_STEPS,
   DEFAULT_FILTER,
+  DISCOVER_ORDERS,
   discoverable,
   DRAWDOWN_SLIDER,
+  kindCounts,
   orderVaults,
   passes,
+  PERIODS,
   STAKE_SLIDER,
+  VAULT_KINDS,
   type DiscoverFilter,
-  type DiscoverOrder,
+  type VaultKind,
 } from '@/lib/vaults/discover';
 import Button from '@/ui/Button/Button';
 
@@ -26,25 +30,27 @@ import PhoneDeck from './PhoneDeck';
 import VaultCard from './VaultCard';
 import VaultTable from './VaultTable';
 
-const ORDERS: DiscoverOrder[] = ['month', 'drawdown', 'stake', 'age'];
-
 /**
  * Discover: the vault of the week and the month's best, curated lists, then every vault with filters as cards (three
- * looks) or a table. Every figure comes from useVaultStats; one it cannot get shows as "—".
+ * looks) or a table. The filters (kind, period, order, sliders) are kept per browser (lib/discoverPrefs). Every figure
+ * comes from useVaultStats; one it cannot get shows as "—".
  */
 const Discover: React.FC = () => {
   const t = useTranslations('Discover');
   const { stats, isLoading, isDeployed } = useVaultStats();
-  const [filter, setFilter] = useState<DiscoverFilter>(DEFAULT_FILTER);
+  const [filter, setFilter] = useDiscoverFilter();
   const [view, setView] = useDiscoverView();
   const [look, setLook] = useCardStyle();
   const narrow = useNarrow();
   const set = <K extends keyof DiscoverFilter>(key: K, value: DiscoverFilter[K]) =>
-    setFilter((f) => ({ ...f, [key]: value }));
+    setFilter({ ...filter, [key]: value });
+  const listed = discoverable(stats);
   const shown = orderVaults(
-    discoverable(stats).filter((v) => passes(v, filter)),
+    listed.filter((v) => passes(v, filter)),
     filter.order,
+    filter.period,
   );
+  const counts = kindCounts(listed, filter);
   const empty = (
     <div className={styles.empty}>
       <h3>{t('empty.title')}</h3>
@@ -83,15 +89,18 @@ const Discover: React.FC = () => {
               filter={filter}
               set={set}
               count={shown.length}
+              counts={counts}
               reset={() => setFilter(DEFAULT_FILTER)}
             />
           }
+          period={filter.period}
         />
       ) : (
         <FilterPanel
           filter={filter}
           set={set}
           count={shown.length}
+          counts={counts}
           reset={() => setFilter(DEFAULT_FILTER)}
         />
       )}
@@ -142,6 +151,7 @@ const Discover: React.FC = () => {
           {view === 'table' ? (
             <VaultTable
               vaults={shown}
+              period={filter.period}
               empty={empty}
             />
           ) : shown.length ? (
@@ -151,6 +161,7 @@ const Discover: React.FC = () => {
                   key={v.address}
                   vault={v}
                   look={look}
+                  period={filter.period}
                 />
               ))}
             </div>
@@ -171,13 +182,14 @@ const Discover: React.FC = () => {
 
 type SetFilter = <K extends keyof DiscoverFilter>(key: K, value: DiscoverFilter[K]) => void;
 
-/** The filters: order, worst drawdown, least stake, record, and which kinds of vault show. */
-const FilterPanel: React.FC<{ filter: DiscoverFilter; set: SetFilter; count: number; reset: () => void }> = ({
-  filter,
-  set,
-  count,
-  reset,
-}) => {
+/** The filters: which kind of vault, the period and the order, worst drawdown, least stake, record, stopped vaults. */
+const FilterPanel: React.FC<{
+  filter: DiscoverFilter;
+  set: SetFilter;
+  count: number;
+  counts: Record<VaultKind, number>;
+  reset: () => void;
+}> = ({ filter, set, count, counts, reset }) => {
   const t = useTranslations('Discover');
   return (
     <div
@@ -185,18 +197,58 @@ const FilterPanel: React.FC<{ filter: DiscoverFilter; set: SetFilter; count: num
       role="group"
       aria-label={t('filters.label')}
     >
+      <span className={styles.flab}>{t('filters.kind')}</span>
+      <div
+        className={styles.fseg}
+        role="group"
+        aria-label={t('filters.kind')}
+      >
+        {VAULT_KINDS.map((kind) => (
+          <button
+            key={kind}
+            type="button"
+            aria-pressed={filter.kind === kind}
+            className={clsx(filter.kind === kind && styles.on)}
+            title={t.has(`filters.kindHints.${kind}`) ? t(`filters.kindHints.${kind}`) : undefined}
+            onClick={() => set('kind', kind)}
+          >
+            {t(`filters.kinds.${kind}`)}
+            <small className={styles.fcount}>{counts[kind]}</small>
+          </button>
+        ))}
+      </div>
+      <span className={styles.flab}>{t('filters.period')}</span>
+      <div
+        className={styles.fseg}
+        role="group"
+        aria-label={t('filters.periodLabel')}
+      >
+        {PERIODS.map((period) => (
+          <button
+            key={period}
+            type="button"
+            aria-pressed={filter.period === period}
+            className={clsx(filter.period === period && styles.on)}
+            title={t(`filters.periodHints.${period}`)}
+            onClick={() => set('period', period)}
+          >
+            {t(`filters.periods.${period}`)}
+          </button>
+        ))}
+      </div>
       <span className={styles.flab}>{t('filters.order')}</span>
       <div
         className={styles.fseg}
         role="group"
         aria-label={t('filters.order')}
       >
-        {ORDERS.map((order) => (
+        {DISCOVER_ORDERS.map((order) => (
           <button
             key={order}
             type="button"
             aria-pressed={filter.order === order}
             className={clsx(filter.order === order && styles.on)}
+            title={t(`filters.orderHints.${order}`, { period: t(`filters.periodNames.${filter.period}`) })}
             onClick={() => set('order', order)}
           >
             {t(`filters.orders.${order}`)}
@@ -249,21 +301,18 @@ const FilterPanel: React.FC<{ filter: DiscoverFilter; set: SetFilter; count: num
           </button>
         ))}
       </div>
-      {(['api', 'hyperliquid', 'stopped'] as const).map((key) => (
-        <label
-          key={key}
-          className={styles.tog}
-          title={t.has(`filters.${key}Hint`) ? t(`filters.${key}Hint`) : undefined}
-        >
-          <input
-            type="checkbox"
-            className={styles.sw}
-            checked={filter[key]}
-            onChange={(event) => set(key, event.target.checked)}
-          />
-          {t(`filters.${key}`)}
-        </label>
-      ))}
+      <label
+        className={styles.tog}
+        title={t('filters.stoppedHint')}
+      >
+        <input
+          type="checkbox"
+          className={styles.sw}
+          checked={filter.stopped}
+          onChange={(event) => set('stopped', event.target.checked)}
+        />
+        {t('filters.stopped')}
+      </label>
       <span className={styles.fres}>
         {t('filters.count', { count })}
         <Button

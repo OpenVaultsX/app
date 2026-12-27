@@ -19,27 +19,49 @@ import {
   formatFraction,
   formatSignedFraction,
 } from '@/lib/utils/format';
-import { depositorsText, hasMonth, isLedBy, STAKE_FULL } from '@/lib/vaults/discover';
+import {
+  depositorsText,
+  hasPeriod,
+  heroSeries,
+  isLedBy,
+  PERIOD_FIELD,
+  periodReturn,
+  STAKE_FULL,
+  type Period,
+} from '@/lib/vaults/discover';
 import type { VaultStats } from '@/lib/vaults/stats';
 import { buttonClass } from '@/ui/Button/Button';
 import DotBar from '@/ui/DotBar/DotBar';
 
 import styles from './Discover.module.scss';
 
-/** The headline return of a card: the month, "New" under a month of record, the final result once stopped. */
-export function useHeadline() {
+/** The headline return of a card over `period`: the return, "—" with the adapter's reason when the source gave none,
+ *  "New" under the period's days of record, the final result once stopped. */
+export function useHeadline(period: Period = 'month') {
   const t = useTranslations('Discover');
-  return (vault: VaultStats) => {
+  const hint = useGapHint();
+  return (vault: VaultStats): { value: string; tone?: string; label: string; why?: string } => {
     if (vault.stopped)
       return { value: formatSignedFraction(vault.sinceLaunch, 1), tone: styles.dn, label: t('card.final') };
-    if (!hasMonth(vault))
+    const r = periodReturn(vault, period);
+    if (r === null)
+      return {
+        value: '—',
+        tone: undefined,
+        label: t(`card.returns.${period}`),
+        why: hint(vault, PERIOD_FIELD[period]) ?? t('card.noHistory'),
+      };
+    if (!hasPeriod(vault, period))
       return {
         value: t('card.new'),
         tone: undefined,
         label: vault.ageDays ? t('card.days', { days: vault.ageDays }) : t('card.noHistory'),
       };
-    const m = vault.month ?? 0;
-    return { value: formatSignedFraction(m, 1), tone: m >= 0 ? styles.up : styles.dn, label: t('card.month') };
+    return {
+      value: formatSignedFraction(r, 1),
+      tone: r >= 0 ? styles.up : styles.dn,
+      label: t(`card.returns.${period}`),
+    };
   };
 }
 
@@ -70,50 +92,59 @@ export const Stake: React.FC<{ vault: VaultStats }> = ({ vault }) => {
   );
 };
 
+/** Share of depositors in profit with its meter. Unknown, it keeps the same row ("—", an empty meter) with the reason
+ *  as a tooltip, so cards in a row keep one height. */
 export const InProfit: React.FC<{ vault: VaultStats }> = ({ vault }) => {
   const t = useTranslations('Discover');
   const hint = useGapHint();
-  if (vault.inProfit === null || vault.inProfit === undefined)
-    return (
-      <div className={styles.prof}>
-        {vault.depositors === 0
-          ? t('card.noDepositors')
-          : vault.mode === 'hyperliquid'
-            ? (hint(vault, 'inProfit') ?? t('card.profitOnHl'))
-            : t('card.profitUnknown')}
-      </div>
-    );
+  const known = vault.inProfit !== null && vault.inProfit !== undefined;
+  const pct = known ? formatFraction(vault.inProfit ?? 0, 0) : '—';
+  const why = known
+    ? undefined
+    : vault.depositors === 0
+      ? t('card.noDepositorsShort')
+      : vault.mode === 'hyperliquid'
+        ? (hint(vault, 'inProfit') ?? t('card.profitOnHl'))
+        : t('card.profitUnknown');
   return (
-    <div className={styles.prof}>
-      <b>{formatFraction(vault.inProfit, 0)}</b>
-      <span>{t('card.inProfit')}</span>
+    <div
+      className={styles.prof}
+      title={why}
+    >
+      <b>{pct}</b>
+      <span className={why ? styles.hlp : undefined}>{t('card.inProfit')}</span>
       <DotBar
-        value={vault.inProfit}
+        value={vault.inProfit ?? 0}
         max={1}
         rows={2}
         tone="up"
         label={t('card.inProfitLabel')}
-        text={t('card.inProfitText', { pct: formatFraction(vault.inProfit, 0) })}
+        text={known ? t('card.inProfitText', { pct }) : t('card.unknown')}
       />
     </div>
   );
 };
 
-/** `bare`: no links or actions (the phone deck has its own); `preview`: the create form's draft, bare and yours. */
-const VaultCard: React.FC<{ vault: VaultStats; look: CardStyle | 'feat'; preview?: boolean; bare?: boolean }> = ({
-  vault,
-  look,
-  preview,
-  bare,
-}) => {
+/** `period`: the span of the headline figure and the chart (the month unless Discover's period switch says otherwise);
+ *  `bare`: no links or actions (the phone deck has its own); `preview`: the create form's draft, bare and yours. */
+const VaultCard: React.FC<{
+  vault: VaultStats;
+  look: CardStyle | 'feat';
+  period?: Period;
+  preview?: boolean;
+  bare?: boolean;
+}> = ({ vault, look, period = 'month', preview, bare }) => {
   const plain = preview || bare;
   const t = useTranslations('Discover');
   const { address } = useAccount();
-  const headline = useHeadline()(vault);
+  const headline = useHeadline(period)(vault);
   const hint = useGapHint();
   const you = preview || isLedBy(vault, address);
   const href = vaultHref(vault);
-  const values = vault.history.map((p) => p.value);
+  // The chart covers the headline's span (the period, or the whole record once stopped), coloured by its change.
+  const shown = heroSeries(vault, period);
+  const values = shown.map((p) => p.value);
+  const times = shown.map((p) => p.time);
 
   const lav = (
     <div className={styles.lav}>
@@ -122,7 +153,10 @@ const VaultCard: React.FC<{ vault: VaultStats; look: CardStyle | 'feat'; preview
         <b title={vault.leader}>{leaderName(vault)}</b>
         <span>{vault.ageDays !== null ? t('card.record', { days: vault.ageDays }) : t(`mode.${vault.mode}`)}</span>
       </div>
-      <RiskBadge vault={vault} />
+      <RiskBadge
+        vault={vault}
+        short
+      />
     </div>
   );
   const name = (
@@ -158,9 +192,12 @@ const VaultCard: React.FC<{ vault: VaultStats; look: CardStyle | 'feat'; preview
   const blurb = vault.profile ? vault.profile.headline || vault.profile.pitch : '';
   const pitch = blurb ? <p className={styles.pitch}>{blurb}</p> : null;
   const hero = (
-    <div className={styles.ghero}>
+    <div
+      className={styles.ghero}
+      title={headline.why}
+    >
       <b className={headline.tone}>{headline.value}</b>
-      <small>{headline.label}</small>
+      <small className={headline.why ? styles.hlp : undefined}>{headline.label}</small>
     </div>
   );
   const plot = (kind?: 'tall' | 'thin') => (
@@ -168,11 +205,17 @@ const VaultCard: React.FC<{ vault: VaultStats; look: CardStyle | 'feat'; preview
       {values.length >= 2 ? (
         <Sparkline
           values={values}
+          times={times}
           area
           className={styles.gspark}
         />
       ) : (
-        <span className={styles.none}>{hint(vault, 'history') ?? t('card.noHistory')}</span>
+        <span
+          className={styles.none}
+          title={hint(vault, 'history')}
+        >
+          {t('card.noHistory')}
+        </span>
       )}
       {kind === 'tall' ? <div className={styles.gov}>{hero}</div> : null}
     </div>
@@ -205,7 +248,6 @@ const VaultCard: React.FC<{ vault: VaultStats; look: CardStyle | 'feat'; preview
     <div className={styles.gfoot}>
       <span>{t('card.tvl', { tvl: formatCompactUsd(vault.tvl) })}</span>
       <span title={hint(vault, 'depositors')}>{t('card.depositors', { count: depositorsText(vault) })}</span>
-      <span>{vault.ageDays === null ? '—' : t('card.days', { days: vault.ageDays })}</span>
     </div>
   );
   const peek = (

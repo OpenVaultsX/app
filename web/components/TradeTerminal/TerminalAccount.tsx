@@ -4,14 +4,19 @@ import React, { useState } from 'react';
 import clsx from 'clsx';
 import { useTranslations } from 'next-intl';
 
+import { marketSlippage } from '@/components/OrderForm/orderMath';
 import { hyperliquidAppUrl } from '@/lib/config/network';
 import type { Fill } from '@/lib/hooks/useFills';
 import { isTermsDeclined } from '@/lib/hooks/useTermsAcceptance';
+import { formatSize, marketPrice } from '@/lib/hyperliquid/precision';
 import type { CoreAccountView, CoreOrderView, CorePositionView } from '@/lib/types/core';
+import type { Market } from '@/lib/types/market';
 import Confirm from '@/ui/Confirm/Confirm';
 
 import { CORE_GAS_HYPE } from '@/lib/config/constants';
 
+import ClosePositionDialog, { type CloseOrder } from './ClosePositionDialog';
+import TpslDialog, { type TpslRequest } from './TpslDialog';
 import styles from './TradeTerminal.module.scss';
 import { formatPrice, formatSignedUsd, formatUsdValue, NUMBER_LOCALE } from '@/lib/utils/format';
 
@@ -21,11 +26,26 @@ type Props = {
   /** Resolves once the cancel went through, throws with the reason otherwise. */
   onCancel?: (order: CoreOrderView) => Promise<void>;
   canCancel?: (order: CoreOrderView) => boolean;
-  /** Closes the whole position at market (reduce-only IOC); throws with the reason. */
-  onMarketClose?: (position: CorePositionView) => Promise<void>;
-  /** Fills the order form with a reduce-only limit for the whole position. */
-  onLimitClose?: (position: CorePositionView) => void;
+  /** Sends a reduce-only order against the position (limit or market, part or all of it); throws with the reason. */
+  onClose?: (position: CorePositionView, order: CloseOrder) => Promise<void>;
+  /** TP/SL for a position: offered when `reason` is null, otherwise the reason it is not. */
+  tpsl?: { reason: string | null; onConfirm: (position: CorePositionView, request: TpslRequest) => Promise<void> };
+  marketOf: (coin: string) => Market | undefined;
+  /** Live mid of a coin; null while unknown. */
+  midOf: (coin: string) => number | null;
+  strict: boolean;
+  priceBandBps: number;
   onPickCoin: (coin: string) => void;
+};
+
+/** A position's resting TP/SL: its reduce-only trigger orders, take-profits and stops apart. */
+const tpslOf = (orders: CoreOrderView[] | undefined, coin: string) => {
+  const legs = (orders ?? []).filter((o) => o.coin === coin && o.trigger !== null && o.reduceOnly);
+  return {
+    legs,
+    tp: legs.find((o) => o.orderType.startsWith('Take Profit')) ?? null,
+    sl: legs.find((o) => o.orderType.startsWith('Stop')) ?? null,
+  };
 };
 
 type Section = 'positions' | 'orders' | 'history' | 'balances';
@@ -51,8 +71,12 @@ const TerminalAccount: React.FC<Props> = ({
   fills,
   onCancel,
   canCancel,
-  onMarketClose,
-  onLimitClose,
+  onClose,
+  tpsl,
+  marketOf,
+  midOf,
+  strict,
+  priceBandBps,
   onPickCoin,
 }) => {
   const t = useTranslations('Terminal');
@@ -70,6 +94,23 @@ const TerminalAccount: React.FC<Props> = ({
     } finally {
       setWorking((list) => list.filter((item) => item !== key));
     }
+  };
+  // The whole position at market: a reduce-only IOC within the usual slippage of the mid (strict vaults: within
+  // their price band), as the Market button and Close all send it.
+  const wholeAtMarket = (p: CorePositionView): CloseOrder | null => {
+    const market = marketOf(p.coin);
+    const mid = midOf(p.coin) ?? p.markPx;
+    if (!market || !(mid > 0)) return null;
+    return {
+      type: 'market',
+      price: marketPrice(mid, p.size < 0, marketSlippage(strict, priceBandBps), market.szDecimals, market.kind),
+      size: formatSize(Math.abs(p.size), market.szDecimals),
+    };
+  };
+  const closeWhole = async (p: CorePositionView) => {
+    const order = wholeAtMarket(p);
+    if (!order || !onClose) throw new Error(t('unknownMarket', { coin: p.coin }));
+    await onClose(p, order);
   };
   // Balances as on Hyperliquid: the perp account's USDC first (all trades settle into it), then spot tokens.
   const balances = account
@@ -133,8 +174,9 @@ const TerminalAccount: React.FC<Props> = ({
                 <th>{t('col.liq')}</th>
                 <th>{t('col.margin')}</th>
                 <th>{t('col.funding')}</th>
+                <th>{t('col.tpsl')}</th>
                 <th>
-                  {onMarketClose && (account?.positions.length ?? 0) > 1 ? (
+                  {onClose && (account?.positions.length ?? 0) > 1 ? (
                     <Confirm
                       title={t('closeAllTitle')}
                       points={t.raw('closeAllPoints') as string[]}
@@ -143,7 +185,7 @@ const TerminalAccount: React.FC<Props> = ({
                       tone="danger"
                       onConfirm={() =>
                         void track('all', async () => {
-                          for (const p of account?.positions ?? []) await onMarketClose(p);
+                          for (const p of account?.positions ?? []) await closeWhole(p);
                         })
                       }
                       trigger={(open) => (
@@ -194,17 +236,66 @@ const TerminalAccount: React.FC<Props> = ({
                     {p.funding === null ? '—' : formatUsdValue(p.funding)}
                   </td>
                   <td>
+                    {(() => {
+                      const legs = tpslOf(account?.openOrders, p.coin);
+                      const market = marketOf(p.coin);
+                      const label = `${legs.tp ? formatPrice(legs.tp.triggerPx ?? 0) : '—'} / ${legs.sl ? formatPrice(legs.sl.triggerPx ?? 0) : '—'}`;
+                      if (!tpsl || !market) return <span className={styles.muted}>{label}</span>;
+                      if (tpsl.reason) {
+                        return (
+                          <span
+                            className={styles.muted}
+                            title={tpsl.reason}
+                          >
+                            {label}
+                          </span>
+                        );
+                      }
+                      return (
+                        <TpslDialog
+                          position={p}
+                          market={market}
+                          mark={p.markPx}
+                          existing={legs.legs}
+                          onConfirm={(request) => tpsl.onConfirm(p, request)}
+                          trigger={(open) => (
+                            <button
+                              type="button"
+                              className={styles.linkButton}
+                              aria-label={t('editTpsl', { coin: p.coin })}
+                              onClick={open}
+                            >
+                              {label} ✎
+                            </button>
+                          )}
+                        />
+                      );
+                    })()}
+                  </td>
+                  <td>
                     <span className={styles.rowActions}>
-                      {onLimitClose ? (
-                        <button
-                          type="button"
-                          className={styles.linkButton}
-                          onClick={() => onLimitClose(p)}
-                        >
-                          {t('closeLimit')}
-                        </button>
+                      {onClose && marketOf(p.coin) ? (
+                        <ClosePositionDialog
+                          position={p}
+                          market={marketOf(p.coin) as Market}
+                          mid={midOf(p.coin)}
+                          initialType="limit"
+                          strict={strict}
+                          priceBandBps={priceBandBps}
+                          onConfirm={(order) => onClose(p, order)}
+                          trigger={(open) => (
+                            <button
+                              type="button"
+                              className={styles.linkButton}
+                              disabled={working.includes(p.coin) || working.includes('all')}
+                              onClick={open}
+                            >
+                              {t('closeLimit')}
+                            </button>
+                          )}
+                        />
                       ) : null}
-                      {onMarketClose ? (
+                      {onClose && wholeAtMarket(p) ? (
                         <Confirm
                           title={t('closeMarketTitle', { coin: p.coin })}
                           points={[
@@ -218,7 +309,8 @@ const TerminalAccount: React.FC<Props> = ({
                           ]}
                           confirmLabel={t('closeMarket')}
                           cancelLabel={t('keep')}
-                          onConfirm={() => void track(p.coin, () => onMarketClose(p))}
+                          tone="danger"
+                          onConfirm={() => void track(p.coin, () => closeWhole(p))}
                           trigger={(open) => (
                             <button
                               type="button"

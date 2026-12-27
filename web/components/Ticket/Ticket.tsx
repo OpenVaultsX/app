@@ -37,6 +37,7 @@ import { depositCapFor, withdrawQuoteFor } from '@/lib/vaults/quotes';
 import Button from '@/ui/Button/Button';
 import DotBar from '@/ui/DotBar/DotBar';
 
+import GasNotice from './GasNotice';
 import styles from './Ticket.module.scss';
 import WithdrawProgress from './WithdrawProgress';
 
@@ -53,7 +54,7 @@ const QUICK_PCTS = [25, 50, 75, 100] as const;
  */
 const Ticket: React.FC<Props> = ({ vault, initialSide = 'deposit' }) => {
   const t = useTranslations('Ticket');
-  const { details, position, user } = useVault(vault);
+  const { details, position, user, error: readError } = useVault(vault);
   const [side, setSide] = useState<Side>(initialSide);
   const flow = useWithdrawFlow(vault, details?.state.nextWithdrawalId, user);
   const quotes = useReadContract({
@@ -63,7 +64,20 @@ const Ticket: React.FC<Props> = ({ vault, initialSide = 'deposit' }) => {
     query: { refetchInterval: 10_000 },
   });
   useEffect(() => setSide(initialSide), [initialSide]);
-  if (!details) return <div className={styles.ticket} />;
+  // Never an empty box: until the vault's reads arrive say so, and if they fail say that (wagmi retries every 10 s).
+  if (!details)
+    return (
+      <div className={styles.ticket}>
+        <div className={styles.tbody}>
+          <p
+            className={readError ? styles.locked : styles.tempty}
+            role="status"
+          >
+            {readError ? t('readFailed') : t('reading')}
+          </p>
+        </div>
+      </div>
+    );
   const holding = position && details.sharePrice ? sharesValue(position.shares, details.sharePrice) : 0n;
   const [depositPrice, withdrawPrice] = quotes.data ?? [details.sharePrice ?? 0n, details.sharePrice ?? 0n];
 
@@ -319,6 +333,16 @@ const WithdrawSide: React.FC<SideProps & { onMade: (receipt: TransactionReceipt)
       </p>
     );
   if (state.emergency) return <p className={styles.locked}>{t('wd.stopped')}</p>;
+  // The wallet's share balance is a separate read: until it lands, "no shares" would be a wrong answer.
+  if (!position)
+    return (
+      <p
+        className={styles.tempty}
+        role="status"
+      >
+        {t('wd.reading')}
+      </p>
+    );
   if (shares === 0n) return <p className={styles.tempty}>{t('wd.none')}</p>;
 
   const lockedUntil = Number(locked.data ?? 0n);
@@ -406,6 +430,7 @@ const WithdrawSide: React.FC<SideProps & { onMade: (receipt: TransactionReceipt)
           </Button>
         </div>
       ) : null}
+      <GasNotice vault={vault} />
       <div className={styles.alab}>
         <label htmlFor="withdraw-amount">{t('amount')}</label>
         <span className={styles.num}>{t('wd.hold', { value: formatUsd(value) })}</span>

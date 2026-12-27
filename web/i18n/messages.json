@@ -55,7 +55,9 @@
       "submit": "Create vault",
       "step": {
         "approving": "Approving USDC…",
-        "creating": "Creating vault…"
+        "creating": "Creating vault…",
+        "terms": "Waiting for the Terms signature…",
+        "created": "Opening your vault…"
       },
       "markets": "Perp markets",
       "entryFee": "Entry fee",
@@ -206,13 +208,11 @@
       }
     },
     "LeaderPanel": {
-      "title": "Vault settings",
+      "title": "Vault money",
       "activateNote": "Your API key works once the vault is activated. The first deposit activates it; to trade before that, activate it now.",
       "activate": "Activate vault",
-      "funds": "Move USDC",
-      "fundsNote": "Your seed goes to the vault’s Hyperliquid account at creation, and every deposit in its own transaction, counting as margin from then (except the HyperEVM buffer, if the vault keeps one). On HyperEVM now: {idle}.",
       "toEvm": "To HyperEVM",
-      "gasHint": "HYPE pays for USDC transfers back to HyperEVM.",
+      "gasHint": "The account spends a little HYPE (about 0.00002) each time it sends USDC back to HyperEVM. A withdrawal’s ticket asks for a top-up when it runs short; anyone can add some.",
       "fundGas": "Add HYPE",
       "apiKey": "API key",
       "apiKeyNote": "The key trades the vault through the Hyperliquid API. It cannot withdraw. Only the vault contract can register it.",
@@ -222,17 +222,10 @@
       "noKey": "No key in this browser. Create a new one; it replaces the old key.",
       "createKey": "Create key",
       "rotateKey": "Replace key",
-      "dexes": "HIP-3 markets in NAV",
-      "dexesNote": "Add a perp dex index before trading on it, so its balance counts in the NAV. An API vault can remove it once it holds no position and no USDC; a public vault drops it by itself (prune) once it is empty.",
-      "addDex": "Add dex",
-      "coreVaults": "HLP and Hyperliquid vaults",
-      "coreVaultsNote": "Track a Hyperliquid vault (e.g. HLP) before depositing into it, so its equity counts in the NAV.",
-      "trackVault": "Track vault",
       "referralSet": "Referral code {code} is set: the vault pays 4% less in trading fees.",
       "referralMissing": "No referral code on the vault yet. Set {code} to cut its trading fees by 4%.",
       "setReferral": "Set referral",
       "referralFailed": "Hyperliquid refused it. Wait a few seconds after activation and retry.",
-      "toCoreAll": "Move {amount} to Hyperliquid",
       "botHowTo": "For a bot (freqtrade, your scripts): trade the vault’s Hyperliquid account with this API key. Keep the key secret: it can trade the vault (it cannot withdraw).",
       "botWallet": "Account (walletAddress)",
       "botKey": "API key (privateKey)",
@@ -257,22 +250,6 @@
             "Export the new key afterwards to give it to your bot."
           ]
         },
-        "trackVault": {
-          "title": "Count this Hyperliquid vault in the vault’s value?",
-          "ok": "Track it",
-          "points": [
-            "The vault’s equity in it is added to its value (and share price).",
-            "Up to 4 vaults. You can stop counting one once the vault’s equity in it is zero."
-          ]
-        },
-        "addDex": {
-          "title": "Track this perp DEX?",
-          "ok": "Track it",
-          "points": [
-            "Positions on this HIP-3 DEX are counted in the vault’s value and in withdrawals.",
-            "API vault: up to 8 DEXes, each removable once it holds no position and no USDC. Public vault: only DEXes of its listed markets."
-          ]
-        },
         "fundGas": {
           "title": "Send {amount} HYPE for gas?",
           "ok": "Send HYPE",
@@ -282,7 +259,28 @@
             "It stays with the vault: there is no way to take it back."
           ]
         }
-      }
+      },
+      "moneyWhy": "Deposits land on the vault’s Hyperliquid account as margin by themselves, and a withdrawal pulls its USDC back by itself. Nothing here needs a hand day to day.",
+      "onCore": "On Hyperliquid",
+      "onCoreFree": "{free} free margin",
+      "onCoreNote": "Reading the account…",
+      "onEvm": "On HyperEVM",
+      "onEvmNote": "Pays withdrawals at once; not margin.",
+      "toCore": "Move to Hyperliquid",
+      "advanced": "Advanced: move USDC by hand",
+      "back": "Bring USDC back to HyperEVM",
+      "backNote": "Withdrawals do this by themselves. Use it to pre-fund the HyperEVM buffer, so the next withdrawals are paid at once instead of a block later.",
+      "spot": "Move USDC between perp and spot",
+      "spotNote": "Spot orders pay from the spot balance; perp positions use the perp balance. The API key cannot make this move, the contract does.",
+      "spotNow": "On spot now: {amount}.",
+      "toSpot": "To spot",
+      "toPerp": "To perp",
+      "keyRow": "Key {address} is registered by the vault.",
+      "keyLive": "Live on Hyperliquid.",
+      "keyExpires": "Live on Hyperliquid, expires on {date} ({days} days).",
+      "keySoon": "Expires on {date}, in {days} days: replace it before then, or the bot stops.",
+      "keyExpired": "Expired on {date}: Hyperliquid refuses its orders. Replace it.",
+      "keyMissing": "Hyperliquid does not list this key yet. It appears a block after activation; if it never does, replace it."
     },
     "Terminal": {
       "loading": "Loading…",
@@ -345,7 +343,8 @@
         "direction": "Direction",
         "origSize": "Original size",
         "reduceOnly": "Reduce only",
-        "trigger": "Trigger conditions"
+        "trigger": "Trigger conditions",
+        "tpsl": "TP/SL"
       },
       "empty": {
         "positions": "No open positions.",
@@ -415,6 +414,48 @@
         "release": "Release",
         "hintKey": "The contract keeps a cancelled resting order in the exposure cap until it is {blocks} blocks and {seconds} s old. This page sends the cancel again then, with the trading key.",
         "hintWallet": "The contract keeps a cancelled resting order in the exposure cap until it is {blocks} blocks and {seconds} s old. Press Release once it can be released (one wallet transaction), or enable trading to have it sent for you."
+      },
+      "dexMargin": "Margin on {dex}: {value}, {free} free",
+      "mid": "Mid",
+      "closeDialog": "Close",
+      "closeFailed": "Could not close the position.",
+      "editTpsl": "Edit TP/SL for {coin}",
+      "measure": "Measure",
+      "measureHint": "Measure a move: click a start and an end point, or hold Shift and drag. Esc clears it.",
+      "measureStart": "Click where the measure starts.",
+      "measureFromHere": "Measure from here",
+      "resetView": "Reset view",
+      "copyPrice": "Copy price {price}",
+      "copyTime": "Copy time {time}",
+      "copiedPrice": "Price copied",
+      "copiedTime": "Time copied",
+      "limitClose": {
+        "title": "Limit close {coin}",
+        "lead": "Sends a reduce-only limit order against the position. Below 100% it closes part of it.",
+        "type": "Type",
+        "share": "Share of the position to close",
+        "closes": "Closes",
+        "ofPosition": "({pct}% of the position)",
+        "estimatedPnl": "Estimated PnL at this price",
+        "worstPrice": "Worst price taken",
+        "outOfBand": "Price is more than {pct}% from the mid: the vault contract refuses prices outside its band around the oracle.",
+        "confirm": "Confirm"
+      },
+      "marketClose": {
+        "title": "Market close {coin}",
+        "lead": "Sends a reduce-only market order (an IOC within {pct}% of the mid). Below 100% it closes part of the position."
+      },
+      "tpsl": {
+        "title": "TP/SL for position",
+        "position": "Position",
+        "configureAmount": "Set the amount",
+        "limitPrices": "Limit prices instead of market orders",
+        "replace": "Replace the {count, plural, one {resting TP/SL order} other {# resting TP/SL orders}}",
+        "covers": "Covers",
+        "confirm": "Confirm",
+        "saving": "Sending…",
+        "failed": "Could not set the TP/SL.",
+        "note": "By default the TP/SL cover the whole position and follow its size; they fire reduce-only market orders when the mark price reaches the trigger and go when the position closes. With an amount set they keep a fixed size."
       }
     },
     "OrderForm": {
@@ -475,7 +516,53 @@
       "noMargin": "Not enough free margin: this order needs {need}, the vault has {free}. Lower the size or raise leverage.",
       "enableTrading": "Enable trading",
       "enablingTrading": "Enabling…",
-      "enableTradingHint": "One transaction sets a trading key in this browser and sends it HYPE for gas. It can only place and cancel orders and move USDC within the vault’s Hyperliquid account. After that, orders go without a wallet prompt."
+      "enableTradingHint": "One transaction sets a trading key in this browser and sends it HYPE for gas. It can only place and cancel orders and move USDC within the vault’s Hyperliquid account. After that, orders go without a wallet prompt.",
+      "pro": "Pro",
+      "stopLimit": "Stop limit",
+      "stopMarket": "Stop market",
+      "takeLimit": "Take profit limit",
+      "takeMarket": "Take profit market",
+      "scale": "Scale",
+      "twap": "TWAP",
+      "triggerPrice": "Trigger price",
+      "triggerHint": "The order goes to the book when the mark price reaches this price. A stop sits on the losing side of the current price, a take profit on the winning side.",
+      "triggerFiresNow": "This trigger is already past the mid price: the order fires as soon as it is placed.",
+      "triggerResting": "Trigger order placed: it waits for the mark price to reach the trigger (Open orders below).",
+      "tpslOnEntry": "Take profit / Stop loss",
+      "tpPrice": "TP price",
+      "slPrice": "SL price",
+      "gain": "Gain",
+      "loss": "Loss",
+      "gainUnit": "Gain unit",
+      "tpLimit": "TP limit price",
+      "slLimit": "SL limit price",
+      "sameAsTrigger": "Same as trigger",
+      "tpWrongSide": "Take profit must be {side} the current price.",
+      "slWrongSide": "Stop loss must be {side} the current price.",
+      "above": "above",
+      "below": "below",
+      "scaleStart": "Start",
+      "scaleEnd": "End",
+      "scaleCount": "Orders",
+      "scaleSkew": "Size skew",
+      "scaleSkewHint": "Size of the last order over the first: 1 spreads the size evenly, 2 puts twice as much at the end price.",
+      "scaleLadder": "Ladder",
+      "scaleLadderValue": "{count} orders, {start} to {end}",
+      "scaleSent": "{count} orders placed.",
+      "submitScale": "Place {count} orders",
+      "totalSize": "Total size",
+      "runningTime": "Running time",
+      "minutes": "min",
+      "randomize": "Randomize",
+      "randomizeHint": "Vary the timing of the slices so the TWAP is harder to spot.",
+      "runtime": "Runtime",
+      "runtimeValue": "{minutes} min",
+      "twapHint": "Hyperliquid splits the size into slices sent over the running time (5 min to 24 h).",
+      "twapStarted": "TWAP started: Hyperliquid sends it in slices over the running time.",
+      "submitTwap": "Start TWAP",
+      "tooSmall": "Below Hyperliquid’s minimum order value of $10.",
+      "strictLimitOnly": "Public vaults send limit orders only: the vault contract has no stop, take profit, TWAP or leverage action, so those are not offered here.",
+      "devnetLimitOnly": "The demo devnet simulates limit orders only: stop, take profit and TWAP orders trade on Hyperliquid testnet and mainnet."
     },
     "Withdrawals": {
       "title": "Withdrawals",
@@ -499,7 +586,7 @@
     "HyperliquidVault": {
       "loading": "Loading…",
       "notFound": "Hyperliquid does not know this vault.",
-      "native": "A native Hyperliquid vault: its rules are set by Hyperliquid, not by an OpenVaults contract. Figures come from Hyperliquid's API.",
+      "native": "A native Hyperliquid vault: Hyperliquid sets its rules, and every figure comes from Hyperliquid's API.",
       "openOnHyperliquid": "Open on Hyperliquid",
       "by": "by",
       "protocol": "Protocol vault",
@@ -507,21 +594,14 @@
       "open": "Open",
       "closed": "Closed",
       "depositsOff": "Deposits off",
-      "record": "{days}-day record",
-      "tvlSub": "account value on Hyperliquid",
-      "pnlBased": "Hyperliquid's APR × 30 / 365, as in Discover",
-      "allSub": "PnL index since launch",
-      "drawdownSub": "worst fall of the PnL index since launch",
+      "record": "{days} d record",
       "followersCapped": "Hyperliquid lists at most 100 depositors.",
-      "stakeSub": "{usd} of the vault",
       "fee": "Leader fee",
-      "feeSub": "of depositors' profit, set by Hyperliquid's rules",
       "lockup": "Lock-up",
       "lockupValue": "{days, plural, one {# day} other {# days}}",
-      "lockupSub": "after each deposit, Hyperliquid's rule",
       "chart": "PnL index",
       "chartAria": "{name}, PnL index",
-      "chartNote": "An index built from the vault's PnL and account value history; deposits and withdrawals do not move it. Before the last month Hyperliquid gives one sample a week, so the older part is approximate.",
+      "chartNote": "Before the last month Hyperliquid gives one sample a week.",
       "noHistory": "No history from Hyperliquid yet.",
       "wayIn": "Ways in",
       "tabs": {
@@ -538,7 +618,29 @@
         "none": "No depositors listed."
       },
       "noDescription": "The leader has not described this vault.",
-      "aboutRules": "Hyperliquid locks each deposit into this vault for {days, plural, one {# day} other {# days}}, and a new deposit restarts the lock. Figures here come from Hyperliquid's API; return is time-weighted, so deposits and withdrawals do not count as performance."
+      "aboutRules": "Hyperliquid locks each deposit into this vault for {days, plural, one {# day} other {# days}}, and a new deposit restarts the lock. Figures here come from Hyperliquid's API; return is time-weighted, so deposits and withdrawals do not count as performance.",
+      "age": "Age",
+      "ageValue": "{days, plural, one {# day} other {# days}}",
+      "sub": {
+        "month": "from PnL",
+        "all": "since launch",
+        "drawdown": "since launch",
+        "capped": "list capped",
+        "fee": "of profit",
+        "lockup": "per deposit",
+        "since": "since {date}",
+        "monthApr": "Hyperliquid APR {apr}"
+      },
+      "hint": {
+        "tvl": "The vault's account value on Hyperliquid.",
+        "month": "Change of the PnL index over the last 30 days: time-weighted, so deposits and withdrawals do not move it. Our vaults are measured the same way, so Discover ranks both alike. Hyperliquid's own APR is shown under it for reference.",
+        "all": "Change of the PnL index since launch. Deposits and withdrawals do not move it.",
+        "drawdown": "Worst fall of the PnL index from a peak since launch. Before the last month the index has weekly samples, so a fall inside a week can be missed.",
+        "depositors": "Depositors with money in the vault, the leader not counted.",
+        "stake": "The leader's own share of the vault.",
+        "fee": "Share of depositors' profit the leader takes, set by Hyperliquid's rules.",
+        "lockup": "Hyperliquid locks each deposit for this long; a new deposit restarts the lock."
+      }
     },
     "WrapperPanel": {
       "title": "Invest",
@@ -557,7 +659,6 @@
       "in": "in {time}",
       "unlocked": "now",
       "onTheWay": "On its way to your wallet",
-      "connect": "Connect a wallet to deposit.",
       "paused": "Deposits into this vault through OpenVaults are paused. Withdrawals always work.",
       "side": "Deposit or withdraw",
       "deposit": "Deposit",
@@ -905,6 +1006,9 @@
       "reactivate": {
         "title": "Count a market again",
         "note": "Puts a market the share price stopped reading back in the active set."
+      },
+      "trackSpot": {
+        "title": "Count a spot token in the vault"
       }
     },
     "Emergency": {
@@ -983,19 +1087,8 @@
     },
     "Readiness": {
       "title": "Getting your vault ready to trade",
-      "steps": {
-        "activated": "Vault activated on Hyperliquid",
-        "funded": "Your deposit arrived on Hyperliquid",
-        "key": "API key registered"
-      },
-      "waiting": {
-        "activated": "activate to trade with your API key now; the first deposit into the vault activates it too",
-        "funded": "a few seconds",
-        "key": "a few seconds after activation"
-      },
       "activate": "Activate vault",
-      "stopped": "This vault is stopped: it cannot trade.",
-      "noKey": "this vault has no API key yet: create one in Settings at the top of the vault page"
+      "stopped": "This vault is stopped: it cannot trade."
     },
     "Leverage": {
       "title": "Adjust leverage",
@@ -2237,7 +2330,12 @@
         "capApi": "API vault: exposure is not capped on-chain.",
         "meter": "Risk level",
         "meterText": "{label}, {level} of 4",
-        "noRecord": "No record yet"
+        "noRecord": "No record yet",
+        "short0": "No record",
+        "short1": "Low",
+        "short2": "Medium",
+        "short3": "High",
+        "short4": "Very high"
       },
       "gap": {
         "loading": "Loading…",
@@ -2262,19 +2360,21 @@
       "risk4": "very high risk",
       "votw": {
         "title": "Vault of the week",
-        "rule": "best 30-day return per point of 30-day drawdown; {days}+ days running, {tvl}+ in the vault; ours and Hyperliquid's",
+        "rule": "best 30-day trading return per point of 30-day drawdown; {days}+ days running, {tvl}+ in the vault; every vault measured the same way, from its Hyperliquid account's PnL",
         "none": "No vault qualifies yet: it takes {days} days of record, {tvl} in the vault and a gain over the last 30 days.",
         "by": "by {leader}, {days} days running, {mode}",
         "last30": "last 30 days",
-        "chart": "{name} share price",
+        "chart": "{name}, change over the last 30 days",
         "feeValue": "{fee} of profit",
         "none2": "none",
         "full": "Full page",
-        "foot": "TVL {tvl}, {depositors} depositors"
+        "foot": "TVL {tvl}, {depositors} depositors",
+        "feeTitle": "{fee} of depositors' profit",
+        "footTvl": "TVL {tvl}"
       },
       "top": {
         "title": "Top this month",
-        "rule": "by 30-day return, {tvl}+ in the vault",
+        "rule": "by 30-day trading return (time-weighted, from each vault's Hyperliquid PnL), {tvl}+ in the vault",
         "none": "No vault has a month of record and {tvl} in it yet.",
         "sub": "{leader}, {risk}",
         "barLabel": "30-day return against the best this month",
@@ -2298,23 +2398,64 @@
       },
       "filters": {
         "label": "Filters",
+        "kind": "Vault type",
+        "kinds": {
+          "all": "All",
+          "public": "Public",
+          "api": "API",
+          "hyperliquid": "Hyperliquid"
+        },
+        "kindHints": {
+          "public": "Our Strict vaults: every order goes through the contract.",
+          "api": "Our Agent vaults: the leader trades with an API key; limits are not enforced on-chain.",
+          "hyperliquid": "HLP and other vaults that run on Hyperliquid itself."
+        },
+        "period": "Period",
+        "periodLabel": "Period of the returns and the charts",
+        "periods": {
+          "day": "24h",
+          "week": "7d",
+          "month": "30d",
+          "all": "All"
+        },
+        "periodNames": {
+          "day": "the last 24 hours",
+          "week": "the last 7 days",
+          "month": "the last 30 days",
+          "all": "the whole record"
+        },
+        "periodHints": {
+          "day": "Returns, headline figures and charts over the last 24 hours",
+          "week": "Returns, headline figures and charts over the last 7 days",
+          "month": "Returns, headline figures and charts over the last 30 days",
+          "all": "Returns, headline figures and charts since each vault’s first record"
+        },
         "order": "Order",
         "orders": {
-          "month": "Best 30 days",
-          "drawdown": "Smallest drawdown",
+          "return": "Best return",
+          "fall": "Biggest fall",
+          "tvl": "Biggest vault",
           "stake": "Leader stake",
-          "age": "Longest record"
+          "drawdown": "Smallest drawdown",
+          "age": "Longest record",
+          "newest": "Newest"
+        },
+        "orderHints": {
+          "return": "Highest return over {period} first",
+          "fall": "Worst return over {period} first",
+          "tvl": "Most money in the vault first",
+          "stake": "Largest share of the leader’s own money first",
+          "drawdown": "Smallest fall from a peak over the whole record first",
+          "age": "Longest record first",
+          "newest": "Newest vault first"
         },
         "maxDrawdown": "Max drawdown",
         "minStake": "Leader stake at least",
         "record": "Track record",
         "any": "Any",
         "days": "{days} d",
-        "api": "API vaults",
-        "apiHint": "The leader trades with an API key; limits are not enforced on-chain.",
-        "hyperliquid": "Hyperliquid vaults",
-        "hyperliquidHint": "HLP and other vaults that run on Hyperliquid itself.",
         "stopped": "Stopped vaults",
+        "stoppedHint": "Also list vaults their leader has stopped; their headline is the final result.",
         "count": "{count} match",
         "reset": "Reset"
       },
@@ -2350,7 +2491,12 @@
         "new": "New",
         "days": "{days} d",
         "noHistory": "no history yet",
-        "month": "30-day return",
+        "returns": {
+          "day": "24h return",
+          "week": "7-day return",
+          "month": "30-day return",
+          "all": "since launch"
+        },
         "stake": "Leader stake",
         "stakeHint": "The leader's own money in the vault. The bar is full at 40%.",
         "stakeValue": "{pct}, {usd}",
@@ -2362,7 +2508,7 @@
         "inProfit": "of depositors in profit",
         "inProfitLabel": "Depositors in profit",
         "inProfitText": "{pct} of depositors in profit",
-        "record": "{days} days of record",
+        "record": "{days}-day record",
         "fee": "{fee} fee",
         "feeUnknown": "fee —",
         "lockup": "{time} lock-up",
@@ -2374,12 +2520,18 @@
         "depositors": "{count} depositors",
         "openYours": "Open your vault",
         "closed": "Closed",
-        "deposit": "Deposit"
+        "deposit": "Deposit",
+        "noDepositorsShort": "No depositors yet."
       },
       "table": {
         "vault": "Vault",
         "risk": "Risk",
-        "month": "30d return",
+        "returns": {
+          "day": "24h return",
+          "week": "7d return",
+          "month": "30d return",
+          "all": "Since launch"
+        },
         "maxDrawdown": "Max drawdown",
         "leaderStake": "Leader stake",
         "ageDays": "Track record",
@@ -2498,7 +2650,8 @@
         "cta": "Withdraw",
         "closesNote": "This closes your share of {count} positions. If the vault holds more than 8, the page sends the rest in follow-up calls you confirm in your wallet.",
         "instantNote": "Paid in the same transaction when the vault holds the USDC; otherwise a moment later.",
-        "heldNow": "Held back now: {amount}. You get back what the closes did not cost, usually most of it, as a second payment a few seconds later. If the cost cannot be measured, {keep} is kept."
+        "heldNow": "Held back now: {amount}. You get back what the closes did not cost, usually most of it, as a second payment a few seconds later. If the cost cannot be measured, {keep} is kept.",
+        "reading": "Reading your shares in this vault…"
       },
       "flow": {
         "title": "Withdrawals in progress",
@@ -2533,6 +2686,13 @@
           "settling": "Refund pending: {held} held back. You get back what the closes did not cost, usually most of it.",
           "unmeasured": "The closing cost could not be measured: {keep} is kept, {back} comes back to you."
         }
+      },
+      "reading": "Reading this vault from HyperEVM…",
+      "readFailed": "Could not read this vault from HyperEVM right now. The page tries again every 10 seconds; if it keeps failing, check that your wallet is on HyperEVM and reload.",
+      "gas": {
+        "low": "The vault has {hype} HYPE left to send USDC back to HyperEVM, about {count} transfers. Short of it, the fee is taken in USDC. Anyone can add some.",
+        "empty": "The vault has no HYPE left to send USDC back to HyperEVM, so the fee is taken in USDC. Anyone can add some.",
+        "add": "Add {amount} HYPE"
       }
     },
     "Factsheet": {
@@ -2556,19 +2716,20 @@
         "tvl": "TVL",
         "tvlSub": "vault size",
         "month": "30-day return",
-        "monthSub": "net of fees",
+        "monthSub": "trading, time-weighted",
         "new": "New",
-        "days": "{days} days of history",
+        "days": "{days}-day record",
         "all": "All-time",
         "record": "{days}-day record",
         "drawdown": "Max drawdown",
-        "drawdownSub": "worst fall from a peak",
+        "drawdownSub": "from a peak",
         "depositors": "Depositors",
         "inProfit": "{pct} in profit",
         "inProfitLabel": "Depositors in profit",
         "stake": "Leader stake",
-        "stakeSub": "{usd} own money",
-        "stakeText": "{pct} of the vault, bar full at 40%"
+        "stakeSub": "{usd} own",
+        "stakeText": "{pct} of the vault, bar full at 40%",
+        "sinceLaunch": "since launch"
       },
       "chart": {
         "label": "Share price",
@@ -2578,12 +2739,21 @@
         "over": "over {days} days",
         "sinceLaunch": "since launch",
         "loading": "Reading the price history…",
-        "none": "No price history yet",
-        "noneBody": "The share price starts at $1.0000 and moves with the first trades.",
+        "none": "No history yet",
+        "noneBody": "The account has no trades and no share-price samples yet.",
         "aria": "{name} share price",
         "drawdown": "Fall from the peak",
         "worst": "worst −{pct} in this period",
-        "drawdownAria": "Fall from the running peak"
+        "drawdownAria": "Fall from the running peak",
+        "captionPnl": "perp account, from trading; HYPE kept for gas left out",
+        "captionValue": "perp account in USD, deposits and withdrawals included; HYPE for gas left out",
+        "captionReturn": "time-weighted, from the perp account PnL",
+        "accountNote": "From the vault's Hyperliquid account (portfolio, perp windows), the same series Hyperliquid charts for its own vaults. USDC waiting on HyperEVM is not in this account.",
+        "priceNote": "Share price from the vault contract at sampled blocks; the last point is the price now.",
+        "samplesFailed": "{failed} of {asked} share-price samples did not load (the public RPC limits requests). The line skips them; the page retries every minute.",
+        "accountFailed": "Hyperliquid's account history did not load, so only the share price is shown. The page retries every minute.",
+        "failed": "History did not load",
+        "failedBody": "Neither Hyperliquid nor the HyperEVM RPC answered. The page retries every minute."
       },
       "tabs": {
         "positions": "Positions",
@@ -2621,7 +2791,9 @@
         "price": "Price",
         "size": "Size",
         "buy": "buy",
-        "sell": "sell"
+        "sell": "sell",
+        "dex": "Dex",
+        "mainDex": "main"
       },
       "act": {
         "market": "Market",
@@ -3050,6 +3222,96 @@
       "markets": "Markets",
       "anyMarket": "any, chosen by the leader",
       "history": "Share price"
+    },
+    "PerfChart": {
+      "tvl": "TVL",
+      "accountValue": "Account value",
+      "seriesLabel": "Chart series",
+      "periodLabel": "Chart period",
+      "mode": {
+        "pnl": "PnL ($)",
+        "value": "{label} ($)",
+        "return": "Return (%)",
+        "price": "Share price"
+      },
+      "title": {
+        "pnl": "PnL",
+        "return": "Return",
+        "price": "Share price"
+      },
+      "caption": {
+        "pnl": "from trading, in USD; deposits and withdrawals left out",
+        "value": "in USD, deposits and withdrawals included",
+        "return": "time-weighted, from the period start",
+        "price": "USDC per share, read from the vault contract"
+      },
+      "period": {
+        "day": "24H",
+        "week": "7D",
+        "month": "30D",
+        "allTime": "All"
+      },
+      "over": {
+        "day": "over 24 hours",
+        "week": "over 7 days",
+        "month": "over 30 days",
+        "allTime": "since launch"
+      },
+      "stripLabel": "PnL by period",
+      "strip": {
+        "day": "24h PnL",
+        "week": "7-day PnL",
+        "month": "30-day PnL",
+        "allTime": "All-time PnL"
+      },
+      "noData": "No samples in this period."
+    },
+    "Setup": {
+      "title": "Finish setting up your vault",
+      "banner": "Next step: {step}.",
+      "sidebar": "Setup not finished: next, {step}",
+      "openSettings": "Open Settings",
+      "intro": "{count, plural, =0 {No wallet confirmations left.} one {# wallet confirmation left.} other {# wallet confirmations left, one after another.}} Keep this page open until each step below says done.",
+      "afterCreate": "After the vault is created, its page shows the remaining steps and stays there until they are done.",
+      "steps": {
+        "terms": "Accept the Terms",
+        "approve": "Approve USDC for the seed",
+        "create": "Create the vault",
+        "funded": "Seed arrives on Hyperliquid",
+        "activate": "Activate the vault",
+        "key": "API key live on Hyperliquid",
+        "referral": "Set the referral code"
+      },
+      "status": {
+        "done": "done",
+        "sign": "needs your signature",
+        "signing": "confirm in your wallet",
+        "wait": "in progress",
+        "laterSign": "signature",
+        "laterWait": "automatic"
+      },
+      "why": {
+        "terms": "One signed message, no fee. Skipped if this wallet signed the current Terms before.",
+        "approve": "Lets the factory take your seed USDC in the next step. Skipped if it already may.",
+        "create": "Deploys the vault and sends your seed and the HYPE for gas with it.",
+        "funded": "No signature needed. HyperEVM passes the seed to the vault's Hyperliquid account, usually within a few seconds.",
+        "activate": "Opens the vault's Hyperliquid account for trading and registers your API key there. The first deposit would do it too, but then you cannot trade before someone deposits.",
+        "key": "No signature needed. Hyperliquid lists the key a few seconds after activation.",
+        "keyMissing": "This vault has no API key yet. Create one in the studio's Settings: one more transaction.",
+        "referral": "Referral code not set. With it the vault pays 4% less in trading fees. The API key in this browser signs it; no wallet fee."
+      },
+      "setReferral": "Set referral",
+      "referralOtherBrowser": "Open this page in the browser that holds the API key to set it.",
+      "referralFailed": "Hyperliquid did not accept the referral code: {reason}",
+      "referralUnknown": "no reason given"
+    },
+    "MoreMarkets": {
+      "title": "More markets ({count})",
+      "note": "Allowed by the platform but not counted in the vault's NAV yet, so they are not in the list. Add one and its markets appear.",
+      "dex": "{label}: {count} HIP-3 markets",
+      "addDex": "Add {dex} to the vault's NAV",
+      "trackSpot": "Track {token}",
+      "margin": "A HIP-3 dex keeps its own USDC. Move margin there with your API key before trading."
     }
   }
 }

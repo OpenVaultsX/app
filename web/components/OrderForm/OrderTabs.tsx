@@ -1,10 +1,10 @@
 'use client';
 
-import React from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import clsx from 'clsx';
 import { useTranslations } from 'next-intl';
 
-import type { OrderType } from './orderMath';
+import { PRO_TYPES, type OrderType } from './orderMath';
 import styles from './OrderForm.module.scss';
 
 type Props = {
@@ -14,11 +14,31 @@ type Props = {
   onSide: (side: 'buy' | 'sell') => void;
   /** Perps say long/short, spot says buy/sell. */
   perp: boolean;
+  /** The Pro types are offered (API vaults); a public vault's contract sends limit orders only. */
+  pro: boolean;
 };
 
-/** Market/limit tabs, then the buy and sell sides. */
-const OrderTabs: React.FC<Props> = ({ type, onType, isBuy, onSide, perp }) => {
+/** Market / Limit / Pro tabs (Pro opens the list of trigger, scale and TWAP types), then the buy and sell sides. */
+const OrderTabs: React.FC<Props> = ({ type, onType, isBuy, onSide, perp, pro }) => {
   const t = useTranslations('OrderForm');
+  const [open, setOpen] = useState(false);
+  const wrap = useRef<HTMLDivElement>(null);
+  const isPro = PRO_TYPES.includes(type);
+
+  useEffect(() => {
+    if (!open) return;
+    const close = (event: MouseEvent | KeyboardEvent) => {
+      if (event instanceof KeyboardEvent ? event.key === 'Escape' : !wrap.current?.contains(event.target as Node)) {
+        setOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', close);
+    document.addEventListener('keydown', close);
+    return () => {
+      document.removeEventListener('mousedown', close);
+      document.removeEventListener('keydown', close);
+    };
+  }, [open]);
 
   return (
     <>
@@ -39,6 +59,46 @@ const OrderTabs: React.FC<Props> = ({ type, onType, isBuy, onSide, perp }) => {
             {t(value)}
           </button>
         ))}
+        {pro ? (
+          <div
+            ref={wrap}
+            className={styles.proWrap}
+          >
+            <button
+              type="button"
+              role="tab"
+              aria-selected={isPro}
+              aria-haspopup="menu"
+              aria-expanded={open}
+              className={clsx(styles.typeTab, isPro && styles.typeActive)}
+              onClick={() => setOpen((value) => !value)}
+            >
+              {isPro ? t(type) : t('pro')} ▾
+            </button>
+            {open ? (
+              <div
+                className={styles.proMenu}
+                role="menu"
+              >
+                {PRO_TYPES.map((value) => (
+                  <button
+                    key={value}
+                    type="button"
+                    role="menuitemradio"
+                    aria-checked={type === value}
+                    className={clsx(styles.proItem, type === value && styles.proItemOn)}
+                    onClick={() => {
+                      onType(value);
+                      setOpen(false);
+                    }}
+                  >
+                    {t(value)}
+                  </button>
+                ))}
+              </div>
+            ) : null}
+          </div>
+        ) : null}
       </div>
 
       <div
