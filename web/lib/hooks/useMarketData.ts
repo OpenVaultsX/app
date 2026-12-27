@@ -243,17 +243,9 @@ export function useMarketStats(coin: string | undefined, kind: 'perp' | 'spot' |
         });
       } else {
         const [meta, ctxs] = await info.spotMetaAndAssetCtxs();
-        const index = meta.universe.findIndex((pair) => pair.name === coin);
-        const ctx = ctxs[index];
-        if (!ctx || cancelled) return;
-        setStats({
-          markPx: Number(ctx.markPx),
-          oraclePx: null,
-          prevDayPx: Number(ctx.prevDayPx),
-          dayVolume: Number(ctx.dayNtlVlm),
-          openInterest: null,
-          funding: null,
-        });
+        const row = spotMarketStats(meta.universe, ctxs).get(coin);
+        if (!row || cancelled) return;
+        setStats({ ...row, oraclePx: null });
       }
     };
     load().catch(() => undefined);
@@ -276,6 +268,35 @@ export type MarketRowStats = {
   /** Hourly rate; perps only. */
   funding: number | null;
 };
+
+/** What spotMetaAndAssetCtxs says about one pair; `coin` is the pair's name ("PURR/USDC", "@107"). */
+type SpotCtx = { coin: string; markPx: string; prevDayPx: string; dayNtlVlm: string };
+
+/**
+ * 24h figures of the spot pairs in `universe`, keyed by pair name. spotMetaAndAssetCtxs returns one context per spot
+ * index (1313 on mainnet, 2026-12-27) but lists only the live pairs in `universe` (363), so `ctxs[i]` is not
+ * `universe[i]`'s pair: each context names its pair in `coin`, which is what matches. A pair without a context is left
+ * out.
+ */
+export function spotMarketStats(
+  universe: readonly { name: string }[],
+  ctxs: readonly SpotCtx[],
+): Map<string, MarketRowStats> {
+  const byName = new Map(ctxs.map((ctx) => [ctx.coin, ctx]));
+  const stats = new Map<string, MarketRowStats>();
+  for (const pair of universe) {
+    const ctx = byName.get(pair.name);
+    if (!ctx) continue;
+    stats.set(pair.name, {
+      markPx: Number(ctx.markPx),
+      prevDayPx: Number(ctx.prevDayPx),
+      dayVolume: Number(ctx.dayNtlVlm),
+      openInterest: null,
+      funding: null,
+    });
+  }
+  return stats;
+}
 
 /**
  * 24h figures for every perp and spot market at once, refreshed every 10 s while `enabled`; with `hip3`, also every
@@ -305,17 +326,7 @@ export function useAllMarketStats(enabled: boolean, hip3 = false) {
           funding: Number(ctx.funding),
         });
       });
-      spotMeta.universe.forEach((pair, i) => {
-        const ctx = spotCtxs[i];
-        if (!ctx) return;
-        next.set(pair.name, {
-          markPx: Number(ctx.markPx),
-          prevDayPx: Number(ctx.prevDayPx),
-          dayVolume: Number(ctx.dayNtlVlm),
-          openInterest: null,
-          funding: null,
-        });
-      });
+      spotMarketStats(spotMeta.universe, spotCtxs).forEach((row, name) => next.set(name, row));
       if (hip3) {
         const dexes = (await info.perpDexs()).flatMap((dex, i) => (dex && i > 0 ? [dex.name] : []));
         const all = await Promise.all(dexes.map((dex) => info.metaAndAssetCtxs({ dex }).catch(() => null)));

@@ -4,13 +4,15 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import clsx from 'clsx';
 import { useTranslations } from 'next-intl';
-import type { Address } from 'viem';
+import { BaseError, type Address } from 'viem';
+import { useAccount, useConfig } from 'wagmi';
 
 import { studioHref } from '@/components/Studio/tabs';
 import { Link } from '@/i18n/routing';
 import type { VaultDetails } from '@/lib/hooks/useVault';
 import { loadAgentKey } from '@/lib/hyperliquid/agentKey';
 import { applyReferral } from '@/lib/hyperliquid/referral';
+import { bigBlocksKey, setBigBlocks } from '@/lib/hooks/useBigBlocks';
 import { useTermsAcceptance } from '@/lib/hooks/useTermsAcceptance';
 import { useVaultActions } from '@/lib/hooks/useVaultActions';
 import { accountKeys } from '@/lib/vaults/sources/account';
@@ -64,9 +66,38 @@ const VaultReadiness: React.FC<Props> = ({ vault, details, steps, isLeader, comp
     void setReferral(3);
   }, [isLeader, keyLive, referralOpen, keyHere, setReferral]);
 
+  // Back to normal blocks: the leader's wallet signs Hyperliquid's evmUserModify itself (no fee, no transaction).
+  const config = useConfig();
+  const { address } = useAccount();
+  const [blocksBusy, setBlocksBusy] = useState(false);
+  const [blocksError, setBlocksError] = useState<string | null>(null);
+  const switchBack = async () => {
+    if (!address || !(await ensureAccepted())) return;
+    setBlocksBusy(true);
+    setBlocksError(null);
+    try {
+      await setBigBlocks(config, address, false);
+    } catch (cause) {
+      const message = cause instanceof BaseError ? cause.shortMessage : cause instanceof Error ? cause.message : '';
+      if (!/reject|denied|cancel/i.test(message)) setBlocksError(message || ts('referralUnknown'));
+    } finally {
+      setBlocksBusy(false);
+      await queryClient.invalidateQueries({ queryKey: bigBlocksKey(address) });
+    }
+  };
+
   const next = nextSetupStep(steps);
   const activateButton =
-    next?.key === 'activate' && isLeader ? (
+    next?.key === 'bigBlocksOff' && isLeader ? (
+      <Button
+        size="small"
+        theme="secondary"
+        loading={blocksBusy}
+        onClick={() => void switchBack()}
+      >
+        {ts('switchBack')}
+      </Button>
+    ) : next?.key === 'activate' && isLeader ? (
       <Button
         size="small"
         loading={actions.pending}
@@ -108,10 +139,17 @@ const VaultReadiness: React.FC<Props> = ({ vault, details, steps, isLeader, comp
       {next ? <p className={styles.next}>{ts('banner', { step: ts(`steps.${next.key}`) })}</p> : null}
       <SetupSteps
         steps={steps}
-        signing={actions.pending && next?.key === 'activate' ? 'activate' : null}
+        signing={
+          actions.pending && next?.key === 'activate'
+            ? 'activate'
+            : blocksBusy && next?.key === 'bigBlocksOff'
+              ? 'bigBlocksOff'
+              : null
+        }
         action={activateButton}
       />
       {actions.error ? <p className={styles.error}>{actions.error}</p> : null}
+      {blocksError ? <p className={styles.error}>{ts('bigBlocksOffFailed', { reason: blocksError })}</p> : null}
       {referralError && referralOpen ? (
         <p className={styles.error}>{ts('referralFailed', { reason: referralError })}</p>
       ) : null}

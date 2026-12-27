@@ -1,32 +1,37 @@
 import { useState } from 'react';
 import { useTranslations } from 'next-intl';
-import { parseEventLogs, parseUnits, type Address } from 'viem';
+import { BaseError, parseEventLogs, parseUnits, type Address } from 'viem';
 import { useAccount, useConfig } from 'wagmi';
-import { readContract } from 'wagmi/actions';
+import { readContract, writeContract as sendContract } from 'wagmi/actions';
 import type { UseFormSetValue } from 'react-hook-form';
 
 import { useRouter } from '@/i18n/routing';
 import { writeContract } from '@/lib/contracts/write';
-import { chain, deployment, usdcAddress } from '@/lib/config/network';
+import { chain, deployment, isLocal, usdcAddress } from '@/lib/config/network';
 import { erc20Abi, vaultFactoryAbi } from '@/lib/contracts';
+import { bigBlocksKey, isBigBlocksSlow, isNoCoreAccount, readBigBlocks, setBigBlocks } from '@/lib/hooks/useBigBlocks';
 import { useTermsAcceptance } from '@/lib/hooks/useTermsAcceptance';
 import { useTx } from '@/lib/hooks/useTx';
 import { txFlow } from '@/lib/txStatus';
 import { createAgentKey, saveAgentKey, type AgentKey } from '@/lib/hyperliquid/agentKey';
 import { toVaultParams, TradingMode, type CreateVaultFormValues } from '@/lib/types/vault';
 import { USDC_DECIMALS } from '@/lib/utils/format';
+import { useQueryClient } from '@tanstack/react-query';
 
-import { coreGasWei, type Step } from './formMath';
+import { coreGasWei, creationGas, type Step } from './formMath';
 
-/** The create flow: Terms, API key, USDC approval, createVault, then on to the new vault's page. */
+/** The create flow: Terms, API key, USDC approval, big blocks when the market list needs them, createVault, then on
+ *  to the new vault's page. */
 export function useCreateVault(
   setValue: UseFormSetValue<CreateVaultFormValues>,
   creationFee: bigint | undefined,
   minCoreGas: bigint | undefined,
 ) {
+  const t = useTranslations('CreateVault');
   const tt = useTranslations('Tx');
   const router = useRouter();
   const config = useConfig();
+  const queryClient = useQueryClient();
   const { address } = useAccount();
   const tx = useTx();
   const { ensureAccepted } = useTermsAcceptance();
@@ -34,6 +39,8 @@ export function useCreateVault(
   // The Terms are signed once per wallet; after that `ensureAccepted` answers at once, so this only lights the step.
   const [termsSigned, setTermsSigned] = useState(false);
   const [agentKey, setAgentKey] = useState<AgentKey | null>(null);
+  // What went wrong in the big-blocks step (not a transaction, so useTx does not see it).
+  const [flowError, setFlowError] = useState<string | null>(null);
   const factory = deployment?.factory;
 
   const generateKey = () => {
@@ -42,8 +49,35 @@ export function useCreateVault(
     setValue('initialAgent', key.address, { shouldValidate: true });
   };
 
+  /**
+   * A creation past a normal block's gas needs the wallet on big blocks (knowledge W9, B1). The wallet signs the
+   * switch itself; the site then waits for the RPC to confirm it. Already on big blocks: nothing to sign.
+   */
+  const ensureBigBlocks = async (wallet: Address): Promise<boolean> => {
+    try {
+      if (await readBigBlocks(config, wallet)) return true;
+      await setBigBlocks(config, wallet, true);
+      return true;
+    } catch (cause) {
+      const message = cause instanceof BaseError ? cause.shortMessage : cause instanceof Error ? cause.message : '';
+      // Declined in the wallet: back to the form quietly, as with any other refused signature.
+      if (/reject|denied|cancel/i.test(message)) return false;
+      setFlowError(
+        isNoCoreAccount(cause)
+          ? t('bigBlocksNoAccount')
+          : isBigBlocksSlow(cause)
+            ? t('bigBlocksSlow')
+            : t('bigBlocksFailed', { reason: message || tt('failed') }),
+      );
+      return false;
+    } finally {
+      await queryClient.invalidateQueries({ queryKey: bigBlocksKey(wallet) });
+    }
+  };
+
   const onSubmit = async (input: CreateVaultFormValues) => {
     if (!factory || !address) return;
+    setFlowError(null);
     // The signed Terms first, before a key is made or the wallet is asked for anything.
     setStep('terms');
     if (!(await ensureAccepted())) return setStep('form');
@@ -81,17 +115,27 @@ export function useCreateVault(
       if (!approved) return setStep('form');
     }
 
+    // Only a public vault lists markets at creation; the devnet's blocks hold any list.
+    const gas = creationGas(values.mode === TradingMode.Strict ? values.markets.length : 0);
+    const bigBlock = gas.bigBlock && !isLocal;
+    if (bigBlock) {
+      setStep('bigBlocks');
+      if (!(await ensureBigBlocks(address))) return setStep('form');
+    }
+
     setStep('creating');
+    const create = {
+      address: factory,
+      abi: vaultFactoryAbi,
+      functionName: 'createVault',
+      args: [toVaultParams(values), seed],
+      value: (creationFee ?? 0n) + coreGasWei(values.gasHype, minCoreGas),
+      chainId: chain.id,
+    } as const;
     const created = await tx.run(
       () =>
-        writeContract(config, {
-          address: factory,
-          abi: vaultFactoryAbi,
-          functionName: 'createVault',
-          args: [toVaultParams(values), seed],
-          value: (creationFee ?? 0n) + coreGasWei(values.gasHype, minCoreGas),
-          chainId: chain.id,
-        }),
+        // In a big block the limit is the one the form showed (formMath creationGas); otherwise the usual estimate.
+        bigBlock ? sendContract(config, { ...create, gas: gas.limit }) : writeContract(config, create),
       { title: tt('createVault.title'), note: tt('createVault.note') },
     );
     if (!created) return setStep('form');
@@ -103,9 +147,10 @@ export function useCreateVault(
     setStep('created');
 
     // No activation transaction: the vault activates itself on its first deposit, order or withdrawal; in API-key
-    // mode the vault page offers it to trade before that, and applies the referral code once the key is live.
+    // mode the vault page offers it to trade before that, and applies the referral code once the key is live. The
+    // vault page also offers the switch back to normal blocks while the wallet is on big blocks.
     router.push(`/vault/${vault}`);
   };
 
-  return { step, termsSigned, agentKey, generateKey, onSubmit, txError: tx.error };
+  return { step, termsSigned, agentKey, generateKey, onSubmit, txError: tx.error ?? flowError };
 }

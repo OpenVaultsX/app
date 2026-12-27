@@ -182,11 +182,8 @@ const MarketPicker: React.FC<{
         </div>
       </div>
 
-      <p className={clsx(styles.note, selected.length > SMALL_BLOCK_MARKETS && styles.over)}>
-        {selected.length > SMALL_BLOCK_MARKETS
-          ? t('overSmallBlock', { count: selected.length, max: SMALL_BLOCK_MARKETS })
-          : t('fitsSmallBlock', { count: selected.length, max: SMALL_BLOCK_MARKETS })}
-      </p>
+      {/* Every kind counts together; a list past the normal block is not a problem, the create step handles it. */}
+      <p className={styles.note}>{t('picked', { count: selected.length, max: SMALL_BLOCK_MARKETS })}</p>
 
       {kind === 'spot' ? <p className={styles.note}>{t('spotNote')}</p> : null}
 

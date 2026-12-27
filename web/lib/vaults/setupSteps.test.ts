@@ -74,6 +74,56 @@ describe('setupSteps', () => {
     expect(signaturesLeft(setupSteps({ strict: true, created: true, funded: true }))).toBe(0);
   });
 
+  describe('big blocks', () => {
+    const long = { strict: true, created: false, termsSigned: true, approved: true, bigBlock: true };
+
+    it('is not mentioned while the list fits a normal block', () => {
+      expect(keys({ strict: true, created: false })).toEqual(['terms', 'approve', 'create', 'funded']);
+      expect(keys({ strict: true, created: false, bigBlock: false, bigBlocksOn: false })).not.toContain('bigBlocks');
+    });
+
+    it('asks the wallet to switch to big blocks before the creation when the list needs them', () => {
+      const steps = setupSteps({ ...long, bigBlocksOn: false });
+      expect(steps.map((s) => s.key)).toEqual(['terms', 'approve', 'bigBlocks', 'create', 'funded']);
+      expect(nextSetupStep(steps)).toEqual({ key: 'bigBlocks', done: false, wallet: true });
+      expect(signaturesLeft(steps)).toBe(2);
+      // Not read yet: still to do, so the create flow never sends a big creation into a normal block.
+      expect(nextSetupStep(setupSteps(long))?.key).toBe('bigBlocks');
+    });
+
+    it('skips the switch when the wallet already uses big blocks', () => {
+      const steps = setupSteps({ ...long, bigBlocksOn: true });
+      expect(done({ ...long, bigBlocksOn: true })).toContain('bigBlocks');
+      expect(nextSetupStep(steps)?.key).toBe('create');
+    });
+
+    it('after creation offers switching back as an optional last step while the wallet is on big blocks', () => {
+      const made = setupSteps({ strict: true, created: true, funded: true, bigBlocksOn: true });
+      expect(made.map((s) => s.key)).toEqual(['terms', 'approve', 'create', 'funded', 'bigBlocksOff']);
+      expect(nextSetupStep(made)).toEqual({ key: 'bigBlocksOff', done: false, wallet: true, optional: true });
+      expect(tradeReady(made)).toBe(true);
+      // Also for an API-key vault, after everything else.
+      const api = { strict: false, created: true, activated: true, hasAgent: true, keyLive: true, referral: false };
+      expect(keys({ ...api, bigBlocksOn: true }).slice(-2)).toEqual(['referral', 'bigBlocksOff']);
+      expect(keys({ ...api, bigBlocksOn: true, referral: undefined }).slice(-2)).toEqual(['key', 'bigBlocksOff']);
+    });
+
+    it('drops the switch back once the wallet is on normal blocks, unless this flow turned big blocks on', () => {
+      expect(keys({ strict: true, created: true, funded: true, bigBlocksOn: false })).not.toContain('bigBlocksOff');
+      expect(keys({ strict: true, created: true, funded: true })).not.toContain('bigBlocksOff');
+      // The create flow right after a creation that needed big blocks: the switch back shows as done.
+      const back = setupSteps({ strict: true, created: true, bigBlock: true, bigBlocksOn: false });
+      expect(back.find((s) => s.key === 'bigBlocksOff')).toEqual({
+        key: 'bigBlocksOff',
+        done: true,
+        wallet: true,
+        optional: true,
+      });
+      // Before creation, big blocks on: only the switch on, done; no switch back yet.
+      expect(keys({ ...long, bigBlocksOn: true })).not.toContain('bigBlocksOff');
+    });
+  });
+
   it('adds the referral code as an optional last step for API vaults (our first vault: not set, live)', () => {
     const live = { strict: false, created: true, funded: true, activated: true, hasAgent: true, keyLive: true };
     expect(keys({ ...live, referral: undefined })).not.toContain('referral');

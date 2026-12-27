@@ -4,6 +4,9 @@
  *
  *   terms     one signed message (no fee), skipped when the wallet signed the current Terms before
  *   approve   USDC approval of the seed for the factory, skipped when the allowance already covers it
+ *   bigBlocks only when the market list makes the creation too big for a normal HyperEVM block (3M gas): the wallet
+ *             signs Hyperliquid's `evmUserModify {usingBigBlocks: true}` (one message, no fee), and the site waits
+ *             until the RPC's eth_usingBigBlocks says true. Skipped when the wallet is already on big blocks.
  *   create    VaultFactory.createVault
  *   funded    no signature: HyperEVM hands the seed to the vault's Hyperliquid account
  *   activate  API-key mode only: OpenVault.activate opens the account for trading and registers the API key (the
@@ -12,8 +15,11 @@
  *             the leader sets one (setAgent).
  *   referral  API-key mode only, when the site has a referral code: the code is set on the vault's Hyperliquid account
  *             (signed by the API key in this browser, no wallet fee). Optional: trading does not wait for it.
+ *   bigBlocksOff  after creation, while the creator's wallet is still on big blocks: the same message with false
+ *             puts it back on normal blocks. Optional: a wallet may stay on big blocks.
  */
-export type SetupKey = 'terms' | 'approve' | 'create' | 'funded' | 'activate' | 'key' | 'referral';
+export type SetupKey =
+  'terms' | 'approve' | 'bigBlocks' | 'create' | 'funded' | 'activate' | 'key' | 'referral' | 'bigBlocksOff';
 
 export type SetupStep = {
   key: SetupKey;
@@ -43,27 +49,43 @@ export type SetupFacts = {
   keyLive?: boolean;
   /** The platform referral code on the vault's account: true set, false not set, undefined not read or not used. */
   referral?: boolean;
+  /** Only before the vault exists: the market list makes the creation too big for a normal block (formMath
+   *  creationGas). */
+  bigBlock?: boolean;
+  /** The creator's wallet is set to big blocks on HyperEVM (eth_usingBigBlocks); undefined when not read (another
+   *  wallet's vault, the devnet). */
+  bigBlocksOn?: boolean;
 };
 
 export function setupSteps(facts: SetupFacts): SetupStep[] {
   const { strict, created } = facts;
   const activated = created && Boolean(facts.activated);
-  const steps: SetupStep[] = [
+  const before: SetupStep[] = [
     { key: 'terms', done: created || Boolean(facts.termsSigned), wallet: true },
     { key: 'approve', done: created || Boolean(facts.approved), wallet: true },
+    ...(!created && facts.bigBlock
+      ? [{ key: 'bigBlocks' as const, done: Boolean(facts.bigBlocksOn), wallet: true }]
+      : []),
     { key: 'create', done: created, wallet: true },
     // Activation needs the seed on Hyperliquid, so an activated vault was funded even if its account is empty now.
     { key: 'funded', done: activated || (created && Boolean(facts.funded)), wallet: false },
   ];
-  if (strict) return steps;
+  // Offered once the vault exists, while the wallet is still on big blocks; a wallet switched back shows it done
+  // only in a flow that needed the switch (a vault page cannot tell and simply drops it).
+  const after: SetupStep[] =
+    created && (facts.bigBlocksOn === true || (facts.bigBlock && facts.bigBlocksOn === false))
+      ? [{ key: 'bigBlocksOff', done: facts.bigBlocksOn === false, wallet: true, optional: true }]
+      : [];
+  if (strict) return [...before, ...after];
   const keyLive = activated && Boolean(facts.keyLive);
   return [
-    ...steps,
+    ...before,
     { key: 'activate', done: activated, wallet: true },
     { key: 'key', done: keyLive, wallet: created && !facts.hasAgent },
     ...(facts.referral === undefined
       ? []
       : [{ key: 'referral' as const, done: keyLive && facts.referral, wallet: false, optional: true }]),
+    ...after,
   ];
 }
 

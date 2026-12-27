@@ -1,0 +1,132 @@
+{
+  "note": "Trimmed from POST https://api.hyperliquid.xyz/info {\"type\":\"spotMetaAndAssetCtxs\"} on 2026-12-27. universe keeps the 5 allowed pairs in their live order (positions 0,105,140,148,256 of 363); ctxs keeps the contexts a positional lookup wrongly gave them (@105, @140, @148, @256: positions 1-4 here) and then their own.",
+  "tokens": [
+    {
+      "name": "USDC",
+      "index": 0,
+      "szDecimals": 8
+    },
+    {
+      "name": "PURR",
+      "index": 1,
+      "szDecimals": 0
+    },
+    {
+      "name": "HYPE",
+      "index": 150,
+      "szDecimals": 2
+    },
+    {
+      "name": "UBTC",
+      "index": 197,
+      "szDecimals": 5
+    },
+    {
+      "name": "UETH",
+      "index": 221,
+      "szDecimals": 4
+    },
+    {
+      "name": "UZEC",
+      "index": 419,
+      "szDecimals": 4
+    }
+  ],
+  "universe": [
+    {
+      "tokens": [1, 0],
+      "name": "PURR/USDC",
+      "index": 0,
+      "isCanonical": true
+    },
+    {
+      "tokens": [150, 0],
+      "name": "@107",
+      "index": 107,
+      "isCanonical": false
+    },
+    {
+      "tokens": [197, 0],
+      "name": "@142",
+      "index": 142,
+      "isCanonical": false
+    },
+    {
+      "tokens": [221, 0],
+      "name": "@151",
+      "index": 151,
+      "isCanonical": false
+    },
+    {
+      "tokens": [419, 0],
+      "name": "@272",
+      "index": 272,
+      "isCanonical": false
+    }
+  ],
+  "ctxs": [
+    {
+      "coin": "PURR/USDC",
+      "markPx": "0.075226",
+      "prevDayPx": "0.074604",
+      "dayNtlVlm": "250470.2742770001",
+      "midPx": "0.0752485"
+    },
+    {
+      "coin": "@105",
+      "markPx": "0.050707",
+      "prevDayPx": "0.050707",
+      "dayNtlVlm": "0.0",
+      "midPx": "0.050742"
+    },
+    {
+      "coin": "@140",
+      "markPx": "0.000018",
+      "prevDayPx": "0.000018",
+      "dayNtlVlm": "0.0",
+      "midPx": "0.000025"
+    },
+    {
+      "coin": "@148",
+      "markPx": "0.000147",
+      "prevDayPx": "0.000146",
+      "dayNtlVlm": "0.12849123",
+      "midPx": "0.000443"
+    },
+    {
+      "coin": "@256",
+      "markPx": "0.011131",
+      "prevDayPx": "0.011262",
+      "dayNtlVlm": "474478.0422422599",
+      "midPx": "0.011133"
+    },
+    {
+      "coin": "@107",
+      "markPx": "69.114",
+      "prevDayPx": "69.247",
+      "dayNtlVlm": "13863413.7686800044",
+      "midPx": "69.1135"
+    },
+    {
+      "coin": "@142",
+      "markPx": "49767.0",
+      "prevDayPx": "49015.0",
+      "dayNtlVlm": "21170638.2517099902",
+      "midPx": "49767.5"
+    },
+    {
+      "coin": "@151",
+      "markPx": "1593.8",
+      "prevDayPx": "1566.5",
+      "dayNtlVlm": "3337418.0821699994",
+      "midPx": "1593.85"
+    },
+    {
+      "coin": "@272",
+      "markPx": "806.46",
+      "prevDayPx": "801.83",
+      "dayNtlVlm": "1433381.2209109999",
+      "midPx": "806.58"
+    }
+  ]
+}
