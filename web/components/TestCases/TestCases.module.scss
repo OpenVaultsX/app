@@ -1,4 +1,5 @@
 @use '@/styles/variables';
+@use '@/styles/mixins';
 
 .page {
   display: grid;
@@ -18,10 +19,7 @@
 }
 
 .n {
-  font-family: var(--app-mono);
-  font-variant-numeric: tabular-nums;
-  text-align: right;
-  white-space: nowrap;
+  @include mixins.numCell;
 }
 
 .empty {
@@ -47,60 +45,22 @@
 }
 
 .tw {
-  overflow-x: auto;
+  @include mixins.tableWrap;
   padding: variables.$space2 20px variables.$space3;
 }
 
+// Rows carry several lines (the steps, the transactions): sized by their content, aligned at the top.
 .tbl {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: variables.$textSizeS;
-
-  th {
-    height: 36px;
-    padding: 0 12px;
-    border-bottom: 1px solid var(--app-line);
-    color: var(--app-faint);
-    font-size: variables.$textSize2XS;
-    font-weight: variables.$weightMedium;
-    text-align: left;
-    white-space: nowrap;
-  }
+  @include mixins.dataTable($row: null);
 
   td {
     padding: 10px 12px;
-    border-bottom: 1px solid var(--app-line2);
     vertical-align: top;
-  }
-
-  th:first-child,
-  td:first-child {
-    padding-left: 0;
-  }
-
-  tr:last-child td {
-    border-bottom: 0;
   }
 }
 
 .vn {
-  display: flex;
-  align-items: center;
-  gap: variables.$space3;
-  min-width: 170px;
-  color: variables.$text;
-  text-decoration: none;
-
-  canvas {
-    width: 24px;
-    height: 24px;
-    flex: none;
-  }
-
-  b {
-    display: block;
-    font-weight: variables.$weightMedium;
-  }
+  @include mixins.vaultName;
 }
 
 .txs {

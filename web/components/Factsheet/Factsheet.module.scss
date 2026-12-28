@@ -7,13 +7,7 @@
   min-width: 0;
 }
 
-.up {
-  color: variables.$positive;
-}
-
-.dn {
-  color: variables.$negative;
-}
+@include mixins.tones;
 
 // Positions, as on Hyperliquid: a side-coloured bar before the coin and a tinted side tag.
 .coinCell {
@@ -83,26 +77,17 @@
   content: ' \2193';
 }
 
-.warn {
-  color: variables.$warning;
-}
-
 .note {
-  font-size: variables.$textSizeXS;
-  color: var(--app-faint);
+  @include mixins.note;
 }
 
 .mono,
 .num {
-  font-family: var(--app-mono);
-  font-variant-numeric: tabular-nums;
+  @include mixins.num;
 }
 
 .n {
-  font-family: var(--app-mono);
-  font-variant-numeric: tabular-nums;
-  text-align: right;
-  white-space: nowrap;
+  @include mixins.numCell;
 }
 
 .lnk {
@@ -516,74 +501,15 @@
 }
 
 .tw {
-  overflow-x: auto;
+  @include mixins.tableWrap;
 }
 
 .tbl {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: variables.$textSizeS;
-
-  th {
-    height: 36px;
-    padding: 0 12px;
-    border-bottom: 1px solid var(--app-line);
-    color: var(--app-faint);
-    font-size: variables.$textSize2XS;
-    font-weight: variables.$weightMedium;
-    text-align: left;
-    white-space: nowrap;
-
-    &.n {
-      text-align: right;
-    }
-  }
-
-  td {
-    height: 44px;
-    padding: 4px 12px;
-    border-bottom: 1px solid var(--app-line2);
-    vertical-align: middle;
-
-    &.n {
-      font-size: variables.$textSizeXS;
-    }
-  }
-
-  th:first-child,
-  td:first-child {
-    padding-left: 0;
-  }
-
-  th:last-child,
-  td:last-child {
-    padding-right: 0;
-  }
-
-  tr:last-child td {
-    border-bottom: 0;
-  }
+  @include mixins.dataTable;
 }
 
 .dcell {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-width: 132px;
-
-  > span[role='meter'] {
-    flex: 1;
-    min-width: 56px;
-    width: auto;
-  }
-
-  .num {
-    min-width: 46px;
-    font-size: variables.$textSizeXS;
-    color: variables.$textMuted;
-    text-align: right;
-    white-space: nowrap;
-  }
+  @include mixins.meterCell;
 }
 
 // The positions table carries many columns: its share meter is narrower.
@@ -717,19 +643,7 @@
 }
 
 .vn {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  text-decoration: none;
-
-  canvas {
-    width: 24px;
-    height: 24px;
-  }
-
-  b {
-    font-weight: variables.$weightMedium;
-  }
+  @include mixins.vaultName(24px, 10px);
 }
 
 // Protected by the contract

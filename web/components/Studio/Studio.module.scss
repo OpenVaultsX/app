@@ -7,34 +7,19 @@
   min-width: 0;
 }
 
-.up {
-  color: variables.$positive;
-}
-
-.dn {
-  color: variables.$negative;
-}
-
-.warn {
-  color: variables.$warning;
-}
+@include mixins.tones;
 
 .note {
+  @include mixins.note;
   margin: 0;
-  color: var(--app-faint);
-  font-size: variables.$textSizeXS;
 }
 
 .num {
-  font-family: var(--app-mono);
-  font-variant-numeric: tabular-nums;
+  @include mixins.num;
 }
 
 .n {
-  font-family: var(--app-mono);
-  font-variant-numeric: tabular-nums;
-  text-align: right;
-  white-space: nowrap;
+  @include mixins.numCell;
 }
 
 .gate {
@@ -181,57 +166,15 @@
 }
 
 .tw {
-  overflow-x: auto;
+  @include mixins.tableWrap;
 }
 
+// The studio's cards are dense: a step shorter than the app's other tables.
 .tbl {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: variables.$textSizeS;
+  @include mixins.dataTable($head: 34px, $row: 40px, $pad: 10px);
 
   th {
-    height: 34px;
-    padding: 0 10px;
-    border-bottom: 1px solid var(--app-line);
-    color: var(--app-faint);
-    font-size: variables.$textSize2XS;
-    font-weight: variables.$weightMedium;
-    text-align: left;
-    white-space: nowrap;
-
-    &.n {
-      text-align: right;
-    }
-
-    button {
-      padding: 0;
-      border: 0;
-      background: none;
-      color: inherit;
-      font: inherit;
-      cursor: pointer;
-    }
-  }
-
-  td {
-    height: 40px;
-    padding: 4px 10px;
-    border-bottom: 1px solid var(--app-line2);
-    vertical-align: middle;
-  }
-
-  th:first-child,
-  td:first-child {
-    padding-left: 0;
-  }
-
-  th:last-child,
-  td:last-child {
-    padding-right: 0;
-  }
-
-  tr:last-child td {
-    border-bottom: 0;
+    @include mixins.sortableHead;
   }
 }
 
@@ -336,7 +279,7 @@
 }
 
 .mono {
-  font-family: var(--app-mono);
+  @include mixins.num;
 }
 
 .empty {
