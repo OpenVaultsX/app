@@ -87,5 +87,8 @@ export const hyperliquidAppUrl = isTestnet ? 'https://app.hyperliquid-testnet.xy
 /** Public repository with the contracts and their tests, linked from the how-it-works page. Empty hides the link. */
 export const contractsRepoUrl = process.env.NEXT_PUBLIC_CONTRACTS_REPO?.trim() ?? '';
 
+/** The commit this build was made from; the GitHub link opens the source at it. Empty: the repository's default branch. */
+export const buildCommit = process.env.NEXT_PUBLIC_BUILD_COMMIT?.trim() ?? '';
+
 /** The public docs (GitBook). The header's Docs link opens it; empty keeps the site's own /docs page. */
 export const docsUrl = process.env.NEXT_PUBLIC_DOCS_URL?.trim() ?? '';

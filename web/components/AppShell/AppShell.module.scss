@@ -85,6 +85,13 @@ $mono: var(--font-landing-mono), ui-monospace, Menlo, monospace;
   min-width: 0;
 }
 
+// The build's commit beside the GitHub link: muted, so it reads as a reference, not a second label.
+.commit {
+  margin-left: 6px;
+  color: var(--color-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
 // Sidebar
 .side {
   position: sticky;
