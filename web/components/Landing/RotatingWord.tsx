@@ -7,11 +7,9 @@ import { prefersReducedMotion } from '@/lib/utils/motion';
 
 import styles from './Landing.module.scss';
 
-/** The first word holds FIRST_HOLD_MS, then every hold is GROWTH times longer, up to MAX_HOLD_MS: quick turns when
- *  the page opens, slowing down after. */
-const FIRST_HOLD_MS = 1200;
-const GROWTH = 1.3;
-const MAX_HOLD_MS = 8000;
+/** The first word holds FIRST_HOLD_MS so it is read, then the words take turns every HOLD_MS. */
+const FIRST_HOLD_MS = 3000;
+const HOLD_MS = 7000;
 
 /**
  * The hero's emphasised word, cross-fading into the next word of `words` and back. All words sit in the same place
@@ -24,14 +22,12 @@ const RotatingWord: React.FC<{ words: readonly string[] }> = ({ words }) => {
 
   useEffect(() => {
     if (words.length < 2 || prefersReducedMotion()) return;
-    let hold = FIRST_HOLD_MS;
     let timer = 0;
     const turn = () => {
       setShown((now) => (now + 1) % words.length);
-      hold = Math.min(MAX_HOLD_MS, hold * GROWTH);
-      timer = window.setTimeout(turn, hold);
+      timer = window.setTimeout(turn, HOLD_MS);
     };
-    timer = window.setTimeout(turn, hold);
+    timer = window.setTimeout(turn, FIRST_HOLD_MS);
     return () => window.clearTimeout(timer);
   }, [words.length]);
 
