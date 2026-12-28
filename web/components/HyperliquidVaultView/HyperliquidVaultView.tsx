@@ -39,6 +39,7 @@ import { depositorsText } from '@/lib/vaults/discover';
 import { depositStateOfDetails } from '@/lib/vaults/depositGate';
 import { DAY } from '@/lib/vaults/stats';
 import Button, { buttonClass } from '@/ui/Button/Button';
+import Tag from '@/ui/Tag/Tag';
 
 import styles from './HyperliquidVaultView.module.scss';
 
@@ -206,9 +207,9 @@ const HyperliquidVaultView: React.FC<{ vault: Address }> = ({ vault }) => {
             <span title={t('native')}>
               <ModeTag vault={{ mode: 'hyperliquid' }} />
             </span>
-            <span className={fs.pill}>{child ? t('childVault') : protocol ? t('protocol') : t('leaderVault')}</span>
-            <span
-              className={clsx(fs.pill, deposits.state !== 'open' && fs.pillStop)}
+            <Tag tone="accent">{child ? t('childVault') : protocol ? t('protocol') : t('leaderVault')}</Tag>
+            <Tag
+              tone={deposits.state === 'open' ? 'accent' : 'down'}
               title={deposits.reason ? depositReason({ depositReason: deposits.reason }) : undefined}
             >
               {deposits.state === 'closed'
@@ -218,7 +219,7 @@ const HyperliquidVaultView: React.FC<{ vault: Address }> = ({ vault }) => {
                   : deposits.state === 'unknown'
                     ? t('checking')
                     : t('open')}
-            </span>
+            </Tag>
           </div>
         </div>
         <div className={fs.vacts}>

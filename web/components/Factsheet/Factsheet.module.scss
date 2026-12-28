@@ -121,26 +121,6 @@
   }
 }
 
-.pill {
-  display: inline-flex;
-  align-items: center;
-  height: 20px;
-  padding: 0 7px;
-  border-radius: variables.$radiusChip;
-  background: var(--app-accent-wash);
-  color: variables.$accent;
-  font-family: var(--app-mono);
-  font-size: variables.$textSize2XS;
-  font-weight: variables.$weightMedium;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-}
-
-.pillStop {
-  background: var(--app-down-wash);
-  color: variables.$negative;
-}
-
 .ver {
   color: variables.$textMuted;
   font-size: variables.$textSizeS;

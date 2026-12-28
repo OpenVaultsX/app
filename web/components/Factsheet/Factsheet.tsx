@@ -42,6 +42,7 @@ import { kindOfMode } from '@/lib/vaults/kinds';
 import { gapOf } from '@/lib/vaults/stats';
 import Button, { buttonClass } from '@/ui/Button/Button';
 import DotBar from '@/ui/DotBar/DotBar';
+import Tag from '@/ui/Tag/Tag';
 
 import styles from './Factsheet.module.scss';
 import FactsheetTabs, { type FactsheetTab } from './FactsheetTabs';
@@ -188,9 +189,9 @@ const Factsheet: React.FC<{ vault: Address }> = ({ vault }) => {
               </button>
             </span>
             <ModeTag vault={{ mode: strict ? 'public' : 'api' }} />
-            <span className={clsx(styles.pill, details.state.emergency && styles.pillStop)}>
+            <Tag tone={details.state.emergency ? 'down' : 'accent'}>
               {details.state.emergency ? t('stopped') : t('live')}
-            </span>
+            </Tag>
             {stat ? <RiskBadge vault={stat} /> : null}
             {explorer ? (
               <a
