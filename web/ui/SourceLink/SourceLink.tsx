@@ -1,7 +1,7 @@
 import React from 'react';
 import clsx from 'clsx';
 
-import { contractsRepoUrl } from '@/lib/config/network';
+import { repoFileUrl } from '@/lib/config/network';
 import { SOURCES, type SourceRef } from '@/lib/contracts/generated/sources';
 
 import styles from './SourceLink.module.scss';
@@ -43,10 +43,12 @@ const SourceLink: React.FC<Props> = ({ symbol, at, children, className }) => {
     </>
   );
 
-  return contractsRepoUrl ? (
+  // Source paths are relative to contracts/ (scripts/sync-sources.mjs).
+  const href = repoFileUrl(`contracts/${ref.file}`, ref.line);
+  return href ? (
     <a
       className={clsx(styles.code, styles.link, className)}
-      href={`${contractsRepoUrl}/${ref.file}#L${ref.line}`}
+      href={href}
       target="_blank"
       rel="noreferrer"
     >

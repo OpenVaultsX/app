@@ -2,14 +2,17 @@
 // Writes the generated pages of the GitBook docs (../gitbook): one reference page per contract, from the same data as
 // the site's /docs (lib/contracts/generated/docs.ts, built by sync-docs.mjs), and the table of invariants. The other
 // GitBook pages are written by hand. Run with `npm run contracts:sync`.
-// CONTRACTS_REPO (e.g. https://github.com/<org>/<repo>/blob/main/contracts) turns file:line into links.
+// CONTRACTS_REPO (the repository root, e.g. https://github.com/<org>/<repo>, as the site's NEXT_PUBLIC_CONTRACTS_REPO)
+// turns file:line into links to main.
 
 import fs from 'node:fs';
 import path from 'node:path';
 
 const web = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
 const book = path.resolve(web, '../gitbook');
-const repo = (process.env.CONTRACTS_REPO ?? process.env.NEXT_PUBLIC_CONTRACTS_REPO ?? '').trim().replace(/\/$/, '');
+const root = (process.env.CONTRACTS_REPO ?? process.env.NEXT_PUBLIC_CONTRACTS_REPO ?? '').trim().replace(/\/$/, '');
+// Contract paths are relative to contracts/; links go to main, the branch the docs are committed on.
+const repo = root ? `${root}/blob/main/contracts` : '';
 
 const readTsJson = (file, marker) => {
   const text = fs.readFileSync(path.join(web, file), 'utf8');
