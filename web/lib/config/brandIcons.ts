@@ -6,7 +6,7 @@
 export const ICON_GROUPS = [
   {
     key: 'final',
-    ids: ['mark-phosphor', 'mark-d-green-gold'],
+    ids: ['mark-bold', 'mark-phosphor', 'mark-d-green-gold'],
   },
   {
     key: 'v8',
@@ -180,10 +180,10 @@ export const ICON_GROUPS = [
 ] as const;
 
 export const BRAND_ICONS: readonly string[] = ICON_GROUPS.flatMap((group) => group.ids);
-export const DEFAULT_ICON = 'mark-phosphor';
+export const DEFAULT_ICON = 'mark-bold';
 
 /** Marks drawn in their own colours (SVG): shown as they are, not recoloured to the palette's accent. */
-export const FULL_COLOUR_ICONS: readonly string[] = ['mark-phosphor', 'mark-d-green-gold'];
+export const FULL_COLOUR_ICONS: readonly string[] = ['mark-bold', 'mark-phosphor', 'mark-d-green-gold'];
 
 export const iconUrl = (id: string) =>
   `${process.env.NEXT_PUBLIC_BASE_PATH ?? ''}/brand/icons/${id}.${FULL_COLOUR_ICONS.includes(id) ? 'svg' : 'png'}`;
