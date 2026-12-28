@@ -63,7 +63,12 @@ type Menu = { x: number; y: number; price: number; time: number | null };
 
 const PriceChart: React.FC<Props> = ({ coin, interval, fills, position, orders, priceDecimals }) => {
   const t = useTranslations('Terminal');
-  const { candles, last } = useCandles(coin, interval);
+  const { candles, last, loadOlder } = useCandles(coin, interval);
+  const loadOlderRef = useRef(loadOlder);
+  loadOlderRef.current = loadOlder;
+  // The first bar and the bar count the series was last given: a longer series that starts earlier is older history
+  // prepended, and the view keeps its place instead of fitting again.
+  const shown = useRef<{ first: number; count: number } | null>(null);
   const wrap = useRef<HTMLDivElement>(null);
   const container = useRef<HTMLDivElement>(null);
   const chart = useRef<IChartApi | null>(null);
@@ -144,10 +149,16 @@ const PriceChart: React.FC<Props> = ({ coin, interval, fills, position, orders, 
       });
     });
     chart.current = instance;
+    // Dragging back to within a few bars of the first one held fetches the page before it.
+    const onRange = (range: { from: number } | null) => {
+      if (range && range.from < 10) loadOlderRef.current();
+    };
+    instance.timeScale().subscribeVisibleLogicalRangeChange(onRange);
     lines.current = [];
     return () => {
       instance.remove();
       chart.current = null;
+      shown.current = null;
       series.current = null;
       volume.current = null;
       markers.current = null;
@@ -155,9 +166,17 @@ const PriceChart: React.FC<Props> = ({ coin, interval, fills, position, orders, 
   }, [colors]);
 
   useEffect(() => {
+    const scale = chart.current?.timeScale();
+    const before = shown.current;
+    const range = scale?.getVisibleLogicalRange() ?? null;
     series.current?.setData(candles.map((c) => ({ ...c, time: c.time as UTCTimestamp })));
     volume.current?.setData(candles.map(toVolume));
-    if (candles.length) chart.current?.timeScale().fitContent();
+    const prepended = before && candles.length > before.count && (candles[0]?.time ?? 0) < before.first;
+    if (prepended && range) {
+      const added = candles.length - before.count;
+      scale?.setVisibleLogicalRange({ from: range.from + added, to: range.to + added });
+    } else if (candles.length) scale?.fitContent();
+    shown.current = candles.length ? { first: candles[0].time, count: candles.length } : null;
     // toVolume only changes with colors, which recreates the chart and reruns this.
   }, [candles, colors]);
 
