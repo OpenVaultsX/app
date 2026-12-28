@@ -95,7 +95,7 @@ export function useVaultList(enabled = true) {
       minShareBps: Number(minShare),
       price: price ?? 0n,
       entryFeeBps: 0,
-      platformEntryFeeBps: 0,
+      platformEntryFeePpm: 0,
       isLeader: false,
     });
     return cap !== null && cap < MIN_USEFUL_DEPOSIT;

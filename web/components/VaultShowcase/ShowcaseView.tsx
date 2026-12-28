@@ -14,6 +14,7 @@ import { vaultProfilesAddress } from '@/lib/hooks/useVaultProfile';
 import { METRICS, accentOf, avatarSrc, metricsOf, type MetricKey, type ProfileFormValues } from '@/lib/types/profile';
 import {
   formatBps,
+  formatPpm,
   formatCompactUsd,
   formatDuration,
   formatFraction,
@@ -100,10 +101,10 @@ const ShowcaseView: React.FC<Props> = ({ vault, details, profile, numbers, updat
       case 'fees':
         return {
           value: t('value.performance', { fee: formatBps(details.performanceFeeBps) }),
-          note: t(details.platformEntryFeeBps > 0 ? 'note.feesPlatform' : 'note.fees', {
+          note: t(details.platformEntryFeePpm > 0 ? 'note.feesPlatform' : 'note.fees', {
             entry: formatBps(details.entryFeeBps),
             close: formatBps(details.closeFeeBps),
-            platform: formatBps(details.platformEntryFeeBps),
+            platform: formatPpm(details.platformEntryFeePpm),
           }),
         };
       case 'lockup':

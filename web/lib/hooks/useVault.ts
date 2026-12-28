@@ -19,8 +19,8 @@ export type VaultDetails = {
   sharePrice: bigint | null;
   performanceFeeBps: number;
   entryFeeBps: number;
-  /** Platform fee on deposits, sent to the FeeRouter. */
-  platformEntryFeeBps: number;
+  /** Platform fee on deposits, in millionths (1 = 0.0001%), sent to the FeeRouter (less the referrer's part). */
+  platformEntryFeePpm: number;
   closeFeeBps: number;
   minLeaderShareBps: number;
   maxDrawdownBps: number;

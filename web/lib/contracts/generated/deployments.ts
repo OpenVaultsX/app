@@ -2,7 +2,7 @@
 
 import type { Address } from 'viem';
 
-export type Deployment = { chainId: number; startBlock: number; factory: Address; feeRouter: Address; implementation: Address; accountFactory?: Address; vaultProfiles?: Address; localCore?: Address; localMarkets?: string[]; localSpots?: number[] };
+export type Deployment = { chainId: number; startBlock: number; factory: Address; feeRouter: Address; implementation: Address; accountFactory?: Address; vaultProfiles?: Address; referralRouter?: Address; localCore?: Address; localMarkets?: string[]; localSpots?: number[] };
 
 export const deployments: Record<number, Deployment> = {
   "999": {
@@ -13,31 +13,5 @@ export const deployments: Record<number, Deployment> = {
     "implementation": "0x595e89867F9501B72e894DE42D2ef64B1A5623fD",
     "startBlock": 54971579,
     "vaultProfiles": "0xe642F9b4e35c97E032bc0e8d0b7F75777Bc3e0ce"
-  },
-  "31337": {
-    "accountFactory": "0x67d269191c92Caf3cD7723F116c85e6E9bf55933",
-    "chainId": 31337,
-    "factory": "0x09635F643e140090A9A8Dcd712eD6285858ceBef",
-    "feeRouter": "0x4ed7c70F96B99c776995fB64377f0d4aB3B0e1C1",
-    "implementation": "0x7a2088a1bFc9d81c55368AE168C2C02570cB814F",
-    "startBlock": 7,
-    "vaultProfiles": "0xE6E340D132b5f46d1e472DebcD681B2aBc16e57E",
-    "localCore": "0x5FbDB2315678afecb367f032d93F642f64180aa3",
-    "localMarkets": [
-      "BTC",
-      "ETH",
-      "SOL",
-      "XRP",
-      "NEAR",
-      "HYPE",
-      "ZEC",
-      "LIT"
-    ],
-    "localSpots": [
-      107,
-      142,
-      151,
-      156
-    ]
   }
 };

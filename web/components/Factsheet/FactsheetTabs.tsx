@@ -30,6 +30,7 @@ import { TradingMode } from '@/lib/types/vault';
 import {
   DATE_LOCALE,
   formatBps,
+  formatPpm,
   formatCompactUsd,
   formatDay,
   formatDuration,
@@ -405,7 +406,7 @@ const Terms: React.FC<Props> = ({ vault, details, stat }) => {
           )}
           {row(t('terms.performance'), formatBps(details.performanceFeeBps), t('terms.performanceHelp'))}
           {row(t('terms.entry'), formatBps(details.entryFeeBps), t('terms.entryHelp'))}
-          {row(t('terms.platformEntry'), formatBps(details.platformEntryFeeBps), t('terms.platformEntryHelp'))}
+          {row(t('terms.platformEntry'), formatPpm(details.platformEntryFeePpm), t('terms.platformEntryHelp'))}
           {row(t('terms.close'), formatBps(details.closeFeeBps), t('terms.closeHelp'))}
           {strict ? row(t('terms.slippage'), formatBps(details.closeSlippageBps), t('terms.slippageHelp')) : null}
           {row(

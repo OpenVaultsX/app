@@ -94,8 +94,11 @@ TARGET=0x07fd993f0fa3a185f7207adccd29f7a87404689d   # the Hyperliquid vault of p
 # The rehearsal's platform: Deploy.s.sol takes these
 CREATION_FEE=1500000000000000
 MIN_CORE_GAS=50000000000000000
-PLATFORM_ENTRY_FEE_BPS=1
+PLATFORM_ENTRY_FEE_PPM=100
 PLATFORM_FEE_SHARE_BPS=500
+REFERRAL_CREATION_SHARE_BPS=5000
+REFERRAL_ENTRY_SHARE_BPS=10000
+REFERRAL_PERF_SHARE_BPS=6000
 ACCOUNT_ENTRY_FEE_BPS=1
 BUILDER=0x0000000000000000000000000000000000000000
 BUILDER_MAX_FEE_RATE=50
@@ -236,8 +239,9 @@ def forge(script, extra):
 
 def deploy():
     """Deploy.s.sol with the platform settings of rehearsal.env, on big blocks: the contracts do not fit a small one."""
-    names = ("CREATION_FEE", "MIN_CORE_GAS", "PLATFORM_ENTRY_FEE_BPS", "PLATFORM_FEE_SHARE_BPS", "ACCOUNT_ENTRY_FEE_BPS",
-             "BUILDER", "BUILDER_MAX_FEE_RATE")
+    names = ("CREATION_FEE", "MIN_CORE_GAS", "PLATFORM_ENTRY_FEE_PPM", "PLATFORM_FEE_SHARE_BPS", "ACCOUNT_ENTRY_FEE_BPS",
+             "BUILDER", "BUILDER_MAX_FEE_RATE", "REFERRAL_CREATION_SHARE_BPS", "REFERRAL_ENTRY_SHARE_BPS",
+             "REFERRAL_PERF_SHARE_BPS")
     values = settings()
     if missing := [n for n in names if not values.get(n)]:
         sys.exit(f"set {', '.join(missing)} in {SETTINGS}")
@@ -350,8 +354,9 @@ def tools():
 # ---------------------------------------------------------------- production
 
 PRODUCTION = os.path.normpath(os.path.join(HERE, "../../../deploy/mainnet.env"))
-PLATFORM = ("OWNER", "CREATION_FEE", "MIN_CORE_GAS", "PLATFORM_ENTRY_FEE_BPS", "PLATFORM_FEE_SHARE_BPS", "ACCOUNT_ENTRY_FEE_BPS",
-            "BUILDER", "BUILDER_MAX_FEE_RATE")
+PLATFORM = ("OWNER", "CREATION_FEE", "MIN_CORE_GAS", "PLATFORM_ENTRY_FEE_PPM", "PLATFORM_FEE_SHARE_BPS", "ACCOUNT_ENTRY_FEE_BPS",
+            "BUILDER", "BUILDER_MAX_FEE_RATE", "REFERRAL_CREATION_SHARE_BPS", "REFERRAL_ENTRY_SHARE_BPS",
+            "REFERRAL_PERF_SHARE_BPS")
 PRODUCTION_GAS = HYPE // 20  # what W1 needs for the deploy on big blocks, with room: it took 0.0043 HYPE at 0.1 gwei
 
 

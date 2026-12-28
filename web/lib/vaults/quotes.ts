@@ -59,7 +59,7 @@ export function depositCapFor(details: VaultDetails, leaderShares: bigint, isLea
     minShareBps: details.minLeaderShareBps,
     price: details.sharePrice ?? 0n,
     entryFeeBps: details.entryFeeBps,
-    platformEntryFeeBps: details.platformEntryFeeBps,
+    platformEntryFeePpm: details.platformEntryFeePpm,
     isLeader,
   });
 }

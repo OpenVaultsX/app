@@ -10,7 +10,7 @@ import { chain } from '@/lib/config/network';
 import { useMarkets } from '@/lib/hooks/useMarkets';
 import { useVault } from '@/lib/hooks/useVault';
 import { TradingMode } from '@/lib/types/vault';
-import { formatBps, formatDuration, shortAddress } from '@/lib/utils/format';
+import { formatBps, formatDuration, formatPpm, shortAddress } from '@/lib/utils/format';
 import { drawdownStopOff } from '@/lib/vaults/math';
 import type { VaultStats } from '@/lib/vaults/stats';
 
@@ -60,8 +60,8 @@ const TermsTable: React.FC<{ address: Address }> = ({ address }) => {
       note: t('terms.rows.performanceFeeNote'),
     },
     { label: t('terms.rows.entryFee'), value: formatBps(details.entryFeeBps), note: t('terms.rows.entryFeeNote') },
-    ...(details.platformEntryFeeBps > 0
-      ? [{ label: t('terms.rows.platformFee'), value: formatBps(details.platformEntryFeeBps) }]
+    ...(details.platformEntryFeePpm > 0
+      ? [{ label: t('terms.rows.platformFee'), value: formatPpm(details.platformEntryFeePpm) }]
       : []),
     { label: t('terms.rows.closeFee'), value: formatBps(details.closeFeeBps), note: t('terms.rows.closeFeeNote') },
     {

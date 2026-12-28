@@ -37,7 +37,7 @@ const TermsPreview: React.FC<{ fees: PlatformFees | null }> = ({ fees }) => {
   const [drawdown, setDrawdown] = useState(12);
   const [ret, setRet] = useState(20);
 
-  const platformEntryPct = (fees?.platformEntryFeeBps ?? 0) / 100;
+  const platformEntryPct = (fees?.platformEntryFeePpm ?? 0) / 10_000;
   const platformSharePct = (fees?.platformFeeShareBps ?? 0) / 100;
   const result = depositExample({
     deposit: DEPOSIT,

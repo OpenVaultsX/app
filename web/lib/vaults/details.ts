@@ -21,7 +21,7 @@ export const VAULT_DETAIL_READS = [
   'maxOrderNotionalBps',
   'builder',
   'lists',
-  'platformEntryFeeBps',
+  'platformEntryFeePpm',
   'lockupSeconds',
   'liquidityBufferBps',
 ] as const;
@@ -51,7 +51,7 @@ export function parseVaultDetails(data: readonly Read[] | undefined): VaultDetai
     maxOrderNotionalBps: result(12, 0),
     builder: result(13, zeroAddress as Address),
     markets: result<readonly [readonly number[], ...unknown[]] | null>(14, null)?.[0] ?? [],
-    platformEntryFeeBps: result(15, 0),
+    platformEntryFeePpm: result(15, 0),
     lockupSeconds: result(16, 0),
     liquidityBufferBps: result(17, 0),
   };

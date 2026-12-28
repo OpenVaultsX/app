@@ -14,6 +14,7 @@ const artifacts = {
   vaultAccountAbi: 'VaultAccount.sol/VaultAccount.json',
   vaultAccountFactoryAbi: 'VaultAccountFactory.sol/VaultAccountFactory.json',
   vaultProfilesAbi: 'VaultProfiles.sol/VaultProfiles.json',
+  referralRouterAbi: 'ReferralRouter.sol/ReferralRouter.json',
 };
 
 // Dev only: the simulated HyperCore used by scripts/devnet.sh (compiled from contracts/script/local).
@@ -86,6 +87,7 @@ const groups = Object.entries({
   accountConstants: 'src/VaultAccountFactory.sol',
   vaultAccountConstants: 'src/VaultAccount.sol',
   profileConstants: 'src/VaultProfiles.sol',
+  referralConstants: 'src/ReferralRouter.sol',
   ordersConstants: 'src/libraries/CoreOrders.sol',
   valuationConstants: 'src/libraries/CoreValuation.sol',
 }).map(([name, file]) => ({
@@ -131,7 +133,7 @@ fs.writeFileSync(
   path.join(outDir, 'deployments.ts'),
   header +
     "import type { Address } from 'viem';\n\n" +
-    'export type Deployment = { chainId: number; startBlock: number; factory: Address; feeRouter: Address; implementation: Address; accountFactory?: Address; vaultProfiles?: Address; localCore?: Address; localMarkets?: string[]; localSpots?: number[] };\n\n' +
+    'export type Deployment = { chainId: number; startBlock: number; factory: Address; feeRouter: Address; implementation: Address; accountFactory?: Address; vaultProfiles?: Address; referralRouter?: Address; localCore?: Address; localMarkets?: string[]; localSpots?: number[] };\n\n' +
     `export const deployments: Record<number, Deployment> = ${JSON.stringify(deployments, null, 2)};\n`,
 );
 console.log(`Synced ${Object.keys(artifacts).length} ABIs and ${Object.keys(deployments).length} deployments.`);

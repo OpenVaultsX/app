@@ -121,10 +121,12 @@ the site works without it. The site is run by the project's contributors; there 
 
 | Contract                                                                              | Source                                  | Reference                                           |
 | ------------------------------------------------------------------------------------- | --------------------------------------- | --------------------------------------------------- |
-| `OpenVault`: one vault, shares, views; forwards to the three modules below            | [src](contracts/src/OpenVault.sol)      | [docs](gitbook/reference/contracts/OpenVault.md)    |
-| `OpenVaultQueue`: deposits, withdrawals, closing for a withdrawal                     | [src](contracts/src/OpenVaultQueue.sol) |                                                     |
+| `OpenVault`: one vault, shares, views; forwards to the four modules below             | [src](contracts/src/OpenVault.sol)      | [docs](gitbook/reference/contracts/OpenVault.md)    |
+| `OpenVaultQueue`: withdrawals, closing for a withdrawal                               | [src](contracts/src/OpenVaultQueue.sol) |                                                     |
 | `OpenVaultOps`: leader, orders, trading key                                           | [src](contracts/src/OpenVaultOps.sol)   |                                                     |
-| `OpenVaultStop`: stop, closes after it, distribution, recovery                        | [src](contracts/src/OpenVaultStop.sol)  |                                                     |
+| `OpenVaultStop`: stop, closes after it, recovery                                      | [src](contracts/src/OpenVaultStop.sol)  |                                                     |
+| `OpenVaultHolders`: deposits (referral codes), distribution after a stop              | [src](contracts/src/OpenVaultHolders.sol) |                                                   |
+| `ReferralRouter`: referral codes, referrers, referrers' balances                      | [src](contracts/src/ReferralRouter.sol) | [docs](gitbook/reference/contracts/ReferralRouter.md) |
 | `VaultFactory`: creates vaults, platform settings for new vaults                      | [src](contracts/src/VaultFactory.sol)   | [docs](gitbook/reference/contracts/VaultFactory.md) |
 | `FeeRouter`: platform treasury                                                        | [src](contracts/src/FeeRouter.sol)      | [docs](gitbook/reference/contracts/FeeRouter.md)    |
 | `VaultAccount(Factory)`: a depositor's own HyperCore account for Hyperliquid's vaults | [src](contracts/src/VaultAccount.sol)   | [docs](gitbook/reference/contracts/VaultAccount.md) |

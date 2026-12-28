@@ -4,6 +4,7 @@ export {
   feeRouterAbi,
   openVaultAbi,
   localCoreAbi,
+  referralRouterAbi,
   vaultFactoryAbi,
   vaultAccountAbi,
   vaultAccountFactoryAbi,

@@ -162,7 +162,9 @@
         "off": "off",
         "none": "none",
         "platform": "the platform keeps {pct} of it",
-        "fixed": "Written into the vault contract at creation; no one can change them later."
+        "fixed": "Written into the vault contract at creation; no one can change them later.",
+        "referral": "Referral code",
+        "referralNote": "written into the vault: {owner} shares the platform’s fees"
       },
       "steps": {
         "label": "Steps",
@@ -174,7 +176,9 @@
         "seed": "Seed & create"
       },
       "back": "Back",
-      "continue": "Continue"
+      "continue": "Continue",
+      "referralHint": "Optional. The code of whoever sent you here: its owner gets part of the platform’s fees on this vault, out of the platform’s part. You pay the same.",
+      "referralUnknown": "Nobody has registered that referral code. Clear it or type another."
     },
     "VaultOverview": {
       "agent": "API vault",
@@ -984,7 +988,12 @@
         "BadLink": "A link must start with https:// (the avatar may also use ipfs://).",
         "UnknownAccent": "That colour is not in the palette.",
         "UnknownMetrics": "That figure is not in the list.",
-        "NoProfile": "This vault has no showcase to remove."
+        "NoProfile": "This vault has no showcase to remove.",
+        "UnknownReferralCode": "Nobody has registered that referral code.",
+        "CodeTaken": "That referral code is taken.",
+        "AlreadyRegistered": "This wallet has a referral code already.",
+        "InvalidCode": "A referral code is 3 to 32 characters: letters, digits and dashes.",
+        "NothingToClaim": "Nothing to claim yet."
       },
       "emergencyClose": {
         "title": "Close what is left of every position"
@@ -1044,6 +1053,18 @@
       },
       "moveDexUsdc": {
         "title": "Move USDC margin to a HIP-3 dex"
+      },
+      "registerCode": {
+        "title": "Register a referral code",
+        "note": "The code is yours for good; nobody else can take it."
+      },
+      "setReferrer": {
+        "title": "Set your referrer",
+        "note": "Once set it holds for every vault and cannot be changed."
+      },
+      "claimReferral": {
+        "title": "Claim referral earnings",
+        "note": "Sends the USDC and HYPE the router holds for you to your wallet."
       }
     },
     "Emergency": {
@@ -1997,11 +2018,12 @@
               "Performance fee, set by the leader: up to 50% of a depositor’s profit. Profit is counted per depositor, as the share price at withdrawal above the average price that depositor paid per share, fees included. It is taken in vault shares when the depositor withdraws, and never when the share price is at or below their entry price. The leader and the platform pay none on their own shares.",
               "Entry fee, set by the leader: up to 1% of each deposit. It stays in the vault, to the benefit of those who already hold shares.",
               "Close fee, set by the leader: up to 1% of the value of positions closed for a withdrawal. It stays in the vault.",
-              "Platform share of the performance fee (platformFeeShareBps): at most 50% of the performance fee. It comes out of the leader’s fee, not on top of it, and goes to the FeeRouter in vault shares.",
-              "Platform entry fee (platformEntryFeeBps): at most 1% of each deposit, paid in USDC to the FeeRouter.",
+              "Platform share of the performance fee (platformFeeShareBps): at most 50% of the performance fee. It comes out of the leader’s fee, not on top of it, and goes to the FeeRouter in vault shares, less the referrer’s part described below.",
+              "Platform entry fee (platformEntryFeePpm): at most 1% of each deposit, set in millionths (100 = 0.01%), paid in USDC to the FeeRouter, less the referrer’s part described below.",
               "Creation fee: a fixed amount of HYPE the leader pays to create a vault.",
               "Builder fee: charged by Hyperliquid on orders sent through its API with the platform’s builder code, up to the rate the vault has approved. The VaultFactory contract caps that rate at 0.1% of an order’s notional. Orders a public vault sends through its contract carry no builder fee.",
-              "Referral: the Interface may set the platform’s Hyperliquid referral code on a vault’s account. Under Hyperliquid’s referral programme that account then gets a 4% discount on its trading fees for its first $25M of volume, and the code’s owner receives 10% of the account’s trading fees, less that discount. The vault pays no extra fee for it.",
+              "Hyperliquid referral: the Interface may set the platform’s Hyperliquid referral code on a vault’s account. Under Hyperliquid’s referral programme that account then gets a 4% discount on its trading fees for its first $25M of volume, and the code’s owner receives 10% of the account’s trading fees, less that discount. The vault pays no extra fee for it.",
+              "OpenVaults referral codes (ReferralRouter): anyone may register a code. When a leader creates a vault with a code, or a depositor deposits with one, the code’s owner receives a share of the platform’s fees on that vault or those deposits: of the creation fee, of the platform entry fee and of the platform’s part of the performance fee, at the rates the VaultFactory holds when the vault is created (each at most 100% of the platform’s part). The share comes out of the platform’s part; leaders and depositors pay exactly what they would without a code, and the leader’s own fees are untouched. A depositor’s referrer is recorded once, for every vault, and cannot be changed; a vault’s leader referrer is fixed at creation. A code never earns on its owner’s own deposits or vaults. The referrer’s part of a performance fee taken at a withdrawal is paid in vault shares to the referrer, who holds them as any depositor does; the rest is held by the router until the referrer claims it.",
               "Withdrawal closing cost: every withdrawal closes its share of the vault’s positions, and the withdrawer pays the close fee on the slices sent. In a public vault the withdrawal also holds back the worst case of those closes: the vault’s close slippage limit (at most 3%) plus the platform’s taker fee (0.05% by default). Once the closes are measured, the measured cost is kept, up to the amount held back, and the rest is paid back. If the cost cannot be measured, half of the amount held back is kept, at most 5% of the withdrawal, and the rest is paid back. In an API vault the withdrawer pays the close fee and the taker fee. What is kept stays in the vault.",
               "Hyperliquid’s own trading fees and HyperEVM gas apply as well."
             ]
@@ -2380,7 +2402,8 @@
         "testCases": "Test cases",
         "howItWorks": "How it works",
         "github": "GitHub",
-        "githubBuild": "Source of this build: commit {commit}"
+        "githubBuild": "Source of this build: commit {commit}",
+        "referrals": "Referrals"
       },
       "money": "Your money",
       "today": "today",
@@ -2755,7 +2778,12 @@
         "cta": "Deposit",
         "enter": "Enter an amount to continue.",
         "permit": "Your wallet asks for a signature (free), then the deposit.",
-        "once": "Your wallet asks once: the deposit."
+        "once": "Your wallet asks once: the deposit.",
+        "referral": "Referral code",
+        "referralHint": "Goes with this deposit: the code’s owner becomes your referrer in every vault and is paid out of the platform’s part of your fees. You pay the same.",
+        "referralEmpty": "Optional. The code of whoever sent you here; it costs you nothing.",
+        "referrer": "Referrer",
+        "referrerHint": "Set once, for every vault, by your first deposit with a code. Paid out of the platform’s part of your fees; you pay the same."
       },
       "wd": {
         "connect": "Your shares in this vault show up here.",
@@ -3483,6 +3511,61 @@
       "twap": "TWAP",
       "shareOf": "{share} of the vault",
       "shareHint": "The trade over the vault’s value: a share below 100 %, a multiple (×) above it"
+    },
+    "Referrals": {
+      "notDeployed": "No ReferralRouter on this network.",
+      "connect": "Connect a wallet to register a code or see what it earned.",
+      "reading": "Reading the router…",
+      "lead": "Anyone can register a code. A leader who creates a vault with your code, or a depositor who deposits with it, pays the same as without; the platform gives you {creation} of its creation fee, {entry} of its entry fee and {perf} of its part of the performance fee instead. Vaults credit the router at the moment a fee is paid; you claim whenever you like.",
+      "leadNoFees": "Anyone can register a code. Whoever creates a vault or deposits with it pays the same as without; a part of the platform’s fees goes to you instead, credited when each fee is paid.",
+      "field": {
+        "label": "Referral code",
+        "placeholder": "my-code",
+        "invalid": "3 to 32 characters: a-z, 0-9 and dashes.",
+        "checking": "Checking the router…",
+        "owner": "Registered to {owner}.",
+        "unknown": "Nobody has registered this code."
+      },
+      "code": {
+        "title": "Your code",
+        "yours": "Code",
+        "link": "Link",
+        "copy": "Copy",
+        "copied": "Copied",
+        "new": "Register a code",
+        "rules": "3 to 32 characters: a-z, 0-9 and dashes. One per wallet, kept for good.",
+        "taken": "That code is taken.",
+        "register": "Register",
+        "how": "A leader passes the code when creating a vault; a depositor with their first deposit, or on this page. Your own deposits and vaults earn nothing from your own code."
+      },
+      "referrer": {
+        "title": "Your referrer",
+        "set": "{referrer}, set for every vault.",
+        "none": "No referrer yet. A code set here or with your first deposit holds for every vault and cannot be changed.",
+        "save": "Set referrer",
+        "how": "Your referrer is paid out of the platform’s part of your fees. You pay the same with or without one."
+      },
+      "balances": {
+        "title": "Claimable",
+        "claim": "Claim to this wallet",
+        "how": "USDC from entry fees and from performance fees paid after a vault’s stop; HYPE from creation fees. Performance-fee shares paid at a withdrawal are yours in the vault itself: withdraw them on its page."
+      },
+      "credits": {
+        "title": "Credited so far",
+        "vault": "Vault",
+        "fee": "Fee",
+        "events": "Times",
+        "amount": "Total",
+        "kind": {
+          "creation": "Creation fee (HYPE)",
+          "entry": "Platform entry fee (USDC)",
+          "performance": "Performance fee after a stop (USDC)",
+          "shares": "Performance fee (vault shares)"
+        },
+        "empty": "Nothing credited yet.",
+        "unavailable": "The RPC did not return the event log. Balances above are read from the router itself.",
+        "how": "Read from the chain’s events: the router’s credits and the vaults’ share payments to this wallet."
+      }
     }
   }
 }

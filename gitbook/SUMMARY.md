@@ -31,6 +31,7 @@
   * [OpenVault](reference/contracts/OpenVault.md)
   * [VaultFactory](reference/contracts/VaultFactory.md)
   * [FeeRouter](reference/contracts/FeeRouter.md)
+  * [ReferralRouter](reference/contracts/ReferralRouter.md)
   * [VaultAccountFactory](reference/contracts/VaultAccountFactory.md)
   * [VaultAccount](reference/contracts/VaultAccount.md)
   * [VaultProfiles](reference/contracts/VaultProfiles.md)

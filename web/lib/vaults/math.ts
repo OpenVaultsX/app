@@ -7,6 +7,8 @@ import type { CorePositionView } from '@/lib/types/core';
  * Amounts in USDC (6 decimals), shares 18 decimals, prices USDC per share with 18 decimals.
  */
 export const BPS = V.BPS;
+/** Millionths: the platform entry fee's unit (1 = 0.0001%). */
+export const PPM = V.PPM;
 export const PRICE_SCALE = V.PRICE_SCALE;
 /** Durations in seconds. The taker fee, close retry delay and minimum withdrawal are platform tunables now
  *  (VaultFactory.tunables, lib/hooks/usePlatformTunables). */
@@ -30,9 +32,9 @@ export function depositQuote(input: {
   assets: bigint;
   price: bigint;
   entryFeeBps: number;
-  platformEntryFeeBps: number;
+  platformEntryFeePpm: number;
 }) {
-  const platformFee = (input.assets * BigInt(input.platformEntryFeeBps)) / BPS;
+  const platformFee = (input.assets * BigInt(input.platformEntryFeePpm)) / PPM;
   const net = input.assets - platformFee;
   const entryFee = (net * BigInt(input.entryFeeBps)) / BPS;
   const shares = input.price > 0n ? ((net - entryFee) * PRICE_SCALE) / input.price : 0n;
@@ -208,7 +210,7 @@ export function depositCap(input: {
   minShareBps: number;
   price: bigint;
   entryFeeBps: number;
-  platformEntryFeeBps: number;
+  platformEntryFeePpm: number;
   isLeader: boolean;
 }): bigint | null {
   const m = BigInt(input.minShareBps);
@@ -216,6 +218,6 @@ export function depositCap(input: {
   if (input.price === 0n) return 0n;
   const room = (input.leaderShares * BPS) / m - input.supply;
   if (room <= 0n) return 0n;
-  const keep = (BPS - BigInt(input.platformEntryFeeBps)) * (BPS - BigInt(input.entryFeeBps));
-  return (sharesValue(room, input.price) * BPS * BPS) / keep;
+  const keep = (PPM - BigInt(input.platformEntryFeePpm)) * (BPS - BigInt(input.entryFeeBps));
+  return (sharesValue(room, input.price) * PPM * BPS) / keep;
 }

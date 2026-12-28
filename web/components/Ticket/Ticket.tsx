@@ -7,21 +7,26 @@ import { formatUnits, zeroAddress, type Address, type TransactionReceipt } from 
 import { useReadContract } from 'wagmi';
 
 import UsdcShortfall from '@/components/FundWallet/UsdcShortfall';
+import ReferralCodeField from '@/components/Referrals/ReferralCodeField';
 import { DEPOSIT_PRICE_ROOM_BPS, WITHDRAW_SLIPPAGE_BPS } from '@/lib/config/constants';
 import { openVaultAbi } from '@/lib/contracts';
 import { useCoreAccount } from '@/lib/hooks/useCoreAccount';
 import { useNow } from '@/lib/hooks/useNow';
 import { useOpenMarkets } from '@/lib/hooks/useOpenMarkets';
+import { useStoredReferralCode } from '@/lib/hooks/useReferralCode';
+import { useCodeOwner, useReferralAccount } from '@/lib/hooks/useReferrals';
 import { usePlatformTunables } from '@/lib/hooks/usePlatformTunables';
 import { useVault, type UserPosition, type VaultDetails } from '@/lib/hooks/useVault';
 import { useVaultActions } from '@/lib/hooks/useVaultActions';
 import { useWithdrawFlow } from '@/lib/hooks/useWithdrawFlow';
 import { useWithdrawPreview } from '@/lib/hooks/useWithdrawPreview';
 import { txFlow } from '@/lib/txStatus';
+import { referralKey } from '@/lib/referrals/code';
 import { TradingMode, type Side } from '@/lib/types/vault';
 import {
   DATE_LOCALE,
   formatBps,
+  formatPpm,
   formatDay,
   formatDuration,
   formatSharePrice,
@@ -155,6 +160,12 @@ const DepositSide: React.FC<SideProps> = ({ vault, details, position, user, pric
     query: { refetchInterval: 15_000 },
   });
   const now = useNow(60_000);
+  // The referral code the visitor arrived with goes with their first deposit (it sets their referrer for every
+  // vault); once they have a referrer the deposit carries no code.
+  const referral = useReferralAccount(user === zeroAddress ? undefined : user);
+  const [storedCode, setStoredCode] = useStoredReferralCode();
+  const codeOwner = useCodeOwner(storedCode);
+  const sendCode = !referral.referrer && codeOwner.owner !== null ? referralKey(storedCode) : undefined;
 
   if (state.emergency) return <p className={styles.locked}>{t('dep.stopped')}</p>;
 
@@ -168,7 +179,7 @@ const DepositSide: React.FC<SideProps> = ({ vault, details, position, user, pric
     assets: value,
     price,
     entryFeeBps: details.entryFeeBps,
-    platformEntryFeeBps: details.platformEntryFeeBps,
+    platformEntryFeePpm: details.platformEntryFeePpm,
   });
   const needsApproval = position ? value > position.usdcAllowance : true;
   const error = closed
@@ -185,11 +196,11 @@ const DepositSide: React.FC<SideProps> = ({ vault, details, position, user, pric
     // Above this price (a move since the quote) the deposit reverts instead of buying in higher.
     const maxPrice = (price * (BPS + DEPOSIT_PRICE_ROOM_BPS)) / BPS;
     let sent = needsApproval
-      ? await actions.depositWithPermit(value, maxPrice)
-      : await actions.deposit(value, maxPrice);
+      ? await actions.depositWithPermit(value, maxPrice, sendCode)
+      : await actions.deposit(value, maxPrice, sendCode);
     if (!sent && needsApproval && actions.permitFailed()) {
       txFlow.start(2);
-      sent = (await actions.approveUsdc(value)) && (await actions.deposit(value, maxPrice));
+      sent = (await actions.approveUsdc(value)) && (await actions.deposit(value, maxPrice, sendCode));
     }
     if (sent) setAmount('');
   };
@@ -245,7 +256,7 @@ const DepositSide: React.FC<SideProps> = ({ vault, details, position, user, pric
         <dl className={styles.kv}>
           <dt title={t('dep.priceHint')}>{t('dep.price')}</dt>
           <dd>{price ? formatSharePrice(price) : '—'}</dd>
-          <dt>{t('dep.platformFee', { fee: formatBps(details.platformEntryFeeBps) })}</dt>
+          <dt>{t('dep.platformFee', { fee: formatPpm(details.platformEntryFeePpm) })}</dt>
           <dd>{value > 0n ? formatUsd(quote.platformFee) : '—'}</dd>
           {details.entryFeeBps ? (
             <>
@@ -261,7 +272,26 @@ const DepositSide: React.FC<SideProps> = ({ vault, details, position, user, pric
           </dd>
           <dt>{t('dep.performanceFee')}</dt>
           <dd>{t('dep.performanceValue', { fee: formatBps(details.performanceFeeBps) })}</dd>
+          {referral.referrer ? (
+            <>
+              <dt title={t('dep.referrerHint')}>{t('dep.referrer')}</dt>
+              <dd>{shortAddress(referral.referrer)}</dd>
+            </>
+          ) : sendCode ? (
+            <>
+              <dt title={t('dep.referralHint')}>{t('dep.referral')}</dt>
+              <dd>{storedCode}</dd>
+            </>
+          ) : null}
         </dl>
+        {user !== zeroAddress && referral.ready && !referral.referrer ? (
+          <ReferralCodeField
+            id="deposit-referral"
+            value={storedCode}
+            onChange={setStoredCode}
+            emptyHint={t('dep.referralEmpty')}
+          />
+        ) : null}
       </div>
       {user && value > 0n ? <UsdcShortfall amount={value} /> : null}
       <Button

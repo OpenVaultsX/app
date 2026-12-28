@@ -21,10 +21,27 @@ Every withdrawal closes its share of the positions and pays the leader's close f
 | Fee | Charged | Where in the code |
 |---|---|---|
 | Vault creation fee | Once, in HYPE, by the leader | `VaultFactory.setCreationFee` |
-| Platform fee on deposits | Optional, on deposits | `VaultFactory.setPlatformEntryFee`, `VaultAccountFactory.setPlatformEntryFee` |
+| Platform fee on deposits | Optional, on deposits; set in millionths of the deposit (100 = 0.01%), at most 1% | `VaultFactory.setPlatformEntryFee`, `VaultAccountFactory.setPlatformEntryFee` (that one in basis points) |
 | Share of performance fees | As vault shares to FeeRouter | `VaultFactory.setPlatformFeeShare` |
+| Referrers' shares | Out of each platform fee above, to the referrer; nothing added | `VaultFactory.setReferralShares` |
 
 Changes to a vault's platform fees apply only to vaults created afterwards. The platform entry fee on deposits into Hyperliquid's own vaults through a personal account (`VaultAccountFactory`, at most 1%) is different: a change applies to every such deposit from then on. The taker fee charged on a withdrawal's closes is one of six operational parameters every vault reads live from the factory (`setTunables`); the platform can set it from 0% to 0.2% (0.05% by default), and a change reaches existing vaults. See [Guarantees](../security/guarantees.md).
+
+## Referral codes
+
+Anyone can register a referral code on the `ReferralRouter` (3 to 32 characters: letters, digits and dashes; one per
+address, kept for good) and share it as a link. The code changes nothing for the person who uses it: a leader who
+creates a vault with a code pays the same creation fee, a depositor who deposits with one pays the same platform fee
+and the same performance fee. What changes is where the platform's part goes: the factory holds three shares, fixed
+into each vault at creation like its other fee settings, of the creation fee (to the owner of the leader's code), of
+the platform entry fee and of the platform's part of the performance fee (to the depositor's own referrer, else to
+the owner of the leader's code). Each share is at most 100% of the platform's part; the leader's own fees are never
+touched.
+
+A depositor's referrer is set once, for every vault, by their first deposit with a code or on the Referrals page, as
+Hyperliquid's one-time referrer, and cannot be changed afterwards. A code never earns on its owner's own deposits or
+vaults. The USDC and HYPE a referrer earned sit in the router until they claim them; the referrer's part of a
+performance fee taken at a withdrawal is paid as vault shares, which they hold and withdraw as any depositor does.
 
 ## Outside the contracts
 

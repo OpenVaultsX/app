@@ -7,10 +7,14 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { useTranslations } from 'next-intl';
 
 import { useHyperEvmBalances } from '@/lib/hooks/useHyperEvmBalances';
+import { useStoredReferralCode } from '@/lib/hooks/useReferralCode';
+import { useCodeOwner } from '@/lib/hooks/useReferrals';
 import { useMarkets } from '@/lib/hooks/useMarkets';
 import { createVaultSchema, TradingMode, type CreateVaultFormValues } from '@/lib/types/vault';
 import Button from '@/ui/Button/Button';
 import Input from '@/ui/Input/Input';
+
+import ReferralCodeField from '@/components/Referrals/ReferralCodeField';
 
 import CreatePreview from './CreatePreview';
 import ExposureField from './ExposureField';
@@ -41,7 +45,7 @@ const FIELDS: Record<StepKey, (keyof CreateVaultFormValues)[]> = {
     'minLeaderSharePct',
     'liquidityBufferPct',
   ],
-  seed: ['seedUsdc'],
+  seed: ['seedUsdc', 'referralCode'],
 };
 const STRICT_RULES: readonly PctKey[] = ['priceBandPct', 'maxOrderNotionalPct', 'maxDrawdownPct'];
 const TERMS: readonly PctKey[] = [
@@ -89,6 +93,13 @@ const CreateVaultForm: React.FC = () => {
     onSubmit,
     txError,
   } = useCreateVault(setValue, factoryReads.creationFee, factoryReads.minCoreGas);
+
+  // The referral code of the link the leader arrived with starts the field; they can edit or clear it.
+  const [storedCode, setStoredCode] = useStoredReferralCode();
+  useEffect(() => {
+    if (storedCode && !getFieldState('referralCode').isDirty) setValue('referralCode', storedCode);
+  }, [storedCode, getFieldState, setValue]);
+  const referral = useCodeOwner(watch('referralCode'));
 
   // The leader's minimum share starts at what the platform requires (Platform settings); the leader may raise it.
   useEffect(() => {
@@ -220,6 +231,17 @@ const CreateVaultForm: React.FC = () => {
           onChange={(value) => setValue('seedUsdc', value, { shouldValidate: true })}
           error={fieldError('seedUsdc')}
         />
+        <div className={styles.block}>
+          <ReferralCodeField
+            id="referralCode"
+            value={values.referralCode}
+            onChange={(code) => {
+              setValue('referralCode', code, { shouldValidate: true, shouldDirty: true });
+              setStoredCode(code);
+            }}
+            emptyHint={t('referralHint')}
+          />
+        </div>
         <SubmitPanel
           form={form}
           strict={strict}
@@ -229,6 +251,7 @@ const CreateVaultForm: React.FC = () => {
           step={txStep}
           termsSigned={termsSigned}
           txError={txError}
+          referralUnknown={referral.unknown}
         />
       </>
     );
@@ -276,6 +299,7 @@ const CreateVaultForm: React.FC = () => {
           values={values}
           shortLabel={shortLabel}
           platformShare={factoryReads.platformShare !== undefined ? factoryReads.platformShare / 10_000 : null}
+          referrer={referral.owner}
         />
       </form>
     </>

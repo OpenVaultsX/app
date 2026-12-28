@@ -12,18 +12,19 @@ const out = path.join(web, 'lib/contracts/generated/docs.ts');
 
 // In reading order: what a depositor meets first, then the platform, then the libraries.
 // OpenVault's state variables live in OpenVaultBase, and the code of its forwarded functions (with their modifiers)
-// in OpenVaultOps, OpenVaultQueue or OpenVaultStop.
+// in OpenVaultOps, OpenVaultQueue, OpenVaultStop or OpenVaultHolders.
 const CONTRACTS = [
   [
     'OpenVault',
     'src/OpenVault.sol',
     {
       base: 'src/OpenVaultBase.sol',
-      forward: ['src/OpenVaultOps.sol', 'src/OpenVaultQueue.sol', 'src/OpenVaultStop.sol'],
+      forward: ['src/OpenVaultOps.sol', 'src/OpenVaultQueue.sol', 'src/OpenVaultStop.sol', 'src/OpenVaultHolders.sol'],
     },
   ],
   ['VaultFactory', 'src/VaultFactory.sol'],
   ['FeeRouter', 'src/FeeRouter.sol'],
+  ['ReferralRouter', 'src/ReferralRouter.sol'],
   ['VaultAccountFactory', 'src/VaultAccountFactory.sol'],
   ['VaultAccount', 'src/VaultAccount.sol'],
   ['VaultProfiles', 'src/VaultProfiles.sol'],

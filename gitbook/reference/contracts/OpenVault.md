@@ -5,17 +5,19 @@
 
 A pooled trading vault whose funds live on its own HyperCore account (same address as this contract). Depositors hold ERC-20 shares. The leader can trade the account but has no way to withdraw it: funds leave HyperCore only through this contract, pro rata to shares.
 
-Deployed as an EIP-1167 clone by VaultFactory. Deposits and withdrawals are priced at once at the live share price (NAV read from HyperCore precompiles); a withdrawal closes its share of every position, and each is paid once the USDC is on HyperEVM. Withdrawals and the distribution after a stop are forwarded to OpenVaultQueue, the leader and trading functions to OpenVaultOps, and deposits, the stop, recovery, `prune`, `reactivate` and `approveBuilder` to OpenVaultStop (all shared by every vault), by DELEGATECALL; their code is there.
+Deployed as an EIP-1167 clone by VaultFactory. Deposits and withdrawals are priced at once at the live share price (NAV read from HyperCore precompiles); a withdrawal closes its share of every position, and each is paid once the USDC is on HyperEVM. Withdrawals and the distribution after a stop are forwarded to OpenVaultQueue, the leader and trading functions to OpenVaultOps, the stop, recovery, `prune`, `reactivate` and `approveBuilder` to OpenVaultStop, and deposits and the distribution after a stop to OpenVaultHolders (all shared by every vault), by DELEGATECALL; their code is there.
 
-Source: `src/OpenVault.sol:36`
+Source: `src/OpenVault.sol:37`
 
 ## Functions
 
 | Function | Restrictions | What it does |
 |---|---|---|
 | `initialize(tuple, tuple, address, uint256)` | once, at creation, takes HYPE | Called once by the factory right after cloning. The factory has already sent `seed` USDC here. msg.value is HYPE for the vault's HyperCore gas. |
+| `deposit(uint256, uint256, bytes32)` | — | `deposit` with a referral code (third argument, the code's bytes32 key as `ReferralRouter.key` gives it; 0 for none): the code's owner becomes the caller's referrer in every vault, for good, if they have none yet (`ReferralRouter.referrerOf`), and from then on gets the referrer's share of the platform's part of the caller's fees (`referralEntryShareBps`, `referralPerfShareBps`), out of the platform's part. A code nobody owns reverts `UnknownReferralCode`; the caller's own code is ignored. |
 | `deposit(uint256, uint256)` | — | Takes `assets` USDC and mints shares at once at the deposit price, minus the leader's entry fee (which stays in the vault); the platform's fee goes to the FeeRouter. The deposit price is the live share price with held perps (strict mode) valued at the side worse for the depositor: longs at the higher of mark and oracle, shorts at the lower (`quotePrices`). Reverts above `maxPrice` (the second argument, 18 decimals). The shares are locked for `lockupSeconds`, and for the platform's `coreCreditBlocks` in any case. The USDC first pays withdrawals waiting for theirs, then goes to the perp account as margin, except `liquidityBufferBps` of the NAV kept on HyperEVM (and all of it within `coreCreditBlocks` of USDC leaving HyperCore). Reverts `NotReady` while USDC sent to HyperCore in an earlier block does not show there yet; so does `withdraw`. |
 | `depositWithPermit(uint256, uint256, uint256, uint8, bytes32, bytes32)` | — | `deposit` with an EIP-2612 permit for the USDC instead of a separate approve transaction. |
+| `depositWithPermit(uint256, uint256, bytes32, uint256, uint8, bytes32, bytes32)` | — | `depositWithPermit` with a referral code (third argument), as `deposit` takes it. |
 | `withdraw(uint256, uint256, uint32[])` | — | Burns `shares` and fixes the USDC owed at once, at the withdrawal price: the live share price with held perps (strict mode) valued at the side worse for the leaver, longs at the lower of mark and oracle, shorts at the higher (`quotePrices`). First `performanceFeeBps` of the caller's gain above their entry price (`entryPrice`) moves to the leader and the platform as shares, as on Hyperliquid's vaults; the rest is burned. Every withdrawal closes its share of every position (a strict vault its own active markets, in this call when they are at most CLOSES_PER_CALL, otherwise through `processWithdrawal` and `closeFor`; an Agent-mode vault `markets`, the perp markets with positions; slices under the exchange's 10 USD minimum are skipped and not charged; slices are sized on the shares burned, after the performance fee) and pays `closeFeeBps` of the slices it sends, kept by the vault. A strict vault also holds back the worst case (`closeSlippageBps` + the platform's taker fee on that notional) and keeps only what its round's perp closes and token sales actually cost against their send blocks' mark and oracle, measured over all the round's calls (one measurement runs at a time and waits for a quiet account, so its closes may wait a few blocks); a round that cannot be measured keeps one fixed estimate, half the worst case and at most 5% of the withdrawal, from everyone alike. The rest is owed back as a later withdrawal record (`processWithdrawal` settles it; `closeCost` shows the state). An Agent-mode vault charges the taker fee instead. Reverts below the platform's `minWithdrawal` (unless it takes all the caller's shares), below `minAssets` (the second argument), while the shares are locked or the caller's last deposit is within `coreCreditBlocks`, while the vault is worth nothing at the leaver's side (`VaultInsolvent`, as a deposit then), or after a stop (`distribute` pays everyone then). Paid in the same call as far as HyperEVM holds the USDC (it pays at most 3 queued withdrawals, 1 when it sends its whole round itself); otherwise the USDC is asked from HyperCore and `processWithdrawal` (anyone, a block later) pays it, in request order. |
 | `claimHeld(address)` | — | Pays out to `to` what the USDC contract refused to send the caller earlier (see PaymentHeld). |
 | `checkpoint()` | — | Records the share price for the drawdown check. |
@@ -64,14 +66,16 @@ Source: `src/OpenVault.sol:36`
 | Name | Type | Notes |
 |---|---|---|
 | `BPS` | `uint256` | Basis points: 10,000 = 100%. |
-| `PRICE_SCALE` | `uint256` | Share price = USDC per whole share with 18 decimals: assets (6 dec) * PRICE_SCALE / shares (18 dec). |
-| `INITIAL_PRICE` | `uint256` | Share price at creation: 1 USDC per share (18 decimals). |
 | `OPS` | `address` | Shared OpenVaultOps the forwarded functions run in. Immutable in the implementation's code, so every clone forwards to the same one. |
+| `PPM` | `uint256` | Millionths: 1,000,000 = 100% (the platform entry fee's unit). |
+| `PRICE_SCALE` | `uint256` | Share price = USDC per whole share with 18 decimals: assets (6 dec) * PRICE_SCALE / shares (18 dec). |
+| `QUEUE` | `address` | Shared OpenVaultQueue the withdrawal and distribution functions run in. |
+| `INITIAL_PRICE` | `uint256` | Share price at creation: 1 USDC per share (18 decimals). |
 | `DEAD_SHARES` | `uint256` | Burned at creation so the share supply never returns to zero (inflation-attack guard). |
 | `DEAD_ADDRESS` | `address` | — |
-| `QUEUE` | `address` | Shared OpenVaultQueue the withdrawal and distribution functions run in. |
+| `STOP` | `address` | Shared OpenVaultStop the stop and recovery functions (and `prune`, `reactivate`, `approveBuilder`) run in. |
+| `HOLDERS` | `address` | Shared OpenVaultHolders the deposit and distribution functions run in. |
 | `MAX_ACTIVATION_CUT` | `uint256` | At activation the leader's shares are cut by what HyperCore took for opening the account (1 USDC, knowledge X3); more missing means the seed has not landed yet, and activation waits. No more slack than that: an account someone funded in advance could otherwise let the vault activate on a seed still on its way. |
-| `STOP` | `address` | Shared OpenVaultStop the deposit, stop and recovery functions (and `prune`, `reactivate`, `approveBuilder`) run in. |
 | `AGENT_NAME` | `string` | — |
 | `USDC_TOKEN` | `uint64` | USDC's token index on HyperCore. |
 | `WITHDRAWAL_GRACE` | `uint256` | A withdrawal still unpaid this long after its request, with HyperCore unable to free the USDC, lets anyone stop the vault. |
@@ -116,7 +120,7 @@ Source: `src/OpenVault.sol:36`
 | `platformFeeShareBps` | `uint16` | — |
 | `builder` | `address` | — |
 | `builderMaxFeeRate` | `uint64` | — |
-| `platformEntryFeeBps` | `uint16` | — |
+| `platformEntryFeePpm` | `uint32` | — |
 | `activated` | `bool` | — |
 | `emergency` | `bool` | — |
 | `agent` | `address` | — |
@@ -170,6 +174,10 @@ Source: `src/OpenVault.sol:36`
 | `distributionOwed` | `uint256` | — |
 | `pendingToCoreUntil` | `uint64` | Last block in which USDC sent to HyperCore (`pendingToCore`) may still count as in flight: fixed when it is sent, at least IN_FLIGHT_FLOOR_BLOCKS ahead. |
 | `cloidPlaced` | `uint64, uint64` | Strict mode: block and time each client order id was placed at, never cleared (an id is used once). |
+| `referralRouter` | `address` | Referrals (see ReferralRouter): the router that keeps each depositor's referrer and is credited with referrers' parts, the owner of the code the leader created the vault with (0: none), and the referrer's share of the platform entry fee and of the platform's part of a performance fee (basis points of that platform part), fixed at creation like the other fee settings. |
+| `leaderReferrer` | `address` | — |
+| `referralEntryShareBps` | `uint16` | — |
+| `referralPerfShareBps` | `uint16` | — |
 
 ## Events
 
@@ -203,6 +211,7 @@ Source: `src/OpenVault.sol:36`
 | `PerpDexAdded(uint32 indexed dex)` |
 | `PerpDexRemoved(uint32 indexed dex)` |
 | `PositionsReduced(uint256 indexed id, address indexed caller, uint256 closedNotional, uint32 round)` |
+| `ReferralSharesPaid(address indexed referrer, address indexed user, uint256 shares, uint256 price)` |
 | `SpotTracked(uint64 indexed token, uint64 spotIndex)` |
 | `SpotUntracked(uint64 indexed token)` |
 | `TraderSet(address indexed trader, uint64 expiry)` |
@@ -243,6 +252,7 @@ Source: `src/OpenVault.sol:36`
 | `TooMany()` |
 | `TooManyOpen(uint256 max)` |
 | `TransferFailed()` |
+| `UnknownReferralCode(bytes32 code)` |
 | `UnknownWithdrawal()` |
 | `VaultInsolvent()` |
 | `WrongMode()` |

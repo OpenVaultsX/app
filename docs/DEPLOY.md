@@ -78,7 +78,9 @@ accumulate in `FeeRouter`. The deposit fee is off (0) until the owner calls `fac
 
 - Run `docs/TESTNET_CHECKLIST.md` end to end, then the mainnet rehearsal in `docs/MAINNET_RUN.md` on a separate
   rehearsal deployment.
-- Ownership checks: `factory.owner()` and `feeRouter.owner()` must equal `OWNER`.
+- Ownership checks: `factory.owner()`, `feeRouter.owner()` and `referralRouter.owner()` must equal `OWNER`, and
+  `referralRouter.isFactory(factory)` must be true before anyone creates a vault (the owner-calls batch, or the script
+  itself when the deployer is the owner).
 - Allow the markets strict vaults may list. `python3 -I scripts/allowlist.py mainnet` (or `testnet`) writes
   `contracts/script/allowlist/<network>.json` and prints what it kept and skipped; review it (spot pairs must be the
   same coin as their perp: knowledge X15). An EOA owner runs
@@ -98,7 +100,8 @@ one place and depositors' accounts in Hyperliquid's own vaults stay where they a
 | Contract                                         | Action                                | Owner        |
 | ------------------------------------------------ | ------------------------------------- | ------------ |
 | CoreRecovery, CoreValuation, CoreOrders (libs)   | new (forge deploys and links them)    | —            |
-| OpenVaultOps, OpenVaultQueue, OpenVaultStop      | new                                   | —            |
+| OpenVaultOps, OpenVaultQueue, OpenVaultStop, OpenVaultHolders | new                      | —            |
+| ReferralRouter                                   | new (`REFERRAL_ROUTER=0x0`) or reused | Safe         |
 | OpenVault (implementation)                       | new                                   | —            |
 | VaultFactory                                     | new, builder on, tunables at defaults | Safe         |
 | VaultProfiles                                    | new (bound to the new factory)        | none         |
@@ -134,13 +137,16 @@ set -a; . ../deploy/.env.mainnet; set +a
 `deploy/mainnet.env` keeps the values the first platform was deployed with (`run.py production`); the new factory
 takes its own from the example file. Values to fill or confirm (all in the example file, explained in
 `docs/PARAMETERS.md` section 1): `OWNER` (the Safe), `CREATION_FEE`, `MIN_CORE_GAS`, `PLATFORM_FEE_SHARE_BPS`,
-`PLATFORM_ENTRY_FEE_BPS`, **`BUILDER`** (an EOA), `BUILDER_MAX_FEE_RATE`, `FEE_ROUTER`, `ACCOUNT_FACTORY`,
+`PLATFORM_ENTRY_FEE_PPM` (millionths), `REFERRAL_CREATION_SHARE_BPS`, `REFERRAL_ENTRY_SHARE_BPS`,
+`REFERRAL_PERF_SHARE_BPS` (placeholders in the example file; the owner confirms them), **`BUILDER`** (an EOA),
+`BUILDER_MAX_FEE_RATE`, `FEE_ROUTER`, `ACCOUNT_FACTORY`, `REFERRAL_ROUTER` (`0x0…0` deploys the first one),
 `ALLOWLIST`, `OLD_FACTORY` (delete the line to leave the first factory open). Optional: `TUNABLE_*` (non-default
 tunables), `POST_BUILDER*`.
 
 Guards on chain 999: `BUILDER=0x0…0` is refused unless `ALLOW_NO_BUILDER=true`; an `OWNER` without code is refused
-unless `ALLOW_EOA_OWNER=true`; `FEE_ROUTER`, `ACCOUNT_FACTORY` and `ALLOWLIST` must be set; a reused FeeRouter or
-VaultAccountFactory must be owned by `OWNER` (and the account factory must pay that FeeRouter);
+unless `ALLOW_EOA_OWNER=true`; `FEE_ROUTER`, `ACCOUNT_FACTORY`, `REFERRAL_ROUTER` and `ALLOWLIST` must be set; a
+reused FeeRouter, VaultAccountFactory or ReferralRouter must be owned by `OWNER` (and the account factory must pay
+that FeeRouter);
 `BUILDER_MAX_FEE_RATE` must be 1–100 with a builder.
 
 ### 6.3 Rehearse locally (optional, no network)
@@ -170,7 +176,8 @@ forge script script/Deploy.s.sol --rpc-url hyperliquid --account hypervaults-dep
 
 The flags are those of section 2. `--slow` sends one transaction at a time and waits for its receipt; with big blocks
 once a minute the deploy takes about 10 minutes. Order (dry run): CoreRecovery, CoreValuation, CoreOrders,
-OpenVaultOps, OpenVaultQueue, OpenVaultStop, OpenVault, VaultFactory, VaultProfiles. If it stops halfway, re-run the
+OpenVaultOps, OpenVaultQueue, OpenVaultStop, OpenVaultHolders, ReferralRouter, OpenVault, VaultFactory,
+VaultProfiles. If it stops halfway, re-run the
 same command with `--resume` instead of starting over (a fresh run would deploy a second set).
 
 The script reads every wired value back (owner, no pending owner, implementation and its three modules, FeeRouter,
@@ -194,6 +201,8 @@ $V $(lib CoreOrders)    src/libraries/CoreOrders.sol:CoreOrders
 $V $(jq -r .openVaultOps $J)   src/OpenVaultOps.sol:OpenVaultOps
 $V $(jq -r .openVaultQueue $J) src/OpenVaultQueue.sol:OpenVaultQueue
 $V $(jq -r .openVaultStop $J)  src/OpenVaultStop.sol:OpenVaultStop
+$V $(jq -r .openVaultHolders $J) src/OpenVaultHolders.sol:OpenVaultHolders
+$V $(jq -r .referralRouter $J) src/ReferralRouter.sol:ReferralRouter
 $V $(jq -r .implementation $J) src/OpenVault.sol:OpenVault
 $V $(jq -r .factory $J)        src/VaultFactory.sol:VaultFactory
 $V $(jq -r .vaultProfiles $J)  src/VaultProfiles.sol:VaultProfiles
@@ -234,10 +243,11 @@ cast call 0xcbe6018bd0d8087a3DD9084834dE9CA3a736F91b "owner()(address)" $R      
    mistake); review it before the deploy. To rebuild a batch without redeploying:
    `SAFE=<safe> ALLOWLIST=script/allowlist/mainnet.json forge script script/SafeBatch.s.sol` (factory from
    `deployments/999.json`; `FACTORY=0x…` to name one, `FACTORY=placeholder` for the template).
-2. **Owner calls** (`deployments/safe/999-owner-calls.json`, when written): `setCreationPaused(true)` on the first
-   factory; `setTunables` with raw calldata when non-default tunables were set (the description field lists the six
-   values); `setBuilder` when the builder comes after the deploy. Each call was tried as the Safe on the new factory
-   in the script's simulation.
+2. **Owner calls** (`deployments/safe/999-owner-calls.json`, when written): `ReferralRouter.setFactory(newFactory,
+   true)` (raw calldata; without it `createVault` reverts `NotAllowed`, since the factory registers each vault with
+   the router), `setCreationPaused(true)` on the first factory; `setTunables` with raw calldata when non-default
+   tunables were set (the description field lists the six values); `setBuilder` when the builder comes after the
+   deploy. Each call was tried as the Safe in the script's simulation.
 3. After execution: `cast call $F "spotMarkets()(uint64[])" $R` (15), `cast call $F "hip3Dexes()(uint32[])" $R`
    (`[1, 8, 10]`), `cast call $F "spotOracle(uint64)(uint32)" 107 $R` (160 = HYPE perp 159 + 1),
    `cast call 0x0f222435F4e4AC23BeA0e8DCd24d6D41de59f732 "creationPaused()(bool)" $R` (true, if paused).
