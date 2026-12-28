@@ -10,6 +10,7 @@ import {
   vaultOfTheWeek as rankVotw,
   votwOf,
 } from '@/lib/math/ranking';
+import { depositsRefused } from '@/lib/math/deposits';
 import { hasRecord } from '@/lib/math/record';
 import { riskLevel as riskOf, type RiskLevel } from '@/lib/math/risk';
 import { windowed } from '@/lib/math/series';
@@ -84,8 +85,10 @@ export const ledBy = (vaults: readonly VaultStats[], address: string | undefined
 export const pickVaults = (vaults: readonly VaultStats[], addresses: readonly string[]) =>
   addresses.flatMap((a) => vaults.find((v) => v.address.toLowerCase() === a) ?? []);
 
-/** Vaults Discover lists at all: every vault but the mainnet test cases (they have their own tab). */
-export const discoverable = (vaults: readonly VaultStats[]) => vaults.filter((v) => !v.testCase);
+/** Vaults Discover lists at all: every vault but the mainnet test cases (they have their own tab) and Hyperliquid
+ *  vaults that refuse deposits (nobody can put money in; our own stay listed, stopped or not, for their holders). */
+export const discoverable = (vaults: readonly VaultStats[]) =>
+  vaults.filter((v) => !v.testCase && !(v.mode === 'hyperliquid' && depositsRefused(v.depositState)));
 
 /** Vaults that compete in the ranked lists: ours and Hyperliquid's, running, not test cases. */
 export const listable = (vaults: readonly VaultStats[]) => vaults.filter((v) => !v.stopped && !v.testCase);

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  discoverable,
   curated,
   DEFAULT_FILTER,
   depositorsText,
@@ -51,6 +52,20 @@ const vault = (over: Partial<VaultStats>): VaultStats => ({
   history: [],
   flowDay: 0,
   ...over,
+});
+
+describe('discoverable', () => {
+  it('drops Hyperliquid vaults that refuse deposits and keeps ours whatever their state', () => {
+    const list = discoverable([
+      vault({ address: '0x01', mode: 'hyperliquid', depositState: 'refused' }),
+      vault({ address: '0x02', mode: 'hyperliquid', depositState: 'closed' }),
+      vault({ address: '0x03', mode: 'hyperliquid', depositState: 'unknown' }),
+      vault({ address: '0x04', mode: 'hyperliquid', depositState: 'open' }),
+      vault({ address: '0x05', mode: 'public', depositState: 'closed', stopped: true }),
+      vault({ address: '0x06', mode: 'api', depositState: 'refused' }),
+    ]);
+    expect(list.map((v) => v.address)).toEqual(['0x03', '0x04', '0x05', '0x06']);
+  });
 });
 
 describe('riskLevel', () => {
