@@ -246,7 +246,7 @@ $max: 1200px;
   color: #fff;
   mix-blend-mode: overlay;
   // A lift before the blend, so the word reads a touch whiter while the ink still shows through.
-  filter: brightness(1.9);
+  filter: brightness(2.2);
   animation: letterAway var(--length, 8s) ease-in-out var(--start, 0s) infinite;
 
   // The ink's green laid over the letter, so the word reads against the hero.
@@ -254,8 +254,8 @@ $max: 1200px;
     content: attr(data-letter);
     position: absolute;
     inset: 0;
-    color: #c2f7da;
-    opacity: 0.85;
+    color: #dcfbeb;
+    opacity: 0.95;
   }
 
   @media (prefers-reduced-motion: reduce) {
@@ -269,8 +269,8 @@ $letterRhythm: (7.3s, -1.2s), (9.1s, -5.6s), (6.4s, -3.1s), (8.2s, -7.4s), (10.3
 @for $i from 1 through list.length($letterRhythm) {
   $rhythm: list.nth($letterRhythm, $i);
 
-  // nth-of-type counts the hidden full word first, so the letters are 2…8.
-  .letter:nth-of-type(7n + #{$i + 1}) {
+  // Each letter sits alone in its slot; the slots are the word's spans 1…n.
+  .slot:nth-of-type(7n + #{$i}) {
     --length: #{list.nth($rhythm, 1)};
     --start: #{list.nth($rhythm, 2)};
   }
@@ -293,7 +293,7 @@ $letterRhythm: (7.3s, -1.2s), (9.1s, -5.6s), (6.4s, -3.1s), (8.2s, -7.4s), (10.3
   transition: color 0.5s ease-in-out calc(var(--i, 0) * 45ms);
 
   &::after {
-    color: rgb(194 247 218 / 0%);
+    color: rgb(220 251 235 / 0%);
     transition: color 0.5s ease-in-out calc(var(--i, 0) * 45ms);
   }
 }
@@ -304,7 +304,7 @@ $letterRhythm: (7.3s, -1.2s), (9.1s, -5.6s), (6.4s, -3.1s), (8.2s, -7.4s), (10.3
   transition-delay: calc(0.55s + var(--i, 0) * 45ms);
 
   &::after {
-    color: #c2f7da;
+    color: #dcfbeb;
     transition-delay: calc(0.55s + var(--i, 0) * 45ms);
   }
 }
@@ -313,17 +313,17 @@ $letterRhythm: (7.3s, -1.2s), (9.1s, -5.6s), (6.4s, -3.1s), (8.2s, -7.4s), (10.3
   0%,
   55%,
   100% {
-    filter: brightness(1.9) blur(0);
+    filter: brightness(2.2) blur(0);
     opacity: 1;
   }
 
   75% {
-    filter: brightness(1.9) blur(0.04em);
+    filter: brightness(2.2) blur(0.04em);
     opacity: 0.62;
   }
 
   88% {
-    filter: brightness(1.9) blur(0.02em);
+    filter: brightness(2.2) blur(0.02em);
     opacity: 0.82;
   }
 }
