@@ -7,7 +7,7 @@ import { useAccount } from 'wagmi';
 
 import { vaultHref } from '@/components/AppShell/appPaths';
 import InkDot from '@/components/VaultArt/InkDot';
-import { ModeTag, RiskBadge, SaveButton, useGapHint } from '@/components/VaultBits/VaultBits';
+import { DepositAction, ModeTag, RiskBadge, SaveButton, useGapHint } from '@/components/VaultBits/VaultBits';
 import { Link, useRouter } from '@/i18n/routing';
 import {
   formatBps,
@@ -27,7 +27,6 @@ import {
   type TableSort,
 } from '@/lib/vaults/discover';
 import type { GapField, VaultStats } from '@/lib/vaults/stats';
-import { buttonClass } from '@/ui/Button/Button';
 
 import styles from './Discover.module.scss';
 
@@ -156,13 +155,12 @@ const VaultTable: React.FC<{ vaults: VaultStats[]; period: Period; empty: React.
                   <td className={styles.rowActs}>
                     <SaveButton vault={v} />
                     {!you && !v.stopped ? (
-                      <Link
-                        href={`${href}#deposit`}
-                        className={buttonClass({ size: 'small', className: styles.depositBtn })}
+                      <DepositAction
+                        vault={v}
+                        href={href}
+                        className={styles.depositBtn}
                         onClick={(event) => event.stopPropagation()}
-                      >
-                        {t('card.deposit')}
-                      </Link>
+                      />
                     ) : null}
                   </td>
                 </tr>

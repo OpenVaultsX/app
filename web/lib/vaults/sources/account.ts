@@ -1,7 +1,9 @@
 import type { InfoClient } from '@nktkas/hyperliquid';
 import type { Address } from 'viem';
 
-import type { PortfolioPeriod } from '@/lib/performance/portfolio';
+import { referralCode } from '@/lib/config/network';
+import { parseClearinghouse } from '@/lib/math/account';
+import type { PortfolioPeriod } from '@/lib/math/portfolio';
 import type { CoreAccountView, CoreOrderView, CorePositionView, PerDexView } from '@/lib/types/core';
 
 /**
@@ -33,32 +35,31 @@ export const accountKeys = {
   referral: (user: Address | undefined) => ['referral', user?.toLowerCase()] as const,
 };
 
-/** One dex's clearinghouseState as the UI shows it; `dex` null for the main dex. */
+/** One dex's clearinghouseState as the UI shows it (lib/math/account `parseClearinghouse`, the indexer's read too);
+ *  `dex` null for the main dex. */
 export function perDexView(perps: PerpsState, dex: string | null, openOrders: OpenOrders = []): PerDexView {
+  const parsed = parseClearinghouse(perps);
   return {
     dex,
-    accountValue: Number(perps.marginSummary.accountValue),
-    marginUsed: Number(perps.marginSummary.totalMarginUsed),
-    withdrawable: Number(perps.withdrawable),
-    exposure: Number(perps.marginSummary.totalNtlPos),
-    maintenanceMargin: Number(perps.crossMaintenanceMarginUsed),
-    positions: perps.assetPositions
-      .filter((p) => Number(p.position.szi) !== 0)
-      .map(({ position }): CorePositionView => ({
-        coin: position.coin,
-        dex,
-        size: Number(position.szi),
-        entryPx: Number(position.entryPx),
-        positionValue: Number(position.positionValue),
-        unrealizedPnl: Number(position.unrealizedPnl),
-        liquidationPx: position.liquidationPx === null ? null : Number(position.liquidationPx),
-        leverage: position.leverage.value,
-        leverageType: position.leverage.type === 'isolated' ? 'isolated' : 'cross',
-        markPx: Number(position.positionValue) / Math.abs(Number(position.szi)),
-        roe: Number(position.returnOnEquity),
-        // Hyperliquid reports funding paid as positive.
-        funding: -Number(position.cumFunding.sinceOpen),
-      })),
+    accountValue: parsed.accountValue,
+    marginUsed: parsed.marginUsed,
+    withdrawable: parsed.withdrawable,
+    exposure: parsed.notional,
+    maintenanceMargin: parsed.maintenanceMargin ?? 0,
+    positions: parsed.positions.map((p): CorePositionView => ({
+      coin: p.coin,
+      dex,
+      size: p.size,
+      entryPx: p.entryPx,
+      positionValue: p.positionValue,
+      unrealizedPnl: p.unrealizedPnl,
+      liquidationPx: p.liquidationPx,
+      leverage: p.leverage,
+      leverageType: p.leverageType,
+      markPx: p.markPx,
+      roe: p.roe,
+      funding: p.funding,
+    })),
     openOrders: ordersView(openOrders),
   };
 }
@@ -161,9 +162,32 @@ export async function readPortfolio(info: AccountInfo, user: Address): Promise<[
   return answer.map(([name, period]) => [name, period as PortfolioPeriod]);
 }
 
-/** The referral code the account uses, or null when none is set (live: our first vault, 2026-12-27). One request. */
-export async function readReferral(info: AccountInfo, user: Address): Promise<string | null> {
-  return (await info.referral({ user })).referredBy?.code ?? null;
+/**
+ * The platform referral on an account. `set`: Hyperliquid names a referrer and
+ * the site's code. `notSet`: nobody referred the account yet and it can still be referred. `notApplicable`: the code
+ * cannot land on this account: a record exists that is not the site's code (another code, or `{referrer: 0x000…000,
+ * code: "N/A"}`, what Hyperliquid writes for good when a `setReferrer` arrives after the account's lifetime volume
+ * passed about $10K; our vault 2, cumVlm 45,744, live 2026-12-28), or no record but the volume is already past
+ * that line, so an attempt would only write N/A. Nothing is retried in that state: the optional step closes, said once.
+ */
+export type ReferralStatus = 'set' | 'notSet' | 'notApplicable';
+
+export type ReferredBy = { referrer: string; code: string } | null | undefined;
+
+/** Lifetime volume (USD) past which Hyperliquid no longer takes a referral code for an account. */
+export const REFERRAL_VOLUME_CAP = 10_000;
+
+export function referralStatus(referredBy: ReferredBy, siteCode: string, cumVlm = 0): ReferralStatus {
+  if (!referredBy) return cumVlm >= REFERRAL_VOLUME_CAP ? 'notApplicable' : 'notSet';
+  const noReferrer = /^0x0*$/i.test(referredBy.referrer);
+  if (!noReferrer && siteCode && referredBy.code.toLowerCase() === siteCode.toLowerCase()) return 'set';
+  return 'notApplicable';
+}
+
+/** The referral status of the account (`referral{user}`, one request), against the site's code. */
+export async function readReferral(info: AccountInfo, user: Address, siteCode = referralCode): Promise<ReferralStatus> {
+  const answer = (await info.referral({ user })) as { referredBy?: ReferredBy; cumVlm?: string };
+  return referralStatus(answer.referredBy, siteCode, Number(answer.cumVlm ?? 0));
 }
 
 /**

@@ -1,5 +1,5 @@
-import { CHART_PERIODS, seriesFromPortfolio, type ChartPeriod, type PerfSeries } from '@/lib/performance/perfSeries';
-import { portfolioWindows } from '@/lib/performance/portfolio';
+import { CHART_PERIODS, seriesFromPortfolio, type ChartPeriod, type PerfSeries } from '@/lib/math/perfSeries';
+import { portfolioWindows } from '@/lib/math/portfolio';
 
 import type { VaultDetail } from '../detail';
 import type { HyperliquidDetailInput, VaultProvider } from './types';

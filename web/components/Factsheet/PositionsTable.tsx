@@ -1,6 +1,6 @@
 'use client';
 
-import React from 'react';
+import React, { useMemo, useState } from 'react';
 import clsx from 'clsx';
 import { useTranslations } from 'next-intl';
 
@@ -16,36 +16,65 @@ type Props = {
   nav: number;
 };
 
+type SortKey = 'coin' | 'notional' | 'pnl';
+type Column = 'market' | 'notional' | 'share' | 'exposure' | 'pnl';
+type Sort = { key: SortKey; column: Column; ascending: boolean };
+
 /** Open positions on a factsheet, on every dex read (main and HIP-3; the dex column shows once a HIP-3 position is
- *  open): side, notional, share of all notional, exposure in times the vault, and PnL. */
+ *  open): the coin marked by its side, notional, share of all notional, exposure in times the vault, and PnL. Any
+ *  header sorts the rows (share and exposure follow the notional); a second click turns the order round. */
 const PositionsTable: React.FC<Props> = ({ positions, nav }) => {
   const t = useTranslations('Factsheet');
   const total = positions.reduce((sum, p) => sum + Math.abs(p.positionValue), 0);
   const dexes = positions.some((p) => p.dex);
+  const [sort, setSort] = useState<Sort>({ key: 'notional', column: 'notional', ascending: false });
+  const rows = useMemo(() => {
+    const value = (p: Props['positions'][number]) =>
+      sort.key === 'coin' ? p.coin : sort.key === 'pnl' ? p.unrealizedPnl : Math.abs(p.positionValue);
+    return [...positions].sort((a, b) => {
+      const x = value(a);
+      const y = value(b);
+      const order = typeof x === 'string' ? x.localeCompare(String(y)) : x - (y as number);
+      return sort.ascending ? order : -order;
+    });
+  }, [positions, sort]);
+  // The arrow shows on the header clicked; share and exposure order rows by the notional they follow.
+  const head = (column: Column, key: SortKey, label: string, numeric: boolean) => (
+    <th
+      className={clsx(numeric && styles.n, styles.sortable)}
+      aria-sort={sort.column === column ? (sort.ascending ? 'ascending' : 'descending') : 'none'}
+    >
+      <button
+        type="button"
+        onClick={() => setSort({ key, column, ascending: sort.column === column ? !sort.ascending : key === 'coin' })}
+      >
+        {label}
+      </button>
+    </th>
+  );
   return (
     <div className={styles.tw}>
       <table className={styles.tbl}>
         <thead>
           <tr>
-            <th>{t('pos.market')}</th>
+            {head('market', 'coin', t('pos.market'), false)}
             {dexes ? <th>{t('pos.dex')}</th> : null}
-            <th>{t('pos.side')}</th>
-            <th className={styles.n}>{t('pos.notional')}</th>
-            <th>{t('pos.share')}</th>
-            <th className={styles.n}>{t('pos.exposure')}</th>
-            <th className={styles.n}>{t('pos.pnl')}</th>
+            {head('notional', 'notional', t('pos.notional'), true)}
+            {head('share', 'notional', t('pos.share'), false)}
+            {head('exposure', 'notional', t('pos.exposure'), true)}
+            {head('pnl', 'pnl', t('pos.pnl'), true)}
           </tr>
         </thead>
         <tbody>
-          {positions.map((p) => {
+          {rows.map((p) => {
             const notional = Math.abs(p.positionValue);
             const share = total ? notional / total : 0;
             const long = p.size > 0;
             return (
               <tr key={p.coin}>
-                <td>{p.coin}</td>
+                {/* As on Hyperliquid: the coin marked by its side's colour, the side as a tinted tag. */}
+                <td className={clsx(styles.coinCell, long ? styles.coinLong : styles.coinShort)}>{p.coin}</td>
                 {dexes ? <td>{p.dex ?? t('pos.mainDex')}</td> : null}
-                <td>{long ? t('pos.long') : t('pos.short')}</td>
                 <td className={styles.n}>{formatUsdValue(notional)}</td>
                 <td>
                   <div className={styles.dcell}>

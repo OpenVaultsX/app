@@ -57,6 +57,9 @@ etch 0xb88339CB7199b77E23DB6E890353E22632Ba630f "$(jq -r .usdc $MOCKS)"
 for kind in $(jq -r '.forwarders | keys[]' $MOCKS); do
   etch "$(printf '0x%040x' $((0x800 + kind)))" "$(jq -r ".forwarders[\"$kind\"]" $MOCKS)"
 done
+# Multicall3 at its canonical address, copied from HyperEVM mainnet: the site batches its reads through it there.
+MULTICALL3=0xcA11bde05977b3631167028862bE2a173976CA11
+cast rpc anvil_setCode "$MULTICALL3" "$(cast code "$MULTICALL3" --rpc-url https://rpc.hyperliquid.xyz/evm)" --rpc-url "$RPC" >/dev/null
 CORE=$(jq -r .localCore $MOCKS)
 echo "HyperCore simulated, LocalCore at $CORE"
 

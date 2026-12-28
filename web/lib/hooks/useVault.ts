@@ -6,6 +6,7 @@ import { useAccount, useReadContracts } from 'wagmi';
 
 import { usdcAddress } from '@/lib/config/network';
 import { erc20Abi, openVaultAbi } from '@/lib/contracts';
+import { fromQuery } from '@/lib/sync/status';
 import { parseVaultDetails, vaultDetailContracts } from '@/lib/vaults/details';
 
 import type { VaultStateResult } from './useVaults';
@@ -81,5 +82,13 @@ export function useVault(vault: Address) {
     };
   }
 
-  return { details, position, user, isLoading: vaultReads.isLoading, error: details ? null : vaultReads.error };
+  return {
+    details,
+    position,
+    user,
+    isLoading: vaultReads.isLoading,
+    error: details ? null : vaultReads.error,
+    /** The vault's contract reads as a source state for the sync status (lib/sync/status). */
+    sync: fromQuery(vaultReads),
+  };
 }

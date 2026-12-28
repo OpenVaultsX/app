@@ -7,7 +7,7 @@
   flex-direction: column;
   gap: 10px;
   padding: variables.$space3;
-  font-size: variables.$textSizeXS;
+  font-size: variables.$denseXS;
 }
 
 .pills {
@@ -22,7 +22,7 @@
   border-radius: var(--radius-chip);
   background: variables.$surfaceRaised;
   color: variables.$text;
-  font-size: variables.$textSizeXS;
+  font-size: variables.$denseXS;
   font-weight: variables.$weightMedium;
   display: inline-flex;
   align-items: center;
@@ -55,7 +55,7 @@
   margin-bottom: -1px;
   background: none;
   color: variables.$textMuted;
-  font-size: variables.$textSizeXS;
+  font-size: variables.$denseXS;
   font-weight: variables.$weightMedium;
   cursor: pointer;
 
@@ -87,7 +87,7 @@
   border: 1px solid variables.$border;
   border-radius: var(--radius-control);
   background: variables.$surface;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.25);
+  box-shadow: variables.$shadowFloat;
 }
 
 .proItem {
@@ -97,7 +97,7 @@
   border-radius: var(--radius-tiny);
   background: none;
   color: variables.$text;
-  font-size: variables.$textSizeXS;
+  font-size: variables.$denseXS;
   text-align: left;
   cursor: pointer;
 
@@ -123,7 +123,7 @@
   border: 1px solid variables.$border;
   border-radius: 50%;
   color: variables.$textMuted;
-  font-size: variables.$textSize2XS;
+  font-size: variables.$denseXS;
   line-height: 14px;
   text-align: center;
   cursor: help;
@@ -148,7 +148,7 @@
   border-radius: var(--radius-chip);
   background: none;
   color: variables.$textMuted;
-  font-size: variables.$textSize2XS;
+  font-size: variables.$denseXS;
   cursor: pointer;
 
   &:hover {
@@ -184,19 +184,19 @@
   border-radius: var(--radius-chip);
   background: none;
   color: variables.$textMuted;
-  font-size: variables.$textSizeXS;
+  font-size: variables.$denseXS;
   font-weight: variables.$weightSemibold;
   cursor: pointer;
 }
 
 .buyActive {
   background: variables.$positive;
-  color: #fff;
+  color: variables.$textOnFill;
 }
 
 .sellActive {
   background: variables.$negative;
-  color: #fff;
+  color: variables.$textOnFill;
 }
 
 .facts,
@@ -226,6 +226,16 @@
   border-top: 1px solid variables.$border;
 }
 
+// What the order does to the position: one line, always there (a dash before a size is typed), so the ticket does
+// not grow and shrink as the leader types.
+.effect {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: right;
+}
+
 .field {
   display: flex;
   align-items: center;
@@ -253,7 +263,7 @@
     background: none;
     color: variables.$text;
     text-align: right;
-    font-size: variables.$textSizeS;
+    font-size: variables.$denseS;
     outline: none;
     @include mixins.mono;
     // No spinner arrows: they crowded the number, and Hyperliquid has none.
@@ -271,7 +281,7 @@
   border: none;
   background: none;
   color: variables.$accent;
-  font-size: variables.$textSize2XS;
+  font-size: variables.$denseXS;
   font-weight: variables.$weightSemibold;
   cursor: pointer;
 }
@@ -387,7 +397,7 @@
   border: none;
   background: none;
   color: variables.$text;
-  font-size: variables.$textSizeXS;
+  font-size: variables.$denseXS;
   font-weight: variables.$weightMedium;
   cursor: pointer;
   outline: none;
@@ -433,14 +443,14 @@
   border-radius: var(--radius-chip);
   background: variables.$bg;
   color: variables.$text;
-  font-size: variables.$textSize2XS;
+  font-size: variables.$denseXS;
 }
 
 .submit {
   height: 38px;
   border: none;
   border-radius: var(--radius-control);
-  font-size: variables.$textSizeS;
+  font-size: variables.$denseS;
   font-weight: variables.$weightSemibold;
   cursor: pointer;
 
@@ -452,12 +462,12 @@
 
 .submitBuy {
   background: variables.$positive;
-  color: #fff;
+  color: variables.$textOnFill;
 }
 
 .submitSell {
   background: variables.$negative;
-  color: #fff;
+  color: variables.$textOnFill;
 }
 
 .up {
@@ -472,7 +482,7 @@
 .warning,
 .ok,
 .error {
-  font-size: variables.$textSize2XS;
+  font-size: variables.$denseXS;
   line-height: 1.45;
 }
 
@@ -501,7 +511,7 @@
   border: 1px solid color-mix(in srgb, variables.$accent 45%, transparent);
   border-radius: var(--radius-control);
   background: color-mix(in srgb, variables.$accent 8%, transparent);
-  font-size: variables.$textSize2XS;
+  font-size: variables.$denseXS;
   line-height: 1.45;
 }
 
@@ -511,7 +521,7 @@
   border-radius: var(--radius-chip);
   background: variables.$accent;
   color: variables.$accentInk;
-  font-size: variables.$textSizeXS;
+  font-size: variables.$denseXS;
   font-weight: variables.$weightSemibold;
 
   &:disabled {
@@ -522,7 +532,7 @@
 // Why the order button is off: not enough free margin for this size.
 .blocked {
   margin-top: calc(-1 * #{variables.$space2});
-  font-size: variables.$textSizeXS;
+  font-size: variables.$denseXS;
   line-height: 1.45;
   color: variables.$negative;
 }

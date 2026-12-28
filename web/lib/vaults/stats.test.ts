@@ -1,8 +1,11 @@
 import { describe, expect, it } from 'vitest';
 
-import type { HolderEvent } from '@/lib/performance/mine';
+import type { HolderEvent } from '@/lib/math/depositors';
+import { dayFlow } from '@/lib/math/flows';
+import { holdingsSeries } from '@/lib/math/holdings';
+import { returnOver } from '@/lib/math/returns';
 
-import { DAY, dayFlow, depositorFigures, holderResults, portfolioSeries, returnOverWindow, WEEK } from './stats';
+import { DAY, depositorFigures, flowRowsOf, holderResults, WEEK } from './stats';
 
 const ZERO = '0x0000000000000000000000000000000000000000';
 const LEADER = '0x00000000000000000000000000000000000000aa';
@@ -49,23 +52,25 @@ describe('dayFlow', () => {
   it('nets deposits and withdrawals of the last 24 hours', () => {
     const now = 100_000;
     const flow = dayFlow(
-      [
+      flowRowsOf([
+        { kind: 'seed', time: now - 15, amount: 1_000_000_000n },
         { kind: 'deposit', time: now - 10, amount: 5_000_000n },
         { kind: 'withdrawal', time: now - 20, amount: 2_000_000n },
         { kind: 'deposit', time: now - 90_000, amount: 9_000_000n },
         { kind: 'paid', time: now - 5, amount: 2_000_000n },
-      ],
+      ]),
       now,
     );
+    // The seed is the leader's stake, not a flow (D5).
     expect(flow).toBe(3);
   });
 });
 
-describe('portfolioSeries', () => {
+describe('holdingsSeries', () => {
   it('scales each holding by its share price then over now', () => {
     const DAYS = 86_400;
     const now = 100 * DAYS;
-    const series = portfolioSeries(
+    const series = holdingsSeries(
       [
         {
           usd: 110,
@@ -84,7 +89,7 @@ describe('portfolioSeries', () => {
   });
 });
 
-describe('returnOverWindow', () => {
+describe('returnOver', () => {
   // An index sampled unevenly: weekly far back, then finer in the last days.
   const history = [
     { time: 0, value: 1 },
@@ -97,28 +102,28 @@ describe('returnOverWindow', () => {
 
   it('measures from the last point at or before the window start to the last point', () => {
     // 24 h back is day 20: the point there, not the one half a day later.
-    expect(returnOverWindow(history, DAY)).toBeCloseTo(1.32 / 1.25 - 1, 12);
+    expect(returnOver(history, { windowS: DAY })).toBeCloseTo(1.32 / 1.25 - 1, 12);
     // 7 days back is day 14: a point lies exactly on the edge and is the start.
-    expect(returnOverWindow(history, WEEK)).toBeCloseTo(1.32 / 1.0 - 1, 12);
+    expect(returnOver(history, { windowS: WEEK })).toBeCloseTo(1.32 / 1.0 - 1, 12);
     // A window between samples takes the point before it.
-    expect(returnOverWindow(history, 10 * DAY)).toBeCloseTo(1.32 / 1.1 - 1, 12);
+    expect(returnOver(history, { windowS: 10 * DAY })).toBeCloseTo(1.32 / 1.1 - 1, 12);
   });
 
-  it('takes the whole record for null, and the first point when the record is younger than the window', () => {
-    expect(returnOverWindow(history, null)).toBeCloseTo(0.32, 12);
-    expect(returnOverWindow(history, 30 * DAY)).toBeCloseTo(0.32, 12);
+  it('takes the whole record for null, and has no figure for a window longer than the record (D4)', () => {
+    expect(returnOver(history, { windowS: null })).toBeCloseTo(0.32, 12);
+    expect(returnOver(history, { windowS: 30 * DAY })).toBeNull();
   });
 
   it('has no figure under two points or from a start at zero', () => {
-    expect(returnOverWindow([], DAY)).toBeNull();
-    expect(returnOverWindow([{ time: 0, value: 1 }], null)).toBeNull();
+    expect(returnOver([], { windowS: DAY })).toBeNull();
+    expect(returnOver([{ time: 0, value: 1 }], { windowS: null })).toBeNull();
     expect(
-      returnOverWindow(
+      returnOver(
         [
           { time: 0, value: 0 },
           { time: DAY, value: 1 },
         ],
-        null,
+        { windowS: null },
       ),
     ).toBeNull();
   });

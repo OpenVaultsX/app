@@ -5,6 +5,7 @@ import type { CorePositionView } from '@/lib/types/core';
 import {
   clampTwapMinutes,
   closePctOfSize,
+  closeQuote,
   closeSizeAtPct,
   convertSize,
   quoteOrder,
@@ -13,6 +14,7 @@ import {
   tpslGain,
   tpslOnRightSide,
   tpslPrice,
+  type CloseInput,
   type OrderInput,
 } from './orderMath';
 
@@ -73,20 +75,20 @@ describe('order price and size', () => {
 });
 
 describe('order margin', () => {
-  it('needs margin for the opening part plus the taker fee', () => {
+  it('needs margin for the opening part plus the taker fee, on the size as sent', () => {
     const q = quote({ size: '1.234' });
-    expect(q.marginNeeded).toBeCloseTo((1.234 * 101) / 5 + 124.23 * 0.00045, 9);
+    expect(q.marginNeeded).toBeCloseTo((1.23 * 101) / 5 + 124.23 * 0.00045, 9);
     expect(q.noMargin).toBe(false);
     expect(quote({ size: '1.234', account: { ...base.account!, withdrawable: 20 } }).noMargin).toBe(true);
   });
 
-  it('counts only the size past the held position when flipping, nothing when reduce-only', () => {
+  it('margins only the size past the held position when flipping, and its fee; nothing when reduce-only', () => {
     const account = { accountValue: 1000, withdrawable: 50, positions: [position('BTC', 1)] };
     const flip = quote({ type: 'limit', price: '100', isBuy: false, size: '1.5', account });
-    expect(flip.marginNeeded).toBeCloseTo((0.5 * 100) / 5 + 150 * 0.00045, 9);
+    expect(flip.marginNeeded).toBeCloseTo((0.5 * 100) / 5 + 50 * 0.00045, 9);
     expect(flip.held).toBe(1);
     const reduce = quote({ type: 'limit', price: '100', isBuy: false, size: '1', reduceOnly: true, account });
-    expect(reduce.marginNeeded).toBeCloseTo(100 * 0.00045, 9);
+    expect(reduce.marginNeeded).toBe(0);
   });
 
   it('needs no margin on spot', () => {
@@ -94,6 +96,134 @@ describe('order margin', () => {
     expect(q.marginNeeded).toBe(0);
     expect(q.noMargin).toBe(false);
     expect(q.liquidation).toBeNull();
+  });
+});
+
+describe('an order against the position held', () => {
+  // The owner's account: long 0.18492 BTC at 40x cross, $0.02 free, the position worth about $18,300.
+  const px = 99_000;
+  const btc = { coin: 'BTC', kind: 'perp' as const, szDecimals: 5, maxLeverage: 40 };
+  const long = position('BTC', 0.18492, { entryPx: 97_000, positionValue: 0.18492 * px, leverage: 40, markPx: px });
+  const owner = { accountValue: 1024, withdrawable: 0.02, positions: [long] };
+  const sell = (patch: Partial<OrderInput>) =>
+    quote({ type: 'limit', price: String(px), isBuy: false, market: btc, leverage: 40, account: owner, ...patch });
+
+  it('sells part of a long with no free margin: nothing to margin, the order goes', () => {
+    const q = sell({ size: '0.1' });
+    expect(q.effect).toBe('reduce');
+    expect(q.closing).toBe(0.1);
+    expect(q.opening).toBe(0);
+    expect(q.marginNeeded).toBe(0);
+    expect(q.noMargin).toBe(false);
+    expect(q.sizeText).toBe('0.1');
+  });
+
+  it('closes the whole long at 100% of the slider: the position plus what the free margin opens beyond it', () => {
+    const q = sell({ size: '0.18492' });
+    expect(q.effect).toBe('close');
+    expect(q.noMargin).toBe(false);
+    const room = (0.02 * 40) / (1 + 0.00045 * 40);
+    expect(q.available).toBeCloseTo(0.18492 * px + room, 6);
+    expect(q.pct).toBeCloseTo(((0.18492 * px) / (0.18492 * px + room)) * 100, 6);
+    // The slider's 100% sizes at least the whole position.
+    expect(Number(sizeAtPct(100, q.available, q.pricing, 'coin', 5))).toBeGreaterThanOrEqual(0.18492);
+  });
+
+  it('flips only with margin for the part past the position', () => {
+    const q = sell({ size: '0.3' });
+    expect(q.effect).toBe('flip');
+    expect(q.closing).toBeCloseTo(0.18492, 9);
+    expect(q.opening).toBeCloseTo(0.11508, 9);
+    const openingNotional = 0.11508 * px;
+    expect(q.marginNeeded).toBeCloseTo(openingNotional / 40 + openingNotional * 0.00045, 6);
+    expect(q.noMargin).toBe(true);
+    expect(sell({ size: '0.3', account: { ...owner, withdrawable: 5000 } }).noMargin).toBe(false);
+  });
+
+  it('closes with zero free margin: the slider is the position alone and 100% is the whole of it', () => {
+    const q = sell({ size: '0.18492', account: { ...owner, withdrawable: 0 } });
+    expect(q.noMargin).toBe(false);
+    expect(q.available).toBeCloseTo(0.18492 * px, 6);
+    expect(q.pct).toBeCloseTo(100, 9);
+    expect(sizeAtPct(100, q.available, q.pricing, 'coin', 5)).toBe('0.18492');
+    expect(sizeAtPct(50, q.available, q.pricing, 'coin', 5)).toBe('0.09246');
+  });
+
+  it('buys against a short the same way', () => {
+    const account = { accountValue: 1000, withdrawable: 0, positions: [position('BTC', -2)] };
+    const reduce = quote({ type: 'limit', price: '100', isBuy: true, size: '1', account });
+    expect(reduce.effect).toBe('reduce');
+    expect(reduce.marginNeeded).toBe(0);
+    expect(reduce.available).toBe(200);
+    const flip = quote({ type: 'limit', price: '100', isBuy: true, size: '3', account });
+    expect(flip.effect).toBe('flip');
+    expect(flip.opening).toBe(1);
+    expect(flip.marginNeeded).toBeCloseTo(100 / 5 + 100 * 0.00045, 9);
+    expect(flip.noMargin).toBe(true);
+  });
+
+  it('adds to the side held and opens where nothing is held', () => {
+    const account = { accountValue: 1000, withdrawable: 50, positions: [position('BTC', 1)] };
+    const add = quote({ type: 'limit', price: '100', isBuy: true, size: '0.5', account });
+    expect(add.effect).toBe('add');
+    expect(add.opening).toBe(0.5);
+    expect(add.marginNeeded).toBeCloseTo(50 / 5 + 50 * 0.00045, 9);
+    expect(quote({ type: 'limit', price: '100', size: '0.5' }).effect).toBe('open');
+    expect(quote({ type: 'limit', price: '100', size: '' }).effect).toBeNull();
+  });
+
+  it('stops a reduce-only order at the position and refuses one with nothing to reduce', () => {
+    const account = { accountValue: 1000, withdrawable: 50, positions: [position('BTC', 1)] };
+    const capped = quote({ type: 'limit', price: '100', isBuy: false, size: '5', reduceOnly: true, account });
+    expect(capped.sizeText).toBe('1');
+    expect(capped.effect).toBe('close');
+    expect(capped.available).toBe(100);
+    expect(capped.nothingToReduce).toBe(false);
+    const sameSide = quote({ type: 'limit', price: '100', isBuy: true, size: '1', reduceOnly: true, account });
+    expect(sameSide.sizeText).toBe('');
+    expect(sameSide.nothingToReduce).toBe(true);
+    expect(quote({ type: 'limit', price: '100', size: '1', reduceOnly: true }).nothingToReduce).toBe(true);
+  });
+
+  it('margins isolated and cross the same, but estimates liquidation only for cross', () => {
+    const cross = { accountValue: 1000, withdrawable: 0, positions: [position('BTC', 1, { liquidationPx: 81 })] };
+    const isolated = {
+      ...cross,
+      positions: [position('BTC', 1, { liquidationPx: 81, leverageType: 'isolated' as const })],
+    };
+    const flipCross = quote({ type: 'limit', price: '100', isBuy: false, size: '1.5', account: cross });
+    const flipIsolated = quote({ type: 'limit', price: '100', isBuy: false, size: '1.5', account: isolated });
+    expect(flipIsolated.marginNeeded).toBe(flipCross.marginNeeded);
+    expect(flipIsolated.effect).toBe('flip');
+    expect(typeof flipCross.liquidation).toBe('number');
+    expect(flipIsolated.liquidation).toBeNull();
+    const reduceIsolated = quote({ type: 'limit', price: '100', isBuy: false, size: '0.5', account: isolated });
+    expect(reduceIsolated.liquidation).toBe(81);
+    expect(quote({ type: 'limit', price: '100', isBuy: false, size: '1', account: isolated }).liquidation).toBeNull();
+  });
+
+  it('leaves a reduce-only perp order out of a public vault’s notional cap', () => {
+    const strict = {
+      strict: true,
+      limits: { netAssets: 1_000_000_000n, priceBandBps: 100, maxOrderNotionalBps: 1000 },
+    };
+    const account = { accountValue: 1000, withdrawable: 0, positions: [position('BTC', 5)] };
+    const reduceOnly = quote({
+      ...strict,
+      type: 'limit',
+      price: '100',
+      isBuy: false,
+      size: '5',
+      reduceOnly: true,
+      account,
+    });
+    expect(reduceOnly.strictMax).toBe(100);
+    expect(reduceOnly.notional).toBe(500);
+    expect(reduceOnly.tooLarge).toBe(false);
+    expect(reduceOnly.available).toBe(500);
+    const plain = quote({ ...strict, type: 'limit', price: '100', isBuy: false, size: '5', account });
+    expect(plain.tooLarge).toBe(true);
+    expect(plain.available).toBe(100);
   });
 });
 
@@ -200,6 +330,64 @@ describe('closing part of a position', () => {
   });
 });
 
+describe('close dialog', () => {
+  const long = position('BTC', 2, { entryPx: 90, markPx: 100 });
+  const base: CloseInput = {
+    position: long,
+    market: { szDecimals: 2, kind: 'perp' },
+    mid: 100,
+    type: 'market',
+    price: '',
+    size: '2',
+    unit: 'coin',
+    strict: false,
+    priceBandBps: 200,
+  };
+  const close = (patch: Partial<CloseInput>) => closeQuote({ ...base, ...patch });
+
+  it('closes the whole long at market: a sell IOC within the slippage of the mid, PnL at the mid', () => {
+    const q = close({});
+    expect(q.pct).toBe(100);
+    expect(q.sizeText).toBe('2');
+    expect(q.sentPrice).toBe('99');
+    expect(q.pricing).toBe(100);
+    expect(q.usd).toBe(200);
+    expect(q.pnl).toBe(20);
+    expect(q.canSend).toBe(true);
+  });
+
+  it('closes the share the slider sets, to the lot, and never more than the position', () => {
+    const half = close({ size: closeSizeAtPct(long.size, 50, 2) });
+    expect(half.sizeText).toBe('1');
+    expect(half.pct).toBe(50);
+    expect(half.pnl).toBe(10);
+    expect(close({ size: '7' }).sizeText).toBe('2');
+    expect(close({ size: '150', unit: 'usd' }).sizeText).toBe('1.5');
+    const nothing = close({ size: '' });
+    expect(nothing.pnl).toBeNull();
+    expect(nothing.canSend).toBe(false);
+  });
+
+  it('buys back a short, and falls back to the mark price without a mid', () => {
+    const short = close({ position: position('BTC', -1, { entryPx: 110, markPx: 104 }), size: '1', mid: null });
+    expect(short.reference).toBe(104);
+    expect(short.sentPrice).toBe('105.04');
+    expect(short.pnl).toBeCloseTo(6, 9);
+  });
+
+  it('limit: the typed price is sent and a strict vault refuses one outside its band', () => {
+    const limit = close({ type: 'limit', price: '101.5', size: '1' });
+    expect(limit.sentPrice).toBe('101.5');
+    expect(limit.pnl).toBeCloseTo(11.5, 9);
+    expect(limit.canSend).toBe(true);
+    expect(close({ type: 'limit', price: '', size: '1' }).canSend).toBe(false);
+    const far = close({ type: 'limit', price: '103', size: '1', strict: true, priceBandBps: 100 });
+    expect(far.outOfBand).toBe(true);
+    expect(far.canSend).toBe(false);
+    expect(close({ type: 'market', size: '1', strict: true, priceBandBps: 100 }).sentPrice).toBe('99.2');
+  });
+});
+
 describe('take profit and stop loss', () => {
   it('puts a long’s TP above and SL below the entry, a short’s the other way', () => {
     expect(tpslPrice('tp', 100, 5, 'pct', true, 1)).toBe(105);
@@ -263,5 +451,25 @@ describe('TWAP running time', () => {
     expect(clampTwapMinutes(2)).toBe(5);
     expect(clampTwapMinutes(10_000)).toBe(1440);
     expect(clampTwapMinutes(NaN)).toBe(5);
+  });
+});
+
+describe('closing in USD', () => {
+  it('a USD size worth the whole position closes all of it, with no dust left', () => {
+    const position = { coin: 'BTC', size: 0.18492, entryPx: 48140, unrealizedPnl: 0, liquidationPx: null } as never;
+    const market = { label: 'BTC-PERP', szDecimals: 5, kind: 'perp' } as never;
+    const usd = String(Math.round(0.18492 * 48335.4 * 100) / 100);
+    const q = closeQuote({
+      position,
+      market,
+      mid: 48335.4,
+      type: 'market',
+      price: '',
+      size: usd,
+      unit: 'usd',
+      strict: false,
+      priceBandBps: 100,
+    } as never);
+    expect(q.sizeText).toBe('0.18492');
   });
 });

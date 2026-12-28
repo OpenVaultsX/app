@@ -30,10 +30,18 @@ describe('messages', () => {
     const missing: string[] = [];
     for (const file of ['app', 'components'].flatMap((dir) => sourceFiles(path.join(root, dir)))) {
       const source = fs.readFileSync(file, 'utf8');
-      const namespace = source.match(/(?:useTranslations|getTranslations)\('([A-Za-z]+)'\)/)?.[1];
-      if (!namespace) continue;
-      for (const [, key] of source.matchAll(/\bt\('([A-Za-z.]+)'/g)) {
-        if (!en.has(`${namespace}.${key}`)) missing.push(`${path.relative(root, file)}: ${namespace}.${key}`);
+      // Every translator the file makes, under its own name: `const tf = useTranslations('Factsheet')` checks
+      // `tf('…')` against Factsheet (a file with several namespaces used to be checked against the first only).
+      const translators = [
+        ...source.matchAll(
+          /\b(?:const|let)\s+([A-Za-z_$][\w$]*)\s*=\s*(?:await\s+)?(?:useTranslations|getTranslations)\('([A-Za-z]+)'\)/g,
+        ),
+      ].map(([, name, namespace]) => ({ name, namespace }));
+      for (const { name, namespace } of translators) {
+        const call = new RegExp(`(?<![\\w$.])${name.replace(/\$/g, '\\$')}\\('([A-Za-z.]+)'`, 'g');
+        for (const [, key] of source.matchAll(call)) {
+          if (!en.has(`${namespace}.${key}`)) missing.push(`${path.relative(root, file)}: ${namespace}.${key}`);
+        }
       }
     }
     expect(missing).toEqual([]);

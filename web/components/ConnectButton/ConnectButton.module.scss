@@ -16,7 +16,7 @@
   background: variables.$surfaceRaised;
   border: 1px solid variables.$border;
   border-radius: variables.$radiusS;
-  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.35);
+  box-shadow: variables.$shadowFloat;
 }
 
 .wallet {
@@ -61,7 +61,7 @@
   background: variables.$surfaceRaised;
   border: 1px solid variables.$border;
   border-radius: variables.$radiusS;
-  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.35);
+  box-shadow: variables.$shadowFloat;
   font-size: variables.$textSizeS;
   line-height: 1.45;
 }
@@ -185,7 +185,7 @@
   border-radius: var(--radius-panel);
   border: 1px solid variables.$border;
   background: variables.$surfaceRaised;
-  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.35);
+  box-shadow: variables.$shadowFloat;
   animation: drop 0.22s cubic-bezier(0.2, 0.7, 0.2, 1);
 
   @media (max-width: 640px) {

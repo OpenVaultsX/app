@@ -8,6 +8,7 @@ import { useReadContract, useReadContracts } from 'wagmi';
 
 import ApiKeyPanel from '@/components/LeaderPanel/ApiKeyPanel';
 import LeaderPanel from '@/components/LeaderPanel/LeaderPanel';
+import { Link } from '@/i18n/routing';
 import { chain, deployment, explorerUrl } from '@/lib/config/network';
 import { openVaultAbi, vaultFactoryAbi } from '@/lib/contracts';
 import { useMarkets } from '@/lib/hooks/useMarkets';
@@ -18,15 +19,17 @@ import { TradingMode } from '@/lib/types/vault';
 import { DATE_LOCALE, formatBps, formatDuration, shortAddress } from '@/lib/utils/format';
 import { exposureCap } from '@/lib/vaults/discover';
 import { drawdownStopOff } from '@/lib/vaults/math';
-import Button from '@/ui/Button/Button';
+import Button, { buttonClass } from '@/ui/Button/Button';
+import InfoTip from '@/ui/InfoTip/InfoTip';
 import Input from '@/ui/Input/Input';
 
 import type { StudioProps } from './Studio';
 import styles from './Studio.module.scss';
 
 /**
- * Settings: the terms fixed in the contract (read-only, they have no setter), what the leader can still do (API key,
- * funds between HyperEVM and HyperCore, gas, tracked assets), and the stop, behind typing the vault's name.
+ * Settings as one ordered list, top to bottom in the order a leader needs them: the API key (API vaults), where the
+ * vault's USDC is (with the hand moves and gas under Advanced), the builder fee, the profile cards show, the terms
+ * fixed in the contract (read-only: they have no setter), and last the stop, behind typing the vault's name.
  */
 const StudioSettings: React.FC<StudioProps> = ({ vault, details, stat }) => {
   const t = useTranslations('Studio');
@@ -41,7 +44,7 @@ const StudioSettings: React.FC<StudioProps> = ({ vault, details, stat }) => {
     [t('terms.entryFee'), formatBps(details.entryFeeBps)],
     [t('terms.closeFee'), formatBps(details.closeFeeBps)],
     [t('terms.lockup'), details.lockupSeconds ? formatDuration(details.lockupSeconds) : t('terms.none')],
-    [t('terms.minShare'), formatBps(details.minLeaderShareBps)],
+    [t('terms.minShare'), formatBps(details.minLeaderShareBps), t('terms.minShareNote')],
     [t('terms.buffer'), formatBps(details.liquidityBufferBps)],
     [
       t('terms.drawdown'),
@@ -79,85 +82,108 @@ const StudioSettings: React.FC<StudioProps> = ({ vault, details, stat }) => {
     ],
   ];
 
+  const items: React.ReactNode[] = [
+    !strict ? (
+      <ApiKeyPanel
+        key="key"
+        vault={vault}
+        details={details}
+      />
+    ) : null,
+    <LeaderPanel
+      key="money"
+      vault={vault}
+      details={details}
+    />,
+    <BuilderCard
+      key="builder"
+      vault={vault}
+      strict={strict}
+      stopped={details.state.emergency}
+    />,
+    <section
+      key="profile"
+      className={styles.card}
+    >
+      <header>
+        <h3>
+          {t('profile.title')} <InfoTip label={t('profile.about')}>{t('profile.note')}</InfoTip>
+        </h3>
+      </header>
+      <div className={styles.cb}>
+        <table className={styles.kvt}>
+          <tbody>
+            <tr>
+              <th>{t('profile.name')}</th>
+              <td>{stat?.profile?.name || '—'}</td>
+            </tr>
+            <tr>
+              <th>{t('profile.headline')}</th>
+              <td>{stat?.profile?.headline || '—'}</td>
+            </tr>
+            <tr>
+              <th>{t('profile.avatar')}</th>
+              <td>{stat?.profile?.avatar ? t('profile.set') : t('profile.ink')}</td>
+            </tr>
+          </tbody>
+        </table>
+        <Link
+          href={`/vault/${vault}/welcome#edit`}
+          className={buttonClass({ theme: 'secondary', size: 'small', className: styles.meter })}
+        >
+          {stat?.profile ? t('profile.edit') : t('profile.create')}
+        </Link>
+      </div>
+    </section>,
+    <section
+      key="terms"
+      className={styles.card}
+    >
+      <header>
+        <h3>
+          {t('terms.title')} <InfoTip label={t('terms.about')}>{t('terms.fixedNote')}</InfoTip>
+        </h3>
+        <span className={clsx(styles.note, styles.r)}>{t('terms.readOnly')}</span>
+      </header>
+      <div className={styles.cb}>
+        <table className={styles.kvt}>
+          <tbody>
+            {rows.map(([k, v, note]) => (
+              <tr key={k}>
+                <th>{k}</th>
+                <td>
+                  {v}
+                  {note ? <small>{note}</small> : null}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </section>,
+    !details.state.emergency ? (
+      <StopCard
+        key="stop"
+        vault={vault}
+        name={details.name}
+      />
+    ) : null,
+  ].filter(Boolean);
+
   return (
-    <div className={styles.grid}>
-      <section className={clsx(styles.card, styles.c7)}>
-        <header>
-          <h3>{t('terms.title')}</h3>
-          <span className={clsx(styles.note, styles.r)}>{t('terms.readOnly')}</span>
-        </header>
-        <div className={styles.cb}>
-          <table className={styles.kvt}>
-            <tbody>
-              {rows.map(([k, v, note]) => (
-                <tr key={k}>
-                  <th>{k}</th>
-                  <td>
-                    {v}
-                    {note ? <small>{note}</small> : null}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-          <p className={styles.note}>{t('terms.fixedNote')}</p>
-        </div>
-      </section>
-      <div className={clsx(styles.c5, styles.stack)}>
-        <section className={styles.card}>
-          <header>
-            <h3>{t('change.title')}</h3>
-          </header>
-          <div className={styles.cb}>
-            <table className={styles.kvt}>
-              <tbody>
-                <tr>
-                  <th>{t('change.fixed')}</th>
-                  <td>{t('change.fixedValue')}</td>
-                </tr>
-                <tr>
-                  <th>{t('change.pause')}</th>
-                  <td>{t('change.pauseValue')}</td>
-                </tr>
-                <tr>
-                  <th>{t('change.stake')}</th>
-                  <td>{t('change.stakeValue')}</td>
-                </tr>
-                <tr>
-                  <th>{t('change.key')}</th>
-                  <td>{strict ? t('change.keyStrict') : t('change.keyApi')}</td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-        </section>
-        <BuilderCard
-          vault={vault}
-          strict={strict}
-          stopped={details.state.emergency}
-        />
-        {!details.state.emergency ? (
-          <StopCard
-            vault={vault}
-            name={details.name}
-          />
-        ) : null}
-      </div>
-      {!strict ? (
-        <div className={styles.c7}>
-          <ApiKeyPanel
-            vault={vault}
-            details={details}
-          />
-        </div>
-      ) : null}
-      <div className={strict ? styles.c7 : styles.c5}>
-        <LeaderPanel
-          vault={vault}
-          details={details}
-        />
-      </div>
-    </div>
+    <ol className={styles.settings}>
+      {items.map((item, i) => (
+        <li key={i}>
+          <span
+            className={styles.stepNum}
+            aria-hidden="true"
+          >
+            {i + 1}
+          </span>
+          {item}
+        </li>
+      ))}
+    </ol>
   );
 };
 
@@ -200,8 +226,9 @@ const BuilderCard: React.FC<{ vault: StudioProps['vault']; strict: boolean; stop
   const rate = own.data?.[1]?.result;
   const next = platform.data?.[0]?.result;
   const nextRate = platform.data?.[1]?.result;
-  if (builder === undefined || rate === undefined) return null;
   const differs =
+    builder !== undefined &&
+    rate !== undefined &&
     next !== undefined &&
     nextRate !== undefined &&
     next !== zeroAddress &&
@@ -210,7 +237,13 @@ const BuilderCard: React.FC<{ vault: StudioProps['vault']; strict: boolean; stop
   return (
     <section className={styles.card}>
       <header>
-        <h3>{t('builder.title')}</h3>
+        <h3>
+          {t('builder.title')}{' '}
+          <InfoTip label={t('builder.about')}>
+            {strict ? t('builder.strictNote') : t('builder.apiNote')}{' '}
+            {cap.data !== undefined ? t('builder.capNote', { cap: builderRate(Number(cap.data)) }) : null}
+          </InfoTip>
+        </h3>
       </header>
       <div className={styles.cb}>
         <table className={styles.kvt}>
@@ -218,9 +251,11 @@ const BuilderCard: React.FC<{ vault: StudioProps['vault']; strict: boolean; stop
             <tr>
               <th>{t('builder.vault')}</th>
               <td>
-                {builder === zeroAddress
-                  ? t('builder.none')
-                  : t('builder.value', { address: shortAddress(builder), rate: builderRate(Number(rate)) })}
+                {builder === undefined || rate === undefined
+                  ? '—'
+                  : builder === zeroAddress
+                    ? t('builder.none')
+                    : t('builder.value', { address: shortAddress(builder), rate: builderRate(Number(rate)) })}
               </td>
             </tr>
             {differs ? (
@@ -231,10 +266,6 @@ const BuilderCard: React.FC<{ vault: StudioProps['vault']; strict: boolean; stop
             ) : null}
           </tbody>
         </table>
-        <p className={styles.note}>
-          {strict ? t('builder.strictNote') : t('builder.apiNote')}{' '}
-          {cap.data !== undefined ? t('builder.capNote', { cap: builderRate(Number(cap.data)) }) : null}
-        </p>
         {differs && !stopped ? (
           <Button
             size="small"
@@ -269,6 +300,7 @@ const StopCard: React.FC<{ vault: StudioProps['vault']; name: string }> = ({ vau
         <p className={styles.note}>{t('stop.body')}</p>
         <Button
           theme="danger"
+          size="small"
           className={styles.meter}
           onClick={() => {
             setTyped('');

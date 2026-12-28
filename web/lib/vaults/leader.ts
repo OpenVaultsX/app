@@ -11,10 +11,13 @@
 export const TRANSFER_GAS_HYPE = 200_000 * 0.1e-9;
 
 /**
- * Under this the panel says "low": about 50 transfers left. The vault's gas HYPE drains only by funds requests
- * (withdrawals, the leader's moves), so 50 is weeks for most vaults and a day for a busy one.
+ * Under GAS_LOW_HYPE (lib/math/thresholds, shared with the indexer) the panel says "low": about 50 transfers left.
+ * The vault's gas HYPE drains only by funds requests (withdrawals, the leader's moves), so 50 is weeks for most
+ * vaults and a day for a busy one.
  */
-export const GAS_LOW_HYPE = 0.001;
+import { GAS_LOW_HYPE, KEY_WARN_DAYS as KEY_EXPIRY_WARN_DAYS } from '@/lib/math/thresholds';
+
+export { GAS_LOW_HYPE, KEY_WARN_DAYS as KEY_EXPIRY_WARN_DAYS } from '@/lib/math/thresholds';
 
 /** The one-click top-up: 0.01 HYPE, about 500 transfers (and above the low mark by a margin). */
 export const GAS_TOPUP_HYPE = 0.01;
@@ -49,9 +52,6 @@ export function gasState(hype: number | null): GasState {
 
 /** Whether the withdraw flow shows the gas notice: only when the HYPE is known to be short. */
 export const gasNeedsTopUp = (state: GasState) => state.level === 'empty' || state.level === 'low';
-
-/** Within this many days of expiry the key row warns (Hyperliquid API wallets live at most 180 days, X14). */
-export const KEY_EXPIRY_WARN_DAYS = 14;
 
 export type KeyExpiry =
   | { status: 'unknown' }

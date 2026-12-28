@@ -1,9 +1,9 @@
 import { ExchangeClient, HttpTransport } from '@nktkas/hyperliquid';
-import { privateKeyToAccount } from 'viem/accounts';
+import type { Address } from 'viem';
 
 import { isLocal, isTestnet, referralCode } from '@/lib/config/network';
 
-import type { AgentKey } from './agentKey';
+import { agentAccount, loadAgentAddress } from './agentKey';
 
 const RETRY_DELAY_MS = 5000;
 
@@ -18,11 +18,13 @@ const reasonOf = (error: unknown) => (error instanceof Error ? error.message : S
  * works once HyperCore has run the vault's addApiWallet action (a few seconds after activate()), so this retries.
  * Reports failure with its reason instead of skipping silently (our first vault's code never landed: APP_MAP 3.2).
  */
-export async function applyReferral(key: AgentKey, attempts = 6): Promise<ReferralResult> {
+export async function applyReferral(vault: Address, attempts = 6): Promise<ReferralResult> {
   if (!referralCode || isLocal) return { ok: false, reason: 'no referral code on this network' };
+  const address = loadAgentAddress(vault);
+  if (!address) return { ok: false, reason: 'the API key is not in this browser' };
   const exchange = new ExchangeClient({
     transport: new HttpTransport({ isTestnet }),
-    wallet: privateKeyToAccount(key.privateKey),
+    wallet: agentAccount(vault, address),
   });
   let reason = '';
   for (let attempt = 1; attempt <= attempts; attempt++) {

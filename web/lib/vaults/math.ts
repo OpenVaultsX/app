@@ -20,10 +20,10 @@ export const MIN_ROUND_USDC = V.DUST_USD;
 
 export { HL_MAKER_FEE_PCT, HL_SPOT_TAKER_FEE_PCT, HL_TAKER_FEE_PCT, MIN_USEFUL_DEPOSIT } from '@/lib/config/constants';
 
-/** What `shares` are worth at `price` (USDC). */
-export function sharesValue(shares: bigint, price: bigint): bigint {
-  return (shares * price) / PRICE_SCALE;
-}
+/** What `shares` are worth at `price` (USDC): lib/math/units, shared with the indexer. */
+export { sharesValue } from '@/lib/math/units';
+import { sharesValue } from '@/lib/math/units';
+import { leverage as leverageOf, marginOf, marginUsage, positionsSummary } from '@/lib/math/exposure';
 
 /** Shares a deposit gets at `price`, as OpenVault: the platform fee comes off first, then the entry fee. */
 export function depositQuote(input: {
@@ -174,12 +174,9 @@ export function leaderWithdrawCap(input: {
 
 /** The figures on a vault's hero, from its HyperCore account (USD numbers). */
 export function accountFigures(positions: CorePositionView[], accountValue: number | null, marginUsed: number) {
-  const unrealized = positions.reduce((sum, p) => sum + p.unrealizedPnl, 0);
-  const margin = positions.reduce((sum, p) => sum + p.positionValue / p.leverage, 0);
-  const long = positions.filter((p) => p.size > 0).reduce((sum, p) => sum + p.positionValue, 0);
-  const short = positions.filter((p) => p.size < 0).reduce((sum, p) => sum + p.positionValue, 0);
-  const gross = long + short;
-  const equity = accountValue ?? 0;
+  const summary = positionsSummary(positions.map((p) => ({ ...p, marginUsed: null })));
+  const { unrealizedPnl: unrealized, long, short, notionalUsd: gross } = summary;
+  const margin = positions.reduce((sum, p) => sum + marginOf(p), 0);
   const distances = positions
     .filter((p) => p.liquidationPx !== null && p.markPx > 0)
     .map((p) => Math.abs(p.markPx - (p.liquidationPx as number)) / p.markPx);
@@ -193,8 +190,8 @@ export function accountFigures(positions: CorePositionView[], accountValue: numb
     short,
     gross,
     net: long - short,
-    leverage: equity > 0 ? gross / equity : null,
-    usage: equity > 0 && accountValue !== null ? marginUsed / equity : null,
+    leverage: leverageOf(gross, accountValue),
+    usage: marginUsage(marginUsed, accountValue),
     nearestLiquidation: distances.length ? Math.min(...distances) : null,
   };
 }

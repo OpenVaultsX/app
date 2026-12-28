@@ -5,7 +5,8 @@ $gap: 4px;
 $sideColumn: 300px;
 $bookColumn: 290px;
 
-// Full-bleed: the terminal ignores the page container and fills the window under the header.
+// Inside the app shell's surface (AppShell `wide`): fills it edge to edge under the 56px top bar and the shell's
+// notice bars (--shell-notices, set by AppShell: 32px each, at most two).
 .terminal {
   display: grid;
   grid-template-columns: minmax(0, 1fr) $bookColumn $sideColumn;
@@ -16,11 +17,11 @@ $bookColumn: 290px;
     'chart book order'
     'account account summary';
   gap: $gap;
-  height: calc(100vh - 57px);
-  margin: calc(-1 * variables.$space6) calc(50% - 50vw) 0;
+  height: calc(100vh - 56px - 8px - var(--shell-notices, 0px));
+  margin: 0;
   padding: $gap;
   background: var(--color-terminal);
-  font-size: variables.$textSizeXS;
+  font-size: variables.$denseXS;
 
   > section {
     background: variables.$surface;
@@ -80,7 +81,7 @@ $bookColumn: 290px;
   border-radius: var(--radius-tiny);
   background: color-mix(in srgb, variables.$accent 14%, transparent);
   color: variables.$accent;
-  font-size: variables.$textSize2XS;
+  font-size: variables.$denseXS;
   font-weight: variables.$weightSemibold;
 }
 
@@ -99,13 +100,13 @@ $bookColumn: 290px;
   }
 
   dt {
-    font-size: variables.$textSize2XS;
+    font-size: variables.$denseXS;
     color: variables.$textMuted;
   }
 
   dd {
     margin: 0;
-    font-size: variables.$textSizeXS;
+    font-size: variables.$denseXS;
     @include mixins.mono;
   }
 }
@@ -119,7 +120,7 @@ $bookColumn: 290px;
   align-items: center;
   gap: variables.$space2;
   white-space: nowrap;
-  font-size: variables.$textSizeXS;
+  font-size: variables.$denseXS;
   color: variables.$text;
 
   &:hover {
@@ -136,7 +137,7 @@ $bookColumn: 290px;
   border-radius: var(--radius-tiny);
   background: variables.$surfaceRaised;
   color: variables.$textMuted;
-  font-size: variables.$textSize2XS;
+  font-size: variables.$denseXS;
 }
 
 .modeStrict {
@@ -164,7 +165,7 @@ $bookColumn: 290px;
   border-radius: var(--radius-tiny);
   background: none;
   color: variables.$textMuted;
-  font-size: variables.$textSizeXS;
+  font-size: variables.$denseXS;
   cursor: pointer;
 
   &:hover {
@@ -201,13 +202,13 @@ $bookColumn: 290px;
   flex-direction: column;
   gap: variables.$space2;
   margin: variables.$space2 variables.$space3 0;
-  font-size: variables.$textSizeS;
+  font-size: variables.$denseS;
 }
 
 .dexLine {
   margin: 0;
   color: variables.$textMuted;
-  font-size: variables.$textSizeS;
+  font-size: variables.$denseS;
 }
 
 .dexRow {
@@ -221,7 +222,7 @@ $bookColumn: 290px;
     border-radius: var(--radius-chip);
     background: variables.$surfaceRaised;
     color: variables.$text;
-    font-size: variables.$textSizeS;
+    font-size: variables.$denseS;
     cursor: pointer;
 
     &:disabled {
@@ -240,7 +241,7 @@ $bookColumn: 290px;
   border-radius: var(--radius-chip);
   background: transparent;
   color: variables.$text;
-  font-size: variables.$textSizeS;
+  font-size: variables.$denseS;
 }
 
 .dexHint {
@@ -264,7 +265,7 @@ $bookColumn: 290px;
 
 .summaryTitle {
   margin-bottom: variables.$space3;
-  font-size: variables.$textSizeXS;
+  font-size: variables.$denseXS;
   font-weight: variables.$weightSemibold;
 }
 
@@ -310,7 +311,7 @@ $bookColumn: 290px;
   margin-bottom: -1px;
   background: none;
   color: variables.$textMuted;
-  font-size: variables.$textSizeXS;
+  font-size: variables.$denseXS;
   font-weight: variables.$weightMedium;
   cursor: pointer;
 
@@ -340,7 +341,7 @@ $bookColumn: 290px;
     padding: 6px variables.$space3;
     background: variables.$surface;
     color: variables.$textMuted;
-    font-size: variables.$textSize2XS;
+    font-size: variables.$denseXS;
     font-weight: variables.$weightRegular;
     text-align: left;
   }
@@ -394,7 +395,7 @@ $bookColumn: 290px;
 
 .cancelError {
   padding: variables.$space2 variables.$space3;
-  font-size: variables.$textSizeS;
+  font-size: variables.$denseS;
   color: variables.$negative;
 }
 
@@ -435,26 +436,6 @@ $bookColumn: 290px;
   color: variables.$textMuted;
 }
 
-// Someone else's vault: the terminal only shows it; trading is the leader's.
-.viewOnly {
-  grid-column: 1 / -1;
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: variables.$space3;
-  padding: variables.$space2 variables.$space4;
-  border-radius: var(--radius-control);
-  background: color-mix(in srgb, variables.$info 10%, transparent);
-  border: 1px solid color-mix(in srgb, variables.$info 35%, transparent);
-  font-size: variables.$textSizeS;
-
-  a {
-    color: variables.$accent;
-    font-weight: variables.$weightSemibold;
-    white-space: nowrap;
-  }
-}
-
 .rowActions {
   display: inline-flex;
   gap: variables.$space3;
@@ -474,7 +455,7 @@ $bookColumn: 290px;
 }
 
 .favoritesStar {
-  color: #f5c542;
+  color: variables.$warning;
   padding-right: variables.$space2;
 }
 
@@ -486,7 +467,7 @@ $bookColumn: 290px;
   border-radius: var(--radius-chip);
   background: none;
   color: variables.$text;
-  font-size: variables.$textSizeXS;
+  font-size: variables.$denseXS;
   cursor: pointer;
   @include mixins.mono;
 
@@ -503,17 +484,17 @@ $bookColumn: 290px;
   border: none;
   background: none;
   color: variables.$textMuted;
-  font-size: variables.$textSizeM;
+  font-size: variables.$denseM;
   line-height: 1;
   cursor: pointer;
 
   &:hover {
-    color: #f5c542;
+    color: variables.$warning;
   }
 }
 
 .starToggleOn {
-  color: #f5c542;
+  color: variables.$warning;
 }
 
 .countdown {
@@ -527,7 +508,7 @@ $bookColumn: 290px;
   padding: variables.$space2 variables.$space3;
   border: 1px solid variables.$border;
   border-radius: variables.$radiusS;
-  font-size: variables.$textSizeXS;
+  font-size: variables.$denseXS;
 
   ul {
     margin: variables.$space1 0;
@@ -546,4 +527,17 @@ $bookColumn: 290px;
 
 .countedHead {
   font-weight: variables.$weightMedium;
+}
+
+// The order panel before the visitor's role and the vault's setup are known: the ticket's place, nothing in it.
+.pendingPanel {
+  min-height: 320px;
+}
+
+// A leader whose vault is not ready to trade: one line to the vault page's setup block, in place of the ticket.
+.setupLine {
+  margin: 0;
+  padding: 16px;
+  color: var(--app-faint);
+  font-size: variables.$textSizeS;
 }

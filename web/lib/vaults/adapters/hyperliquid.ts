@@ -1,25 +1,30 @@
 import type { Address } from 'viem';
 
-import { returnOver } from '@/lib/performance/metrics';
-import { historyFromPortfolio, portfolioWindows, type PortfolioPeriod } from '@/lib/performance/portfolio';
+import { depositState } from '@/lib/math/deposits';
+import { bpsOfFraction } from '@/lib/math/fees';
+import { lineFigures } from '@/lib/math/figures';
+import { lastAccountValue, pnlIndex, type PortfolioPeriod } from '@/lib/math/portfolio';
+import { votwOf } from '@/lib/math/ranking';
+import { ageDays as ageDaysOf } from '@/lib/math/record';
+import type { Point } from '@/lib/math/series';
+import { DAY } from '@/lib/math/thresholds';
 
 import type { ListedVault } from '../listing';
-import { DAY, returnOverWindow, WEEK, windowDrawdown, type GapField, type GapReason, type VaultStats } from '../stats';
+import { rankableOf, type GapField, type GapReason, type VaultStats } from '../stats';
 
 /**
- * The one place a native Hyperliquid vault becomes VaultStats. Two Hyperliquid sources feed it:
+ * The one place a native Hyperliquid vault becomes VaultStats when the indexer is not answering (the direct path).
+ * Two Hyperliquid sources feed it:
  *  - the stats file (stats-data.hyperliquid.xyz/<Network>/vaults, `fromHyperliquid` in listing.ts): name, leader,
  *    TVL, APR, creation time and the relationship, for every vault at once;
  *  - vaultDetails (info API, one call per vault): the portfolio history, followers, leader share and commission,
  *    whether deposits are open.
- * Each VaultStats field has one definition here (documented on the type in stats.ts); a figure the sources do not
- * give stays null with a reason in `gaps`.
+ * Every figure is `lib/math` over those reads, the same functions the indexer runs; a figure the sources do not give
+ * stays null with a reason in `gaps`.
  */
 
 /** vaultDetails lists at most this many followers, its "Leader" entry included (live reads, knowledge V14). */
 export const FOLLOWERS_CAP = 100;
-/** The 30 days Discover ranks on. */
-const MONTH = 30 * DAY;
 
 /** The parts of vaultDetails the adapter reads. */
 export type HyperliquidDetailsInput = {
@@ -29,16 +34,17 @@ export type HyperliquidDetailsInput = {
   leaderFraction: number;
   leaderCommission: number;
   allowDeposits: boolean;
+  /** Absent in older fixtures: read as not known. */
+  isClosed?: boolean;
 };
 
 /** What vaultDetails adds to a vault's stats-file row. */
 export type HyperliquidDetailFigures = {
-  /** The stitched PnL index (historyFromPortfolio), oldest first: the line the vault page charts. */
-  history: { time: number; value: number }[];
+  /** The PnL index (math/portfolio `pnlIndex`), oldest first: the line the vault page charts. */
+  history: Point[];
   /** USD: the latest account value in the portfolio history. */
   tvl: number;
-  /** Time-weighted returns of the PnL index over the last 24 hours, 7 days and 30 days (stats.ts
-   *  `returnOverWindow`): the same definition as our vaults' (adapters/ours.ts). */
+  /** Time-weighted returns of the PnL index over the last 24 hours, 7 days and 30 days (math/returns). */
   day: number | null;
   week: number | null;
   month: number | null;
@@ -54,6 +60,9 @@ export type HyperliquidDetailFigures = {
   leaderStake: number;
   feeBps: number;
   depositsClosed: boolean;
+  /** The flags as vaultDetails gave them (`math/deposits` reads them beside the leader and the relationship). */
+  allowDeposits: boolean;
+  isClosed: boolean | null;
 };
 
 /** Hyperliquid's lock-up after each deposit: 4 days for HLP (the only 'parent' vault), 1 day for leaders' vaults
@@ -65,49 +74,32 @@ export const hyperliquidLockupSeconds = (relationship: 'normal' | 'parent' | 'ch
 const depositorsOf = (followers: HyperliquidDetailsInput['followers']) =>
   followers.filter((f) => f.user !== 'Leader' && Number(f.vaultEquity) > 0);
 
-/**
- * The 30-day return every vault is ranked on (Discover, vault of the week, top this month): the change of the PnL index
- * (historyFromPortfolio, a time-weighted return from the account's `portfolio`) over the last 30 days. The same function
- * serves our vaults (adapters/ours.ts), so the two kinds compare like with like; Hyperliquid's APR × 30 / 365 is a
- * different figure (Hyperliquid's own method) and is no longer ranked on.
- */
-export function monthReturn(points: readonly { time: number; sharePrice: number }[]): number | null {
-  if (points.length < 2) return null;
-  return returnOver(points as { time: number; sharePrice: number; nav: number; earned: number }[], MONTH);
-}
-
 /** Every figure vaultDetails gives, on VaultStats' definitions. */
 export function hyperliquidDetailFigures(details: HyperliquidDetailsInput): HyperliquidDetailFigures {
-  const { windows } = portfolioWindows(details.portfolio);
-  const points = historyFromPortfolio({ allTime: windows.allTime, month: windows.month, week: windows.week });
-  const history = points.map((p) => ({ time: p.time, value: p.sharePrice }));
-  const first = history[0]?.value;
-  const last = history.at(-1)?.value;
-  let peak = 0;
-  let worst = 0;
-  for (const p of history) {
-    peak = Math.max(peak, p.value);
-    if (peak > 0) worst = Math.max(worst, 1 - p.value / peak);
-  }
+  const history = pnlIndex(details.portfolio);
+  const figures = lineFigures(history);
   const listed = depositorsOf(details.followers);
   const capped = details.followers.length >= FOLLOWERS_CAP;
   return {
     history,
-    tvl: points.at(-1)?.nav ?? 0,
-    day: returnOverWindow(history, DAY),
-    week: returnOverWindow(history, WEEK),
-    month: monthReturn(points),
+    // The vault as Hyperliquid reports it (`allTime`: a parent's children included, B1), else the perp account's own.
+    tvl: lastAccountValue(details.portfolio, ['allTime', 'perpAllTime']) ?? 0,
+    day: figures.day,
+    week: figures.week,
+    month: figures.month,
     apr: Number.isFinite(details.apr) ? details.apr : null,
-    sinceLaunch: history.length >= 2 && first && last !== undefined ? last / first - 1 : null,
-    maxDrawdown: history.length >= 2 ? worst : null,
-    monthDrawdown: windowDrawdown(history, MONTH),
+    sinceLaunch: figures.all,
+    maxDrawdown: figures.maxDrawdown,
+    monthDrawdown: figures.monthDrawdown,
     depositors: listed.length,
     depositorsCapped: capped,
     inProfit:
       capped || listed.length === 0 ? null : listed.filter((f) => Number(f.allTimePnl) > 0).length / listed.length,
     leaderStake: details.leaderFraction,
-    feeBps: Math.round(details.leaderCommission * 10_000),
+    feeBps: bpsOfFraction(details.leaderCommission),
     depositsClosed: !details.allowDeposits,
+    allowDeposits: details.allowDeposits,
+    isClosed: typeof details.isClosed === 'boolean' ? details.isClosed : null,
   };
 }
 
@@ -163,13 +155,26 @@ export function hyperliquidStats(
     ] as const)
       gaps[key] = pending;
   }
-  return {
+  // The verdict from what is read: the stats file lists open vaults only (`isClosed` false for a row); `allowDeposits`
+  // comes with vaultDetails, so until it answers the state is unknown, and a protocol-led vault is refused at once.
+  const verdict = depositState({
+    kind: 'hyperliquid',
+    address: identity.address,
+    leader: identity.leader,
+    relationship: identity.relationship,
+    isClosed: f?.isClosed ?? (row ? false : null),
+    allowDeposits: f?.allowDeposits ?? null,
+  });
+  const base: VaultStats = {
     address: identity.address,
     name: identity.name.trim() || identity.address,
     leader: identity.leader,
     mode: 'hyperliquid',
+    relationship: identity.relationship,
     stopped: false,
     depositsClosed: f?.depositsClosed ?? false,
+    depositState: verdict.state,
+    depositReason: verdict.reason,
     tvl,
     sharePrice: null,
     day: f?.day ?? null,
@@ -179,7 +184,7 @@ export function hyperliquidStats(
     maxDrawdown: f?.maxDrawdown ?? null,
     monthDrawdown: f?.monthDrawdown ?? null,
     createdAt,
-    ageDays: createdAt !== null ? Math.max(0, Math.floor((now - createdAt) / DAY)) : null,
+    ageDays: ageDaysOf(createdAt, now),
     leaderStake: f?.leaderStake ?? null,
     leaderStakeUsd: f ? f.leaderStake * tvl : null,
     depositors: f?.depositors ?? null,
@@ -192,10 +197,12 @@ export function hyperliquidStats(
     exposureCapBps: null,
     history: f?.history ?? [],
     flowDay: null,
+    pnlMonth: row?.pnlMonth ?? null,
     mine,
     profile: null,
     gaps,
   };
+  return { ...base, votw: votwOf(rankableOf(base)) };
 }
 
 /** The identity of a stats-file row. */

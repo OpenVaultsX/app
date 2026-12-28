@@ -9,14 +9,18 @@ import { useReadContract } from 'wagmi';
 import OrderBook, { type Aggregation } from '@/components/OrderBook/OrderBook';
 import OrderForm from '@/components/OrderForm/OrderForm';
 import { TRIGGER_MARKET_SLIPPAGE } from '@/components/OrderForm/orderMath';
-import VaultReadiness from '@/components/VaultReadiness/VaultReadiness';
+import SetupLine from '@/components/VaultReadiness/SetupLine';
 import PriceChart from '@/components/PriceChart/PriceChart';
+import { useSyncReport } from '@/components/SyncStatus/SyncStatus';
 import { Link } from '@/i18n/routing';
 import { isLocal } from '@/lib/config/network';
+import { fromQuery, mergeStates } from '@/lib/sync/status';
 import { useLocalAgentOrder } from '@/lib/hooks/useLocalAgentOrder';
 import { useAgentExchange } from '@/lib/hooks/useAgentExchange';
 import { useCoreAccount } from '@/lib/hooks/useCoreAccount';
+import { useApplyReferral } from '@/lib/hooks/useApplyReferral';
 import { useVaultReadiness } from '@/lib/hooks/useVaultReadiness';
+import { useRoleSettled } from '@/lib/hooks/useRoleSettled';
 import { usePlatformMarkets, useVaultLists } from '@/lib/hooks/useVaultLists';
 import { openVaultAbi } from '@/lib/contracts';
 import { terminalMarkets } from '@/lib/terminal/markets';
@@ -26,15 +30,7 @@ import { useReleaseRestingOrders } from '@/lib/hooks/useReleaseRestingOrders';
 import { sameAddress } from '@/lib/utils/address';
 import { markCancelSent } from '@/lib/vaults/restingOrders';
 import { formatSize, marketPrice } from '@/lib/hyperliquid/precision';
-import {
-  useCandles,
-  useAssetCtxs,
-  useMarketStats,
-  useMids,
-  useOrderBook,
-  useTrades,
-  type CandleInterval,
-} from '@/lib/hooks/useMarketData';
+import { useAssetCtxs, useMarketStats, useMids, type CandleInterval } from '@/lib/hooks/useMarketData';
 import { useMarkets } from '@/lib/hooks/useMarkets';
 import { useVault } from '@/lib/hooks/useVault';
 import { useTermsAcceptance } from '@/lib/hooks/useTermsAcceptance';
@@ -66,19 +62,31 @@ const INTERVALS: readonly CandleInterval[] = ['1m', '5m', '15m', '1h', '4h', '1d
 
 const TradeTerminal: React.FC<{ vault: Address }> = ({ vault }) => {
   const t = useTranslations('Terminal');
-  const { details, user, isLoading } = useVault(vault);
+  const { details, user, isLoading, sync } = useVault(vault);
   const markets = useMarkets();
   const mids = useMids();
   const account = useCoreAccount(vault);
+  // The shell's sync bar: the vault's contract reads; Hyperliquid's market list and the vault's account.
+  useSyncReport({ hyperevm: sync, hyperliquid: mergeStates([fromQuery(markets), fromQuery(account)]) });
   const readiness = useVaultReadiness(vault, details ?? null);
-  const { exchange, agentKey } = useAgentExchange(vault);
+  const roleSettled = useRoleSettled();
+  const ts = useTranslations('Setup');
+  // A fresh API vault gets the referral code on its account before its first trade (useApplyReferral): the ticket
+  // waits for the attempt, half a minute at most, then opens whatever came of it.
+  const referral = useApplyReferral(
+    vault,
+    details?.state.agent,
+    readiness.steps,
+    roleSettled && sameAddress(user, details?.state.leader),
+  );
+  const { exchange, agentAddress } = useAgentExchange(vault);
   const localOrder = useLocalAgentOrder(vault);
   const actions = useVaultActions(vault);
   const { requireAccepted } = useTermsAcceptance();
   const [market, setMarket] = useState<Market | undefined>();
   const [interval, setCandleInterval] = useState<CandleInterval>('15m');
   const [pickedPrice, setPickedPrice] = useState<{ price: number; nonce: number } | null>(null);
-  const orders = usePlaceOrder(vault, details, exchange, agentKey);
+  const orders = usePlaceOrder(vault, details, exchange, agentAddress);
   const { traderKey } = orders;
   const leaderView = !!details && sameAddress(user, details.state.leader);
   const releases = useReleaseRestingOrders(
@@ -119,9 +127,9 @@ const TradeTerminal: React.FC<{ vault: Address }> = ({ vault }) => {
     if (!market && tradable.length) setMarket(tradable.find((m) => m.coin === 'BTC') ?? tradable[0]);
   }, [market, tradable]);
 
+  // The book, tape and candle streams are read inside their panels (OrderBook, PriceChart): their ticks, several a
+  // second, would otherwise re-render the whole terminal, ticket included.
   const [aggregation, setAggregation] = useState<Aggregation>(null);
-  const book = useOrderBook(market?.coin, aggregation);
-  const trades = useTrades(market?.coin);
   const polledStats = useMarketStats(market?.coin, market?.kind);
   // The selected perp and every coin with a position, live: PnL is marked at these, as on Hyperliquid.
   const ctxs = useAssetCtxs([
@@ -141,7 +149,12 @@ const TradeTerminal: React.FC<{ vault: Address }> = ({ vault }) => {
     : polledStats;
   /** Mark price of a coin: the live context, else its mid. */
   const markOf = (coin: string) => ctxs[coin]?.markPx ?? Number(mids[coin]);
-  const { candles, last } = useCandles(market?.coin, interval);
+  // The chart's fill markers are reset whenever this array changes: one array per fills read and market, not per
+  // render.
+  const marketFills = useMemo(
+    () => fills.data?.filter((fill) => fill.coin === market?.coin),
+    [fills.data, market?.coin],
+  );
   const mid = market ? (ctx?.midPx ?? (mids[market.coin] ? Number(mids[market.coin]) : null)) : null;
   const assetByCoin = useMemo(() => new Map((markets.data ?? []).map((m) => [m.coin, m.asset])), [markets.data]);
   // Hyperliquid prices carry at most (6 − szDecimals) decimals for perps, (8 − szDecimals) for spot.
@@ -241,9 +254,9 @@ const TradeTerminal: React.FC<{ vault: Address }> = ({ vault }) => {
           markCancelSent(vault, cloid);
           releases.refresh();
         }
-      : isLocal && agentKey
+      : isLocal && agentAddress
         ? async (order) => {
-            await localOrder.cancel(agentKey, order.oid);
+            await localOrder.cancel(order.oid);
           }
         : exchange
           ? async (order) => {
@@ -302,12 +315,7 @@ const TradeTerminal: React.FC<{ vault: Address }> = ({ vault }) => {
 
   return (
     <div className={styles.terminal}>
-      {!isLeader ? (
-        <div className={styles.viewOnly}>
-          <span>{t('viewOnly', { name: details.name })}</span>
-          <Link href={`/vault/${vault}`}>{t('backToVault')}</Link>
-        </div>
-      ) : null}
+      {/* Whose terminal this is (view-only, or "trading for") is the shell's notice bar: RouteAddress TradeRoute. */}
       {isLeader && strict ? (
         <TraderKeyBar
           traderKey={traderKey}
@@ -353,10 +361,9 @@ const TradeTerminal: React.FC<{ vault: Address }> = ({ vault }) => {
         </div>
         <div className={styles.chartBody}>
           <PriceChart
-            candles={candles}
-            last={last}
+            coin={market?.coin}
             interval={interval}
-            fills={fills.data?.filter((fill) => fill.coin === market?.coin)}
+            fills={marketFills}
             position={chartPosition}
             orders={chartOrders}
             priceDecimals={priceDecimals}
@@ -366,12 +373,10 @@ const TradeTerminal: React.FC<{ vault: Address }> = ({ vault }) => {
 
       <section className={styles.bookPanel}>
         <OrderBook
-          book={book}
           coin={market?.coin ?? ''}
           mid={mid}
           aggregation={aggregation}
           onAggregation={setAggregation}
-          trades={trades}
           priceDecimals={priceDecimals}
           sizeDecimals={sizeDecimals}
           onPick={pick}
@@ -379,13 +384,25 @@ const TradeTerminal: React.FC<{ vault: Address }> = ({ vault }) => {
       </section>
 
       <section className={styles.orderPanel}>
-        {!market ? null : isLeader && !readiness.tradeReady ? (
-          <VaultReadiness
-            vault={vault}
-            details={details}
-            steps={readiness.steps}
-            isLeader={isLeader}
+        {!market ? null : !roleSettled || (isLeader && readiness.loading) ? (
+          // Who is looking, and whether their vault is ready, is not known yet: hold the panel's place.
+          <div
+            className={styles.pendingPanel}
+            aria-hidden="true"
           />
+        ) : isLeader && !readiness.tradeReady ? (
+          <SetupLine
+            vault={vault}
+            steps={readiness.steps}
+            className={styles.setupLine}
+          />
+        ) : isLeader && referral.settling ? (
+          <p
+            className={styles.setupLine}
+            aria-live="polite"
+          >
+            {ts('settingReferral')}
+          </p>
         ) : (
           <OrderForm
             vault={vault}
@@ -394,7 +411,7 @@ const TradeTerminal: React.FC<{ vault: Address }> = ({ vault }) => {
             mid={mid}
             pickedPrice={pickedPrice}
             exchange={exchange}
-            agentKey={agentKey}
+            agentAddress={agentAddress}
             isLeader={isLeader}
             account={summary}
           />

@@ -46,7 +46,7 @@ $columns: 28px minmax(140px, 1.6fr) repeat(5, minmax(84px, 1fr));
   background: variables.$surface;
   border: 1px solid variables.$border;
   border-radius: variables.$radius;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.25);
+  box-shadow: variables.$shadowFloat;
   overflow: hidden;
 }
 
@@ -64,7 +64,7 @@ $columns: 28px minmax(140px, 1.6fr) repeat(5, minmax(84px, 1fr));
   border-radius: variables.$radiusS;
   background: variables.$bg;
   color: variables.$text;
-  font-size: variables.$textSizeS;
+  font-size: variables.$denseS;
 
   &:focus {
     border-color: variables.$accent;
@@ -86,7 +86,7 @@ $columns: 28px minmax(140px, 1.6fr) repeat(5, minmax(84px, 1fr));
   margin-bottom: -1px;
   background: none;
   color: variables.$textMuted;
-  font-size: variables.$textSizeXS;
+  font-size: variables.$denseXS;
   font-weight: variables.$weightMedium;
 
   &:hover {
@@ -111,7 +111,7 @@ $columns: 28px minmax(140px, 1.6fr) repeat(5, minmax(84px, 1fr));
 .head {
   height: 30px;
   border-bottom: 1px solid variables.$border;
-  font-size: variables.$textSize2XS;
+  font-size: variables.$denseXS;
   color: variables.$textMuted;
 }
 
@@ -148,7 +148,7 @@ $columns: 28px minmax(140px, 1.6fr) repeat(5, minmax(84px, 1fr));
 .row {
   height: 34px;
   border-left: 2px solid transparent;
-  font-size: variables.$textSizeXS;
+  font-size: variables.$denseXS;
   cursor: pointer;
 
   &:hover,
@@ -170,7 +170,7 @@ $columns: 28px minmax(140px, 1.6fr) repeat(5, minmax(84px, 1fr));
   border: none;
   background: none;
   color: variables.$border;
-  font-size: variables.$textSizeS;
+  font-size: variables.$denseS;
 
   &:hover {
     color: variables.$textMuted;
@@ -197,7 +197,7 @@ $columns: 28px minmax(140px, 1.6fr) repeat(5, minmax(84px, 1fr));
 .spotTag {
   padding: 1px 5px;
   border-radius: var(--radius-tiny);
-  font-size: variables.$textSize2XS;
+  font-size: variables.$denseXS;
   font-weight: variables.$weightSemibold;
 }
 
@@ -228,7 +228,7 @@ $columns: 28px minmax(140px, 1.6fr) repeat(5, minmax(84px, 1fr));
 .empty {
   padding: variables.$space5 variables.$space3;
   color: variables.$textMuted;
-  font-size: variables.$textSizeS;
+  font-size: variables.$denseS;
 }
 
 @include mixins.mobile {
@@ -241,11 +241,4 @@ $columns: 28px minmax(140px, 1.6fr) repeat(5, minmax(84px, 1fr));
   .row > :nth-child(n + 5) {
     display: none;
   }
-}
-
-.hint {
-  margin: 0;
-  padding: variables.$space2 variables.$space3 0;
-  font-size: variables.$textSize2XS;
-  color: variables.$textMuted;
 }

@@ -23,7 +23,7 @@ import {
 } from 'lightweight-charts';
 
 import type { Fill } from '@/lib/hooks/useFills';
-import type { Candle } from '@/lib/hooks/useMarketData';
+import { useCandles, type Candle, type CandleInterval } from '@/lib/hooks/useMarketData';
 import { changeDecimals, formatDuration, intervalSeconds, measure } from '@/lib/terminal/chartMath';
 import { useChartColors } from '@/lib/theme';
 
@@ -43,10 +43,10 @@ export type ChartOrder = {
 };
 
 type Props = {
-  candles: Candle[];
-  last: Candle | null;
+  /** The market charted; the candle stream is read here, so a forming bar re-renders the chart alone. */
+  coin: string | undefined;
   /** Candle interval ("15m"): the measure tool turns bars into time with it. */
-  interval: string;
+  interval: CandleInterval;
   /** The vault's trades in this market: B under the candle it happened in, S over it. */
   fills?: Fill[];
   position?: ChartPosition | null;
@@ -61,8 +61,9 @@ type Ruler = { from: Point; to: Point; done: boolean };
 /** The right-click menu: where it opened and what was under the pointer. */
 type Menu = { x: number; y: number; price: number; time: number | null };
 
-const PriceChart: React.FC<Props> = ({ candles, last, interval, fills, position, orders, priceDecimals }) => {
+const PriceChart: React.FC<Props> = ({ coin, interval, fills, position, orders, priceDecimals }) => {
   const t = useTranslations('Terminal');
+  const { candles, last } = useCandles(coin, interval);
   const wrap = useRef<HTMLDivElement>(null);
   const container = useRef<HTMLDivElement>(null);
   const chart = useRef<IChartApi | null>(null);

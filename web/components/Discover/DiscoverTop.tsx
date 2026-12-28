@@ -8,8 +8,16 @@ import { useAccount } from 'wagmi';
 import { vaultHref } from '@/components/AppShell/appPaths';
 import ShareChart from '@/components/ShareChart/ShareChart';
 import Sparkline from '@/components/Sparkline/Sparkline';
-import { LeaderMark, leaderName, RiskBadge, SaveButton, useGapHint } from '@/components/VaultBits/VaultBits';
+import {
+  DepositAction,
+  LeaderMark,
+  leaderName,
+  RiskBadge,
+  SaveButton,
+  useGapHint,
+} from '@/components/VaultBits/VaultBits';
 import { Link } from '@/i18n/routing';
+import { useStableRanking } from '@/lib/hooks/useStableRanking';
 import {
   formatBps,
   formatCompactUsd,
@@ -31,6 +39,7 @@ import {
   topThisMonth,
   vaultOfTheWeek,
   VOTW_MIN_DAYS,
+  VOTW_MIN_DRAWDOWN,
 } from '@/lib/vaults/discover';
 import type { VaultStats } from '@/lib/vaults/stats';
 import { buttonClass } from '@/ui/Button/Button';
@@ -39,14 +48,27 @@ import DotBar from '@/ui/DotBar/DotBar';
 import styles from './Discover.module.scss';
 import VaultCard from './VaultCard';
 
-/** The least value a ranked vault holds, as the ranking rules print it. */
+/** The least value a ranked vault holds and the drawdown floor of the score, as the ranking rules print them. */
 const RANKED_MIN_TVL_TEXT = formatCompactUsd(RANKED_MIN_TVL);
+const VOTW_FLOOR_TEXT = formatFraction(VOTW_MIN_DRAWDOWN, 0);
 
-/** Vault of the week beside Top this month, then the curated lists over leader cards. */
-const DiscoverTop: React.FC<{ vaults: VaultStats[]; loading: boolean }> = ({ vaults, loading }) => {
+/**
+ * Vault of the week beside Top this month, then the curated lists over leader cards. Every one of them is a stable
+ * ranking (lib/vaults/ranking): computed once the list's sources have all answered (`settled`; skeleton rows before),
+ * from that one answer, and re-ranked at most once a minute, so rows never swap while reads land.
+ */
+const DiscoverTop: React.FC<{ vaults: VaultStats[]; settled: boolean }> = ({ vaults, settled }) => {
   const t = useTranslations('Discover');
   const [tab, setTab] = useState<CuratedKey>('top');
-  if (loading) {
+  const candidates = settled ? vaults : null;
+  const weekRank = useStableRanking(candidates, (list) => {
+    const best = vaultOfTheWeek(list);
+    return best ? [best] : [];
+  });
+  const top = useStableRanking(candidates, (list) => topThisMonth(list));
+  // Each tab is its own ranking: switching shows that tab's order at once; only refreshes within a tab are held.
+  const list = useStableRanking(candidates, (list) => curated(list, tab), tab);
+  if (!top || !weekRank || !list) {
     return (
       <div className={styles.dtop}>
         <section className={styles.votw}>
@@ -61,10 +83,8 @@ const DiscoverTop: React.FC<{ vaults: VaultStats[]; loading: boolean }> = ({ vau
       </div>
     );
   }
-  const week = vaultOfTheWeek(vaults);
-  const top = topThisMonth(vaults);
+  const week = weekRank[0] ?? null;
   const best = Math.max(0.001, ...top.map((v) => v.month ?? 0));
-  const list = curated(vaults, tab);
 
   return (
     <>
@@ -78,7 +98,7 @@ const DiscoverTop: React.FC<{ vaults: VaultStats[]; loading: boolean }> = ({ vau
           >
             <div className={styles.eyebrow}>
               {t('votw.title')}
-              <span>{t('votw.rule', { days: VOTW_MIN_DAYS, tvl: RANKED_MIN_TVL_TEXT })}</span>
+              <span>{t('votw.rule', { days: VOTW_MIN_DAYS, tvl: RANKED_MIN_TVL_TEXT, floor: VOTW_FLOOR_TEXT })}</span>
             </div>
             <p className={styles.votwNone}>{t('votw.none', { days: VOTW_MIN_DAYS, tvl: RANKED_MIN_TVL_TEXT })}</p>
           </section>
@@ -87,9 +107,10 @@ const DiscoverTop: React.FC<{ vaults: VaultStats[]; loading: boolean }> = ({ vau
           className={styles.toplist}
           aria-label={t('top.title')}
         >
-          <header>
-            <h3>{t('top.title')}</h3>
-            <span className={styles.note}>{t('top.rule', { tvl: RANKED_MIN_TVL_TEXT })}</span>
+          {/* The same eyebrow as Vault of the week: the title in the accent, its rule beside it. */}
+          <header className={styles.eyebrow}>
+            {t('top.title')}
+            <span>{t('top.rule', { tvl: RANKED_MIN_TVL_TEXT })}</span>
           </header>
           {top.length === 0 ? <p className={styles.topNone}>{t('top.none', { tvl: RANKED_MIN_TVL_TEXT })}</p> : null}
           {top.map((v, i) => (
@@ -194,7 +215,7 @@ const VaultOfTheWeek: React.FC<{ vault: VaultStats }> = ({ vault: v }) => {
     >
       <div className={styles.eyebrow}>
         {t('votw.title')}
-        <span>{t('votw.rule', { days: VOTW_MIN_DAYS, tvl: RANKED_MIN_TVL_TEXT })}</span>
+        <span>{t('votw.rule', { days: VOTW_MIN_DAYS, tvl: RANKED_MIN_TVL_TEXT, floor: VOTW_FLOOR_TEXT })}</span>
       </div>
       <div className={styles.vwho}>
         <LeaderMark vault={v} />
@@ -295,12 +316,12 @@ const VaultOfTheWeek: React.FC<{ vault: VaultStats }> = ({ vault: v }) => {
             {t('card.openYours')}
           </Link>
         ) : (
-          <Link
-            href={`${href}#deposit`}
-            className={buttonClass({ className: styles.large })}
-          >
-            {t('card.deposit')}
-          </Link>
+          <DepositAction
+            vault={v}
+            href={href}
+            size="medium"
+            className={styles.large}
+          />
         )}
         <SaveButton
           vault={v}

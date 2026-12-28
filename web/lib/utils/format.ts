@@ -10,15 +10,8 @@ export const PRICE_DECIMALS = 18;
 export const NUMBER_LOCALE = 'en-US';
 export const DATE_LOCALE = 'en-GB';
 
-/** USDC base units (6 decimals) as a plain USD number, for figures and charts (not for amounts sent on-chain). */
-export function usdcToNumber(value: bigint): number {
-  return Number(value) / 10 ** USDC_DECIMALS;
-}
-
-/** Shares (18 decimals) or a share price (USDC per share, 18 decimals) as a plain number. */
-export function sharesToNumber(value: bigint): number {
-  return Number(value) / 10 ** SHARE_DECIMALS;
-}
+/** Chain integers as plain numbers: one implementation in lib/math/units, shared with the indexer. */
+export { sharesToNumber, usdcToNumber } from '@/lib/math/units';
 
 const usdFormatter = new Intl.NumberFormat(NUMBER_LOCALE, {
   style: 'currency',

@@ -2,7 +2,9 @@
 
 import React from 'react';
 import { useTranslations } from 'next-intl';
+import type { Address } from 'viem';
 
+import KeyHere from '@/components/KeyHere/KeyHere';
 import { isLocal } from '@/lib/config/network';
 import type { VaultDetails } from '@/lib/hooks/useVault';
 import { formatUsd, formatUsdValue } from '@/lib/utils/format';
@@ -10,6 +12,7 @@ import { formatUsd, formatUsdValue } from '@/lib/utils/format';
 import styles from './OrderForm.module.scss';
 
 type Props = {
+  vault: Address;
   status: { tone: 'ok' | 'error'; text: string } | null;
   details: VaultDetails;
   isLeader: boolean;
@@ -22,6 +25,8 @@ type Props = {
   tooLarge: boolean;
   /** Below Hyperliquid's minimum order value. */
   tooSmall: boolean;
+  /** Reduce only is on with no position on the other side; the coin named in the notice. */
+  nothingToReduce: string | null;
   /** Why the Pro types and TP/SL are not offered on this route; null when they are. */
   capabilityNote: string | null;
   strictMax: number | null;
@@ -33,6 +38,7 @@ type Props = {
 
 /** The last order's result, idle margin to move to HyperCore, and why orders may be blocked. */
 const OrderNotices: React.FC<Props> = ({
+  vault,
   status,
   details,
   isLeader,
@@ -42,6 +48,7 @@ const OrderNotices: React.FC<Props> = ({
   strictBlocked,
   tooLarge,
   tooSmall,
+  nothingToReduce,
   capabilityNote,
   strictMax,
   outOfBand,
@@ -69,7 +76,12 @@ const OrderNotices: React.FC<Props> = ({
       {isLeader && isLocal && !strict && !hasAgentKey ? <p className={styles.warning}>{t('noLocalKey')}</p> : null}
       {details.state.emergency ? <p className={styles.warning}>{t('emergencyBlocked')}</p> : null}
       {!isLeader ? <p className={styles.note}>{t('leaderOnly')}</p> : null}
-      {isLeader && !strict && !hasExchange && !isLocal ? <p className={styles.warning}>{t('noKey')}</p> : null}
+      {isLeader && !strict && !hasExchange && !isLocal && !details.state.emergency ? (
+        <KeyHere
+          vault={vault}
+          agent={details.state.agent}
+        />
+      ) : null}
       {strict ? <p className={styles.note}>{t('strictNote')}</p> : null}
       {strictBlocked ? <p className={styles.warning}>{t('notAllowed')}</p> : null}
       {tooLarge && strictMax !== null ? (
@@ -79,6 +91,7 @@ const OrderNotices: React.FC<Props> = ({
       ) : null}
       {outOfBand ? <p className={styles.warning}>{t('outOfBand', { pct: details.priceBandBps / 100 })}</p> : null}
       {tooSmall ? <p className={styles.warning}>{t('tooSmall')}</p> : null}
+      {nothingToReduce ? <p className={styles.warning}>{t('nothingToReduce', { coin: nothingToReduce })}</p> : null}
       {capabilityNote && isLeader ? <p className={styles.note}>{capabilityNote}</p> : null}
       {strict && strictMax !== null && !tooLarge ? (
         <p className={styles.note}>

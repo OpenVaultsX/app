@@ -4,12 +4,22 @@
 Run by ./scripts/devnet.sh when DEMO=1: anvil starts 31 days in the past, and this script plays 30 days of trading
 for three vaults day by day (prices, deposits, withdrawals, orders signed by the vaults' API keys), ending at the
 live mainnet prices so the regular price feed carries on without a jump.
+
+The vault contracts count HyperEVM blocks, not seconds, for most of their waits (platform parameter
+`coreCreditBlocks`, 10 by default; OpenVaultBase): USDC sent to HyperCore counts as in flight until HyperCore shows
+all of it or that many blocks have passed (a fee paid meanwhile keeps it in flight for the whole window, and every
+deposit, withdrawal and checkpoint reverts NotReady until then); shares cannot be withdrawn within that many blocks of
+their holder's deposit; nothing goes to HyperCore within that many blocks of USDC leaving it; a strict vault's closing
+cost is measured only in a window with no leader order. So after anything that moves USDC to or from HyperCore the
+script mines `coreCreditBlocks + 1` blocks before the next step, and a day is a jump of 24 hours plus a few dozen
+blocks, so every block window has closed by the next morning.
 """
 
 import json
 import os
 import math
 import random
+import re
 import subprocess
 import sys
 import urllib.request
@@ -21,6 +31,7 @@ DEPLOYMENT = json.loads((ROOT / "contracts/deployments/31337.json").read_text())
 FACTORY = DEPLOYMENT["factory"]
 VAULT_PROFILES = DEPLOYMENT.get("vaultProfiles")
 PROFILE = "(string,string,string,string,string,string,string,string,uint8,uint16,uint64)"
+TUNABLES = "(uint32,uint16,uint16,uint32,uint32,uint16)"
 # A made-up leader's showcase for the strict demo vault (/vault/<address>/welcome). Plain text: no double quotes.
 SHOWCASE = {
     "name": "Ines Kowal",
@@ -42,6 +53,9 @@ USDC = "0xb88339CB7199b77E23DB6E890353E22632Ba630f"
 ADMIN_PK = "0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80"
 DAY = 86_400
 DAYS = 30
+# Blocks a day advances by: more than OpenVaultBase.PRUNE_FLOOR_BLOCKS (30), the longest block window the vaults keep,
+# so nothing done on one day still holds anything up the next.
+DAY_BLOCKS = 32
 VAULT_PARAMS = "(string,string,uint8,uint16,uint16,uint16,uint16,uint16,uint16,uint16,uint16,address,uint32[],uint32,uint16,uint32)"
 
 random.seed(7)
@@ -71,14 +85,23 @@ def mine(blocks: int = 1) -> None:
     rpc("anvil_mine", str(blocks))
 
 
+def credit_blocks() -> int:
+    """The platform's `coreCreditBlocks`, the last field of the factory's tunables."""
+    out = re.sub(r"\s*\[[^\]]*\]", "", cast("call", FACTORY, f"tunables()({TUNABLES})"))
+    return int(out.strip("()").split(",")[-1])
+
+
+CREDIT_BLOCKS = credit_blocks()
+
+
+def settle() -> None:
+    """Lets USDC sent to or asked from HyperCore land and the vaults' block windows around it close."""
+    mine(CREDIT_BLOCKS + 1)
+
+
 def next_day() -> None:
     rpc("evm_increaseTime", str(DAY))
-    mine(2)
-
-
-def wait(seconds: int) -> None:
-    rpc("evm_increaseTime", str(seconds))
-    mine(2)
+    mine(DAY_BLOCKS)
 
 
 def fresh_key() -> tuple[str, str]:
@@ -131,21 +154,25 @@ class Vault:
         params = f"({name},{symbol},{mode},2000,0,10,1000,3000,200,100,5000,{self.agent},{markets},0,0,30000)"
         send(self.leader_pk, FACTORY, f"createVault({VAULT_PARAMS},uint256)", params, str(seed * 10**6), value="10.2ether")
         self.address = cast("call", FACTORY, "vaults()(address[])").strip("[]").split(", ")[-1]
+        # The HyperCore account exists from the block after creation; activation registers the API key.
         send(self.leader_pk, self.address, "activate()")
-        mine(2)
+        settle()
         print(f"{name}: {self.address}")
 
     def deposit(self, pk: str, usdc: int) -> None:
-        """Deposits: the shares are minted at once and the USDC goes to the vault's HyperCore account."""
+        """Deposits: the shares are minted at once and the USDC goes to the vault's HyperCore account, where it counts
+        as in flight until HyperCore shows it (every deposit, withdrawal and checkpoint waits meanwhile)."""
         send(pk, USDC, "approve(address,uint256)", self.address, str(usdc * 10**6))
         send(pk, self.address, "deposit(uint256,uint256)", str(usdc * 10**6), str(2**256 - 1))
-        mine(2)
+        settle()
 
     def deploy_all(self) -> None:
+        """Sends idle USDC on HyperEVM to HyperCore. Deposits do this by themselves, so there is usually nothing
+        left; `deployToCore` reverts ZeroAmount when there is nothing to send or the vault cannot send yet."""
         idle = call(self.address, "idleAssets()(uint256)")
         if int(idle) > 0:
             send(self.leader_pk, self.address, "deployToCore()")
-        mine(2)
+            settle()
 
     def order(self, market: dict, is_buy: bool, usd: float, reduce_only: bool = False) -> None:
         """A market-style order for `usd` notional at the current price, as the API key (or strict leader) sends."""
@@ -171,20 +198,22 @@ class Vault:
         mine(2)
 
     def withdraw(self, pk: str, address: str, fraction: float, markets: list[int]) -> None:
-        """Withdraws (amount fixed at once; it asks HyperCore for the USDC and closes the share when it must), then
-        sends the call the site asks the wallet for until it is paid."""
+        """Withdraws (amount fixed at once; it closes the share of the positions and asks HyperCore for the USDC, which
+        lands a block later), then sends `processWithdrawal` for the latest record, as the site asks the wallet to,
+        until every record is paid: the withdrawal itself and, in a strict vault, the refund of the closing cost it
+        held back (settled once its closes are measured, a new record). An Agent-mode vault lists the perp markets to
+        close; a strict vault closes its own active markets and ignores the list."""
         shares = int(call(self.address, "balanceOf(address)(uint256)", address))
         amount = shares * round(fraction * 1000) // 1000
         listed = "[" + ",".join(str(m) for m in sorted(markets)) + "]"
         send(pk, self.address, "withdraw(uint256,uint256,uint32[])", str(amount), "0", listed)
-        last = int(call(self.address, "nextWithdrawalId()(uint256)")) - 1
-        mine(2)
-        for _ in range(5):
-            send(pk, self.address, "processWithdrawal(uint256,uint32[])", str(last), listed)
-            mine(2)
+        for _ in range(12):
+            settle()
+            last = int(call(self.address, "nextWithdrawalId()(uint256)")) - 1
             if int(call(self.address, "payHead()(uint256)")) > last:
                 return
-            wait(31)
+            send(pk, self.address, "processWithdrawal(uint256,uint32[])", str(last), listed)
+        raise RuntimeError(f"withdrawal from {self.address} not paid")
 
     @staticmethod
     def _tick(px: float) -> int:
@@ -217,7 +246,8 @@ def main() -> None:
     investors = [new_wallet(60_000) for _ in range(4)]
     btc, eth, sol, hype_mkt = markets["BTC"], markets["ETH"], markets["SOL"], markets["HYPE"]
 
-    # Day-by-day script: (day, action).
+    # Day-by-day script: (day, action). Each day's deposits come first and have landed (`settle`) before the orders,
+    # and a withdrawal comes days after its holder's deposit and the leader's last order.
     plan = {
         0: [lambda: basis.deploy_all(), lambda: basis.order(btc, True, 6_000),
             lambda: momentum.deploy_all(), lambda: momentum.order(eth, True, 4_000),
@@ -238,10 +268,13 @@ def main() -> None:
         16: [lambda: momentum.order(sol, True, 4_000, True)],
         19: [lambda: hype.deposit(investors[3][0], 3_000), lambda: hype.deploy_all()],
         22: [lambda: momentum.withdraw(investors[2][0], investors[2][1], 0.5, [eth["asset"], sol["asset"]])],
+        # A strict vault's withdrawal: its closes are measured and the closing cost held back is settled.
+        24: [lambda: hype.withdraw(investors[1][0], investors[1][1], 0.5, [])],
         25: [lambda: basis.withdraw(investors[1][0], investors[1][1], 1.0, [btc["asset"]])],
         27: [lambda: hype.order(hype_mkt, False, 1_500, True)],
     }
     for day in range(DAYS + 1):
+        print(f"day {day}/{DAYS}", end=" ", flush=True)
         set_prices(day)
         for action in plan.get(day, []):
             action()
@@ -249,7 +282,7 @@ def main() -> None:
             send(ADMIN_PK, vault.address, "checkpoint()")
         if day < DAYS:
             next_day()
-        print(f"day {day}/{DAYS}", end="\r", flush=True)
+        print("ok", end="\r", flush=True)
     if VAULT_PROFILES:
         links = ["https://x.com/example", "https://t.me/example", "https://discord.gg/example", "https://example.com"]
         fields = [SHOWCASE["name"], SHOWCASE["headline"], SHOWCASE["pitch"], "", *links]

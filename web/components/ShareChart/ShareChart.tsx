@@ -4,7 +4,7 @@ import React, { useId, useLayoutEffect, useRef, useState } from 'react';
 import clsx from 'clsx';
 
 import { dateTicks, formatAxisDate, formatAxisPercent, formatHoverDate, niceTicks } from '@/lib/utils/chartAxis';
-import { withZeroCrossings } from '@/lib/performance/perfSeries';
+import { withZeroCrossings } from '@/lib/math/perfSeries';
 import { formatSignedFraction } from '@/lib/utils/format';
 
 import styles from './ShareChart.module.scss';

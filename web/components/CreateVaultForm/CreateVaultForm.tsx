@@ -84,7 +84,7 @@ const CreateVaultForm: React.FC = () => {
   const {
     step: txStep,
     termsSigned,
-    agentKey,
+    agentAddress,
     generateKey,
     onSubmit,
     txError,
@@ -184,7 +184,7 @@ const CreateVaultForm: React.FC = () => {
               {t('generateKey')}
             </Button>
           </div>
-          {agentKey ? <p className={styles.hint}>{t('keyStored')}</p> : null}
+          {agentAddress ? <p className={styles.hint}>{t('keyStored')}</p> : null}
         </div>
         <RuleRows
           form={form}

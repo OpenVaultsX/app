@@ -5,6 +5,7 @@ import { zeroAddress, type Address } from 'viem';
 import { useReadContract, useReadContracts } from 'wagmi';
 
 import { deployment } from '@/lib/config/network';
+import { fromQuery, mergeStates, type SourceState } from '@/lib/sync/status';
 import { depositCap, MIN_USEFUL_DEPOSIT } from '@/lib/vaults/math';
 import { openVaultAbi, vaultFactoryAbi } from '@/lib/contracts';
 
@@ -34,18 +35,21 @@ export type VaultSummary = {
   sharePrice: bigint | null;
   /** True when the contract would refuse a deposit from anyone but the leader (leader at their minimum share). */
   depositsClosed: boolean;
+  /** The leader's shares, read from the contract (`balanceOf(leader)`); null until read. */
+  leaderShares: bigint | null;
 };
 
 const FIELDS = 4;
 
-/** All vaults created by the factory, newest first, with their on-chain summary. */
-export function useVaultList() {
+/** All vaults created by the factory, newest first, with their on-chain summary. `enabled` false (the indexer is
+ *  answering the lists) issues no read; what was read before stays. */
+export function useVaultList(enabled = true) {
   const factory = deployment?.factory;
   const addresses = useReadContract({
     address: factory,
     abi: vaultFactoryAbi,
     functionName: 'vaults',
-    query: { enabled: Boolean(factory) },
+    query: { enabled: enabled && Boolean(factory) },
   });
 
   const list = useMemo(() => [...(addresses.data ?? [])].reverse(), [addresses.data]);
@@ -56,7 +60,7 @@ export function useVaultList() {
       { address, abi: openVaultAbi, functionName: 'netAssets' } as const,
       { address, abi: openVaultAbi, functionName: 'sharePrice' } as const,
     ]),
-    query: { enabled: list.length > 0, refetchInterval: 15_000 },
+    query: { enabled: enabled && list.length > 0, refetchInterval: 15_000 },
   });
   const leaders = useMemo(
     () =>
@@ -71,8 +75,14 @@ export function useVaultList() {
       { address, abi: openVaultAbi, functionName: 'balanceOf', args: [leaders[i] ?? zeroAddress] } as const,
       { address, abi: openVaultAbi, functionName: 'minLeaderShareBps' } as const,
     ]),
-    query: { enabled: leaders.some(Boolean), refetchInterval: 15_000 },
+    query: { enabled: enabled && leaders.some(Boolean), refetchInterval: 15_000 },
   });
+
+  // The leader's own shares: only once the leader is known (before that the read asked for the zero address).
+  const leaderShares = (i: number): bigint | null => {
+    const read = stakes.data?.[2 * i];
+    return leaders[i] && read?.status === 'success' ? (read.result as bigint) : null;
+  };
 
   const closed = (i: number, state: VaultStateResult, price: bigint | undefined) => {
     if (state.emergency) return true;
@@ -104,15 +114,27 @@ export function useVaultList() {
           netAssets: netAssets.status === 'success' ? (netAssets.result as bigint) : null,
           sharePrice: sharePrice.status === 'success' ? (sharePrice.result as bigint) : null,
           depositsClosed: closed(i, state.result as unknown as VaultStateResult, sharePrice.result as bigint),
+          leaderShares: leaderShares(i),
         },
       ];
     });
-  }, [list, reads.data, stakes.data]);
+  }, [list, reads.data, stakes.data, leaders]);
+
+  // The HyperEVM part of the list for the sync status: the factory's list, then every vault's summary (an empty
+  // factory is answered with its list alone; the leader-stake reads follow the summaries).
+  const sync: SourceState | null = !factory
+    ? null
+    : (mergeStates([
+        fromQuery(addresses),
+        list.length ? fromQuery(reads) : null,
+        leaders.some(Boolean) ? fromQuery(stakes) : null,
+      ]) ?? null);
 
   return {
     vaults,
     isLoading: addresses.isLoading || reads.isLoading,
     isDeployed: Boolean(factory),
     error: addresses.error ?? reads.error,
+    sync,
   };
 }

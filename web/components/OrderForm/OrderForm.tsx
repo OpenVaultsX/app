@@ -10,8 +10,8 @@ import { openVaultAbi } from '@/lib/contracts';
 import { useAssetLeverage } from '@/lib/hooks/useAssetLeverage';
 import { usePlaceOrder, type OrderRequest, type Tif } from '@/lib/hooks/usePlaceOrder';
 import type { VaultDetails } from '@/lib/hooks/useVault';
-import type { AgentKey } from '@/lib/hyperliquid/agentKey';
 import { formatPrice, formatSize, marketPrice } from '@/lib/hyperliquid/precision';
+import { useSteady } from '@/lib/terminal/useSteady';
 import type { CoreAccountView } from '@/lib/types/core';
 import type { Market, SizeUnit } from '@/lib/types/market';
 import { formatUsdValue } from '@/lib/utils/format';
@@ -49,34 +49,44 @@ type Props = {
   /** A price tapped in the order book, with a nonce so the same price fills the field again. */
   pickedPrice: { price: number; nonce: number } | null;
   exchange: ExchangeClient | null;
-  agentKey: AgentKey | null;
+  /** The address of the API key in this browser; the key itself never reaches the form. */
+  agentAddress: Address | null;
   isLeader: boolean;
   account: CoreAccountView | undefined;
 };
 
 const TPSL_CLASSES = { field: styles.field, pair: styles.pair, action: styles.fieldAction, warning: styles.warning };
 
+/** How often the figures the ticket checks against (mid, re-marked margin) may move, so they do not re-run on
+ *  every stream tick while the leader types. */
+const STEADY_MS = 400;
+
 const OrderForm: React.FC<Props> = ({
   vault,
   details,
   market,
-  mid,
+  mid: liveMid,
   pickedPrice,
   exchange,
-  agentKey,
+  agentAddress,
   isLeader,
-  account,
+  account: liveAccount,
 }) => {
   const t = useTranslations('OrderForm');
-  const orders = usePlaceOrder(vault, details, exchange, agentKey);
+  const orders = usePlaceOrder(vault, details, exchange, agentAddress);
   const { actions, strict, withBuilder, capabilities } = orders;
+  const mid = useSteady(liveMid, STEADY_MS);
+  const account = useSteady(liveAccount, STEADY_MS);
   const [side, setSide] = useState<'buy' | 'sell'>('buy');
   const [type, setType] = useState<OrderType>('market');
   const [tif, setTif] = useState<Tif>('Gtc');
   const [price, setPrice] = useState('');
   const [triggerPrice, setTriggerPrice] = useState('');
   const [size, setSize] = useState('');
-  const [unit, setUnit] = useState<SizeUnit>('coin');
+  // The slider position the leader chose last: shown as long as the size it set stands, so a price tick that moves
+  // the size's share of what is available does not move the slider under the pointer. Typing a size lets go of it.
+  const [pctHold, setPctHold] = useState<number | null>(null);
+  const [unit, setUnit] = useState<SizeUnit>('usd');
   const [reduceOnly, setReduceOnly] = useState(false);
   const [scale, setScale] = useState<ScaleFields>({ start: '', end: '', count: '5', skew: '1' });
   const [twap, setTwap] = useState<TwapFields>({ minutes: '30', randomize: false });
@@ -233,16 +243,51 @@ const OrderForm: React.FC<Props> = ({
     };
   })();
 
+  const typeSize = (next: string) => {
+    setSize(next);
+    setPctHold(null);
+  };
   const setPct = (value: number) => {
     const next = sizeAtPct(value, q.available, q.pricing, unit, market.szDecimals);
-    if (next !== null) setSize(next);
+    if (next === null) return;
+    setSize(next);
+    setPctHold(value);
   };
   const switchUnit = (next: SizeUnit) => {
     if (next === unit) return;
     if (size && q.pricing > 0) setSize(convertSize(q.coins, q.pricing, next, market.szDecimals));
     setUnit(next);
   };
+  const switchSide = (next: 'buy' | 'sell') => {
+    setSide(next);
+    setPctHold(null);
+  };
   const coin = market.label.split(/[-/]/)[0];
+  const pct = pctHold !== null && sized ? pctHold : q.pct;
+  // What the order does to the position, in the leader's words: the side held, the size sent, what is left.
+  const effectLine = (() => {
+    if (!q.effect || market.kind !== 'perp') return '—';
+    const heldSide = t(q.held > 0 ? 'long' : 'short');
+    const orderSide = t(isBuy ? 'long' : 'short');
+    const show = (coins: number) => formatSize(coins, market.szDecimals);
+    switch (q.effect) {
+      case 'open':
+        return t('effect.open', { side: orderSide, size: q.sizeText, coin });
+      case 'add':
+        return t('effect.add', { side: heldSide, size: q.sizeText, coin });
+      case 'reduce':
+        return t('effect.reduce', {
+          side: heldSide,
+          size: show(q.closing),
+          left: show(Math.abs(q.held) - q.closing),
+          coin,
+        });
+      case 'close':
+        return t('effect.close', { side: heldSide, size: show(q.closing), coin });
+      case 'flip':
+        return t('effect.flip', { side: heldSide, other: orderSide, size: show(q.opening), coin });
+    }
+  })();
 
   return (
     <div className={styles.form}>
@@ -265,9 +310,12 @@ const OrderForm: React.FC<Props> = ({
 
       <OrderTabs
         type={type}
-        onType={setType}
+        onType={(next) => {
+          setType(next);
+          setPctHold(null);
+        }}
         isBuy={isBuy}
-        onSide={setSide}
+        onSide={switchSide}
         perp={market.kind === 'perp'}
         pro={capabilities.trigger}
       />
@@ -283,6 +331,12 @@ const OrderForm: React.FC<Props> = ({
             {formatSize(q.held, market.szDecimals)} {coin}
           </dd>
         </div>
+        {market.kind === 'perp' ? (
+          <div>
+            <dt>{t('orderEffect')}</dt>
+            <dd className={styles.effect}>{effectLine}</dd>
+          </div>
+        ) : null}
       </dl>
 
       <OrderFields
@@ -297,11 +351,11 @@ const OrderForm: React.FC<Props> = ({
         twap={twap}
         onTwap={(patch) => setTwap((current) => ({ ...current, ...patch }))}
         size={size}
-        onSize={setSize}
+        onSize={typeSize}
         unit={unit}
         onUnit={switchUnit}
         coin={coin}
-        pct={q.pct}
+        pct={pct}
         onPct={setPct}
         reduceOnly={reduceOnly}
         onReduceOnly={setReduceOnly}
@@ -347,7 +401,7 @@ const OrderForm: React.FC<Props> = ({
         shortfall={q.noMargin && sized ? { need: q.marginNeeded, free: q.freeMargin ?? 0 } : null}
         onStatus={setStatus}
         onSent={() => {
-          setSize('');
+          typeSize('');
           setTpsl(EMPTY_TPSL);
         }}
       />
@@ -367,15 +421,17 @@ const OrderForm: React.FC<Props> = ({
       />
 
       <OrderNotices
+        vault={vault}
         status={status}
         details={details}
         isLeader={isLeader}
         strict={strict}
-        hasAgentKey={Boolean(agentKey)}
+        hasAgentKey={Boolean(agentAddress)}
         hasExchange={Boolean(exchange)}
         strictBlocked={strictBlocked}
         tooLarge={q.tooLarge}
         tooSmall={type === 'scale' ? rungTooSmall : q.tooSmall}
+        nothingToReduce={q.nothingToReduce && isLeader ? coin : null}
         capabilityNote={capabilities.reason}
         strictMax={q.strictMax}
         outOfBand={q.outOfBand}

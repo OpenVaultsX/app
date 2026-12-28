@@ -88,7 +88,7 @@ const DexMargin: React.FC<Props> = ({ vault, market, strict, canMove, traderKey,
           if (!(await actions.moveDexUsdc(...args))) throw new Error(actions.lastError() ?? t('badAmount'));
         }
       } else {
-        if (!exchange) throw new Error(t('noKey'));
+        if (!exchange) return;
         if (!token.data) throw new Error(t('noToken'));
         await requireAccepted();
         await exchange.agentSendAsset(
@@ -146,9 +146,7 @@ const DexMargin: React.FC<Props> = ({ vault, market, strict, canMove, traderKey,
             </div>
             <p className={styles.dexHint}>{t('hint')}</p>
           </>
-        ) : (
-          <p className={styles.dexHint}>{t('noKey')}</p>
-        )
+        ) : null
       ) : null}
       {error ? <p className={styles.dexError}>{error}</p> : null}
     </div>

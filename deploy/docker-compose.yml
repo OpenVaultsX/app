@@ -30,6 +30,11 @@ services:
       PUBLIC_URL: ${PUBLIC_URL:?set PUBLIC_URL in deploy/.env}
       NETWORK: ${NETWORK:?set NETWORK in deploy/.env}
       NEXT_PUBLIC_CONTRACTS_REPO: ${CONTRACTS_REPO:?set CONTRACTS_REPO in deploy/.env}
+      # Builder fee on terminal orders (tenths of a bp; the factory approves at most 50) and the platform referral code.
+      NEXT_PUBLIC_BUILDER_FEE: ${BUILDER_FEE:-50}
+      NEXT_PUBLIC_REFERRAL_CODE: ${REFERRAL_CODE:-OPENVAULTS}
+      # The read-only indexer (empty: the site reads everything directly, as without one).
+      NEXT_PUBLIC_INDEXER_URL: ${INDEXER_URL:-}
     volumes:
       - ..:/app
     depends_on: [devnet]

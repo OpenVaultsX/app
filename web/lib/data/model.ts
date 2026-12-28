@@ -1,0 +1,205 @@
+import type { Address } from 'viem';
+
+import type { Alert, MoneyRow, QueueItem, SuggestedAction } from '@/lib/indexer/model';
+import type { DepositReason, DepositState } from '@/lib/math/deposits';
+import type { Series } from '@/lib/math/perfSeries';
+import type { RiskLevel } from '@/lib/math/risk';
+import type { CorePositionView } from '@/lib/types/core';
+import type { VaultKind } from '@/lib/vaults/kinds';
+import type { GapReason, LeaderProfile } from '@/lib/vaults/stats';
+
+/**
+ * The domain models every source maps to (APP_MAP "Data sources"): the shapes the components already render, with
+ * times in unix seconds unless a field says otherwise, USD as numbers, and `null` with a gap reason where a source
+ * lacks a field, never a number in its place.
+ */
+
+export type { Series };
+
+/** A vault named to a source: the address, its kind, and (for the direct record of one of our vaults) the leader and
+ *  the share price the depositor results are valued at. */
+export type VaultRef = {
+  address: Address;
+  kind: VaultKind;
+  leader?: Address | null;
+  price?: number | null;
+};
+
+/* ----------------------------------------------------------------------------------------- vault record */
+
+/** Where the money is: the indexer's rows with `until` in seconds. */
+export type VaultMoneyRow = Omit<MoneyRow, 'until'> & { until?: number };
+export type VaultAction = SuggestedAction;
+export type VaultAlert = Omit<Alert, 'until'> & { until?: number };
+export type VaultQueueItem = Omit<QueueItem, 'requestedAt' | 'assetsUsd' | 'assetsRaw'> & {
+  requestedAt: number;
+  /** USDC, 6 decimals, as a decimal string. */
+  assets: string;
+};
+
+export type VaultMoney = {
+  /** When the money map was read (unix s). */
+  asOf: number;
+  rows: VaultMoneyRow[];
+  queue: { owedUsd: number; shortfallUsd: number; items: VaultQueueItem[] } | null;
+  actions: VaultAction[];
+  alerts: VaultAlert[];
+  gas: { hype: number } | null;
+};
+
+/** The depositor figures of a vault: holders now (the leader not counted), whether every deposit on record names its
+ *  depositor, and the result figures over the holders (null while the record is partial: the known part is not a fair
+ *  sample). */
+export type DepositorFigures = {
+  count: number;
+  complete: boolean;
+  inProfit: number | null;
+  median: number | null;
+};
+
+export type VaultFlows = { dayIn: number; dayOut: number; hourIn: number; hourCount: number };
+
+/** A native vault's ledger on the indexer's node: how far the depositor list reaches. */
+export type HyperliquidLedger = {
+  holders: number | null;
+  everDepositors: number | null;
+  unknownDeposits: { count: number; usd: number };
+  complete: boolean;
+};
+
+export type RecordField = 'history' | 'depositors' | 'flows' | 'money' | 'figures';
+
+/**
+ * Every figure a card, a list row, the sidebar or a vault page's header shows, as the indexer publishes them (one
+ * `vaults` answer carries them for every vault, so the lists make no per-vault read). The direct source has no such
+ * block (`figures` null): there the adapters compute the same figures with the same `lib/math` from their own reads.
+ * Times in unix seconds, USD as numbers, fractions 0.05 for 5 %; null where the source does not know.
+ */
+export type VaultFigures = {
+  name: string;
+  leader: Address | null;
+  created: number | null;
+  state: 'live' | 'stopped' | 'closed' | 'pending';
+  depositsClosed: boolean;
+  /** The deposit verdict (`lib/math/deposits`), as the indexer computed it with the same rule. */
+  depositState: DepositState;
+  depositReason: DepositReason | null;
+  /** Hyperliquid's `relationship.type` ('parent' for HLP); null for ours. */
+  relationship: string | null;
+  tvl: number | null;
+  sharePrice: number | null;
+  /** Time-weighted returns over each window (null where the record is shorter). */
+  returns: { day: number | null; week: number | null; month: number | null; all: number | null };
+  maxDrawdown: number | null;
+  monthDrawdown: number | null;
+  leaderStake: number | null;
+  leaderStakeUsd: number | null;
+  feeBps: number | null;
+  lockupSeconds: number | null;
+  /** Listed perp markets (asset ids) for a strict vault; null otherwise. */
+  markets: number[] | null;
+  exposureCapBps: number | null;
+  /** Trading PnL over the last 30 days, USD. */
+  pnlMonth: number | null;
+  leaderEarnedUsd: number | null;
+  /** The vault-of-the-week score when eligible (math/ranking). */
+  votw: number | null;
+  riskLevel: RiskLevel;
+  recordDays: number | null;
+  profile: LeaderProfile | null;
+};
+
+/**
+ * What a vault's record says: the exact share-price line (ours) or PnL index (Hyperliquid), the depositor figures,
+ * the flows, where the money is. The direct source has a record for parts of this only (the event log's depositors
+ * and flows); the rest is null with its reason.
+ */
+export type VaultRecord = {
+  address: Address;
+  kind: VaultKind;
+  asOf: number | null;
+  /** A child vault (an internal strategy): the parent's address; everything else is null. */
+  parent: string | null;
+  /** The card and list figures (the indexer); null from the direct source, whose adapters compute them. */
+  figures: VaultFigures | null;
+  history: Series | null;
+  depositors: DepositorFigures | null;
+  flows: VaultFlows | null;
+  money: VaultMoney | null;
+  ledger: HyperliquidLedger | null;
+  gaps: Partial<Record<RecordField, GapReason>>;
+};
+
+/* ------------------------------------------------------------------------------------------------ rows */
+
+export type DepositorRow = {
+  account: Address;
+  role: 'depositor' | 'leader' | 'platform';
+  /** First deposit (unix s); null where the source does not say. */
+  since: number | null;
+  /** USD put in and taken out; null where the source only knows the equity (Hyperliquid's follower list). */
+  putIn: number | null;
+  takenOut: number | null;
+  /** Shares held (ours); null for Hyperliquid vaults. */
+  shares: number | null;
+  /** Value now, USD; null where no source has read it (a native depositor whose equity was never read). */
+  value: number | null;
+  /** value + takenOut − putIn (USD), and the same over putIn; null where put-in is unknown. */
+  result: number | null;
+  resultPct: number | null;
+  holding: boolean;
+};
+
+export type ActivityItem = {
+  kind: 'seed' | 'deposit' | 'withdrawal' | 'paid' | 'emergency';
+  time: number;
+  account: Address;
+  /** USDC, 6 decimals. */
+  amount: bigint;
+  txHash: string;
+};
+
+export type Fill = {
+  /** Milliseconds; null where unknown. */
+  time: number | null;
+  coin: string;
+  side: 'B' | 'A';
+  px: number;
+  sz: number;
+  /** As Hyperliquid writes it: Open Long, Close Short, Long > Short; liquidations start with "Liquidation". */
+  dir: string;
+  /** Fee paid, USD; null where unknown. */
+  fee: number | null;
+  /** Realized PnL of a closing fill, USD (before the fee); null where unknown. */
+  closedPnl: number | null;
+  liquidation: boolean;
+  /** Hyperliquid transaction hash, for the explorer link; null on the devnet. */
+  hash: string | null;
+};
+
+export type FundingRow = {
+  /** Milliseconds. */
+  time: number;
+  coin: string;
+  /** USD received (+) or paid (−). */
+  usdc: number;
+  szi: number | null;
+  rate: number | null;
+};
+
+export type PositionRow = Pick<
+  CorePositionView,
+  'coin' | 'dex' | 'size' | 'entryPx' | 'positionValue' | 'unrealizedPnl' | 'liquidationPx' | 'leverage' | 'markPx'
+> & { marginUsed: number | null };
+
+export type SeriesMetric = 'sharePrice' | 'nav' | 'pnl' | 'tvl';
+
+export type PlatformFlows = { inUsd: number; outUsd: number; deposits: number; withdrawals: number };
+
+export type PlatformSummary = {
+  vaults: { total: number; public: number; api: number; hyperliquid: number | null; stopped: number };
+  tvl: number;
+  depositors: number | null;
+  flows: { hour: PlatformFlows; day: PlatformFlows; week: PlatformFlows } | null;
+  gaps: Partial<Record<'hyperliquid' | 'depositors' | 'flows', GapReason>>;
+};

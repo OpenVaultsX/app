@@ -4,6 +4,11 @@ name: Pages
 # repository's Actions variables (Settings -> Secrets and variables -> Actions -> Variables), not from the code:
 #   PAGES_NETWORK   local, testnet or mainnet
 #   PAGES_RPC_URL   the chain's JSON-RPC (the demo chain's for local)
+#   PAGES_DOMAIN    the custom domain the Pages site is served from (Settings -> Pages); required for mainnet
+#
+# Every Pages site of the organisation shares the origin <org>.github.io, and with it localStorage, where a leader's
+# API key lives (docs/security/AGENT_KEY_REVIEW.md F1). Mainnet therefore builds only for a custom domain of its own.
+# Actions are pinned to commit SHAs (the version in the comment); bump them together after checking the release notes.
 on:
   push:
     branches: [main]
@@ -25,8 +30,8 @@ jobs:
       run:
         working-directory: web
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
           cache: npm
@@ -36,9 +41,14 @@ jobs:
         run: |
           [ -n "$PAGES_NETWORK" ] || { echo "::error::set the PAGES_NETWORK Actions variable"; exit 1; }
           [ "$PAGES_NETWORK" != local ] || [ -n "$PAGES_RPC_URL" ] || { echo "::error::set the PAGES_RPC_URL Actions variable"; exit 1; }
+          if [ "$PAGES_NETWORK" = mainnet ] && [ -z "$PAGES_DOMAIN" ]; then
+            echo "::error::PAGES_NETWORK=mainnet needs the PAGES_DOMAIN Actions variable: the shared ${GITHUB_REPOSITORY_OWNER}.github.io origin shares localStorage (API keys) with every other Pages site of the organisation. Serve mainnet from a custom domain or keep Pages on local/testnet."
+            exit 1
+          fi
         env:
           PAGES_NETWORK: ${{ vars.PAGES_NETWORK }}
           PAGES_RPC_URL: ${{ vars.PAGES_RPC_URL }}
+          PAGES_DOMAIN: ${{ vars.PAGES_DOMAIN }}
       - run: npm run build:pages
         env:
           NEXT_PUBLIC_BASE_PATH: /${{ github.event.repository.name }}
@@ -48,7 +58,7 @@ jobs:
           # Builder fee on terminal orders (tenths of a bp; the factory approves at most 50) and the platform referral code.
           NEXT_PUBLIC_BUILDER_FEE: '50'
           NEXT_PUBLIC_REFERRAL_CODE: OPENVAULTS
-      - uses: actions/upload-pages-artifact@v3
+      - uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa # v3.0.1
         with:
           path: web/out
 
@@ -60,4 +70,4 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - id: deployment
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e # v4.0.5

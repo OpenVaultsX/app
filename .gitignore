@@ -30,3 +30,5 @@ web/scripts/mainnet-run/*.log
 web/scripts/mainnet-run/local.json
 web/scripts/mainnet-run/*.vaults.json
 __pycache__/
+# Legal research stays on the owner's machine only.
+docs/legal/

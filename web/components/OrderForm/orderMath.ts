@@ -1,6 +1,6 @@
 import { MARKET_SLIPPAGE } from '@/lib/config/constants';
 import { formatPrice, formatSize, marketPrice, type MarketKind } from '@/lib/hyperliquid/precision';
-import type { CoreAccountView } from '@/lib/types/core';
+import type { CoreAccountView, CorePositionView } from '@/lib/types/core';
 import type { Market, SizeUnit } from '@/lib/types/market';
 import { usdcToNumber } from '@/lib/utils/format';
 import { BPS, HL_TAKER_FEE_PCT } from '@/lib/vaults/math';
@@ -51,6 +51,12 @@ export type OrderInput = {
   account: Pick<CoreAccountView, 'accountValue' | 'withdrawable' | 'positions'> | undefined;
 };
 
+/**
+ * What the order does to the position held in this market: opens one, adds to it, reduces it, closes it, or closes it
+ * and opens the other way (flip). Null while nothing is sized.
+ */
+export type PositionEffect = 'open' | 'add' | 'reduce' | 'close' | 'flip' | null;
+
 /** The order as it would be sent, and the checks the form runs before sending it. */
 export type OrderQuote = {
   slippage: number;
@@ -69,6 +75,13 @@ export type OrderQuote = {
   freeMargin: number | null;
   /** Signed size already held in this market. */
   held: number;
+  /** Coins of the sent size that reduce the held position (an order on the other side), and coins past it. */
+  closing: number;
+  opening: number;
+  effect: PositionEffect;
+  /** Reduce only is on but nothing on the other side is held: there is nothing this order could reduce. */
+  nothingToReduce: boolean;
+  /** Margin the opening part needs; a part that only reduces the position needs none. */
   marginNeeded: number;
   noMargin: boolean;
   tooLarge: boolean;
@@ -123,38 +136,82 @@ export function quoteOrder(input: OrderInput): OrderQuote {
           : ''
         : price && formatPrice(Number(price), market.szDecimals, market.kind);
   const pricing = Number(limitPrice || mid || 0);
-  const coins = unit === 'usd' ? (pricing > 0 ? Number(size) / pricing : 0) : Number(size);
-  const sizeText = size && coins > 0 ? formatSize(coins, market.szDecimals) : '';
-  const notional = Number(limitPrice || 0) * Number(sizeText || 0);
+  const perp = market.kind === 'perp';
 
   // Shown as "Available to trade": free margin, as Hyperliquid shows it.
   const freeMargin = account ? account.withdrawable : null;
   const position = account?.positions.find((p) => p.coin === market.coin);
   const held = position?.size ?? 0;
-  // Margin the order needs: the part that opens or adds to a position, at its limit price (a market order's includes
-  // the slippage allowance), plus the taker fee. Checked here, so an order the exchange would refuse is never sent.
-  const opening = reduceOnly ? 0 : Math.max(0, (isBuy ? held >= 0 : held <= 0) ? coins : coins - Math.abs(held));
-  const marginNeeded =
-    market.kind === 'perp' ? (opening * Number(limitPrice || 0)) / lev + notional * (HL_TAKER_FEE_PCT / 100) : 0;
-  const noMargin = market.kind === 'perp' && freeMargin !== null && marginNeeded > freeMargin;
+  const heldAbs = Math.abs(held);
+  // The order is on the other side of the position: its first `heldAbs` coins reduce the position instead of opening.
+  const opposite = perp && held !== 0 && (isBuy ? held < 0 : held > 0);
+  const typed = unit === 'usd' ? (pricing > 0 ? Number(size) / pricing : 0) : Number(size);
+  // Reduce only: the exchange refuses the part past the position, so the size stops there; with nothing on the other
+  // side there is nothing to send.
+  const nothingToReduce = reduceOnly && perp && !opposite;
+  const coins = reduceOnly && perp ? (opposite ? Math.min(typed, heldAbs) : 0) : typed;
+  const sizeText = size && coins > 0 ? formatSize(coins, market.szDecimals) : '';
+  const sent = Number(sizeText || 0);
+  const notional = Number(limitPrice || 0) * sent;
 
-  const tooLarge = strictMax !== null && notional > strictMax;
+  // Closing frees margin: a sell against a long (or a buy against a short) needs none up to the position's size, and
+  // only the part past it opens the other way and is margined, at its limit price (a market order's includes the
+  // slippage allowance), plus the taker fee on that part. Checked here, so an order the exchange would refuse is never
+  // sent; with "Available to trade" at zero a reducing order still goes through.
+  const closing = opposite ? Math.min(sent, heldAbs) : 0;
+  const opening = sent - closing;
+  const openingNotional = opening * Number(limitPrice || 0);
+  const marginNeeded = perp ? openingNotional / lev + openingNotional * (HL_TAKER_FEE_PCT / 100) : 0;
+  const noMargin = perp && freeMargin !== null && marginNeeded > freeMargin;
+  // The lot the size is rounded to: a size within half of it of the position closes it whole.
+  const lot = 10 ** -market.szDecimals;
+  const effect: PositionEffect =
+    sent <= 0
+      ? null
+      : closing === 0
+        ? held === 0 || !perp
+          ? 'open'
+          : 'add'
+        : opening > lot / 2
+          ? 'flip'
+          : closing >= heldAbs - lot / 2
+            ? 'close'
+            : 'reduce';
+
+  // A public vault's contract caps the notional of every order but a reduce-only perp order (OpenVaultOps
+  // `_checkOrder`: `sized = !(reduceOnly && perp)`).
+  const capped = strictMax !== null && !(reduceOnly && perp);
+  const tooLarge = capped && notional > strictMax;
   const tooSmall = notional > 0 && notional < MIN_ORDER_USD;
   const outOfBand = strict && mid !== null && Number(limitPrice) > 0 && Math.abs(Number(limitPrice) / mid - 1) > band;
 
-  // Buying power for the size slider: margin × leverage, less the taker fee, so 100% is an order that goes through.
+  // The size slider's 100%, in USD at the order price: on the other side of a position, the position itself (closing
+  // it needs no margin) plus what the free margin opens beyond it; otherwise the buying power alone. Buying power is
+  // margin × leverage less the taker fee, so 100% is an order that goes through. Reduce only stops at the position.
   const byMargin = freeMargin !== null ? (freeMargin * lev) / (1 + (HL_TAKER_FEE_PCT / 100) * lev) : null;
-  const available = strictMax !== null && byMargin !== null ? Math.min(byMargin, strictMax) : byMargin;
+  const positionUsd = opposite ? heldAbs * pricing : 0;
+  const available = (() => {
+    if (reduceOnly && perp) return opposite && pricing > 0 ? positionUsd : null;
+    if (byMargin === null) return positionUsd > 0 ? positionUsd : null;
+    const room = positionUsd + byMargin;
+    return capped ? Math.min(room, strictMax) : room;
+  })();
   const pct = available && pricing > 0 && coins > 0 ? Math.min(100, ((coins * pricing) / available) * 100) : 0;
 
   // Liquidation estimate for this market after the order, cross margin: the price at which the account's value falls
   // to the maintenance margin (half the initial margin at the market's max leverage), other positions held still.
   const liquidation = (() => {
-    if (market.kind !== 'perp' || !account) return null;
+    if (!perp || !account) return null;
     // No size typed yet: the current position's liquidation price, as Hyperliquid shows it.
-    if (!(Number(sizeText) > 0) || !(pricing > 0)) return position?.liquidationPx ?? null;
-    const after = held + (isBuy ? 1 : -1) * Number(sizeText);
-    if (Math.abs(after) < 1e-12) return null;
+    if (!(sent > 0) || !(pricing > 0)) return position?.liquidationPx ?? null;
+    // An isolated position is margined on its own, not by the account: the cross estimate below does not apply. A
+    // reduction keeps its liquidation price (its margin leaves with the size); a close has none; adding or flipping
+    // is not estimated.
+    if (position?.leverageType === 'isolated') {
+      return effect === 'reduce' ? position.liquidationPx : null;
+    }
+    const after = held + (isBuy ? 1 : -1) * sent;
+    if (Math.abs(after) < lot / 2) return null;
     const others = account.positions.filter((p) => p.coin !== market.coin);
     const otherNotional = others.reduce((sum, p) => sum + Math.abs(p.positionValue), 0);
     const maintenance = 1 / (2 * (market.maxLeverage ?? 1));
@@ -174,6 +231,10 @@ export function quoteOrder(input: OrderInput): OrderQuote {
     notional,
     freeMargin,
     held,
+    closing,
+    opening,
+    effect,
+    nothingToReduce,
     marginNeeded,
     noMargin,
     tooLarge,
@@ -215,6 +276,91 @@ export function closePctOfSize(size: number, positionSize: number): number {
   const whole = Math.abs(positionSize);
   if (!(whole > 0) || !(size > 0)) return 0;
   return Math.min(100, (size / whole) * 100);
+}
+
+/** What the close dialog holds: the position, the market and the typed price and size. */
+export type CloseInput = {
+  position: Pick<CorePositionView, 'size' | 'entryPx' | 'markPx'>;
+  market: Pick<Market, 'szDecimals' | 'kind'>;
+  /** Live mid; null while unknown (the mark price stands in). */
+  mid: number | null;
+  type: 'limit' | 'market';
+  /** Limit price as typed; unused for a market close. */
+  price: string;
+  /** Size as typed, in coins or USD per `unit`. */
+  size: string;
+  unit: SizeUnit;
+  strict: boolean;
+  priceBandBps: number;
+};
+
+/** The close order as the dialog shows and sends it. */
+export type CloseQuote = {
+  /** The price the dialog works from: the mid, else the mark. */
+  reference: number;
+  /** Price the size in USD and the PnL estimate are counted at. */
+  pricing: number;
+  slippage: number;
+  /** Coins to close, rounded to the market's lot and never past the position; '' when nothing is sized. */
+  sizeText: string;
+  closing: number;
+  /** The closed part in USD at `pricing`. */
+  usd: number;
+  /** Share of the position closed, 0–100. */
+  pct: number;
+  /** PnL the close locks in at `pricing`; null when nothing is sized. */
+  pnl: number | null;
+  /** Price sent with the order: the limit, or the worst price a market close takes; '' when there is none yet. */
+  sentPrice: string;
+  outOfBand: boolean;
+  canSend: boolean;
+};
+
+/**
+ * A close from the positions table, limit or market: the size stops at the position, a market close is an IOC within
+ * the slippage allowance of the reference (a strict vault's inside its price band), the PnL is marked at the price
+ * the close is counted at.
+ */
+export function closeQuote(input: CloseInput): CloseQuote {
+  const { position, market, mid, type, price, size, unit, strict, priceBandBps } = input;
+  const whole = Math.abs(position.size);
+  const isLong = position.size > 0;
+  const reference = mid ?? position.markPx;
+  const slippage = marketSlippage(strict, priceBandBps);
+  const limitPx = type === 'limit' ? Number(price) : reference;
+  // Market: the worst price the IOC takes is only a bound, so the size in USD and the PnL are at the reference itself.
+  const pricing = type === 'limit' ? (limitPx > 0 ? limitPx : reference) : reference;
+  const typed = unit === 'usd' ? (pricing > 0 ? Number(size) / pricing : 0) : Number(size);
+  // A size typed in USD round-trips through the price: within 0.2% of the position it means the whole of it, so a
+  // "close 100%" leaves no dust behind.
+  const coins = unit === 'usd' && typed >= whole * 0.998 ? whole : typed;
+  const sizeText = coins > 0 ? formatSize(Math.min(coins, whole), market.szDecimals) : '';
+  const closing = Number(sizeText || 0);
+  const pct = closePctOfSize(closing, position.size);
+  const pnl = closing > 0 ? (pricing - position.entryPx) * closing * (isLong ? 1 : -1) : null;
+  const band = priceBandBps / Number(BPS);
+  const outOfBand = strict && type === 'limit' && limitPx > 0 && mid !== null && Math.abs(limitPx / mid - 1) > band;
+  const sentPrice =
+    type === 'limit'
+      ? limitPx > 0
+        ? formatPrice(limitPx, market.szDecimals, market.kind)
+        : ''
+      : reference > 0
+        ? marketPrice(reference, !isLong, slippage, market.szDecimals, market.kind)
+        : '';
+  return {
+    reference,
+    pricing,
+    slippage,
+    sizeText,
+    closing,
+    usd: closing * pricing,
+    pct,
+    pnl,
+    sentPrice,
+    outOfBand,
+    canSend: closing > 0 && Boolean(sentPrice) && !outOfBand,
+  };
 }
 
 /** How a take-profit gain or stop loss is typed: percent of the entry price, or USD of PnL on the size. */

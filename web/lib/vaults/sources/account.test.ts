@@ -11,6 +11,7 @@ import {
   perpsPart,
   readAccount,
   readReferral,
+  referralStatus,
   type AccountInfo,
 } from './account';
 
@@ -19,7 +20,7 @@ import {
 type State = Parameters<typeof perDexView>[0];
 const OURS = '0x00000000000000000000000000000000000000a1' as const;
 
-const stub = (byDex: Record<string, unknown>, referredBy: unknown = null): AccountInfo =>
+const stub = (byDex: Record<string, unknown>, referredBy: unknown = null, cumVlm = '4105.6'): AccountInfo =>
   ({
     clearinghouseState: async ({ dex }: { dex?: string }) => byDex[dex ?? ''],
     frontendOpenOrders: async () => [],
@@ -27,7 +28,7 @@ const stub = (byDex: Record<string, unknown>, referredBy: unknown = null): Accou
       balances: [{ coin: 'HYPE', token: 150, total: '0.03557769', hold: '0.0', entryNtl: '0.0' }],
     }),
     portfolio: async () => [],
-    referral: async () => ({ referredBy, cumVlm: '4105.6' }),
+    referral: async () => ({ referredBy, cumVlm }),
   }) as unknown as AccountInfo;
 
 describe('readAccount', () => {
@@ -71,8 +72,33 @@ describe('dexNames', () => {
 });
 
 describe('readReferral', () => {
-  it('is null when no code is set (our first vault, live)', async () => {
-    expect(await readReferral(stub({}), OURS)).toBeNull();
-    expect(await readReferral(stub({}, { referrer: '0x1', code: 'OPENVAULTS' }), OURS)).toBe('OPENVAULTS');
+  // Live shapes (mainnet 2026-12-27/28): nobody referred; the key sent setReferrer and Hyperliquid left "N/A" with the
+  // zero address; the code landed; another referrer's code.
+  it('is set only with a referrer and the site’s code; N/A or no referrer is not; another code cannot be applied', async () => {
+    expect(await readReferral(stub({}), OURS, 'OPENVAULTS')).toBe('notSet');
+    expect(
+      await readReferral(
+        stub({}, { referrer: '0x0000000000000000000000000000000000000000', code: 'N/A' }),
+        OURS,
+        'OPENVAULTS',
+      ),
+    ).toBe('notApplicable');
+    expect(await readReferral(stub({}, { referrer: '0xabc', code: 'OPENVAULTS' }), OURS, 'OPENVAULTS')).toBe('set');
+    expect(await readReferral(stub({}, { referrer: '0xabc', code: 'openvaults' }), OURS, 'OPENVAULTS')).toBe('set');
+    expect(await readReferral(stub({}, { referrer: '0xabc', code: 'OTHER' }), OURS, 'OPENVAULTS')).toBe(
+      'notApplicable',
+    );
+    // A site without a code never counts anything as set.
+    expect(referralStatus({ referrer: '0xabc', code: 'OPENVAULTS' }, '')).toBe('notApplicable');
+  });
+
+  it('past $10K of lifetime volume an unreferred account can no longer take the code: not applicable, no attempt', async () => {
+    expect(await readReferral(stub({}, null, '45744.0'), OURS, 'OPENVAULTS')).toBe('notApplicable');
+    expect(await readReferral(stub({}, null, '9999.99'), OURS, 'OPENVAULTS')).toBe('notSet');
+    expect(referralStatus(null, 'OPENVAULTS', 10_000)).toBe('notApplicable');
+    // A code that did land stays set whatever the volume since.
+    expect(await readReferral(stub({}, { referrer: '0xabc', code: 'OPENVAULTS' }, '45744.0'), OURS, 'OPENVAULTS')).toBe(
+      'set',
+    );
   });
 });

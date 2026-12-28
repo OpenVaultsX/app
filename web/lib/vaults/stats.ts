@@ -1,16 +1,23 @@
 import type { Address } from 'viem';
 
-import { maxDrawdown, returnOver, type HistoryPoint } from '@/lib/performance/metrics';
-import type { HolderEvent } from '@/lib/performance/mine';
-import { usdcToNumber } from '@/lib/utils/format';
+import { holderResults as mathHolderResults, type HolderResult as MathHolderResult } from '@/lib/math/depositors';
+import type { DepositReason, DepositState } from '@/lib/math/deposits';
+import type { FlowRow } from '@/lib/math/flows';
+import type { Rankable } from '@/lib/math/ranking';
+import { DAY, WEEK } from '@/lib/math/thresholds';
+import { usdcToNumber } from '@/lib/math/units';
+
+export { DAY, WEEK };
+export { depositorFigures } from '@/lib/math/depositors';
 
 /**
  * Every vault statistic the app shows (Discover, the sidebar, the vault page, the portfolio, compare) has this one
- * shape, whichever source the vault comes from. Each source has one adapter that fills it (lib/vaults/adapters/ours.ts
- * from on-chain reads and the vault's event log, lib/vaults/adapters/hyperliquid.ts from Hyperliquid's stats file and
- * vaultDetails), and each field below states what it means and where each source takes it from. A figure a source
- * cannot give is null, never another number in its place, and `gaps` says why, so the page can show the reason next
- * to "—". Fractions are 0.05 for 5%; USD as numbers.
+ * shape, whichever source the vault comes from. With a healthy indexer every field comes from its `vaults` answer
+ * (lib/data `statsOf`); without one, each source has an adapter that fills it (lib/vaults/adapters/ours.ts from
+ * on-chain reads and the vault's event log, lib/vaults/adapters/hyperliquid.ts from Hyperliquid's stats file and
+ * vaultDetails). The figures themselves are computed once, in `lib/math` (the indexer imports the same files). A
+ * figure a source cannot give is null, never another number in its place, and `gaps` says why, so the page can show
+ * the reason next to "—". Fractions are 0.05 for 5%; USD as numbers.
  */
 export type VaultMode = 'public' | 'api' | 'hyperliquid';
 
@@ -52,46 +59,45 @@ export type VaultStats = {
   name: string;
   leader: Address;
   mode: VaultMode;
+  /** Hyperliquid's `relationship.type` ('parent' for HLP, 'normal' for a leader's vault); null for ours. */
+  relationship?: string | null;
   stopped: boolean;
   /** A deposit would be refused now. Ours: the contract (stopped, or the leader at their minimum share).
-   *  Hyperliquid: vaultDetails `allowDeposits` is false (false until vaultDetails answers). */
+   *  Hyperliquid: `allowDeposits` is false. Only a flag: `depositState` is the verdict every Deposit control reads. */
   depositsClosed: boolean;
-  /** USD. Ours: `netAssets`. Hyperliquid: the stats file's `summary.tvl` (vaultDetails' latest account value on the
-   *  vault page when the stats file has not loaded). */
+  /** Whether a deposit goes through now (`lib/math/deposits`): `open`, `closed`, `refused` (deposits off, an internal
+   *  strategy, a deprecated protocol vault), `unknown` while the flags are not read (shown disabled, never open). */
+  depositState: DepositState;
+  depositReason: DepositReason | null;
+  /** USD. Ours: `netAssets`. Hyperliquid: the vault's account value (a parent's own plus its children's). */
   tvl: number;
   /** USDC per share. Hyperliquid: null ('hlNoShares'), its vaults keep equity per depositor. */
   sharePrice: number | null;
-  /** Returns over the last 24 hours and 7 days: `returnOverWindow` on `history`, the same PnL-index definition as
-   *  `month` and `sinceLaunch`, for every kind of vault. Optional only for drafts (the create form's preview). */
+  /** Returns over the last 24 hours and 7 days: `math/returns` on `history`, the same time-weighted definition as
+   *  `month` and `sinceLaunch`, for every kind of vault. Null when the record is shorter than the window. */
   day?: number | null;
   week?: number | null;
-  /** 30-day return: `returnOverWindow(history, 30 days)`. Ours: the PnL index of the vault's Hyperliquid account
-   *  (share-price samples on the devnet). Hyperliquid: the PnL index from vaultDetails, not its `apr` × 30 / 365. */
+  /** 30-day return of the time-weighted line (ours: the exact share price; Hyperliquid: the PnL index). */
   month: number | null;
-  /** Change since the first record. Ours: share price. Hyperliquid: the PnL index (`history`) from vaultDetails. */
+  /** Change since the first record. */
   sinceLaunch: number | null;
-  /** Largest fall from a peak over the whole record, positive. Ours: share price. Hyperliquid: the PnL index from
-   *  vaultDetails (weekly samples before the last month, so it can miss a fall inside a week). */
+  /** Largest fall from a peak over the whole record, positive. */
   maxDrawdown: number | null;
-  /** Largest fall from a peak over the last 30 days of `history` (what Discover ranks on). Optional only for drafts
-   *  (the create form's preview); both adapters fill it. */
+  /** Largest fall from a peak over the last 30 days of `history` (what the vault of the week is scored on). */
   monthDrawdown?: number | null;
-  /** Unix seconds of creation, and whole days since. Ours: the first history point. Hyperliquid: the stats file's
-   *  `createTimeMillis` (null on the vault page until the stats file loads). */
+  /** Unix seconds of creation, and whole days since. */
   createdAt: number | null;
   ageDays: number | null;
   /** The leader's own part of the vault (0..1) and its USD value. Hyperliquid: vaultDetails `leaderFraction`. */
   leaderStake: number | null;
   leaderStakeUsd: number | null;
-  /** People with money in, the leader not counted. Hyperliquid: vaultDetails `followers` with equity above zero,
-   *  less its "Leader" entry; the list stops at 100 entries, so then `depositorsCapped`: "this many or more". */
+  /** People with money in, the leader not counted. Hyperliquid without the indexer: vaultDetails `followers` with
+   *  equity above zero, less its "Leader" entry; the list stops at 100 entries, so then `depositorsCapped`. */
   depositors: number | null;
   depositorsCapped?: boolean;
-  /** Share of those depositors whose all-time result is positive. Hyperliquid: followers' `allTimePnl` > 0, only when
-   *  the list is complete ('hlCapped' otherwise: the 100 listed are the largest, not a fair sample). */
+  /** Share of those depositors whose result is positive (null while the list is capped or partial). */
   inProfit?: number | null;
-  /** Median depositor result (fraction of what they put in). Hyperliquid: null ('hlNotGiven'), it does not give
-   *  what each follower put in. */
+  /** Median depositor result (fraction of what they put in). */
   medianResult?: number | null;
   /** Performance fee in bps. Hyperliquid: vaultDetails `leaderCommission` (HLP: 0). */
   feeBps: number | null;
@@ -101,11 +107,16 @@ export type VaultStats = {
   markets: string[] | null;
   /** Public vaults: most perp notional of all positions together, in bps of the NAV (≥ 500_000: no cap). */
   exposureCapBps: number | null;
-  /** Ours: share price through time. Hyperliquid: the PnL index from vaultDetails (historyFromPortfolio), the same
-   *  line the vault page charts. Oldest first. */
+  /** Ours: share price through time. Hyperliquid: the PnL index (math/portfolio). Oldest first. */
   history: { time: number; value: number }[];
-  /** Net USD in (deposits − withdrawals) over the last 24 hours. Hyperliquid: null ('hlNotGiven'). */
+  /** Net USD in (deposits − withdrawals, the seed not counted) over the last 24 hours. */
   flowDay: number | null;
+  /** Trading PnL over the last 30 days, USD (`portfolio`); null where not read. */
+  pnlMonth?: number | null;
+  /** What the leader has earned, lifetime, USD. */
+  leaderEarnedUsd?: number | null;
+  /** The vault-of-the-week score when eligible (math/ranking `votwOf`), else null. */
+  votw?: number | null;
   /** USD the connected wallet has in it. */
   mine?: number;
   /** The leader's showcase text; null when they wrote none (or for Hyperliquid vaults). */
@@ -123,191 +134,41 @@ export function gapOf(vault: Pick<VaultStats, 'gaps'> & Partial<VaultStats>, fie
   return missing ? vault.gaps?.[field] : undefined;
 }
 
-/**
- * Change of a history over its last `seconds` (the whole record for null): the last point against the last point at or
- * before the window's start, or the first point when the record is younger than the window. The one definition of a
- * return over a period for every kind of vault, whatever series the adapter built (the PnL index of the vault's
- * Hyperliquid account, share-price samples on the devnet). Null under two points or from a start at or below zero.
- */
-export function returnOverWindow(
-  history: readonly { time: number; value: number }[],
-  seconds: number | null,
-): number | null {
-  if (history.length < 2) return null;
-  const last = history[history.length - 1];
-  let start = history[0];
-  if (seconds !== null) {
-    const from = last.time - seconds;
-    for (const point of history) {
-      if (point.time > from) break;
-      start = point;
-    }
-  }
-  return start.value > 0 ? last.value / start.value - 1 : null;
-}
-
-/** Largest fall from a peak over the last `seconds` of a history (the window ends at its last point). */
-export function windowDrawdown(history: readonly { time: number; value: number }[], seconds: number): number | null {
-  const end = history.at(-1)?.time;
-  if (end === undefined || history.length < 2) return null;
-  let peak = 0;
-  let worst = 0;
-  for (const p of history) {
-    if (p.time < end - seconds || p.value <= 0) continue;
-    peak = Math.max(peak, p.value);
-    worst = Math.max(worst, 1 - p.value / peak);
-  }
-  return worst;
-}
-
 /** The leader as cards show them: the profile's name, else the short address. */
 export function leaderLabel(vault: Pick<VaultStats, 'leader' | 'profile'>, short: (address: string) => string): string {
   const name = vault.profile?.name.trim();
   return name ? name : short(vault.leader);
 }
 
-/** Seconds in a day and in a week. */
-export const DAY = 86_400;
-export const WEEK = 7 * DAY;
+/** A VaultStats as the ranking rules read it (math/ranking `Rankable`): the kind, Hyperliquid's relationship, and the
+ *  figures the rules weigh; a mainnet test case is excluded from every ranking. */
+export const rankableOf = (v: VaultStats): Rankable => ({
+  address: v.address,
+  kind: v.mode,
+  relationship: v.relationship ?? null,
+  stopped: v.stopped,
+  excluded: v.testCase,
+  depositState: v.depositState,
+  tvl: v.tvl,
+  ageDays: v.ageDays,
+  month: v.month,
+  monthDrawdown: v.monthDrawdown ?? null,
+  maxDrawdown: v.maxDrawdown,
+  leaderStake: v.leaderStake,
+});
 
-/** One holder at the end of the history: what their shares are worth and what they made. */
-export type HolderResult = {
-  account: Address;
-  shares: number;
-  value: number;
-  /** USDC put in (gross) and taken out, and when they first came in. */
-  putIn: number;
-  takenOut: number;
-  since: number;
-  /** value + takenOut − putIn. */
-  earned: number;
-  /** earned over putIn. */
-  result: number;
-};
+/** One holder at the end of the history (math/depositors), with the account typed as an address. */
+export type HolderResult = Omit<MathHolderResult, 'account'> & { account: Address };
 
-/**
- * Every holder's result at `price`, from the vault's share moves and USDC in and out. Holders who never put USDC in
- * (fee shares minted to the leader and the platform) and the leader are left out: they are not depositors.
- */
-export function holderResults(
-  events: readonly HolderEvent[],
-  price: number,
-  leader: string,
-  skip: readonly string[] = [],
-): HolderResult[] {
-  const byHolder = new Map<string, { shares: number; putIn: number; takenOut: number; since: number }>();
-  const get = (account: string) => {
-    const key = account.toLowerCase();
-    let row = byHolder.get(key);
-    if (!row) byHolder.set(key, (row = { shares: 0, putIn: 0, takenOut: 0, since: 0 }));
-    return row;
-  };
-  for (const event of [...events].sort((a, b) => a.time - b.time)) {
-    if (event.kind === 'shares') {
-      if (!/^0x0+$/.test(event.from)) get(event.from).shares -= event.shares;
-      if (!/^0x0+$/.test(event.to)) get(event.to).shares += event.shares;
-    } else if (event.kind === 'in') {
-      const row = get(event.account);
-      row.putIn += event.usd;
-      if (!row.since) row.since = event.time;
-    } else {
-      get(event.account).takenOut += event.usd;
-    }
-  }
-  const excluded = new Set([leader, ...skip].map((a) => a.toLowerCase()));
-  return [...byHolder]
-    .filter(([account, row]) => !excluded.has(account) && row.putIn > 0 && row.shares > 1e-9)
-    .map(([account, row]) => {
-      const value = row.shares * price;
-      const earned = value + row.takenOut - row.putIn;
-      return {
-        account: account as Address,
-        shares: row.shares,
-        value,
-        putIn: row.putIn,
-        takenOut: row.takenOut,
-        since: row.since,
-        earned,
-        result: earned / row.putIn,
-      };
-    })
-    .sort((a, b) => b.value - a.value);
-}
+/** Every holder's result at `price` (math/depositors `holderResults`). */
+export const holderResults = (...args: Parameters<typeof mathHolderResults>): HolderResult[] =>
+  mathHolderResults(...args) as HolderResult[];
 
-/** Share of holders in profit and their median result; null without depositors. */
-export function depositorFigures(results: readonly HolderResult[]): { inProfit: number | null; median: number | null } {
-  if (!results.length) return { inProfit: null, median: null };
-  const sorted = results.map((r) => r.result).sort((a, b) => a - b);
-  const mid = Math.floor(sorted.length / 2);
-  return {
-    inProfit: results.filter((r) => r.earned > 0).length / results.length,
-    median: sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2,
-  };
-}
-
-/** Return, drawdown and age figures of a share-price history at `now` (unix seconds). */
-export function pathStats(points: readonly HistoryPoint[], now: number) {
-  const first = points[0];
-  const last = points.at(-1);
-  return {
-    month: points.length >= 2 ? returnOver([...points], 30 * DAY) : null,
-    sinceLaunch: first && last && first.sharePrice > 0 ? last.sharePrice / first.sharePrice - 1 : null,
-    maxDrawdown: points.length >= 2 ? maxDrawdown([...points]) : null,
-    createdAt: first?.time ?? null,
-    ageDays: first ? Math.max(0, Math.floor((now - first.time) / DAY)) : null,
-  };
-}
-
-/** Net USD in over the last day from the vault's deposits and withdrawals. */
-export function dayFlow(activity: readonly { kind: string; time: number; amount: bigint }[], now: number): number {
-  let flow = 0;
-  for (const item of activity) {
-    if (item.time < now - DAY) continue;
-    if (item.kind === 'deposit') flow += usdcToNumber(item.amount);
-    if (item.kind === 'withdrawal') flow -= usdcToNumber(item.amount);
-  }
-  return flow;
-}
-
-/** USD deposited across vaults within the last `seconds`. */
-export function depositsWithin(
-  activities: readonly (readonly { kind: string; time: number; amount: bigint }[])[],
-  now: number,
-  seconds: number,
-): number {
-  let total = 0;
-  for (const activity of activities) {
-    for (const item of activity) {
-      if (item.kind === 'deposit' && item.time >= now - seconds) total += usdcToNumber(item.amount);
-    }
-  }
-  return total;
-}
-
-/**
- * The value of a wallet's holdings through the last `days`, from each vault's share-price history: what the holding
- * is worth now, scaled by the price then over the price now (the holdings as they are today, not past deposits).
- */
-export function portfolioSeries(
-  holdings: readonly { usd: number; history: readonly { time: number; value: number }[] }[],
-  now: number,
-  days = 30,
-  samples = 30,
-): number[] {
-  if (!holdings.length) return [];
-  const priceAt = (history: readonly { time: number; value: number }[], time: number) => {
-    let found = history[0]?.value ?? 0;
-    for (const point of history) {
-      if (point.time > time) break;
-      found = point.value;
-    }
-    return found;
-  };
-  return Array.from({ length: samples }, (_, i) => {
-    const time = now - ((samples - 1 - i) * days * DAY) / (samples - 1);
-    return holdings.reduce((sum, h) => {
-      const last = h.history.at(-1)?.value ?? 0;
-      return sum + (last > 0 && h.history.length ? (h.usd * priceAt(h.history, time)) / last : h.usd);
-    }, 0);
+/** The vault's own feed rows (seed, deposits, withdrawals; USDC with 6 decimals) as the flow rows math/flows sums. */
+export function flowRowsOf(activity: readonly { kind: string; time: number; amount: bigint }[]): FlowRow[] {
+  return activity.flatMap((item) => {
+    const kind =
+      item.kind === 'deposit' ? 'in' : item.kind === 'withdrawal' ? 'out' : item.kind === 'seed' ? 'seed' : null;
+    return kind ? [{ time: item.time, usd: usdcToNumber(item.amount), kind }] : [];
   });
 }

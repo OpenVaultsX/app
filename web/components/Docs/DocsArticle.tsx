@@ -1,11 +1,10 @@
 import React from 'react';
 import GithubSlugger from 'github-slugger';
 import ReactMarkdown, { type Components } from 'react-markdown';
-import rehypeRaw from 'rehype-raw';
 import remarkGfm from 'remark-gfm';
 
 import { Link } from '@/i18n/routing';
-import { resolveLink } from '@/lib/docs/book';
+import { HINT_MARK, resolveLink } from '@/lib/docs/book';
 import { SOURCES } from '@/lib/contracts/generated/sources';
 import SourceLink from '@/ui/SourceLink/SourceLink';
 
@@ -20,11 +19,21 @@ const textOf = (node: React.ReactNode): string =>
         ? textOf(node.props.children)
         : '';
 
+/** The `[!style] ` mark off the first text node of a hint's first paragraph. */
+const stripMark = (node: React.ReactNode): React.ReactNode => {
+  if (typeof node === 'string') return node.replace(HINT_MARK, '');
+  if (Array.isArray(node)) return node.map((item, i) => (i === 0 ? stripMark(item) : item));
+  return node;
+};
+
 type Props = { markdown: string; file: string };
 
 /**
  * One docs page rendered from its Markdown. Headings get the ids the page's contents list links to; links between
  * pages become site links; names from the contracts in `code` show their file and line on hover.
+ *
+ * The input is the repository's Markdown read at build time (lib/docs/book.ts) and nothing else: raw HTML in it is
+ * shown as text, not rendered (no rehype-raw), so no on-chain, indexer or user text may ever be passed here.
  */
 const DocsArticle: React.FC<Props> = ({ markdown, file }) => {
   // On a contract's reference page, bare function names belong to that contract.
@@ -69,13 +78,25 @@ const DocsArticle: React.FC<Props> = ({ markdown, file }) => {
         <table>{children}</table>
       </div>
     ),
+    // A blockquote opening with `[!style]` is a GitBook hint (lib/docs/book.ts hintsToBlockquotes).
+    blockquote: ({ children }) => {
+      const items = React.Children.toArray(children);
+      const first = items.find((item) => React.isValidElement(item));
+      const mark = first ? textOf(first).match(HINT_MARK) : null;
+      if (!mark) return <blockquote>{children}</blockquote>;
+      const rest = items.map((item) =>
+        item === first && React.isValidElement<{ children?: React.ReactNode }>(item)
+          ? React.cloneElement(item, {}, stripMark(item.props.children))
+          : item,
+      );
+      return <div className={`hint hint-${mark[1]}`}>{rest}</div>;
+    },
   };
 
   return (
     <div className={styles.prose}>
       <ReactMarkdown
         remarkPlugins={[remarkGfm]}
-        rehypePlugins={[rehypeRaw]}
         components={components}
       >
         {markdown}

@@ -9,7 +9,7 @@ import BrandMark from '@/components/BrandMark/BrandMark';
 import { Link } from '@/i18n/routing';
 import { LEGAL_CONTACT } from '@/lib/config/terms';
 import { contractsRepoUrl, docsUrl, isLocal, isTestnet } from '@/lib/config/network';
-import { useListedVaults } from '@/lib/hooks/useListedVaults';
+import { useVaultStats } from '@/lib/hooks/useVaultStats';
 import { usePlatformFees } from '@/lib/hooks/usePlatformFees';
 import { useTheme } from '@/lib/theme';
 import { MIN_SEED_USDC } from '@/lib/types/vault';
@@ -69,18 +69,22 @@ const Stats: React.FC<{ tvl: number | null; count: number | null; earned: number
 const Landing: React.FC<{ fontClassName: string }> = ({ fontClassName }) => {
   const t = useTranslations('Landing');
   const { icon } = useTheme();
-  const { ours, ourListed } = useListedVaults();
+  // Our vaults' figures through lib/data (the indexer's one `vaults` answer, else the direct reads), like every list.
+  const { stats: allStats, isLoading, isDeployed } = useVaultStats();
   const fees = usePlatformFees();
 
-  const byTvl = useMemo(() => [...ourListed].sort((a, b) => b.tvl - a.tvl), [ourListed]);
-  const prices = useMemo(
-    () => new Map(ours.vaults.map((vault) => [vault.address.toLowerCase(), vault.sharePrice])),
-    [ours.vaults],
+  const ourListed = useMemo(
+    () => allStats.filter((vault) => vault.mode !== 'hyperliquid' && !vault.testCase),
+    [allStats],
   );
-  const largestPublic = byTvl.find((vault) => vault.tags.includes('strict') && !vault.tags.includes('stopped'));
-  const loading = ours.isLoading;
-  const known = !loading && ours.isDeployed;
-  const earnings = ourListed.map((vault) => vault.pnlMonth).filter((value): value is number => value !== null);
+  const byTvl = useMemo(() => [...ourListed].sort((a, b) => b.tvl - a.tvl), [ourListed]);
+  // The terms panel shows the largest public vault, whose rules the contract enforces; with none yet, the largest live
+  // vault of any kind, so the panel is never empty while a vault runs.
+  const live = byTvl.filter((vault) => !vault.stopped);
+  const largestPublic = live.find((vault) => vault.mode === 'public') ?? live[0];
+  const loading = isLoading;
+  const known = !loading && isDeployed;
+  const earnings = ourListed.map((vault) => vault.pnlMonth ?? null).filter((value): value is number => value !== null);
   const stats = {
     tvl: known ? ourListed.reduce((sum, vault) => sum + vault.tvl, 0) : null,
     count: known ? ourListed.length : null,
@@ -174,9 +178,8 @@ const Landing: React.FC<{ fontClassName: string }> = ({ fontClassName }) => {
           </div>
           <HeroTable
             vaults={byTvl.slice(0, HERO_ROWS)}
-            prices={prices}
             loading={loading}
-            deployed={ours.isDeployed}
+            deployed={isDeployed}
             total={ourListed.length}
           />
         </div>
@@ -272,9 +275,8 @@ const Landing: React.FC<{ fontClassName: string }> = ({ fontClassName }) => {
           <div className={styles.panel}>
             <VaultTable
               vaults={byTvl}
-              prices={prices}
               loading={loading}
-              deployed={ours.isDeployed}
+              deployed={isDeployed}
             />
             <Stats
               {...stats}
@@ -345,6 +347,7 @@ const Landing: React.FC<{ fontClassName: string }> = ({ fontClassName }) => {
             <Link href="/docs">{t('footer.docs')}</Link>
           )}
           <Link href="/docs/security/risks">{t('footer.security')}</Link>
+          <Link href="/test-cases">{t('footer.testCases')}</Link>
           <Link href="/terms">{t('footer.terms')}</Link>
           <Link href="/risks">{t('footer.risks')}</Link>
           <a href={`mailto:${LEGAL_CONTACT}`}>{LEGAL_CONTACT}</a>

@@ -5,7 +5,7 @@
   padding: variables.$space3;
   border: 1px solid variables.$border;
   border-radius: variables.$radiusS;
-  font-size: variables.$textSizeS;
+  font-size: variables.$denseS;
 
   summary {
     cursor: pointer;
@@ -40,7 +40,7 @@
     border-radius: var(--radius-chip);
     background: variables.$surfaceRaised;
     color: variables.$text;
-    font-size: variables.$textSizeS;
+    font-size: variables.$denseS;
     cursor: pointer;
 
     &:disabled {

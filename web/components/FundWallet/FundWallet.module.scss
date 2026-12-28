@@ -16,12 +16,6 @@
   }
 }
 
-.header {
-  @include mixins.mobile {
-    display: none;
-  }
-}
-
 .shortfall {
   display: flex;
   flex-wrap: wrap;
@@ -235,7 +229,7 @@
   height: 38px;
   border-radius: var(--radius-panel);
   background: linear-gradient(140deg, #8b5cf6, #6d28d9);
-  color: #fff;
+  color: variables.$textOnFill;
 }
 
 .relayText {

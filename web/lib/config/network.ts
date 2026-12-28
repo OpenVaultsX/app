@@ -32,6 +32,8 @@ export const localDevnet = defineChain({
   nativeCurrency: { name: 'HYPE', symbol: 'HYPE', decimals: 18 },
   // On the hosted demo the devnet sits behind the site's /rpc proxy.
   rpcUrls: { default: { http: [process.env.NEXT_PUBLIC_LOCAL_RPC_URL || 'http://127.0.0.1:8545'] } },
+  // scripts/devnet.sh copies Multicall3 to the same address as on HyperEVM.
+  contracts: { multicall3: { address: '0xcA11bde05977b3631167028862bE2a173976CA11' } },
   testnet: true,
 });
 

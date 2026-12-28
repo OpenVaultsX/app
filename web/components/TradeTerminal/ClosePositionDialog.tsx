@@ -4,12 +4,12 @@ import React, { useRef, useState } from 'react';
 import clsx from 'clsx';
 import { useTranslations } from 'next-intl';
 
-import { closePctOfSize, closeSizeAtPct, marketSlippage } from '@/components/OrderForm/orderMath';
+import { closeQuote, closeSizeAtPct } from '@/components/OrderForm/orderMath';
 import { isTermsDeclined } from '@/lib/hooks/useTermsAcceptance';
-import { displayPrice, formatPrice, formatSize, marketPrice } from '@/lib/hyperliquid/precision';
+import { displayPrice, formatPrice, formatSize } from '@/lib/hyperliquid/precision';
 import type { CorePositionView } from '@/lib/types/core';
 import type { Market, SizeUnit } from '@/lib/types/market';
-import { formatSignedUsd, formatUsdValue } from '@/lib/utils/format';
+import { formatPrice as showPrice, formatSignedUsd, formatUsdValue } from '@/lib/utils/format';
 import { BPS } from '@/lib/vaults/math';
 
 import SizeSlider from './SizeSlider';
@@ -38,8 +38,10 @@ type Props = {
 };
 
 /**
- * Hyperliquid's "Limit Close" for a position: the price (Mid fills the mid), the size prefilled with the whole
- * position, a % slider to close part of it, and confirm. The type switch makes it a market close of that part.
+ * Hyperliquid's "Limit Close" and the market close for a position: the position's figures, the price (Mid fills the
+ * mid; a market close takes the worst price within the slippage allowance), the size prefilled with the whole
+ * position, a % slider to close part of it, the PnL it locks in, and confirm. Nothing is sent before the confirm
+ * button.
  */
 const ClosePositionDialog: React.FC<Props> = ({
   position,
@@ -56,51 +58,39 @@ const ClosePositionDialog: React.FC<Props> = ({
   const [type, setType] = useState<CloseOrder['type']>(initialType);
   const [price, setPrice] = useState('');
   const [size, setSize] = useState('');
-  const [unit, setUnit] = useState<SizeUnit>('coin');
+  const [unit, setUnit] = useState<SizeUnit>('usd');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const coin = market.label.split(/[-/]/)[0];
   const whole = Math.abs(position.size);
   const isLong = position.size > 0;
-  const reference = mid ?? position.markPx;
-  const slippage = marketSlippage(strict, priceBandBps);
-  const limitPx = type === 'limit' ? Number(price) : reference;
-  // Market: the worst price the IOC takes, so the size in USD and the PnL estimate are at the reference itself.
-  const pricing = type === 'limit' ? (limitPx > 0 ? limitPx : reference) : reference;
-  const coins = unit === 'usd' ? (pricing > 0 ? Number(size) / pricing : 0) : Number(size);
-  const sizeText = coins > 0 ? formatSize(Math.min(coins, whole), market.szDecimals) : '';
-  const pct = closePctOfSize(Number(sizeText), position.size);
-  const closing = Number(sizeText);
-  const pnl = closing > 0 ? (pricing - position.entryPx) * closing * (isLong ? 1 : -1) : null;
+  const q = closeQuote({ position, market, mid, type, price, size, unit, strict, priceBandBps });
   const band = priceBandBps / Number(BPS);
-  const outOfBand = strict && type === 'limit' && limitPx > 0 && mid !== null && Math.abs(limitPx / mid - 1) > band;
-  const sentPrice =
-    type === 'limit'
-      ? limitPx > 0
-        ? formatPrice(limitPx, market.szDecimals, market.kind)
-        : ''
-      : reference > 0
-        ? marketPrice(reference, !isLong, slippage, market.szDecimals, market.kind)
-        : '';
-  const canConfirm = closing > 0 && Boolean(sentPrice) && !outOfBand && !busy;
+  const pctRound = Math.round(q.pct);
+  const canConfirm = q.canSend && !busy;
 
   const open = () => {
     setType(initialType);
-    setUnit('coin');
-    setPrice(reference > 0 ? formatPrice(reference, market.szDecimals, market.kind) : '');
-    setSize(formatSize(whole, market.szDecimals));
+    setPrice(q.reference > 0 ? formatPrice(q.reference, market.szDecimals, market.kind) : '');
+    if (q.pricing > 0) {
+      setUnit('usd');
+      setSize(String(Math.round(whole * q.pricing * 100) / 100));
+    } else {
+      setUnit('coin');
+      setSize(formatSize(whole, market.szDecimals));
+    }
     setError(null);
     dialog.current?.showModal();
   };
   const setPct = (value: number) => {
     const next = closeSizeAtPct(position.size, value, market.szDecimals);
-    setSize(unit === 'usd' ? String(Math.round(Number(next) * pricing * 100) / 100) : next);
+    setSize(unit === 'usd' ? String(Math.round(Number(next) * q.pricing * 100) / 100) : next);
   };
   const switchUnit = (next: SizeUnit) => {
     if (next === unit) return;
-    if (closing > 0 && pricing > 0) {
-      setSize(next === 'usd' ? String(Math.round(closing * pricing * 100) / 100) : sizeText);
+    if (q.closing > 0 && q.pricing > 0) {
+      setSize(next === 'usd' ? String(Math.round(q.closing * q.pricing * 100) / 100) : q.sizeText);
     }
     setUnit(next);
   };
@@ -109,7 +99,7 @@ const ClosePositionDialog: React.FC<Props> = ({
     setBusy(true);
     setError(null);
     try {
-      await onConfirm({ type, price: sentPrice, size: sizeText });
+      await onConfirm({ type, price: q.sentPrice, size: q.sizeText });
       dialog.current?.close();
     } catch (cause) {
       if (isTermsDeclined(cause)) return dialog.current?.close();
@@ -140,8 +130,31 @@ const ClosePositionDialog: React.FC<Props> = ({
           </button>
           <h3>{t(type === 'limit' ? 'limitClose.title' : 'marketClose.title', { coin })}</h3>
           <p className={styles.lead}>
-            {type === 'limit' ? t('limitClose.lead') : t('marketClose.lead', { pct: +(slippage * 100).toFixed(2) })}
+            {type === 'limit' ? t('limitClose.lead') : t('marketClose.lead', { pct: +(q.slippage * 100).toFixed(2) })}
           </p>
+
+          <dl className={styles.facts}>
+            <div>
+              <dt>{t('tpsl.position')}</dt>
+              <dd className={isLong ? styles.up : styles.down}>
+                {t(isLong ? 'long' : 'short')} {formatSize(whole, market.szDecimals)} {coin}
+              </dd>
+            </div>
+            <div>
+              <dt>{t('col.entry')}</dt>
+              <dd>{showPrice(position.entryPx)}</dd>
+            </div>
+            <div>
+              <dt>{t('col.mark')}</dt>
+              <dd>{showPrice(position.markPx)}</dd>
+            </div>
+            <div>
+              <dt>{t('unrealizedPnl')}</dt>
+              <dd className={position.unrealizedPnl >= 0 ? styles.up : styles.down}>
+                {formatSignedUsd(position.unrealizedPnl)}
+              </dd>
+            </div>
+          </dl>
 
           <label className={styles.field}>
             <span>{t('limitClose.type')}</span>
@@ -164,11 +177,11 @@ const ClosePositionDialog: React.FC<Props> = ({
                 placeholder="0"
                 onChange={(event) => setPrice(event.target.value)}
               />
-              {reference > 0 ? (
+              {q.reference > 0 ? (
                 <button
                   type="button"
                   className={styles.action}
-                  onClick={() => setPrice(formatPrice(reference, market.szDecimals, market.kind))}
+                  onClick={() => setPrice(formatPrice(q.reference, market.szDecimals, market.kind))}
                 >
                   {t('mid')}
                 </button>
@@ -195,7 +208,7 @@ const ClosePositionDialog: React.FC<Props> = ({
             </select>
           </label>
           <SizeSlider
-            pct={pct}
+            pct={q.pct}
             onPct={setPct}
             label={t('limitClose.share')}
           />
@@ -204,33 +217,47 @@ const ClosePositionDialog: React.FC<Props> = ({
             <div>
               <dt>{t('limitClose.closes')}</dt>
               <dd>
-                {closing > 0 ? `${sizeText} ${coin} (${formatUsdValue(closing * pricing)})` : '—'}
-                {closing > 0 && pct < 100 ? ` ${t('limitClose.ofPosition', { pct: Math.round(pct) })}` : ''}
+                {q.closing > 0 ? `${q.sizeText} ${coin} (${formatUsdValue(q.usd)})` : '—'}
+                {q.closing > 0 && q.pct < 100 ? ` ${t('limitClose.ofPosition', { pct: pctRound })}` : ''}
               </dd>
             </div>
             <div>
               <dt>{t('limitClose.estimatedPnl')}</dt>
-              <dd className={pnl === null ? undefined : pnl >= 0 ? styles.up : styles.down}>
-                {pnl === null ? '—' : formatSignedUsd(pnl)}
+              <dd className={q.pnl === null ? undefined : q.pnl >= 0 ? styles.up : styles.down}>
+                {q.pnl === null ? '—' : formatSignedUsd(q.pnl)}
               </dd>
             </div>
-            {type === 'market' && sentPrice ? (
+            {type === 'market' ? (
               <div>
                 <dt>{t('limitClose.worstPrice')}</dt>
-                <dd>{displayPrice(Number(sentPrice), market.szDecimals, market.kind)}</dd>
+                <dd>{q.sentPrice ? displayPrice(Number(q.sentPrice), market.szDecimals, market.kind) : '—'}</dd>
               </div>
             ) : null}
           </dl>
 
-          {outOfBand ? <p className={styles.warning}>{t('limitClose.outOfBand', { pct: band * 100 })}</p> : null}
-          <button
-            type="button"
-            className={clsx(styles.confirm, type === 'market' && styles.danger)}
-            disabled={!canConfirm}
-            onClick={() => void confirm()}
-          >
-            {busy ? t('closing') : t('limitClose.confirm')}
-          </button>
+          {q.outOfBand ? <p className={styles.warning}>{t('limitClose.outOfBand', { pct: band * 100 })}</p> : null}
+          <div className={styles.buttons}>
+            <button
+              type="button"
+              className={styles.cancel}
+              disabled={busy}
+              onClick={() => dialog.current?.close()}
+            >
+              {t('cancel')}
+            </button>
+            <button
+              type="button"
+              className={clsx(styles.confirm, type === 'market' && styles.danger)}
+              disabled={!canConfirm}
+              onClick={() => void confirm()}
+            >
+              {busy
+                ? t('closing')
+                : type === 'market'
+                  ? t('marketClose.confirm', { pct: pctRound })
+                  : t('limitClose.confirm', { pct: pctRound })}
+            </button>
+          </div>
           {error ? <p className={styles.error}>{error}</p> : null}
         </div>
       </dialog>

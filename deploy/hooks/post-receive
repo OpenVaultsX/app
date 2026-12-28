@@ -23,8 +23,8 @@ if [ "${old:-0000000}" = "0000000000000000000000000000000000000000" ] || [ "${as
   docker compose up -d --build --remove-orphans
   docker compose restart devnet web
   echo "deployed $(git rev-parse --short HEAD): devnet and site restarted (fresh demo)"
-elif echo "$changed" | grep -qE '^contracts/script/local/'; then
-  # Only the simulated HyperCore changed: swap its code in the running devnet (new state goes at the end of its
+elif echo "$changed" | grep -qE '^contracts/script/local/' && [ -n "$(docker compose ps --status running -q devnet 2>/dev/null)" ]; then
+  # The simulated HyperCore changed and the devnet runs (a mainnet server has none): swap its code in the running devnet (new state goes at the end of its
   # storage), so balances, vaults and history stay.
   docker compose exec -T devnet bash -c 'cd contracts && forge build -q &&
     python3 script/local/hotswap.py http://127.0.0.1:8545 "$(jq -r .localCore deployments/31337.json)" \

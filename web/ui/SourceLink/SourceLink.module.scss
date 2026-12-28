@@ -39,7 +39,7 @@
   border-radius: var(--radius-chip);
   border: 1px solid variables.$border;
   background: variables.$surfaceRaised;
-  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.3);
+  box-shadow: variables.$shadowFloat;
   font-size: variables.$textSize2XS;
   line-height: 1.45;
   text-align: left;

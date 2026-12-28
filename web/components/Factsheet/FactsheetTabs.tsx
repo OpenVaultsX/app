@@ -12,9 +12,8 @@ import WithdrawalsPanel from '@/components/WithdrawalsPanel/WithdrawalsPanel';
 import { Link } from '@/i18n/routing';
 import { explorerUrl, feeHolders } from '@/lib/config/network';
 import { factoryConstants as F } from '@/lib/contracts/generated/constants';
+import { holderResultsOf, holderRowsOf, useActivity, useAllDepositors, useFills, type HolderRow } from '@/lib/data';
 import { useCoreAccount } from '@/lib/hooks/useCoreAccount';
-import { useFills } from '@/lib/hooks/useFills';
-import { useMarkets } from '@/lib/hooks/useMarkets';
 import { usePlatformTunables } from '@/lib/hooks/usePlatformTunables';
 import type { VaultDetails } from '@/lib/hooks/useVault';
 import type { VaultHistory } from '@/lib/hooks/useVaultHistory';
@@ -34,9 +33,12 @@ import {
   usdcToNumber,
 } from '@/lib/utils/format';
 import { exposureCap, hasMonth, ledBy } from '@/lib/vaults/discover';
+import { kindOfMode } from '@/lib/vaults/kinds';
 import { drawdownStopOff } from '@/lib/vaults/math';
 import { depositorFigures, holderResults, type VaultStats } from '@/lib/vaults/stats';
+import Button from '@/ui/Button/Button';
 import DotBar from '@/ui/DotBar/DotBar';
+import InfoTip from '@/ui/InfoTip/InfoTip';
 
 import styles from './Factsheet.module.scss';
 import HoldingsTables from './HoldingsTables';
@@ -124,25 +126,26 @@ const Positions: React.FC<Props> = ({ vault, details, stat }) => {
       />
       <p className={styles.sumline}>
         {t('pos.sum', { notional: formatCompactUsd(total), nav: formatCompactUsd(nav) })}{' '}
-        {cap === 'offchain'
-          ? t('pos.capApi')
-          : cap === 'none'
-            ? t('pos.capNone')
-            : typeof cap === 'number'
-              ? t('pos.cap', { x: cap })
-              : null}
+        {cap !== null ? (
+          <InfoTip label={t('pos.capAbout')}>
+            {cap === 'offchain' ? t('pos.capApi') : cap === 'none' ? t('pos.capNone') : t('pos.cap', { x: cap })}
+          </InfoTip>
+        ) : null}
       </p>
       {holdings}
     </>
   );
 };
 
-const Activity: React.FC<Props> = ({ vault, details, history, user }) => {
+const Activity: React.FC<Props> = ({ vault, details, user }) => {
   const t = useTranslations('Factsheet');
-  const markets = useMarkets();
-  const fills = useFills(vault, markets.data);
-  const recent = (fills.data ?? []).slice(0, 10);
-  const flows = (history?.activity ?? []).filter((a) => a.kind !== 'paid').slice(0, 10);
+  // The account's fills and the vault's own events through the data-source protocol (lib/data): every fill the
+  // indexer's node saw and the full event history where it answers, page by page; else the API's latest fills and the
+  // event log the page read.
+  const fills = useFills(vault, 10);
+  const feed = useActivity(vault, 10);
+  const recent = fills.rows;
+  const flows = feed.rows.filter((a) => a.kind !== 'paid');
   return (
     <>
       {recent.length ? (
@@ -167,6 +170,18 @@ const Activity: React.FC<Props> = ({ vault, details, history, user }) => {
               ))}
             </tbody>
           </table>
+          {fills.hasMore ? (
+            <p className={styles.note}>
+              <Button
+                size="small"
+                theme="secondary"
+                loading={fills.loading}
+                onClick={fills.more}
+              >
+                {t('act.more')}
+              </Button>
+            </p>
+          ) : null}
         </div>
       ) : (
         <div className={styles.empty}>
@@ -191,6 +206,18 @@ const Activity: React.FC<Props> = ({ vault, details, history, user }) => {
       ) : (
         <p className={styles.note}>{t('act.quiet')}</p>
       )}
+      {feed.hasMore ? (
+        <p className={styles.note}>
+          <Button
+            size="small"
+            theme="secondary"
+            loading={feed.loading}
+            onClick={feed.more}
+          >
+            {t('act.more')}
+          </Button>
+        </p>
+      ) : null}
       <h4>{t('act.queue')}</h4>
       <WithdrawalsPanel
         vault={vault}
@@ -201,14 +228,33 @@ const Activity: React.FC<Props> = ({ vault, details, history, user }) => {
   );
 };
 
-const Depositors: React.FC<Props> = ({ details, history, stat }) => {
+const Depositors: React.FC<Props> = ({ vault, details, history, stat }) => {
   const t = useTranslations('Factsheet');
   const price = details.sharePrice ? sharesToNumber(details.sharePrice) : 0;
-  const results = history ? holderResults(history.holderEvents, price, details.state.leader, feeHolders) : [];
+  // The depositors through the data-source protocol (lib/data): the full record where a source has one, else the
+  // event log the page read.
+  const rows = useAllDepositors({
+    address: vault,
+    kind: kindOfMode(details.state.mode),
+    leader: details.state.leader,
+    price,
+  });
+  const results = rows
+    ? holderResultsOf(rows)
+    : history
+      ? holderResults(history.holderEvents, price, details.state.leader, feeHolders)
+      : [];
   const figures = depositorFigures(results);
   const tvl = stat?.tvl ?? usdcToNumber(details.netAssets ?? 0n);
-  const top = results.slice(0, 10);
-  if (!history) return <p className={styles.note}>{t('dep.loading')}</p>;
+  // The leader's row first (the seed and later deposits), the ten largest depositors, the platform's fee shares last.
+  const holders: HolderRow[] = rows ? holderRowsOf(rows) : results.map((r) => ({ ...r, role: 'depositor' as const }));
+  const top = [
+    ...holders.filter((h) => h.role === 'leader'),
+    ...holders.filter((h) => h.role === 'depositor').slice(0, 10),
+    ...holders.filter((h) => h.role === 'platform'),
+  ];
+  const largest = Math.max(1, ...top.map((h) => h.value));
+  if (!history && !rows) return <p className={styles.note}>{t('dep.loading')}</p>;
   if (!results.length)
     return (
       <div className={styles.empty}>
@@ -223,7 +269,8 @@ const Depositors: React.FC<Props> = ({ details, history, stat }) => {
           count: results.length,
           inProfit: formatFraction(figures.inProfit, 0),
           median: formatSignedFraction(figures.median, 1),
-        })}
+        })}{' '}
+        <InfoTip label={t('dep.methodAbout')}>{t('dep.method')}</InfoTip>
       </p>
       <div className={styles.tw}>
         <table className={styles.tbl}>
@@ -241,22 +288,27 @@ const Depositors: React.FC<Props> = ({ details, history, stat }) => {
               const share = tvl ? r.value / tvl : 0;
               return (
                 <tr key={r.account}>
-                  <td className={styles.mono}>{shortAddress(r.account)}</td>
+                  <td
+                    className={styles.mono}
+                    title={r.account}
+                  >
+                    {r.role === 'depositor' ? shortAddress(r.account) : t(`dep.${r.role}`)}
+                  </td>
                   <td className={styles.n}>{r.since ? formatDay(r.since) : '—'}</td>
                   <td className={styles.n}>{formatUsdValue(r.value)}</td>
                   <td>
                     <div className={styles.dcell}>
                       <DotBar
                         value={r.value}
-                        max={top[0].value || 1}
+                        max={largest}
                         label={t('dep.shareLabel')}
                         text={t('dep.shareText', { pct: formatFraction(share, 2) })}
                       />
                       <span className={styles.num}>{formatFraction(share, 1)}</span>
                     </div>
                   </td>
-                  <td className={clsx(styles.n, r.result >= 0 ? styles.up : styles.dn)}>
-                    {formatSignedFraction(r.result, 1)}
+                  <td className={clsx(styles.n, r.putIn > 0 && (r.result >= 0 ? styles.up : styles.dn))}>
+                    {r.putIn > 0 ? formatSignedFraction(r.result, 1) : '—'}
                   </td>
                 </tr>
               );
@@ -264,7 +316,6 @@ const Depositors: React.FC<Props> = ({ details, history, stat }) => {
           </tbody>
         </table>
       </div>
-      <p className={styles.note}>{t('dep.method')}</p>
     </>
   );
 };
@@ -304,6 +355,17 @@ const Terms: React.FC<Props> = ({ vault, details, stat }) => {
             strict ? t('terms.public') : t('terms.api'),
             strict ? t('terms.publicHelp') : t('terms.apiHelp'),
             !strict,
+          )}
+          {row(t('terms.payout'), t('terms.payoutValue'), t('terms.payoutHelp'))}
+          {row(
+            t('terms.stake'),
+            stat?.leaderStake !== null && stat?.leaderStake !== undefined
+              ? t('terms.stakeValue', {
+                  pct: formatFraction(stat.leaderStake, 0),
+                  usd: formatCompactUsd(stat.leaderStakeUsd ?? 0),
+                })
+              : '—',
+            t('terms.stakeHelp'),
           )}
           {row(t('terms.performance'), formatBps(details.performanceFeeBps), t('terms.performanceHelp'))}
           {row(t('terms.entry'), formatBps(details.entryFeeBps), t('terms.entryHelp'))}
@@ -348,8 +410,9 @@ const Terms: React.FC<Props> = ({ vault, details, stat }) => {
           )}
         </tbody>
       </table>
-      <h4>{t('terms.platform')}</h4>
-      <p className={styles.sumline}>{t('terms.platformNote')}</p>
+      <h4>
+        {t('terms.platform')} <InfoTip label={t('terms.platformAbout')}>{t('terms.platformNote')}</InfoTip>
+      </h4>
       <table className={styles.kvt}>
         <tbody>
           {row(

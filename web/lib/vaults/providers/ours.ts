@@ -5,8 +5,8 @@ import {
   type ChartPeriod,
   type PerfSeries,
   type Series,
-} from '@/lib/performance/perfSeries';
-import { historyFromPortfolio, portfolioWindows } from '@/lib/performance/portfolio';
+} from '@/lib/math/perfSeries';
+import { historyFromPortfolio, portfolioWindows } from '@/lib/math/portfolio';
 
 import type { DetailSeries, VaultDetail } from '../detail';
 import type { GapReason } from '../stats';

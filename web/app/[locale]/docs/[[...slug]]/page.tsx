@@ -3,6 +3,7 @@ import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { getTranslations, setRequestLocale } from 'next-intl/server';
 
+import AppShell from '@/components/AppShell/AppShell';
 import DocsArticle from '@/components/Docs/DocsArticle';
 import DocsNav from '@/components/Docs/DocsNav';
 import styles from '@/components/Docs/Docs.module.scss';
@@ -28,6 +29,7 @@ export default async function DocsPage({ params }: Params) {
   const { locale, slug = [] } = await params;
   setRequestLocale(locale);
   const t = await getTranslations('Docs');
+  const tn = await getTranslations('App');
   const found = findPage(slug);
   if (!found) notFound();
   const { page, prev, next } = found;
@@ -36,57 +38,62 @@ export default async function DocsPage({ params }: Params) {
   const href = (p: { slug: string[] }) => `/docs/${p.slug.join('/')}`.replace(/\/$/, '');
 
   return (
-    <div className={styles.layout}>
-      <DocsNav
-        sections={readSummary()}
-        current={page.slug.join('/')}
-        labels={{ nav: t('nav'), menu: t('menu') }}
-      />
-      <article className={styles.article}>
-        <DocsArticle
-          markdown={markdown}
-          file={page.file}
+    <AppShell
+      title={tn('nav.docs')}
+      prerendered
+    >
+      <div className={styles.layout}>
+        <DocsNav
+          sections={readSummary()}
+          current={page.slug.join('/')}
+          labels={{ nav: t('nav'), menu: t('menu') }}
         />
-        <nav className={styles.pager}>
-          {prev ? (
-            <Link
-              href={href(prev)}
-              className={styles.prev}
-            >
-              <span>{t('previous')}</span>
-              {prev.title}
-            </Link>
-          ) : (
-            <span />
-          )}
-          {next ? (
-            <Link
-              href={href(next)}
-              className={styles.next}
-            >
-              <span>{t('next')}</span>
-              {next.title}
-            </Link>
-          ) : null}
-        </nav>
-      </article>
-      {headings.length > 1 ? (
-        <aside className={styles.onPage}>
-          <p>{t('onThisPage')}</p>
-          <ul>
-            {headings.map((h) => (
-              <li
-                key={h.id}
-                className={h.depth === 3 ? styles.sub : undefined}
+        <article className={styles.article}>
+          <DocsArticle
+            markdown={markdown}
+            file={page.file}
+          />
+          <nav className={styles.pager}>
+            {prev ? (
+              <Link
+                href={href(prev)}
+                className={styles.prev}
               >
-                <a href={`#${h.id}`}>{h.text}</a>
-              </li>
-            ))}
-          </ul>
-        </aside>
-      ) : (
-        <span />
-      )}
-    </div>
+                <span>{t('previous')}</span>
+                {prev.title}
+              </Link>
+            ) : (
+              <span />
+            )}
+            {next ? (
+              <Link
+                href={href(next)}
+                className={styles.next}
+              >
+                <span>{t('next')}</span>
+                {next.title}
+              </Link>
+            ) : null}
+          </nav>
+        </article>
+        {headings.length > 1 ? (
+          <aside className={styles.onPage}>
+            <p>{t('onThisPage')}</p>
+            <ul>
+              {headings.map((h) => (
+                <li
+                  key={h.id}
+                  className={h.depth === 3 ? styles.sub : undefined}
+                >
+                  <a href={`#${h.id}`}>{h.text}</a>
+                </li>
+              ))}
+            </ul>
+          </aside>
+        ) : (
+          <span />
+        )}
+      </div>
+    </AppShell>
   );
 }

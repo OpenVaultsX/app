@@ -1,5 +1,5 @@
-import type { HistoryPoint } from '@/lib/performance/metrics';
-import type { PortfolioPeriod } from '@/lib/performance/portfolio';
+import type { HistoryPoint } from '@/lib/math/series';
+import type { PortfolioPeriod } from '@/lib/math/portfolio';
 import type { CoreAccountView } from '@/lib/types/core';
 
 import type { PortfolioState } from '../adapters/ours';
@@ -28,8 +28,8 @@ export type OurDetailInput = {
   /** Unix seconds. */
   now: number;
   account: CoreAccountView | null;
-  /** API vaults: the account's referral code (undefined: not read; null: none set). */
-  referral?: { loading: boolean; code: string | null | undefined; enabled: boolean };
+  /** API vaults: the platform referral's status on the account (undefined: not read yet). */
+  referral?: { loading: boolean; status: 'set' | 'notSet' | 'notApplicable' | undefined; enabled: boolean };
 };
 
 /** Hyperliquid's own vaults: vaultDetails (its `portfolio` and the adapter's PnL index) and the account. */

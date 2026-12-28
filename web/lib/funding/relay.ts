@@ -3,7 +3,8 @@ import { zeroAddress, type Address } from 'viem';
 /**
  * Relay (relay.link) bridges and swaps from most chains into HyperEVM mainnet. Deep link format from
  * docs.relay.link/references/api/api_guides/deep-linking: the destination chain is the path slug (Relay's name for
- * chain 999 is "hyperevm"), `toCurrency` the token on it and `toAddress` the recipient.
+ * chain 999 is "hyperevm") and `toCurrency` the token on it. No `toAddress`: Relay then delivers to the wallet the
+ * person connects there, without its "a recipient address is set" prompt, and the address stays out of the URL.
  */
 const RELAY_HYPEREVM_URL = 'https://relay.link/bridge/hyperevm';
 
@@ -16,8 +17,7 @@ export const FUNDING_TOKENS = {
 
 export type FundingToken = keyof typeof FUNDING_TOKENS;
 
-export function relayFundingUrl(token: FundingToken, recipient?: Address): string {
+export function relayFundingUrl(token: FundingToken): string {
   const params = new URLSearchParams({ toCurrency: FUNDING_TOKENS[token] });
-  if (recipient) params.set('toAddress', recipient);
   return `${RELAY_HYPEREVM_URL}?${params}`;
 }

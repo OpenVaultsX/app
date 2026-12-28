@@ -29,6 +29,7 @@ $mono: var(--font-landing-mono), ui-monospace, Menlo, monospace;
   --color-positive: #6cc396;
   --color-negative: #ef7f66;
   --color-warning: #d6aa5c;
+  --color-warning-ink: #1b1508;
   --color-info: #a3adf0;
   --app-panel3: #191c1e;
   --app-line: #202427;
@@ -235,6 +236,15 @@ $mono: var(--font-landing-mono), ui-monospace, Menlo, monospace;
   color: var(--app-faint);
 }
 
+// A row's place while the chain has not answered yet: the same height as a vault row, nothing in it.
+.srowSk {
+  display: block;
+  height: 30px;
+  margin: 0 8px 4px;
+  border-radius: variables.$radiusChip;
+  background: var(--app-line2);
+}
+
 // Mini portfolio
 .spf {
   display: block;
@@ -367,52 +377,7 @@ $mono: var(--font-landing-mono), ui-monospace, Menlo, monospace;
   }
 }
 
-// Platform pulse
-.pulse {
-  margin-top: 18px;
-  padding: 12px 8px 6px;
-  border-top: 1px solid var(--app-line2);
-
-  dl {
-    display: grid;
-    grid-template-columns: 1fr auto;
-    gap: 3px 8px;
-    margin: 0;
-    font-size: variables.$textSizeXS;
-  }
-
-  dt {
-    color: var(--app-faint);
-  }
-
-  dd {
-    margin: 0;
-    font-family: var(--app-mono);
-    color: variables.$textMuted;
-    text-align: right;
-  }
-}
-
-.pulseHead {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  margin-bottom: 6px;
-  font-family: var(--app-mono);
-  font-size: variables.$textSize2XS;
-  font-weight: variables.$weightMedium;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--app-faint);
-
-  i {
-    width: 6px;
-    height: 6px;
-    border-radius: 50%;
-    background: variables.$positive;
-  }
-}
-
+// Sidebar foot: about, how it works, docs, legal
 .sfoot {
   margin-top: auto;
   padding-top: variables.$space3;
@@ -454,8 +419,6 @@ $mono: var(--font-landing-mono), ui-monospace, Menlo, monospace;
   .spf,
   .sn,
   .sr,
-  .pulse dl,
-  .pulseHead span,
   .legal {
     display: none;
   }
@@ -470,12 +433,6 @@ $mono: var(--font-landing-mono), ui-monospace, Menlo, monospace;
     grid-template-columns: 1fr;
     justify-items: center;
     padding: 6px 0;
-  }
-
-  .pulse {
-    display: grid;
-    place-items: center;
-    padding: 12px 0;
   }
 }
 
@@ -583,6 +540,12 @@ $mono: var(--font-landing-mono), ui-monospace, Menlo, monospace;
   max-width: 1360px;
   margin: 0 auto;
   padding: 28px 36px 56px;
+
+  // The terminal: edge to edge, its own grid, no page padding.
+  &.wide {
+    max-width: none;
+    padding: 0;
+  }
 
   @media (max-width: 1100px) {
     padding: 24px 24px 48px;

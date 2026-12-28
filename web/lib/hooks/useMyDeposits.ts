@@ -14,9 +14,19 @@ import { sharesValue } from '@/lib/vaults/math';
 export type MyDeposits = Map<string, number>;
 
 /**
+ * USDC the wallet's personal VaultAccount holds outside any vault: free on its HyperCore account (`onCore`: a deposit
+ * HyperCore turned back, or a withdrawal not sent on yet) or waiting on HyperEVM to be claimed. The same for every
+ * target, so read once. `pending`: the first deposit waits to be put into `pendingTarget` (by design, not stuck).
+ * `target`: a vault the account entered, whose page carries the way back to the wallet (collect, then claim).
+ */
+export type WrapperFree = { account: Address; usd: number; pending: boolean; target: Address | null };
+
+export type MyMoney = { byVault: MyDeposits; wrapper: WrapperFree | null };
+
+/**
  * Where the connected wallet has money: shares of our vaults (at the live share price) and, through its personal
- * VaultAccount, Hyperliquid vaults it invested in (equity, plus anything waiting to be claimed). Keys are lowercase
- * vault addresses.
+ * VaultAccount, Hyperliquid vaults it invested in (equity, plus anything waiting to be claimed), plus what that account
+ * holds outside any vault (`wrapper`). Keys are lowercase vault addresses.
  */
 export function useMyDeposits(ourVaults: readonly Address[]) {
   const config = useConfig();
@@ -26,7 +36,7 @@ export function useMyDeposits(ourVaults: readonly Address[]) {
     queryKey: ['my-deposits', user, ourVaults.join(',')],
     enabled: Boolean(user),
     refetchInterval: 15_000,
-    queryFn: async (): Promise<MyDeposits> => {
+    queryFn: async (): Promise<MyMoney> => {
       const me = user as Address;
       const mine: MyDeposits = new Map();
 
@@ -46,7 +56,7 @@ export function useMyDeposits(ourVaults: readonly Address[]) {
       }
 
       const factory = deployment?.accountFactory;
-      if (!factory) return mine;
+      if (!factory) return { byVault: mine, wrapper: null };
       const account = await readContract(config, {
         address: factory,
         abi: vaultAccountFactoryAbi,
@@ -54,7 +64,7 @@ export function useMyDeposits(ourVaults: readonly Address[]) {
         args: [me],
         chainId: chain.id,
       });
-      if (/^0x0+$/.test(account)) return mine;
+      if (/^0x0+$/.test(account)) return { byVault: mine, wrapper: null };
 
       const client = getPublicClient(config, { chainId: chain.id });
       const invested = await client!.getContractEvents({
@@ -63,7 +73,16 @@ export function useMyDeposits(ourVaults: readonly Address[]) {
         eventName: 'Invested',
         fromBlock: 0n,
       });
+      const pending = await readContract(config, {
+        address: account,
+        abi: vaultAccountAbi,
+        functionName: 'pendingTarget',
+        chainId: chain.id,
+      });
       const targets = [...new Set(invested.map((log) => (log.args.target as Address).toLowerCase()))] as Address[];
+      // The pending first deposit's target counts too: its page is where the money is put in or brought back.
+      if (!/^0x0+$/.test(pending) && !targets.includes(pending.toLowerCase() as Address))
+        targets.push(pending.toLowerCase() as Address);
       const positions = await readContracts(config, {
         allowFailure: true,
         contracts: targets.map(
@@ -77,6 +96,7 @@ export function useMyDeposits(ourVaults: readonly Address[]) {
             }) as const,
         ),
       });
+      let wrapper: WrapperFree | null = null;
       targets.forEach((target, i) => {
         const result = positions[i]?.result as readonly [bigint, bigint, bigint, bigint] | undefined;
         if (!result) return;
@@ -84,8 +104,11 @@ export function useMyDeposits(ourVaults: readonly Address[]) {
         const [equity, , onCore, claimable] = result;
         const usd = usdcToNumber(equity + onCore + claimable);
         if (usd > 0) mine.set(target, usd);
+        // `onCore` and `claimable` are the account's, not the target's: one reading is the whole figure.
+        if (!wrapper)
+          wrapper = { account, usd: usdcToNumber(onCore + claimable), pending: !/^0x0+$/.test(pending), target };
       });
-      return mine;
+      return { byVault: mine, wrapper };
     },
   });
 }

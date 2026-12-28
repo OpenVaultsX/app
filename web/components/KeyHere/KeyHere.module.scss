@@ -1,0 +1,43 @@
+@use '@/styles/variables';
+
+.box {
+  display: flex;
+  flex-direction: column;
+  gap: variables.$space2;
+}
+
+.text {
+  margin: 0;
+  color: variables.$textMuted;
+  font-size: variables.$textSizeXS;
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: variables.$space2;
+  align-items: center;
+}
+
+.input {
+  flex: 1;
+  width: 16rem;
+  max-width: 100%;
+  min-width: 0;
+  height: 30px;
+  padding: 0 variables.$space2;
+  border: 1px solid variables.$border;
+  border-radius: var(--radius-chip);
+  background: transparent;
+  color: variables.$text;
+  font-family: variables.$fontMono;
+  font-size: variables.$textSizeS;
+  // Masked like a password field without being one (password managers offer to save those).
+  -webkit-text-security: disc;
+}
+
+.error {
+  margin: 0;
+  color: variables.$negative;
+  font-size: variables.$textSizeXS;
+}

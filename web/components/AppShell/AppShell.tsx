@@ -11,10 +11,13 @@ import { productFonts } from '@/app/fonts';
 import BrandMark from '@/components/BrandMark/BrandMark';
 import ConnectButton from '@/components/ConnectButton/ConnectButton';
 import FaucetButton from '@/components/FaucetButton/FaucetButton';
+import NoticeBar from '@/components/NoticeBar/NoticeBar';
 import Sparkline from '@/components/Sparkline/Sparkline';
 import { isStudioTab, STUDIO_TABS, studioHref } from '@/components/Studio/tabs';
+import { SyncBar, SyncStatusProvider, useSyncReport, useSyncStatus } from '@/components/SyncStatus/SyncStatus';
 import InkDot from '@/components/VaultArt/InkDot';
 import { Link } from '@/i18n/routing';
+import { contractsRepoUrl } from '@/lib/config/network';
 import { useHydrated } from '@/lib/hooks/useHydrated';
 import { useSavedVaults } from '@/lib/hooks/useStored';
 import { useNow } from '@/lib/hooks/useNow';
@@ -23,13 +26,17 @@ import { useVaultReadiness } from '@/lib/hooks/useVaultReadiness';
 import { useVaultStats } from '@/lib/hooks/useVaultStats';
 import { useTheme } from '@/lib/theme';
 import { sameAddress } from '@/lib/utils/address';
-import { formatCompactUsd, formatSignedFraction, formatSignedUsd, formatUsdValue } from '@/lib/utils/format';
+import { formatSignedFraction, formatSignedUsd, formatUsdValue } from '@/lib/utils/format';
+import { holdingsDayChange, holdingsSeries } from '@/lib/math/holdings';
 import { hasMonth, ledBy, pickVaults } from '@/lib/vaults/discover';
-import { portfolioSeries, type VaultStats } from '@/lib/vaults/stats';
+import type { VaultStats } from '@/lib/vaults/stats';
 
 import { usePagePath, vaultHref } from './appPaths';
 import PixelIcon, { type PixelGlyph } from './PixelIcon';
 import styles from './AppShell.module.scss';
+
+/** A page's own line in the notice bar under the top bar (the terminal: whose terminal it is). */
+export type ShellNotice = { text: string; action?: { label: string; href: string } };
 
 type Props = {
   /** The page's name in the top bar, the section above it (a vault page sits under Discover; without `href` it is
@@ -37,21 +44,37 @@ type Props = {
   title: React.ReactNode;
   parent?: { label: string; href?: string };
   middle?: React.ReactNode;
+  /** The page is server-rendered text (docs, legal): show it at once instead of waiting for hydration. */
+  prerendered?: boolean;
+  /** The page fills the surface edge to edge (the terminal), without the content column's width and padding. */
+  wide?: boolean;
+  /** The page's notice, shown as a second bar under the sync status. */
+  notice?: ShellNotice | null;
   children: React.ReactNode;
 };
 
+/** Each notice bar's height (NoticeBar.module.scss), so the terminal can take them off its full-height grid. */
+const NOTICE_HEIGHT = 32;
+
 /**
- * The app's frame: a quiet live sidebar (your money, the vaults you lead and saved, the platform's pulse, the theme),
- * one wallet control at the top right, and the page on a lifted surface. Phones get bottom tabs instead of the
+ * The app's frame: a quiet live sidebar (your money, the vaults you lead and saved, the docs), one wallet control at
+ * the top right, and the page on a lifted surface. Phones get bottom tabs instead of the
  * sidebar. Sets the app's colour tokens (the landing page's Graphite palette) and its faces.
  */
-const AppShell: React.FC<Props> = ({ title, parent, middle, children }) => {
+const AppShell: React.FC<Props> = (props) => (
+  <SyncStatusProvider>
+    <Shell {...props} />
+  </SyncStatusProvider>
+);
+
+const Shell: React.FC<Props> = ({ title, parent, middle, prerendered = false, wide = false, notice, children }) => {
   const t = useTranslations('App');
   const pathname = usePagePath();
   const hydrated = useHydrated();
   const account = useAccount();
   const address = hydrated ? account.address : undefined;
   const { stats } = useVaultStats();
+  const sync = useSyncStatus();
   // Phones: "Your vaults" opens the studio of the first vault the wallet leads, else the create flow.
   const firstLed = ledBy(stats, address)[0];
   const tabs: { href: string; key: string; label: string; icon: PixelGlyph }[] = [
@@ -63,7 +86,6 @@ const AppShell: React.FC<Props> = ({ title, parent, middle, children }) => {
       label: t('yourVaults'),
       icon: 'vaults',
     },
-    { href: '/test-cases', key: '/test-cases', label: t('nav.testCases'), icon: 'tests' },
   ];
   const studio = /^\/vault\/[^/]+\/studio/.test(pathname);
   const isOn = (href: string) =>
@@ -74,7 +96,11 @@ const AppShell: React.FC<Props> = ({ title, parent, middle, children }) => {
         pathname === '/compare'
       : href === '/create'
         ? pathname === '/create' || studio
-        : pathname === href;
+        : href === '/docs'
+          ? pathname.startsWith('/docs')
+          : pathname === href;
+  // At most two bars: the sync status first, then the page's own notice.
+  const bars = (sync.phase !== 'synced' ? 1 : 0) + (notice ? 1 : 0);
 
   return (
     <div className={clsx(styles.shell, productFonts)}>
@@ -82,7 +108,10 @@ const AppShell: React.FC<Props> = ({ title, parent, middle, children }) => {
         isOn={isOn}
         hydrated={hydrated}
       />
-      <div className={styles.main}>
+      <div
+        className={styles.main}
+        style={{ '--shell-notices': `${bars * NOTICE_HEIGHT}px` } as React.CSSProperties}
+      >
         <header className={styles.top}>
           <Link
             href="/"
@@ -123,10 +152,19 @@ const AppShell: React.FC<Props> = ({ title, parent, middle, children }) => {
           <FaucetButton />
           <ConnectButton />
         </header>
+        <SyncBar />
+        {notice ? (
+          <NoticeBar
+            action={notice.action}
+            linkAs={Link}
+          >
+            {notice.text}
+          </NoticeBar>
+        ) : null}
         <div className={styles.surface}>
           {/* The page renders in the browser only: its figures come from the wallet, the chain and the clock, none of
               which the server has (see useHydrated). */}
-          <div className={styles.content}>{hydrated ? children : null}</div>
+          <div className={clsx(styles.content, wide && styles.wide)}>{hydrated || prerendered ? children : null}</div>
         </div>
       </div>
       <nav
@@ -160,24 +198,22 @@ const Sidebar: React.FC<{ isOn: (href: string) => boolean; hydrated: boolean }> 
   const live = useVaultStats();
   // Until hydrated, what the server rendered: no vaults and no figures (the query cache may already hold them).
   const stats = hydrated ? live.stats : NO_STATS;
-  const pulse = hydrated ? live.pulse : { ...live.pulse, loaded: false };
+  // The sidebar reads the list on every page: it reports for the shell's sync bar wherever the page itself does not.
+  useSyncReport(live.sync);
+  // Rows and the money box wait for the chain's answer (placeholders, not an empty list, until then).
+  const chainReady = hydrated && live.sync.hyperevm?.answered !== false;
   const [saved] = useSavedVaults();
   const now = useNow(60_000);
 
   const led = ledBy(stats, address);
   const savedRows = pickVaults(stats, saved);
+  // "Your money": each holding's value now, moved back along its vault's line (the indexer's share price or PnL
+  // index), and the change against exactly 24 hours ago (lib/math/holdings).
   const holdings = useMemo(() => stats.filter((v) => (v.mine ?? 0) > 0), [stats]);
-  const series = useMemo(
-    () =>
-      portfolioSeries(
-        holdings.map((v) => ({ usd: v.mine ?? 0, history: v.history })),
-        now,
-      ),
-    [holdings, now],
-  );
+  const valued = useMemo(() => holdings.map((v) => ({ usd: v.mine ?? 0, history: v.history })), [holdings]);
+  const series = useMemo(() => holdingsSeries(valued, now), [valued, now]);
   const total = holdings.reduce((sum, v) => sum + (v.mine ?? 0), 0);
-  const dayAgo = series.length >= 2 ? series[series.length - 2] : total;
-  const change = total - dayAgo;
+  const change = useMemo(() => holdingsDayChange(valued, now), [valued, now]);
   const onVault = (v: VaultStats) => pathname.toLowerCase() === vaultHref(v).toLowerCase();
   // On a studio page: which of the wallet's vaults and which section (the sidebar opens that vault's sections).
   const studioVault = /^\/vault\/(0x[0-9a-fA-F]{40})\/studio/.exec(pathname)?.[1].toLowerCase() ?? null;
@@ -192,6 +228,12 @@ const Sidebar: React.FC<{ isOn: (href: string) => boolean; hydrated: boolean }> 
       <PixelIcon name={glyph} />
       <span className={styles.lt}>{label}</span>
     </Link>
+  );
+  const placeholderRow = (
+    <span
+      className={styles.srowSk}
+      aria-hidden="true"
+    />
   );
 
   return (
@@ -214,7 +256,7 @@ const Sidebar: React.FC<{ isOn: (href: string) => boolean; hydrated: boolean }> 
       </Link>
       {item('/app', t('nav.discover'), 'discover')}
       {item('/portfolio', t('nav.portfolio'), 'portfolio')}
-      {address && holdings.length ? (
+      {address && chainReady && holdings.length ? (
         <Link
           href="/portfolio"
           className={clsx(styles.spf, pathname === '/portfolio' && styles.on)}
@@ -235,10 +277,12 @@ const Sidebar: React.FC<{ isOn: (href: string) => boolean; hydrated: boolean }> 
 
       <div className={styles.nsec}>
         {t('yourVaults')}
-        {led.length ? <span>{led.length}</span> : null}
+        {chainReady && led.length ? <span>{led.length}</span> : null}
       </div>
       {!address ? (
         <p className={styles.sgate}>{t('yourVaultsGate')}</p>
+      ) : !chainReady ? (
+        placeholderRow
       ) : (
         <>
           {led.map((v) => {
@@ -265,8 +309,8 @@ const Sidebar: React.FC<{ isOn: (href: string) => boolean; hydrated: boolean }> 
 
       <div className={styles.nsec}>
         {t('saved')}
-        {savedRows.length ? <span>{savedRows.length}</span> : null}
-        {savedRows.length >= 2 ? (
+        {chainReady && savedRows.length ? <span>{savedRows.length}</span> : null}
+        {chainReady && savedRows.length >= 2 ? (
           <Link
             href={`/compare?v=${savedRows
               .slice(0, 3)
@@ -278,7 +322,9 @@ const Sidebar: React.FC<{ isOn: (href: string) => boolean; hydrated: boolean }> 
           </Link>
         ) : null}
       </div>
-      {savedRows.length ? (
+      {!chainReady && saved.length ? (
+        placeholderRow
+      ) : savedRows.length ? (
         savedRows.map((v) => (
           <VaultRow
             key={v.address}
@@ -290,28 +336,22 @@ const Sidebar: React.FC<{ isOn: (href: string) => boolean; hydrated: boolean }> 
         <p className={styles.snote}>{t('savedEmpty')}</p>
       )}
 
-      <div
-        className={styles.pulse}
-        aria-label={t('pulse.label')}
-      >
-        <div className={styles.pulseHead}>
-          <i aria-hidden="true" />
-          <span>{t('pulse.label')}</span>
-        </div>
-        <dl>
-          <dt>{t('pulse.tvl')}</dt>
-          <dd>{pulse.loaded ? formatCompactUsd(pulse.tvl) : '—'}</dd>
-          <dt>{t('pulse.depositsHour')}</dt>
-          <dd>{pulse.loaded ? formatCompactUsd(pulse.depositsHour) : '—'}</dd>
-          <dt>{t('pulse.live')}</dt>
-          <dd>{pulse.loaded ? pulse.live : '—'}</dd>
-        </dl>
-      </div>
-
       <div className={styles.sfoot}>
-        {item('/test-cases', t('nav.testCases'), 'tests')}
         {item('/', t('nav.about'), 'about')}
+        {item('/how-it-works', t('nav.howItWorks'), 'how')}
         {item('/docs', t('nav.docs'), 'docs')}
+        {contractsRepoUrl ? (
+          <a
+            href={contractsRepoUrl}
+            className={styles.ni}
+            target="_blank"
+            rel="noreferrer"
+            title={t('nav.github')}
+          >
+            <PixelIcon name="github" />
+            <span className={styles.lt}>{t('nav.github')}</span>
+          </a>
+        ) : null}
         <p className={styles.legal}>
           <Link href="/terms">{t('terms')}</Link>
           <Link href="/risks">{t('risks')}</Link>
@@ -362,7 +402,8 @@ const StudioSections: React.FC<{ vault: string }> = ({ vault }) => {
   );
 };
 
-/** A vault in the sidebar: its ink, name, today's net flow and its 30-day return. */
+/** A vault in the sidebar: its ink, name, today's return (the line's change over the last 24 hours) and its 30-day
+ *  return. */
 const VaultRow: React.FC<{ vault: VaultStats; on: boolean; href?: string }> = ({ vault, on, href }) => {
   const t = useTranslations('App');
   const month = vault.stopped
@@ -377,13 +418,11 @@ const VaultRow: React.FC<{ vault: VaultStats; on: boolean; href?: string }> = ({
         ? styles.up
         : styles.dn
       : undefined;
-  const flow = vault.stopped
+  const today = vault.stopped
     ? t('row.closed')
-    : vault.flowDay === null
-      ? vault.mode === 'hyperliquid'
-        ? t('row.hyperliquid')
-        : '—'
-      : t('row.flow', { amount: formatSignedUsd(vault.flowDay, true) });
+    : vault.day === null || vault.day === undefined
+      ? '—'
+      : t('row.today', { pct: formatSignedFraction(vault.day, 2) });
   return (
     <Link
       href={href ?? vaultHref(vault)}
@@ -397,7 +436,7 @@ const VaultRow: React.FC<{ vault: VaultStats; on: boolean; href?: string }> = ({
       />
       <span className={styles.sn}>
         <b>{vault.name}</b>
-        <em>{flow}</em>
+        <em>{today}</em>
       </span>
       <span className={clsx(styles.sr, tone)}>{month}</span>
     </Link>

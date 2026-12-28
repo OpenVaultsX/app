@@ -5,9 +5,10 @@ import clsx from 'clsx';
 import { useTranslations } from 'next-intl';
 
 import ShareChart from '@/components/ShareChart/ShareChart';
-import { CHART_PERIODS, changeOf, ratioOf, type ChartPeriod, type PerfSeries } from '@/lib/performance/perfSeries';
+import { CHART_PERIODS, changeOf, ratioOf, type ChartPeriod, type PerfSeries } from '@/lib/math/perfSeries';
 import { formatAxisUsd } from '@/lib/utils/chartAxis';
 import { formatSignedFraction, formatSignedUsd, formatUsdValue } from '@/lib/utils/format';
+import InfoTip from '@/ui/InfoTip/InfoTip';
 
 import styles from './Factsheet.module.scss';
 
@@ -20,6 +21,8 @@ export type Mode = (typeof MODES)[number];
 type Props = {
   /** The lines for each period (VaultDetail.series.byPeriod); a `price` line adds the "Share price" series. */
   data: Record<ChartPeriod, PerfSeries>;
+  /** Which series the switch offers, in this order (default: all four; `price` only when the data has it). */
+  modes?: readonly Mode[];
   /** What the value line is called: "Account value" (Hyperliquid) or "TVL" (ours). */
   valueLabel: string;
   /** Accessible name of the chart. */
@@ -28,24 +31,31 @@ type Props = {
   empty: React.ReactNode;
   /** Captions in place of the default ones (e.g. which Hyperliquid windows the lines come from). */
   captions?: Partial<Record<Mode, string>>;
-  /** One short line under the chart for this period and series, only when something needs saying. */
+  /** Where the series comes from, for this period and series; shown with the caption behind the "?" by the title. */
   note?: (period: ChartPeriod, mode: Mode) => React.ReactNode;
 };
 
 /**
  * A vault's history on its page, the same for our vaults and Hyperliquid's: PnL in USD (default), the vault's size in
  * USD, the time-weighted return in percent, and for our vaults the share price, over 24 hours, 7 or 30 days or since
- * launch. The head gives the
- * period's PnL and return; the strip under the chart gives the PnL of every period at once.
+ * launch. The head gives the period's PnL and return; what the series is and where it comes from sits behind a "?".
  */
-const HistoryChart: React.FC<Props> = ({ data, valueLabel, ariaLabel, empty, captions, note }) => {
+const HistoryChart: React.FC<Props> = ({
+  data,
+  modes: wanted = MODES,
+  valueLabel,
+  ariaLabel,
+  empty,
+  captions,
+  note,
+}) => {
   const t = useTranslations('PerfChart');
   const [mode, setMode] = useState<Mode>('pnl');
   const [period, setPeriod] = useState<ChartPeriod>('month');
   const all = data;
   const shown = all[period];
   const hasPrice = Boolean(all.allTime.price);
-  const modes = MODES.filter((m) => m !== 'price' || hasPrice);
+  const modes = wanted.filter((m) => m !== 'price' || hasPrice);
   if (all.allTime.pnl.length < 2 && all.allTime.index.length < 2 && (all.allTime.price?.length ?? 0) < 2)
     return <>{empty}</>;
 
@@ -54,6 +64,8 @@ const HistoryChart: React.FC<Props> = ({ data, valueLabel, ariaLabel, empty, cap
   const line =
     mode === 'pnl' ? shown.pnl : mode === 'value' ? shown.value : mode === 'price' ? (shown.price ?? []) : shown.index;
   const tone = (v: number | null) => (v === null ? undefined : v >= 0 ? styles.up : styles.dn);
+  const caption = captions?.[mode] ?? (mode === 'value' ? t('caption.value') : t(`caption.${mode}`));
+  const source = note?.(period, mode);
 
   return (
     <div className={styles.perf}>
@@ -61,7 +73,10 @@ const HistoryChart: React.FC<Props> = ({ data, valueLabel, ariaLabel, empty, cap
         <div className={styles.ctitle}>
           <span className={styles.lab}>
             <b>{mode === 'value' ? valueLabel : t(`title.${mode}`)}</b>
-            <span>{captions?.[mode] ?? (mode === 'value' ? t('caption.value') : t(`caption.${mode}`))}</span>
+            <InfoTip label={t('about')}>
+              {caption}
+              {source ? <> {source}</> : null}
+            </InfoTip>
           </span>
           <span className={styles.figs}>
             <span className={tone(pnl)}>{pnl === null ? '—' : formatSignedUsd(pnl, true)}</span>
@@ -71,23 +86,25 @@ const HistoryChart: React.FC<Props> = ({ data, valueLabel, ariaLabel, empty, cap
           </span>
         </div>
         <div className={styles.ctools}>
-          <span
-            className={styles.seg}
-            role="group"
-            aria-label={t('seriesLabel')}
-          >
-            {modes.map((m) => (
-              <button
-                key={m}
-                type="button"
-                aria-pressed={mode === m}
-                className={clsx(mode === m && styles.on)}
-                onClick={() => setMode(m)}
-              >
-                {m === 'value' ? t('mode.value', { label: valueLabel }) : t(`mode.${m}`)}
-              </button>
-            ))}
-          </span>
+          {modes.length > 1 ? (
+            <span
+              className={styles.seg}
+              role="group"
+              aria-label={t('seriesLabel')}
+            >
+              {modes.map((m) => (
+                <button
+                  key={m}
+                  type="button"
+                  aria-pressed={mode === m}
+                  className={clsx(mode === m && styles.on)}
+                  onClick={() => setMode(m)}
+                >
+                  {m === 'value' ? t('mode.value', { label: valueLabel }) : t(`mode.${m}`)}
+                </button>
+              ))}
+            </span>
+          ) : null}
           <span
             className={styles.seg}
             role="group"
@@ -122,21 +139,6 @@ const HistoryChart: React.FC<Props> = ({ data, valueLabel, ariaLabel, empty, cap
           <p className={styles.plotNone}>{t('noData')}</p>
         )}
       </div>
-      <dl
-        className={styles.pnlStrip}
-        aria-label={t('stripLabel')}
-      >
-        {CHART_PERIODS.map((p) => {
-          const v = changeOf(all[p].pnl);
-          return (
-            <div key={p}>
-              <dt>{t(`strip.${p}`)}</dt>
-              <dd className={tone(v)}>{v === null ? '—' : formatSignedUsd(v, true)}</dd>
-            </div>
-          );
-        })}
-      </dl>
-      {note?.(period, mode) ? <p className={styles.cnote}>{note(period, mode)}</p> : null}
     </div>
   );
 };

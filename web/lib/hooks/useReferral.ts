@@ -10,7 +10,8 @@ import { accountKeys, readReferral } from '@/lib/vaults/sources/account';
 /** Whether the site has a referral code to apply at all (none on the devnet or without NEXT_PUBLIC_REFERRAL_CODE). */
 export const referralEnabled = Boolean(referralCode) && !isLocal;
 
-/** The referral code on the vault's HyperCore account, or null if none is set. One cache entry per vault. */
+/** The platform referral's status on the vault's HyperCore account (sources/account `ReferralStatus`). One cache
+ *  entry per vault. */
 export function useReferral(vault: Address | undefined, enabled = true) {
   return useQuery({
     queryKey: accountKeys.referral(vault),

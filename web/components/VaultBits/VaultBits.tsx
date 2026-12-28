@@ -5,11 +5,12 @@ import clsx from 'clsx';
 import { useTranslations } from 'next-intl';
 
 import InkDot from '@/components/VaultArt/InkDot';
+import { Link } from '@/i18n/routing';
 import { useSavedVaults } from '@/lib/hooks/useStored';
 import { formatFraction, shortAddress } from '@/lib/utils/format';
 import { exposureCap, riskLevel, RISK_STEPS } from '@/lib/vaults/discover';
 import { gapOf, leaderLabel, type GapField, type VaultStats } from '@/lib/vaults/stats';
-import Button from '@/ui/Button/Button';
+import Button, { buttonClass } from '@/ui/Button/Button';
 import DotBar from '@/ui/DotBar/DotBar';
 
 import styles from './VaultBits.module.scss';
@@ -134,3 +135,56 @@ export const LeaderMark: React.FC<{ vault: Pick<VaultStats, 'leader' | 'profile'
 
 /** The leader's name from their profile, else the short address. */
 export const leaderName = (vault: Pick<VaultStats, 'leader' | 'profile'>) => leaderLabel(vault, shortAddress);
+
+/** Why a vault is not open for deposits, as a sentence for a tooltip. */
+export function useDepositReason() {
+  const t = useTranslations('VaultBits');
+  return (vault: Pick<VaultStats, 'depositReason'>): string | undefined =>
+    vault.depositReason ? t(`deposit.reason.${vault.depositReason}`) : undefined;
+}
+
+/**
+ * The one Deposit control of the lists (cards, the table, the vault of the week): a link to the vault's ticket while
+ * the vault is `open`; the same button disabled while its flags are not read (`unknown`: never open by default); and
+ * for a vault that refuses deposits or is closed a plain line, "This vault does not accept deposits", the reason in
+ * its tooltip (`lib/math/deposits`). `size` and `className` shape the open button as the caller's layout needs.
+ */
+export const DepositAction: React.FC<{
+  vault: Pick<VaultStats, 'address' | 'mode' | 'depositState' | 'depositReason'>;
+  href: string;
+  size?: 'small' | 'medium';
+  className?: string;
+  lineClassName?: string;
+  onClick?: (event: React.MouseEvent) => void;
+}> = ({ vault, href, size = 'small', className, lineClassName, onClick }) => {
+  const t = useTranslations('VaultBits');
+  const reason = useDepositReason()(vault);
+  if (vault.depositState === 'open')
+    return (
+      <Link
+        href={`${href}#deposit`}
+        className={buttonClass({ size, className })}
+        onClick={onClick}
+      >
+        {t('deposit.action')}
+      </Link>
+    );
+  if (vault.depositState === 'unknown')
+    return (
+      <span
+        className={buttonClass({ size, className: clsx(className, styles.waiting) })}
+        aria-disabled="true"
+        title={t('deposit.checking')}
+      >
+        {t('deposit.action')}
+      </span>
+    );
+  return (
+    <span
+      className={clsx(styles.refused, lineClassName)}
+      title={reason}
+    >
+      {t('deposit.refused')}
+    </span>
+  );
+};

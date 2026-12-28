@@ -11,9 +11,10 @@ const STATS_URL = `https://stats-data.hyperliquid.xyz/${isTestnet ? 'Testnet' : 
  * Native Hyperliquid vaults, from the same public stats file app.hyperliquid.xyz loads for its vault list. The local
  * devnet shows mainnet's, like its market data.
  */
-export function useHyperliquidVaults() {
+export function useHyperliquidVaults(enabled = true) {
   return useQuery({
     queryKey: ['hyperliquid-vaults', STATS_URL],
+    enabled,
     staleTime: 5 * 60_000,
     queryFn: async () => {
       const response = await fetch(STATS_URL);

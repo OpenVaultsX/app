@@ -66,7 +66,7 @@ const resign = (tx: QueuedTx): Hex => {
  * node (e.g. an old "Localhost 8545"), because then its transactions never reach this devnet.
  */
 const FaucetButton: React.FC = () => {
-  const t = useTranslations('Header');
+  const t = useTranslations('Faucet');
   const { address, connector } = useAccount();
   const client = usePublicClient({ chainId: chain.id });
   const queryClient = useQueryClient();

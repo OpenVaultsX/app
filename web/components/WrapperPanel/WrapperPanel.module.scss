@@ -86,3 +86,25 @@
   font-weight: variables.$weightSemibold;
   cursor: pointer;
 }
+
+// "This vault does not accept deposits": a plain line where the form would be; the reason in its tooltip.
+.refused {
+  font-size: variables.$textSizeS;
+  color: variables.$text !important;
+  cursor: help;
+}
+
+// USDC the account holds outside any vault, and the way back to the wallet.
+.free {
+  display: flex;
+  flex-direction: column;
+  gap: variables.$space2;
+  padding: variables.$space3;
+  border: 1px solid variables.$warning;
+  border-radius: variables.$radiusS;
+
+  h4 {
+    font-size: variables.$textSizeM;
+    font-weight: variables.$weightSemibold;
+  }
+}

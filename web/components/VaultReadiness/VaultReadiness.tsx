@@ -1,24 +1,22 @@
 'use client';
 
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import clsx from 'clsx';
 import { useTranslations } from 'next-intl';
 import { BaseError, type Address } from 'viem';
 import { useAccount, useConfig } from 'wagmi';
 
-import { studioHref } from '@/components/Studio/tabs';
-import { Link } from '@/i18n/routing';
 import type { VaultDetails } from '@/lib/hooks/useVault';
-import { loadAgentKey } from '@/lib/hyperliquid/agentKey';
-import { applyReferral } from '@/lib/hyperliquid/referral';
+import { useApplyReferral } from '@/lib/hooks/useApplyReferral';
 import { bigBlocksKey, setBigBlocks } from '@/lib/hooks/useBigBlocks';
 import { useTermsAcceptance } from '@/lib/hooks/useTermsAcceptance';
 import { useVaultActions } from '@/lib/hooks/useVaultActions';
-import { accountKeys } from '@/lib/vaults/sources/account';
 import type { ReadinessStep } from '@/lib/hooks/useVaultReadiness';
 import { nextSetupStep } from '@/lib/vaults/setupSteps';
-import Button, { buttonClass } from '@/ui/Button/Button';
+import Button from '@/ui/Button/Button';
+
+import KeyHere from '@/components/KeyHere/KeyHere';
 
 import SetupSteps from './SetupSteps';
 import styles from './VaultReadiness.module.scss';
@@ -36,35 +34,11 @@ const VaultReadiness: React.FC<Props> = ({ vault, details, steps, isLeader, comp
   const queryClient = useQueryClient();
   const { ensureAccepted } = useTermsAcceptance();
   // Once the API key generated in this browser is live on Hyperliquid, it sets the platform referral code (signed by
-  // the key, not the wallet): once per visit by itself, and from the step's button. A refusal is shown, not skipped.
-  const keyLive = steps.some((step) => step.key === 'key' && step.done);
+  // the key, not the wallet): once per visit by itself, and from the step's button (useApplyReferral). A refusal is
+  // shown, not skipped; a record Hyperliquid will not change (N/A) closes the step as not applicable.
   const referralOpen = steps.some((step) => step.key === 'referral' && !step.done);
-  const [referralBusy, setReferralBusy] = useState(false);
-  const [referralError, setReferralError] = useState<string | null>(null);
-  // Read in an effect: the key lives in this browser's storage, which the server render does not have.
-  const [keyHere, setKeyHere] = useState(false);
-  useEffect(() => {
-    const key = isLeader ? loadAgentKey(vault) : null;
-    setKeyHere(Boolean(key && key.address.toLowerCase() === details.state.agent.toLowerCase()));
-  }, [isLeader, vault, details.state.agent]);
-  const setReferral = useCallback(
-    async (attempts: number) => {
-      const key = loadAgentKey(vault);
-      if (!key) return;
-      setReferralBusy(true);
-      const result = await applyReferral(key, attempts);
-      setReferralBusy(false);
-      setReferralError(result.ok ? null : result.reason || ts('referralUnknown'));
-      await queryClient.invalidateQueries({ queryKey: accountKeys.referral(vault) });
-    },
-    [vault, queryClient, ts],
-  );
-  const referralTried = useRef(false);
-  useEffect(() => {
-    if (!isLeader || !keyLive || !referralOpen || !keyHere || referralTried.current) return;
-    referralTried.current = true;
-    void setReferral(3);
-  }, [isLeader, keyLive, referralOpen, keyHere, setReferral]);
+  const referral = useApplyReferral(vault, details.state.agent, steps, isLeader);
+  const keyHere = referral.keyHere;
 
   // Back to normal blocks: the leader's wallet signs Hyperliquid's evmUserModify itself (no fee, no transaction).
   const config = useConfig();
@@ -110,23 +84,14 @@ const VaultReadiness: React.FC<Props> = ({ vault, details, steps, isLeader, comp
         <Button
           size="small"
           theme="secondary"
-          loading={referralBusy}
+          loading={referral.settling}
           onClick={async () => {
-            if (await ensureAccepted()) await setReferral(1);
+            if (await ensureAccepted()) await referral.apply();
           }}
         >
           {ts('setReferral')}
         </Button>
-      ) : (
-        <span>{ts('referralOtherBrowser')}</span>
-      )
-    ) : next?.key === 'key' && next.wallet && isLeader ? (
-      <Link
-        href={studioHref(vault, 'settings')}
-        className={buttonClass({ size: 'small', theme: 'secondary' })}
-      >
-        {ts('openSettings')}
-      </Link>
+      ) : null
     ) : null;
 
   return (
@@ -148,10 +113,19 @@ const VaultReadiness: React.FC<Props> = ({ vault, details, steps, isLeader, comp
         }
         action={activateButton}
       />
+      {isLeader &&
+      !details.state.emergency &&
+      ((next?.key === 'referral' && !keyHere) || (next?.key === 'key' && next.wallet)) ? (
+        <KeyHere
+          vault={vault}
+          agent={details.state.agent}
+          onReady={referral.reset}
+        />
+      ) : null}
       {actions.error ? <p className={styles.error}>{actions.error}</p> : null}
       {blocksError ? <p className={styles.error}>{ts('bigBlocksOffFailed', { reason: blocksError })}</p> : null}
-      {referralError && referralOpen ? (
-        <p className={styles.error}>{ts('referralFailed', { reason: referralError })}</p>
+      {referral.error !== null && referralOpen ? (
+        <p className={styles.error}>{ts('referralFailed', { reason: referral.error || ts('referralUnknown') })}</p>
       ) : null}
       {details.state.emergency ? <p className={styles.error}>{t('stopped')}</p> : null}
     </div>

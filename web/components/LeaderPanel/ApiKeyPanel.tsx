@@ -3,17 +3,25 @@
 import React, { useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useTranslations } from 'next-intl';
-import { zeroAddress, type Address } from 'viem';
+import { zeroAddress, type Address, type Hex } from 'viem';
 
+import KeyHere from '@/components/KeyHere/KeyHere';
 import { isLocal, referralCode } from '@/lib/config/network';
 import { useNow } from '@/lib/hooks/useNow';
 import { useReferral } from '@/lib/hooks/useReferral';
 import { useTermsAcceptance } from '@/lib/hooks/useTermsAcceptance';
 import type { VaultDetails } from '@/lib/hooks/useVault';
 import { useVaultActions } from '@/lib/hooks/useVaultActions';
-import { createAgentKey, loadAgentKey, saveAgentKey, type AgentKey } from '@/lib/hyperliquid/agentKey';
+import {
+  AGENT_KEY_EVENT,
+  createAgentKey,
+  loadAgentAddress,
+  loadAgentKey,
+  saveAgentKey,
+} from '@/lib/hyperliquid/agentKey';
 import { getInfoClient } from '@/lib/hyperliquid/clients';
 import { applyReferral } from '@/lib/hyperliquid/referral';
+import { REVEAL_MS, revealWindow } from '@/lib/hyperliquid/reveal';
 import { DATE_LOCALE, shortAddress } from '@/lib/utils/format';
 import { keyExpiry } from '@/lib/vaults/leader';
 import Button from '@/ui/Button/Button';
@@ -28,13 +36,16 @@ type Props = { vault: Address; details: VaultDetails };
  * The leader's API key, on the vault page itself (API vault): the key the vault registered and how long Hyperliquid
  * keeps it (`extraAgents.validUntil`, 180 days at most: knowledge X14), whether this browser holds it, exporting it
  * for a bot, replacing it, and the platform's referral code applied through it.
+ *
+ * The panel holds the key's address; the key itself is read from storage only when the leader confirms "Export key",
+ * stays on screen for REVEAL_MS or until the tab is hidden, and is dropped from state after (AGENT_KEY_REVIEW F3).
  */
 const ApiKeyPanel: React.FC<Props> = ({ vault, details }) => {
   const t = useTranslations('LeaderPanel');
   const actions = useVaultActions(vault);
   const { state } = details;
-  const [agentKey, setAgentKey] = useState<AgentKey | null>(null);
-  const [revealed, setRevealed] = useState(false);
+  const [agentAddress, setAgentAddress] = useState<Address | null>(null);
+  const [revealed, setRevealed] = useState<Hex | null>(null);
   const referral = useReferral(vault);
   const { ensureAccepted } = useTermsAcceptance();
   const [referralPending, setReferralPending] = useState(false);
@@ -51,21 +62,34 @@ const ApiKeyPanel: React.FC<Props> = ({ vault, details }) => {
   const expiry = isLocal ? null : keyExpiry(agents.data, state.agent, now * 1000);
   const expiresOn = (at: number) => new Date(at).toLocaleDateString(DATE_LOCALE, { dateStyle: 'medium' });
 
-  useEffect(() => setAgentKey(loadAgentKey(vault)), [vault]);
+  useEffect(() => {
+    const read = () => {
+      setAgentAddress(loadAgentAddress(vault));
+      setRevealed(null);
+    };
+    read();
+    window.addEventListener(AGENT_KEY_EVENT, read);
+    return () => window.removeEventListener(AGENT_KEY_EVENT, read);
+  }, [vault]);
+
+  // Shown for 30 seconds at most, and hidden the moment the tab is left; unmounting drops it with the state.
+  useEffect(() => (revealed ? revealWindow(() => setRevealed(null), REVEAL_MS) : undefined), [revealed]);
+
+  const reveal = () => setRevealed(loadAgentKey(vault)?.privateKey ?? null);
 
   const rotateKey = async () => {
     const key = createAgentKey();
     if (await actions.setAgent(key.address)) {
       saveAgentKey(vault, key);
-      setAgentKey(key);
-      setRevealed(false);
+      setAgentAddress(key.address);
+      setRevealed(null);
     }
   };
 
   const setReferral = async () => {
-    if (!agentKey || !(await ensureAccepted())) return;
+    if (!agentAddress || !(await ensureAccepted())) return;
     setReferralPending(true);
-    const applied = await applyReferral(agentKey, 1);
+    const applied = await applyReferral(vault, 1);
     setReferralPending(false);
     setReferralFailed(applied.ok ? null : applied.reason);
     await referral.refetch();
@@ -94,11 +118,12 @@ const ApiKeyPanel: React.FC<Props> = ({ vault, details }) => {
             )}
           </div>
         ) : null}
-        {agentKey ? (
+        {agentAddress ? (
           <div className={styles.key}>
-            <span>{t('keyInBrowser', { address: shortAddress(agentKey.address) })}</span>
+            <span>{t('keyInBrowser', { address: shortAddress(agentAddress) })}</span>
             {revealed ? (
               <div className={styles.botKeys}>
+                <p className={styles.warning}>{t('exportWarning')}</p>
                 <p className={styles.note}>{t('botHowTo')}</p>
                 <dl>
                   <dt>{t('botWallet')}</dt>
@@ -107,53 +132,84 @@ const ApiKeyPanel: React.FC<Props> = ({ vault, details }) => {
                   </dd>
                   <dt>{t('botKey')}</dt>
                   <dd>
-                    <code className={styles.secret}>{agentKey.privateKey}</code>
+                    <code className={styles.secret}>{revealed}</code>
                   </dd>
                 </dl>
                 <pre className={styles.secret}>{`"exchange": {
   "name": "hyperliquid",
   "walletAddress": "${vault}",
-  "privateKey": "${agentKey.privateKey}"
+  "privateKey": "${revealed}"
 }`}</pre>
+                <p className={styles.note}>{t('autoHide', { seconds: REVEAL_MS / 1000 })}</p>
                 {isLocal ? <p className={styles.warning}>{t('botLocal')}</p> : null}
               </div>
             ) : null}
-            <Button
-              size="small"
-              theme="secondary"
-              onClick={() => setRevealed((value) => !value)}
-            >
-              {revealed ? t('hideKey') : t('exportKey')}
-            </Button>
+            {revealed ? (
+              <Button
+                size="small"
+                theme="secondary"
+                onClick={() => setRevealed(null)}
+              >
+                {t('hideKey')}
+              </Button>
+            ) : (
+              <Confirm
+                title={t('confirm.exportKey.title')}
+                points={t.raw('confirm.exportKey.points') as string[]}
+                confirmLabel={t('confirm.exportKey.ok')}
+                cancelLabel={t('confirm.cancel')}
+                tone="default"
+                onConfirm={reveal}
+                trigger={(open) => (
+                  <Button
+                    size="small"
+                    theme="secondary"
+                    onClick={open}
+                  >
+                    {t('exportKey')}
+                  </Button>
+                )}
+              />
+            )}
           </div>
-        ) : (
-          <p className={styles.warning}>{t('noKey')}</p>
-        )}
-        <Confirm
-          title={t('confirm.rotateKey.title')}
-          points={t.raw('confirm.rotateKey.points') as string[]}
-          confirmLabel={t('confirm.rotateKey.ok')}
-          cancelLabel={t('confirm.cancel')}
-          tone="default"
-          onConfirm={() => rotateKey()}
-          trigger={(open) => (
-            <Button
-              theme="secondary"
-              disabled={!state.activated || state.emergency}
-              loading={actions.pending}
-              onClick={open}
-            >
-              {agentKey ? t('rotateKey') : t('createKey')}
-            </Button>
-          )}
-        />
+        ) : null}
+        {/* The key is not here: paste it or make a new one in place (KeyHere), no trip anywhere. */}
+        {!agentAddress && !state.emergency ? (
+          <KeyHere
+            vault={vault}
+            agent={state.agent}
+          />
+        ) : null}
+        {agentAddress ? (
+          <Confirm
+            title={t('confirm.rotateKey.title')}
+            points={t.raw('confirm.rotateKey.points') as string[]}
+            confirmLabel={t('confirm.rotateKey.ok')}
+            cancelLabel={t('confirm.cancel')}
+            tone="default"
+            onConfirm={() => rotateKey()}
+            trigger={(open) => (
+              <Button
+                size="small"
+                theme="secondary"
+                disabled={!state.activated || state.emergency}
+                loading={actions.pending}
+                onClick={open}
+              >
+                {t('rotateKey')}
+              </Button>
+            )}
+          />
+        ) : null}
         {referral.isSuccess ? (
-          referral.data ? (
-            <p className={styles.note}>{t('referralSet', { code: referral.data })}</p>
+          referral.data === 'set' ? (
+            <p className={styles.note}>{t('referralSet', { code: referralCode })}</p>
+          ) : referral.data === 'notApplicable' ? (
+            <p className={styles.note}>{t('referralNotApplicable')}</p>
           ) : (
             <div className={styles.key}>
               <span>{t('referralMissing', { code: referralCode })}</span>
-              {agentKey && state.activated ? (
+              {agentAddress && state.activated ? (
                 <Button
                   size="small"
                   theme="secondary"

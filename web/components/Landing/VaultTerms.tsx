@@ -12,7 +12,7 @@ import { useVault } from '@/lib/hooks/useVault';
 import { TradingMode } from '@/lib/types/vault';
 import { formatBps, formatDuration, shortAddress } from '@/lib/utils/format';
 import { drawdownStopOff } from '@/lib/vaults/math';
-import type { ListedVault } from '@/lib/vaults/listing';
+import type { VaultStats } from '@/lib/vaults/stats';
 
 import { MAX_OPEN } from './facts';
 import styles from './Landing.module.scss';
@@ -109,10 +109,10 @@ const TermsTable: React.FC<{ address: Address }> = ({ address }) => {
 };
 
 /**
- * Section 01's panel: the largest public vault's terms, live. With no public vault yet it says so and points to the
- * create form; nothing is made up in its place.
+ * Section 01's panel: the largest public vault's terms, live (else the largest live vault of any kind). With no vault
+ * yet it says so and points to the create form; nothing is made up in its place.
  */
-const VaultTerms: React.FC<{ vault: ListedVault | null; loading: boolean }> = ({ vault, loading }) => {
+const VaultTerms: React.FC<{ vault: VaultStats | null; loading: boolean }> = ({ vault, loading }) => {
   const t = useTranslations('Landing');
   const verified = chain.id === MAINNET ? deployments[MAINNET]?.implementation : undefined;
 
@@ -138,7 +138,7 @@ const VaultTerms: React.FC<{ vault: ListedVault | null; loading: boolean }> = ({
     <div className={styles.panel}>
       <div className={styles.panelHead}>
         <h3>{vault.name}</h3>
-        <span className={styles.tag}>{t('mode.strictLong')}</span>
+        <span className={styles.tag}>{t(vault.mode === 'public' ? 'mode.strictLong' : 'mode.agentLong')}</span>
         <span className={styles.meta}>{t('terms.leader', { address: shortAddress(vault.leader) })}</span>
         <span className={styles.right}>
           {verified ? (

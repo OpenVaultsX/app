@@ -13,7 +13,7 @@ import { getInfoClient } from '@/lib/hyperliquid/clients';
 import { TradingMode } from '@/lib/types/vault';
 import { sameAddress } from '@/lib/utils/address';
 import { referralEnabled, useReferral } from '@/lib/hooks/useReferral';
-import { nextSetupStep, setupSteps, tradeReady, type SetupStep } from '@/lib/vaults/setupSteps';
+import { nextSetupStep, readinessPending, setupSteps, tradeReady, type SetupStep } from '@/lib/vaults/setupSteps';
 
 export type ReadinessStep = SetupStep;
 
@@ -21,7 +21,8 @@ export type ReadinessStep = SetupStep;
  * Where a vault's setup stands, from the chain and Hyperliquid (so a reload shows the same thing): the full list of
  * setupSteps with the steps before creation done, the seed arriving on Hyperliquid and, in API-key mode, activation
  * (the first deposit does it too), the API key registered there and the platform referral code set on the account
- * (optional: `tradeReady` does not wait for it). Polls until everything is done.
+ * (optional: `tradeReady` does not wait for it). Polls until everything is done. `loading` stays true until every
+ * fact a step depends on has answered (setupSteps `readinessPending`), so the list never shows a partial state.
  */
 export function useVaultReadiness(vault: Address, details: VaultDetails | null) {
   const strict = details?.state.mode === TradingMode.Strict;
@@ -54,7 +55,24 @@ export function useVaultReadiness(vault: Address, details: VaultDetails | null) 
   const leaderHere = Boolean(details) && sameAddress(address, details?.state.leader);
   const bigBlocks = useBigBlocks(leaderHere ? address : undefined);
 
-  if (!details)
+  const settled = (q: { isSuccess: boolean; isError: boolean }) => q.isSuccess || q.isError;
+  const pending = readinessPending({
+    details: Boolean(details),
+    strict,
+    activated,
+    hasAgent: agent !== zeroAddress,
+    local: isLocal && Boolean(deployment?.localCore),
+    referralOn: referralEnabled,
+    leaderHere,
+    settled: {
+      account: settled(core),
+      localAgent: settled(localAgent),
+      liveAgents: settled(liveAgents),
+      referral: settled(referral),
+      bigBlocks: settled(bigBlocks),
+    },
+  });
+  if (!details || pending)
     return { ready: false, tradeReady: false, steps: [] as ReadinessStep[], next: null, loading: true, referral };
   const keyLive = strict
     ? true
@@ -68,7 +86,7 @@ export function useVaultReadiness(vault: Address, details: VaultDetails | null) 
     activated,
     hasAgent: agent !== zeroAddress,
     keyLive,
-    referral: !strict && referralEnabled && referral.isSuccess ? referral.data !== null : undefined,
+    referral: !strict && referralEnabled && referral.isSuccess ? referral.data : undefined,
     bigBlocksOn: leaderHere ? bigBlocks.data : undefined,
   });
   const next = nextSetupStep(steps);

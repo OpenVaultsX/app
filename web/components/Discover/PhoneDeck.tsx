@@ -55,8 +55,15 @@ const PhoneDeck: React.FC<Props> = ({ list, period, empty, filters }) => {
     setFront(null);
     if (kind === 'save' && !saved.includes(key)) setSaved([...saved, key]);
     setState((s) => commit(s, key, kind));
+    // "Back it" opens the ticket only for a vault that takes deposits; otherwise the page, which says why not.
     if (kind === 'back')
-      router.push(isLedBy(vault, address) ? studioHref(vault.address) : `${vaultHref(vault)}#deposit`);
+      router.push(
+        isLedBy(vault, address)
+          ? studioHref(vault.address)
+          : vault.depositState === 'open'
+            ? `${vaultHref(vault)}#deposit`
+            : vaultHref(vault),
+      );
   };
   const back = () => {
     const { state: next, undone } = undo(state);

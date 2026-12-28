@@ -4,7 +4,7 @@ import React, { useState } from 'react';
 import clsx from 'clsx';
 import { useLocale, useTranslations } from 'next-intl';
 
-import type { Book, Trade } from '@/lib/hooks/useMarketData';
+import { useOrderBook, useTrades, type Book } from '@/lib/hooks/useMarketData';
 import type { SizeUnit } from '@/lib/types/market';
 import { NUMBER_LOCALE } from '@/lib/utils/format';
 
@@ -32,13 +32,11 @@ const stepLabel = (step: number) =>
   step.toLocaleString(NUMBER_LOCALE, { maximumFractionDigits: Math.max(0, -Math.floor(Math.log10(step))) });
 
 type Props = {
-  book: Book | null;
-  /** Coin name for the size unit switch. */
+  /** Hyperliquid's coin key of the market shown; '' while none is selected. */
   coin: string;
   mid: number | null;
   aggregation: Aggregation;
   onAggregation: (value: Aggregation) => void;
-  trades: Trade[];
   priceDecimals: number;
   sizeDecimals: number;
   onPick: (price: number) => void;
@@ -46,23 +44,16 @@ type Props = {
 
 /**
  * Order book and the trade tape in one column. Depth bars show the cumulative size from the spread outwards, so
- * the shape of the book reads at a glance; clicking a level puts its price into the order form.
+ * the shape of the book reads at a glance; clicking a level puts its price into the order form. The book and tape
+ * streams are read here, several updates a second, so only this column re-renders with them.
  */
-const OrderBook: React.FC<Props> = ({
-  book,
-  coin,
-  mid,
-  aggregation,
-  onAggregation,
-  trades,
-  priceDecimals,
-  sizeDecimals,
-  onPick,
-}) => {
+const OrderBook: React.FC<Props> = ({ coin, mid, aggregation, onAggregation, priceDecimals, sizeDecimals, onPick }) => {
   const t = useTranslations('Terminal');
   const locale = useLocale();
+  const book = useOrderBook(coin || undefined, aggregation);
+  const trades = useTrades(coin || undefined);
   const [view, setView] = useState<'book' | 'trades'>('book');
-  const [unit, setUnit] = useState<SizeUnit>('coin');
+  const [unit, setUnit] = useState<SizeUnit>('usd');
   const steps = aggregationSteps(mid ?? 0, priceDecimals);
   const step = steps.find((s) => s.value === aggregation)?.step ?? steps[0].step;
   const bookDecimals = Math.min(priceDecimals, Math.max(0, -Math.floor(Math.log10(step) + 1e-9)));
@@ -84,6 +75,18 @@ const OrderBook: React.FC<Props> = ({
   };
   const asks = book ? cumulative(book.asks).reverse() : [];
   const bids = book ? cumulative(book.bids) : [];
+  // A side with fewer levels than the depth keeps its rows as blanks, so the spread row and the bids stay put when a
+  // level comes or goes.
+  const askBlanks = book ? Math.max(0, DEPTH - asks.length) : 0;
+  const bidBlanks = book ? Math.max(0, DEPTH - bids.length) : 0;
+  const blanks = (count: number, side: string) =>
+    Array.from({ length: count }, (_, i) => (
+      <div
+        key={`${side}-blank-${i}`}
+        className={styles.blank}
+        aria-hidden="true"
+      />
+    ));
   const deepest = Math.max(asks[0]?.total ?? 0, bids.at(-1)?.total ?? 0, 1e-9);
   const bestAsk = book?.asks[0]?.px;
   const bestBid = book?.bids[0]?.px;
@@ -149,22 +152,27 @@ const OrderBook: React.FC<Props> = ({
             </span>
           </div>
           {!book ? <p className={styles.empty}>{t('loadingBook')}</p> : null}
-          {asks.map((level) => (
-            <button
-              key={`a-${level.px}`}
-              type="button"
-              className={styles.row}
-              onClick={() => onPick(level.px)}
-            >
-              <span
-                className={clsx(styles.bar, styles.askBar)}
-                style={{ width: `${(level.total / deepest) * 100}%` }}
-              />
-              <span className={styles.ask}>{bookPx(level.px)}</span>
-              <span>{amount(level.sz)}</span>
-              <span>{amount(level.total)}</span>
-            </button>
-          ))}
+          {/* Asks sit on the spread from above and bids hang below it; each half shows the levels nearest the spread
+              that fit and cuts the far ones, so the spread stays in the middle and the book never scrolls. */}
+          <div className={clsx(styles.side, styles.asksSide)}>
+            {blanks(askBlanks, 'a')}
+            {asks.map((level) => (
+              <button
+                key={`a-${level.px}`}
+                type="button"
+                className={styles.row}
+                onClick={() => onPick(level.px)}
+              >
+                <span
+                  className={clsx(styles.bar, styles.askBar)}
+                  style={{ width: `${(level.total / deepest) * 100}%` }}
+                />
+                <span className={styles.ask}>{bookPx(level.px)}</span>
+                <span>{amount(level.sz)}</span>
+                <span>{amount(level.total)}</span>
+              </button>
+            ))}
+          </div>
           {book ? (
             <div className={styles.spread}>
               <span>{t('spreadLabel')}</span>
@@ -172,25 +180,28 @@ const OrderBook: React.FC<Props> = ({
               <span>{spread !== null && bestBid ? `${((spread / bestBid) * 100).toFixed(3)}%` : ''}</span>
             </div>
           ) : null}
-          {bids.map((level) => (
-            <button
-              key={`b-${level.px}`}
-              type="button"
-              className={styles.row}
-              onClick={() => onPick(level.px)}
-            >
-              <span
-                className={clsx(styles.bar, styles.bidBar)}
-                style={{ width: `${(level.total / deepest) * 100}%` }}
-              />
-              <span className={styles.bid}>{bookPx(level.px)}</span>
-              <span>{amount(level.sz)}</span>
-              <span>{amount(level.total)}</span>
-            </button>
-          ))}
+          <div className={clsx(styles.side, styles.bidsSide)}>
+            {bids.map((level) => (
+              <button
+                key={`b-${level.px}`}
+                type="button"
+                className={styles.row}
+                onClick={() => onPick(level.px)}
+              >
+                <span
+                  className={clsx(styles.bar, styles.bidBar)}
+                  style={{ width: `${(level.total / deepest) * 100}%` }}
+                />
+                <span className={styles.bid}>{bookPx(level.px)}</span>
+                <span>{amount(level.sz)}</span>
+                <span>{amount(level.total)}</span>
+              </button>
+            ))}
+            {blanks(bidBlanks, 'b')}
+          </div>
         </div>
       ) : (
-        <div className={styles.book}>
+        <div className={clsx(styles.book, styles.tape)}>
           <div className={styles.head}>
             <span>{t('price')}</span>
             <span>{t('size')}</span>

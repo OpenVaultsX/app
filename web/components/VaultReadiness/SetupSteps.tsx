@@ -60,6 +60,7 @@ const SetupSteps: React.FC<Props> = ({ steps, signing = null, action }) => {
                 <em className={styles.state}>{status(step)}</em>
               </span>
               {now ? <p className={styles.why}>{why(step)}</p> : null}
+              {step.closed ? <p className={styles.why}>{t(`closed.${step.closed}`)}</p> : null}
               {now && action ? <div className={styles.act}>{action}</div> : null}
             </div>
           </li>

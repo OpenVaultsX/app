@@ -127,8 +127,9 @@ position lines are ours, drawn over it.
 
 | Item | State | Where |
 |---|---|---|
-| Position row: Limit close dialog (price + Mid, size prefilled 100 %, slider with quarter stops + % box, unit coin / USDC, PnL estimate, type switch Limit / Market for a partial market close) | done, all modes | `components/TradeTerminal/ClosePositionDialog.tsx`, `SizeSlider.tsx`, `PositionDialogs.module.scss` |
-| Position row: Market close with confirmation (whole position), Close all | done (kept) | `TerminalAccount.tsx` |
+| Position row: Limit close dialog (position facts, price + Mid, size prefilled 100 %, slider with quarter stops + % box, unit coin / USDC, PnL estimate, Cancel / "Close n% at limit", type switch Limit / Market) | done, all modes | `components/TradeTerminal/ClosePositionDialog.tsx`, `SizeSlider.tsx`, `PositionDialogs.module.scss`; maths in `components/OrderForm/orderMath.ts` `closeQuote` (tested) |
+| Position row: Market close opens the same dialog on Market (slider at 100 %, size in coin and USD, PnL locked in, slippage note, worst price, Cancel / "Close n% at market"); confirm sends a reduce-only IOC through the terminal's order path. Close all asks once and closes each at 100 % | done | `TerminalAccount.tsx`, `ClosePositionDialog.tsx` |
+| Ticket: an order on the other side of a position needs no margin up to the position's size (closing frees margin); only the part past it is margined, with its fee. The slider's 100 % is the position plus the free margin's buying power; reduce-only stops at the position. "This order" line says open / add / reduce / close / flip | done | `components/OrderForm/orderMath.ts` `quoteOrder` (tested), `OrderForm.tsx` |
 | Position row: TP/SL column ("tp / sl" from the resting trigger orders) + pencil → "TP/SL for position" dialog (TP / SL price ⇄ gain / loss in % or $, amount, limit prices, replace the resting legs) | done for API vaults; public vaults show the column read-only with the reason (contract sends limit orders only, knowledge W2) | `TpslDialog.tsx`, `components/OrderForm/TpslFields.tsx`, handlers in `TradeTerminal.tsx` (`closePosition`, `setTpsl`) |
 | Chart: crosshair labels on both axes (dashed lines) | done | `PriceChart.tsx` crosshair options |
 | Chart: right-click menu — Copy price, Copy time, Measure from here, Reset view; "copied" toast | done | `PriceChart.tsx` |
