@@ -90,5 +90,14 @@ export const contractsRepoUrl = process.env.NEXT_PUBLIC_CONTRACTS_REPO?.trim() ?
 /** The commit this build was made from; the GitHub link opens the source at it. Empty: the repository's default branch. */
 export const buildCommit = process.env.NEXT_PUBLIC_BUILD_COMMIT?.trim() ?? '';
 
+/**
+ * A file in the repository at the commit this build comes from (`main` when the build does not know it), or null
+ * without a repository. `path` is from the repository root, e.g. `contracts/src/VaultFactory.sol`.
+ */
+export const repoFileUrl = (path: string, line?: number): string | null =>
+  contractsRepoUrl
+    ? `${contractsRepoUrl.replace(/\/$/, '')}/blob/${buildCommit || 'main'}/${path}${line ? `#L${line}` : ''}`
+    : null;
+
 /** The public docs (GitBook). The header's Docs link opens it; empty keeps the site's own /docs page. */
 export const docsUrl = process.env.NEXT_PUBLIC_DOCS_URL?.trim() ?? '';
