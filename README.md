@@ -8,8 +8,9 @@ Trading vaults on [Hyperliquid](https://hyperliquid.xyz), held by HyperEVM contr
 [Hyperliquid's vault docs](https://hyperliquid.gitbook.io/hyperliquid-docs/hypercore/vaults) describe: spot and perps,
 accounting on-chain. Anyone can open a vault, with no 10,000 USDC fee.
 
-**Site:** [openvaultsx.github.io/app](https://openvaultsx.github.io/app/) · **Docs:**
-[on the site](https://openvaultsx.github.io/app/en/docs/) or [in this repo](gitbook/README.md) · **Security:**
+**Site:** [openvaults.io](https://openvaults.io) · **Built by GitHub from this repository:**
+[gh.openvaults.io](https://gh.openvaults.io) · **Docs:** [on the site](https://openvaults.io/en/docs) or
+[in this repo](gitbook/README.md) · **Security:**
 [review and fixes](docs/SECURITY_REVIEW.md), [reporting](SECURITY.md)
 
 The screenshots are from the local demo chain (`DEMO=1 ./scripts/devnet.sh`): a local HyperEVM with a simulated
@@ -189,7 +190,9 @@ them and liquidates accounts below maintenance margin. Market data in the termin
 
 The static site: `cd web && npm run build:pages` writes `web/out/`, which the
 [Pages workflow](.github/workflows/pages.yml) publishes on every push to `main`. The chain it talks to comes from the
-repository's Actions variables `PAGES_NETWORK` and `PAGES_RPC_URL`, not from the code.
+repository's Actions variables `PAGES_NETWORK` and `PAGES_RPC_URL`, not from the code; `PAGES_DOMAIN` (required for
+mainnet) is the Pages site's own domain, so it does not share browser storage with other `<org>.github.io` sites. Both
+sites show the commit they were built from next to the GitHub link.
 
 ## Status
 
