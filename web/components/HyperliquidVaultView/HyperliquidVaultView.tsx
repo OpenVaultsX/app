@@ -8,7 +8,7 @@ import type { Address } from 'viem';
 import fs from '@/components/Factsheet/Factsheet.module.scss';
 import HistoryChart from '@/components/Factsheet/HistoryChart';
 import KeyFigure from '@/components/Factsheet/KeyFigure';
-import PositionsTable from '@/components/Factsheet/PositionsTable';
+import PositionsTable from '@/components/Positions/PositionsTable';
 import { useSyncReport } from '@/components/SyncStatus/SyncStatus';
 import TradesTable, { useTradesClock } from '@/components/Trades/TradesTable';
 import InkDot from '@/components/VaultArt/InkDot';

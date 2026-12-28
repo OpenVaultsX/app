@@ -75,6 +75,23 @@ export function formatAge(seconds: number): string {
   return `${Math.floor(s / 86_400)} d`;
 }
 
+/** An amount of a coin (a position's size, an order's size, a balance): up to `digits` decimals, grouped. Hyperliquid
+ *  sizes have at most 6 decimals (spot), so the default shows every size exactly; a USDC balance reads with 2. */
+export function formatCoinAmount(value: number, digits = 6): string {
+  return value.toLocaleString(NUMBER_LOCALE, { maximumFractionDigits: digits });
+}
+
+/** A moment, in ms, as the lists show it: "12 Dec, 14:03:27". */
+export function formatDateTime(ms: number): string {
+  return new Date(ms).toLocaleString(DATE_LOCALE, {
+    day: 'numeric',
+    month: 'short',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+  });
+}
+
 /** A market price as exchanges show it: fewer decimals the larger the number. */
 export function formatPrice(value: number): string {
   return value.toLocaleString(NUMBER_LOCALE, { maximumFractionDigits: value >= 1000 ? 1 : value >= 1 ? 4 : 6 });

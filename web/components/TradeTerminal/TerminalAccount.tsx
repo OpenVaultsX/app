@@ -5,6 +5,7 @@ import clsx from 'clsx';
 import { useTranslations } from 'next-intl';
 
 import { marketSlippage } from '@/components/OrderForm/orderMath';
+import PositionsTable, { type PositionColumn } from '@/components/Positions/PositionsTable';
 import { hyperliquidAppUrl } from '@/lib/config/network';
 import type { Fill } from '@/lib/hooks/useFills';
 import { isTermsDeclined } from '@/lib/hooks/useTermsAcceptance';
@@ -18,7 +19,7 @@ import { CORE_GAS_HYPE } from '@/lib/config/constants';
 import ClosePositionDialog, { type CloseOrder } from './ClosePositionDialog';
 import TpslDialog, { type TpslRequest } from './TpslDialog';
 import styles from './TradeTerminal.module.scss';
-import { formatPrice, formatSignedUsd, formatUsdValue, NUMBER_LOCALE } from '@/lib/utils/format';
+import { formatCoinAmount, formatDateTime, formatPrice, formatSignedUsd, formatUsdValue } from '@/lib/utils/format';
 
 type Props = {
   account: CoreAccountView | undefined;
@@ -50,16 +51,6 @@ const tpslOf = (orders: CoreOrderView[] | undefined, coin: string) => {
 
 type Section = 'positions' | 'orders' | 'history' | 'balances';
 const SECTIONS: Section[] = ['positions', 'orders', 'history', 'balances'];
-
-const num = (value: number, digits = 4) => value.toLocaleString(NUMBER_LOCALE, { maximumFractionDigits: digits });
-const clock = (ms: number) =>
-  new Date(ms).toLocaleString(undefined, {
-    month: 'short',
-    day: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-    second: '2-digit',
-  });
 
 /** As Hyperliquid labels a resting order: reduce-only orders close the opposite side. */
 const orderDirection = (o: CoreOrderView) =>
@@ -139,6 +130,111 @@ const TerminalAccount: React.FC<Props> = ({
     balances: balances.length,
   };
   const empty = section === 'history' ? (fills?.length ?? 0) === 0 : counts[section] === 0;
+  // After the shared columns: the position's TP/SL (its resting trigger orders; the dialog edits them) and its close
+  // buttons, Close all in the header once there is more than one position.
+  const positionColumns: PositionColumn<CorePositionView>[] = [
+    {
+      key: 'tpsl',
+      head: t('col.tpsl'),
+      cell: (p) => {
+        const legs = tpslOf(account?.openOrders, p.coin);
+        const market = marketOf(p.coin);
+        const label = `${legs.tp ? formatPrice(legs.tp.triggerPx ?? 0) : '—'} / ${legs.sl ? formatPrice(legs.sl.triggerPx ?? 0) : '—'}`;
+        if (!tpsl || !market) return <span className={styles.muted}>{label}</span>;
+        if (tpsl.reason) {
+          return (
+            <span
+              className={styles.muted}
+              title={tpsl.reason}
+            >
+              {label}
+            </span>
+          );
+        }
+        return (
+          <TpslDialog
+            position={p}
+            market={market}
+            mark={p.markPx}
+            existing={legs.legs}
+            onConfirm={(request) => tpsl.onConfirm(p, request)}
+            trigger={(open) => (
+              <button
+                type="button"
+                className={styles.linkButton}
+                aria-label={t('editTpsl', { coin: p.coin })}
+                onClick={open}
+              >
+                {label} ✎
+              </button>
+            )}
+          />
+        );
+      },
+    },
+    {
+      key: 'close',
+      head:
+        onClose && (account?.positions.length ?? 0) > 1 ? (
+          <Confirm
+            title={t('closeAllTitle')}
+            points={t.raw('closeAllPoints') as string[]}
+            confirmLabel={t('closeAll')}
+            cancelLabel={t('keep')}
+            tone="danger"
+            onConfirm={() =>
+              void track('all', async () => {
+                for (const p of account?.positions ?? []) await closeWhole(p);
+              })
+            }
+            trigger={(open) => (
+              <button
+                type="button"
+                className={styles.linkButton}
+                disabled={working.includes('all')}
+                onClick={open}
+              >
+                {working.includes('all') ? t('closing') : t('closeAll')}
+              </button>
+            )}
+          />
+        ) : (
+          t('col.close')
+        ),
+      cell: (p) => {
+        const market = marketOf(p.coin);
+        if (!onClose || !market) return null;
+        // The same dialog opened on Limit and on Market: the whole position by default, the slider for part of it;
+        // confirm sends the reduce-only order through the terminal's order path.
+        return (
+          <span className={styles.rowActions}>
+            {(['limit', 'market'] as const).map((type) => (
+              <ClosePositionDialog
+                key={type}
+                position={p}
+                market={market}
+                mid={midOf(p.coin)}
+                initialType={type}
+                strict={strict}
+                priceBandBps={priceBandBps}
+                onConfirm={(order) => onClose(p, order)}
+                trigger={(open) => (
+                  <button
+                    type="button"
+                    className={styles.linkButton}
+                    disabled={working.includes('all')}
+                    onClick={open}
+                  >
+                    {t(type === 'limit' ? 'closeLimit' : 'closeMarket')}
+                  </button>
+                )}
+              />
+            ))}
+          </span>
+        );
+      },
+    },
+  ];
 
   return (
     <div className={styles.account}>
@@ -162,168 +258,12 @@ const TerminalAccount: React.FC<Props> = ({
       </div>
       <div className={styles.tableWrap}>
         {section === 'positions' ? (
-          <table className={styles.table}>
-            <thead>
-              <tr>
-                <th>{t('col.market')}</th>
-                <th>{t('col.size')}</th>
-                <th>{t('col.value')}</th>
-                <th>{t('col.entry')}</th>
-                <th>{t('col.mark')}</th>
-                <th>{t('col.pnl')}</th>
-                <th>{t('col.liq')}</th>
-                <th>{t('col.margin')}</th>
-                <th>{t('col.funding')}</th>
-                <th>{t('col.tpsl')}</th>
-                <th>
-                  {onClose && (account?.positions.length ?? 0) > 1 ? (
-                    <Confirm
-                      title={t('closeAllTitle')}
-                      points={t.raw('closeAllPoints') as string[]}
-                      confirmLabel={t('closeAll')}
-                      cancelLabel={t('keep')}
-                      tone="danger"
-                      onConfirm={() =>
-                        void track('all', async () => {
-                          for (const p of account?.positions ?? []) await closeWhole(p);
-                        })
-                      }
-                      trigger={(open) => (
-                        <button
-                          type="button"
-                          className={styles.linkButton}
-                          disabled={working.includes('all')}
-                          onClick={open}
-                        >
-                          {working.includes('all') ? t('closing') : t('closeAll')}
-                        </button>
-                      )}
-                    />
-                  ) : (
-                    t('col.close')
-                  )}
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {account?.positions.map((p) => (
-                <tr key={p.coin}>
-                  <td>
-                    <button
-                      type="button"
-                      className={clsx(styles.coin, p.size > 0 ? styles.longEdge : styles.shortEdge)}
-                      onClick={() => onPickCoin(p.coin)}
-                    >
-                      {p.coin} <span>{p.leverage}x</span>
-                    </button>
-                  </td>
-                  <td className={p.size > 0 ? styles.up : styles.down}>
-                    {num(p.size)} {p.coin}
-                  </td>
-                  <td>{formatUsdValue(p.positionValue)}</td>
-                  <td>{formatPrice(p.entryPx)}</td>
-                  <td>{formatPrice(p.markPx)}</td>
-                  <td className={p.unrealizedPnl >= 0 ? styles.up : styles.down}>
-                    {p.unrealizedPnl >= 0 ? '+' : ''}
-                    {formatUsdValue(p.unrealizedPnl)} <span>({(p.roe * 100).toFixed(1)}%)</span>
-                  </td>
-                  <td>{p.liquidationPx === null ? '—' : formatPrice(p.liquidationPx)}</td>
-                  <td>
-                    {formatUsdValue(p.positionValue / (p.leverage || 1))}{' '}
-                    <span className={styles.muted}>({p.leverageType === 'cross' ? t('cross') : t('isolated')})</span>
-                  </td>
-                  <td className={p.funding === null ? undefined : p.funding >= 0 ? styles.up : styles.down}>
-                    {p.funding === null ? '—' : formatUsdValue(p.funding)}
-                  </td>
-                  <td>
-                    {(() => {
-                      const legs = tpslOf(account?.openOrders, p.coin);
-                      const market = marketOf(p.coin);
-                      const label = `${legs.tp ? formatPrice(legs.tp.triggerPx ?? 0) : '—'} / ${legs.sl ? formatPrice(legs.sl.triggerPx ?? 0) : '—'}`;
-                      if (!tpsl || !market) return <span className={styles.muted}>{label}</span>;
-                      if (tpsl.reason) {
-                        return (
-                          <span
-                            className={styles.muted}
-                            title={tpsl.reason}
-                          >
-                            {label}
-                          </span>
-                        );
-                      }
-                      return (
-                        <TpslDialog
-                          position={p}
-                          market={market}
-                          mark={p.markPx}
-                          existing={legs.legs}
-                          onConfirm={(request) => tpsl.onConfirm(p, request)}
-                          trigger={(open) => (
-                            <button
-                              type="button"
-                              className={styles.linkButton}
-                              aria-label={t('editTpsl', { coin: p.coin })}
-                              onClick={open}
-                            >
-                              {label} ✎
-                            </button>
-                          )}
-                        />
-                      );
-                    })()}
-                  </td>
-                  <td>
-                    <span className={styles.rowActions}>
-                      {onClose && marketOf(p.coin) ? (
-                        <ClosePositionDialog
-                          position={p}
-                          market={marketOf(p.coin) as Market}
-                          mid={midOf(p.coin)}
-                          initialType="limit"
-                          strict={strict}
-                          priceBandBps={priceBandBps}
-                          onConfirm={(order) => onClose(p, order)}
-                          trigger={(open) => (
-                            <button
-                              type="button"
-                              className={styles.linkButton}
-                              disabled={working.includes('all')}
-                              onClick={open}
-                            >
-                              {t('closeLimit')}
-                            </button>
-                          )}
-                        />
-                      ) : null}
-                      {onClose && marketOf(p.coin) ? (
-                        // The same dialog opened on Market: the whole position by default, the slider for part of
-                        // it; confirm sends the reduce-only IOC through the terminal's order path.
-                        <ClosePositionDialog
-                          position={p}
-                          market={marketOf(p.coin) as Market}
-                          mid={midOf(p.coin)}
-                          initialType="market"
-                          strict={strict}
-                          priceBandBps={priceBandBps}
-                          onConfirm={(order) => onClose(p, order)}
-                          trigger={(open) => (
-                            <button
-                              type="button"
-                              className={styles.linkButton}
-                              disabled={working.includes('all')}
-                              onClick={open}
-                            >
-                              {t('closeMarket')}
-                            </button>
-                          )}
-                        />
-                      ) : null}
-                    </span>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+          <PositionsTable
+            positions={account?.positions ?? []}
+            dense
+            onPickCoin={onPickCoin}
+            extra={positionColumns}
+          />
         ) : null}
         {section === 'orders' ? (
           <table className={styles.table}>
@@ -360,7 +300,7 @@ const TerminalAccount: React.FC<Props> = ({
             <tbody>
               {account?.openOrders.map((o) => (
                 <tr key={o.oid}>
-                  <td className={styles.muted}>{o.timestamp === null ? '—' : clock(o.timestamp)}</td>
+                  <td className={styles.muted}>{o.timestamp === null ? '—' : formatDateTime(o.timestamp)}</td>
                   <td>{o.orderType}</td>
                   <td>
                     <button
@@ -372,8 +312,8 @@ const TerminalAccount: React.FC<Props> = ({
                     </button>
                   </td>
                   <td className={o.side === 'B' ? styles.up : styles.down}>{orderDirection(o)}</td>
-                  <td>{num(Number(o.sz))}</td>
-                  <td>{num(Number(o.origSz))}</td>
+                  <td>{formatCoinAmount(Number(o.sz))}</td>
+                  <td>{formatCoinAmount(Number(o.origSz))}</td>
                   <td>{formatUsdValue(Number(o.limitPx) * Number(o.sz))}</td>
                   <td>{formatPrice(Number(o.limitPx))}</td>
                   <td>{o.reduceOnly ? t('yes') : t('no')}</td>
@@ -422,10 +362,10 @@ const TerminalAccount: React.FC<Props> = ({
                         rel="noreferrer"
                         className={styles.timeLink}
                       >
-                        {clock(f.time)}
+                        {formatDateTime(f.time)}
                       </a>
                     ) : (
-                      clock(f.time)
+                      formatDateTime(f.time)
                     )}
                   </td>
                   <td>
@@ -442,7 +382,7 @@ const TerminalAccount: React.FC<Props> = ({
                   </td>
                   <td>{formatPrice(f.px)}</td>
                   <td>
-                    {num(f.sz)} {f.coin}
+                    {formatCoinAmount(f.sz)} {f.coin}
                   </td>
                   <td>{formatUsdValue(f.px * f.sz)}</td>
                   <td>{f.fee === null ? '—' : formatUsdValue(f.fee)}</td>
@@ -468,8 +408,8 @@ const TerminalAccount: React.FC<Props> = ({
               {balances.map((b) => (
                 <tr key={b.coin}>
                   <td>{b.coin}</td>
-                  <td>{num(b.total, 2)}</td>
-                  <td>{num(b.available, 2)}</td>
+                  <td>{formatCoinAmount(b.total, 2)}</td>
+                  <td>{formatCoinAmount(b.available, 2)}</td>
                   <td>{b.value === null ? '—' : formatUsdValue(b.value)}</td>
                 </tr>
               ))}

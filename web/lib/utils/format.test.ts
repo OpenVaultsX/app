@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  formatCoinAmount,
+  formatDateTime,
   formatDrawdown,
   formatDuration,
   formatMultiple,
@@ -71,5 +73,18 @@ describe('vault figures', () => {
     expect(formatDuration(7200)).toBe('2h');
     expect(formatDuration(3 * 3600 + 12 * 60)).toBe('3h 12m');
     expect(formatDuration(45)).toBe('45s');
+  });
+});
+
+describe('amounts and moments', () => {
+  it('shows a coin amount exactly, grouped, with the decimals asked for', () => {
+    expect(formatCoinAmount(0.00005)).toBe('0.00005');
+    expect(formatCoinAmount(1234567.5)).toBe('1,234,567.5');
+    expect(formatCoinAmount(1234.567, 2)).toBe('1,234.57');
+    expect(formatCoinAmount(12)).toBe('12');
+  });
+
+  it('shows a moment as day, month and time', () => {
+    expect(formatDateTime(Date.UTC(2026, 11, 12, 14, 3, 27))).toMatch(/^12 Dec, \d{2}:\d{2}:\d{2}$/);
   });
 });

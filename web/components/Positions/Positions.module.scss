@@ -1,0 +1,171 @@
+@use '@/styles/variables';
+@use '@/styles/mixins';
+
+// The positions table (components/Positions/PositionsTable.tsx) on the app's data-table mixins: the same rows on
+// the vault page, the Hyperliquid vault page, the studio and the terminal.
+
+@include mixins.tones;
+
+.tw {
+  @include mixins.tableWrap;
+}
+
+.tbl {
+  @include mixins.dataTable;
+
+  // Ten columns: narrower gaps and figures a step smaller keep the table inside the vault page's column (a
+  // 22-position book measured 953 px wide at the body size). The first and last cells keep their flush edges
+  // (those rules weigh more).
+  th,
+  td {
+    padding-left: 8px;
+    padding-right: 8px;
+  }
+
+  td {
+    font-size: variables.$textSizeXS;
+  }
+}
+
+.n {
+  @include mixins.numCell;
+}
+
+.num {
+  @include mixins.num;
+}
+
+// The share meter: the table carries many columns, so it is narrower than the depositors'.
+.dcell {
+  @include mixins.meterCell;
+  min-width: 84px;
+  gap: 6px;
+
+  > span[role='meter'] {
+    flex: none;
+    width: 44px;
+    min-width: 0;
+  }
+
+  .num {
+    min-width: 32px;
+  }
+}
+
+// As on Hyperliquid: a side-coloured bar before the coin.
+.coinCell {
+  position: relative;
+  font-weight: variables.$weightMedium;
+
+  // Beats the table's first-column rule (padding-left: 0), so the bar sits apart from the name.
+  &.coinCell:first-child,
+  &.coinCell {
+    padding-left: 10px;
+  }
+
+  &::before {
+    content: '';
+    position: absolute;
+    left: 0;
+    top: 22%;
+    bottom: 22%;
+    width: 2px;
+    border-radius: variables.$radiusTiny;
+  }
+
+  // The terminal's coin picks the market: the name itself is the button.
+  button {
+    all: unset;
+    cursor: pointer;
+
+    &:hover {
+      text-decoration: underline;
+    }
+
+    &:focus-visible {
+      outline: 1px solid variables.$accent;
+      outline-offset: 2px;
+    }
+  }
+}
+
+.coinLong::before {
+  background: variables.$positive;
+}
+
+.coinShort::before {
+  background: variables.$negative;
+}
+
+// The position's leverage beside its coin.
+.lev {
+  margin-left: 6px;
+  color: variables.$textMuted;
+  font-size: variables.$denseXS;
+}
+
+// A figure's second line: the margin mode, the ROE.
+.sub {
+  display: block;
+  color: variables.$textMuted;
+  font-size: variables.$denseXS;
+  line-height: 1.2;
+}
+
+// Sortable headers: the label is a plain button; the order shows as a small arrow after it.
+.sortable button {
+  all: unset;
+  cursor: pointer;
+
+  &:focus-visible {
+    outline: 1px solid variables.$accent;
+    outline-offset: 2px;
+  }
+}
+
+.sortable[aria-sort='ascending'] button::after {
+  content: ' \2191';
+}
+
+.sortable[aria-sort='descending'] button::after {
+  content: ' \2193';
+}
+
+// Inside the terminal's account panel: the header stays while the rows scroll, cells keep the panel's side padding
+// (the table runs to its edges), rows a step shorter.
+.dense {
+  th {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    height: 30px;
+    background: variables.$surface;
+  }
+
+  td {
+    height: 34px;
+  }
+
+  th:first-child,
+  td:first-child {
+    padding-left: variables.$space3;
+  }
+
+  th:last-child,
+  td:last-child {
+    padding-right: variables.$space3;
+  }
+
+  // Three classes, as the base rule: the later one wins.
+  .coinCell.coinCell {
+    padding-left: calc(#{variables.$space3} + 10px);
+
+    &::before {
+      left: variables.$space3;
+    }
+  }
+
+  tbody tr:hover td {
+    background: color-mix(in srgb, variables.$text 3%, transparent);
+  }
+}

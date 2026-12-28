@@ -9,72 +9,8 @@
 
 @include mixins.tones;
 
-// Positions, as on Hyperliquid: a side-coloured bar before the coin and a tinted side tag.
-.coinCell {
-  position: relative;
-
-  // Beats the table's first-column rule (padding-left: 0), so the bar sits apart from the name.
-  &.coinCell:first-child,
-  &.coinCell {
-    padding-left: 10px;
-  }
-  font-weight: variables.$weightMedium;
-
-  &::before {
-    content: '';
-    position: absolute;
-    left: 0;
-    top: 22%;
-    bottom: 22%;
-    width: 2px;
-    border-radius: variables.$radiusTiny;
-  }
-}
-
-.coinLong::before {
-  background: variables.$positive;
-}
-
-.coinShort::before {
-  background: variables.$negative;
-}
-
-// The position's leverage beside its coin, and the quiet half of a figure (margin mode, ROE), as on Hyperliquid.
-.lev {
-  margin-left: 6px;
-  color: variables.$textMuted;
-  font-size: variables.$denseXS;
-}
-
 .muted {
   color: variables.$textMuted;
-}
-
-// A figure's second line in a positions row: the margin mode, the ROE.
-.sub {
-  display: block;
-  color: variables.$textMuted;
-  font-size: variables.$denseXS;
-  line-height: 1.2;
-}
-
-// Sortable headers: the label is a plain button; the order shows as a small arrow after it.
-.sortable button {
-  all: unset;
-  cursor: pointer;
-
-  &:focus-visible {
-    outline: 1px solid variables.$accent;
-    outline-offset: 2px;
-  }
-}
-
-.sortable[aria-sort='ascending'] button::after {
-  content: ' \2191';
-}
-
-.sortable[aria-sort='descending'] button::after {
-  content: ' \2193';
 }
 
 .note {
@@ -512,22 +448,6 @@
   @include mixins.meterCell;
 }
 
-// The positions table carries many columns: its share meter is narrower.
-.dcellTight {
-  min-width: 84px;
-  gap: 6px;
-
-  > span[role='meter'] {
-    flex: none;
-    width: 44px;
-    min-width: 0;
-  }
-
-  .num {
-    min-width: 32px;
-  }
-}
-
 .kvt {
   width: 100%;
   border-collapse: collapse;
@@ -657,19 +577,4 @@
 .setupPending {
   min-height: 120px;
   margin-bottom: 20px;
-}
-
-// The positions table has ten columns: narrower gaps and figures a step smaller keep it inside the vault page's column
-// (a 22-position book measured 953 px wide at the body size). The table's
-// own first and last cells keep their flush edges (those rules weigh more).
-.ptbl {
-  th,
-  td {
-    padding-left: 8px;
-    padding-right: 8px;
-  }
-
-  td {
-    font-size: variables.$textSizeXS;
-  }
 }

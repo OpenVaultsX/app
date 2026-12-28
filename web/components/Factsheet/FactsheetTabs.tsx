@@ -6,6 +6,7 @@ import { useTranslations } from 'next-intl';
 import type { Address } from 'viem';
 
 import { vaultHref } from '@/components/AppShell/appPaths';
+import PositionsTable from '@/components/Positions/PositionsTable';
 import InkDot from '@/components/VaultArt/InkDot';
 import TradesTable, { useTradesClock } from '@/components/Trades/TradesTable';
 import { LeaderMark, ModeTag } from '@/components/VaultBits/VaultBits';
@@ -51,7 +52,6 @@ import InfoTip from '@/ui/InfoTip/InfoTip';
 
 import styles from './Factsheet.module.scss';
 import HoldingsTables from './HoldingsTables';
-import PositionsTable from './PositionsTable';
 
 export type FactsheetTab = 'positions' | 'activity' | 'depositors' | 'terms' | 'leader';
 const TABS: FactsheetTab[] = ['positions', 'activity', 'depositors', 'terms', 'leader'];
