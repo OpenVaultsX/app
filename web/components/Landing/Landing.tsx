@@ -6,6 +6,8 @@ import { useTranslations } from 'next-intl';
 import { formatEther } from 'viem';
 
 import BrandMark from '@/components/BrandMark/BrandMark';
+
+import RotatingWord from './RotatingWord';
 import { Link } from '@/i18n/routing';
 import { LEGAL_CONTACT } from '@/lib/config/terms';
 import { contractsRepoUrl, docsUrl, isLocal, isTestnet } from '@/lib/config/network';
@@ -141,27 +143,19 @@ const Landing: React.FC<{ fontClassName: string }> = ({ fontClassName }) => {
               {t('hero.eyebrow', { network })}
             </div>
             <h1 id="landing-title">
-              {t.rich('hero.titleTop', {
-                // Letters that show the marbling behind them; each blurs away and back on its own rhythm.
-                dots: (chunks) => {
-                  const word = ([] as React.ReactNode[]).concat(chunks).join('');
-                  return (
-                    <em className={styles.dots}>
-                      <span className={styles.sr}>{word}</span>
-                      {[...word].map((letter, i) => (
-                        <span
-                          key={i}
-                          className={styles.letter}
-                          data-letter={letter}
-                          aria-hidden="true"
-                        >
-                          {letter}
-                        </span>
-                      ))}
-                    </em>
-                  );
-                },
-              })}
+              <b className={styles.titleLine}>
+                {t.rich('hero.titleTop', {
+                  // Letters that show the marbling behind them; each blurs away and back on its own rhythm.
+                  dots: (chunks) => (
+                    <RotatingWord
+                      words={[
+                        ([] as React.ReactNode[]).concat(chunks).join(''),
+                        ...t('hero.titleNextWords').split(','),
+                      ]}
+                    />
+                  ),
+                })}
+              </b>
               <br />
               <span>{t('hero.titleBottom')}</span>
             </h1>

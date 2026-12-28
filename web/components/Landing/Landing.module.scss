@@ -218,8 +218,17 @@ $max: 1200px;
 // "trading" in the hero title: letters that let the marbling behind the hero show through (white in overlay blend
 // brightens the ink under it), with the ink's green over them so the word stands out; each letter now and then blurs
 // and fades away and comes back, on its own length and phase so they never move together. Still under reduced motion.
+.titleLine {
+  // "Managed" and the turning word stay on one line.
+  font-weight: inherit;
+  white-space: nowrap;
+}
+
 .dots {
+  display: inline-grid;
   font-style: normal;
+  // One line with "Managed" whatever the word: letters are inline blocks, which could break between them.
+  white-space: nowrap;
 }
 
 .sr {
@@ -237,7 +246,7 @@ $max: 1200px;
   color: #fff;
   mix-blend-mode: overlay;
   // A lift before the blend, so the word reads a touch whiter while the ink still shows through.
-  filter: brightness(1.6);
+  filter: brightness(1.9);
   animation: letterAway var(--length, 8s) ease-in-out var(--start, 0s) infinite;
 
   // The ink's green laid over the letter, so the word reads against the hero.
@@ -267,21 +276,54 @@ $letterRhythm: (7.3s, -1.2s), (9.1s, -5.6s), (6.4s, -3.1s), (8.2s, -7.4s), (10.3
   }
 }
 
+// The words of RotatingWord share one grid cell (as wide as the longest), so a change moves nothing; the letters of
+// the leaving word fade out one after another (--i, 45 ms apart), then the arriving word's fade in.
+.word {
+  grid-area: 1 / 1;
+}
+
+// The fade runs on the letter's own colour, not on a wrapper's opacity: an ancestor with opacity below 1 would cut the
+// letter off from the hero behind it, and the overlay blend would flash plain white while the words change.
+.slot {
+  display: inline-block;
+}
+
+.slot .letter {
+  color: rgb(255 255 255 / 0%);
+  transition: color 0.5s ease-in-out calc(var(--i, 0) * 45ms);
+
+  &::after {
+    color: rgb(194 247 218 / 0%);
+    transition: color 0.5s ease-in-out calc(var(--i, 0) * 45ms);
+  }
+}
+
+.wordOn .letter {
+  color: #fff;
+  // The arriving word waits for the leaving one to be nearly gone, so the two never sit on top of each other.
+  transition-delay: calc(0.55s + var(--i, 0) * 45ms);
+
+  &::after {
+    color: #c2f7da;
+    transition-delay: calc(0.55s + var(--i, 0) * 45ms);
+  }
+}
+
 @keyframes letterAway {
   0%,
   55%,
   100% {
-    filter: brightness(1.6) blur(0);
+    filter: brightness(1.9) blur(0);
     opacity: 1;
   }
 
   75% {
-    filter: brightness(1.6) blur(0.04em);
+    filter: brightness(1.9) blur(0.04em);
     opacity: 0.62;
   }
 
   88% {
-    filter: brightness(1.6) blur(0.02em);
+    filter: brightness(1.9) blur(0.02em);
     opacity: 0.82;
   }
 }

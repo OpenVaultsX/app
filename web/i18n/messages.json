@@ -1660,6 +1660,7 @@
       "hero": {
         "eyebrow": "Vaults on Hyperliquid, HyperEVM {network}",
         "titleTop": "Managed <dots>trading</dots>",
+        "titleNextWords": "deposits",
         "titleBottom": "on your terms.",
         "sub": "A trader runs the vault. Its rules sit in a contract you can read, and the leader can’t change them after launch.",
         "contracts": "Read the contracts",
