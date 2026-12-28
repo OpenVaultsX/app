@@ -60,6 +60,9 @@ const Stats: React.FC<{ tvl: number | null; count: number | null; earned: number
   );
 };
 
+/** The windows over the hero's "trading" (Landing.module.scss .g1 … .g5): each wanders its own path. */
+const GLINTS = ['g1', 'g2', 'g3', 'g4', 'g5'] as const;
+
 /**
  * The landing page: a hero with the platform's live figures and largest vaults over a band of floating ink, then
  * numbered sections (a live vault's terms, what each mode allows, how deposits and withdrawals are priced, the stop,
@@ -141,7 +144,29 @@ const Landing: React.FC<{ fontClassName: string }> = ({ fontClassName }) => {
               {t('hero.eyebrow', { network })}
             </div>
             <h1 id="landing-title">
-              {t('hero.titleTop')}
+              {t.rich('hero.titleTop', {
+                // The word mostly dissolved into a soft dot grid; small windows let the sharp word through here and there.
+                dots: (word) => (
+                  <em className={styles.dots}>
+                    {word}
+                    <span
+                      className={styles.haze}
+                      aria-hidden="true"
+                    >
+                      <i>{word}</i>
+                    </span>
+                    {GLINTS.map((glint) => (
+                      <s
+                        key={glint}
+                        className={styles[glint]}
+                        aria-hidden="true"
+                      >
+                        {word}
+                      </s>
+                    ))}
+                  </em>
+                ),
+              })}
               <br />
               <span>{t('hero.titleBottom')}</span>
             </h1>
