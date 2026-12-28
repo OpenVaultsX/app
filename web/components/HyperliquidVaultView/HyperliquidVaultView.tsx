@@ -7,7 +7,7 @@ import type { Address } from 'viem';
 
 import fs from '@/components/Factsheet/Factsheet.module.scss';
 import HistoryChart from '@/components/Factsheet/HistoryChart';
-import KeyFigure from '@/components/Factsheet/KeyFigure';
+import KeyFigure, { KeyStrip } from '@/components/KeyFigure/KeyFigure';
 import PositionsTable from '@/components/Positions/PositionsTable';
 import { useSyncReport } from '@/components/SyncStatus/SyncStatus';
 import TradesTable, { useTradesClock } from '@/components/Trades/TradesTable';
@@ -114,7 +114,10 @@ const HyperliquidVaultView: React.FC<{ vault: Address }> = ({ vault }) => {
   const positions = detail.account?.positions ?? [];
 
   const keys = (
-    <dl className={clsx(fs.kstrip, styles.keys)}>
+    <KeyStrip
+      columns={9}
+      className={styles.keys}
+    >
       <KeyFigure
         label={tf('k.tvl')}
         value={formatCompactUsd(tvl)}
@@ -181,7 +184,7 @@ const HyperliquidVaultView: React.FC<{ vault: Address }> = ({ vault }) => {
         }
         hint={hint(stat, 'ageDays')}
       />
-    </dl>
+    </KeyStrip>
   );
 
   return (

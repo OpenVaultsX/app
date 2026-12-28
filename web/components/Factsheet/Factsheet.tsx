@@ -13,6 +13,7 @@ import { studioHref } from '@/components/Studio/tabs';
 import SuspicionNotice from '@/components/SuspicionNotice/SuspicionNotice';
 import { useSyncReport } from '@/components/SyncStatus/SyncStatus';
 import Ticket from '@/components/Ticket/Ticket';
+import KeyFigure, { KeyStrip } from '@/components/KeyFigure/KeyFigure';
 import InkDot from '@/components/VaultArt/InkDot';
 import { leaderName, ModeTag, RiskBadge, SaveButton } from '@/components/VaultBits/VaultBits';
 import VaultReadiness from '@/components/VaultReadiness/VaultReadiness';
@@ -48,7 +49,6 @@ import EmptyState from '@/ui/EmptyState/EmptyState';
 import styles from './Factsheet.module.scss';
 import FactsheetTabs, { type FactsheetTab } from './FactsheetTabs';
 import HistoryChart from './HistoryChart';
-import KeyFigure from './KeyFigure';
 
 /**
  * A vault's page as a factsheet: who leads it, the chart (PnL and share price), four key numbers, the positions,
@@ -289,7 +289,7 @@ const Factsheet: React.FC<{ vault: Address }> = ({ vault }) => {
             {t('allTerms')}
           </button>
         </aside>
-        <dl className={clsx(styles.kstrip, styles.vkeys)}>
+        <KeyStrip className={styles.vkeys}>
           <KeyFigure
             label={t('k.tvl')}
             value={formatCompactUsd(stat?.tvl ?? usdcToNumber(details.netAssets ?? 0n))}
@@ -323,7 +323,7 @@ const Factsheet: React.FC<{ vault: Address }> = ({ vault }) => {
               />
             ) : null}
           </KeyFigure>
-        </dl>
+        </KeyStrip>
         <section
           ref={tabsRef}
           className={styles.vtabs}

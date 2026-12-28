@@ -14,9 +14,7 @@
 }
 
 .hlp {
-  cursor: help;
-  text-decoration: underline dotted var(--app-faint);
-  text-underline-offset: 3px;
+  @include mixins.help;
 }
 
 .spacer {

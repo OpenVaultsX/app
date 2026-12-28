@@ -47,50 +47,12 @@
   margin: 0 auto 14px;
 }
 
+// The three figures (components/KeyFigure KeyStrip), one under the other on phones.
 .kpis {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  margin: 0 0 variables.$space2;
-  border-top: 1px solid var(--app-line);
-  border-bottom: 1px solid var(--app-line2);
-
-  > div {
-    min-width: 0;
-    padding: variables.$space4 20px variables.$space4 0;
-  }
-
-  > div + div {
-    padding-left: 20px;
-  }
-
-  dt {
-    font-size: variables.$textSizeXS;
-    color: var(--app-faint);
-  }
-
-  dd {
-    margin: 4px 0;
-    font-family: var(--app-mono);
-    font-size: variables.$textSizeL;
-    letter-spacing: -0.03em;
-    white-space: nowrap;
-  }
-
-  dd.sub {
-    font-family: inherit;
-    font-size: variables.$textSizeXS;
-    letter-spacing: 0;
-    color: var(--app-faint);
-  }
+  margin-bottom: variables.$space2;
 
   @media (max-width: 899px) {
     grid-template-columns: 1fr;
-
-    > div,
-    > div + div {
-      padding: variables.$space3 0;
-      border-bottom: 1px solid var(--app-line2);
-    }
   }
 }
 

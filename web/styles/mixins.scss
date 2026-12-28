@@ -131,6 +131,13 @@
   white-space: nowrap;
 }
 
+/// A label with a tooltip behind it: the dotted underline says there is one.
+@mixin help {
+  cursor: help;
+  text-decoration: underline dotted var(--app-faint);
+  text-underline-offset: 3px;
+}
+
 /// A small note under or beside a table.
 @mixin note {
   font-size: variables.$textSizeXS;
