@@ -12,6 +12,7 @@ import {HLConstants} from "@hyper-evm-lib/src/common/HLConstants.sol";
 import {OpenVault} from "../../src/OpenVault.sol";
 import {VaultFactory} from "../../src/VaultFactory.sol";
 import {IOpenVault} from "../../src/interfaces/IOpenVault.sol";
+import {IReferralRouter} from "../../src/interfaces/IReferralRouter.sol";
 import {BPS, HIP3_ASSET_OFFSET, SPOT_ASSET_OFFSET} from "../../src/types/Constants.sol";
 import {AssetState, CloseCost, PlatformTunables, TrackedSpot, Withdrawal} from "../../src/types/VaultTypes.sol";
 import {MockCoreDepositWallet} from "../mocks/MockCoreDepositWallet.sol";
@@ -252,6 +253,43 @@ contract StrictRandomHandler is Test {
     //////////////////////////////////////////////////////////////*/
 
     /// @notice A depositor (or the leader) deposits a random amount; sometimes with the quoted maxPrice.
+    /// @notice A holder takes a referral code: through the router (no vault call) or with a deposit, a third of the
+    ///         time a code nobody owns (the deposit must revert; the router keeps the first referrer either way).
+    function referral(uint256 who, uint256 codeSeed, uint256 amount) external {
+        if (referralCodes.length == 0) return;
+        address actor = _holder(who);
+        bytes32 code =
+            codeSeed % 3 == 0 ? bytes32("nobody-owns-this") : referralCodes[(codeSeed / 3) % referralCodes.length];
+        IReferralRouter router = IReferralRouter(vault.referralRouter());
+        address before = router.referrerOf(actor);
+        if (codeSeed % 2 == 0) {
+            vm.prank(actor);
+            try router.setReferrer(code) {} catch {}
+        } else {
+            _begin();
+            amount = bound(amount, 1e6, 20_000e6);
+            _fundUser(actor, amount);
+            _call(
+                K_DEPOSIT,
+                actor,
+                abi.encodeWithSignature("deposit(uint256,uint256,bytes32)", amount, type(uint256).max, code)
+            );
+            _end();
+        }
+        address after_ = router.referrerOf(actor);
+        if (before != address(0) && after_ != before) _fail("a referrer changed once set");
+        if (before == address(0) && after_ != address(0) && router.codeOwner(code) != after_) {
+            _fail("a referrer set from a code nobody owns");
+        }
+    }
+
+    /// @notice Codes the `referral` action may pass (registered by the test's setUp).
+    function setReferralCodes(bytes32[] calldata codes) external {
+        referralCodes = codes;
+    }
+
+    bytes32[] internal referralCodes;
+
     function deposit(uint256 who, uint256 amount, uint256 flags) external {
         _begin();
         address actor = _holder(who);
@@ -263,7 +301,7 @@ contract StrictRandomHandler is Test {
                 if (d != 0) maxPrice = d;
             } catch {}
         }
-        _call(K_DEPOSIT, actor, abi.encodeCall(vault.deposit, (amount, maxPrice)));
+        _call(K_DEPOSIT, actor, abi.encodeWithSignature("deposit(uint256,uint256)", amount, maxPrice));
         if (flags % 2 == 0) _advance(1);
         _end();
     }

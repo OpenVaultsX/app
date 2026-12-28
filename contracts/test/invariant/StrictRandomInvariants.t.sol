@@ -46,7 +46,7 @@ abstract contract StrictRandomBase is VaultTestBase {
         _installSimulator();
         _listMarkets();
         vm.prank(owner);
-        factory.setPlatformEntryFee(10);
+        factory.setPlatformEntryFee(1000);
 
         VaultParams memory params = _params(TradingMode.Strict);
         params.entryFeeBps = 10;
@@ -61,7 +61,12 @@ abstract contract StrictRandomBase is VaultTestBase {
             markets[NPERPS + i] = spotList[i];
         }
         params.markets = markets;
-        vault = _createVault(params);
+        // Two depositors own referral codes; the vault is created with alice's, so alice is its leader referrer.
+        vm.prank(alice);
+        referralRouter.register("ref-alice");
+        vm.prank(bob);
+        referralRouter.register("ref-bob");
+        vault = _createVault(params, bytes32("ref-alice"));
         for (uint256 i = 0; i < NPERPS; i++) {
             CoreSimulatorLib.forcePerpLeverage(address(vault), perpList[i], LEVERAGE);
         }
@@ -85,6 +90,9 @@ abstract contract StrictRandomBase is VaultTestBase {
         handler = new StrictRandomHandler(
             vault, factory, owner, trader, depositors, outsiders, perpList, spotList, spotOracles
         );
+        bytes32[] memory codes = new bytes32[](2);
+        (codes[0], codes[1]) = (bytes32("ref-alice"), bytes32("ref-bob"));
+        handler.setReferralCodes(codes);
     }
 
     function _installSimulator() internal {
@@ -225,8 +233,9 @@ abstract contract StrictRandomBase is VaultTestBase {
 contract StrictRandomInvariantTest is StrictRandomBase {
     function setUp() public override {
         super.setUp();
-        bytes4[] memory selectors = new bytes4[](30);
+        bytes4[] memory selectors = new bytes4[](31);
         uint256 n;
+        selectors[n++] = StrictRandomHandler.referral.selector;
         selectors[n++] = StrictRandomHandler.deposit.selector;
         selectors[n++] = StrictRandomHandler.deposit.selector;
         selectors[n++] = StrictRandomHandler.withdraw.selector;

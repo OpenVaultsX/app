@@ -172,8 +172,39 @@ struct PlatformParams {
     address builder;
     /// @dev Max builder fee approved for the vault account, in tenths of a basis point.
     uint64 builderMaxFeeRate;
-    /// @dev Platform fee on each deposit, in basis points, sent to the FeeRouter in USDC (0 = none).
-    uint16 platformEntryFeeBps;
+    /// @dev Platform fee on each deposit, in millionths (1 = 0.0001%), sent to the FeeRouter in USDC (0 = none).
+    uint32 platformEntryFeePpm;
+    /// @dev ReferralRouter that keeps each depositor's referrer and what referrers are owed.
+    address referralRouter;
+    /// @dev Owner of the referral code the leader created the vault with (0: none). Fees of holders without a
+    ///      referrer of their own are shared with this address.
+    address leaderReferrer;
+    /// @dev Referrer's share of the platform entry fee on a deposit, and of the platform's part of a performance fee,
+    ///      in basis points of that platform part; taken out of the platform's part, never added.
+    uint16 referralEntryShareBps;
+    uint16 referralPerfShareBps;
+}
+
+/// @notice Referrers' shares of the platform's fees, set by the factory owner for new vaults (the creation share is
+///         used by the factory itself), each in basis points of the platform's part of the fee and at most
+///         VaultFactory.MAX_REFERRAL_SHARE_BPS (100%). The leader's own fees are never touched.
+struct ReferralShares {
+    /// @dev Of the creation fee (HYPE), to the leader's referrer.
+    uint16 creationBps;
+    /// @dev Of the platform entry fee on a deposit, to the depositor's referrer (else the leader's).
+    uint16 entryBps;
+    /// @dev Of the platform's part of a performance fee, to the holder's referrer (else the leader's).
+    uint16 perfBps;
+}
+
+/// @notice Which platform fee a referral share was taken from.
+/// @dev Creation: the creation fee (HYPE), shared with the leader's referrer. Entry: the platform entry fee on a
+///      deposit (USDC). Performance: the platform's part of a performance fee (USDC when paid by `distribute`; at a
+///      withdrawal the referrer's part is paid in vault shares, see IOpenVault.ReferralSharesPaid).
+enum FeeKind {
+    Creation,
+    Entry,
+    Performance
 }
 
 /// @notice A withdrawal. Its amount is fixed when it is made (shares burned at the live price, minus the close fee

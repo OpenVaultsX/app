@@ -43,7 +43,7 @@ contract H8SharePricePrecisionTest is VaultTestBase {
         deal(address(usdc), leader, 1_000_000e6);
         deal(address(usdc), alice, 1_000_000e6);
         vm.prank(owner);
-        factory.setPlatformEntryFee(5);
+        factory.setPlatformEntryFee(500);
         vault = _siteVault();
 
         // The audit's first round: the leader loses the seed down to 0.25 USD (price 2.5e14, still above the

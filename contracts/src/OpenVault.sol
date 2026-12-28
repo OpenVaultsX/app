@@ -31,8 +31,9 @@ import {OpenVaultBase} from "./OpenVaultBase.sol";
 /// @dev Deployed as an EIP-1167 clone by VaultFactory. Deposits and withdrawals are priced at once at the live share
 ///      price (NAV read from HyperCore precompiles); a withdrawal closes its share of every position, and each is paid
 ///      once the USDC is on HyperEVM. Withdrawals and the distribution after a stop are forwarded to OpenVaultQueue,
-///      the leader and trading functions to OpenVaultOps, and deposits, the stop, recovery, `prune`, `reactivate` and
-///      `approveBuilder` to OpenVaultStop (all shared by every vault), by DELEGATECALL; their code is there.
+///      the leader and trading functions to OpenVaultOps, the stop, recovery, `prune`, `reactivate` and
+///      `approveBuilder` to OpenVaultStop, and deposits and the distribution after a stop to OpenVaultHolders (all
+///      shared by every vault), by DELEGATECALL; their code is there.
 contract OpenVault is OpenVaultBase, IOpenVaultCore {
     using SafeERC20 for IERC20;
 
@@ -43,15 +44,21 @@ contract OpenVault is OpenVaultBase, IOpenVaultCore {
     /// @notice Shared OpenVaultQueue the withdrawal and distribution functions run in.
     address public immutable QUEUE;
 
-    /// @notice Shared OpenVaultStop the deposit, stop and recovery functions (and `prune`, `reactivate`,
-    ///         `approveBuilder`) run in.
+    /// @notice Shared OpenVaultStop the stop and recovery functions (and `prune`, `reactivate`, `approveBuilder`) run
+    ///         in.
     address public immutable STOP;
 
-    constructor(address ops, address queue, address stop) {
-        if (ops == address(0) || queue == address(0) || stop == address(0)) revert ZeroAddress();
+    /// @notice Shared OpenVaultHolders the deposit and distribution functions run in.
+    address public immutable HOLDERS;
+
+    constructor(address ops, address queue, address stop, address holders) {
+        if (ops == address(0) || queue == address(0) || stop == address(0) || holders == address(0)) {
+            revert ZeroAddress();
+        }
         OPS = ops;
         QUEUE = queue;
         STOP = stop;
+        HOLDERS = holders;
     }
 
     /*//////////////////////////////////////////////////////////////
@@ -90,7 +97,11 @@ contract OpenVault is OpenVaultBase, IOpenVaultCore {
         platformFeeShareBps = platform.platformFeeShareBps;
         builder = platform.builder;
         builderMaxFeeRate = platform.builderMaxFeeRate;
-        platformEntryFeeBps = platform.platformEntryFeeBps;
+        platformEntryFeePpm = platform.platformEntryFeePpm;
+        referralRouter = platform.referralRouter;
+        leaderReferrer = platform.leaderReferrer;
+        referralEntryShareBps = platform.referralEntryShareBps;
+        referralPerfShareBps = platform.referralPerfShareBps;
 
         if (params.mode == TradingMode.Strict) {
             for (uint256 i = 0; i < params.markets.length; i++) {
@@ -132,12 +143,26 @@ contract OpenVault is OpenVaultBase, IOpenVaultCore {
     ///         USDC leaving HyperCore). Reverts `NotReady` while USDC sent to HyperCore in an earlier block does not
     ///         show there yet; so does `withdraw`.
     function deposit(uint256, uint256) external returns (uint256) {
-        _delegate(STOP);
+        _delegate(HOLDERS);
+    }
+
+    /// @notice `deposit` with a referral code (third argument, the code's bytes32 key as `ReferralRouter.key` gives
+    ///         it; 0 for none): the code's owner becomes the caller's referrer in every vault, for good, if they have
+    ///         none yet (`ReferralRouter.referrerOf`), and from then on gets the referrer's share of the platform's part
+    ///         of the caller's fees (`referralEntryShareBps`, `referralPerfShareBps`), out of the platform's part. A
+    ///         code nobody owns reverts `UnknownReferralCode`; the caller's own code is ignored.
+    function deposit(uint256, uint256, bytes32) external returns (uint256) {
+        _delegate(HOLDERS);
     }
 
     /// @notice `deposit` with an EIP-2612 permit for the USDC instead of a separate approve transaction.
     function depositWithPermit(uint256, uint256, uint256, uint8, bytes32, bytes32) external returns (uint256) {
-        _delegate(STOP);
+        _delegate(HOLDERS);
+    }
+
+    /// @notice `depositWithPermit` with a referral code (third argument), as `deposit` takes it.
+    function depositWithPermit(uint256, uint256, bytes32, uint256, uint8, bytes32, bytes32) external returns (uint256) {
+        _delegate(HOLDERS);
     }
 
     /// @notice Burns `shares` and fixes the USDC owed at once, at the withdrawal price: the live share price with held
@@ -166,18 +191,13 @@ contract OpenVault is OpenVaultBase, IOpenVaultCore {
     }
 
     /// @notice Pays out to `to` what the USDC contract refused to send the caller earlier (see PaymentHeld).
-    function claimHeld(address to) external nonReentrant {
-        uint256 amount = unclaimed[msg.sender];
-        if (amount == 0) revert ZeroAmount();
-        unclaimed[msg.sender] = 0;
-        totalUnclaimed -= amount;
-        usdc.safeTransfer(to, amount);
-        emit HeldClaimed(msg.sender, to, amount);
+    function claimHeld(address) external {
+        _delegate(HOLDERS);
     }
 
     /// @notice Records the share price for the drawdown check.
-    function checkpoint() external nonReentrant {
-        _sync();
+    function checkpoint() external {
+        _delegate(HOLDERS);
     }
 
     /*//////////////////////////////////////////////////////////////
@@ -399,7 +419,7 @@ contract OpenVault is OpenVaultBase, IOpenVaultCore {
     ///         to the leader and the platform). Shares are not burned. USDC asked for lands a block later, so call
     ///         again after a call that paid nothing.
     function distribute(uint256) external returns (uint256) {
-        _delegate(QUEUE);
+        _delegate(HOLDERS);
     }
 
     /// @notice After a stop, anyone sells a quarter of an untracked spot token (one the NAV values at zero) on its
@@ -430,9 +450,8 @@ contract OpenVault is OpenVaultBase, IOpenVaultCore {
     }
 
     /// @notice During an emergency anyone can cancel resting orders by their HyperCore order id.
-    function emergencyCancel(uint32 asset, uint64 orderId) external {
-        if (!emergency) revert NotEmergency();
-        CoreWriterLib.cancelOrderByOrderId(asset, orderId);
+    function emergencyCancel(uint32, uint64) external {
+        _delegate(STOP);
     }
 
     /// @notice Anyone can bring money an API key moved within the vault's HyperCore account (an untracked Hyperliquid

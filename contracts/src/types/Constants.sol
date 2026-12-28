@@ -6,6 +6,8 @@ pragma solidity 0.8.28;
 
 /// @dev Basis points: 10,000 = 100%.
 uint256 constant BPS = 10_000;
+/// @dev Millionths: 1,000,000 = 100% (the platform entry fee's unit, so it can be set below 0.01%).
+uint256 constant PPM = 1_000_000;
 
 /// @dev USDC's token index on HyperCore.
 uint64 constant USDC_TOKEN = 0;

@@ -7,7 +7,14 @@ import {HLConstants} from "@hyper-evm-lib/src/common/HLConstants.sol";
 import {OpenVault} from "../src/OpenVault.sol";
 import {VaultFactory} from "../src/VaultFactory.sol";
 import {IOpenVault} from "../src/interfaces/IOpenVault.sol";
-import {FactoryLimits, TradingMode, VaultParams, VaultState, Withdrawal} from "../src/types/VaultTypes.sol";
+import {
+    FactoryLimits,
+    ReferralShares,
+    TradingMode,
+    VaultParams,
+    VaultState,
+    Withdrawal
+} from "../src/types/VaultTypes.sol";
 import {VaultTestBase} from "./utils/VaultTestBase.sol";
 
 /// @notice Guards, limits and small paths not covered by the flow tests.
@@ -371,16 +378,93 @@ contract FactoryEdgeCasesTest is VaultTestBase {
     function test_constructorGuards() public {
         address implementation = factory.implementation();
         vm.expectRevert(VaultFactory.ZeroAddress.selector);
-        new VaultFactory(address(0), owner, payable(address(feeRouter)), 0, 0, 0, 0, address(0), 0);
+        new VaultFactory(
+            address(0),
+            owner,
+            payable(address(feeRouter)),
+            0,
+            0,
+            0,
+            0,
+            address(0),
+            0,
+            address(referralRouter),
+            _referralShares()
+        );
         vm.expectRevert(VaultFactory.ZeroAddress.selector);
-        new VaultFactory(implementation, owner, payable(address(0)), 0, 0, 0, 0, address(0), 0);
+        new VaultFactory(
+            implementation,
+            owner,
+            payable(address(0)),
+            0,
+            0,
+            0,
+            0,
+            address(0),
+            0,
+            address(referralRouter),
+            _referralShares()
+        );
         vm.expectRevert(abi.encodeWithSelector(VaultFactory.InvalidParams.selector, "platformFeeShareBps"));
-        new VaultFactory(implementation, owner, payable(address(feeRouter)), 0, 0, 5001, 0, address(0), 0);
-        vm.expectRevert(abi.encodeWithSelector(VaultFactory.InvalidParams.selector, "platformEntryFeeBps"));
-        new VaultFactory(implementation, owner, payable(address(feeRouter)), 0, 0, 0, 101, address(0), 0);
-        VaultFactory withEntryFee =
-            new VaultFactory(implementation, owner, payable(address(feeRouter)), 0, 0, 0, 5, address(0), 0);
-        assertEq(withEntryFee.platformEntryFeeBps(), 5);
+        new VaultFactory(
+            implementation,
+            owner,
+            payable(address(feeRouter)),
+            0,
+            0,
+            5001,
+            0,
+            address(0),
+            0,
+            address(referralRouter),
+            _referralShares()
+        );
+        vm.expectRevert(abi.encodeWithSelector(VaultFactory.InvalidParams.selector, "platformEntryFeePpm"));
+        new VaultFactory(
+            implementation,
+            owner,
+            payable(address(feeRouter)),
+            0,
+            0,
+            0,
+            10_001,
+            address(0),
+            0,
+            address(referralRouter),
+            _referralShares()
+        );
+        VaultFactory withEntryFee = new VaultFactory(
+            implementation,
+            owner,
+            payable(address(feeRouter)),
+            0,
+            0,
+            0,
+            5,
+            address(0),
+            0,
+            address(referralRouter),
+            _referralShares()
+        );
+        assertEq(withEntryFee.platformEntryFeePpm(), 5);
+        vm.expectRevert(VaultFactory.ZeroAddress.selector);
+        new VaultFactory(
+            implementation, owner, payable(address(feeRouter)), 0, 0, 0, 0, address(0), 0, address(0), _referralShares()
+        );
+        vm.expectRevert(abi.encodeWithSelector(VaultFactory.InvalidParams.selector, "referralPerfShareBps"));
+        new VaultFactory(
+            implementation,
+            owner,
+            payable(address(feeRouter)),
+            0,
+            0,
+            0,
+            0,
+            address(0),
+            0,
+            address(referralRouter),
+            ReferralShares({creationBps: 0, entryBps: 0, perfBps: 10_001})
+        );
     }
 
     function test_platformEntryFee_goesToFeeRouterForNewVaultsOnly() public {
@@ -388,11 +472,11 @@ contract FactoryEdgeCasesTest is VaultTestBase {
 
         vm.prank(alice);
         vm.expectRevert();
-        factory.setPlatformEntryFee(30);
+        factory.setPlatformEntryFee(3000);
         vm.startPrank(owner);
-        vm.expectRevert(abi.encodeWithSelector(VaultFactory.InvalidParams.selector, "platformEntryFeeBps"));
-        factory.setPlatformEntryFee(101);
-        factory.setPlatformEntryFee(30);
+        vm.expectRevert(abi.encodeWithSelector(VaultFactory.InvalidParams.selector, "platformEntryFeePpm"));
+        factory.setPlatformEntryFee(10_001);
+        factory.setPlatformEntryFee(3000);
         vm.stopPrank();
 
         OpenVault vault = _createVault(TradingMode.Agent);

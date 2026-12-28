@@ -12,12 +12,21 @@ import {HyperCore} from "@hyper-evm-lib/test/simulation/HyperCore.sol";
 
 import {FeeRouter} from "../../src/FeeRouter.sol";
 import {OpenVault} from "../../src/OpenVault.sol";
+import {OpenVaultHolders} from "../../src/OpenVaultHolders.sol";
 import {OpenVaultOps} from "../../src/OpenVaultOps.sol";
 import {OpenVaultQueue} from "../../src/OpenVaultQueue.sol";
 import {OpenVaultStop} from "../../src/OpenVaultStop.sol";
+import {ReferralRouter} from "../../src/ReferralRouter.sol";
 import {VaultFactory} from "../../src/VaultFactory.sol";
 import {SPOT_ASSET_OFFSET} from "../../src/types/Constants.sol";
-import {AssetState, TrackedSpot, TradingMode, VaultParams, Withdrawal} from "../../src/types/VaultTypes.sol";
+import {
+    AssetState,
+    ReferralShares,
+    TrackedSpot,
+    TradingMode,
+    VaultParams,
+    Withdrawal
+} from "../../src/types/VaultTypes.sol";
 import {LateVaultCoreWriter, VAULT_TRANSFER_BLOCKS} from "../mocks/LateVaultCoreWriter.sol";
 import {MockCoreDepositWallet} from "../mocks/MockCoreDepositWallet.sol";
 import {MockUSDC} from "../mocks/MockUSDC.sol";
@@ -38,11 +47,15 @@ abstract contract VaultTestBase is Test {
     uint256 internal constant CREATION_FEE = 10e18;
     uint256 internal constant SEED = 1000e6;
     uint16 internal constant PLATFORM_FEE_SHARE_BPS = 2000;
+    uint16 internal constant REFERRAL_CREATION_SHARE_BPS = 5000;
+    uint16 internal constant REFERRAL_ENTRY_SHARE_BPS = 10_000;
+    uint16 internal constant REFERRAL_PERF_SHARE_BPS = 6000;
     uint64 internal constant BUILDER_MAX_FEE = 50;
 
     HyperCore internal hyperCore;
     IERC20 internal usdc;
     FeeRouter internal feeRouter;
+    ReferralRouter internal referralRouter;
     VaultFactory internal factory;
 
     address internal owner = makeAddr("owner");
@@ -79,9 +92,15 @@ abstract contract VaultTestBase is Test {
         );
 
         feeRouter = new FeeRouter(owner);
+        referralRouter = new ReferralRouter(owner);
         factory = new VaultFactory(
             address(
-                new OpenVault(address(new OpenVaultOps()), address(new OpenVaultQueue()), address(new OpenVaultStop()))
+                new OpenVault(
+                    address(new OpenVaultOps()),
+                    address(new OpenVaultQueue()),
+                    address(new OpenVaultStop()),
+                    address(new OpenVaultHolders())
+                )
             ),
             owner,
             payable(address(feeRouter)),
@@ -90,13 +109,25 @@ abstract contract VaultTestBase is Test {
             PLATFORM_FEE_SHARE_BPS,
             0,
             builder,
-            BUILDER_MAX_FEE
+            BUILDER_MAX_FEE,
+            address(referralRouter),
+            _referralShares()
         );
+        vm.prank(owner);
+        referralRouter.setFactory(address(factory), true);
 
         _fund(leader, 100_000e6);
         _fund(alice, 100_000e6);
         _fund(bob, 100_000e6);
         vm.deal(leader, 100e18);
+    }
+
+    function _referralShares() internal pure returns (ReferralShares memory) {
+        return ReferralShares({
+            creationBps: REFERRAL_CREATION_SHARE_BPS,
+            entryBps: REFERRAL_ENTRY_SHARE_BPS,
+            perfBps: REFERRAL_PERF_SHARE_BPS
+        });
     }
 
     function _fund(address user, uint256 amount) internal {
@@ -159,6 +190,18 @@ abstract contract VaultTestBase is Test {
 
     function _createVault(TradingMode mode) internal returns (OpenVault) {
         return _createVault(_params(mode));
+    }
+
+    /// @dev The same, created with referral code `code` (its owner becomes the vault's leader referrer).
+    function _createVault(VaultParams memory params, bytes32 code) internal returns (OpenVault vault) {
+        vm.prank(leader);
+        vault = OpenVault(payable(factory.createVault{value: CREATION_FEE}(params, SEED, code)));
+        _nextBlocks(1);
+        vault.activate();
+        _approveVault(vault, alice);
+        _approveVault(vault, bob);
+        _approveVault(vault, leader);
+        _nextBlocks(2);
     }
 
     function _approveVault(OpenVault vault, address user) internal {

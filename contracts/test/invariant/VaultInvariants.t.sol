@@ -14,6 +14,7 @@ import {HyperCore} from "@hyper-evm-lib/test/simulation/HyperCore.sol";
 import {OpenVault} from "../../src/OpenVault.sol";
 import {VaultFactory} from "../../src/VaultFactory.sol";
 import {IOpenVault} from "../../src/interfaces/IOpenVault.sol";
+import {IReferralRouter} from "../../src/interfaces/IReferralRouter.sol";
 import {PlatformParams, TrackedSpot, TradingMode, VaultParams, Withdrawal} from "../../src/types/VaultTypes.sol";
 import {VaultTestBase} from "../utils/VaultTestBase.sol";
 
@@ -33,6 +34,10 @@ contract VaultHandler is Test {
     address internal immutable platformOwner;
     address internal immutable stranger;
     address[] internal actors;
+    IReferralRouter internal immutable referralRouter;
+    /// @dev Owners of referral codes: `refs[0]` is the vault's leader referrer; none of them ever deposits.
+    address[] internal refs;
+    bytes32[] internal codes;
 
     /// @dev NAV the vault must have: start + settled deposits + injected PnL − everything owed to withdrawers.
     int256 public expectedNav;
@@ -91,6 +96,17 @@ contract VaultHandler is Test {
     ///      than performanceFeeBps of the holder's gain above their entry price to the leader and the platform.
     bool public feeOutsideProfit;
     uint256 public feesTaken;
+    /// @dev Referrals: USDC credited to referrers in the router (entry fees, and performance fees after a stop) and
+    ///      claimed from it; vault shares paid to referrers at withdrawals; set if a credit did not match the fee
+    ///      split the vault's settings give, or came from anyone but the router.
+    uint256 public referralUsdcCredited;
+    uint256 public referralUsdcClaimed;
+    uint256 public referralSharesPaid;
+    bool public referralMismatch;
+    /// @dev Set if an actor's referrer changed once set.
+    bool public referrerChanged;
+    mapping(address actor => address) public ghostReferrer;
+    uint256 public referralsSet;
     /// @dev Set if shares moved from one address to another.
     bool public sharesMoved;
     /// @dev Emergency bookkeeping.
@@ -120,9 +136,14 @@ contract VaultHandler is Test {
         address leader_,
         address[] memory actors_,
         VaultFactory factory_,
-        address platformOwner_
+        address platformOwner_,
+        address[] memory refs_,
+        bytes32[] memory codes_
     ) {
         vault = vault_;
+        refs = refs_;
+        codes = codes_;
+        referralRouter = IReferralRouter(vault_.referralRouter());
         hyperCore = hyperCore_;
         usdc = usdc_;
         leader = leader_;
@@ -166,12 +187,77 @@ contract VaultHandler is Test {
     }
 
     function deposit(uint256 actorSeed, uint256 amount) external watched {
-        _deposit(actors[actorSeed % actors.length], bound(amount, 1e6, 20_000e6));
+        _deposit(actors[actorSeed % actors.length], bound(amount, 1e6, 20_000e6), bytes32(0));
+    }
+
+    /// @dev An actor takes a referral code: through the router, or with a deposit (a third of the time with a code
+    ///      nobody owns, which must revert and change nothing). The first referrer stays.
+    function referral(uint256 actorSeed, uint256 codeSeed, uint256 amount) external watched {
+        address actor = actors[actorSeed % actors.length];
+        bytes32 code = codeSeed % 3 == 0 ? bytes32("nobody-owns-this") : codes[(codeSeed / 3) % codes.length];
+        address before = referralRouter.referrerOf(actor);
+        if (codeSeed % 2 == 0) {
+            vm.prank(actor);
+            try referralRouter.setReferrer(code) {
+                // A code nobody owns goes through only when a referrer is set already (nothing to do).
+                if (code == bytes32("nobody-owns-this") && before == address(0)) referralMismatch = true;
+            } catch {}
+        } else {
+            _deposit(actor, bound(amount, 1e6, 20_000e6), code);
+        }
+        address after_ = referralRouter.referrerOf(actor);
+        if (before != address(0) && after_ != before) referrerChanged = true;
+        if (before == address(0) && after_ != address(0)) {
+            if (code == bytes32("nobody-owns-this") || referralRouter.codeOwner(code) != after_) {
+                referralMismatch = true;
+            }
+            ghostReferrer[actor] = after_;
+            referralsSet++;
+        }
+    }
+
+    /// @dev A referrer claims what the router owes them.
+    function claimReferral(uint256 seed) external watched {
+        address ref = refs[seed % refs.length];
+        uint256 owed = referralRouter.usdcBalance(ref);
+        uint256 hypeOwed = referralRouter.hypeBalance(ref);
+        (uint256 before, uint256 hypeBefore) = (usdc.balanceOf(ref), ref.balance);
+        vm.prank(ref);
+        try referralRouter.claim(payable(ref)) {
+            if (usdc.balanceOf(ref) - before != owed || ref.balance - hypeBefore != hypeOwed) referralMismatch = true;
+            if (owed == 0 && hypeOwed == 0) referralMismatch = true;
+            referralUsdcClaimed += owed;
+        } catch {
+            if (owed != 0 || hypeOwed != 0) referralMismatch = true;
+        }
+    }
+
+    /// @dev Whom a fee `payer` pays now is shared with, as the vault resolves it.
+    function _referrerFor(address payer) internal view returns (address referrer) {
+        referrer = referralRouter.referrerOf(payer);
+        if (referrer == address(0)) referrer = vault.leaderReferrer();
+        if (referrer == payer) referrer = address(0);
+    }
+
+    /// @dev USDC credited to referrers by this call (router `Credited` events with the USDC token); a credit by anyone
+    ///      else, or for another vault, is a mismatch.
+    function _readCredits(Vm.Log[] memory logs) internal returns (uint256 credited) {
+        for (uint256 i = 0; i < logs.length; i++) {
+            if (logs[i].topics[0] != IReferralRouter.Credited.selector) continue;
+            if (logs[i].emitter != address(referralRouter)) {
+                referralMismatch = true;
+                continue;
+            }
+            if (address(uint160(uint256(logs[i].topics[2]))) != address(vault)) referralMismatch = true;
+            (, address token, uint256 amount) = abi.decode(logs[i].data, (uint8, address, uint256));
+            if (token == address(usdc)) credited += amount;
+        }
+        referralUsdcCredited += credited;
     }
 
     /// @dev The leader adds to their own stake, which makes room for others under the minimum leader share.
     function leaderDeposit(uint256 amount) external watched {
-        _deposit(leader, bound(amount, 1e6, 5000e6));
+        _deposit(leader, bound(amount, 1e6, 5000e6), bytes32(0));
     }
 
     /// @dev A deposit mints its shares at the live price and moves the USDC to HyperCore (after paying waiting
@@ -183,33 +269,57 @@ contract VaultHandler is Test {
     uint256 public inFlightBound;
     uint256 public inFlightBlock;
 
-    function _deposit(address actor, uint256 amount) internal {
+    function _deposit(address actor, uint256 amount, bytes32 code) internal {
         bool wasEmergency = vault.emergency();
         (uint256 before, uint256 stayers) = (_crystallizedPrice(), vault.totalSupply());
         uint256 sentBefore = _sentToCoreThisBlock();
+        // The referrer the fee goes to: the one the code sets now (if any and unset), else as the vault resolves it.
+        address referrer = _referrerFor(actor);
+        if (code != bytes32(0) && referralRouter.referrerOf(actor) == address(0)) {
+            address owner = referralRouter.codeOwner(code);
+            if (owner != address(0) && owner != actor) referrer = owner;
+        }
         vm.recordLogs();
         vm.prank(actor);
-        try vault.deposit(amount, type(uint256).max) {
+        bool ok;
+        if (code == bytes32(0)) {
+            try vault.deposit(amount, type(uint256).max) {
+                ok = true;
+            } catch {}
+        } else {
+            try vault.deposit(amount, type(uint256).max, code) {
+                ok = true;
+            } catch {}
+        }
+        if (ok) {
             if (wasEmergency) depositAfterEmergency = true;
-            platformFeesPaid += amount * vault.platformEntryFeeBps() / BPS;
+            uint256 fee = amount * vault.platformEntryFeePpm() / 1_000_000;
+            uint256 part = referrer == address(0) ? 0 : fee * vault.referralEntryShareBps() / BPS;
+            platformFeesPaid += fee - part;
+            Vm.Log[] memory logs = vm.getRecordedLogs();
+            if (_readCredits(logs) != part) referralMismatch = true;
             // What it sent to HyperCore never comes out of USDC owed to withdrawers.
             if (_sentToCoreThisBlock() > sentBefore && usdc.balanceOf(address(vault)) < vault.totalOwed()) {
                 owedUsdcRedeployed = true;
             }
-            _afterQueueCall(before, stayers);
+            _afterQueueCall(before, stayers, logs);
             // Until HyperCore shows the deposit the NAV counts it in flight, for at most CORE_CREDIT_BLOCKS; a loss
             // over half of it within them would hide its landing (a bound the vault accepts, see _inFlight); then the
             // depositor's shares wait one more block before they can be withdrawn. Calls inside that window are
             // covered by test/audit/C1_InFlightDoubleCount.t.sol: here, a random wait made the NAV ghost drift with
             // the simulator's credit timing (open-risks R5).
             _nextBlocks(_creditBlocks() + 1);
-        } catch {}
+        }
     }
 
     /// @dev Reads what a call did (deposits, withdrawals, payouts) and checks the price for the holders who stayed:
     ///      it may not fall, and may rise only by what newcomers and leavers left behind.
     function _afterQueueCall(uint256 before, uint256 holdersBefore) internal {
-        Vm.Log[] memory logs = vm.getRecordedLogs();
+        _afterQueueCall(before, holdersBefore, vm.getRecordedLogs());
+    }
+
+    /// @dev The same on logs already taken (a deposit reads its referral credit from them first).
+    function _afterQueueCall(uint256 before, uint256 holdersBefore, Vm.Log[] memory logs) internal {
         (uint256 gain, uint256 minted) = _readDeposits(logs, before);
         gain += _readSettlements(logs, before);
         _readPayouts(logs);
@@ -249,6 +359,8 @@ contract VaultHandler is Test {
         (uint256 before, uint256 stayers) = (_crystallizedPrice(), vault.totalSupply());
         (uint256 entry, uint256 routerBefore, uint256 leaderBefore) =
             (vault.entryPrice(actor), vault.balanceOf(feeRouter), vault.balanceOf(leader));
+        address referrer = _referrerFor(actor);
+        uint256 refBefore = referrer == address(0) ? 0 : vault.balanceOf(referrer);
         vm.recordLogs();
         vm.prank(actor);
         try vault.withdraw(shares, 0, new uint32[](0)) returns (uint256 id) {
@@ -256,7 +368,7 @@ contract VaultHandler is Test {
             requestShares[id] = shares;
             requestPrice[id] = before;
             if (actor == leader) _checkLeaderShare();
-            else _checkPerformanceFee(shares, before, entry, routerBefore, leaderBefore);
+            else _checkPerformanceFee(shares, before, entry, routerBefore, leaderBefore, referrer, refBefore);
             _afterQueueCall(before, stayers);
             _nextBlocks(2); // the USDC asked for it lands on HyperEVM
         } catch {}
@@ -691,7 +803,7 @@ contract VaultHandler is Test {
     function _platformOwnerChanges(uint256 which, uint256 arg) internal {
         vm.startPrank(platformOwner);
         if (which == 12) {
-            try factory.setPlatformEntryFee(uint16(bound(arg, 0, 100))) {} catch {}
+            try factory.setPlatformEntryFee(uint32(bound(arg, 0, 10_000))) {} catch {}
             try factory.setPlatformFeeShare(uint16(bound(arg, 0, 5000))) {} catch {}
         } else {
             try factory.setFeeRouter(payable(address(uint160(arg | 1)))) {} catch {}
@@ -723,7 +835,7 @@ contract VaultHandler is Test {
             vault.platformFeeShareBps(),
             vault.builder(),
             vault.builderMaxFeeRate(),
-            vault.platformEntryFeeBps(),
+            vault.platformEntryFeePpm(),
             vault.activated(),
             vault.emergency(),
             vault.agent(),
@@ -770,7 +882,16 @@ contract VaultHandler is Test {
                         (, uint256 setAside) = abi.decode(logs[j].data, (uint256, uint256));
                         expectedNav -= int256(setAside);
                     }
+                    // The platform's part of a performance fee paid in USDC here (after the referrer's part).
+                    if (
+                        logs[j].emitter == address(vault)
+                            && logs[j].topics[0] == IOpenVault.PerformanceFeeTaken.selector
+                    ) {
+                        (, uint256 platformUsdc,) = abi.decode(logs[j].data, (uint256, uint256, uint256));
+                        platformFeesPaid += platformUsdc;
+                    }
                 }
+                _readCredits(logs);
                 distributionDone =
                     paid == 0 && vault.paidPerShare() != 0 && vault.distributeCursor() >= vault.holderCount();
             } catch {}
@@ -788,19 +909,27 @@ contract VaultHandler is Test {
     }
 
     /// @dev A depositor's withdrawal of `shares` at `price` moved exactly performanceFeeBps of their gain above
-    ///      `entry` (in shares, rounded down) to the leader and the platform, and nothing when there was no gain.
+    ///      `entry` (in shares, rounded down) to the leader and the platform, and nothing when there was no gain. The
+    ///      platform's part is split with `referrer` (the holder's, else the leader's) by `referralPerfShareBps`; the
+    ///      leader's part is the same with or without one.
     function _checkPerformanceFee(
         uint256 shares,
         uint256 price,
         uint256 entry,
         uint256 routerBefore,
-        uint256 leaderBefore
+        uint256 leaderBefore,
+        address referrer,
+        uint256 refBefore
     ) internal {
         uint256 due = price > entry ? shares * ((price - entry) * vault.performanceFeeBps()) / (price * BPS) : 0;
         uint256 platform = due * vault.platformFeeShareBps() / BPS;
+        uint256 part = referrer == address(0) ? 0 : platform * vault.referralPerfShareBps() / BPS;
         uint256 toRouter = vault.balanceOf(feeRouter) - routerBefore;
         uint256 toLeader = vault.balanceOf(leader) - leaderBefore;
-        if (_diff(toRouter, platform) > 1 || _diff(toLeader, due - platform) > 1) feeOutsideProfit = true;
+        uint256 toReferrer = referrer == address(0) ? 0 : vault.balanceOf(referrer) - refBefore;
+        if (_diff(toRouter, platform - part) > 1 || _diff(toLeader, due - platform) > 1) feeOutsideProfit = true;
+        if (_diff(toReferrer, part) > 1) referralMismatch = true;
+        referralSharesPaid += toReferrer;
         if (due > 0) feesTaken++;
         routerSharesSeen = vault.balanceOf(feeRouter);
     }
@@ -878,20 +1007,31 @@ contract VaultHandler is Test {
 
 contract VaultInvariantTest is VaultTestBase {
     /// @dev Platform fee on deposits (to the FeeRouter) and the leader's minimum share used by this campaign.
-    uint16 internal constant PLATFORM_ENTRY_FEE_BPS = 20;
+    uint32 internal constant PLATFORM_ENTRY_FEE_PPM = 2000;
     uint16 internal constant MIN_LEADER_SHARE_BPS = 500;
 
     VaultHandler internal handler;
     OpenVault internal vault;
     address[] internal actors;
+    address[] internal refs;
+    bytes32[] internal codes;
 
     function setUp() public override {
         super.setUp();
         vm.prank(owner);
-        factory.setPlatformEntryFee(PLATFORM_ENTRY_FEE_BPS);
+        factory.setPlatformEntryFee(PLATFORM_ENTRY_FEE_PPM);
         VaultParams memory params = _params(TradingMode.Agent);
         params.minLeaderShareBps = MIN_LEADER_SHARE_BPS;
-        vault = _createVault(params);
+        // Two referral codes; the vault is created with the first, so it has a leader referrer.
+        refs.push(makeAddr("refA"));
+        refs.push(makeAddr("refB"));
+        codes.push(bytes32("ref-a"));
+        codes.push(bytes32("ref-b"));
+        vm.prank(refs[0]);
+        referralRouter.register("ref-a");
+        vm.prank(refs[1]);
+        referralRouter.register("ref-b");
+        vault = _createVault(params, codes[0]);
         _mockOraclePx(HYPE_PERP, HYPE_ORACLE_RAW);
         CoreSimulatorLib.setMarkPx(HYPE_PERP, HYPE_ORACLE_RAW);
         CoreSimulatorLib.forcePerpLeverage(address(vault), HYPE_PERP, 5);
@@ -901,9 +1041,9 @@ contract VaultInvariantTest is VaultTestBase {
         actors.push(makeAddr("carol"));
         _fund(actors[2], 100_000e6);
         _approveVault(vault, actors[2]);
-        handler = new VaultHandler(vault, hyperCore, usdc, leader, actors, factory, owner);
+        handler = new VaultHandler(vault, hyperCore, usdc, leader, actors, factory, owner, refs, codes);
 
-        bytes4[] memory selectors = new bytes4[](19);
+        bytes4[] memory selectors = new bytes4[](21);
         selectors[0] = VaultHandler.deposit.selector;
         selectors[1] = VaultHandler.withdraw.selector;
         selectors[2] = VaultHandler.process.selector;
@@ -923,6 +1063,8 @@ contract VaultInvariantTest is VaultTestBase {
         selectors[16] = VaultHandler.emergencyClose.selector;
         selectors[17] = VaultHandler.outsiderPokes.selector;
         selectors[18] = VaultHandler.closeFor.selector;
+        selectors[19] = VaultHandler.referral.selector;
+        selectors[20] = VaultHandler.claimReferral.selector;
         targetSelector(FuzzSelector({addr: address(handler), selectors: selectors}));
         targetContract(address(handler));
     }
@@ -994,6 +1136,10 @@ contract VaultInvariantTest is VaultTestBase {
             + vault.balanceOf(vault.DEAD_ADDRESS()) + vault.balanceOf(address(vault));
         for (uint256 i = 0; i < handler.actorCount(); i++) {
             sum += vault.balanceOf(handler.actorAt(i));
+        }
+        // Referrers hold their part of the platform's performance-fee shares.
+        for (uint256 i = 0; i < refs.length; i++) {
+            sum += vault.balanceOf(refs[i]);
         }
         assertEq(vault.totalSupply(), sum);
         assertEq(vault.balanceOf(address(vault)), 0, "the vault holds no shares of its own");
@@ -1067,10 +1213,31 @@ contract VaultInvariantTest is VaultTestBase {
     }
 
     /// @notice The FeeRouter only ever gains: its vault shares and USDC never fall, and its USDC is exactly the
-    ///         platform entry fee on every deposit.
+    ///         platform's part of the entry fee on every deposit (and of performance fees paid after a stop), after
+    ///         the referrers' parts.
     function invariant_feeRouterOnlyGains() public view {
         assertFalse(handler.feeRouterLost(), "the FeeRouter lost shares or USDC");
-        assertEq(usdc.balanceOf(address(feeRouter)), handler.platformFeesPaid(), "FeeRouter USDC != entry fees");
+        assertEq(usdc.balanceOf(address(feeRouter)), handler.platformFeesPaid(), "FeeRouter USDC != platform fees");
+    }
+
+    /// @notice Referrals: every credit in the router is the referrer's share of a platform fee the vault's settings
+    ///         give (entry share of the platform entry fee, performance share of the platform's part), with one
+    ///         referrer per fee (the holder's own, else the leader's); the router owes exactly what was credited and
+    ///         not claimed, holds at least that much, and a referrer set once never changes.
+    function invariant_referralLedger() public view {
+        assertFalse(handler.referralMismatch(), "a referral credit or claim did not match");
+        assertFalse(handler.referrerChanged(), "a referrer changed once set");
+        assertEq(
+            referralRouter.totalUsdc(),
+            handler.referralUsdcCredited() - handler.referralUsdcClaimed(),
+            "router owes != credited - claimed"
+        );
+        assertGe(usdc.balanceOf(address(referralRouter)), referralRouter.totalUsdc(), "router short of USDC");
+        uint256 owed;
+        for (uint256 i = 0; i < refs.length; i++) {
+            owed += referralRouter.usdcBalance(refs[i]);
+        }
+        assertEq(owed, referralRouter.totalUsdc(), "sum of balances != total");
     }
 
     /// @notice Shares never move between addresses: the performance fee cannot be shed or netted by moving them.
@@ -1109,7 +1276,7 @@ contract VaultInvariantTest is VaultTestBase {
     function invariant_outsidersChangeNothing() public view {
         assertFalse(handler.outsiderChangedSomething(), "an outsider call went through or changed a setting");
         assertEq(vault.leader(), leader);
-        assertEq(vault.platformEntryFeeBps(), PLATFORM_ENTRY_FEE_BPS);
+        assertEq(vault.platformEntryFeePpm(), PLATFORM_ENTRY_FEE_PPM);
         assertEq(vault.platformFeeShareBps(), PLATFORM_FEE_SHARE_BPS);
         assertEq(vault.feeRouter(), address(feeRouter));
     }
@@ -1137,5 +1304,8 @@ contract VaultInvariantTest is VaultTestBase {
         emit log_named_uint("emergency stops", handler.emergencies());
         emit log_named_uint("performance fees taken", handler.feesTaken());
         emit log_named_uint("key rotations", handler.rotations());
+        emit log_named_uint("referrers set", handler.referralsSet());
+        emit log_named_uint("referral USDC credited", handler.referralUsdcCredited());
+        emit log_named_uint("referral shares paid", handler.referralSharesPaid());
     }
 }

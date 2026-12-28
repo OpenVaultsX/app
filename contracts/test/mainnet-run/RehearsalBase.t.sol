@@ -6,13 +6,15 @@ import {Test, console} from "forge-std/Test.sol";
 
 import {FeeRouter} from "../../src/FeeRouter.sol";
 import {OpenVault} from "../../src/OpenVault.sol";
+import {OpenVaultHolders} from "../../src/OpenVaultHolders.sol";
 import {OpenVaultOps} from "../../src/OpenVaultOps.sol";
 import {OpenVaultQueue} from "../../src/OpenVaultQueue.sol";
 import {OpenVaultStop} from "../../src/OpenVaultStop.sol";
+import {ReferralRouter} from "../../src/ReferralRouter.sol";
 import {VaultAccount} from "../../src/VaultAccount.sol";
 import {VaultAccountFactory} from "../../src/VaultAccountFactory.sol";
 import {VaultFactory} from "../../src/VaultFactory.sol";
-import {TradingMode, VaultParams, Withdrawal} from "../../src/types/VaultTypes.sol";
+import {ReferralShares, TradingMode, VaultParams, Withdrawal} from "../../src/types/VaultTypes.sol";
 import {MockUSDC} from "../mocks/MockUSDC.sol";
 import {
     CoreModel,
@@ -75,11 +77,29 @@ abstract contract RehearsalBase is Test {
 
         feeRouter = new FeeRouter(w1);
         address implementation = address(
-            new OpenVault(address(new OpenVaultOps()), address(new OpenVaultQueue()), address(new OpenVaultStop()))
+            new OpenVault(
+                address(new OpenVaultOps()),
+                address(new OpenVaultQueue()),
+                address(new OpenVaultStop()),
+                address(new OpenVaultHolders())
+            )
         );
         factory = new VaultFactory(
-            implementation, w1, payable(address(feeRouter)), CREATION_FEE, MIN_CORE_GAS, 500, 1, address(0), 50
+            implementation,
+            w1,
+            payable(address(feeRouter)),
+            CREATION_FEE,
+            MIN_CORE_GAS,
+            500,
+            1,
+            address(0),
+            50,
+            address(new ReferralRouter(w1)),
+            ReferralShares({creationBps: 5000, entryBps: 10_000, perfBps: 6000})
         );
+        ReferralRouter referrals = ReferralRouter(factory.referralRouter());
+        vm.prank(w1);
+        referrals.setFactory(address(factory), true);
         accounts = new VaultAccountFactory(address(new VaultAccount()), w1, address(feeRouter), 1);
         vm.startPrank(w1);
         factory.setSpotMarket(107, HYPE, true);

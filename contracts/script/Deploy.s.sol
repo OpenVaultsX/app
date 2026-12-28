@@ -5,30 +5,36 @@ import {console} from "forge-std/Script.sol";
 
 import {FeeRouter} from "../src/FeeRouter.sol";
 import {OpenVault} from "../src/OpenVault.sol";
+import {OpenVaultHolders} from "../src/OpenVaultHolders.sol";
 import {OpenVaultOps} from "../src/OpenVaultOps.sol";
 import {OpenVaultQueue} from "../src/OpenVaultQueue.sol";
 import {OpenVaultStop} from "../src/OpenVaultStop.sol";
+import {ReferralRouter} from "../src/ReferralRouter.sol";
 import {VaultAccount} from "../src/VaultAccount.sol";
 import {VaultAccountFactory} from "../src/VaultAccountFactory.sol";
 import {VaultFactory} from "../src/VaultFactory.sol";
 import {VaultProfiles} from "../src/VaultProfiles.sol";
-import {PlatformTunables} from "../src/types/VaultTypes.sol";
+import {PlatformTunables, ReferralShares} from "../src/types/VaultTypes.sol";
 
 import {SafeBatchWriter} from "./SafeBatch.s.sol";
 
 /// @notice Deploys the vault system: the libraries CoreValuation, CoreOrders and CoreRecovery (linked by forge, which
-///         deploys them first), OpenVaultOps, OpenVaultQueue, OpenVaultStop, the OpenVault implementation, VaultFactory
-///         and VaultProfiles; FeeRouter and VaultAccountFactory (with its VaultAccount implementation) are deployed or
-///         reused. Every owned contract is created with OWNER as its owner, so nothing is left to transfer.
+///         deploys them first), OpenVaultOps, OpenVaultQueue, OpenVaultStop, OpenVaultHolders, the OpenVault
+///         implementation, VaultFactory and VaultProfiles; FeeRouter, ReferralRouter and VaultAccountFactory (with its
+///         VaultAccount implementation) are deployed or reused. Every owned contract is created with OWNER as its owner, so nothing is left to transfer.
 ///         Writes `deployments/<chainId>.json` for the web app (the previous file of that chain is kept in
 ///         `deployments/previous/`), the full record in `deployments/detail/<chainId>.json`, and Safe Transaction
 ///         Builder batches in `deployments/safe/`: the allowlist (ALLOWLIST) and owner calls after the deploy, if any.
 /// @dev Required (no defaults, so nothing is deployed with a value nobody chose): OWNER (the Safe), CREATION_FEE
-///      (HYPE wei), MIN_CORE_GAS (HYPE wei), PLATFORM_FEE_SHARE_BPS, PLATFORM_ENTRY_FEE_BPS, BUILDER,
-///      BUILDER_MAX_FEE_RATE (tenths of a bp, at most VaultFactory.MAX_BUILDER_FEE_RATE).
-///      FEE_ROUTER / ACCOUNT_FACTORY: an existing contract to reuse, or 0x0 to deploy a new one; unset means new
-///      (the devnet). On mainnet (chain 999) both must be set explicitly, and ALLOWLIST too. A new VaultAccountFactory
-///      needs ACCOUNT_ENTRY_FEE_BPS.
+///      (HYPE wei), MIN_CORE_GAS (HYPE wei), PLATFORM_FEE_SHARE_BPS, PLATFORM_ENTRY_FEE_PPM (millionths: 100 =
+///      0.01%), BUILDER, BUILDER_MAX_FEE_RATE (tenths of a bp, at most VaultFactory.MAX_BUILDER_FEE_RATE),
+///      REFERRAL_CREATION_SHARE_BPS, REFERRAL_ENTRY_SHARE_BPS, REFERRAL_PERF_SHARE_BPS (referrers' shares of the
+///      platform's part of each fee, each at most VaultFactory.MAX_REFERRAL_SHARE_BPS).
+///      FEE_ROUTER / ACCOUNT_FACTORY / REFERRAL_ROUTER: an existing contract to reuse, or 0x0 to deploy a new one;
+///      unset means new (the devnet). On mainnet (chain 999) all three must be set explicitly, and ALLOWLIST too. A
+///      new VaultAccountFactory needs ACCOUNT_ENTRY_FEE_BPS. A ReferralRouter must allow the new factory
+///      (`setFactory`): the script sends that call itself when the broadcaster is the router's owner (the devnet),
+///      otherwise it goes into the owner-calls batch.
 ///      Mainnet guards: BUILDER 0x0 is refused unless ALLOW_NO_BUILDER=true; an OWNER without code (not a Safe) is
 ///      refused unless ALLOW_EOA_OWNER=true.
 ///      Optional owner calls, written to the owner-calls batch (each checked here against the new factory first):
@@ -45,11 +51,13 @@ contract Deploy is SafeBatchWriter {
         uint256 creationFee;
         uint256 minCoreGas;
         uint16 platformFeeShareBps;
-        uint16 platformEntryFeeBps;
+        uint32 platformEntryFeePpm;
         address builder;
         uint64 builderMaxFeeRate;
         address feeRouter; // 0 = deploy a new one
         address accountFactory; // 0 = deploy a new one
+        address referralRouter; // 0 = deploy a new one
+        ReferralShares referralShares;
     }
 
     struct Deployed {
@@ -57,13 +65,16 @@ contract Deploy is SafeBatchWriter {
         OpenVaultOps ops;
         OpenVaultQueue queue;
         OpenVaultStop stop;
+        OpenVaultHolders holders;
         OpenVault implementation;
         VaultFactory factory;
         address accountImplementation;
         VaultAccountFactory accountFactory;
         VaultProfiles vaultProfiles;
+        ReferralRouter referralRouter;
         bool newFeeRouter;
         bool newAccountFactory;
+        bool newReferralRouter;
         uint256 startBlock;
     }
 
@@ -90,13 +101,19 @@ contract Deploy is SafeBatchWriter {
         cfg.creationFee = vm.envUint("CREATION_FEE");
         cfg.minCoreGas = vm.envUint("MIN_CORE_GAS");
         cfg.platformFeeShareBps = _u16(vm.envUint("PLATFORM_FEE_SHARE_BPS"), "PLATFORM_FEE_SHARE_BPS");
-        cfg.platformEntryFeeBps = _u16(vm.envUint("PLATFORM_ENTRY_FEE_BPS"), "PLATFORM_ENTRY_FEE_BPS");
+        cfg.platformEntryFeePpm = _u32(vm.envUint("PLATFORM_ENTRY_FEE_PPM"), "PLATFORM_ENTRY_FEE_PPM");
         cfg.builder = vm.envAddress("BUILDER");
         uint256 rate = vm.envUint("BUILDER_MAX_FEE_RATE");
         require(rate <= type(uint64).max, "BUILDER_MAX_FEE_RATE too large");
         cfg.builderMaxFeeRate = uint64(rate);
         cfg.feeRouter = vm.envOr("FEE_ROUTER", address(0));
         cfg.accountFactory = vm.envOr("ACCOUNT_FACTORY", address(0));
+        cfg.referralRouter = vm.envOr("REFERRAL_ROUTER", address(0));
+        cfg.referralShares = ReferralShares({
+            creationBps: _u16(vm.envUint("REFERRAL_CREATION_SHARE_BPS"), "REFERRAL_CREATION_SHARE_BPS"),
+            entryBps: _u16(vm.envUint("REFERRAL_ENTRY_SHARE_BPS"), "REFERRAL_ENTRY_SHARE_BPS"),
+            perfBps: _u16(vm.envUint("REFERRAL_PERF_SHARE_BPS"), "REFERRAL_PERF_SHARE_BPS")
+        });
     }
 
     function _checkConfig(Config memory cfg) internal view {
@@ -106,6 +123,12 @@ contract Deploy is SafeBatchWriter {
             "BUILDER_MAX_FEE_RATE above MAX_BUILDER_FEE_RATE (100 = 0.1%)"
         );
         if (cfg.builder != address(0)) require(cfg.builderMaxFeeRate > 0, "BUILDER set with BUILDER_MAX_FEE_RATE 0");
+        require(cfg.platformEntryFeePpm <= 10_000, "PLATFORM_ENTRY_FEE_PPM above MAX_PLATFORM_ENTRY_FEE_PPM (1%)");
+        require(
+            cfg.referralShares.creationBps <= 10_000 && cfg.referralShares.entryBps <= 10_000
+                && cfg.referralShares.perfBps <= 10_000,
+            "REFERRAL_*_SHARE_BPS above MAX_REFERRAL_SHARE_BPS (10000 = 100%)"
+        );
 
         if (block.chainid == MAINNET) {
             require(
@@ -117,8 +140,8 @@ contract Deploy is SafeBatchWriter {
                 "mainnet: OWNER has no code (not a Safe). ALLOW_EOA_OWNER=true only for a rehearsal"
             );
             require(
-                vm.envExists("FEE_ROUTER") && vm.envExists("ACCOUNT_FACTORY"),
-                "mainnet: set FEE_ROUTER and ACCOUNT_FACTORY (existing address to reuse, or 0x0 for new)"
+                vm.envExists("FEE_ROUTER") && vm.envExists("ACCOUNT_FACTORY") && vm.envExists("REFERRAL_ROUTER"),
+                "mainnet: set FEE_ROUTER, ACCOUNT_FACTORY and REFERRAL_ROUTER (existing address to reuse, or 0x0 for new)"
             );
             require(vm.envExists("ALLOWLIST"), "mainnet: set ALLOWLIST (script/allowlist/mainnet.json)");
         }
@@ -126,6 +149,10 @@ contract Deploy is SafeBatchWriter {
         if (cfg.feeRouter != address(0)) {
             require(cfg.feeRouter.code.length > 0, "FEE_ROUTER has no code on this chain");
             require(FeeRouter(payable(cfg.feeRouter)).owner() == cfg.owner, "FEE_ROUTER owner is not OWNER");
+        }
+        if (cfg.referralRouter != address(0)) {
+            require(cfg.referralRouter.code.length > 0, "REFERRAL_ROUTER has no code on this chain");
+            require(ReferralRouter(cfg.referralRouter).owner() == cfg.owner, "REFERRAL_ROUTER owner is not OWNER");
         }
         if (cfg.accountFactory != address(0)) {
             require(cfg.accountFactory.code.length > 0, "ACCOUNT_FACTORY has no code on this chain");
@@ -139,12 +166,14 @@ contract Deploy is SafeBatchWriter {
 
     /*////// Deploy //////*/
 
-    /// @dev Order kept from the earlier script when both optional contracts are new (the devnet's addresses depend on
-    ///      it): FeeRouter, OpenVaultOps, OpenVaultQueue, OpenVaultStop, OpenVault, VaultFactory, VaultAccount,
-    ///      VaultAccountFactory, VaultProfiles. Forge deploys the linked libraries before all of them.
+    /// @dev Order kept from the earlier script when the optional contracts are new (the devnet's addresses depend on
+    ///      it): FeeRouter, OpenVaultOps, OpenVaultQueue, OpenVaultStop, OpenVaultHolders, ReferralRouter, OpenVault,
+    ///      VaultFactory, VaultAccount, VaultAccountFactory, VaultProfiles. Forge deploys the linked libraries before
+    ///      all of them.
     function _deploy(Config memory cfg) internal returns (Deployed memory d) {
         d.newFeeRouter = cfg.feeRouter == address(0);
         d.newAccountFactory = cfg.accountFactory == address(0);
+        d.newReferralRouter = cfg.referralRouter == address(0);
         uint16 accountEntryFeeBps;
         if (d.newAccountFactory) {
             accountEntryFeeBps = _u16(vm.envUint("ACCOUNT_ENTRY_FEE_BPS"), "ACCOUNT_ENTRY_FEE_BPS");
@@ -156,7 +185,10 @@ contract Deploy is SafeBatchWriter {
         d.ops = new OpenVaultOps();
         d.queue = new OpenVaultQueue();
         d.stop = new OpenVaultStop();
-        d.implementation = new OpenVault(address(d.ops), address(d.queue), address(d.stop));
+        d.holders = new OpenVaultHolders();
+        d.referralRouter =
+            d.newReferralRouter ? new ReferralRouter(cfg.owner) : ReferralRouter(payable(cfg.referralRouter));
+        d.implementation = new OpenVault(address(d.ops), address(d.queue), address(d.stop), address(d.holders));
         d.factory = new VaultFactory(
             address(d.implementation),
             cfg.owner,
@@ -164,9 +196,11 @@ contract Deploy is SafeBatchWriter {
             cfg.creationFee,
             cfg.minCoreGas,
             cfg.platformFeeShareBps,
-            cfg.platformEntryFeeBps,
+            cfg.platformEntryFeePpm,
             cfg.builder,
-            cfg.builderMaxFeeRate
+            cfg.builderMaxFeeRate,
+            address(d.referralRouter),
+            cfg.referralShares
         );
         if (d.newAccountFactory) {
             d.accountImplementation = address(new VaultAccount());
@@ -177,6 +211,10 @@ contract Deploy is SafeBatchWriter {
             d.accountImplementation = d.accountFactory.implementation();
         }
         d.vaultProfiles = new VaultProfiles(address(d.factory));
+        // The router must allow the factory before anyone creates a vault. The broadcaster can do it only when it is
+        // the owner (the devnet); otherwise the Safe does (owner-calls batch).
+        (, address broadcaster,) = vm.readCallers();
+        if (broadcaster == cfg.owner) d.referralRouter.setFactory(address(d.factory), true);
         vm.stopBroadcast();
     }
 
@@ -189,9 +227,16 @@ contract Deploy is SafeBatchWriter {
         require(f.builder() == cfg.builder && f.builderMaxFeeRate() == cfg.builderMaxFeeRate, "factory builder");
         require(f.creationFee() == cfg.creationFee && f.minCoreGas() == cfg.minCoreGas, "factory fees");
         require(
-            f.platformFeeShareBps() == cfg.platformFeeShareBps && f.platformEntryFeeBps() == cfg.platformEntryFeeBps,
+            f.platformFeeShareBps() == cfg.platformFeeShareBps && f.platformEntryFeePpm() == cfg.platformEntryFeePpm,
             "factory platform fees"
         );
+        (uint16 creationBps, uint16 entryBps, uint16 perfBps) = f.referralShares();
+        require(
+            f.referralRouter() == address(d.referralRouter) && creationBps == cfg.referralShares.creationBps
+                && entryBps == cfg.referralShares.entryBps && perfBps == cfg.referralShares.perfBps,
+            "factory referrals"
+        );
+        require(d.referralRouter.owner() == cfg.owner, "ReferralRouter owner");
         require(!f.creationPaused(), "factory paused");
         PlatformTunables memory t = f.tunables();
         require(
@@ -201,7 +246,7 @@ contract Deploy is SafeBatchWriter {
         );
         require(
             d.implementation.OPS() == address(d.ops) && d.implementation.QUEUE() == address(d.queue)
-                && d.implementation.STOP() == address(d.stop),
+                && d.implementation.STOP() == address(d.stop) && d.implementation.HOLDERS() == address(d.holders),
             "implementation modules"
         );
         require(address(d.vaultProfiles.factory()) == address(f), "VaultProfiles factory");
@@ -238,6 +283,7 @@ contract Deploy is SafeBatchWriter {
         vm.serializeAddress(key, "implementation", address(d.implementation));
         vm.serializeAddress(key, "accountFactory", address(d.accountFactory));
         vm.serializeAddress(key, "vaultProfiles", address(d.vaultProfiles));
+        vm.serializeAddress(key, "referralRouter", address(d.referralRouter));
         string memory json = vm.serializeAddress(key, "factory", address(d.factory));
         vm.writeJson(json, path);
         console.log("Written to", path);
@@ -252,6 +298,9 @@ contract Deploy is SafeBatchWriter {
         vm.serializeAddress(detailKey, "openVaultOps", address(d.ops));
         vm.serializeAddress(detailKey, "openVaultQueue", address(d.queue));
         vm.serializeAddress(detailKey, "openVaultStop", address(d.stop));
+        vm.serializeAddress(detailKey, "openVaultHolders", address(d.holders));
+        vm.serializeAddress(detailKey, "referralRouter", address(d.referralRouter));
+        vm.serializeBool(detailKey, "referralRouterReused", !d.newReferralRouter);
         vm.serializeAddress(detailKey, "vaultProfiles", address(d.vaultProfiles));
         vm.serializeAddress(detailKey, "feeRouter", address(d.feeRouter));
         vm.serializeBool(detailKey, "feeRouterReused", !d.newFeeRouter);
@@ -263,7 +312,10 @@ contract Deploy is SafeBatchWriter {
         vm.serializeUint(detailKey, "creationFee", cfg.creationFee);
         vm.serializeUint(detailKey, "minCoreGas", cfg.minCoreGas);
         vm.serializeUint(detailKey, "platformFeeShareBps", cfg.platformFeeShareBps);
-        string memory detail = vm.serializeUint(detailKey, "platformEntryFeeBps", cfg.platformEntryFeeBps);
+        vm.serializeUint(detailKey, "referralCreationShareBps", cfg.referralShares.creationBps);
+        vm.serializeUint(detailKey, "referralEntryShareBps", cfg.referralShares.entryBps);
+        vm.serializeUint(detailKey, "referralPerfShareBps", cfg.referralShares.perfBps);
+        string memory detail = vm.serializeUint(detailKey, "platformEntryFeePpm", cfg.platformEntryFeePpm);
         vm.createDir(string.concat(root, "/detail"), true);
         string memory detailPath = string.concat(root, "/detail/", chain, ".json");
         vm.writeJson(detail, detailPath);
@@ -338,6 +390,14 @@ contract Deploy is SafeBatchWriter {
             count++;
         }
 
+        if (!d.referralRouter.isFactory(address(d.factory))) {
+            bytes memory call = abi.encodeCall(ReferralRouter.setFactory, (address(d.factory), true));
+            _tryAsOwner(cfg.owner, address(d.referralRouter), call);
+            txs = _append(txs, _rawTx(address(d.referralRouter), call));
+            what = string.concat(what, "ReferralRouter.setFactory(", vm.toString(address(d.factory)), ", true); ");
+            count++;
+        }
+
         if (vm.envExists("OLD_FACTORY")) {
             address old = vm.envAddress("OLD_FACTORY");
             require(old != address(d.factory), "OLD_FACTORY is the new factory");
@@ -385,6 +445,8 @@ contract Deploy is SafeBatchWriter {
         console.log("  OpenVaultOps         ", address(d.ops));
         console.log("  OpenVaultQueue       ", address(d.queue));
         console.log("  OpenVaultStop        ", address(d.stop));
+        console.log("  OpenVaultHolders     ", address(d.holders));
+        if (d.newReferralRouter) console.log("  ReferralRouter       ", address(d.referralRouter));
         console.log("  OpenVault (impl.)    ", address(d.implementation));
         console.log("  VaultFactory         ", address(d.factory));
         if (d.newAccountFactory) {
@@ -394,6 +456,7 @@ contract Deploy is SafeBatchWriter {
         console.log("  VaultProfiles        ", address(d.vaultProfiles));
         if (!d.newFeeRouter) console.log("Reused FeeRouter      ", address(d.feeRouter));
         if (!d.newAccountFactory) console.log("Reused AccountFactory ", address(d.accountFactory));
+        if (!d.newReferralRouter) console.log("Reused ReferralRouter ", address(d.referralRouter));
         console.log("Libraries (deployed first by forge): see the `libraries` list of the broadcast file.");
     }
 
