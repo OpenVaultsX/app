@@ -12,8 +12,8 @@ accounting on-chain. Anyone can open a vault, with no 10,000 USDC fee.
 [on the site](https://openvaultsx.github.io/app/en/docs/) or [in this repo](gitbook/README.md) · **Security:**
 [review and fixes](docs/SECURITY_REVIEW.md), [reporting](SECURITY.md)
 
-The site on GitHub Pages runs against our demo chain: a local HyperEVM with a simulated HyperCore, test money only.
-Contracts are not deployed on Hyperliquid testnet or mainnet yet.
+The screenshots are from the local demo chain (`DEMO=1 ./scripts/devnet.sh`): a local HyperEVM with a simulated
+HyperCore, three demo vaults with a month of history, test money only.
 
 ![Vault list: OpenVaults vaults next to Hyperliquid's own, with 30-day return, value locked and the leader's stake](docs/images/vaults.jpg)
 
@@ -25,6 +25,10 @@ Contracts are not deployed on Hyperliquid testnet or mainnet yet.
 | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | ![Showcase: the leader's own text, stored in a contract, next to figures the site reads from the chain and the leader cannot edit](docs/images/showcase.jpg)                          |
 | A full-screen page a leader can share. The text is theirs, kept on-chain in `VaultProfiles`; the figures are read from the vault and Hyperliquid. [More](gitbook/leaders/showcase.md) |
+
+| Creating a vault                                                                                                                                         |
+| -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| ![Create flow: name, mode, markets and risk, fees and terms, seed; a live preview of the card and the terms depositors will see](docs/images/create.jpg) |
 
 ## How a vault works
 
