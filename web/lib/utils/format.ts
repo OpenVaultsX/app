@@ -30,7 +30,17 @@ export function formatShares(value: bigint): string {
 
 /** Share price in USDC per share. */
 export function formatSharePrice(price: bigint): string {
-  return `$${Number(formatUnits(price, PRICE_DECIMALS)).toFixed(4)}`;
+  return formatSharePriceValue(Number(formatUnits(price, PRICE_DECIMALS)));
+}
+
+/** A share price already as a number: "$1.0234", the four decimals the key figures and charts use. */
+export function formatSharePriceValue(value: number): string {
+  return `$${value.toFixed(4)}`;
+}
+
+/** An hourly funding rate (a fraction) as Hyperliquid prints it: 0.0000125 → "0.0013%". */
+export function formatFundingRate(value: number): string {
+  return `${(value * 100).toFixed(4)}%`;
 }
 
 const compactFormatter = new Intl.NumberFormat(NUMBER_LOCALE, {

@@ -15,6 +15,7 @@ import { Link } from '@/i18n/routing';
 import { explorerUrl, feeHolders } from '@/lib/config/network';
 import { factoryConstants as F } from '@/lib/contracts/generated/constants';
 import {
+  fillsToTradeRows,
   holderResultsOf,
   holderRowsOf,
   useActivity,
@@ -29,7 +30,6 @@ import type { VaultDetails } from '@/lib/hooks/useVault';
 import type { VaultHistory } from '@/lib/hooks/useVaultHistory';
 import { TradingMode } from '@/lib/types/vault';
 import {
-  DATE_LOCALE,
   formatBps,
   formatCompactUsd,
   formatDay,
@@ -176,26 +176,14 @@ const Activity: React.FC<Props> = ({ vault, details, user }) => {
         </div>
       ) : recent.length ? (
         <div className={styles.tw}>
-          <table className={styles.tbl}>
-            <thead>
-              <tr>
-                <th>{t('act.market')}</th>
-                <th>{t('act.dir')}</th>
-                <th className={styles.n}>{t('act.notional')}</th>
-                <th className={styles.n}>{t('act.when')}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {recent.map((f, i) => (
-                <tr key={`${f.hash ?? i}-${i}`}>
-                  <td>{f.coin}</td>
-                  <td className={f.side === 'B' ? styles.up : styles.dn}>{f.dir}</td>
-                  <td className={styles.n}>{formatUsdValue(f.px * f.sz)}</td>
-                  <td className={styles.n}>{f.time ? new Date(f.time).toLocaleString(DATE_LOCALE) : '—'}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+          {/* The API's raw fills, one row each, in the same table (lib/data/fills: no share of the vault). */}
+          <TradesTable
+            rows={fillsToTradeRows(recent, vault, kindOfMode(details.state.mode))}
+            limit={5}
+            showVault={false}
+            emptyText={t('act.noTrades')}
+            now={now}
+          />
           {fills.hasMore ? (
             <p className={styles.note}>
               <Button

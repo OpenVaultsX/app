@@ -4,6 +4,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import clsx from 'clsx';
 import { useTranslations } from 'next-intl';
 
+import { formatSharePriceValue } from '@/lib/utils/format';
 import type { VaultStats } from '@/lib/vaults/stats';
 
 import styles from './Landing.module.scss';
@@ -46,7 +47,7 @@ export const PriceCell: React.FC<{ price: number | null; className?: string }> =
       className={clsx(styles.num, className, flash === 'up' && styles.flashUp, flash === 'down' && styles.flashDown)}
       onAnimationEnd={() => setFlash(null)}
     >
-      {price === null ? '—' : `$${price.toFixed(4)}`}
+      {price === null ? '—' : formatSharePriceValue(price)}
     </td>
   );
 };

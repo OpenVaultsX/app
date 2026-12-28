@@ -5,12 +5,15 @@ import {
   formatDateTime,
   formatDrawdown,
   formatDuration,
+  formatFundingRate,
   formatMultiple,
+  formatPct,
   formatPrice,
   formatSignedFraction,
   formatSignedUsd,
   formatUsdValue,
   parseAmount,
+  formatSharePriceValue,
   sharesToNumber,
   usdcToNumber,
 } from './format';
@@ -82,6 +85,14 @@ describe('amounts and moments', () => {
     expect(formatCoinAmount(1234567.5)).toBe('1,234,567.5');
     expect(formatCoinAmount(1234.567, 2)).toBe('1,234.57');
     expect(formatCoinAmount(12)).toBe('12');
+  });
+
+  it('writes a share price with four decimals, a funding rate with four, a percent change signed', () => {
+    expect(formatSharePriceValue(1.02346)).toBe('$1.0235');
+    expect(formatFundingRate(0.0000125)).toBe('0.0013%');
+    expect(formatFundingRate(-0.0001)).toBe('-0.0100%');
+    expect(formatPct(2.5)).toBe('+2.50%');
+    expect(formatPct(-0.4)).toBe('-0.40%');
   });
 
   it('shows a moment as day, month and time', () => {

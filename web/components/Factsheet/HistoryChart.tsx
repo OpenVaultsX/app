@@ -7,13 +7,10 @@ import { useTranslations } from 'next-intl';
 import ShareChart from '@/components/ShareChart/ShareChart';
 import { CHART_PERIODS, changeOf, ratioOf, type ChartPeriod, type PerfSeries } from '@/lib/math/perfSeries';
 import { formatAxisUsd } from '@/lib/utils/chartAxis';
-import { formatSignedFraction, formatSignedUsd, formatUsdValue } from '@/lib/utils/format';
+import { formatSharePriceValue, formatSignedFraction, formatSignedUsd, formatUsdValue } from '@/lib/utils/format';
 import InfoTip from '@/ui/InfoTip/InfoTip';
 
 import styles from './Factsheet.module.scss';
-
-/** USDC per share, as the key figures write it. */
-const priceText = (v: number) => `$${v.toFixed(4)}`;
 
 const MODES = ['pnl', 'value', 'return', 'price'] as const;
 export type Mode = (typeof MODES)[number];
@@ -132,8 +129,10 @@ const HistoryChart: React.FC<Props> = ({
             label={ariaLabel}
             relative={mode === 'return'}
             zero={mode === 'pnl' || mode === 'return'}
-            format={mode === 'price' ? priceText : (v) => formatAxisUsd(v, mode === 'pnl')}
-            readout={mode === 'pnl' ? (v) => formatSignedUsd(v) : mode === 'price' ? priceText : formatUsdValue}
+            format={mode === 'price' ? formatSharePriceValue : (v) => formatAxisUsd(v, mode === 'pnl')}
+            readout={
+              mode === 'pnl' ? (v) => formatSignedUsd(v) : mode === 'price' ? formatSharePriceValue : formatUsdValue
+            }
           />
         ) : (
           <p className={styles.plotNone}>{t('noData')}</p>

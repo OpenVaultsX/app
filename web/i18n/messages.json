@@ -2940,10 +2940,6 @@
         "tokensAbout": "How spot tokens are valued"
       },
       "act": {
-        "market": "Market",
-        "dir": "Trade",
-        "notional": "Notional",
-        "when": "When",
         "noTrades": "No trades to show",
         "noTradesBody": "Trades appear here as the leader places them.",
         "flows": "Deposits and withdrawals",

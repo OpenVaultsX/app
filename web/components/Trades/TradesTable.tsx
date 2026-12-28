@@ -111,14 +111,17 @@ const TradesTable: React.FC<Props> = ({ rows, limit, showVault = true, compact, 
       {r.twap ? <small className={styles.mark}>{t('twap')}</small> : null}
     </>
   );
-  const age = (r: TradeRow) => (
-    <time
-      dateTime={new Date(r.time * 1000).toISOString()}
-      title={new Date(r.time * 1000).toISOString()}
-    >
-      {formatAge(now - r.time)}
-    </time>
-  );
+  const age = (r: TradeRow) =>
+    r.time ? (
+      <time
+        dateTime={new Date(r.time * 1000).toISOString()}
+        title={new Date(r.time * 1000).toISOString()}
+      >
+        {formatAge(now - r.time)}
+      </time>
+    ) : (
+      '—'
+    );
   const pnl = (r: TradeRow) =>
     r.closedPnl === null ? '—' : formatSignedUsd(r.closedPnl, Math.abs(r.closedPnl) >= 100_000);
   const vaultOf = (r: TradeRow) => stats?.get(r.vault.toLowerCase());
