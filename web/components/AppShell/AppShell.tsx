@@ -17,7 +17,7 @@ import { isStudioTab, STUDIO_TABS, studioHref } from '@/components/Studio/tabs';
 import { SyncBar, SyncStatusProvider, useSyncReport, useSyncStatus } from '@/components/SyncStatus/SyncStatus';
 import InkDot from '@/components/VaultArt/InkDot';
 import { Link } from '@/i18n/routing';
-import { contractsRepoUrl } from '@/lib/config/network';
+import { buildCommit, contractsRepoUrl } from '@/lib/config/network';
 import { useHydrated } from '@/lib/hooks/useHydrated';
 import { useSavedVaults } from '@/lib/hooks/useStored';
 import { useNow } from '@/lib/hooks/useNow';
@@ -342,14 +342,17 @@ const Sidebar: React.FC<{ isOn: (href: string) => boolean; hydrated: boolean }> 
         {item('/docs', t('nav.docs'), 'docs')}
         {contractsRepoUrl ? (
           <a
-            href={contractsRepoUrl}
+            href={buildCommit ? `${contractsRepoUrl}/tree/${buildCommit}` : contractsRepoUrl}
             className={styles.ni}
             target="_blank"
             rel="noreferrer"
-            title={t('nav.github')}
+            title={buildCommit ? t('nav.githubBuild', { commit: buildCommit }) : t('nav.github')}
           >
             <PixelIcon name="github" />
-            <span className={styles.lt}>{t('nav.github')}</span>
+            <span className={styles.lt}>
+              {t('nav.github')}
+              {buildCommit ? <span className={styles.commit}>{buildCommit.slice(0, 7)}</span> : null}
+            </span>
           </a>
         ) : null}
         <p className={styles.legal}>

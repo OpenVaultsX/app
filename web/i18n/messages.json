@@ -2375,7 +2375,8 @@
         "docs": "Docs",
         "testCases": "Test cases",
         "howItWorks": "How it works",
-        "github": "GitHub"
+        "github": "GitHub",
+        "githubBuild": "Source of this build: commit {commit}"
       },
       "money": "Your money",
       "today": "today",
