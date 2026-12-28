@@ -96,17 +96,19 @@ created by `VaultAccountFactory`.
 
 Platform settings at launch, readable from the contracts ([`deploy/mainnet.env`](deploy/mainnet.env)):
 
-| Setting                                                                                    | Value                                                                                                                                |
-| ------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------ |
-| Creation fee                                                                               | 0.0015 HYPE                                                                                                                          |
-| HYPE a new vault must bring for its HyperCore gas                                          | 0.05 HYPE                                                                                                                            |
-| Platform fee on deposits into OpenVaults vaults                                            | 0.01%                                                                                                                                |
-| Platform share of the leader's performance fee                                             | 5%                                                                                                                                   |
-| Platform fee on deposits into Hyperliquid's vaults through the site                        | 0.01%                                                                                                                                |
-| Builder fee, on orders sent through the site's API path, added on top of Hyperliquid's fee | at most 0.05% of the order's notional                                                                                                |
-| Hyperliquid referral code set on vault accounts                                            | OPENVAULTS: the account gets 4% off its fees for its first $25M of volume; the code's owner gets 10% of its fees, less that discount |
+| Setting                                                             | Value       |
+| ------------------------------------------------------------------- | ----------- |
+| Creation fee                                                        | 0.0015 HYPE |
+| HYPE a new vault must bring for its HyperCore gas                   | 0.05 HYPE   |
+| Platform fee on deposits into OpenVaults vaults                     | 0.01%       |
+| Platform share of the leader's performance fee                      | 5%          |
+| Platform fee on deposits into Hyperliquid's vaults through the site | 0.01%       |
+| Builder fee, on top of Hyperliquid's fee (API orders)               | 0.05% max   |
+| Hyperliquid referral code on vault accounts                         | OPENVAULTS  |
 
-Most settings change only for vaults created after the change; six operational limits are read live by every vault,
+The referral code gives a vault's account 4% off its trading fees for its first $25M of volume and pays the code's
+owner 10% of those fees, less the discount (Hyperliquid's referral programme). Most settings change only for vaults
+created after the change; six operational limits are read live by every vault,
 within bounds written in the factory. Nobody can change a vault's own fees, markets or limits once it exists.
 
 The site at [openvaults.io](https://openvaults.io) reads the chain and Hyperliquid directly, and also a read-only
