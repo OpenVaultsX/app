@@ -5,25 +5,28 @@ import clsx from 'clsx';
 import { useTranslations } from 'next-intl';
 
 import type { CorePositionView } from '@/lib/types/core';
-import { formatFraction, formatMultiple, formatSignedUsd, formatUsdValue } from '@/lib/utils/format';
+import { formatFraction, formatPrice, formatSignedFraction, formatSignedUsd, formatUsdValue } from '@/lib/utils/format';
 import DotBar from '@/ui/DotBar/DotBar';
 
 import styles from './Factsheet.module.scss';
 
 type Props = {
-  positions: readonly Pick<CorePositionView, 'coin' | 'dex' | 'size' | 'positionValue' | 'unrealizedPnl'>[];
-  /** The vault's value (USD): each position's exposure is its notional over it. */
-  nav: number;
+  /** The position as Hyperliquid reports it; the trading details (entry, mark, liquidation, margin, funding) show
+   *  where the source has them and read "—" where it does not. */
+  positions: readonly (Pick<CorePositionView, 'coin' | 'dex' | 'size' | 'positionValue' | 'unrealizedPnl'> &
+    Partial<
+      Pick<CorePositionView, 'entryPx' | 'markPx' | 'liquidationPx' | 'leverage' | 'leverageType' | 'roe' | 'funding'>
+    >)[];
 };
 
 type SortKey = 'coin' | 'notional' | 'pnl';
-type Column = 'market' | 'notional' | 'share' | 'exposure' | 'pnl';
+type Column = 'market' | 'notional' | 'share' | 'pnl';
 type Sort = { key: SortKey; column: Column; ascending: boolean };
 
 /** Open positions on a factsheet, on every dex read (main and HIP-3; the dex column shows once a HIP-3 position is
  *  open): the coin marked by its side, notional, share of all notional, exposure in times the vault, and PnL. Any
  *  header sorts the rows (share and exposure follow the notional); a second click turns the order round. */
-const PositionsTable: React.FC<Props> = ({ positions, nav }) => {
+const PositionsTable: React.FC<Props> = ({ positions }) => {
   const t = useTranslations('Factsheet');
   const total = positions.reduce((sum, p) => sum + Math.abs(p.positionValue), 0);
   const dexes = positions.some((p) => p.dex);
@@ -59,9 +62,14 @@ const PositionsTable: React.FC<Props> = ({ positions, nav }) => {
           <tr>
             {head('market', 'coin', t('pos.market'), false)}
             {dexes ? <th>{t('pos.dex')}</th> : null}
+            <th className={styles.n}>{t('pos.size')}</th>
             {head('notional', 'notional', t('pos.notional'), true)}
             {head('share', 'notional', t('pos.share'), false)}
-            {head('exposure', 'notional', t('pos.exposure'), true)}
+            <th className={styles.n}>{t('pos.entry')}</th>
+            <th className={styles.n}>{t('pos.mark')}</th>
+            <th className={styles.n}>{t('pos.liquidation')}</th>
+            <th className={styles.n}>{t('pos.margin')}</th>
+            <th className={styles.n}>{t('pos.funding')}</th>
             {head('pnl', 'pnl', t('pos.pnl'), true)}
           </tr>
         </thead>
@@ -73,11 +81,17 @@ const PositionsTable: React.FC<Props> = ({ positions, nav }) => {
             return (
               <tr key={p.coin}>
                 {/* As on Hyperliquid: the coin marked by its side's colour, the side as a tinted tag. */}
-                <td className={clsx(styles.coinCell, long ? styles.coinLong : styles.coinShort)}>{p.coin}</td>
+                <td className={clsx(styles.coinCell, long ? styles.coinLong : styles.coinShort)}>
+                  {p.coin}
+                  {p.leverage ? <span className={styles.lev}>{`${p.leverage}x`}</span> : null}
+                </td>
                 {dexes ? <td>{p.dex ?? t('pos.mainDex')}</td> : null}
+                <td className={clsx(styles.n, long ? styles.up : styles.dn)}>
+                  {Math.abs(p.size).toLocaleString('en-US', { maximumSignificantDigits: 6 })}
+                </td>
                 <td className={styles.n}>{formatUsdValue(notional)}</td>
                 <td>
-                  <div className={styles.dcell}>
+                  <div className={clsx(styles.dcell, styles.dcellTight)}>
                     <DotBar
                       value={notional}
                       max={total || 1}
@@ -88,7 +102,27 @@ const PositionsTable: React.FC<Props> = ({ positions, nav }) => {
                     <span className={styles.num}>{formatFraction(share, 0)}</span>
                   </div>
                 </td>
-                <td className={styles.n}>{formatMultiple(nav > 0 ? notional / nav : null)}</td>
+                <td className={styles.n}>{p.entryPx ? formatPrice(p.entryPx) : '—'}</td>
+                <td className={styles.n}>{p.markPx ? formatPrice(p.markPx) : '—'}</td>
+                <td className={styles.n}>{p.liquidationPx ? formatPrice(p.liquidationPx) : '—'}</td>
+                <td className={styles.n}>
+                  {p.leverage ? formatUsdValue(notional / p.leverage) : '—'}
+                  {p.leverageType ? (
+                    <span className={styles.sub}>{t(p.leverageType === 'cross' ? 'pos.cross' : 'pos.isolated')}</span>
+                  ) : null}
+                </td>
+                <td
+                  className={clsx(
+                    styles.n,
+                    p.funding != null && p.funding > 0
+                      ? styles.up
+                      : p.funding != null && p.funding < 0
+                        ? styles.dn
+                        : undefined,
+                  )}
+                >
+                  {p.funding != null ? formatSignedUsd(p.funding) : '—'}
+                </td>
                 <td
                   className={clsx(
                     styles.n,
@@ -96,6 +130,7 @@ const PositionsTable: React.FC<Props> = ({ positions, nav }) => {
                   )}
                 >
                   {formatSignedUsd(p.unrealizedPnl)}
+                  {p.roe != null ? <span className={styles.sub}>{formatSignedFraction(p.roe, 1)}</span> : null}
                 </td>
               </tr>
             );

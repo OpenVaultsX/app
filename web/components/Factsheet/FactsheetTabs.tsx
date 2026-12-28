@@ -120,10 +120,7 @@ const Positions: React.FC<Props> = ({ vault, details, stat }) => {
     );
   return (
     <>
-      <PositionsTable
-        positions={positions}
-        nav={nav}
-      />
+      <PositionsTable positions={positions} />
       <p className={styles.sumline}>
         {t('pos.sum', { notional: formatCompactUsd(total), nav: formatCompactUsd(nav) })}{' '}
         {cap !== null ? (

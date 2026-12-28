@@ -45,6 +45,25 @@
   background: variables.$negative;
 }
 
+// The position's leverage beside its coin, and the quiet half of a figure (margin mode, ROE), as on Hyperliquid.
+.lev {
+  margin-left: 6px;
+  color: variables.$textMuted;
+  font-size: variables.$denseXS;
+}
+
+.muted {
+  color: variables.$textMuted;
+}
+
+// A figure's second line in a positions row: the margin mode, the ROE.
+.sub {
+  display: block;
+  color: variables.$textMuted;
+  font-size: variables.$denseXS;
+  line-height: 1.2;
+}
+
 // Sortable headers: the label is a plain button; the order shows as a small arrow after it.
 .sortable button {
   all: unset;
@@ -564,6 +583,22 @@
     color: variables.$textMuted;
     text-align: right;
     white-space: nowrap;
+  }
+}
+
+// The positions table carries many columns: its share meter is narrower.
+.dcellTight {
+  min-width: 84px;
+  gap: 6px;
+
+  > span[role='meter'] {
+    flex: none;
+    width: 56px;
+    min-width: 0;
+  }
+
+  .num {
+    min-width: 32px;
   }
 }
 

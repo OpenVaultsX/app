@@ -2903,7 +2903,14 @@
         "dex": "Dex",
         "mainDex": "main",
         "capAbout": "About the exposure cap",
-        "tokensAbout": "How spot tokens are valued"
+        "tokensAbout": "How spot tokens are valued",
+        "entry": "Entry",
+        "mark": "Mark",
+        "liquidation": "Liq. price",
+        "margin": "Margin",
+        "funding": "Funding",
+        "cross": "(Cross)",
+        "isolated": "(Isolated)"
       },
       "act": {
         "market": "Market",

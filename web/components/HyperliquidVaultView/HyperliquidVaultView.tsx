@@ -298,10 +298,7 @@ const HyperliquidVaultView: React.FC<{ vault: Address }> = ({ vault }) => {
           >
             {tab === 'positions' ? (
               positions.length ? (
-                <PositionsTable
-                  positions={positions}
-                  nav={tvl}
-                />
+                <PositionsTable positions={positions} />
               ) : (
                 <div className={fs.empty}>
                   <h3>{detail.account === null ? t('loading') : tf('pos.none')}</h3>
