@@ -1,9 +1,12 @@
 @use '@/styles/variables';
 @use '@/styles/mixins';
 
-// Dialogs opened from a position row: Limit / Market close and TP/SL. Dense like the order ticket.
+// Dialogs opened from a position row: Limit / Market close and TP/SL. Dense like the order ticket. They sit inside a
+// table cell, so the cell's nowrap and alignment are reset here; otherwise the note stretches the panel past the dialog.
 .dialog {
   width: min(400px, calc(100vw - 32px));
+  white-space: normal;
+  text-align: left;
   padding: 0;
   border: none;
   background: none;
@@ -53,7 +56,7 @@
 
 .facts {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 4px variables.$space4;
   margin: 0;
 
@@ -89,6 +92,17 @@
   > span:first-child {
     color: variables.$textMuted;
     white-space: nowrap;
+  }
+
+  select {
+    flex: none;
+    width: auto;
+    padding: 0;
+    border: none;
+    background: none;
+    color: variables.$textMuted;
+    font: inherit;
+    cursor: pointer;
   }
 
   input {
@@ -134,9 +148,10 @@
   cursor: pointer;
 }
 
+// minmax(0, 1fr): a column never grows past half the dialog for its content (the gain field's unit select).
 .pair {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: variables.$space2;
 }
 
