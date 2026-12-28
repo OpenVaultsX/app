@@ -214,6 +214,50 @@ $max: 1200px;
   }
 }
 
+// "trading" in the hero title as the dot matrix of the vault cards (ui/DotBar): square cells in the accent over a dim
+// solid word, so the word reads at any size. A soft band of brightness drifts across the cells: a third mask layer,
+// not a gradient on the text.
+.dots {
+  position: relative;
+  font-style: normal;
+  color: color-mix(in srgb, $accent 30%, transparent);
+
+  i {
+    position: absolute;
+    inset: 0;
+    font-style: normal;
+    color: $accent;
+    // Cells of 0.075em with 22% gaps, like the cards' meter (two stripe masks intersected into squares), and the band.
+    mask:
+      linear-gradient(90deg, #000 78%, transparent 0) 0 0 / 0.075em 0.075em,
+      linear-gradient(#000 78%, transparent 0) 0 0 / 0.075em 0.075em,
+      linear-gradient(105deg, rgb(0 0 0 / 0.62) 35%, #000 50%, rgb(0 0 0 / 0.62) 65%) 100% 0 / 250% 100% repeat-x;
+    mask-composite: intersect;
+    animation: dotsShimmer 7s linear infinite;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    i {
+      animation: none;
+    }
+  }
+}
+
+@keyframes dotsShimmer {
+  from {
+    mask-position:
+      0 0,
+      0 0,
+      100% 0;
+  }
+  to {
+    mask-position:
+      0 0,
+      0 0,
+      -150% 0;
+  }
+}
+
 .eyebrow {
   display: flex;
   gap: 10px;

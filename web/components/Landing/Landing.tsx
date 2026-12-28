@@ -141,7 +141,15 @@ const Landing: React.FC<{ fontClassName: string }> = ({ fontClassName }) => {
               {t('hero.eyebrow', { network })}
             </div>
             <h1 id="landing-title">
-              {t('hero.titleTop')}
+              {t.rich('hero.titleTop', {
+                // The word drawn as the cards' dot matrix: a dim solid word that reads, the lit cells over it.
+                dots: (word) => (
+                  <em className={styles.dots}>
+                    {word}
+                    <i aria-hidden="true">{word}</i>
+                  </em>
+                ),
+              })}
               <br />
               <span>{t('hero.titleBottom')}</span>
             </h1>
