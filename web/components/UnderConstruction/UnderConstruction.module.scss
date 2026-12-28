@@ -1,0 +1,32 @@
+@use '@/styles/variables' as *;
+
+.root {
+  min-height: 70vh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: $space3;
+  text-align: center;
+}
+
+.brand {
+  margin: 0;
+  color: $textMuted;
+}
+
+.title {
+  margin: 0;
+  font-size: $textSize2XL;
+  text-wrap: balance;
+}
+
+.text {
+  margin: 0;
+  max-width: 44ch;
+  color: $textMuted;
+}
+
+.link {
+  color: $accent;
+}

@@ -504,7 +504,9 @@ contract LocalCore {
             (uint32 dex, address user) = abi.decode(input, (uint32, address));
             if (dex != 0) return abi.encode(PrecompileLib.AccountMarginSummary(0, 0, 0, 0));
             (int64 value, uint64 margin, uint64 ntl) = _summary(user);
-            return abi.encode(PrecompileLib.AccountMarginSummary(value, margin, ntl, value));
+            // rawUsd is the account value without the positions' value at the mark (knowledge P7): a close moves
+            // its notional from the positions into it, which is how the vaults measure a closing round's cost.
+            return abi.encode(PrecompileLib.AccountMarginSummary(value, margin, ntl, value - _signedNtl(user)));
         }
         if (kind == 0x10) return abi.encode(PrecompileLib.CoreUserExists(exists[abi.decode(input, (address))]));
         revert("LocalCore: precompile not simulated");
@@ -747,6 +749,15 @@ contract LocalCore {
             ntl += positionNtl;
             margin += positionNtl / leverageOf(user, assets[i]);
             value += p.szi > 0 ? int64(positionNtl) - int64(p.entryNtl) : int64(p.entryNtl) - int64(positionNtl);
+        }
+    }
+
+    /// @dev Signed notional of the open positions at the mark (longs positive; USD, 6 decimals).
+    function _signedNtl(address user) internal view returns (int64 total) {
+        uint32[] memory assets = _assetsOf[user];
+        for (uint256 i = 0; i < assets.length; i++) {
+            Pos memory p = positions[user][assets[i]];
+            if (p.szi != 0) total += p.szi * int64(perps[assets[i]].px);
         }
     }
 

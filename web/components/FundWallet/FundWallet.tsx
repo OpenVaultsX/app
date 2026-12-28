@@ -77,8 +77,8 @@ const RelayCard: React.FC<{ href: string; title: string; subtitle: string; prima
 );
 
 type Props = {
-  /** `button`: a full-width secondary button; `link`: an inline text action; `header`: a small header button. */
-  variant?: 'button' | 'link' | 'header';
+  /** `button`: a full-width secondary button; `link`: an inline text action. */
+  variant?: 'button' | 'link';
 };
 
 /**
@@ -104,12 +104,10 @@ const FundWallet: React.FC<Props> = ({ variant = 'button' }) => {
       ) : (
         <Button
           theme="secondary"
-          size={variant === 'header' ? 'small' : 'medium'}
-          fullwidth={variant === 'button'}
-          className={variant === 'header' ? styles.header : undefined}
+          fullwidth
           onClick={open}
         >
-          {variant === 'header' ? t('openShort') : t('open')}
+          {t('open')}
         </Button>
       )}
       <dialog
@@ -164,7 +162,7 @@ const FundWallet: React.FC<Props> = ({ variant = 'button' }) => {
               <p className={styles.note}>{t('localNote')}</p>
               <FaucetButton />
               <RelayCard
-                href={relayFundingUrl('usdc', address)}
+                href={relayFundingUrl('usdc')}
                 title={t('localRelayOpen')}
                 subtitle={t('relayFrom')}
               />
@@ -188,12 +186,12 @@ const FundWallet: React.FC<Props> = ({ variant = 'button' }) => {
               {hype === 0n ? <p className={styles.gas}>{t('lowGas')}</p> : null}
               <RelayCard
                 primary
-                href={relayFundingUrl('usdc', address)}
+                href={relayFundingUrl('usdc')}
                 title={t('getUsdc')}
                 subtitle={t('relayFrom')}
               />
               <RelayCard
-                href={relayFundingUrl('hype', address)}
+                href={relayFundingUrl('hype')}
                 title={t('getHype')}
                 subtitle={t('relayGas')}
               />

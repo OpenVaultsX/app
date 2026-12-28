@@ -2,7 +2,11 @@
 
 import { createContext, useContext, useEffect, useMemo } from 'react';
 
-import { DEFAULT_ICON, FULL_COLOUR_ICONS, TILE_ICONS, iconUrl } from '@/lib/config/brandIcons';
+import { FULL_COLOUR_ICONS, TILE_ICONS, iconUrl } from '@/lib/config/brandIcons';
+import { LOOK } from '@/lib/look';
+
+// The look's constants live in lib/look.ts (a plain module the server layout can read); the same names from here.
+export { DEFAULT_THEME, LOOK, STYLE_DEFAULTS } from '@/lib/look';
 
 /** Palettes: graphite and paper in styles/themes.scss, the rest in styles/palettes.scss. */
 export const THEMES = [
@@ -65,7 +69,6 @@ export const THEMES = [
   'charcoal-paper-hl',
 ] as const;
 export type ThemeName = (typeof THEMES)[number];
-export const DEFAULT_THEME: ThemeName = 'mint-neutral';
 
 /** How panels are drawn (styles/themes.scss, html[data-surface]). */
 export const SURFACES = ['glass', 'solid', 'outline', 'board', 'press'] as const;
@@ -119,16 +122,6 @@ export const FONT_VARIABLES: Record<FontName, string> = {
   bitter: '--font-bitter',
   'zilla-slab': '--font-zilla-slab',
 };
-export const STYLE_DEFAULTS = {
-  surface: 'press',
-  hero: 'aura',
-  cards: 'aura',
-  art: 'ink',
-  print: 'bleed',
-  corners: 'round',
-  font: 'jetbrains-mono',
-} as const;
-
 let iconDraw = 0;
 
 /** Points the tab's icon at the logo mark, recoloured to the palette's accent (CSS masks do not reach the tab).
@@ -170,18 +163,6 @@ const applyIcon = (id: string) => {
   };
   image.src = iconUrl(id);
 };
-
-/** The one look of the site: the palette, panels, corners, vault header, cards, art, print, font and logo. */
-export const LOOK = {
-  theme: DEFAULT_THEME,
-  ...STYLE_DEFAULTS,
-  icon: DEFAULT_ICON,
-} as const;
-
-/** Runs before React hydrates (inlined in the layout's <head>): the look's html[data-*] attributes. */
-export const themeBootScript = `var d=document.documentElement;${Object.entries(LOOK)
-  .map(([name, value]) => `d.dataset.${name}='${value}';`)
-  .join('')}`;
 
 export const ThemeContext = createContext<typeof LOOK>(LOOK);
 

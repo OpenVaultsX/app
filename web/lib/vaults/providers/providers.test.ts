@@ -1,14 +1,20 @@
 import { describe, expect, it } from 'vitest';
 
-import { changeOf, ratioOf } from '@/lib/performance/perfSeries';
-import { historyFromPortfolio, portfolioWindows, type PortfolioPeriod } from '@/lib/performance/portfolio';
+import { changeOf, ratioOf } from '@/lib/math/perfSeries';
+import { portfolioWindows, type PortfolioPeriod } from '@/lib/math/portfolio';
 
 import ours from '../__fixtures__/ours.portfolio.json';
 import winwinPortfolio from '../__fixtures__/winwin.portfolio.json';
 import winwin from '../__fixtures__/winwin.vaultDetails.json';
-import { hyperliquidDetailFigures, monthReturn, type HyperliquidDetailsInput } from '../adapters/hyperliquid';
+import { pnlIndex } from '@/lib/math/portfolio';
+import { returnOver } from '@/lib/math/returns';
+import { MONTH } from '@/lib/math/thresholds';
+
+import { hyperliquidDetailFigures, type HyperliquidDetailsInput } from '../adapters/hyperliquid';
 import { returnFigures } from '../adapters/ours';
-import { apiProvider, enrichDetail, hyperliquidProvider, publicProvider } from './index';
+import { enrichDetail } from '@/lib/data/apply';
+
+import { apiProvider, hyperliquidProvider, publicProvider } from './index';
 import type { OurDetailInput } from './types';
 
 // `portfolio{user}` of our first vault 0x8EC3…d498 read on 2026-12-27, ~45 minutes after creation: every window has
@@ -28,7 +34,7 @@ const input = (over: Partial<OurDetailInput> = {}): OurDetailInput => ({
   sharePriceNow: 0.994317,
   now: NOW,
   account: null,
-  referral: { enabled: true, loading: false, code: null },
+  referral: { enabled: true, loading: false, status: 'notSet' },
   ...over,
 });
 
@@ -70,8 +76,13 @@ describe('API vault provider (our first vault)', () => {
     ]);
   });
 
-  it('reports the referral code missing (live: referredBy null)', () => {
+  it('reports the referral code missing (live: referredBy null), or not applicable when Hyperliquid left N/A', () => {
     expect(detail.leader).toEqual({ referral: { status: 'missing' } });
+    expect(
+      apiProvider.detail(input({ referral: { enabled: true, loading: false, status: 'notApplicable' } })).leader,
+    ).toEqual({
+      referral: { status: 'notApplicable' },
+    });
     expect(publicProvider.detail(input()).leader).toBeNull();
   });
 
@@ -124,30 +135,27 @@ describe('one return definition for both kinds', () => {
   it('gives the same 30-day return from the same portfolio whichever adapter reads it', () => {
     const details = winwin as unknown as HyperliquidDetailsInput;
     const hl = hyperliquidDetailFigures(details).month;
-    const asOurs = returnFigures([], { status: 'ready', raw: details.portfolio }, NOW).month;
+    const asOurs = returnFigures([], { status: 'ready', raw: details.portfolio }).month;
     expect(asOurs).toBeCloseTo(hl!, 12);
-    const { windows } = portfolioWindows(details.portfolio);
-    expect(hl).toBeCloseTo(monthReturn(historyFromPortfolio(windows))!, 12);
+    expect(hl).toBeCloseTo(returnOver(pnlIndex(details.portfolio), { windowS: MONTH })!, 12);
   });
 
   it('dates our vault from its first funded point, not from the padding', () => {
-    const r = returnFigures([], { status: 'ready', raw }, NOW);
+    const r = returnFigures([], { status: 'ready', raw });
     expect(r.createdAt).toBe(1_798_333_154);
     expect(r.sinceLaunch).toBeCloseTo(-0.005682353, 8);
   });
 });
 
-describe('indexer seam', () => {
-  it('leaves the detail alone without an answer and takes its share price when there is one', () => {
+describe('record line (lib/data)', () => {
+  it('leaves the detail alone without an exact line and takes the line when there is one', () => {
     const detail = apiProvider.detail(input());
     expect(enrichDetail(detail, null)).toBe(detail);
-    const indexed = enrichDetail(detail, {
-      sharePrice: [
-        { time: 1_798_333_164, value: 1 },
-        { time: 1_798_335_000, value: 0.995 },
-        { time: NOW, value: 0.9943 },
-      ],
-    });
+    const indexed = enrichDetail(detail, [
+      { time: 1_798_333_164, value: 1 },
+      { time: 1_798_335_000, value: 0.995 },
+      { time: NOW, value: 0.9943 },
+    ]);
     expect(indexed.series.byPeriod.allTime.price).toHaveLength(3);
     expect(indexed.series.priceSamples).toBeNull();
   });

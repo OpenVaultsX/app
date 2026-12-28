@@ -73,3 +73,17 @@
   object-fit: cover;
   background: var(--app-panel3);
 }
+
+// A Deposit button whose vault has not said yet whether it takes deposits: there, not clickable.
+.waiting {
+  opacity: 0.5;
+  pointer-events: none;
+}
+
+// "This vault does not accept deposits": a plain line where the button would be.
+.refused {
+  font-size: variables.$textSizeXS;
+  color: variables.$textMuted;
+  text-align: right;
+  cursor: help;
+}

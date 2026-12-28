@@ -16,24 +16,6 @@
       "balances": "On HyperEVM",
       "createVault": "Create a vault"
     },
-    "Header": {
-      "vaults": "Vaults",
-      "create": "Create vault",
-      "testnet": "Testnet",
-      "faucet": "Get 10k USDC + 100 HYPE",
-      "local": "Local devnet",
-      "faucetDone": "Funded ✓",
-      "faucetRetry": "Faucet failed, retry",
-      "walletElsewhereShort": "Your wallet points to another node",
-      "walletElsewhereClose": "Close",
-      "walletElsewhere": "Your wallet’s chain 31337 points to another node, so its transactions will not reach this demo. In the wallet, set the network’s RPC URL to {rpc}.",
-      "howItWorks": "How it works",
-      "network": "Network",
-      "faucetShort": "Faucet",
-      "mainnet": "HyperEVM",
-      "docs": "Docs",
-      "github": "Source code on GitHub"
-    },
     "CreateVault": {
       "notDeployed": "Contracts are not deployed on this network yet.",
       "name": "Name",
@@ -220,11 +202,12 @@
       "keyInBrowser": "Key {address} is in this browser.",
       "exportKey": "Export key",
       "hideKey": "Hide key",
-      "noKey": "No key in this browser. Create a new one; it replaces the old key.",
-      "createKey": "Create key",
+      "exportWarning": "Anyone who sees this screen can trade the vault. Close it before you share your screen or step away.",
+      "autoHide": "Hidden again after {seconds} seconds, or as soon as you leave this tab.",
       "rotateKey": "Replace key",
       "referralSet": "Referral code {code} is set: the vault pays 4% less in trading fees.",
       "referralMissing": "No referral code on the vault yet. Set {code} to cut its trading fees by 4%.",
+      "referralNotApplicable": "The referral code could not be applied to this vault.",
       "setReferral": "Set referral",
       "referralFailed": "Hyperliquid refused it. Wait a few seconds after activation and retry.",
       "botHowTo": "For a bot (freqtrade, your scripts): trade the vault’s Hyperliquid account with this API key. Keep the key secret: it can trade the vault (it cannot withdraw).",
@@ -247,8 +230,17 @@
           "ok": "Register new key",
           "points": [
             "A new key is created in this browser and registered by the vault.",
-            "The old key stops working at once: bots and scripts using it can no longer trade.",
+            "The old key stops working as soon as Hyperliquid applies the change, seconds after the transaction: bots and scripts using it can no longer trade.",
             "Export the new key afterwards to give it to your bot."
+          ]
+        },
+        "exportKey": {
+          "title": "Show the API key?",
+          "ok": "Show key",
+          "points": [
+            "The key appears on this screen for 30 seconds. Whoever reads it can trade the vault (not withdraw).",
+            "Nothing is copied for you: select the text yourself, and keep it out of chats and screenshots.",
+            "Do not let a password manager or a clipboard history keep it."
           ]
         },
         "fundGas": {
@@ -364,8 +356,8 @@
       "favorite": "Favorite",
       "noFavorites": "Star markets to keep them here.",
       "noMarkets": "No market matches.",
-      "noSpotLocal": "The demo devnet simulates every perp of Hyperliquid's main dex. Spot pairs and HIP-3 markets trade only on Hyperliquid testnet and mainnet.",
       "viewOnly": "You are viewing {name}’s terminal: only its leader can trade here.",
+      "tradingForVault": "You are trading for {name}.",
       "backToVault": "Back to the vault",
       "cancelling": "Cancelling…",
       "cancelFailed": "Could not cancel the order.",
@@ -379,10 +371,7 @@
       "cancelAll": "Cancel all",
       "closing": "Closing…",
       "keep": "Keep",
-      "closeMarketTitle": "Close {coin} at market",
-      "closeMarketSize": "Sells or buys back {size} {coin} (about {value}) right away, reduce-only.",
-      "closeMarketPrice": "Near the mark price {price}; a thin book can fill it a bit worse.",
-      "closeMarketPnl": "Locks in the unrealized PnL: {pnl}.",
+      "long": "Long",
       "closeAllTitle": "Close all positions at market",
       "closeAllPoints": [
         "Every position is closed right away with a reduce-only market order, one after another.",
@@ -439,11 +428,12 @@
         "estimatedPnl": "Estimated PnL at this price",
         "worstPrice": "Worst price taken",
         "outOfBand": "Price is more than {pct}% from the mid: the vault contract refuses prices outside its band around the oracle.",
-        "confirm": "Confirm"
+        "confirm": "Close {pct}% at limit"
       },
       "marketClose": {
         "title": "Market close {coin}",
-        "lead": "Sends a reduce-only market order (an IOC within {pct}% of the mid). Below 100% it closes part of the position."
+        "lead": "Sends a reduce-only market order: an IOC that takes at most {pct}% past the mid. Below 100% it closes part of the position.",
+        "confirm": "Close {pct}% at market"
       },
       "tpsl": {
         "title": "TP/SL for position",
@@ -475,7 +465,7 @@
       "submitBuy": "Buy {coin}",
       "submitSell": "Sell {coin}",
       "leaderOnly": "Only the vault's leader can trade.",
-      "noKey": "No API key for this vault in this browser. Create one in Settings at the top of the vault page.",
+      "noKey": "No API key for this vault in this browser yet.",
       "strictNote": "The order is checked by the vault contract and reaches Hyperliquid in a few seconds.",
       "notAllowed": "This market is not allowed in this vault.",
       "sentStrict": "Sent to the vault. It will appear in open orders or positions in a few seconds.",
@@ -486,7 +476,16 @@
       "leverageFixed": "Rules-on-chain vaults trade at Hyperliquid’s default leverage: no on-chain action can change it.",
       "available": "Available to trade",
       "position": "Current position",
-      "sizePct": "Share of available margin",
+      "orderEffect": "This order",
+      "effect": {
+        "open": "Opens a {side} of {size} {coin}",
+        "add": "Adds {size} {coin} to the {side}",
+        "reduce": "Reduces the {side} by {size} {coin}, {left} {coin} left",
+        "close": "Closes the {side} ({size} {coin})",
+        "flip": "Closes the {side}, opens a {other} of {size} {coin}"
+      },
+      "nothingToReduce": "Reduce only is on and there is no {coin} position on the other side, so there is nothing to reduce.",
+      "sizePct": "Share of the size available",
       "sending": "Sending…",
       "orderValue": "Order value",
       "marginRequired": "Margin required",
@@ -494,7 +493,7 @@
       "submitShort": "Short {coin}",
       "idleMargin": "{amount} of the vault is on HyperEVM, not on Hyperliquid, so it is not margin yet.",
       "moveToCore": "Move {amount} to Hyperliquid",
-      "noLocalKey": "This vault’s API key is not in this browser (it lives where the vault was created). Create a new one on the vault page, Settings.",
+      "noLocalKey": "No API key for this vault in this browser yet.",
       "tooLarge": "Over this vault’s order limit: at most {max} per order ({pct}% of the vault’s value). Reduce the size.",
       "outOfBand": "Price is more than {pct}% from the mid. This vault’s contract refuses prices outside ±{pct}% of the oracle, so it will likely refuse this order.",
       "strictLimits": "This vault’s rules: up to {max} per order, price within {band}% of the oracle.",
@@ -591,6 +590,9 @@
       "by": "by",
       "protocol": "Protocol vault",
       "leaderVault": "Leader vault",
+      "childVault": "Internal strategy",
+      "childNote": "{name} is an internal strategy of a parent vault. It takes money only from its parent; nobody deposits here.",
+      "childParent": "Parent vault {address}",
       "open": "Open",
       "closed": "Closed",
       "depositsOff": "Deposits off",
@@ -599,6 +601,10 @@
       "fee": "Leader fee",
       "lockup": "Lock-up",
       "lockupValue": "{days, plural, one {# day} other {# days}}",
+      "k": {
+        "month": "30-day return",
+        "stake": "Leader stake"
+      },
       "chart": "PnL index",
       "chartAria": "{name}, PnL index",
       "chartNote": "Before the last month Hyperliquid gives one sample a week.",
@@ -615,7 +621,18 @@
         "pnl": "All-time PnL",
         "days": "Days in",
         "leader": "Leader",
-        "none": "No depositors listed."
+        "none": "No depositors listed.",
+        "since": "Since",
+        "putIn": "Put in",
+        "takenOut": "Taken out",
+        "result": "Result",
+        "left": "left",
+        "fullList": "{count} wallets hold money now; {ever} have deposited since the record begins. From the vault’s ledger on our node, equity read per wallet from Hyperliquid.",
+        "unknown": "{count} earlier deposits ({usd}) name no depositor in Hyperliquid’s own history, so the list is longer than shown.",
+        "partial": "The record is still being filled in: results and the in-profit share are partial until every deposit names its depositor.",
+        "apiList": "Hyperliquid’s API lists equity and all-time PnL per depositor; what each one put in is not given.",
+        "more": "Load more ({shown} shown)",
+        "child": "An internal strategy has one holder: its parent vault."
       },
       "noDescription": "The leader has not described this vault.",
       "aboutRules": "Hyperliquid locks each deposit into this vault for {days, plural, one {# day} other {# days}}, and a new deposit restarts the lock. Figures here come from Hyperliquid's API; return is time-weighted, so deposits and withdrawals do not count as performance.",
@@ -640,7 +657,8 @@
         "stake": "The leader's own share of the vault.",
         "fee": "Share of depositors' profit the leader takes, set by Hyperliquid's rules.",
         "lockup": "Hyperliquid locks each deposit for this long; a new deposit restarts the lock."
-      }
+      },
+      "checking": "Checking deposits"
     },
     "WrapperPanel": {
       "title": "Invest",
@@ -684,7 +702,17 @@
       "notDeployed": "Personal accounts are not deployed on this network yet.",
       "amountSlider": "Amount",
       "investPending": "Your first deposit of {amount} arrived on Hyperliquid. A new account can deposit into a vault only from the next block: confirm in your wallet to put it in.",
-      "investPendingButton": "Put it into the vault"
+      "investPendingButton": "Put it into the vault",
+      "refused": "This vault does not accept deposits.",
+      "refusedNote": "A deposit sent through OpenVaults would be turned back by Hyperliquid and sit in your personal account until you bring it back, so none is offered here.",
+      "checking": "Checking with Hyperliquid whether this vault takes deposits…",
+      "gateRefused": "Hyperliquid says this vault does not accept deposits right now. Nothing was sent.",
+      "gateUnknown": "Hyperliquid did not confirm that this vault takes deposits. Nothing was sent.",
+      "freeTitle": "USDC not placed in a vault: {amount}",
+      "freeRefused": "Hyperliquid turned the deposit back: this vault does not accept deposits. The money sits in your personal account on Hyperliquid, outside any vault, and nobody but you can move it.",
+      "freeNote": "This USDC sits in your personal account on Hyperliquid, outside any vault: a deposit Hyperliquid turned back, or a withdrawal not sent on yet.",
+      "freeAction": "Bring it back to your wallet",
+      "freeSteps": "Two confirmations: the first sends it to HyperEVM, the second pays it to your wallet."
     },
     "Admin": {
       "title": "Platform settings",
@@ -920,6 +948,7 @@
       "reverted": "The transaction was reverted on-chain.",
       "failed": "Failed",
       "localCoreMissing": "The simulated exchange (LocalCore) is not deployed on this devnet.",
+      "noKey": "The vault's API key is not in this browser.",
       "simulatedRejected": "Rejected by the simulated exchange.",
       "errors": {
         "usdcBalance": "Not enough USDC: you have {have}, this needs {need}.",
@@ -1048,7 +1077,6 @@
     },
     "Funding": {
       "open": "Add funds to HyperEVM",
-      "openShort": "Add funds",
       "openLink": "Add from any chain",
       "title": "Add funds to HyperEVM",
       "whatTitle": "What you need on HyperEVM",
@@ -1485,6 +1513,79 @@
         "cta": "Count it again"
       }
     },
+    "MoneyPanel": {
+      "title": "Where the money is",
+      "asOf": "Read by the indexer at {time}",
+      "col": {
+        "place": "Place",
+        "mover": "Who can move it",
+        "amount": "Amount"
+      },
+      "notCounted": "not in the share price",
+      "place": {
+        "evmFree": "USDC on HyperEVM, free",
+        "evmOwed": "USDC on HyperEVM owed to leavers",
+        "evmHeld": "Held back for closing costs",
+        "evmUnclaimed": "Payouts waiting to be claimed",
+        "inFlight": "USDC on its way to Hyperliquid",
+        "perpFree": "Hyperliquid main balance, free",
+        "perpPositions": "Hyperliquid main balance, in positions",
+        "dexFree": "{where} balance, free",
+        "dexPositions": "{where} balance, in positions",
+        "spotUsdc": "Spot USDC",
+        "token": "Spot {where}",
+        "coreVault": "Hyperliquid vault {where}",
+        "staking": "HYPE staking, {where}",
+        "lending": "Lending (Earn)",
+        "subAccount": "Sub-account {where}",
+        "gasHype": "HYPE for gas"
+      },
+      "mover": {
+        "anyone": "Anyone, with a call",
+        "leader": "The leader",
+        "key": "The vault’s API key",
+        "nobody": "Nobody until {until}",
+        "none": "Nothing to move"
+      },
+      "queue": "{count, plural, one {One withdrawal waits} other {# withdrawals wait}} for {owed}; {short} of it is not on HyperEVM yet.",
+      "actions": "What you can do now",
+      "action": {
+        "payNow": "The USDC on HyperEVM covers {usd} of waiting withdrawals. One call pays them.",
+        "bridgeFree": "Withdrawals wait for {usd}, and the vault’s free USDC on Hyperliquid covers it. One call asks for it; the next pays.",
+        "sweepDex": "Withdrawals wait for {usd}, and free USDC sits on {where}. One call moves it to the main balance; the next brings it over and pays.",
+        "closePositions": "Withdrawals wait for {usd} more than the free USDC. One call closes the withdrawals’ share of the positions; later calls bring the USDC over and pay.",
+        "continueRound": "A closing round is partly sent. The next call sends its next chunk.",
+        "recoverDex": "{usd} of free USDC sits on {where}, which the vault does not count. One call moves it back to the main balance.",
+        "recoverSub": "{usd} of free USDC sits in sub-account {where}. One call moves it back.",
+        "recoverMode": "The account mode was changed to {where}; the share price formula assumes the standard mode. One call sets it again.",
+        "reactivate": "{where} holds a position the contract stopped reading. One call counts it again.",
+        "prune": "{where} is empty; pruning it makes every deposit and withdrawal cheaper.",
+        "gasLow": "The account holds almost no HYPE, so transfers to HyperEVM are paid in USDC. Add a little HYPE.",
+        "overdue": "A withdrawal of {usd} has waited a day and cannot be paid from free USDC. Anyone may stop the vault: every position is closed and every holder is paid the same per share.",
+        "emergencyClose": "The vault is stopped and {usd} is still in positions. One call closes the next of them, once a minute per market.",
+        "distribute": "The vault is stopped and holders are still owed their share. One call pays the next of them.",
+        "drawdown": "The share price is below the vault’s drawdown limit. Calls at most 2.5 minutes apart for 10 minutes stop the vault."
+      },
+      "stops": "This stops the vault for good. It is not offered here; the notices above carry it with a confirmation.",
+      "elsewhere": "Sent from the vault’s other panels.",
+      "repeat": "May take more than one call.",
+      "cta": "Send the call",
+      "alerts": "Notes",
+      "alertsLeader": "For the leader",
+      "alert": {
+        "untrackedDexPositions": "Positions worth {usd} on {where} are not in the share price. Add the dex (addPerpDex) so withdrawals can close them.",
+        "untrackedToken": "Spot {where} counts as zero. Track it, or sell it with the key.",
+        "untrackedVault": "{usd} sits in Hyperliquid vault {where}, which this vault does not track. Anyone’s recover() brings it back and stops the vault.",
+        "keyExpiring": "API key {where} expires on {until}.",
+        "keyMissing": "No API key is registered on the account.",
+        "gasLow": "HYPE for gas: {detail}. Transfers to HyperEVM are paid in USDC when it runs out.",
+        "actionRefused": "HyperCore refused an action: {detail}",
+        "lockedVault": "{usd} in Hyperliquid vault {where} is locked until {until}.",
+        "ordersHoldMargin": "Resting orders hold about {usd} of margin. Only the key can cancel them while the vault runs.",
+        "inFlight": "{usd} sent to Hyperliquid has not shown there yet (counted until block {until})."
+      },
+      "note": "Read from the Hyperliquid API and the contract by the indexer, not checked on-chain. What the contract finds when a call runs decides."
+    },
     "Suspicion": {
       "suspicious": {
         "title": "Suspicious use of the API key. We do not recommend depositing.",
@@ -1599,9 +1700,9 @@
         "source": "live: {name}",
         "title": "Read the contract before you deposit.",
         "body": "Every line on the right was fixed when this vault was created and is read from its contract on HyperEVM. The leader can’t raise any of it. Deposit USDC, get shares at the live share price, withdraw to your own wallet.",
-        "fine": "The largest public vault on the platform, read live. Every vault page shows the same terms.",
+        "fine": "The largest vault on the platform, read live (a public vault when there is one). Every vault page shows the same terms.",
         "loading": "Reading the vault contract…",
-        "none": "No public vault is live yet. Its terms will show here once one is created.",
+        "none": "No vault is live yet. Its terms will show here once one is created.",
         "create": "Create one",
         "leader": "leader {address}",
         "sourcify": "Code verified on Sourcify",
@@ -1815,14 +1916,9 @@
         "security": "Security",
         "terms": "Terms of Use",
         "risks": "Risk disclosure",
-        "note": "Not audited by a security firm. Reviewed with frontier AI models. Not affiliated with Hyperliquid."
+        "note": "Not audited by a security firm. Reviewed with frontier AI models. Not affiliated with Hyperliquid.",
+        "testCases": "Test cases"
       }
-    },
-    "Footer": {
-      "legal": "Legal",
-      "terms": "Terms of Use",
-      "risks": "Risk disclosure",
-      "note": "OpenVaults is not affiliated with Hyperliquid. The contracts have not been audited by a security firm. They are reviewed with frontier AI models and by contributors, findings are tracked in public <issues>GitHub issues</issues>, and every fix comes with a test."
     },
     "Terms": {
       "dialog": {
@@ -1855,7 +1951,8 @@
           {
             "title": "1. Who we are and what these Terms cover",
             "body": [
-              "OpenVaults is operated by [Operator legal entity] (“we”, “us”). These Terms of Use cover the website at openvaults.io and its pages (the “Interface”).",
+              "OpenVaults is source-available software under the Business Source License 1.1 (it becomes MIT on 2030-12-15). The website at openvaults.io and its pages (the “Interface”) are run by the project’s contributors (“we”, “us”); there is no company behind them yet. When a legal entity takes over the Interface, these Terms will name it and you will be asked to accept the new version. These Terms of Use cover the Interface.",
+              "We are not registered with or supervised by any financial regulator. The Interface is software for reading public data and preparing transactions you sign yourself; it is not an offer of financial services.",
               "You accept these Terms when you use the Interface. Before your first transaction, the Interface asks your wallet to sign a message that confirms it. If you do not accept these Terms, do not use the Interface.",
               "The Risk disclosure at openvaults.io/risks is part of these Terms."
             ]
@@ -1877,7 +1974,9 @@
               "The platform owner can: change the settings for vaults created from then on (creation fee, platform share of the performance fee, platform entry fee, limits on leaders’ settings, the fee recipient, the builder address and builder fee rate, at most 0.1% of an order’s notional); pause vault creation; enable or disable each vault type; allow spot markets and HIP-3 dexes for new public vaults; and withdraw from the FeeRouter contract the fees the platform has earned.",
               "Most platform settings are copied into each vault when it is created, and a later change applies only to vaults created after it. Six operational parameters are the exception: every vault reads them live from the VaultFactory contract, vaults created before a change included, and the owner can set each only within bounds written in that contract. They are: the minimum withdrawal (1 to 100 USDC, 10 by default); the taker fee charged on a withdrawal’s closes (0% to 0.2%, 0.05% by default); the widest price limit of a withdrawal’s retry closes (1% to 5%, 3% by default); the wait between closing rounds (10 seconds to 10 minutes, 30 seconds by default); the longest validity of a public vault’s trading key (1 to 180 days, 180 by default; a key already set keeps its expiry); and the number of blocks a transfer or action may take to show on HyperCore (5 to 60, 10 by default). Every change is recorded on-chain as an event, and each vault page shows the live values. None of them lets the owner take money from a vault or refuse a withdrawal of all your shares.",
               "A new builder address, or a lower builder fee rate, can be passed on to an existing vault by anyone. A higher rate reaches an existing vault only if its leader approves it.",
-              "Keys the Interface makes for leaders (API keys and trading keys) are generated and stored in the leader’s browser. We never receive them. Clearing browser data deletes them from that browser."
+              "Keys the Interface makes for leaders (API keys and trading keys) are generated and stored in the leader’s browser. We never receive them. Clearing browser data deletes them from that browser.",
+              "Each vault’s leader decides its trading and is its manager. The Interface’s contributors do not manage any vault, do not choose its trades and are not the leader’s agents.",
+              "Besides the pages themselves, the Interface uses a read-only indexer that reads public HyperEVM and Hyperliquid data to show history, depositors and rankings. It holds no keys, sends no transactions and cannot move funds; the Interface works without it."
             ]
           },
           {
@@ -1898,6 +1997,7 @@
               "Platform entry fee (platformEntryFeeBps): at most 1% of each deposit, paid in USDC to the FeeRouter.",
               "Creation fee: a fixed amount of HYPE the leader pays to create a vault.",
               "Builder fee: charged by Hyperliquid on orders sent through its API with the platform’s builder code, up to the rate the vault has approved. The VaultFactory contract caps that rate at 0.1% of an order’s notional. Orders a public vault sends through its contract carry no builder fee.",
+              "Referral: the Interface may set the platform’s Hyperliquid referral code on a vault’s account. Under Hyperliquid’s referral programme that account then gets a 4% discount on its trading fees for its first $25M of volume, and the code’s owner receives 10% of the account’s trading fees, less that discount. The vault pays no extra fee for it.",
               "Withdrawal closing cost: every withdrawal closes its share of the vault’s positions, and the withdrawer pays the close fee on the slices sent. In a public vault the withdrawal also holds back the worst case of those closes: the vault’s close slippage limit (at most 3%) plus the platform’s taker fee (0.05% by default). Once the closes are measured, the measured cost is kept, up to the amount held back, and the rest is paid back. If the cost cannot be measured, half of the amount held back is kept, at most 5% of the withdrawal, and the rest is paid back. In an API vault the withdrawer pays the close fee and the taker fee. What is kept stays in the vault.",
               "Hyperliquid’s own trading fees and HyperEVM gas apply as well."
             ]
@@ -1964,7 +2064,7 @@
           {
             "title": "13. Intellectual property",
             "body": [
-              "The OpenVaults name, logo and the Interface’s content belong to [Operator legal entity]. The code is published under the Business Source License 1.1 (the contract interfaces under the MIT licence), as named in each source file."
+              "The OpenVaults name, logo and the Interface’s content are maintained by the project’s contributors. The code is published under the Business Source License 1.1, which allows production use only as its Additional Use Grant says and becomes the MIT licence on 2030-12-15; the contract interfaces are under the MIT licence now. Each source file names its licence."
             ]
           },
           {
@@ -1990,16 +2090,18 @@
           {
             "title": "17. Record of your acceptance",
             "body": [
-              "Your signed acceptance is kept in your browser’s local storage, under your wallet address and the Terms version. We run no server and do not receive it. In another browser, or after clearing browser data, the Interface asks you to sign again."
+              "Your signed acceptance is kept in your browser’s local storage, under your wallet address and the Terms version. No server of ours receives it. In another browser, or after clearing browser data, the Interface asks you to sign again."
             ]
           },
           {
             "title": "18. Governing law and disputes",
-            "body": ["Governing law and the forum for disputes: [Governing law and dispute forum]."]
+            "body": [
+              "These Terms do not yet choose a governing law or a forum for disputes. The version that names a legal entity taking over the Interface will name them as well."
+            ]
           },
           {
             "title": "19. Contact",
-            "body": ["[Operator legal entity]. Email: hello@openvaults.io."]
+            "body": ["The project’s contributors. Email: hello@openvaults.io."]
           }
         ]
       },
@@ -2271,7 +2373,9 @@
         "newVault": "New vault",
         "about": "About OpenVaults",
         "docs": "Docs",
-        "testCases": "Test cases"
+        "testCases": "Test cases",
+        "howItWorks": "How it works",
+        "github": "GitHub"
       },
       "money": "Your money",
       "today": "today",
@@ -2279,30 +2383,41 @@
       "yourVaultsGate": "Vaults your wallet leads show up here. Connect with the button at the top right.",
       "saved": "Saved",
       "savedEmpty": "Save a vault to watch it here.",
-      "pulse": {
-        "label": "Platform",
-        "tvl": "Value in vaults",
-        "depositsHour": "Deposits, last hour",
-        "live": "Vaults running"
-      },
       "row": {
         "stopped": "stopped",
         "new": "new",
         "closed": "closed",
-        "hyperliquid": "on Hyperliquid",
-        "flow": "{amount} today"
+        "today": "{pct} today"
       },
       "terms": "Terms",
       "risks": "Risks",
       "studio": {
         "overview": "Overview",
-        "share": "Share & grow",
-        "depositors": "Depositors",
         "settings": "Settings",
         "trading": "Trading"
       },
       "compare": "Compare",
-      "compareSaved": "Compare"
+      "compareSaved": "Compare",
+      "terminal": "Terminal",
+      "sync": {
+        "syncing": "Syncing with HyperEVM and Hyperliquid…",
+        "viaIndexer": "Synced via indexer {ago}",
+        "direct": "Indexer not answering; reading HyperEVM and Hyperliquid directly…",
+        "stale": "Last synced {ago}, retrying",
+        "staleIndexer": "Last synced via indexer {ago}, retrying",
+        "staleNoTime": "A source stopped answering, retrying",
+        "ago": "{seconds} s ago",
+        "retrying": "retrying",
+        "parts": {
+          "hyperevm": "HyperEVM",
+          "hyperliquid": "Hyperliquid"
+        },
+        "states": {
+          "waiting": "waiting",
+          "done": "answered",
+          "retrying": "retrying"
+        }
+      }
     },
     "VaultBits": {
       "save": "Save",
@@ -2341,6 +2456,18 @@
         "hlNoShares": "Hyperliquid vaults have no shares: Hyperliquid keeps each depositor’s equity instead.",
         "hlNotGiven": "Hyperliquid’s API does not give this figure.",
         "hlCapped": "Hyperliquid lists at most 100 depositors, so this cannot be worked out for the whole vault."
+      },
+      "deposit": {
+        "refused": "This vault does not accept deposits",
+        "checking": "Checking with Hyperliquid whether this vault takes deposits",
+        "reason": {
+          "closed": "The vault is closed: every depositor has been paid out.",
+          "child": "An internal strategy of a parent vault. It takes money only from its parent.",
+          "protocolLeader": "A protocol vault Hyperliquid has retired. Its API still reports deposits as allowed, but Hyperliquid turns them back.",
+          "depositsOff": "The leader has switched deposits off.",
+          "unread": "Hyperliquid has not answered yet whether this vault takes deposits."
+        },
+        "action": "Deposit"
       }
     },
     "Discover": {
@@ -2357,8 +2484,8 @@
       "risk4": "very high risk",
       "votw": {
         "title": "Vault of the week",
-        "rule": "best 30-day trading return per point of 30-day drawdown; {days}+ days running, {tvl}+ in the vault; every vault measured the same way, from its Hyperliquid account's PnL",
-        "none": "No vault qualifies yet: it takes {days} days of record, {tvl} in the vault and a gain over the last 30 days.",
+        "rule": "30-day return ÷ max(30-day drawdown, {floor}); {days}+ days of record, {tvl}+ in the vault; HLP and its strategies left out",
+        "none": "No vault qualifies yet: it takes {days} days of record, {tvl} in the vault and a gain over the last 30 days; HLP and its strategies are left out.",
         "by": "by {leader}, {days} days running, {mode}",
         "last30": "last 30 days",
         "chart": "{name}, change over the last 30 days",
@@ -2371,7 +2498,7 @@
       },
       "top": {
         "title": "Top this month",
-        "rule": "by 30-day trading return (time-weighted, from each vault's Hyperliquid PnL), {tvl}+ in the vault",
+        "rule": "30-day time-weighted return, {tvl}+ in the vault",
         "none": "No vault has a month of record and {tvl} in it yet.",
         "sub": "{leader}, {risk}",
         "barLabel": "30-day return against the best this month",
@@ -2385,9 +2512,9 @@
         "skin": "Most skin",
         "fresh": "New",
         "topRule": "Top: best 30-day return",
-        "steadyRule": "Steadiest: smallest drawdown, 60+ days, not losing this month",
+        "steadyRule": "Steadiest: lowest 30-day drawdown among vaults with a positive month",
         "skinRule": "Most skin: highest share of the leader's own money",
-        "freshRule": "New: under 100 days, newest first",
+        "freshRule": "New: youngest, 7+ days of record and $10K+ in the vault",
         "none": "Nothing here yet."
       },
       "all": {
@@ -2505,7 +2632,7 @@
         "inProfit": "of depositors in profit",
         "inProfitLabel": "Depositors in profit",
         "inProfitText": "{pct} of depositors in profit",
-        "record": "{days}-day record",
+        "record": "{days, plural, =0 {first day} other {#-day record}}",
         "fee": "{fee} fee",
         "feeUnknown": "fee —",
         "lockup": "{time} lock-up",
@@ -2518,7 +2645,8 @@
         "openYours": "Open your vault",
         "closed": "Closed",
         "deposit": "Deposit",
-        "noDepositorsShort": "No depositors yet."
+        "noDepositorsShort": "No depositors yet.",
+        "depositsRefused": "This vault does not accept deposits"
       },
       "table": {
         "vault": "Vault",
@@ -2574,7 +2702,8 @@
         "pickTwo": "Tick two or three to compare.",
         "compareN": "Compare {count}",
         "remove": "Remove",
-        "noneSaved": "Swipe right on a card to save it here."
+        "noneSaved": "Swipe right on a card to save it here.",
+        "refused": "No deposits"
       }
     },
     "Ticket": {
@@ -2695,10 +2824,9 @@
     "Factsheet": {
       "loading": "Loading the vault…",
       "notFound": "This vault could not be read.",
-      "yours": "This is your vault. This is the page depositors see.",
-      "manage": "Settings",
-      "apiKey": "API key",
-      "terminal": "Open the terminal",
+      "yours": "Your vault, as depositors see it.",
+      "manage": "Manage",
+      "terminal": "Trade",
       "by": "by",
       "live": "Live",
       "stopped": "Stopped",
@@ -2707,41 +2835,22 @@
       "copied": "Link copied",
       "ticket": "Deposit and withdraw",
       "k": {
-        "price": "Share price",
-        "priceStart": "starts at $1.0000",
-        "day": "in 24 h",
         "tvl": "TVL",
         "tvlSub": "vault size",
-        "month": "30-day return",
-        "monthSub": "trading, time-weighted",
-        "new": "New",
-        "days": "{days}-day record",
-        "all": "All-time",
-        "record": "{days}-day record",
+        "all": "Since launch",
+        "record": "{days, plural, =0 {first day} other {#-day record}}",
         "drawdown": "Max drawdown",
         "drawdownSub": "from a peak",
         "depositors": "Depositors",
         "inProfit": "{pct} in profit",
-        "inProfitLabel": "Depositors in profit",
-        "stake": "Leader stake",
-        "stakeSub": "{usd} own",
-        "stakeText": "{pct} of the vault, bar full at 40%",
-        "sinceLaunch": "since launch"
+        "inProfitLabel": "Depositors in profit"
       },
       "chart": {
-        "label": "Share price",
-        "period": "Chart period",
-        "days": "{days}D",
-        "all": "All",
-        "over": "over {days} days",
-        "sinceLaunch": "since launch",
+        "label": "History",
         "loading": "Reading the price history…",
         "none": "No history yet",
         "noneBody": "The account has no trades and no share-price samples yet.",
         "aria": "{name} share price",
-        "drawdown": "Fall from the peak",
-        "worst": "worst −{pct} in this period",
-        "drawdownAria": "Fall from the running peak",
         "captionPnl": "perp account, from trading; HYPE kept for gas left out",
         "captionValue": "perp account in USD, deposits and withdrawals included; HYPE for gas left out",
         "captionReturn": "time-weighted, from the perp account PnL",
@@ -2790,7 +2899,9 @@
         "buy": "buy",
         "sell": "sell",
         "dex": "Dex",
-        "mainDex": "main"
+        "mainDex": "main",
+        "capAbout": "About the exposure cap",
+        "tokensAbout": "How spot tokens are valued"
       },
       "act": {
         "market": "Market",
@@ -2807,21 +2918,25 @@
           "deposit": "deposited",
           "withdrawal": "withdrew",
           "emergency": "stopped the vault"
-        }
+        },
+        "more": "Show more"
       },
       "dep": {
         "loading": "Reading the vault's history…",
         "none": "No depositors yet",
         "noneBody": "Only the leader's seed is in the vault.",
-        "sum": "{count} depositors, {inProfit} in profit, median result {median}. Largest ten shown.",
+        "sum": "{count, plural, one {# depositor} other {# depositors}}, {inProfit} in profit, median result {median}. Largest ten shown, with the leader and the platform’s fee shares.",
         "wallet": "Wallet",
+        "leader": "Leader",
+        "platform": "Platform fees",
         "since": "Since",
         "value": "Value",
         "share": "Share of vault",
         "result": "Result",
         "shareLabel": "Share of the vault",
         "shareText": "{pct} of the vault",
-        "method": "Results come from the vault's event log: each wallet's shares at today's price, plus what it took out, against what it put in. The leader and fee shares are not counted."
+        "method": "Results come from the vault's event log: each wallet's shares at today's price, plus what it took out, against what it put in. The leader and the platform's fee shares are listed but not counted in the figures.",
+        "methodAbout": "How results are counted"
       },
       "terms": {
         "mode": "Mode",
@@ -2872,7 +2987,14 @@
         "creditHelp": "Blocks the vault waits for HyperCore to credit a transfer. Bounds {min} to {max}.",
         "blocks": "{n} blocks",
         "ttl": "Trading key longest life",
-        "ttlHelp": "Longest a leader's trading key stays valid. Bounds {min} to {max}."
+        "ttlHelp": "Longest a leader's trading key stays valid. Bounds {min} to {max}.",
+        "payout": "Withdrawals go to",
+        "payoutValue": "your wallet only",
+        "payoutHelp": "The contract pays a withdrawal to the wallet that holds the shares. Nobody, the leader included, can send vault money anywhere else.",
+        "stake": "Leader's own money",
+        "stakeValue": "{pct} of the vault, {usd}",
+        "stakeHelp": "The leader's shares at today's price, read from the contract. The leader cannot go below the minimum share while others are in.",
+        "platformAbout": "About the platform settings"
       },
       "leader": {
         "record": "{days} days running this vault",
@@ -2884,22 +3006,7 @@
         "stopped": "stopped",
         "new": "new"
       },
-      "protect": {
-        "title": "Protected by the contract",
-        "to": "Withdrawals go to",
-        "toValue": "your wallet only",
-        "fee": "Performance fee",
-        "feeValue": "{fee}, can never rise",
-        "stake": "Leader's own money",
-        "stakeValue": "{pct}, {usd}",
-        "limits": "Trading limits",
-        "limitsValue": "±{band} of oracle, {cap}x max",
-        "limitsNoCap": "±{band} of oracle, no exposure cap",
-        "limitsApi": "not on-chain (API vault)",
-        "trust": "API vault: you trust the leader. The contract still sends withdrawals only to depositors.",
-        "all": "All contract terms"
-      },
-      "studio": "Studio"
+      "allTerms": "All contract terms"
     },
     "Portfolio": {
       "loading": "Reading your deposits…",
@@ -2944,8 +3051,13 @@
       },
       "led": {
         "title": "Vaults you lead",
-        "depositors": "{count} depositors",
+        "depositors": "{count, plural, one {# depositor} other {# depositors}}",
         "stake": "{pct} stake"
+      },
+      "free": {
+        "title": "USDC not placed in a vault: {amount}",
+        "body": "It sits in your personal account on Hyperliquid, outside any vault: a deposit Hyperliquid turned back, or a withdrawal not sent on yet. Open the vault page to bring it back; only your wallet can.",
+        "action": "Bring it back to your wallet"
       }
     },
     "TestCases": {
@@ -2967,7 +3079,7 @@
       "stopped": "Stopped",
       "by": "by {leader}",
       "publicPage": "Public page",
-      "terminal": "Open terminal",
+      "terminal": "Trade",
       "share": "Share",
       "notLeader": {
         "title": "This studio is the leader's",
@@ -3011,30 +3123,11 @@
         "seed": "seeded {amount}"
       },
       "fee": {
-        "title": "Fee earned",
-        "rate": "Performance fee rate",
-        "shares": "Fee shares received",
-        "value": "Worth now",
-        "note": "Counted from share transfers to you when depositors withdraw at a gain; the platform's part went to the fee router. Fees paid in USDC by distribute after a stop are not included. The rate cannot change."
-      },
-      "stake": {
-        "title": "Your stake",
-        "ofVault": "{pct} of the vault",
-        "min": "The contract keeps you at {pct} of the vault or more: deposits that would push you below it are refused.",
-        "add": "Add to your stake"
-      },
-      "results": {
-        "title": "Depositors' results",
-        "inProfit": "In profit",
-        "none": "Shown after the first deposit.",
-        "median": "Median depositor",
-        "month": "30-day return",
-        "drawdown": "Max drawdown",
-        "see": "See depositors"
+        "note": "Counted from share transfers to you when depositors withdraw at a gain; the platform's part went to the fee router. Fees paid in USDC by distribute after a stop are not included. The rate cannot change.",
+        "about": "How the fee earned is counted"
       },
       "card": {
         "title": "Share card",
-        "options": "Card options",
         "aria": "Share card for {name}",
         "brand": "OpenVaults, {mode}",
         "public": "Public vault",
@@ -3057,7 +3150,6 @@
         "night": "Night",
         "showDrawdown": "Show max drawdown",
         "showStake": "Show your stake",
-        "drawdownNote": "Max drawdown is on by default: a card that shows the bad number too reads as honest.",
         "screenshot": "Take a screenshot of the card to post it; the link below it opens the vault's page."
       },
       "copyLink": "Copy link",
@@ -3072,35 +3164,27 @@
         "ink": "not set: your ink is shown",
         "note": "Cards, the vault page and the share card show the name, headline and avatar from your showcase (VaultProfiles). One transaction saves them.",
         "edit": "Edit showcase",
-        "create": "Write a showcase"
+        "create": "Write a showcase",
+        "about": "What the profile is for"
       },
       "links": {
-        "title": "Links",
-        "page": "Vault page",
-        "showcase": "Showcase page",
-        "note": "Clicks are not tracked: the site has no server to count them."
+        "showcase": "Copy showcase link"
       },
       "dep": {
         "title": "Depositors",
         "count": "{count} holding shares",
         "wallet": "Wallet",
+        "leader": "Leader",
+        "platform": "Platform fees",
         "since": "First deposit",
         "putIn": "Net put in",
         "value": "Value now",
         "result": "Result",
         "none": "No depositors yet",
-        "noneBody": "Share your vault to get the first ones.",
-        "note": "From the vault's event log; you and the platform's fee shares are left out. Wallets that left show in the cohorts below."
-      },
-      "coh": {
-        "title": "Cohorts: share of each month's depositors still in",
-        "first": "First deposit",
-        "size": "Wallets",
-        "month": "M{n}",
-        "cell": "{month} cohort, month {n}",
-        "cellText": "{pct}% still in",
-        "none": "Cohorts show once depositors have joined.",
-        "note": "M0 is the month of the first deposit; the last column of each row runs to today."
+        "note": "From the vault's event log. Your own row and the platform's fee shares are listed but not counted in the figures. Wallets that left show in the cohorts below.",
+        "about": "Where these figures come from",
+        "sum": "{count} holding shares, {inProfit} in profit, median {median}",
+        "noneBody": "Depositors show up here with their first deposit."
       },
       "terms": {
         "title": "Fixed in the contract",
@@ -3131,19 +3215,9 @@
         "orderCapValue": "{pct} of the NAV",
         "created": "Created",
         "contract": "Contract",
-        "fixedNote": "The contract has no setter for these: depositors rely on them staying the same."
-      },
-      "change": {
-        "title": "What can change",
-        "fixed": "Fees, lock-up, markets, limits, mode",
-        "fixedValue": "never",
-        "pause": "Pause new deposits",
-        "pauseValue": "not possible",
-        "stake": "Your own stake",
-        "stakeValue": "deposit like anyone; withdraw down to your minimum share",
-        "key": "Trading key",
-        "keyStrict": "set and renewed from the terminal (Enable trading)",
-        "keyApi": "replaced or revoked below"
+        "about": "Why these cannot change",
+        "fixedNote": "The contract has no setter for these: depositors rely on them staying the same. Your own stake is the one thing you move: deposit like anyone, withdraw down to your minimum share.",
+        "minShareNote": "Deposits that would push you below it are refused; withdrawals stop at it."
       },
       "stop": {
         "title": "Stop the vault",
@@ -3191,7 +3265,14 @@
         "apiNote": "Applies to orders your API key sends through Hyperliquid.",
         "capNote": "The factory caps the rate at {cap}; a higher rate than the vault approves takes your call.",
         "approve": "Approve the platform builder",
-        "approveRaise": "Approve the higher rate"
+        "approveRaise": "Approve the higher rate",
+        "about": "What the builder fee is"
+      },
+      "close": "Close",
+      "fresh": {
+        "title": "No deposits yet",
+        "body": "Only your seed is in the vault: {seed}, {pct} of the shares. Figures for depositors, flows and fees appear with the first deposit.",
+        "share": "Share the vault page: the Share button has the link and a card to post."
       }
     },
     "Compare": {
@@ -3254,20 +3335,14 @@
         "month": "over 30 days",
         "allTime": "since launch"
       },
-      "stripLabel": "PnL by period",
-      "strip": {
-        "day": "24h PnL",
-        "week": "7-day PnL",
-        "month": "30-day PnL",
-        "allTime": "All-time PnL"
-      },
-      "noData": "No samples in this period."
+      "noData": "No samples in this period.",
+      "about": "What this series is and where it comes from"
     },
     "Setup": {
       "title": "Finish setting up your vault",
       "banner": "Next step: {step}.",
       "sidebar": "Setup not finished: next, {step}",
-      "openSettings": "Open Settings",
+      "left": "{count, plural, one {Setup: # step left. Finish it on the vault page.} other {Setup: # steps left. Finish them on the vault page.}}",
       "intro": "{count, plural, =0 {No wallet confirmations left.} one {# wallet confirmation left.} other {# wallet confirmations left, one after another.}} Keep this page open until each step below says done.",
       "afterCreate": "After the vault is created, its page shows the remaining steps and stays there until they are done.",
       "steps": {
@@ -3297,14 +3372,17 @@
         "funded": "No signature needed. HyperEVM passes the seed to the vault's Hyperliquid account, usually within a few seconds.",
         "activate": "Opens the vault's Hyperliquid account for trading and registers your API key there. The first deposit would do it too, but then you cannot trade before someone deposits.",
         "key": "No signature needed. Hyperliquid lists the key a few seconds after activation.",
-        "keyMissing": "This vault has no API key yet. Create one in the studio's Settings: one more transaction.",
+        "keyMissing": "This vault has no API key yet. Create one here: one transaction, the key stays in this browser.",
         "referral": "Referral code not set. With it the vault pays 4% less in trading fees. The API key in this browser signs it; no wallet fee.",
         "bigBlocksOff": "Optional. Your wallet still sends every transaction to big blocks, which arrive about once a minute. One signed message to Hyperliquid, no fee, puts it back on normal blocks (every second)."
       },
+      "closed": {
+        "notApplicable": "The referral code could not be applied to this vault."
+      },
+      "settingReferral": "Setting the referral code on the vault’s account before the first trade…",
       "switchBack": "Switch back",
       "bigBlocksOffFailed": "The switch back did not go through: {reason}",
       "setReferral": "Set referral",
-      "referralOtherBrowser": "Open this page in the browser that holds the API key to set it.",
       "referralFailed": "Hyperliquid did not accept the referral code: {reason}",
       "referralUnknown": "no reason given"
     },
@@ -3322,10 +3400,36 @@
       "toDex": "To {dex}",
       "back": "Back to main",
       "moving": "Moving…",
-      "noKey": "This vault’s API key is not in this browser, so margin cannot be moved from here. Create a new key on the vault page, Settings; it replaces the old one.",
       "noToken": "USDC’s token id has not been read from Hyperliquid yet.",
       "badAmount": "Enter a USDC amount above zero.",
       "hint": "A HIP-3 dex keeps its own USDC. Margin moved there counts in the vault’s NAV; move it back to trade main-dex perps with it."
+    },
+    "KeyHere": {
+      "elsewhere": "The vault's API key is not in this browser. Paste it from the browser or bot that has it, or register a new key made here (one transaction; the old key stops working once Hyperliquid applies the change).",
+      "none": "This vault has no API key yet. Create one here: one transaction, the key stays in this browser.",
+      "paste": "Paste key",
+      "newHere": "New key here",
+      "create": "Create API key",
+      "use": "Use key",
+      "label": "API key (private key)",
+      "placeholder": "0x… private key",
+      "pasteNote": "The field is masked and cleared when you leave it. If your password manager offers to save it, decline: the key belongs in this browser and your bot only.",
+      "notAKey": "That is not a private key: 64 hex characters, with or without 0x.",
+      "notThisVault": "That key is not this vault's API key."
+    },
+    "Faucet": {
+      "faucet": "Get 10k USDC + 100 HYPE",
+      "faucetShort": "Faucet",
+      "faucetDone": "Funded ✓",
+      "faucetRetry": "Faucet failed, retry",
+      "walletElsewhereShort": "Your wallet points to another node",
+      "walletElsewhereClose": "Close",
+      "walletElsewhere": "Your wallet’s chain 31337 points to another node, so its transactions will not reach this demo. In the wallet, set the network’s RPC URL to {rpc}."
+    },
+    "UnderConstruction": {
+      "title": "Under construction",
+      "text": "We are preparing a new version of OpenVaults on Hyperliquid. Vault creation and deposits are closed until it is live.",
+      "repo": "Follow the work on GitHub"
     }
   }
 }

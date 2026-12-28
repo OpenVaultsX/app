@@ -28,6 +28,9 @@ export type SetupStep = {
   wallet: boolean;
   /** Trading does not wait for it (the terminal opens once every other step is done). */
   optional?: boolean;
+  /** The step is closed without its outcome: the referral code could not be applied to this vault (the list says so
+   *  once; nothing nags). */
+  closed?: 'notApplicable';
 };
 
 export type SetupFacts = {
@@ -47,8 +50,9 @@ export type SetupFacts = {
   hasAgent?: boolean;
   /** Hyperliquid lists `state.agent` among the vault's API keys. */
   keyLive?: boolean;
-  /** The platform referral code on the vault's account: true set, false not set, undefined not read or not used. */
-  referral?: boolean;
+  /** The platform referral on the vault's account (sources/account `ReferralStatus`); undefined: not read or not
+   *  used. `notApplicable` closes the step without its outcome. */
+  referral?: 'set' | 'notSet' | 'notApplicable';
   /** Only before the vault exists: the market list makes the creation too big for a normal block (formMath
    *  creationGas). */
   bigBlock?: boolean;
@@ -84,9 +88,48 @@ export function setupSteps(facts: SetupFacts): SetupStep[] {
     { key: 'key', done: keyLive, wallet: created && !facts.hasAgent },
     ...(facts.referral === undefined
       ? []
-      : [{ key: 'referral' as const, done: keyLive && facts.referral, wallet: false, optional: true }]),
+      : [
+          {
+            key: 'referral' as const,
+            done: keyLive && facts.referral !== 'notSet',
+            wallet: false,
+            optional: true,
+            ...(keyLive && facts.referral === 'notApplicable' ? { closed: 'notApplicable' as const } : {}),
+          },
+        ]),
     ...after,
   ];
+}
+
+/**
+ * Which facts the list depends on have answered (a query that succeeded or failed; a failed one leaves its step not
+ * done). Until every fact a step needs has answered the list is not drawn at all: a list that grows a step when the
+ * referral read lands, or flips "Setup not finished" on and off, is worse than a moment's wait.
+ */
+export type FactReads = {
+  details: boolean;
+  strict: boolean;
+  activated: boolean;
+  hasAgent: boolean;
+  /** The devnet with its simulated HyperCore: the key is read from the LocalCore contract. */
+  local: boolean;
+  /** The site has a referral code to check. */
+  referralOn: boolean;
+  /** The connected wallet is the leader: its big-blocks setting is read. */
+  leaderHere: boolean;
+  settled: { account: boolean; localAgent: boolean; liveAgents: boolean; referral: boolean; bigBlocks: boolean };
+};
+
+export function readinessPending(facts: FactReads): boolean {
+  if (!facts.details) return true;
+  // The seed's arrival is read from the account, unless activation already proves it.
+  if (!facts.activated && !facts.settled.account) return true;
+  if (!facts.strict) {
+    if (facts.hasAgent && !(facts.local ? facts.settled.localAgent : facts.settled.liveAgents)) return true;
+    if (facts.referralOn && !facts.settled.referral) return true;
+  }
+  if (facts.leaderHere && !facts.settled.bigBlocks) return true;
+  return false;
 }
 
 /** Every step trading needs is done (optional ones, like the referral code, may still be open). */

@@ -29,6 +29,8 @@ const vault = (over: Partial<VaultStats>): VaultStats => ({
   mode: 'public',
   stopped: false,
   depositsClosed: false,
+  depositState: 'open',
+  depositReason: null,
   tvl: 20_000,
   sharePrice: 1,
   day: 0.001,
@@ -78,22 +80,26 @@ describe('exposureCap', () => {
 
 describe('vaultOfTheWeek', () => {
   it('picks the best 30-day return per point of 30-day drawdown among vaults of 90+ days', () => {
-    const steady = vault({ name: 'steady', month: 0.03, monthDrawdown: 0.02 }); // 1.5
+    const steady = vault({ name: 'steady', month: 0.06, monthDrawdown: 0.02 }); // 0.06 / max(0.02, 0.05) = 1.2
     const wild = vault({ name: 'wild', month: 0.2, monthDrawdown: 0.3 }); // 0.67
-    const young = vault({ name: 'young', month: 0.1, monthDrawdown: 0.01, ageDays: 89 });
+    const young = vault({ name: 'young', month: 0.3, monthDrawdown: 0.01, ageDays: 89 });
     expect(vaultOfTheWeek([wild, steady, young])?.name).toBe('steady');
   });
 
   it('ranks on the 30-day drawdown, not the whole record', () => {
-    const recovered = vault({ name: 'recovered', month: 0.05, monthDrawdown: 0.01, maxDrawdown: 0.6 }); // 5.0
-    const calm = vault({ name: 'calm', month: 0.05, monthDrawdown: 0.02, maxDrawdown: 0.02 }); // 2.5
+    const recovered = vault({ name: 'recovered', month: 0.05, monthDrawdown: 0.06, maxDrawdown: 0.6 }); // 0.83
+    const calm = vault({ name: 'calm', month: 0.05, monthDrawdown: 0.08, maxDrawdown: 0.02 }); // 0.63
     expect(vaultOfTheWeek([calm, recovered])?.name).toBe('recovered');
   });
 
-  it('floors the drawdown at 1% and skips losing, stopped, small and unmeasured vaults', () => {
-    const calm = vault({ name: 'calm', month: 0.01, monthDrawdown: 0 }); // 1.0, not infinite
-    const good = vault({ name: 'good', month: 0.04, monthDrawdown: 0.03 }); // 1.33
+  it('floors the drawdown at 5% and skips losing, stopped, small, protocol and unmeasured vaults', () => {
+    const calm = vault({ name: 'calm', month: 0.03, monthDrawdown: 0 }); // 0.03 / 0.05 = 0.6, not infinite
+    const good = vault({ name: 'good', month: 0.04, monthDrawdown: 0.03 }); // 0.04 / 0.05 = 0.8
     expect(vaultOfTheWeek([calm, good])?.name).toBe('good');
+    // HLP (a 'parent') and its strategies are Hyperliquid's own, not a leader's: never the vault of the week.
+    const hlp = vault({ name: 'hlp', mode: 'hyperliquid', relationship: 'parent', month: 0.5, monthDrawdown: 0.01 });
+    expect(vaultOfTheWeek([hlp, good])?.name).toBe('good');
+    expect(topThisMonth([hlp, good]).map((v) => v.name)).toEqual(['hlp', 'good']);
     expect(
       vaultOfTheWeek([
         vault({ month: -0.01 }),
@@ -120,22 +126,41 @@ describe('ranked lists', () => {
     expect(list.map((v) => v.name)).toEqual(['b']);
   });
 
-  it('steadiest: 60+ days, not losing this month, smallest drawdown first', () => {
+  it('steadiest: lowest 30-day drawdown among vaults with a positive month', () => {
     const list = curated(
       [
-        vault({ name: 'a', maxDrawdown: 0.08 }),
-        vault({ name: 'b', maxDrawdown: 0.02 }),
-        vault({ name: 'c', maxDrawdown: 0.01, month: -0.01 }),
-        vault({ name: 'd', maxDrawdown: 0.01, ageDays: 59 }),
+        vault({ name: 'a', monthDrawdown: 0.08 }),
+        vault({ name: 'b', monthDrawdown: 0.02 }),
+        vault({ name: 'c', monthDrawdown: 0.01, month: -0.01 }),
+        vault({ name: 'd', monthDrawdown: 0.01, month: 0 }),
+        vault({ name: 'e', monthDrawdown: 0.01, ageDays: 20 }),
       ],
       'steady',
     );
     expect(list.map((v) => v.name)).toEqual(['b', 'a']);
   });
 
-  it('new: under 100 days, newest first', () => {
-    const list = curated([vault({ name: 'a', ageDays: 50 }), vault({ name: 'b', ageDays: 5 }), vault({})], 'fresh');
-    expect(list.map((v) => v.name)).toEqual(['b', 'a']);
+  it('new: youngest first, with 7+ days of record and $10K+ in the vault', () => {
+    const list = curated(
+      [
+        vault({ name: 'a', ageDays: 50 }),
+        vault({ name: 'b', ageDays: 8 }),
+        vault({ name: 'c', ageDays: 5 }),
+        vault({ name: 'd', ageDays: 9, tvl: 500 }),
+        vault({ name: 'v', ageDays: 120 }),
+      ],
+      'fresh',
+    );
+    expect(list.map((v) => v.name)).toEqual(['b', 'a', 'v']);
+  });
+
+  it('the Choose a leader tabs each have their own order: switching tabs re-ranks at once', () => {
+    const list = [
+      vault({ name: 'a', address: '0x01', month: 0.2, leaderStake: 0.1 }),
+      vault({ name: 'b', address: '0x02', month: 0.1, leaderStake: 0.5 }),
+    ];
+    expect(curated(list, 'top').map((v) => v.name)).toEqual(['a', 'b']);
+    expect(curated(list, 'skin').map((v) => v.name)).toEqual(['b', 'a']);
   });
 });
 

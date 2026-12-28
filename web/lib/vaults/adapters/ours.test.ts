@@ -29,6 +29,7 @@ const vault: VaultSummary = {
   netAssets: 1_100_000_000n,
   sharePrice: (11n * E18) / 10n,
   depositsClosed: false,
+  leaderShares: null,
 };
 
 const NOW = 200 * DAY;
@@ -68,6 +69,40 @@ describe('our adapter', () => {
     expect(s.day).toBeCloseTo(1.1 / 1.02 - 1, 10);
     expect(s.month).toBeCloseTo(1.1 / 1.0 - 1, 10);
     expect(s.sinceLaunch).toBeCloseTo(0.1, 10);
+  });
+
+  it('takes the leader’s stake from the contract read, with or without the event log', () => {
+    // Seed only, no depositors: the leader holds every share. The log read failed (the public RPC refuses
+    // eth_getLogs over 1000 blocks), so `history` is undefined; the stake must still read 100%.
+    const seeded = { ...vault, leaderShares: vault.state.totalSupply };
+    const s = ourVaultStats({
+      vault: seeded,
+      history: undefined,
+      terms: {},
+      profile: undefined,
+      now: NOW,
+      marketLabel: String,
+    });
+    expect(s.leaderStake).toBe(1);
+    expect(s.leaderStakeUsd).toBeCloseTo(1100, 6);
+    // With a log that disagrees, the contract read wins.
+    const read = ourVaultStats({
+      vault: { ...vault, leaderShares: 500n * E18 },
+      history,
+      terms: {},
+      profile: undefined,
+      now: NOW,
+      marketLabel: String,
+    });
+    expect(read.leaderStake).toBeCloseTo(0.5, 10);
+    // Without the read the log still answers; without either it is unknown, not zero.
+    expect(
+      ourVaultStats({ vault, history, terms: {}, profile: undefined, now: NOW, marketLabel: String }).leaderStake,
+    ).toBeCloseTo(0.2, 10);
+    expect(
+      ourVaultStats({ vault, history: undefined, terms: {}, profile: undefined, now: NOW, marketLabel: String })
+        .leaderStake,
+    ).toBeNull();
   });
 
   it('says what is still loading instead of guessing', () => {

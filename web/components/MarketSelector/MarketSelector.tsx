@@ -35,7 +35,7 @@ const MarketSelector: React.FC<Props> = ({ markets, selected, mids, onSelect }) 
   const { favorites: favoriteList, toggle: toggleFavorite } = useFavorites();
   const favorites = useMemo(() => new Set(favoriteList), [favoriteList]);
   const stats = useAllMarketStats(open);
-  // The local devnet simulates perps only; spot shows up on Hyperliquid itself.
+  // The spot tab shows only when this vault may trade spot.
   const hasSpot = markets.some((market) => market.kind === 'spot');
   const root = useRef<HTMLDivElement>(null);
 
@@ -159,7 +159,6 @@ const MarketSelector: React.FC<Props> = ({ markets, selected, mids, onSelect }) 
               ))}
             </div>
           </div>
-          {!hasSpot ? <p className={styles.hint}>{t('noSpotLocal')}</p> : null}
           <div className={styles.head}>
             <span />
             {header('symbol', t('col.market'), 'left')}

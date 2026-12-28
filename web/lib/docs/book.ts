@@ -49,16 +49,25 @@ export function findPage(slug: string[]) {
   return index < 0 ? null : { page: pages[index], prev: pages[index - 1] ?? null, next: pages[index + 1] ?? null };
 }
 
+/** The first line of a hint blockquote: `> [!info]`, `> [!warning]`, `> [!danger]` (components/Docs/DocsArticle). */
+export const HINT_MARK = /^\[!(\w+)\]\s*/;
+
+/**
+ * GitBook's `{% hint style="x" %} … {% endhint %}` as a blockquote whose first line is `[!x]`: Markdown the renderer
+ * reads without raw HTML (which it does not accept, AGENT_KEY_REVIEW F6).
+ */
+export function hintsToBlockquotes(markdown: string): string {
+  return markdown.replace(/\{% hint style="(\w+)" %\}\s*([\s\S]*?)\s*\{% endhint %\}/g, (_match, style, body) =>
+    [`[!${style}]`, ...body.split('\n')].map((line: string) => `> ${line}`.trimEnd()).join('\n'),
+  );
+}
+
 /**
  * The page's Markdown, ready for the renderer: the generated-file comment dropped and GitBook's hint blocks turned
- * into plain HTML the renderer keeps.
+ * into marked blockquotes. Only the repository's own Markdown comes through here, never on-chain or user text.
  */
 export function readPage(file: string): string {
-  return fs
-    .readFileSync(path.join(ROOT, file), 'utf8')
-    .replace(/<!--[\s\S]*?-->\s*/g, '')
-    .replace(/\{% hint style="(\w+)" %\}/g, '<div class="hint hint-$1">\n')
-    .replace(/\{% endhint %\}/g, '\n</div>');
+  return hintsToBlockquotes(fs.readFileSync(path.join(ROOT, file), 'utf8').replace(/<!--[\s\S]*?-->\s*/g, ''));
 }
 
 /** The h2 and h3 of a page, with the ids the renderer gives them. */

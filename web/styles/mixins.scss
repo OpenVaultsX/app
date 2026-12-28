@@ -64,3 +64,35 @@
   -webkit-mask-image: radial-gradient($size at $at, #000 0%, transparent 72%);
   mask-image: radial-gradient($size at $at, #000 0%, transparent 72%);
 }
+
+/// A segmented switch (chart series, periods, card options): one bordered strip, the chosen segment filled. The same
+/// strip wherever a page offers a few exclusive choices, so no component draws its own.
+@mixin segmented($height: 26px) {
+  display: inline-flex;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--app-line);
+  border-radius: variables.$radiusS;
+
+  button {
+    height: $height;
+    padding: 0 10px;
+    border: 0;
+    border-radius: variables.$radiusChip;
+    background: none;
+    color: variables.$textMuted;
+    font: inherit;
+    font-size: variables.$textSizeXS;
+    white-space: nowrap;
+    cursor: pointer;
+
+    &:hover {
+      color: variables.$text;
+    }
+
+    &.on {
+      background: var(--app-panel3);
+      color: variables.$text;
+    }
+  }
+}

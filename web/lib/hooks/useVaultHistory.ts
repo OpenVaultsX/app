@@ -6,9 +6,10 @@ import { usePublicClient } from 'wagmi';
 
 import { chain, deployment } from '@/lib/config/network';
 import { openVaultAbi, vaultFactoryAbi } from '@/lib/contracts';
-import { cumulativeEarned, type HistoryPoint } from '@/lib/performance/metrics';
-import type { HolderEvent } from '@/lib/performance/mine';
-import { PRICE_DECIMALS, SHARE_DECIMALS, USDC_DECIMALS } from '@/lib/utils/format';
+import { samplePrices } from '@/lib/hooks/vaultSamples';
+import type { HistoryPoint } from '@/lib/math/series';
+import type { HolderEvent } from '@/lib/math/depositors';
+import { SHARE_DECIMALS, USDC_DECIMALS } from '@/lib/utils/format';
 
 /**
  * Share-price samples per history, the same for the vault page and the vault list so both share one cache entry. The
@@ -21,14 +22,8 @@ export const HISTORY_SAMPLES = 24;
 const DEAD_ADDRESS = '0x000000000000000000000000000000000000dEaD';
 const usd = (value: bigint) => Number(formatUnits(value, USDC_DECIMALS));
 
-export type ActivityItem = {
-  kind: 'seed' | 'deposit' | 'withdrawal' | 'paid' | 'emergency';
-  time: number;
-  account: Address;
-  /** USDC, 6 decimals. */
-  amount: bigint;
-  txHash: string;
-};
+/** The feed's rows (lib/data/model.ts: the same shape from either source). */
+export type ActivityItem = import('@/lib/data/model').ActivityItem;
 
 export type Depositor = { account: Address; shares: bigint };
 
@@ -50,31 +45,32 @@ export type VaultHistory = {
 export function useVaultHistory(vault: Address | undefined, samples = HISTORY_SAMPLES) {
   const client = usePublicClient({ chainId: chain.id });
   return useQuery({
-    queryKey: ['vault-history', vault, samples],
+    ...historyQueryOptions(client, vault as Address, samples),
     enabled: Boolean(vault && client && deployment?.factory),
-    staleTime: 60_000,
     refetchInterval: 60_000,
-    retry: 3,
-    retryDelay: (attempt) => Math.min(30_000, 2_000 * 2 ** attempt),
-    queryFn: () => readHistory(client as PublicClient, vault as Address, samples),
   });
 }
 
-/** Histories of several vaults at once, for the vault list. */
-export function useVaultHistories(vaults: Address[], samples = HISTORY_SAMPLES) {
+/** Histories of several vaults at once, for the vault list (the direct path only: `enabled` false issues nothing). */
+export function useVaultHistories(vaults: Address[], samples = HISTORY_SAMPLES, enabled = true) {
   const client = usePublicClient({ chainId: chain.id });
   return useQueries({
     queries: vaults.map((vault) => ({
-      queryKey: ['vault-history', vault, samples],
-      enabled: Boolean(client && deployment?.factory),
-      staleTime: 60_000,
+      ...historyQueryOptions(client, vault, samples),
+      enabled: enabled && Boolean(client && deployment?.factory),
       refetchInterval: 60_000,
-      retry: 3,
-      retryDelay: (attempt: number) => Math.min(30_000, 2_000 * 2 ** attempt),
-      queryFn: () => readHistory(client as PublicClient, vault, samples),
     })),
   });
 }
+
+/** The history's cache entry: the hooks above and the direct data source (lib/data) read the same one. */
+export const historyQueryOptions = (client: PublicClient | undefined, vault: Address, samples = HISTORY_SAMPLES) => ({
+  queryKey: ['vault-history', vault, samples] as const,
+  staleTime: 60_000,
+  retry: 3,
+  retryDelay: (attempt: number) => Math.min(30_000, 2_000 * 2 ** attempt),
+  queryFn: () => readHistory(client as PublicClient, vault, samples),
+});
 
 async function readHistory(client: PublicClient, vault: Address, samples: number): Promise<VaultHistory> {
   const latest = await client.getBlockNumber();
@@ -160,69 +156,7 @@ async function readHistory(client: PublicClient, vault: Address, samples: number
   };
 }
 
-/**
- * Share price, supply and NAV at `samples` evenly spaced blocks from creation, one Multicall3 call per block. Failed
- * blocks are counted, not hidden; when every block failed the read throws, so react-query retries and keeps the last
- * good answer instead of showing an empty history.
- */
-async function samplePrices(
-  client: PublicClient,
-  vault: Address,
-  from: bigint,
-  to: bigint,
-  samples: number,
-): Promise<{ points: HistoryPoint[]; asked: number; failed: number }> {
-  const span = to - from;
-  const count = BigInt(Math.max(2, Math.min(samples, Number(span) + 1)));
-  const blocks = [
-    ...new Set(Array.from({ length: Number(count) }, (_, i) => from + (span * BigInt(i)) / (count - 1n))),
-  ];
-
-  const contract = { address: vault, abi: openVaultAbi } as const;
-  const read = (blockNumber: bigint) =>
-    client.multicall({
-      contracts: [
-        { ...contract, functionName: 'sharePrice' },
-        { ...contract, functionName: 'totalSupply' },
-        { ...contract, functionName: 'netAssets' },
-      ],
-      allowFailure: false,
-      blockNumber,
-    });
-  const [values, times] = await Promise.all([Promise.allSettled(blocks.map(read)), sampleTimes(client, blocks)]);
-
-  let failed = 0;
-  const rows = blocks.flatMap((block, i) => {
-    const value = values[i];
-    const time = times.get(block);
-    if (value.status !== 'fulfilled' || time === undefined) {
-      failed++;
-      return [];
-    }
-    const [price, supply, nav] = value.value;
-    if (price === 0n) return [];
-    return [
-      {
-        time,
-        sharePrice: Number(formatUnits(price, PRICE_DECIMALS)),
-        supply: Number(formatUnits(supply, SHARE_DECIMALS)),
-        nav: Number(formatUnits(nav, USDC_DECIMALS)),
-      },
-    ];
-  });
-  if (failed === blocks.length) throw new Error(`share price history: all ${failed} samples failed`);
-  return { points: cumulativeEarned(rows), asked: blocks.length, failed };
-}
-
 async function blockTimes(client: PublicClient, blocks: bigint[]): Promise<Map<bigint, number>> {
   const headers = await Promise.all(blocks.map((blockNumber) => client.getBlock({ blockNumber })));
   return new Map(headers.map((header) => [header.number, Number(header.timestamp)]));
-}
-
-/** Block times of the sample blocks, each on its own: a refused header fails that sample only. */
-async function sampleTimes(client: PublicClient, blocks: bigint[]): Promise<Map<bigint, number>> {
-  const headers = await Promise.allSettled(blocks.map((blockNumber) => client.getBlock({ blockNumber })));
-  return new Map(
-    headers.flatMap((h) => (h.status === 'fulfilled' ? [[h.value.number, Number(h.value.timestamp)] as const] : [])),
-  );
 }

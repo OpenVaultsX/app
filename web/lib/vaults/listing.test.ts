@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { fromHyperliquid, pathFigures, type HyperliquidVaultStats } from './listing';
+import { fromHyperliquid, type HyperliquidVaultStats } from './listing';
 
 describe('vault list', () => {
   it('maps Hyperliquid stats, skipping closed vaults and HLP children', () => {
@@ -27,13 +27,12 @@ describe('vault list', () => {
       ['HLP', 'protocol'],
       ['Alpha', 'leader'],
     ]);
-    expect(listed[1]).toMatchObject({ tvl: 12345.6, apr: 0.365, createdAt: 1_700_000_000, spark: [0, 10, 25] });
-    expect(listed[1].month).toBeCloseTo(0.03);
+    expect(listed[1]).toMatchObject({ tvl: 12345.6, createdAt: 1_700_000_000, pnlMonth: 25 });
   });
 });
 
 describe('Hyperliquid PnL figures', () => {
-  it('reads the last point of each window and derives the 7-day return', () => {
+  it('reads the last point of each window', () => {
     const [listed] = fromHyperliquid([
       {
         apr: 0.365,
@@ -55,18 +54,6 @@ describe('Hyperliquid PnL figures', () => {
     ]);
     expect(listed.pnlMonth).toBe(300);
     expect(listed.pnlAll).toBe(5000);
-    expect(listed.week).toBeCloseTo(100 / 10_000);
-  });
-});
-
-describe('path figures', () => {
-  it('measures the deepest fall from a peak and the share of rising steps', () => {
-    const f = pathFigures([100, 110, 99, 105, 120]);
-    expect(f.drawdown).toBeCloseTo(0.1); // 110 → 99
-    expect(f.consistency).toBeCloseTo(3 / 4);
-  });
-
-  it('has nothing to say about a flat path', () => {
-    expect(pathFigures([100, 100, 100])).toEqual({ drawdown: null, consistency: null });
+    expect(listed.pnlDay).toBeNull();
   });
 });

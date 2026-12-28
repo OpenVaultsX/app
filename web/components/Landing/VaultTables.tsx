@@ -7,7 +7,7 @@ import { useTranslations } from 'next-intl';
 import InkArt from '@/components/VaultArt/InkArt';
 import { Link, useRouter } from '@/i18n/routing';
 import { formatCompactUsd, formatFraction, formatSignedFraction, shortAddress } from '@/lib/utils/format';
-import type { ListedVault } from '@/lib/vaults/listing';
+import type { VaultStats } from '@/lib/vaults/stats';
 
 import { ModeTag, PriceCell } from './VaultCells';
 import styles from './Landing.module.scss';
@@ -16,9 +16,7 @@ import styles from './Landing.module.scss';
 const ROW_INK = { paper: '#0f1112', indigo: '#2a3340' };
 
 type Props = {
-  vaults: ListedVault[];
-  /** Share price (18 decimals) per lower-case address, read from each vault. */
-  prices: Map<string, bigint | null>;
+  vaults: VaultStats[];
   loading: boolean;
   deployed: boolean;
 };
@@ -56,7 +54,7 @@ const Empty: React.FC<{ loading: boolean; deployed: boolean; columns: number }> 
 };
 
 /** The hero's table: the largest vaults with their live share price. */
-export const HeroTable: React.FC<Props & { total: number }> = ({ vaults, prices, loading, deployed, total }) => {
+export const HeroTable: React.FC<Props & { total: number }> = ({ vaults, loading, deployed, total }) => {
   const t = useTranslations('Landing');
   const open = useOpen();
   return (
@@ -128,7 +126,7 @@ export const HeroTable: React.FC<Props & { total: number }> = ({ vaults, prices,
                   </td>
                   <td className={styles.num}>{formatCompactUsd(vault.tvl)}</td>
                   <td className={clsx(styles.num, tone(vault.month))}>{formatSignedFraction(vault.month, 1)}</td>
-                  <PriceCell price={prices.get(vault.address.toLowerCase()) ?? null} />
+                  <PriceCell price={vault.sharePrice} />
                 </tr>
               ))
             )}
@@ -143,7 +141,7 @@ export const HeroTable: React.FC<Props & { total: number }> = ({ vaults, prices,
 };
 
 /** Section 07: every vault on the platform, each with its own ink. */
-export const VaultTable: React.FC<Props> = ({ vaults, prices, loading, deployed }) => {
+export const VaultTable: React.FC<Props> = ({ vaults, loading, deployed }) => {
   const t = useTranslations('Landing');
   const open = useOpen();
   return (
@@ -227,10 +225,10 @@ export const VaultTable: React.FC<Props> = ({ vaults, prices, loading, deployed 
                 <td className={styles.num}>{formatCompactUsd(vault.tvl)}</td>
                 <td className={clsx(styles.num, tone(vault.month))}>{formatSignedFraction(vault.month, 1)}</td>
                 <td className={clsx(styles.num, styles.wideOnly)}>
-                  {vault.drawdown == null ? '—' : `−${formatFraction(vault.drawdown)}`}
+                  {vault.monthDrawdown == null ? '—' : `−${formatFraction(vault.monthDrawdown)}`}
                 </td>
                 <PriceCell
-                  price={prices.get(vault.address.toLowerCase()) ?? null}
+                  price={vault.sharePrice}
                   className={styles.wideOnly}
                 />
               </tr>

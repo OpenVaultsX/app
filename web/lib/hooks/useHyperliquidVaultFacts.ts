@@ -70,10 +70,11 @@ const combine = (results: UseQueryResult<VaultFacts>[]) => ({
  * list cancels its queued call. `facts` and `failed` are in the order of `vaults`; `settled` once every call has
  * answered or failed.
  */
-export function useHyperliquidVaultFacts(vaults: Address[]) {
+export function useHyperliquidVaultFacts(vaults: Address[], enabled = true) {
   return useQueries({
     queries: vaults.map((vault) => ({
       queryKey: ['hyperliquid-vault-figures', vault.toLowerCase()],
+      enabled,
       staleTime: 5 * MINUTE,
       gcTime: 15 * MINUTE,
       // A failed call (most likely the rate limit) pauses every call for a minute; try again after that.

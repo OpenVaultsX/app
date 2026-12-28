@@ -4,12 +4,11 @@ import { useCallback, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useTranslations } from 'next-intl';
 import { BaseError, encodeFunctionData, type Address, type Hash, type Hex } from 'viem';
-import { privateKeyToAccount } from 'viem/accounts';
 import { usePublicClient } from 'wagmi';
 
 import { chain, deployment } from '@/lib/config/network';
 import { localCoreAbi } from '@/lib/contracts';
-import type { AgentKey } from '@/lib/hyperliquid/agentKey';
+import { agentAccount, loadAgentAddress } from '@/lib/hyperliquid/agentKey';
 import { useTermsAcceptance } from '@/lib/hooks/useTermsAcceptance';
 
 /** anvil's account #0 is unlocked on the devnet: the devnet delivers the signed order itself, as the exchange API would. */
@@ -32,7 +31,7 @@ export type LocalOrder = {
  * Devnet only. On Hyperliquid the API key signs an order and the exchange API takes it: no wallet involved. Locally
  * there is no exchange API, so the key signs the same order fields and the devnet itself delivers them to the
  * simulated HyperCore, which checks the signature against the API wallet the vault registered. Like on Hyperliquid,
- * trading never asks the user's wallet to confirm anything.
+ * trading never asks the user's wallet to confirm anything. The key is read from storage at signing time only.
  */
 export function useLocalAgentOrder(vault: Address) {
   const client = usePublicClient({ chainId: chain.id });
@@ -44,18 +43,16 @@ export function useLocalAgentOrder(vault: Address) {
 
   /** Signs `digest` with the API key and has the devnet deliver the call, surfacing the simulator's revert reason. */
   const relay = useCallback(
-    async (
-      key: AgentKey,
-      digest: Hex,
-      call: (signature: Hex) => { functionName: string; args: readonly unknown[] },
-    ) => {
+    async (digest: Hex, call: (signature: Hex) => { functionName: string; args: readonly unknown[] }) => {
       const core = deployment?.localCore;
       if (!core || !client) throw new Error(t('localCoreMissing'));
+      const address = loadAgentAddress(vault);
+      if (!address) throw new Error(t('noKey'));
       await requireAccepted();
       setPending(true);
       setError(null);
       try {
-        const signature = await privateKeyToAccount(key.privateKey).signMessage({ message: { raw: digest } });
+        const signature = await agentAccount(vault, address).signMessage({ message: { raw: digest } });
         const { functionName, args } = call(signature);
         const request = { address: core, abi: localCoreAbi, functionName, args, account: DEVNET_RELAYER } as never;
         await client.simulateContract(request);
@@ -83,7 +80,7 @@ export function useLocalAgentOrder(vault: Address) {
         setPending(false);
       }
     },
-    [client, queryClient, t, requireAccepted],
+    [client, queryClient, t, requireAccepted, vault],
   );
 
   const digestOf = async (functionName: string, args: readonly unknown[]) =>
@@ -96,19 +93,19 @@ export function useLocalAgentOrder(vault: Address) {
 
   /** An order as the Hyperliquid API takes it: rests if a limit does not cross (Gtc), fills when it does. */
   const place = useCallback(
-    async (key: AgentKey, order: LocalOrder) => {
+    async (order: LocalOrder) => {
       const tuple = { account: vault, ...order, nonce: BigInt(Date.now()) };
       const digest = await digestOf('agentOrderDigest', [tuple]);
-      return relay(key, digest, (signature) => ({ functionName: 'placeAgentOrderV2', args: [tuple, signature] }));
+      return relay(digest, (signature) => ({ functionName: 'placeAgentOrderV2', args: [tuple, signature] }));
     },
     [relay, vault, client],
   );
 
   const cancel = useCallback(
-    async (key: AgentKey, oid: number) => {
+    async (oid: number) => {
       const nonce = BigInt(Date.now());
       const digest = await digestOf('cancelDigest', [vault, BigInt(oid), nonce]);
-      return relay(key, digest, (signature) => ({
+      return relay(digest, (signature) => ({
         functionName: 'cancelAgentOrder',
         args: [vault, BigInt(oid), nonce, signature],
       }));
@@ -118,10 +115,10 @@ export function useLocalAgentOrder(vault: Address) {
 
   /** updateLeverage (cross) for `asset`, signed by the API key like on Hyperliquid. */
   const setLeverage = useCallback(
-    async (key: AgentKey, asset: number, leverage: number) => {
+    async (asset: number, leverage: number) => {
       const nonce = BigInt(Date.now());
       const digest = await digestOf('leverageDigest', [vault, asset, leverage, nonce]);
-      return relay(key, digest, (signature) => ({
+      return relay(digest, (signature) => ({
         functionName: 'updateAgentLeverage',
         args: [vault, asset, leverage, nonce, signature],
       }));

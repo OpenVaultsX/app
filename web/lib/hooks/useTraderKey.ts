@@ -2,7 +2,7 @@
 
 import { useCallback } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { createWalletClient, custom, type Address, type Hex } from 'viem';
+import { createWalletClient, custom, type Address } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import { useBalance, useConfig, usePublicClient, useReadContracts } from 'wagmi';
 import { sendTransaction, waitForTransactionReceipt } from 'wagmi/actions';
@@ -11,21 +11,31 @@ import { chain } from '@/lib/config/network';
 import { openVaultAbi } from '@/lib/contracts';
 import { useTermsAcceptance } from '@/lib/hooks/useTermsAcceptance';
 import { useVaultActions } from '@/lib/hooks/useVaultActions';
-import { createAgentKey, type AgentKey } from '@/lib/hyperliquid/agentKey';
+import {
+  createAgentKey,
+  legacyTraderStorageKey,
+  readStoredKey,
+  traderStorageKey,
+  type AgentKey,
+} from '@/lib/hyperliquid/agentKey';
 
 export { ORDER_GAS, TRADER_GAS_HYPE, TRADER_TTL_S } from '@/lib/config/constants';
 import { ORDER_GAS, TRADER_GAS_HYPE, TRADER_TTL_S } from '@/lib/config/constants';
 
-const storageKey = (vault: Address) => `hypervaults:trader:${chain.id}:${vault.toLowerCase()}`;
+const storageKey = (vault: Address) => traderStorageKey(chain.id, vault);
 
+/** The stored key with its hex: read when a transaction is signed, never kept (AGENT_KEY_REVIEW F3). */
 function loadKey(vault: Address): AgentKey | null {
   try {
-    const privateKey = localStorage.getItem(storageKey(vault)) as Hex | null;
+    const privateKey = readStoredKey(localStorage, storageKey(vault), legacyTraderStorageKey(chain.id, vault));
     return privateKey ? { privateKey, address: privateKeyToAccount(privateKey).address } : null;
   } catch {
     return null;
   }
 }
+
+/** What the page holds: the key's address, or null. */
+export type TraderKeyRef = { address: Address };
 
 /**
  * Strict mode's trading key: generated in this browser, allowed by the vault (setTrader) to place and cancel orders and
@@ -39,12 +49,16 @@ export function useTraderKey(vault: Address, enabled: boolean) {
   // Each action below writes; a declined Terms signature throws TermsDeclinedError, which callers ignore.
   const { requireAccepted } = useTermsAcceptance();
   const queryClient = useQueryClient();
-  // One key per vault for every component on the page (the terminal's bar, the order form, cancels).
+  // One key per vault for every component on the page (the terminal's bar, the order form, cancels). The cache holds
+  // the address only; the key is read from storage by `send`.
   const keyQuery = useQuery({
     queryKey: ['trader-key', chain.id, vault.toLowerCase()],
     enabled,
     staleTime: Infinity,
-    queryFn: () => loadKey(vault),
+    queryFn: (): TraderKeyRef | null => {
+      const stored = loadKey(vault);
+      return stored ? { address: stored.address } : null;
+    },
   });
   const key = keyQuery.data ?? null;
 
@@ -82,16 +96,17 @@ export function useTraderKey(vault: Address, enabled: boolean) {
    * One transaction: a new key for this browser, allowed for TRADER_TTL_S, with HYPE for its gas. Returns the key once
    * the vault accepted it, or null if the wallet refused.
    */
-  const enable = useCallback(async (): Promise<AgentKey | null> => {
+  const enable = useCallback(async (): Promise<TraderKeyRef | null> => {
     await requireAccepted();
     const next = createAgentKey();
     const chainTime = (await client!.getBlock()).timestamp;
     const receipt = await actions.setTrader(next.address, chainTime + BigInt(TRADER_TTL_S), TRADER_GAS_HYPE);
     if (!receipt) return null;
     localStorage.setItem(storageKey(vault), next.privateKey);
-    queryClient.setQueryData(['trader-key', chain.id, vault.toLowerCase()], next);
+    const ref: TraderKeyRef = { address: next.address };
+    queryClient.setQueryData(['trader-key', chain.id, vault.toLowerCase()], ref);
     await reads.refetch();
-    return next;
+    return ref;
   }, [actions, client, queryClient, reads, vault, requireAccepted]);
 
   const disable = useCallback(async () => {
@@ -109,14 +124,12 @@ export function useTraderKey(vault: Address, enabled: boolean) {
     await balance.refetch();
   }, [balance, config, key, requireAccepted]);
 
-  /** Sends a vault call signed by `signer` (default: this browser's key), no wallet prompt; throws on a revert. */
+  /** Sends a vault call signed by this browser's key (read from storage now), no wallet prompt; throws on a revert. */
   const send = useCallback(
-    async (
-      functionName: 'placeOrder' | 'cancelOrder' | 'moveDexUsdc',
-      args: readonly unknown[],
-      signer: AgentKey | null = key,
-    ) => {
-      if (!signer || !client) throw new Error('No trading key');
+    async (functionName: 'placeOrder' | 'cancelOrder' | 'moveDexUsdc', args: readonly unknown[]) => {
+      const signer = key ? loadKey(vault) : null;
+      if (!signer || !client || signer.address.toLowerCase() !== key?.address.toLowerCase())
+        throw new Error('No trading key');
       await requireAccepted();
       const wallet = createWalletClient({
         account: privateKeyToAccount(signer.privateKey),

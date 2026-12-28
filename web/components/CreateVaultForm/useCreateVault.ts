@@ -20,6 +20,9 @@ import { useQueryClient } from '@tanstack/react-query';
 
 import { coreGasWei, creationGas, type Step } from './formMath';
 
+/** The API key made for a vault being created, until the receipt names the vault it is saved under. */
+let pendingKey: AgentKey | null = null;
+
 /** The create flow: Terms, API key, USDC approval, big blocks when the market list needs them, createVault, then on
  *  to the new vault's page. */
 export function useCreateVault(
@@ -38,14 +41,17 @@ export function useCreateVault(
   const [step, setStep] = useState<Step>('form');
   // The Terms are signed once per wallet; after that `ensureAccepted` answers at once, so this only lights the step.
   const [termsSigned, setTermsSigned] = useState(false);
-  const [agentKey, setAgentKey] = useState<AgentKey | null>(null);
+  // The form shows the address; the key itself waits in `pendingKey` (module scope, not React state) until the vault
+  // exists and it can be saved under the vault's name.
+  const [agentAddress, setAgentAddress] = useState<Address | null>(null);
   // What went wrong in the big-blocks step (not a transaction, so useTx does not see it).
   const [flowError, setFlowError] = useState<string | null>(null);
   const factory = deployment?.factory;
 
   const generateKey = () => {
     const key = createAgentKey();
-    setAgentKey(key);
+    pendingKey = key;
+    setAgentAddress(key.address);
     setValue('initialAgent', key.address, { shouldValidate: true });
   };
 
@@ -83,10 +89,10 @@ export function useCreateVault(
     if (!(await ensureAccepted())) return setStep('form');
     setTermsSigned(true);
     // API-key mode with no key given: create one here, so the new vault can trade from this browser right away.
-    let key = agentKey;
+    let key = pendingKey;
     if (input.mode === TradingMode.Agent && !input.initialAgent && !key) {
-      key = createAgentKey();
-      setAgentKey(key);
+      key = pendingKey = createAgentKey();
+      setAgentAddress(key.address);
     }
     const values = key && !input.initialAgent ? { ...input, initialAgent: key.address } : input;
     const seed = parseUnits(values.seedUsdc.toString(), USDC_DECIMALS);
@@ -144,6 +150,7 @@ export function useCreateVault(
     const vault = event.args.vault as Address;
     // Only a key generated here is ours to keep; an address typed in belongs to a key held elsewhere.
     if (key && values.initialAgent.toLowerCase() === key.address.toLowerCase()) saveAgentKey(vault, key);
+    pendingKey = null;
     setStep('created');
 
     // No activation transaction: the vault activates itself on its first deposit, order or withdrawal; in API-key
@@ -152,5 +159,5 @@ export function useCreateVault(
     router.push(`/vault/${vault}`);
   };
 
-  return { step, termsSigned, agentKey, generateKey, onSubmit, txError: tx.error ?? flowError };
+  return { step, termsSigned, agentAddress, generateKey, onSubmit, txError: tx.error ?? flowError };
 }

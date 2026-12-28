@@ -7,9 +7,11 @@ import type { Address } from 'viem';
 
 import { terminalHref } from '@/components/AppShell/appPaths';
 import EmergencyPanel from '@/components/EmergencyPanel/EmergencyPanel';
+import MoneyPanel from '@/components/MoneyPanel/MoneyPanel';
 import OutsideFunds from '@/components/OutsideFunds/OutsideFunds';
 import { studioHref } from '@/components/Studio/tabs';
 import SuspicionNotice from '@/components/SuspicionNotice/SuspicionNotice';
+import { useSyncReport } from '@/components/SyncStatus/SyncStatus';
 import Ticket from '@/components/Ticket/Ticket';
 import InkDot from '@/components/VaultArt/InkDot';
 import { leaderName, ModeTag, RiskBadge, SaveButton } from '@/components/VaultBits/VaultBits';
@@ -21,50 +23,53 @@ import { useVault } from '@/lib/hooks/useVault';
 import { useOurVaultDetail } from '@/lib/hooks/useVaultDetail';
 import { useVaultHistory } from '@/lib/hooks/useVaultHistory';
 import { useVaultReadiness } from '@/lib/hooks/useVaultReadiness';
+import { useRoleSettled } from '@/lib/hooks/useRoleSettled';
 import { useVaultStats } from '@/lib/hooks/useVaultStats';
 import { useVaultSuspicion } from '@/lib/hooks/useVaultSuspicion';
+import { useOurVaultSync } from '@/lib/hooks/useVaultSync';
 import { TradingMode } from '@/lib/types/vault';
 import { sameAddress } from '@/lib/utils/address';
 import {
   formatCompactUsd,
   formatDrawdown,
   formatFraction,
-  formatSharePrice,
   formatSignedFraction,
   sharesToNumber,
   shortAddress,
   usdcToNumber,
 } from '@/lib/utils/format';
 import { kindOfMode } from '@/lib/vaults/kinds';
-import { hasMonth, STAKE_FULL } from '@/lib/vaults/discover';
-import { DAY } from '@/lib/vaults/stats';
-import Button from '@/ui/Button/Button';
+import { gapOf } from '@/lib/vaults/stats';
+import Button, { buttonClass } from '@/ui/Button/Button';
 import DotBar from '@/ui/DotBar/DotBar';
 
 import styles from './Factsheet.module.scss';
 import FactsheetTabs, { type FactsheetTab } from './FactsheetTabs';
 import HistoryChart from './HistoryChart';
 import KeyFigure from './KeyFigure';
-import Protect from './Protect';
 
 /**
- * A vault's page as a factsheet: who leads it and its key numbers, the share price with its falls from the peak, the
- * positions, activity, depositors, terms and leader in tabs, and the deposit / withdraw ticket beside them with what
- * the contract protects. The leader's own tools (settings, API key, readiness) stay on the page as before.
+ * A vault's page as a factsheet: who leads it, the chart (PnL and share price), four key numbers, the positions,
+ * activity, depositors, terms and leader in tabs, and the deposit / withdraw ticket beside them. The leader gets a
+ * strip with two ways on: Manage (the studio) and Trade (the terminal).
  */
 const Factsheet: React.FC<{ vault: Address }> = ({ vault }) => {
   const t = useTranslations('Factsheet');
   const tc = useTranslations('PerfChart');
-  const { details, user, isLoading, error } = useVault(vault);
+  const { details, user, isLoading, error, sync } = useVault(vault);
   const history = useVaultHistory(vault);
   const priceNow = details?.sharePrice != null ? sharesToNumber(details.sharePrice) : null;
   const detail = useOurVaultDetail(vault, details ? kindOfMode(details.state.mode) : 'public', priceNow);
-  const { byAddress, stats } = useVaultStats();
+  const { byAddress, stats, sync: listSync } = useVaultStats();
   const stat = byAddress(vault);
+  // The shell's sync bar: the vault's reads and the list's (the key figures come from it), the vault's account and
+  // its portfolio on Hyperliquid.
+  useSyncReport(useOurVaultSync(vault, sync, listSync, { kind: details ? kindOfMode(details.state.mode) : undefined }));
   const [tab, setTab] = useState<FactsheetTab>('positions');
   const [copied, setCopied] = useState(false);
   const tabsRef = useRef<HTMLElement>(null);
   const readiness = useVaultReadiness(vault, details ?? null);
+  const roleSettled = useRoleSettled();
   const outside = useOutsideFunds(vault, details ?? null);
   const suspicion = useVaultSuspicion(vault, {
     hasKey: details?.state.mode === TradingMode.Agent,
@@ -89,15 +94,10 @@ const Factsheet: React.FC<{ vault: Address }> = ({ vault }) => {
   if (isLoading) return <p className={styles.note}>{t('loading')}</p>;
   if (error || !details) return <p className={styles.note}>{t('notFound')}</p>;
 
-  const isLeader = sameAddress(user, details.state.leader);
+  // Who is looking is known once the wallet has reconnected (useRoleSettled); until then the role-dependent parts
+  // (the leader's strip and setup block, a visitor's save and share buttons) hold their place and show nothing.
+  const isLeader = roleSettled && sameAddress(user, details.state.leader);
   const strict = details.state.mode === TradingMode.Strict;
-  // The share price's 24-hour change from the samples (with the price now as the last point); a vault younger than a
-  // day shows its change since launch instead (shares start at $1.0000), whatever the samples did.
-  const points = detail.series.byPeriod.allTime.price ?? [];
-  const last = points.at(-1);
-  const dayAgo = last ? points.filter((p) => p.time <= last.time - DAY).at(-1) : undefined;
-  const day = last && dayAgo ? last.value / dayAgo.value - 1 : null;
-  const sinceLaunch = priceNow !== null ? priceNow - 1 : null;
   const series = detail.series;
   const failedSamples = series.priceSamples?.failed ?? 0;
   const openTab = (next: FactsheetTab) => {
@@ -112,6 +112,12 @@ const Factsheet: React.FC<{ vault: Address }> = ({ vault }) => {
   };
   const explorer = explorerUrl('address', vault);
   const inProfit = stat?.inProfit ?? null;
+  // The result since launch and the drawdown mix the two sources: the ranked time-weighted figure from the account's
+  // portfolio on Hyperliquid, read beside the contract's statistics. Until both answered they stay "—" (the figure
+  // would otherwise show one value and then another); once they have, a record without portfolio samples (a vault
+  // minutes old) falls back to the share price's own change from $1.0000.
+  const mixedPending = !stat || gapOf(stat, 'sinceLaunch') === 'loading';
+  const sinceLaunch = mixedPending ? null : (stat.sinceLaunch ?? (priceNow !== null ? priceNow - 1 : null));
 
   return (
     <div className={styles.page}>
@@ -120,22 +126,18 @@ const Factsheet: React.FC<{ vault: Address }> = ({ vault }) => {
           <span>{t('yours')}</span>
           <Link
             href={studioHref(vault)}
-            className={styles.stripLink}
+            className={buttonClass({ size: 'small' })}
           >
-            {t('studio')}
+            {t('manage')}
           </Link>
-          <Link
-            href={studioHref(vault, 'settings')}
-            className={styles.stripLink}
-          >
-            {strict ? t('manage') : t('apiKey')}
-          </Link>
-          <Link
-            href={terminalHref(vault)}
-            className={styles.stripLink}
-          >
-            {t('terminal')}
-          </Link>
+          {!details.state.emergency ? (
+            <Link
+              href={terminalHref(vault)}
+              className={buttonClass({ size: 'small', theme: 'secondary' })}
+            >
+              {t('terminal')}
+            </Link>
+          ) : null}
         </div>
       ) : null}
       {details.state.emergency ? <EmergencyPanel vault={vault} /> : null}
@@ -148,14 +150,22 @@ const Factsheet: React.FC<{ vault: Address }> = ({ vault }) => {
           total={outside.total}
         />
       ) : null}
-      {isLeader && !readiness.ready && !readiness.loading && !details.state.emergency ? (
-        <VaultReadiness
-          vault={vault}
-          details={details}
-          steps={readiness.steps}
-          isLeader={isLeader}
-          compact
+      {isLeader && !details.state.emergency && readiness.loading ? (
+        <div
+          className={styles.setupPending}
+          aria-hidden="true"
         />
+      ) : null}
+      {isLeader && !details.state.emergency && !readiness.loading && !readiness.ready ? (
+        <div id="setup">
+          <VaultReadiness
+            vault={vault}
+            details={details}
+            steps={readiness.steps}
+            isLeader={isLeader}
+            compact
+          />
+        </div>
       ) : null}
 
       <header className={styles.vhead}>
@@ -194,16 +204,27 @@ const Factsheet: React.FC<{ vault: Address }> = ({ vault }) => {
             ) : null}
           </div>
         </div>
-        <div className={styles.vacts}>
-          <SaveButton vault={{ address: vault }} />
-          <Button
-            size="small"
-            theme="secondary"
-            onClick={share}
+        {/* The leader shares from the studio; saving one's own vault means nothing. Until the wallet has reconnected
+            the buttons' place is held, so the header does not move when the role is known. */}
+        {!roleSettled ? (
+          <div
+            className={clsx(styles.vacts, styles.pending)}
+            aria-hidden="true"
           >
-            {copied ? t('copied') : t('share')}
-          </Button>
-        </div>
+            <span className={buttonClass({ size: 'small', theme: 'secondary' })}>&nbsp;</span>
+          </div>
+        ) : !isLeader ? (
+          <div className={styles.vacts}>
+            <SaveButton vault={{ address: vault }} />
+            <Button
+              size="small"
+              theme="secondary"
+              onClick={share}
+            >
+              {copied ? t('copied') : t('share')}
+            </Button>
+          </div>
+        ) : null}
       </header>
 
       <div className={styles.vgrid}>
@@ -213,6 +234,7 @@ const Factsheet: React.FC<{ vault: Address }> = ({ vault }) => {
         >
           <HistoryChart
             data={series.byPeriod}
+            modes={['pnl', 'price']}
             valueLabel={series.source === 'portfolio' ? tc('accountValue') : tc('tvl')}
             ariaLabel={t('chart.aria', { name: details.name })}
             captions={
@@ -256,63 +278,31 @@ const Factsheet: React.FC<{ vault: Address }> = ({ vault }) => {
           aria-label={t('ticket')}
         >
           <Ticket vault={vault} />
-          <Protect
-            details={details}
-            stat={stat}
-            onTerms={() => openTab('terms')}
-          />
+          <button
+            type="button"
+            className={clsx(styles.lnk, styles.allTerms)}
+            onClick={() => openTab('terms')}
+          >
+            {t('allTerms')}
+          </button>
         </aside>
         <dl className={clsx(styles.kstrip, styles.vkeys)}>
-          <KeyFigure
-            label={t('k.price')}
-            value={details.sharePrice ? formatSharePrice(details.sharePrice) : '—'}
-            sub={
-              day !== null ? (
-                <>
-                  <span className={day >= 0 ? styles.up : styles.dn}>{formatSignedFraction(day, 1)}</span> {t('k.day')}
-                </>
-              ) : sinceLaunch !== null ? (
-                <>
-                  <span className={sinceLaunch >= 0 ? styles.up : styles.dn}>
-                    {formatSignedFraction(sinceLaunch, 2)}
-                  </span>{' '}
-                  {t('k.sinceLaunch')}
-                </>
-              ) : (
-                t('k.priceStart')
-              )
-            }
-          />
           <KeyFigure
             label={t('k.tvl')}
             value={formatCompactUsd(stat?.tvl ?? usdcToNumber(details.netAssets ?? 0n))}
             sub={t('k.tvlSub')}
           />
           <KeyFigure
-            label={t('k.month')}
-            value={
-              stat && hasMonth(stat) && !stat.stopped
-                ? formatSignedFraction(stat.month, 1)
-                : stat?.stopped
-                  ? '—'
-                  : t('k.new')
-            }
-            sub={stat && !hasMonth(stat) && !stat.stopped ? t('k.days', { days: stat.ageDays ?? 0 }) : t('k.monthSub')}
-            tone={
-              stat && hasMonth(stat) && !stat.stopped ? ((stat.month ?? 0) >= 0 ? styles.up : styles.dn) : undefined
-            }
-          />
-          <KeyFigure
             label={t('k.all')}
-            value={formatSignedFraction(stat?.sinceLaunch ?? null, 1)}
-            sub={t('k.record', { days: stat?.ageDays ?? 0 })}
-            tone={(stat?.sinceLaunch ?? 0) >= 0 ? styles.up : styles.dn}
+            value={formatSignedFraction(sinceLaunch, 1)}
+            sub={stat?.ageDays != null ? t('k.record', { days: stat.ageDays }) : ' '}
+            tone={sinceLaunch === null ? undefined : sinceLaunch >= 0 ? styles.up : styles.dn}
           />
           <KeyFigure
             label={t('k.drawdown')}
-            value={formatDrawdown(stat?.maxDrawdown)}
+            value={mixedPending ? '—' : formatDrawdown(stat.maxDrawdown)}
             sub={t('k.drawdownSub')}
-            tone={stat?.maxDrawdown ? styles.dn : undefined}
+            tone={!mixedPending && stat.maxDrawdown ? styles.dn : undefined}
           />
           <KeyFigure
             label={t('k.depositors')}
@@ -327,23 +317,6 @@ const Factsheet: React.FC<{ vault: Address }> = ({ vault }) => {
                 tone="up"
                 label={t('k.inProfitLabel')}
                 text={t('k.inProfit', { pct: formatFraction(inProfit, 0) })}
-              />
-            ) : null}
-          </KeyFigure>
-          <KeyFigure
-            label={t('k.stake')}
-            value={formatFraction(stat?.leaderStake ?? null, 0)}
-            sub={
-              stat?.leaderStakeUsd != null ? t('k.stakeSub', { usd: formatCompactUsd(stat.leaderStakeUsd) }) : undefined
-            }
-          >
-            {stat?.leaderStake ? (
-              <DotBar
-                value={stat.leaderStake}
-                max={STAKE_FULL}
-                rows={2}
-                label={t('k.stake')}
-                text={t('k.stakeText', { pct: formatFraction(stat.leaderStake, 0) })}
               />
             ) : null}
           </KeyFigure>
@@ -364,6 +337,15 @@ const Factsheet: React.FC<{ vault: Address }> = ({ vault }) => {
           />
         </section>
       </div>
+      {/* Where the money is and what anyone can do now: below the tabs, public vaults only (an API vault is the leader's trust, no
+          tracking of where its key moves money), and only when the vault's record carries a money map. */}
+      {kindOfMode(details.state.mode) === 'public' ? (
+        <MoneyPanel
+          vault={vault}
+          kind="public"
+          isLeader={isLeader}
+        />
+      ) : null}
     </div>
   );
 };

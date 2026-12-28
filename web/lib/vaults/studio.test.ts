@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
-import type { HolderEvent } from '@/lib/performance/mine';
+import type { HolderEvent } from '@/lib/math/depositors';
 
-import { cohorts, dailyFlows, exposureNow, leaderFeeShares, newDepositorsSince } from './studio';
+import { dailyFlows, exposureNow, leaderFeeShares, newDepositorsSince } from './studio';
 
 const DAY = 86_400;
 const NOW = Date.UTC(2026, 11, 25, 12) / 1000;
@@ -41,26 +41,6 @@ describe('leader fee shares', () => {
       { time: 4, kind: 'shares', from: B, to: LEADER.toUpperCase().replace('0X', '0x'), shares: 1.5 },
     ];
     expect(leaderFeeShares(events, LEADER)).toBe(3.5);
-  });
-});
-
-describe('cohorts', () => {
-  it('groups by first-deposit month and tracks who still holds', () => {
-    const nov = Date.UTC(2026, 10, 10) / 1000;
-    const dec = Date.UTC(2026, 11, 3) / 1000;
-    const events: HolderEvent[] = [
-      { time: nov, kind: 'in', account: A, usd: 100 },
-      { time: nov, kind: 'shares', from: ZERO, to: A, shares: 100 },
-      { time: nov + 1, kind: 'in', account: B, usd: 50 },
-      { time: nov + 1, kind: 'shares', from: ZERO, to: B, shares: 50 },
-      { time: dec, kind: 'shares', from: B, to: ZERO, shares: 50 },
-      { time: nov, kind: 'in', account: LEADER, usd: 1000 },
-    ];
-    const list = cohorts(events, LEADER, NOW);
-    expect(list).toHaveLength(1);
-    expect(list[0].month).toBe(Date.UTC(2026, 10, 1) / 1000);
-    expect(list[0].size).toBe(2);
-    expect(list[0].still).toEqual([1, 0.5]);
   });
 });
 

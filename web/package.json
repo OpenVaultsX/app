@@ -30,7 +30,6 @@
     "react-dom": "19.3.1",
     "react-hook-form": "7.92.0",
     "react-markdown": "10.1.0",
-    "rehype-raw": "7.0.0",
     "remark-gfm": "4.0.1",
     "sass": "1.108.2",
     "viem": "2.58.6",

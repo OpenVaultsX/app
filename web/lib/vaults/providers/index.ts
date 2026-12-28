@@ -1,6 +1,5 @@
 export { apiProvider } from './api';
 export { hyperliquidProvider } from './hyperliquid';
-export { enrichDetail, indexer, type IndexedVault, type IndexerSource } from './indexer';
 export { publicProvider } from './public';
 export type { HyperliquidDetailInput, OurDetailInput, VaultProvider } from './types';
 

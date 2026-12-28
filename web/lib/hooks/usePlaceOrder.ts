@@ -14,7 +14,6 @@ import { useTermsAcceptance } from '@/lib/hooks/useTermsAcceptance';
 import type { VaultDetails } from '@/lib/hooks/useVault';
 import { useVaultActions } from '@/lib/hooks/useVaultActions';
 import { useTraderKey } from '@/lib/hooks/useTraderKey';
-import type { AgentKey } from '@/lib/hyperliquid/agentKey';
 import { toCoreWriterUnits } from '@/lib/hyperliquid/precision';
 import { TradingMode } from '@/lib/types/vault';
 import { sameAddress } from '@/lib/utils/address';
@@ -115,7 +114,8 @@ export function usePlaceOrder(
   vault: Address,
   details: VaultDetails | null | undefined,
   exchange: ExchangeClient | null,
-  agentKey: AgentKey | null,
+  /** The address of the API key this browser holds (the key itself stays in storage until it signs). */
+  agentAddress: Address | null,
 ) {
   const t = useTranslations('OrderForm');
   const config = useConfig();
@@ -129,8 +129,8 @@ export function usePlaceOrder(
   const traderKey = useTraderKey(vault, strict && isLeader);
   const builder = details?.builder ?? zeroAddress;
   const withBuilder = builder !== zeroAddress && builderFee > 0;
-  const ready = strict || Boolean(exchange) || (isLocal && Boolean(agentKey));
-  const viaDevnet = !strict && isLocal && Boolean(agentKey);
+  const ready = strict || Boolean(exchange) || (isLocal && Boolean(agentAddress));
+  const viaDevnet = !strict && isLocal && Boolean(agentAddress);
 
   // A public vault's orders are CoreWriter limit orders (knowledge W2: action 1 is a limit order with a tif), so no
   // trigger, TWAP or leverage action exists for it; the devnet simulates those limit orders only.
@@ -206,7 +206,7 @@ export function usePlaceOrder(
         if (orders.length > 1 || orders.some((o) => o.trigger)) throw new Error(capabilities.reason ?? t('failed'));
         const [order] = orders;
         if (strict) return placeStrict(order);
-        await localOrder.place(agentKey as AgentKey, {
+        await localOrder.place({
           asset: order.asset,
           isBuy: order.isBuy,
           limitPx: toCoreWriterUnits(order.price),
@@ -239,7 +239,6 @@ export function usePlaceOrder(
       capabilities.reason,
       placeStrict,
       localOrder,
-      agentKey,
       exchange,
       withBuilder,
       builder,
@@ -274,11 +273,11 @@ export function usePlaceOrder(
   const setLeverage = useCallback(
     async (asset: number, leverage: number) => {
       await requireAccepted();
-      if (isLocal && agentKey) await localOrder.setLeverage(agentKey, asset, leverage);
+      if (isLocal && agentAddress) await localOrder.setLeverage(asset, leverage);
       else if (exchange) await exchange.updateLeverage({ asset, isCross: true, leverage });
       else throw new Error(t('noKey'));
     },
-    [agentKey, exchange, localOrder, t, requireAccepted],
+    [agentAddress, exchange, localOrder, t, requireAccepted],
   );
 
   return { place, placeGroup, twap, setLeverage, ready, strict, withBuilder, actions, traderKey, capabilities };

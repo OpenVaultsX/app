@@ -3,26 +3,26 @@ import type { Address } from 'viem';
 import { feeHolders } from '@/lib/config/network';
 import { isTestCase } from '@/lib/config/testCases';
 import type { VaultHistory } from '@/lib/hooks/useVaultHistory';
-import type { HistoryPoint } from '@/lib/performance/metrics';
 import type { VaultSummary } from '@/lib/hooks/useVaults';
-import { maxDrawdown as indexDrawdown } from '@/lib/performance/metrics';
-import { historyFromPortfolio, portfolioWindows, type PortfolioPeriod } from '@/lib/performance/portfolio';
+import { depositState } from '@/lib/math/deposits';
+import { depositorFigures } from '@/lib/math/depositors';
+import { lineFigures } from '@/lib/math/figures';
+import { dayFlow } from '@/lib/math/flows';
+import { pnlIndex, windowFigures, type PortfolioRaw } from '@/lib/math/portfolio';
+import { votwOf } from '@/lib/math/ranking';
+import { ageDays as ageDaysOf } from '@/lib/math/record';
+import { toPoints, type HistoryPoint, type Point } from '@/lib/math/series';
+import { leaderStake as stakeOf } from '@/lib/math/stake';
 import { avatarSrc, type VaultProfile } from '@/lib/types/profile';
 import { TradingMode } from '@/lib/types/vault';
 import { sameAddress } from '@/lib/utils/address';
 import { sharesToNumber, usdcToNumber } from '@/lib/utils/format';
 
 import { isEmptyVault } from '../empty';
-import { monthReturn } from './hyperliquid';
 import {
-  DAY,
-  dayFlow,
-  depositorFigures,
+  flowRowsOf,
   holderResults,
-  pathStats,
-  returnOverWindow,
-  WEEK,
-  windowDrawdown,
+  rankableOf,
   type GapField,
   type GapReason,
   type LeaderProfile,
@@ -30,16 +30,16 @@ import {
 } from '../stats';
 
 /**
- * The one place one of our vaults becomes VaultStats: the contract's summary and terms, the event-log history
- * (share price, holders, deposits and withdrawals), the vault's HyperCore account `portfolio` and the leader's
- * VaultProfiles text. Definitions per field are on the type in stats.ts.
+ * The one place one of our vaults becomes VaultStats on the direct path (the indexer not answering): the contract's
+ * summary and terms, the event-log history (share price, holders, deposits and withdrawals), the vault's HyperCore
+ * account `portfolio` and the leader's VaultProfiles text. Definitions per field are on the type in stats.ts; every
+ * figure is `lib/math` over those reads, the same functions the indexer runs.
  *
  * Returns (`month`, `sinceLaunch`, drawdowns, `history`) come from the PnL index of the account's `portfolio`, the
- * same time-weighted return Hyperliquid's vaults get (adapters/hyperliquid.ts `monthReturn`), so rankings compare like
- * with like. Without a portfolio to read (`portfolio` undefined: the devnet) they come from the share-price samples.
+ * same time-weighted return Hyperliquid's vaults get, so rankings compare like with like. Without a portfolio to read
+ * (`portfolio` undefined: the devnet) they come from the share-price samples.
  */
-export type PortfolioState =
-  { status: 'ready'; raw: readonly (readonly [string, PortfolioPeriod])[] } | { status: 'loading' | 'error' };
+export type PortfolioState = { status: 'ready'; raw: PortfolioRaw } | { status: 'loading' | 'error' };
 
 export type OurVaultInput = {
   vault: VaultSummary;
@@ -82,15 +82,19 @@ export function ourVaultStats({
   mine,
 }: OurVaultInput): VaultStats {
   const points = history?.points ?? [];
-  const returns = returnFigures(points, portfolio, now, history ? 'noRecord' : 'loading');
+  const returns = returnFigures(points, portfolio, history ? 'noRecord' : 'loading');
   const strict = v.state.mode === TradingMode.Strict;
   const tvl = v.netAssets !== null ? usdcToNumber(v.netAssets) : 0;
   const price = v.sharePrice !== null ? sharesToNumber(v.sharePrice) : null;
   const empty = isEmptyVault(v.netAssets);
-  const path = pathStats(points, now);
-  const supply = sharesToNumber(v.state.totalSupply);
-  const leaderShares = history?.depositors.find((d) => sameAddress(d.account, v.state.leader));
-  const stake = leaderShares && supply > 0 ? sharesToNumber(leaderShares.shares) / supply : history ? 0 : null;
+  // The leader's stake from the contract's own `balanceOf(leader)` first: the event log it used to come from is a
+  // single eth_getLogs over the vault's whole life, which the public RPC refuses past 1000 blocks (knowledge E1), so
+  // a vault older than a quarter of an hour showed "—" although the leader held every share.
+  const fromLog = history
+    ? (history.depositors.find((d) => sameAddress(d.account, v.state.leader))?.shares ?? 0n)
+    : null;
+  const leaderShares = v.leaderShares ?? fromLog;
+  const stake = leaderShares === null ? null : (stakeOf(leaderShares, v.state.totalSupply) ?? 0);
   const results =
     history && price !== null ? holderResults(history.holderEvents, price, v.state.leader, feeHolders) : null;
   const figures = results ? depositorFigures(results) : null;
@@ -112,13 +116,27 @@ export function ourVaultStats({
     feeBps: 'loading',
     lockupSeconds: 'loading',
   };
-  return {
+  const createdAt = points[0]?.time ?? returns.createdAt;
+  // The contract's verdict on the same rule as native vaults: stopped is closed, a contract that would refuse
+  // (not activated, or the leader at their minimum share) is refused.
+  const ourDeposits = depositState({
+    kind: strict ? 'public' : 'api',
+    address: v.address,
+    leader: v.state.leader,
+    relationship: null,
+    isClosed: v.state.emergency,
+    allowDeposits: !v.depositsClosed && !v.state.emergency,
+  });
+  const base: VaultStats = {
     address: v.address,
     name: v.name,
     leader: v.state.leader,
     mode: strict ? 'public' : 'api',
+    relationship: null,
     stopped: v.state.emergency,
     depositsClosed: v.depositsClosed,
+    depositState: ourDeposits.state,
+    depositReason: ourDeposits.reason,
     tvl,
     sharePrice: price,
     day: empty ? null : returns.day,
@@ -127,9 +145,8 @@ export function ourVaultStats({
     sinceLaunch: empty ? null : returns.sinceLaunch,
     maxDrawdown: empty ? null : returns.maxDrawdown,
     monthDrawdown: empty ? null : returns.monthDrawdown,
-    createdAt: path.createdAt ?? returns.createdAt,
-    ageDays:
-      path.ageDays ?? (returns.createdAt !== null ? Math.max(0, Math.floor((now - returns.createdAt) / DAY)) : null),
+    createdAt,
+    ageDays: ageDaysOf(createdAt, now),
     leaderStake: stake,
     leaderStakeUsd: stake !== null ? stake * tvl : null,
     depositors: results ? results.length : null,
@@ -140,12 +157,14 @@ export function ourVaultStats({
     markets: strict && terms.markets ? terms.markets.map(marketLabel) : null,
     exposureCapBps: strict && terms.exposureCapBps !== undefined ? terms.exposureCapBps : null,
     history: returns.history,
-    flowDay: history ? dayFlow(history.activity, now) : null,
+    flowDay: history ? dayFlow(flowRowsOf(history.activity), now) : null,
+    pnlMonth: returns.pnlMonth,
     mine,
     profile: profileOf(profile),
     testCase: isTestCase(v.address),
     gaps,
   };
+  return { ...base, votw: votwOf(rankableOf(base)) };
 }
 
 type ReturnFigures = {
@@ -155,33 +174,27 @@ type ReturnFigures = {
   sinceLaunch: number | null;
   maxDrawdown: number | null;
   monthDrawdown: number | null;
-  history: { time: number; value: number }[];
+  pnlMonth: number | null;
+  history: Point[];
   createdAt: number | null;
   gap: GapReason;
 };
 
-/** The return figures of one of our vaults: from the portfolio's PnL index, or from share-price samples (devnet). The
- *  24-hour and 7-day returns come from the same series as the month (stats.ts `returnOverWindow`). */
+/** The line's figures (lib/math/figures), `all` under the name the stats carry. */
+function figuresOf(history: readonly Point[]) {
+  const { all, ...rest } = lineFigures(history);
+  return { ...rest, sinceLaunch: all };
+}
+
+/** The return figures of one of our vaults: from the portfolio's PnL index, or from share-price samples (devnet). */
 export function returnFigures(
   samples: readonly HistoryPoint[],
   portfolio: PortfolioState | undefined,
-  now: number,
   samplesGap: GapReason = 'noRecord',
 ): ReturnFigures {
   if (portfolio === undefined) {
-    const path = pathStats(samples, now);
-    const history = samples.map((p) => ({ time: p.time, value: p.sharePrice }));
-    return {
-      day: returnOverWindow(history, DAY),
-      week: returnOverWindow(history, WEEK),
-      month: path.month,
-      sinceLaunch: path.sinceLaunch,
-      maxDrawdown: path.maxDrawdown,
-      monthDrawdown: windowDrawdown(history, 30 * DAY),
-      history,
-      createdAt: path.createdAt,
-      gap: samplesGap,
-    };
+    const history = toPoints(samples);
+    return { ...figuresOf(history), pnlMonth: null, history, createdAt: history[0]?.time ?? null, gap: samplesGap };
   }
   if (portfolio.status !== 'ready')
     return {
@@ -191,24 +204,17 @@ export function returnFigures(
       sinceLaunch: null,
       maxDrawdown: null,
       monthDrawdown: null,
+      pnlMonth: null,
       history: [],
       createdAt: null,
       gap: portfolio.status === 'error' ? 'unavailable' : 'loading',
     };
-  const { windows } = portfolioWindows(portfolio.raw);
-  const index = historyFromPortfolio({ allTime: windows.allTime, month: windows.month, week: windows.week });
-  const history = index.map((p) => ({ time: p.time, value: p.sharePrice }));
-  const enough = index.length >= 2;
+  const history = pnlIndex(portfolio.raw);
   return {
-    day: returnOverWindow(history, DAY),
-    week: returnOverWindow(history, WEEK),
-    month: monthReturn(index),
-    sinceLaunch:
-      enough && index[0].sharePrice > 0 ? index[index.length - 1].sharePrice / index[0].sharePrice - 1 : null,
-    maxDrawdown: enough ? indexDrawdown(index) : null,
-    monthDrawdown: windowDrawdown(history, 30 * DAY),
+    ...figuresOf(history),
+    pnlMonth: windowFigures(portfolio.raw).pnl.month,
     history,
-    createdAt: index[0]?.time ?? null,
+    createdAt: history[0]?.time ?? null,
     gap: 'noRecord',
   };
 }

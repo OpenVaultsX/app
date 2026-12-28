@@ -1,6 +1,8 @@
-import type { HistoryPoint } from '@/lib/performance/metrics';
-import { maxDrawdown, returnOver } from '@/lib/performance/metrics';
-import { usdcToNumber } from '@/lib/utils/format';
+import { maxDrawdown } from '@/lib/math/drawdown';
+import { returnOver } from '@/lib/math/returns';
+import { toPoints, type HistoryPoint } from '@/lib/math/series';
+import { MONTH } from '@/lib/math/thresholds';
+import { usdcToNumber } from '@/lib/math/units';
 
 /**
  * The figures a vault's showcase can show, computed the way the vault page computes them (VaultHeader, HeroFigures,
@@ -8,7 +10,7 @@ import { usdcToNumber } from '@/lib/utils/format';
  * (still loading, or the vault is too empty for a return to mean anything).
  */
 export type ShowcaseNumbers = {
-  /** Share price change over the last 30 days (or the vault's life if shorter), as a fraction. */
+  /** Share price change over the last 30 days, as a fraction; null under 30 days of record. */
   return30d: number | null;
   /** USDC the vault made for its holders since creation (deposits and withdrawals excluded). */
   pnl: number | null;
@@ -38,7 +40,7 @@ export function showcaseNumbers(input: {
   const points = input.empty ? [] : (input.points ?? []);
   const known = input.points !== undefined;
   return {
-    return30d: input.empty ? null : returnOver(points, 30 * 86_400),
+    return30d: input.empty ? null : returnOver(toPoints(points), { windowS: MONTH }),
     pnl: known && points.length ? (points.at(-1)?.earned ?? null) : null,
     value: input.netAssets === null ? null : usdcToNumber(input.netAssets),
     depositors: input.depositors ?? null,
@@ -47,7 +49,7 @@ export function showcaseNumbers(input: {
         ? null
         : Number((input.leaderShares * 1_000_000n) / input.totalSupply) / 1_000_000,
     minLeaderShare: input.minLeaderShareBps / 10_000,
-    drawdown: known && points.length ? maxDrawdown(points) : null,
+    drawdown: known && points.length ? maxDrawdown(toPoints(points)) : null,
     historyDays:
       input.points && input.points.length >= 2
         ? (input.points[input.points.length - 1].time - input.points[0].time) / 86_400

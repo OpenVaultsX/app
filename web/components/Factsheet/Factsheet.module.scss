@@ -1,4 +1,5 @@
 @use '@/styles/variables';
+@use '@/styles/mixins';
 
 // The vault page in the app shell's tokens (components/AppShell/AppShell.module.scss).
 
@@ -12,6 +13,55 @@
 
 .dn {
   color: variables.$negative;
+}
+
+// Positions, as on Hyperliquid: a side-coloured bar before the coin and a tinted side tag.
+.coinCell {
+  position: relative;
+
+  // Beats the table's first-column rule (padding-left: 0), so the bar sits apart from the name.
+  &.coinCell:first-child,
+  &.coinCell {
+    padding-left: 10px;
+  }
+  font-weight: variables.$weightMedium;
+
+  &::before {
+    content: '';
+    position: absolute;
+    left: 0;
+    top: 22%;
+    bottom: 22%;
+    width: 2px;
+    border-radius: variables.$radiusTiny;
+  }
+}
+
+.coinLong::before {
+  background: variables.$positive;
+}
+
+.coinShort::before {
+  background: variables.$negative;
+}
+
+// Sortable headers: the label is a plain button; the order shows as a small arrow after it.
+.sortable button {
+  all: unset;
+  cursor: pointer;
+
+  &:focus-visible {
+    outline: 1px solid variables.$accent;
+    outline-offset: 2px;
+  }
+}
+
+.sortable[aria-sort='ascending'] button::after {
+  content: ' \2191';
+}
+
+.sortable[aria-sort='descending'] button::after {
+  content: ' \2193';
 }
 
 .warn {
@@ -74,8 +124,12 @@
   }
 }
 
-.stripLink {
+// "All contract terms" under the ticket: the one way from the ticket to the Terms tab.
+.allTerms {
+  display: block;
+  margin: 12px 4px 0;
   font-size: variables.$textSizeXS;
+  color: variables.$textMuted;
 }
 
 // Header and key numbers
@@ -174,7 +228,7 @@
 
 .kstrip {
   display: grid;
-  grid-template-columns: repeat(7, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   column-gap: variables.$space5;
   margin: 0 0 variables.$space6;
   border-top: 1px solid var(--app-line);
@@ -213,10 +267,6 @@
     letter-spacing: 0;
     color: var(--app-faint);
     text-overflow: ellipsis;
-  }
-
-  @media (max-width: 1320px) {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
   }
 
   @media (max-width: 899px) {
@@ -269,10 +319,6 @@
   grid-template-columns: repeat(4, minmax(0, 1fr));
   row-gap: variables.$space2;
   margin: 0;
-
-  @media (min-width: 1440px) {
-    grid-template-columns: repeat(7, minmax(0, 1fr));
-  }
 }
 
 .vchart {
@@ -381,72 +427,8 @@
   color: var(--app-faint);
 }
 
-.pnlStrip {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  margin: variables.$space2 0 0;
-  border-top: 1px solid var(--app-line2);
-
-  > div {
-    min-width: 0;
-    padding: variables.$space2 variables.$space2 0 0;
-  }
-
-  > div + div {
-    padding-left: variables.$space3;
-    border-left: 1px solid var(--app-line2);
-  }
-
-  dt {
-    font-size: variables.$textSize2XS;
-    color: var(--app-faint);
-    white-space: nowrap;
-  }
-
-  dd {
-    margin: 2px 0 0;
-    overflow: hidden;
-    font-family: var(--app-mono);
-    font-size: variables.$textSizeS;
-    white-space: nowrap;
-    text-overflow: ellipsis;
-    font-variant-numeric: tabular-nums;
-  }
-}
-
-.cnote {
-  margin-top: variables.$space2;
-  font-size: variables.$textSizeXS;
-  color: var(--app-faint);
-}
-
 .seg {
-  display: inline-flex;
-  gap: 2px;
-  padding: 2px;
-  border: 1px solid var(--app-line);
-  border-radius: variables.$radiusS;
-
-  button {
-    height: 24px;
-    padding: 0 10px;
-    border: 0;
-    border-radius: variables.$radiusChip;
-    background: none;
-    color: variables.$textMuted;
-    font: inherit;
-    font-size: variables.$textSizeXS;
-    cursor: pointer;
-
-    &:hover {
-      color: variables.$text;
-    }
-
-    &.on {
-      background: var(--app-panel3);
-      color: variables.$text;
-    }
-  }
+  @include mixins.segmented;
 }
 
 .empty {
@@ -716,60 +698,14 @@
 }
 
 // Protected by the contract
-.protect {
-  margin-top: 20px;
-  padding: 0 4px;
 
-  h4 {
-    margin: 0 0 4px;
-    font-family: var(--app-mono);
-    font-size: variables.$textSize2XS;
-    font-weight: variables.$weightMedium;
-    letter-spacing: 0.06em;
-    text-transform: uppercase;
-    color: var(--app-faint);
-  }
-
-  dl {
-    display: grid;
-    grid-template-columns: auto 1fr;
-    margin: 0 0 10px;
-    font-size: variables.$textSizeXS;
-  }
-
-  dt,
-  dd {
-    margin: 0;
-    padding: 9px 0;
-    border-top: 1px solid var(--app-line2);
-  }
-
-  dt {
-    padding-right: variables.$space3;
-    color: variables.$textMuted;
-
-    a {
-      text-decoration-color: var(--app-line);
-      text-underline-offset: 3px;
-    }
-  }
-
-  dd {
-    font-family: var(--app-mono);
-    text-align: right;
-  }
-
-  .lnk {
-    font-size: variables.$textSizeXS;
-    color: variables.$textMuted;
-  }
+// Role-dependent blocks before the wallet has reconnected: the same box, nothing visible in it.
+.pending {
+  visibility: hidden;
 }
 
-.trust {
-  margin-bottom: 10px;
-  padding: 10px 12px;
-  border-radius: variables.$radiusS;
-  background: var(--app-warn-wash);
-  color: variables.$warning;
-  font-size: variables.$textSizeXS;
+// The leader's setup block while the facts behind it are read: its place, so the list does not push the page down.
+.setupPending {
+  min-height: 120px;
+  margin-bottom: 20px;
 }

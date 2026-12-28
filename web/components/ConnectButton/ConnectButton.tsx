@@ -148,6 +148,7 @@ const ConnectButton: React.FC = () => {
                       alt=""
                       width={20}
                       height={20}
+                      referrerPolicy="no-referrer"
                     />
                   ) : (
                     <span className={styles.iconless} />

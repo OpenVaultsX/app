@@ -1,0 +1,41 @@
+@use '@/styles/variables';
+
+// The bar's height is fixed, so the shell can take it off the terminal's full-height grid (--shell-notices).
+.bar {
+  display: flex;
+  align-items: center;
+  gap: variables.$space4;
+  height: 32px;
+  padding: 0 variables.$space5;
+  background: variables.$accent;
+  color: variables.$accentInk;
+  font-size: variables.$textSizeXS;
+  line-height: 1;
+  white-space: nowrap;
+
+  @media (max-width: 899px) {
+    padding: 0 variables.$space3;
+  }
+}
+
+.warning {
+  background: variables.$warning;
+  color: variables.$warningInk;
+}
+
+.text {
+  display: flex;
+  align-items: center;
+  gap: variables.$space3;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.action {
+  margin-left: auto;
+  color: inherit;
+  font-weight: variables.$weightSemibold;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}

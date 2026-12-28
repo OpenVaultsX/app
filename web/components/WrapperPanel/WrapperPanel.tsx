@@ -7,6 +7,7 @@ import { useConfig } from 'wagmi';
 
 import ConnectButton from '@/components/ConnectButton/ConnectButton';
 import UsdcShortfall from '@/components/FundWallet/UsdcShortfall';
+import { useDepositReason } from '@/components/VaultBits/VaultBits';
 import { writeContract } from '@/lib/contracts/write';
 import { chain, hyperliquidAppUrl, usdcAddress } from '@/lib/config/network';
 import { erc20Abi, vaultAccountAbi, vaultAccountFactoryAbi } from '@/lib/contracts';
@@ -15,7 +16,9 @@ import { useTx } from '@/lib/hooks/useTx';
 import { txFlow } from '@/lib/txStatus';
 import { useCoreAccount } from '@/lib/hooks/useCoreAccount';
 import { useVaultAccount } from '@/lib/hooks/useVaultAccount';
+import type { DepositVerdict } from '@/lib/math/deposits';
 import type { Side } from '@/lib/types/vault';
+import { isDepositRefused, requireDepositOpen } from '@/lib/vaults/depositGate';
 import { formatBps, formatDuration, formatUsd, parseAmount, USDC_DECIMALS } from '@/lib/utils/format';
 import { accountConstants, vaultAccountConstants } from '@/lib/contracts/generated/constants';
 import AmountSlider from '@/ui/AmountSlider/AmountSlider';
@@ -27,7 +30,17 @@ import Tabs from '@/ui/Tabs/Tabs';
 
 import styles from './WrapperPanel.module.scss';
 
-type Props = { target: Address; lockDays: number };
+type Props = {
+  target: Address;
+  lockDays: number;
+  /** Whether the vault takes a deposit (`lib/math/deposits`, from the page's fresh vaultDetails): no deposit control
+   *  unless `open`; `unknown` waits for the flags. Withdrawals and the way back to the wallet always stay. */
+  deposits: DepositVerdict;
+};
+
+/** A deposit sent from this page reaches the vault within seconds (HyperCore runs the vault transfer about 4 s
+ *  after the block, knowledge V7); free USDC still on the account this long after it was not placed in the vault. */
+const DEPOSIT_GRACE_S = 90;
 
 /** HyperCore takes a vault deposit of at least $5 and a withdrawal that leaves nothing or at least $5 (knowledge V5,
  *  V6); the contract refuses anything else. A part leaves 50 cents more: HyperCore runs the transfer seconds after
@@ -39,9 +52,11 @@ const LEAVE_IN_VAULT = MIN_IN_VAULT + 500_000n;
  * Two ways into a native Hyperliquid vault: through the visitor's own account contract, straight from HyperEVM USDC
  * (platform fee), or from their Hyperliquid account on app.hyperliquid.xyz (no fee).
  */
-const WrapperPanel: React.FC<Props> = ({ target, lockDays }) => {
+const WrapperPanel: React.FC<Props> = ({ target, lockDays, deposits }) => {
   const t = useTranslations('WrapperPanel');
   const tx2 = useTranslations('Tx');
+  const depositReason = useDepositReason()({ depositReason: deposits.reason });
+  const open = deposits.state === 'open';
   const config = useConfig();
   const tx = useTx();
   const claimTx = useTx();
@@ -99,7 +114,7 @@ const WrapperPanel: React.FC<Props> = ({ target, lockDays }) => {
         }),
       { title: tx2('investPending.title'), note: tx2('investPending.note') },
     );
-    if (sent) setDepositedAt(equity);
+    if (sent) setDepositedAt({ equity, at: Math.floor(Date.now() / 1000) });
   }, [investAddress, account?.equity, runInvest, config, tx2]);
   useEffect(() => {
     if (!investAddress || investing) return;
@@ -109,15 +124,17 @@ const WrapperPanel: React.FC<Props> = ({ target, lockDays }) => {
   }, [investAddress, investing, invest]);
 
   // Out of the vault, the money waits on HyperCore: HyperCore runs a vault transfer seconds after its block, so
-  // `withdraw` cannot send it on. Ask the wallet once per amount to send it (owner only). A deposit from this page is
-  // free USDC on HyperCore too until it reaches the vault, so nothing is offered until the equity shows it.
-  const [depositedAt, setDepositedAt] = useState<bigint | null>(null);
+  // `withdraw` cannot send it on. A deposit from this page is free USDC on HyperCore too until it reaches the vault,
+  // so for DEPOSIT_GRACE_S after one nothing is offered unless the equity shows it arrived. Free USDC after that, or
+  // without a deposit from this page, was not placed in any vault (a deposit HyperCore turned back, or a withdrawal
+  // not sent on yet): it is shown as such, with the way back to the wallet (`collect`, then `claim`; owner only).
+  const [depositedAt, setDepositedAt] = useState<{ equity: bigint; at: number } | null>(null);
   const equityNow = account?.equity;
   useEffect(() => {
-    if (depositedAt !== null && equityNow !== undefined && equityNow !== depositedAt) setDepositedAt(null);
+    if (depositedAt !== null && equityNow !== undefined && equityNow !== depositedAt.equity) setDepositedAt(null);
   }, [equityNow, depositedAt]);
-  const collectAddress =
-    account && account.onCore > 0n && !account.pendingHere && depositedAt === null ? account.address : null;
+  const settling = depositedAt !== null && now - depositedAt.at < DEPOSIT_GRACE_S;
+  const collectAddress = account && account.onCore > 0n && !account.pendingHere && !settling ? account.address : null;
   const collectAmount = account?.onCore ?? 0n;
   const collectTx = useTx();
   const { run: runCollect, pending: collecting } = collectTx;
@@ -134,15 +151,20 @@ const WrapperPanel: React.FC<Props> = ({ target, lockDays }) => {
       { title: tx2('collect.title'), note: tx2('collect.note') },
     );
   }, [collectAddress, runCollect, config, tx2]);
+  // The wallet is asked on its own only for a withdrawal started here (the user expects the second confirmation);
+  // money found waiting on the account is shown with its button instead of a prompt out of nowhere.
+  const [withdrew, setWithdrew] = useState(false);
   useEffect(() => {
-    if (!collectAddress || collecting) return;
+    if (!collectAddress || collecting || !withdrew) return;
     const key = `collect:${collectAddress}:${collectAmount}`;
     if (asked.current.has(key)) return;
     asked.current.add(key);
     collect();
-  }, [collectAddress, collectAmount, collecting, collect]);
+  }, [collectAddress, collectAmount, collecting, collect, withdrew]);
 
-  const activeSide: Side = account && account.equity > 0n ? side : 'deposit';
+  // Without an open vault there is no deposit side: the withdraw side when there is equity, else nothing to fill in.
+  const activeSide: Side = !open ? 'withdraw' : account && account.equity > 0n ? side : 'deposit';
+  const [gateError, setGateError] = useState<string | null>(null);
   const value = parseAmount(amount, USDC_DECIMALS);
   const fee = (value * BigInt(feeBps)) / 10_000n;
   const first = !account;
@@ -159,6 +181,17 @@ const WrapperPanel: React.FC<Props> = ({ target, lockDays }) => {
   const submit = async () => {
     if (!factory) return;
     if (activeSide === 'deposit') {
+      // Read the vault's flags again right now: a vault that stopped taking deposits since the page loaded gets no
+      // transaction (HyperCore would turn the money back into the account).
+      setGateError(null);
+      try {
+        await requireDepositOpen(target);
+      } catch (error) {
+        setGateError(
+          isDepositRefused(error) && error.verdict.state !== 'unknown' ? t('gateRefused') : t('gateUnknown'),
+        );
+        return;
+      }
       txFlow.start(value > allowance ? 2 : 1);
       if (value > allowance) {
         const approved = await tx.run(
@@ -189,7 +222,7 @@ const WrapperPanel: React.FC<Props> = ({ target, lockDays }) => {
       );
       if (sent) {
         setAmount('');
-        if (account) setDepositedAt(equity);
+        if (account) setDepositedAt({ equity, at: Math.floor(Date.now() / 1000) });
       }
     } else if (account) {
       const all = value >= account.equity;
@@ -204,7 +237,10 @@ const WrapperPanel: React.FC<Props> = ({ target, lockDays }) => {
           }),
         { title: tx2('hlWithdraw.title'), note: tx2('hlWithdraw.note') },
       );
-      if (sent) setAmount('');
+      if (sent) {
+        setAmount('');
+        setWithdrew(true);
+      }
     }
   };
 
@@ -256,17 +292,22 @@ const WrapperPanel: React.FC<Props> = ({ target, lockDays }) => {
           </dl>
         ) : null}
         {collectAddress ? (
-          <>
-            <p className={styles.muted}>{t('collectNote')}</p>
+          <div
+            className={styles.free}
+            role="status"
+          >
+            <h4>{t('freeTitle', { amount: formatUsd(collectAmount) })}</h4>
+            <p>{withdrew ? t('collectNote') : open ? t('freeNote') : t('freeRefused')}</p>
             <Button
               fullwidth
               loading={collecting}
               onClick={collect}
             >
-              {t('collect', { amount: formatUsd(collectAmount) })}
+              {t('freeAction')}
             </Button>
+            <p>{t('freeSteps')}</p>
             {collectTx.error ? <p className={styles.error}>{collectTx.error}</p> : null}
-          </>
+          </div>
         ) : null}
         {claimAddress ? (
           <>
@@ -285,9 +326,29 @@ const WrapperPanel: React.FC<Props> = ({ target, lockDays }) => {
           <ConnectButton />
         ) : paused ? (
           <p className={styles.muted}>{t('paused')}</p>
+        ) : !open && !(account && account.equity > 0n) ? (
+          deposits.state === 'unknown' ? (
+            <p className={styles.muted}>{t('checking')}</p>
+          ) : (
+            <p
+              className={styles.refused}
+              title={depositReason}
+            >
+              {t('refused')}
+              <span className={styles.muted}> {t('refusedNote')}</span>
+            </p>
+          )
         ) : (
           <>
-            {account && account.equity > 0n ? (
+            {!open ? (
+              <p
+                className={styles.refused}
+                title={depositReason}
+              >
+                {deposits.state === 'unknown' ? t('checking') : t('refused')}
+              </p>
+            ) : null}
+            {open && account && account.equity > 0n ? (
               <Tabs
                 label={t('side')}
                 value={activeSide}
@@ -381,6 +442,7 @@ const WrapperPanel: React.FC<Props> = ({ target, lockDays }) => {
               {activeSide === 'deposit' ? (value > allowance ? t('approveAndDeposit') : t('deposit')) : t('withdraw')}
             </Button>
             {!factory ? <p className={styles.muted}>{t('notDeployed')}</p> : null}
+            {gateError ? <p className={styles.error}>{gateError}</p> : null}
             {tx.error ? <p className={styles.error}>{tx.error}</p> : null}
           </>
         )}
@@ -393,15 +455,28 @@ const WrapperPanel: React.FC<Props> = ({ target, lockDays }) => {
           <h3>{t('directTitle')}</h3>
           <span className={styles.fee}>{t('noFee')}</span>
         </div>
-        <p>{t('directNote', { days: lockDays })}</p>
-        <a
-          href={`${hyperliquidAppUrl}/vaults/${target}`}
-          target="_blank"
-          rel="noreferrer"
-          className={buttonClass({ theme: 'secondary', fullwidth: true })}
-        >
-          {t('directAction')}
-        </a>
+        {open ? (
+          <>
+            <p>{t('directNote', { days: lockDays })}</p>
+            <a
+              href={`${hyperliquidAppUrl}/vaults/${target}`}
+              target="_blank"
+              rel="noreferrer"
+              className={buttonClass({ theme: 'secondary', fullwidth: true })}
+            >
+              {t('directAction')}
+            </a>
+          </>
+        ) : deposits.state === 'unknown' ? (
+          <p className={styles.muted}>{t('checking')}</p>
+        ) : (
+          <p
+            className={styles.refused}
+            title={depositReason}
+          >
+            {t('refused')}
+          </p>
+        )}
       </div>
     </Card>
   );

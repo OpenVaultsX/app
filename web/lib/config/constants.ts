@@ -9,6 +9,9 @@ import allowlistRules from './allowlist-rules.json';
  */
 
 /** Hyperliquid's base-tier perp fees in percent, for order previews and fill replays (not a contract rule). */
+/** Site-wide maintenance: every page shows the under-construction notice (components/UnderConstruction). */
+export const MAINTENANCE = false;
+
 export const HL_TAKER_FEE_PCT = 0.045;
 export const HL_MAKER_FEE_PCT = 0.015;
 /** Base-tier spot taker fee in percent, as the devnet charges it (SPOT_TAKER_FEE in LocalCore). */

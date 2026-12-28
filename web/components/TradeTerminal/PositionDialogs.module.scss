@@ -23,12 +23,12 @@
   border-radius: variables.$radius;
   border: 1px solid variables.$border;
   background: variables.$surface;
-  font-size: variables.$textSizeXS;
+  font-size: variables.$denseXS;
 
   h3 {
     margin: 0;
     padding-right: variables.$space5;
-    font-size: variables.$textSizeM;
+    font-size: variables.$denseM;
     font-weight: variables.$weightSemibold;
   }
 }
@@ -98,7 +98,7 @@
     background: none;
     color: variables.$text;
     text-align: right;
-    font-size: variables.$textSizeS;
+    font-size: variables.$denseS;
     outline: none;
     @include mixins.mono;
     -moz-appearance: textfield;
@@ -114,7 +114,7 @@
     border: none;
     background: none;
     color: variables.$text;
-    font-size: variables.$textSizeXS;
+    font-size: variables.$denseXS;
     font-weight: variables.$weightMedium;
     cursor: pointer;
     outline: none;
@@ -129,7 +129,7 @@
   border: none;
   background: none;
   color: variables.$accent;
-  font-size: variables.$textSize2XS;
+  font-size: variables.$denseXS;
   font-weight: variables.$weightSemibold;
   cursor: pointer;
 }
@@ -279,13 +279,18 @@
   }
 }
 
+// Cancel beside confirm, the same height.
+.buttons {
+  display: grid;
+  grid-template-columns: 1fr 2fr;
+  gap: variables.$space2;
+}
+
+.cancel,
 .confirm {
   height: 38px;
-  border: none;
   border-radius: var(--radius-control);
-  background: variables.$accent;
-  color: variables.$accentInk;
-  font-size: variables.$textSizeS;
+  font-size: variables.$denseS;
   font-weight: variables.$weightSemibold;
   cursor: pointer;
 
@@ -295,16 +300,28 @@
   }
 }
 
+.cancel {
+  border: 1px solid variables.$border;
+  background: none;
+  color: variables.$text;
+}
+
+.confirm {
+  border: none;
+  background: variables.$accent;
+  color: variables.$accentInk;
+}
+
 .danger {
   background: variables.$negative;
-  color: #fff;
+  color: variables.$textOnFill;
 }
 
 .note,
 .warning,
 .error {
   margin: 0;
-  font-size: variables.$textSize2XS;
+  font-size: variables.$denseXS;
   line-height: 1.45;
 }
 

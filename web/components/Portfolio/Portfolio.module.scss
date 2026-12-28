@@ -255,3 +255,15 @@
   font-size: variables.$textSizeL;
   cursor: pointer;
 }
+
+// USDC the personal account holds outside any vault: said first, with the way back.
+.free {
+  border-color: variables.$warning;
+
+  p {
+    margin: 0 0 variables.$space3;
+    font-size: variables.$textSizeS;
+    color: variables.$textMuted;
+    line-height: 1.5;
+  }
+}

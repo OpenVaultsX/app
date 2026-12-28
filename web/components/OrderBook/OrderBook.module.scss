@@ -21,7 +21,7 @@
   margin-bottom: -1px;
   background: none;
   color: variables.$textMuted;
-  font-size: variables.$textSizeXS;
+  font-size: variables.$denseXS;
   font-weight: variables.$weightMedium;
   cursor: pointer;
 
@@ -40,30 +40,34 @@
   flex-direction: column;
   flex: 1;
   min-height: 0;
-  overflow-y: auto;
-  scrollbar-width: none;
-  font-size: variables.$textSizeXS;
+  overflow: hidden;
+  font-size: variables.$denseXS;
   @include mixins.mono;
 }
 
 .head,
 .row,
-.spread {
+.spread,
+.blank {
   display: grid;
   grid-template-columns: 1fr 1fr 1fr;
   align-items: center;
   height: 21px;
+  flex-shrink: 0;
   padding: 0 variables.$space3;
 
   > span:nth-child(n + 2) {
     text-align: right;
+    // A cell keeps its column: a wider figure is clipped, never pushes the row.
+    min-width: 0;
+    overflow: hidden;
   }
 }
 
 .head {
   height: 26px;
   color: variables.$textMuted;
-  font-size: variables.$textSize2XS;
+  font-size: variables.$denseXS;
 }
 
 .row {
@@ -146,7 +150,29 @@
   background: variables.$surface;
   color: variables.$text;
   font: inherit;
-  font-size: variables.$textSize2XS;
+  font-size: variables.$denseXS;
   font-variant-numeric: tabular-nums;
   cursor: pointer;
+}
+
+.side {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.asksSide {
+  justify-content: flex-end;
+}
+
+.bidsSide {
+  justify-content: flex-start;
+}
+
+/* The trades tape keeps its scroll; the book itself does not. */
+.tape {
+  overflow-y: auto;
+  scrollbar-width: none;
 }

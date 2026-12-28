@@ -8,7 +8,15 @@ import { useAccount } from 'wagmi';
 import { vaultHref } from '@/components/AppShell/appPaths';
 import Sparkline from '@/components/Sparkline/Sparkline';
 import InkDot from '@/components/VaultArt/InkDot';
-import { LeaderMark, leaderName, ModeTag, RiskBadge, SaveButton, useGapHint } from '@/components/VaultBits/VaultBits';
+import {
+  DepositAction,
+  LeaderMark,
+  leaderName,
+  ModeTag,
+  RiskBadge,
+  SaveButton,
+  useGapHint,
+} from '@/components/VaultBits/VaultBits';
 import { Link } from '@/i18n/routing';
 import type { CardStyle } from '@/lib/discoverPrefs';
 import {
@@ -293,12 +301,11 @@ const VaultCard: React.FC<{
           {t('card.closed')}
         </span>
       ) : (
-        <Link
-          href={`${href}#deposit`}
-          className={buttonClass({ size: 'small', className: styles.depositBtn })}
-        >
-          {t('card.deposit')}
-        </Link>
+        <DepositAction
+          vault={vault}
+          href={href}
+          className={styles.depositBtn}
+        />
       )}
     </div>
   );

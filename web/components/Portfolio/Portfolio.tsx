@@ -7,6 +7,7 @@ import { zeroAddress, type Address } from 'viem';
 import { useAccount, useReadContract, useReadContracts } from 'wagmi';
 
 import { vaultHref } from '@/components/AppShell/appPaths';
+import { useSyncReport } from '@/components/SyncStatus/SyncStatus';
 import Ticket from '@/components/Ticket/Ticket';
 import WithdrawProgress from '@/components/Ticket/WithdrawProgress';
 import InkDot from '@/components/VaultArt/InkDot';
@@ -25,6 +26,7 @@ import {
   formatUsdValue,
   shortAddress,
 } from '@/lib/utils/format';
+import { sameAddress } from '@/lib/utils/address';
 import { ledBy } from '@/lib/vaults/discover';
 import type { VaultStats } from '@/lib/vaults/stats';
 import Button, { buttonClass } from '@/ui/Button/Button';
@@ -39,7 +41,11 @@ import styles from './Portfolio.module.scss';
 const Portfolio: React.FC = () => {
   const t = useTranslations('Portfolio');
   const { address } = useAccount();
-  const { holdings, stats, isLoading } = useVaultStats();
+  const { holdings, stats, wrapper, isLoading, sync } = useVaultStats();
+  useSyncReport(sync);
+  // The wallet's holdings are a HyperEVM read (shares, deposits through the account): until it answered once the
+  // figures are placeholders, not an empty portfolio.
+  const ready = sync.hyperevm?.answered !== false;
   const now = useNow(10_000);
   const dialog = useRef<HTMLDialogElement>(null);
   const [withdrawing, setWithdrawing] = useState<Address | null>(null);
@@ -77,7 +83,9 @@ const Portfolio: React.FC = () => {
   };
   const total = rows.reduce((sum, r) => sum + r.value, 0);
   const known = rows.filter((r) => r.result);
-  const putIn = known.reduce((sum, r) => sum + (r.result?.putIn ?? 0) - (r.result?.takenOut ?? 0), 0);
+  // The result over what was put in (gross), the one definition every page uses (lib/math/depositors): a wallet that
+  // put 1 000 in and took 900 out is not up 50 % on the 100 left.
+  const putIn = known.reduce((sum, r) => sum + (r.result?.putIn ?? 0), 0);
   const earned = known.reduce((sum, r) => sum + (r.result?.earned ?? 0), 0);
   const withdrawable = rows
     .filter((r) => r.vault.mode !== 'hyperliquid' && !lockOf(r.vault))
@@ -87,10 +95,24 @@ const Portfolio: React.FC = () => {
     setWithdrawing(vault);
     dialog.current?.showModal();
   };
+  // USDC the personal account holds outside any vault (a deposit Hyperliquid turned back, a withdrawal not sent on):
+  // said plainly, with the way to the page that brings it back. A first deposit waiting to be put in is not this.
+  const free = wrapper && wrapper.usd > 0 && !wrapper.pending ? wrapper : null;
+  const freeTarget = free?.target ? stats.find((v) => sameAddress(v.address, free.target!)) : undefined;
 
   return (
     <div className={styles.page}>
-      {rows.length === 0 ? (
+      {!ready ? (
+        <dl className={styles.kpis}>
+          {(['kpi.value', 'kpi.result', 'kpi.now'] as const).map((key) => (
+            <div key={key}>
+              <dt>{t(key)}</dt>
+              <dd>—</dd>
+              <dd className={styles.sub}>{' '}</dd>
+            </div>
+          ))}
+        </dl>
+      ) : rows.length === 0 ? (
         <div className={styles.gate}>
           <InkDot
             seed="portfolio-empty"
@@ -135,6 +157,25 @@ const Portfolio: React.FC = () => {
               <dd className={styles.sub}>{withdrawable < total - 0.01 ? t('kpi.nowLocked') : t('kpi.nowAll')}</dd>
             </div>
           </dl>
+          {free ? (
+            <section
+              className={clsx(styles.card, styles.free)}
+              role="status"
+            >
+              <header>
+                <h3>{t('free.title', { amount: formatUsdValue(free.usd) })}</h3>
+              </header>
+              <div className={styles.flowBody}>
+                <p>{t('free.body')}</p>
+                <Link
+                  href={freeTarget ? vaultHref(freeTarget) : `/hyperliquid/${free.target ?? ''}`}
+                  className={buttonClass({ size: 'small' })}
+                >
+                  {t('free.action')}
+                </Link>
+              </div>
+            </section>
+          ) : null}
           <InProgress
             vaults={[...ours.map((r) => r.vault.address), ...led.map((v) => v.address)]}
             user={address}

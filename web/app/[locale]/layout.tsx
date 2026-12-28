@@ -14,19 +14,19 @@ import {
   Space_Grotesk,
   Zilla_Slab,
 } from 'next/font/google';
+import { headers } from 'next/headers';
 import { notFound } from 'next/navigation';
-import Script from 'next/script';
 import { NextIntlClientProvider, hasLocale } from 'next-intl';
 import { getMessages, setRequestLocale } from 'next-intl/server';
 
-import Footer from '@/components/Footer/Footer';
-import Header from '@/components/Header/Header';
-import { themeBootScript } from '@/lib/theme';
+import { lookAttributes } from '@/lib/look';
 import { routing } from '@/i18n/routing';
 import shared from '@/styles/shared.module.scss';
 
 import Providers from '../providers';
 import TxToasts from '@/components/TxToasts/TxToasts';
+import UnderConstruction from '@/components/UnderConstruction/UnderConstruction';
+import { MAINTENANCE } from '@/lib/config/constants';
 import styles from './layout.module.scss';
 
 type Props = {
@@ -85,17 +85,25 @@ const accent = Instrument_Serif({ subsets: ['latin'], weight: '400', style: 'ita
 export const metadata: Metadata = {
   title: 'OpenVaults',
   description: 'Trading vaults on Hyperliquid, held by HyperEVM contracts.',
+  // Kept out of search engines (also robots.txt and the X-Robots-Tag header on the server build).
+  robots: { index: false, follow: false, nocache: true, googleBot: { index: false, follow: false } },
 };
 
 export function generateStaticParams() {
   return routing.locales.map((locale) => ({ locale }));
 }
 
+// The static export has no request: its pages are prerendered and carry their policy as a <meta> (scripts/build-pages.mjs).
+const staticExport = process.env.NEXT_PUBLIC_STATIC_EXPORT === '1';
+
 export default async function LocaleLayout({ children, params }: Props) {
   const { locale } = await params;
   if (!hasLocale(routing.locales, locale)) notFound();
   setRequestLocale(locale);
   const messages = await getMessages();
+  // Reading the request's nonce (proxy.ts) renders the page per request, so Next's inline scripts carry it and the
+  // Content-Security-Policy admits them; a prerendered page would hold scripts without it.
+  if (!staticExport) await headers();
 
   return (
     <html
@@ -116,21 +124,22 @@ export default async function LocaleLayout({ children, params }: Props) {
       ]
         .map((f) => f.variable)
         .join(' ')}
+      {...lookAttributes}
       suppressHydrationWarning
     >
       <body>
-        <Script
-          id="theme-boot"
-          strategy="beforeInteractive"
-        >
-          {themeBootScript}
-        </Script>
         <NextIntlClientProvider messages={messages}>
           <Providers>
-            <Header />
-            <main className={`${shared.container} ${styles.main}`}>{children}</main>
-            <Footer />
-            <TxToasts />
+            {MAINTENANCE ? (
+              <main className={`${shared.container} ${styles.main}`}>
+                <UnderConstruction />
+              </main>
+            ) : (
+              <>
+                <main className={`${shared.container} ${styles.main}`}>{children}</main>
+                <TxToasts />
+              </>
+            )}
           </Providers>
         </NextIntlClientProvider>
       </body>

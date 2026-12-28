@@ -14,23 +14,8 @@ import type { Market } from '@/lib/types/market';
 
 /** Hyperliquid's base-tier perp fees, in percent of notional (the devnet charges the same). */
 
-export type Fill = {
-  /** Milliseconds; null where unknown. */
-  time: number | null;
-  coin: string;
-  side: 'B' | 'A';
-  px: number;
-  sz: number;
-  /** As Hyperliquid writes it: Open Long, Close Short, Long > Short; liquidations start with "Liquidation". */
-  dir: string;
-  /** Fee paid, USD; null where unknown. */
-  fee: number | null;
-  /** Realized PnL of a closing fill, USD (before the fee); null where unknown. */
-  closedPnl: number | null;
-  liquidation: boolean;
-  /** Hyperliquid transaction hash, for the explorer link; null on the devnet. */
-  hash: string | null;
-};
+/** A fill as the tables show it (lib/data/model.ts: the same shape from either source). */
+export type Fill = import('@/lib/data/model').Fill;
 
 type HlFill = Awaited<ReturnType<ReturnType<typeof getInfoClient>['userFills']>>[number];
 const toFill = (f: HlFill): Fill => ({
@@ -60,7 +45,6 @@ export function useFills(vault: Address, markets: Market[] | undefined, live = f
   const local = isLocal && !live;
   const client = usePublicClient({ chainId: chain.id });
   const queryClient = useQueryClient();
-  const queryKey = ['fills', vault, local, markets?.length ?? 0];
 
   // Hyperliquid: new fills arrive on the account's WebSocket stream and go on top of the list at once.
   useEffect(() => {
@@ -83,18 +67,29 @@ export function useFills(vault: Address, markets: Market[] | undefined, live = f
   }, [vault, local, queryClient]);
 
   return useQuery({
-    queryKey,
+    ...fillsQueryOptions(client, vault, markets, local),
     enabled: local ? Boolean(client && deployment?.localCore && markets?.length) : true,
     refetchInterval: local ? 2_000 : 60_000,
-    queryFn: async (): Promise<Fill[]> => {
-      if (!local) {
-        const fills = await getInfoClient().userFills({ user: vault });
-        return fills.slice(0, MAX_FILLS).map(toFill);
-      }
-      return readLocalFills(client!, vault, markets ?? []);
-    },
   });
 }
+
+/** The fills' cache entry, shared with the direct data source (lib/data). */
+export const fillsQueryOptions = (
+  client: PublicClient | undefined,
+  vault: Address,
+  markets: Market[] | undefined,
+  local: boolean,
+) => ({
+  queryKey: ['fills', vault, local, markets?.length ?? 0] as const,
+  staleTime: 15_000,
+  queryFn: async (): Promise<Fill[]> => {
+    if (!local) {
+      const fills = await getInfoClient().userFills({ user: vault });
+      return fills.slice(0, MAX_FILLS).map(toFill);
+    }
+    return readLocalFills(client!, vault, markets ?? []);
+  },
+});
 
 /**
  * The devnet: the simulator's whole fill and liquidation log for the account, replayed into what Hyperliquid's

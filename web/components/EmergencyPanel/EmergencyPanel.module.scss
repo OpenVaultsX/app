@@ -32,7 +32,7 @@
   padding: 3px 8px;
   border-radius: var(--radius-chip);
   background: variables.$negative;
-  color: #fff;
+  color: variables.$textOnFill;
   font-size: variables.$textSize2XS;
   font-weight: variables.$weightBold;
 }

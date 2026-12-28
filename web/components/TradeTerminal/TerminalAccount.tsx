@@ -287,7 +287,7 @@ const TerminalAccount: React.FC<Props> = ({
                             <button
                               type="button"
                               className={styles.linkButton}
-                              disabled={working.includes(p.coin) || working.includes('all')}
+                              disabled={working.includes('all')}
                               onClick={open}
                             >
                               {t('closeLimit')}
@@ -295,30 +295,25 @@ const TerminalAccount: React.FC<Props> = ({
                           )}
                         />
                       ) : null}
-                      {onClose && wholeAtMarket(p) ? (
-                        <Confirm
-                          title={t('closeMarketTitle', { coin: p.coin })}
-                          points={[
-                            t('closeMarketSize', {
-                              size: num(Math.abs(p.size)),
-                              coin: p.coin,
-                              value: formatUsdValue(p.positionValue),
-                            }),
-                            t('closeMarketPrice', { price: formatPrice(p.markPx) }),
-                            t('closeMarketPnl', { pnl: formatUsdValue(p.unrealizedPnl) }),
-                          ]}
-                          confirmLabel={t('closeMarket')}
-                          cancelLabel={t('keep')}
-                          tone="danger"
-                          onConfirm={() => void track(p.coin, () => closeWhole(p))}
+                      {onClose && marketOf(p.coin) ? (
+                        // The same dialog opened on Market: the whole position by default, the slider for part of
+                        // it; confirm sends the reduce-only IOC through the terminal's order path.
+                        <ClosePositionDialog
+                          position={p}
+                          market={marketOf(p.coin) as Market}
+                          mid={midOf(p.coin)}
+                          initialType="market"
+                          strict={strict}
+                          priceBandBps={priceBandBps}
+                          onConfirm={(order) => onClose(p, order)}
                           trigger={(open) => (
                             <button
                               type="button"
                               className={styles.linkButton}
-                              disabled={working.includes(p.coin) || working.includes('all')}
+                              disabled={working.includes('all')}
                               onClick={open}
                             >
-                              {working.includes(p.coin) ? t('closing') : t('closeMarket')}
+                              {t('closeMarket')}
                             </button>
                           )}
                         />

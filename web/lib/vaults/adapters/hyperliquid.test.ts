@@ -1,23 +1,20 @@
 import { describe, expect, it } from 'vitest';
+import type { Address } from 'viem';
 
 import alpha032 from '../__fixtures__/alpha-032.vaultDetails.json';
 import { fromHyperliquid } from '../listing';
-import { DAY, returnOverWindow, WEEK } from '../stats';
+import { HLP_VAULT, PROTOCOL_LEADER } from '@/lib/math/deposits';
+import { pnlIndex } from '@/lib/math/portfolio';
+import { returnOver } from '@/lib/math/returns';
+import { DAY, MONTH, WEEK } from '@/lib/math/thresholds';
 import {
   FOLLOWERS_CAP,
   hyperliquidDetailFigures,
   hyperliquidLockupSeconds,
   hyperliquidStats,
   identityOf,
-  monthReturn,
   type HyperliquidDetailsInput,
 } from './hyperliquid';
-import { historyFromPortfolio, portfolioWindows } from '@/lib/performance/portfolio';
-
-const windowsOf = (d: HyperliquidDetailsInput) => {
-  const { windows } = portfolioWindows(d.portfolio);
-  return { allTime: windows.allTime, month: windows.month, week: windows.week };
-};
 
 // vaultDetails of alpha-032 (0x7d97…6e7ef) read from mainnet on 2026-12-27, trimmed to allTime/month/week and two
 // followers (one who left, equity 0, and one with $23). Its all-time series is weekly; in the week to 2026-08-26 it
@@ -65,18 +62,18 @@ describe('Hyperliquid adapter: vaultDetails figures (alpha-032)', () => {
   it('takes the 30-day return from the PnL index, the definition our vaults share; the APR stays aside', () => {
     // Index over 30 days: +20.05%. Hyperliquid's APR × 30 / 365 says +19.27%: a different method, no longer ranked on.
     expect(f.month).toBeCloseTo(0.2005, 4);
-    expect(f.month).toBeCloseTo(monthReturn(historyFromPortfolio(windowsOf(details)))!, 12);
+    expect(f.month).toBeCloseTo(returnOver(pnlIndex(details.portfolio), { windowS: MONTH })!, 12);
     expect(f.apr).toBe(details.apr);
     expect((details.apr * 30) / 365).toBeCloseTo(0.1927, 4);
     expect(f.tvl).toBeCloseTo(277_467.05, 2);
   });
 
   it('takes the 24-hour and 7-day returns from the same PnL index, one definition for every period', () => {
-    const index = historyFromPortfolio(windowsOf(details)).map((p) => ({ time: p.time, value: p.sharePrice }));
-    expect(f.day).toBeCloseTo(returnOverWindow(index, DAY)!, 12);
-    expect(f.week).toBeCloseTo(returnOverWindow(index, WEEK)!, 12);
-    expect(f.month).toBeCloseTo(returnOverWindow(index, 30 * DAY)!, 12);
-    expect(f.sinceLaunch).toBeCloseTo(returnOverWindow(index, null)!, 12);
+    const index = pnlIndex(details.portfolio);
+    expect(f.day).toBeCloseTo(returnOver(index, { windowS: DAY })!, 12);
+    expect(f.week).toBeCloseTo(returnOver(index, { windowS: WEEK })!, 12);
+    expect(f.month).toBeCloseTo(returnOver(index, { windowS: MONTH })!, 12);
+    expect(f.sinceLaunch).toBeCloseTo(returnOver(index, { windowS: null })!, 12);
     // The week window samples about hourly, so the day's start is within an hour and a half of 24 h ago.
     const end = index.at(-1)!.time;
     const dayStart = index.filter((p) => p.time <= end - DAY).at(-1)!;
@@ -176,5 +173,52 @@ describe('Hyperliquid adapter: VaultStats', () => {
     expect(s.tvl).toBeCloseTo(277_467.05, 2);
     expect(s.ageDays).toBeNull();
     expect(s.gaps?.ageDays).toBe('loading');
+  });
+
+  it('has no deposit verdict before vaultDetails answers (unknown, never open), then the flags decide', () => {
+    const r = row();
+    expect(hyperliquidStats(identityOf(r), r, { status: 'loading' }, NOW)).toMatchObject({
+      depositState: 'unknown',
+      depositReason: 'unread',
+    });
+    expect(hyperliquidStats(identityOf(r), r, { status: 'error' }, NOW).depositState).toBe('unknown');
+    const figures = hyperliquidDetailFigures(details);
+    expect(hyperliquidStats(identityOf(r), r, { status: 'ready', figures }, NOW)).toMatchObject({
+      depositState: 'open',
+      depositReason: null,
+    });
+    const off = hyperliquidDetailFigures({ ...details, allowDeposits: false });
+    expect(hyperliquidStats(identityOf(r), r, { status: 'ready', figures: off }, NOW)).toMatchObject({
+      depositsClosed: true,
+      depositState: 'refused',
+      depositReason: 'depositsOff',
+    });
+    const closed = hyperliquidDetailFigures({ ...details, isClosed: true });
+    expect(hyperliquidStats(identityOf(r), r, { status: 'ready', figures: closed }, NOW).depositState).toBe('closed');
+  });
+
+  it('refuses the Liquidator from the stats-file row alone (protocol leader, not HLP); HLP stays open', () => {
+    // The stats file lists the Liquidator as a normal, open vault led by 0xcccc…cccc, and vaultDetails says
+    // allowDeposits true (live 2026-12-28); app.hyperliquid.xyz refuses deposits into it.
+    const liquidator = {
+      ...row(),
+      address: '0x63c621a33714ec48660e32f2374895c8026a3a00' as Address,
+      leader: PROTOCOL_LEADER as Address,
+      name: 'Liquidator',
+    };
+    expect(hyperliquidStats(identityOf(liquidator), liquidator, { status: 'loading' }, NOW)).toMatchObject({
+      depositState: 'refused',
+      depositReason: 'protocolLeader',
+    });
+    const figures = hyperliquidDetailFigures(details);
+    expect(hyperliquidStats(identityOf(liquidator), liquidator, { status: 'ready', figures }, NOW).depositState).toBe(
+      'refused',
+    );
+    const hlp = { ...row('parent'), address: HLP_VAULT as Address, leader: PROTOCOL_LEADER as Address };
+    expect(hyperliquidStats(identityOf(hlp), hlp, { status: 'ready', figures }, NOW)).toMatchObject({
+      depositState: 'open',
+      depositReason: null,
+    });
+    expect(hyperliquidStats(identityOf(hlp), hlp, { status: 'loading' }, NOW).depositState).toBe('unknown');
   });
 });

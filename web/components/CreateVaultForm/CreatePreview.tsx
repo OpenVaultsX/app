@@ -35,6 +35,8 @@ export function draftStats(
     mode: strict ? 'public' : 'api',
     stopped: false,
     depositsClosed: false,
+    depositState: 'open',
+    depositReason: null,
     tvl: seed,
     sharePrice: 1,
     month: null,

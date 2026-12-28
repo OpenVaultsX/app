@@ -1,5 +1,5 @@
-import type { ChartPeriod, PerfSeries } from '@/lib/performance/perfSeries';
-import type { PortfolioScope } from '@/lib/performance/portfolio';
+import type { ChartPeriod, PerfSeries } from '@/lib/math/perfSeries';
+import type { PortfolioScope } from '@/lib/math/portfolio';
 import type { CoreAccountView } from '@/lib/types/core';
 
 import type { VaultKind } from './kinds';
@@ -31,8 +31,13 @@ export type DetailSeries = {
 
 /** The leader's account set-up as the API knows it (API vaults). */
 export type LeaderData = {
-  /** The platform referral code on the vault's account: 'set' (with its code), 'missing', or still loading / not used. */
-  referral: { status: 'set'; code: string } | { status: 'missing' } | { status: 'loading' | 'off' };
+  /** The platform referral code on the vault's account: 'set' (with its code), 'missing', 'notApplicable' (Hyperliquid
+   *  would not take it for this vault), or still loading / not used. */
+  referral:
+    | { status: 'set'; code: string }
+    | { status: 'missing' }
+    | { status: 'notApplicable' }
+    | { status: 'loading' | 'off' };
 };
 
 /** Fields of VaultDetail that can carry a gap reason. */

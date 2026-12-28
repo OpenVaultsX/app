@@ -7,6 +7,7 @@ import { useMids } from '@/lib/hooks/useMarketData';
 import { useMarkets } from '@/lib/hooks/useMarkets';
 import type { CoreAccountView } from '@/lib/types/core';
 import { formatPrice, formatUsdValue, NUMBER_LOCALE } from '@/lib/utils/format';
+import InfoTip from '@/ui/InfoTip/InfoTip';
 
 import styles from './Factsheet.module.scss';
 
@@ -27,7 +28,9 @@ const HoldingsTables: React.FC<Props> = ({ spot, orders }) => {
     <>
       {tokens.length ? (
         <>
-          <h4>{t('pos.tokens')}</h4>
+          <h4>
+            {t('pos.tokens')} <InfoTip label={t('pos.tokensAbout')}>{t('pos.tokensNote')}</InfoTip>
+          </h4>
           <div className={styles.tw}>
             <table className={styles.tbl}>
               <thead>
@@ -56,7 +59,6 @@ const HoldingsTables: React.FC<Props> = ({ spot, orders }) => {
               </tbody>
             </table>
           </div>
-          <p className={styles.sumline}>{t('pos.tokensNote')}</p>
         </>
       ) : null}
       {orders.length ? (

@@ -5,7 +5,7 @@ import clsx from 'clsx';
 import { useTranslations } from 'next-intl';
 
 import { vaultHref } from '@/components/AppShell/appPaths';
-import { useGapHint } from '@/components/VaultBits/VaultBits';
+import { useDepositReason, useGapHint } from '@/components/VaultBits/VaultBits';
 import { Link } from '@/i18n/routing';
 import {
   formatBps,
@@ -44,6 +44,7 @@ const FLY_MS = 220;
  */
 const Deck: React.FC<Props> = ({ cards, period, isOwn, onMove, onUndo, empty }) => {
   const t = useTranslations('Discover');
+  const depositReason = useDepositReason();
   const [drag, setDrag] = useState<{ x: number; y: number } | null>(null);
   const [flying, setFlying] = useState<DeckMove | null>(null);
   const [flipped, setFlipped] = useState(false);
@@ -221,9 +222,10 @@ const Deck: React.FC<Props> = ({ cards, period, isOwn, onMove, onUndo, empty }) 
         </Button>
         <Button
           onClick={() => go('back')}
-          disabled={front.stopped && !own}
+          disabled={!own && front.depositState !== 'open'}
+          title={!own && front.depositState !== 'open' ? depositReason(front) : undefined}
         >
-          {own ? t('deck.studioLong') : t('deck.backLong')}
+          {own ? t('deck.studioLong') : front.depositState === 'open' ? t('deck.backLong') : t('deck.refused')}
         </Button>
         <Button
           theme="secondary"

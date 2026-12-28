@@ -3,8 +3,6 @@
 import React, { useEffect, useRef } from 'react';
 import clsx from 'clsx';
 
-import { prefersReducedMotion } from '@/lib/utils/motion';
-
 import styles from './DotBar.module.scss';
 
 type Tone = 'accent' | 'up' | 'down' | 'warn' | 'muted' | 'current';
@@ -28,8 +26,7 @@ const GAP = 1;
 
 /**
  * A dot-matrix meter: rows of small square cells, filled from the left in the tone's colour, the rest of the grid
- * faint, the leading cells brightest. Cells land on whole device pixels. It fills in once when it first scrolls into
- * view (drawn full at once under reduced motion).
+ * faint, the leading cells brightest. Cells land on whole device pixels. Drawn at its value straight away.
  */
 const DotBar: React.FC<Props> = ({ value, max, label, text, tone = 'accent', rows = 3, steps, className }) => {
   const root = useRef<HTMLSpanElement>(null);
@@ -41,8 +38,6 @@ const DotBar: React.FC<Props> = ({ value, max, label, text, tone = 'accent', row
     const el = root.current;
     const c = canvas.current;
     if (!el || !c) return;
-    let frame = 0;
-    let shown = false;
     const geometry = () => {
       const dpr = Math.min(3, Math.max(1, window.devicePixelRatio || 1));
       const cell = Math.max(2, Math.round(CELL * dpr));
@@ -73,33 +68,11 @@ const DotBar: React.FC<Props> = ({ value, max, label, text, tone = 'accent', row
       }
       ctx.globalAlpha = 1;
     };
-    const fill = () => {
-      const target = geometry().on;
-      if (prefersReducedMotion()) return draw(target);
-      const start = performance.now();
-      const ms = Math.min(560, 260 + target * 6);
-      const step = (t: number) => {
-        const p = Math.min(1, (t - start) / ms);
-        draw(Math.round(target * (1 - Math.pow(1 - p, 3))));
-        if (p < 1) frame = requestAnimationFrame(step);
-      };
-      frame = requestAnimationFrame(step);
-    };
-    draw(0);
-    const seen = new IntersectionObserver((entries) => {
-      if (!entries.some((e) => e.isIntersecting) || shown) return;
-      shown = true;
-      seen.disconnect();
-      fill();
-    });
-    seen.observe(el);
-    const resized = new ResizeObserver(() => shown && draw(geometry().on));
+    // Drawn at its value at once: no fill animation (it replayed whenever a list re-rendered or scrolled).
+    draw(geometry().on);
+    const resized = new ResizeObserver(() => draw(geometry().on));
     resized.observe(el);
-    return () => {
-      cancelAnimationFrame(frame);
-      seen.disconnect();
-      resized.disconnect();
-    };
+    return () => resized.disconnect();
   }, [ratio, rows, steps, tone]);
 
   return (

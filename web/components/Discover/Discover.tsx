@@ -6,6 +6,7 @@ import { useTranslations } from 'next-intl';
 
 import { CARD_STYLES, DISCOVER_VIEWS, useCardStyle, useDiscoverFilter, useDiscoverView } from '@/lib/discoverPrefs';
 import { useNarrow } from '@/lib/hooks/useNarrow';
+import { useSyncReport } from '@/components/SyncStatus/SyncStatus';
 import { useVaultStats } from '@/lib/hooks/useVaultStats';
 import {
   AGE_STEPS,
@@ -37,7 +38,10 @@ import VaultTable from './VaultTable';
  */
 const Discover: React.FC = () => {
   const t = useTranslations('Discover');
-  const { stats, isLoading, isDeployed } = useVaultStats();
+  const { stats, isDeployed, sync, settled } = useVaultStats();
+  useSyncReport(sync);
+  // Until the chain has answered once, the top and the counts are placeholders, not an empty list.
+  const loading = sync.hyperevm?.answered === false;
   const [filter, setFilter] = useDiscoverFilter();
   const [view, setView] = useDiscoverView();
   const [look, setLook] = useCardStyle();
@@ -51,7 +55,12 @@ const Discover: React.FC = () => {
     filter.period,
   );
   const counts = kindCounts(listed, filter);
-  const empty = (
+  const empty = loading ? (
+    <div className={styles.empty}>
+      <span className={styles.sk} />
+      <span className={clsx(styles.sk, styles.skTall)} />
+    </div>
+  ) : (
     <div className={styles.empty}>
       <h3>{t('empty.title')}</h3>
       <p>{t('empty.body')}</p>
@@ -71,7 +80,7 @@ const Discover: React.FC = () => {
       {narrow ? null : (
         <DiscoverTop
           vaults={stats}
-          loading={isLoading && stats.length === 0}
+          settled={settled}
         />
       )}
       <div
@@ -90,6 +99,7 @@ const Discover: React.FC = () => {
               set={set}
               count={shown.length}
               counts={counts}
+              loading={loading}
               reset={() => setFilter(DEFAULT_FILTER)}
             />
           }
@@ -101,6 +111,7 @@ const Discover: React.FC = () => {
           set={set}
           count={shown.length}
           counts={counts}
+          loading={loading}
           reset={() => setFilter(DEFAULT_FILTER)}
         />
       )}
@@ -173,7 +184,7 @@ const Discover: React.FC = () => {
       {narrow ? (
         <DiscoverTop
           vaults={stats}
-          loading={isLoading && stats.length === 0}
+          settled={settled}
         />
       ) : null}
     </div>
@@ -182,14 +193,16 @@ const Discover: React.FC = () => {
 
 type SetFilter = <K extends keyof DiscoverFilter>(key: K, value: DiscoverFilter[K]) => void;
 
-/** The filters: which kind of vault, the period and the order, worst drawdown, least stake, record, stopped vaults. */
+/** The filters: which kind of vault, the period and the order, worst drawdown, least stake, record, stopped vaults.
+ *  `loading`: the chain has not answered yet, so the counts are "—" rather than zero. */
 const FilterPanel: React.FC<{
   filter: DiscoverFilter;
   set: SetFilter;
   count: number;
   counts: Record<VaultKind, number>;
+  loading: boolean;
   reset: () => void;
-}> = ({ filter, set, count, counts, reset }) => {
+}> = ({ filter, set, count, counts, loading, reset }) => {
   const t = useTranslations('Discover');
   return (
     <div
@@ -213,7 +226,7 @@ const FilterPanel: React.FC<{
             onClick={() => set('kind', kind)}
           >
             {t(`filters.kinds.${kind}`)}
-            <small className={styles.fcount}>{counts[kind]}</small>
+            <small className={styles.fcount}>{loading ? '—' : counts[kind]}</small>
           </button>
         ))}
       </div>
@@ -314,7 +327,7 @@ const FilterPanel: React.FC<{
         {t('filters.stopped')}
       </label>
       <span className={styles.fres}>
-        {t('filters.count', { count })}
+        {loading ? '—' : t('filters.count', { count })}
         <Button
           theme="secondary"
           size="small"

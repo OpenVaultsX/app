@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { nextSetupStep, setupSteps, signaturesLeft, tradeReady, type SetupFacts } from './setupSteps';
+import { nextSetupStep, readinessPending, setupSteps, signaturesLeft, tradeReady, type SetupFacts } from './setupSteps';
 
 const keys = (facts: SetupFacts) => setupSteps(facts).map((s) => s.key);
 const done = (facts: SetupFacts) =>
@@ -103,7 +103,14 @@ describe('setupSteps', () => {
       expect(nextSetupStep(made)).toEqual({ key: 'bigBlocksOff', done: false, wallet: true, optional: true });
       expect(tradeReady(made)).toBe(true);
       // Also for an API-key vault, after everything else.
-      const api = { strict: false, created: true, activated: true, hasAgent: true, keyLive: true, referral: false };
+      const api = {
+        strict: false,
+        created: true,
+        activated: true,
+        hasAgent: true,
+        keyLive: true,
+        referral: 'notSet' as const,
+      };
       expect(keys({ ...api, bigBlocksOn: true }).slice(-2)).toEqual(['referral', 'bigBlocksOff']);
       expect(keys({ ...api, bigBlocksOn: true, referral: undefined }).slice(-2)).toEqual(['key', 'bigBlocksOff']);
     });
@@ -124,16 +131,62 @@ describe('setupSteps', () => {
     });
   });
 
+  describe('readinessPending', () => {
+    const all = { account: true, localAgent: true, liveAgents: true, referral: true, bigBlocks: true };
+    const api = {
+      details: true,
+      strict: false,
+      activated: true,
+      hasAgent: true,
+      local: false,
+      referralOn: true,
+      leaderHere: true,
+      settled: all,
+    };
+
+    it('stays loading until every fact a step depends on has answered', () => {
+      expect(readinessPending(api)).toBe(false);
+      expect(readinessPending({ ...api, details: false })).toBe(true);
+      expect(readinessPending({ ...api, settled: { ...all, liveAgents: false } })).toBe(true);
+      expect(readinessPending({ ...api, settled: { ...all, referral: false } })).toBe(true);
+      expect(readinessPending({ ...api, settled: { ...all, bigBlocks: false } })).toBe(true);
+      // The seed's arrival is read from the account only while the vault is not activated.
+      expect(readinessPending({ ...api, activated: false, settled: { ...all, account: false } })).toBe(true);
+      expect(readinessPending({ ...api, settled: { ...all, account: false } })).toBe(false);
+    });
+
+    it('waits only for the facts the vault’s kind and the visitor need', () => {
+      const none = { account: false, localAgent: false, liveAgents: false, referral: false, bigBlocks: false };
+      // A public vault, activated, seen by a visitor: nothing to wait for.
+      expect(readinessPending({ ...api, strict: true, leaderHere: false, settled: none })).toBe(false);
+      // No key set yet: the key listing is not read; no referral code on the site: the referral is not read.
+      expect(readinessPending({ ...api, hasAgent: false, referralOn: false, leaderHere: false, settled: none })).toBe(
+        false,
+      );
+      // The devnet reads the key from LocalCore, not from Hyperliquid.
+      expect(readinessPending({ ...api, local: true, settled: { ...all, liveAgents: false } })).toBe(false);
+      expect(readinessPending({ ...api, local: true, settled: { ...all, localAgent: false } })).toBe(true);
+    });
+  });
+
   it('adds the referral code as an optional last step for API vaults (our first vault: not set, live)', () => {
     const live = { strict: false, created: true, funded: true, activated: true, hasAgent: true, keyLive: true };
     expect(keys({ ...live, referral: undefined })).not.toContain('referral');
-    const missing = setupSteps({ ...live, referral: false });
+    const missing = setupSteps({ ...live, referral: 'notSet' });
     expect(nextSetupStep(missing)?.key).toBe('referral');
     // Trading does not wait for it, and it asks no wallet signature.
     expect(tradeReady(missing)).toBe(true);
     expect(signaturesLeft(missing)).toBe(0);
-    expect(nextSetupStep(setupSteps({ ...live, referral: true }))).toBeNull();
-    expect(keys({ strict: true, created: true, referral: false })).not.toContain('referral');
-    expect(tradeReady(setupSteps({ ...live, keyLive: false, referral: false }))).toBe(false);
+    expect(nextSetupStep(setupSteps({ ...live, referral: 'set' }))).toBeNull();
+    // Hyperliquid would not take the code for this vault (N/A): the step closes, said once, no nagging.
+    const closed = setupSteps({ ...live, referral: 'notApplicable' }).find((s) => s.key === 'referral');
+    expect(closed).toEqual({ key: 'referral', done: true, wallet: false, optional: true, closed: 'notApplicable' });
+    expect(nextSetupStep(setupSteps({ ...live, referral: 'notApplicable' }))).toBeNull();
+    // Before the key is live nothing is known about the code's fate: the step waits, not closed.
+    expect(
+      setupSteps({ ...live, keyLive: false, referral: 'notApplicable' }).find((s) => s.key === 'referral')?.closed,
+    ).toBeUndefined();
+    expect(keys({ strict: true, created: true, referral: 'notSet' })).not.toContain('referral');
+    expect(tradeReady(setupSteps({ ...live, keyLive: false, referral: 'notSet' }))).toBe(false);
   });
 });
