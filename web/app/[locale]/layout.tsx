@@ -80,7 +80,7 @@ const zillaSlab = Zilla_Slab({
 });
 const accent = Instrument_Serif({ subsets: ['latin'], weight: '400', style: 'italic', variable: '--font-accent' });
 
-// The tab icon is app/icon.svg, a copy of public/brand/icons/mark-phosphor.svg (DEFAULT_ICON): Next links it on
+// The tab icon is app/icon.svg, the small-size drawing of the mark (DEFAULT_ICON, public/brand/icons/mark-bold.svg, is the medium one): Next links it on
 // every page, the root not-found included, so browsers no longer fall back to asking for /favicon.ico.
 export const metadata: Metadata = {
   title: 'OpenVaults',
