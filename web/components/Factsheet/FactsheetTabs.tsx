@@ -49,7 +49,9 @@ import { depositorFigures, holderResults, type VaultStats } from '@/lib/vaults/s
 import Button from '@/ui/Button/Button';
 import DotBar from '@/ui/DotBar/DotBar';
 import InfoTip from '@/ui/InfoTip/InfoTip';
+import TabBar from '@/ui/TabBar/TabBar';
 
+import EmptyState from '@/ui/EmptyState/EmptyState';
 import styles from './Factsheet.module.scss';
 import HoldingsTables from './HoldingsTables';
 
@@ -72,23 +74,12 @@ const FactsheetTabs: React.FC<Props> = (props) => {
   const { tab, onTab } = props;
   return (
     <>
-      <div
+      <TabBar
         className={styles.tabs}
-        role="tablist"
-      >
-        {TABS.map((key) => (
-          <button
-            key={key}
-            type="button"
-            role="tab"
-            aria-selected={tab === key}
-            className={clsx(tab === key && styles.on)}
-            onClick={() => onTab(key)}
-          >
-            {t(`tabs.${key}`)}
-          </button>
-        ))}
-      </div>
+        value={tab}
+        options={TABS.map((key) => ({ value: key, label: t(`tabs.${key}`) }))}
+        onChange={onTab}
+      />
       <div
         className={styles.tpane}
         role="tabpanel"
@@ -120,10 +111,9 @@ const Positions: React.FC<Props> = ({ vault, details, stat }) => {
   if (!positions.length)
     return (
       <>
-        <div className={styles.empty}>
-          <h3>{t('pos.none')}</h3>
+        <EmptyState title={t('pos.none')}>
           <p>{details.state.emergency ? t('pos.noneStopped') : t('pos.noneFlat')}</p>
-        </div>
+        </EmptyState>
         {holdings}
       </>
     );
@@ -220,10 +210,9 @@ const Activity: React.FC<Props> = ({ vault, details, user }) => {
           ) : null}
         </div>
       ) : (
-        <div className={styles.empty}>
-          <h3>{t('act.noTrades')}</h3>
+        <EmptyState title={t('act.noTrades')}>
           <p>{t('act.noTradesBody')}</p>
-        </div>
+        </EmptyState>
       )}
       <h4>{t('act.flows')}</h4>
       {flows.length ? (
@@ -293,10 +282,9 @@ const Depositors: React.FC<Props> = ({ vault, details, history, stat }) => {
   if (!history && !rows) return <p className={styles.note}>{t('dep.loading')}</p>;
   if (!results.length)
     return (
-      <div className={styles.empty}>
-        <h3>{t('dep.none')}</h3>
+      <EmptyState title={t('dep.none')}>
         <p>{t('dep.noneBody')}</p>
-      </div>
+      </EmptyState>
     );
   return (
     <>

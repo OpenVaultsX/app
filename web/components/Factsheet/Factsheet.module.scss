@@ -351,49 +351,9 @@
   @include mixins.segmented;
 }
 
-.empty {
-  padding: 40px 20px;
-  text-align: center;
-  color: variables.$textMuted;
-
-  h3 {
-    margin-bottom: 6px;
-    color: variables.$text;
-    font-size: variables.$textSizeM;
-  }
-}
-
+// The page's section strip (ui/TabBar), a little room under it.
 .tabs {
-  display: flex;
-  gap: variables.$space5;
   margin-bottom: variables.$space2;
-  overflow-x: auto;
-  border-bottom: 1px solid var(--app-line);
-  scrollbar-width: none;
-
-  button {
-    height: 42px;
-    margin-bottom: -1px;
-    padding: 0;
-    border: 0;
-    border-bottom: 2px solid transparent;
-    background: none;
-    color: variables.$textMuted;
-    font: inherit;
-    font-size: variables.$textSizeS;
-    font-weight: variables.$weightMedium;
-    white-space: nowrap;
-    cursor: pointer;
-
-    &:hover {
-      color: variables.$text;
-    }
-
-    &.on {
-      color: variables.$text;
-      border-bottom-color: variables.$text;
-    }
-  }
 }
 
 .tpane {

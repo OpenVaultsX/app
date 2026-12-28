@@ -12,6 +12,7 @@ import { testCases } from '@/lib/config/testCases';
 import { useVaultStats } from '@/lib/hooks/useVaultStats';
 import { formatCompactUsd, shortAddress } from '@/lib/utils/format';
 
+import EmptyState from '@/ui/EmptyState/EmptyState';
 import styles from './TestCases.module.scss';
 
 /**
@@ -27,10 +28,12 @@ const TestCases: React.FC = () => {
     <div className={styles.page}>
       <p className={styles.lead}>{t('lead')}</p>
       {list.length === 0 ? (
-        <div className={styles.empty}>
-          <h3>{t('empty.title')}</h3>
+        <EmptyState
+          card
+          title={t('empty.title')}
+        >
           <p>{t('empty.body')}</p>
-        </div>
+        </EmptyState>
       ) : (
         <section className={styles.card}>
           <div className={styles.tw}>

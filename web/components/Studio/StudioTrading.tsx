@@ -21,6 +21,7 @@ import { buttonClass } from '@/ui/Button/Button';
 import DotBar from '@/ui/DotBar/DotBar';
 
 import type { StudioProps } from './Studio';
+import EmptyState from '@/ui/EmptyState/EmptyState';
 import styles from './Studio.module.scss';
 
 const MAX_ACTIVE = Number(vaultConstants.MAX_ACTIVE);
@@ -140,10 +141,9 @@ const StudioTrading: React.FC<StudioProps> = ({ vault, details, stat }) => {
           {positions.length ? (
             <PositionsTable positions={positions} />
           ) : (
-            <div className={styles.empty}>
-              <h3>{account.isLoading ? t('loading') : t('trade.none')}</h3>
+            <EmptyState title={account.isLoading ? t('loading') : t('trade.none')}>
               {account.isLoading ? null : <p>{t('trade.noneBody')}</p>}
-            </div>
+            </EmptyState>
           )}
           {strict && details.markets.length ? (
             <p className={styles.note}>{t('trade.listedAll', { list: details.markets.map(label).join(', ') })}</p>

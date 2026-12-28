@@ -1,0 +1,28 @@
+@use '@/styles/variables';
+
+.empty {
+  padding: 40px 20px;
+  text-align: center;
+  color: variables.$textMuted;
+
+  h3 {
+    margin: 0 0 6px;
+    color: variables.$text;
+    font-size: variables.$textSizeM;
+  }
+
+  p {
+    margin: 0;
+  }
+
+  > a,
+  > button {
+    margin-top: variables.$space3;
+  }
+}
+
+.card {
+  border: 1px solid var(--app-line2);
+  border-radius: variables.$radius;
+  background: variables.$surfaceRaised;
+}

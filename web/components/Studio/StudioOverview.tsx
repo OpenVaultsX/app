@@ -36,6 +36,7 @@ import DotBar from '@/ui/DotBar/DotBar';
 import InfoTip from '@/ui/InfoTip/InfoTip';
 
 import type { StudioProps } from './Studio';
+import EmptyState from '@/ui/EmptyState/EmptyState';
 import styles from './Studio.module.scss';
 
 const PERIODS = [7, 30, 90] as const;
@@ -352,10 +353,9 @@ const DepositorsTable: React.FC<{
             </tbody>
           </table>
         ) : (
-          <div className={styles.empty}>
-            <h3>{t('dep.none')}</h3>
+          <EmptyState title={t('dep.none')}>
             <p>{t('dep.noneBody')}</p>
-          </div>
+          </EmptyState>
         )}
       </div>
     </section>

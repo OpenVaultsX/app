@@ -11,6 +11,8 @@ import { marketMatches, type MarketAddition, type TerminalMarket } from '@/lib/t
 import type { Market } from '@/lib/types/market';
 import { formatCompactUsd, formatPrice } from '@/lib/utils/format';
 
+import TabBar from '@/ui/TabBar/TabBar';
+
 import styles from './MarketSelector.module.scss';
 
 type Props = {
@@ -194,11 +196,10 @@ const MarketSelector: React.FC<Props> = ({ markets, selected, mids, onSelect, ad
               value={query}
               onChange={(event) => setQuery(event.target.value)}
             />
-            <div
-              className={styles.tabs}
-              role="tablist"
-            >
-              {(
+            <TabBar
+              size="dense"
+              value={tab}
+              options={(
                 [
                   'all',
                   'perp',
@@ -206,19 +207,9 @@ const MarketSelector: React.FC<Props> = ({ markets, selected, mids, onSelect, ad
                   ...(hasHip3 ? (['hip3'] as const) : []),
                   'favorites',
                 ] as const
-              ).map((value) => (
-                <button
-                  key={value}
-                  type="button"
-                  role="tab"
-                  aria-selected={tab === value}
-                  className={clsx(styles.tab, tab === value && styles.tabActive)}
-                  onClick={() => setTab(value)}
-                >
-                  {t(`marketTab.${value}`)}
-                </button>
-              ))}
-            </div>
+              ).map((value) => ({ value, label: t(`marketTab.${value}`) }))}
+              onChange={setTab}
+            />
           </div>
           <div className={styles.head}>
             <span />

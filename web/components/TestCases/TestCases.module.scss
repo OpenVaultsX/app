@@ -22,21 +22,6 @@
   @include mixins.numCell;
 }
 
-.empty {
-  padding: 40px 20px;
-  border: 1px solid var(--app-line2);
-  border-radius: variables.$radius;
-  background: variables.$surfaceRaised;
-  color: variables.$textMuted;
-  text-align: center;
-
-  h3 {
-    margin: 0 0 6px;
-    color: variables.$text;
-    font-size: variables.$textSizeM;
-  }
-}
-
 .card {
   min-width: 0;
   border: 1px solid var(--app-line2);

@@ -437,22 +437,6 @@
   color: var(--app-faint);
 }
 
-.empty {
-  padding: 40px 20px;
-  text-align: center;
-  color: variables.$textMuted;
-
-  h3 {
-    margin-bottom: 6px;
-    color: variables.$text;
-    font-size: variables.$textSizeM;
-  }
-
-  button {
-    margin-top: variables.$space3;
-  }
-}
-
 // Cards
 .ggrid {
   display: grid;

@@ -13,6 +13,7 @@ import { formatSize, marketPrice } from '@/lib/hyperliquid/precision';
 import type { CoreAccountView, CoreOrderView, CorePositionView } from '@/lib/types/core';
 import type { Market } from '@/lib/types/market';
 import Confirm from '@/ui/Confirm/Confirm';
+import TabBar from '@/ui/TabBar/TabBar';
 
 import { CORE_GAS_HYPE } from '@/lib/config/constants';
 
@@ -238,24 +239,16 @@ const TerminalAccount: React.FC<Props> = ({
 
   return (
     <div className={styles.account}>
-      <div
+      <TabBar
         className={styles.accountTabs}
-        role="tablist"
-      >
-        {SECTIONS.map((value) => (
-          <button
-            key={value}
-            type="button"
-            role="tab"
-            aria-selected={section === value}
-            className={clsx(styles.accountTab, section === value && styles.accountTabActive)}
-            onClick={() => setSection(value)}
-          >
-            {t(`section.${value}`)}
-            {counts[value] ? ` (${counts[value]})` : ''}
-          </button>
-        ))}
-      </div>
+        size="dense"
+        value={section}
+        options={SECTIONS.map((value) => ({
+          value,
+          label: `${t(`section.${value}`)}${counts[value] ? ` (${counts[value]})` : ''}`,
+        }))}
+        onChange={setSection}
+      />
       <div className={styles.tableWrap}>
         {section === 'positions' ? (
           <PositionsTable

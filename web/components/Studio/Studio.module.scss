@@ -282,16 +282,11 @@
   @include mixins.num;
 }
 
+// A one-line "nothing here" inside a card's body (blocks with a title use ui/EmptyState).
 .empty {
   padding: 18px 0;
   color: variables.$textMuted;
   font-size: variables.$textSizeS;
-
-  h3 {
-    margin: 0 0 4px;
-    color: variables.$text;
-    font-size: variables.$textSizeS;
-  }
 }
 
 .legend {

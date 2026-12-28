@@ -44,6 +44,7 @@ import Button, { buttonClass } from '@/ui/Button/Button';
 import DotBar from '@/ui/DotBar/DotBar';
 import Tag from '@/ui/Tag/Tag';
 
+import EmptyState from '@/ui/EmptyState/EmptyState';
 import styles from './Factsheet.module.scss';
 import FactsheetTabs, { type FactsheetTab } from './FactsheetTabs';
 import HistoryChart from './HistoryChart';
@@ -255,14 +256,15 @@ const Factsheet: React.FC<{ vault: Address }> = ({ vault }) => {
                     : null
             }
             empty={
-              <div className={styles.empty}>
-                <h3>
-                  {series.status === 'loading'
+              <EmptyState
+                title={
+                  series.status === 'loading'
                     ? t('chart.loading')
                     : series.status === 'error'
                       ? t('chart.failed')
-                      : t('chart.none')}
-                </h3>
+                      : t('chart.none')
+                }
+              >
                 <p>
                   {series.status === 'error'
                     ? t('chart.failedBody')
@@ -270,7 +272,7 @@ const Factsheet: React.FC<{ vault: Address }> = ({ vault }) => {
                       ? t('chart.noneBody')
                       : null}
                 </p>
-              </div>
+              </EmptyState>
             }
           />
         </section>

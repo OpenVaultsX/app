@@ -36,6 +36,7 @@ import { BPS, depositQuote, leaderWithdrawCap, MIN_USEFUL_DEPOSIT, PRICE_SCALE, 
 import { depositCapFor, withdrawQuoteFor } from '@/lib/vaults/quotes';
 import Button from '@/ui/Button/Button';
 import DotBar from '@/ui/DotBar/DotBar';
+import TabBar from '@/ui/TabBar/TabBar';
 
 import GasNotice from './GasNotice';
 import styles from './Ticket.module.scss';
@@ -86,25 +87,21 @@ const Ticket: React.FC<Props> = ({ vault, initialSide = 'deposit' }) => {
       className={styles.ticket}
       id="deposit"
     >
-      <div
-        className={styles.ttabs}
-        role="tablist"
-        aria-label={t('label')}
-      >
-        {(['deposit', 'withdraw'] as const).map((s) => (
-          <button
-            key={s}
-            type="button"
-            role="tab"
-            aria-selected={side === s}
-            className={clsx(side === s && styles.on)}
-            onClick={() => setSide(s)}
-          >
-            {t(s)}
-            {s === 'withdraw' && holding > 0n ? <span className={styles.num}>{formatUsd(holding)}</span> : null}
-          </button>
-        ))}
-      </div>
+      <TabBar
+        fill
+        label={t('label')}
+        value={side}
+        options={(['deposit', 'withdraw'] as const).map((s) => ({
+          value: s,
+          label: (
+            <>
+              {t(s)}
+              {s === 'withdraw' && holding > 0n ? <span className={styles.num}>{formatUsd(holding)}</span> : null}
+            </>
+          ),
+        }))}
+        onChange={setSide}
+      />
       <div
         className={styles.tbody}
         role="tabpanel"
