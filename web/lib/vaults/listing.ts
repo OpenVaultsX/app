@@ -1,5 +1,7 @@
 import type { Address } from 'viem';
 
+import { isDeprecatedProtocolVault } from '@/lib/math/deposits';
+
 /** Where a listed vault lives: ours (a HyperEVM contract) or a native Hyperliquid vault. */
 export type VaultSource = 'openvaults' | 'hyperliquid';
 
@@ -51,11 +53,17 @@ function pnlFigures(pnls: [string, string[]][]) {
   return { pnlMonth: last('month'), pnlAll: last('allTime'), pnlDay: last('day') };
 }
 
-/** Open, top-level Hyperliquid vaults (HLP's internal strategies are children and are skipped): the stats-file half
- *  of a Hyperliquid vault's figures. adapters/hyperliquid.ts turns a row into VaultStats. */
+/** Open, top-level Hyperliquid vaults that take deposits (HLP's internal strategies are children, and protocol vaults
+ *  other than HLP refuse deposits; both are skipped): the stats-file half of a Hyperliquid vault's figures.
+ *  adapters/hyperliquid.ts turns a row into VaultStats. */
 export function fromHyperliquid(stats: HyperliquidVaultStats[]): ListedVault[] {
   return stats
-    .filter(({ summary }) => !summary.isClosed && summary.relationship.type !== 'child')
+    .filter(
+      ({ summary }) =>
+        !summary.isClosed &&
+        summary.relationship.type !== 'child' &&
+        !isDeprecatedProtocolVault({ kind: 'hyperliquid', address: summary.vaultAddress, leader: summary.leader }),
+    )
     .map(({ pnls, summary }) => ({
       source: 'hyperliquid' as const,
       address: summary.vaultAddress,
