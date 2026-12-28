@@ -48,7 +48,7 @@ export type OrderInput = {
   limits: { netAssets: bigint | null; priceBandBps: number; maxOrderNotionalBps: number };
   /** Leverage the margin is counted at. */
   leverage: number;
-  account: Pick<CoreAccountView, 'accountValue' | 'withdrawable' | 'positions'> | undefined;
+  account: Pick<CoreAccountView, 'accountValue' | 'marginUsed' | 'withdrawable' | 'positions'> | undefined;
 };
 
 /**
@@ -138,8 +138,10 @@ export function quoteOrder(input: OrderInput): OrderQuote {
   const pricing = Number(limitPrice || mid || 0);
   const perp = market.kind === 'perp';
 
-  // Shown as "Available to trade": free margin, as Hyperliquid shows it.
-  const freeMargin = account ? account.withdrawable : null;
+  // Shown as "Available to trade": the cross account's value less the margin its positions use. Unrealized PnL counts
+  // as margin for new positions; `withdrawable` does not fit here, since it also keeps 10% of the open notional back
+  // (Hyperliquid's transfer margin requirement, docs: Trading > Margining) and reads 0 on a well-margined account.
+  const freeMargin = account ? Math.max(0, account.accountValue - account.marginUsed) : null;
   const position = account?.positions.find((p) => p.coin === market.coin);
   const held = position?.size ?? 0;
   const heldAbs = Math.abs(held);

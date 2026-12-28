@@ -45,7 +45,7 @@ const base: OrderInput = {
   strict: false,
   limits: { netAssets: null, priceBandBps: 200, maxOrderNotionalBps: 1000 },
   leverage: 5,
-  account: { accountValue: 1000, withdrawable: 50, positions: [] },
+  account: { accountValue: 1000, marginUsed: 950, withdrawable: 50, positions: [] },
 };
 
 const quote = (patch: Partial<OrderInput>) => quoteOrder({ ...base, ...patch });
@@ -79,11 +79,13 @@ describe('order margin', () => {
     const q = quote({ size: '1.234' });
     expect(q.marginNeeded).toBeCloseTo((1.23 * 101) / 5 + 124.23 * 0.00045, 9);
     expect(q.noMargin).toBe(false);
-    expect(quote({ size: '1.234', account: { ...base.account!, withdrawable: 20 } }).noMargin).toBe(true);
+    expect(quote({ size: '1.234', account: { ...base.account!, marginUsed: 980, withdrawable: 20 } }).noMargin).toBe(
+      true,
+    );
   });
 
   it('margins only the size past the held position when flipping, and its fee; nothing when reduce-only', () => {
-    const account = { accountValue: 1000, withdrawable: 50, positions: [position('BTC', 1)] };
+    const account = { accountValue: 1000, marginUsed: 950, withdrawable: 50, positions: [position('BTC', 1)] };
     const flip = quote({ type: 'limit', price: '100', isBuy: false, size: '1.5', account });
     expect(flip.marginNeeded).toBeCloseTo((0.5 * 100) / 5 + 50 * 0.00045, 9);
     expect(flip.held).toBe(1);
@@ -104,7 +106,7 @@ describe('an order against the position held', () => {
   const px = 99_000;
   const btc = { coin: 'BTC', kind: 'perp' as const, szDecimals: 5, maxLeverage: 40 };
   const long = position('BTC', 0.18492, { entryPx: 97_000, positionValue: 0.18492 * px, leverage: 40, markPx: px });
-  const owner = { accountValue: 1024, withdrawable: 0.02, positions: [long] };
+  const owner = { accountValue: 1024, marginUsed: 1023.98, withdrawable: 0.02, positions: [long] };
   const sell = (patch: Partial<OrderInput>) =>
     quote({ type: 'limit', price: String(px), isBuy: false, market: btc, leverage: 40, account: owner, ...patch });
 
@@ -137,11 +139,13 @@ describe('an order against the position held', () => {
     const openingNotional = 0.11508 * px;
     expect(q.marginNeeded).toBeCloseTo(openingNotional / 40 + openingNotional * 0.00045, 6);
     expect(q.noMargin).toBe(true);
-    expect(sell({ size: '0.3', account: { ...owner, withdrawable: 5000 } }).noMargin).toBe(false);
+    expect(
+      sell({ size: '0.3', account: { ...owner, accountValue: 5000, marginUsed: 0, withdrawable: 5000 } }).noMargin,
+    ).toBe(false);
   });
 
   it('closes with zero free margin: the slider is the position alone and 100% is the whole of it', () => {
-    const q = sell({ size: '0.18492', account: { ...owner, withdrawable: 0 } });
+    const q = sell({ size: '0.18492', account: { ...owner, marginUsed: 1024, withdrawable: 0 } });
     expect(q.noMargin).toBe(false);
     expect(q.available).toBeCloseTo(0.18492 * px, 6);
     expect(q.pct).toBeCloseTo(100, 9);
@@ -150,7 +154,7 @@ describe('an order against the position held', () => {
   });
 
   it('buys against a short the same way', () => {
-    const account = { accountValue: 1000, withdrawable: 0, positions: [position('BTC', -2)] };
+    const account = { accountValue: 1000, marginUsed: 1000, withdrawable: 0, positions: [position('BTC', -2)] };
     const reduce = quote({ type: 'limit', price: '100', isBuy: true, size: '1', account });
     expect(reduce.effect).toBe('reduce');
     expect(reduce.marginNeeded).toBe(0);
@@ -163,7 +167,7 @@ describe('an order against the position held', () => {
   });
 
   it('adds to the side held and opens where nothing is held', () => {
-    const account = { accountValue: 1000, withdrawable: 50, positions: [position('BTC', 1)] };
+    const account = { accountValue: 1000, marginUsed: 950, withdrawable: 50, positions: [position('BTC', 1)] };
     const add = quote({ type: 'limit', price: '100', isBuy: true, size: '0.5', account });
     expect(add.effect).toBe('add');
     expect(add.opening).toBe(0.5);
@@ -173,7 +177,7 @@ describe('an order against the position held', () => {
   });
 
   it('stops a reduce-only order at the position and refuses one with nothing to reduce', () => {
-    const account = { accountValue: 1000, withdrawable: 50, positions: [position('BTC', 1)] };
+    const account = { accountValue: 1000, marginUsed: 950, withdrawable: 50, positions: [position('BTC', 1)] };
     const capped = quote({ type: 'limit', price: '100', isBuy: false, size: '5', reduceOnly: true, account });
     expect(capped.sizeText).toBe('1');
     expect(capped.effect).toBe('close');
@@ -186,7 +190,12 @@ describe('an order against the position held', () => {
   });
 
   it('margins isolated and cross the same, but estimates liquidation only for cross', () => {
-    const cross = { accountValue: 1000, withdrawable: 0, positions: [position('BTC', 1, { liquidationPx: 81 })] };
+    const cross = {
+      accountValue: 1000,
+      marginUsed: 1000,
+      withdrawable: 0,
+      positions: [position('BTC', 1, { liquidationPx: 81 })],
+    };
     const isolated = {
       ...cross,
       positions: [position('BTC', 1, { liquidationPx: 81, leverageType: 'isolated' as const })],
@@ -207,7 +216,7 @@ describe('an order against the position held', () => {
       strict: true,
       limits: { netAssets: 1_000_000_000n, priceBandBps: 100, maxOrderNotionalBps: 1000 },
     };
-    const account = { accountValue: 1000, withdrawable: 0, positions: [position('BTC', 5)] };
+    const account = { accountValue: 1000, marginUsed: 1000, withdrawable: 0, positions: [position('BTC', 5)] };
     const reduceOnly = quote({
       ...strict,
       type: 'limit',
@@ -247,7 +256,7 @@ describe('strict-mode limits', () => {
 
 describe('size slider', () => {
   it('sizes 100% as margin × leverage less the fee, capped by the strict limit', () => {
-    const account = { accountValue: 1000, withdrawable: 100, positions: [] };
+    const account = { accountValue: 1000, marginUsed: 900, withdrawable: 100, positions: [] };
     expect(quote({ account, leverage: 10 }).available).toBeCloseTo(1000 / 1.0045, 9);
     const strict = quote({
       account,
@@ -277,7 +286,12 @@ describe('size slider', () => {
 
 describe('liquidation estimate', () => {
   it('shows the current position’s price before a size is typed', () => {
-    const account = { accountValue: 1000, withdrawable: 50, positions: [position('BTC', 1, { liquidationPx: 80 })] };
+    const account = {
+      accountValue: 1000,
+      marginUsed: 950,
+      withdrawable: 50,
+      positions: [position('BTC', 1, { liquidationPx: 80 })],
+    };
     expect(quote({ account }).liquidation).toBe(80);
   });
 
@@ -287,7 +301,7 @@ describe('liquidation estimate', () => {
   });
 
   it('has none once the order closes the position', () => {
-    const account = { accountValue: 1000, withdrawable: 50, positions: [position('BTC', 1)] };
+    const account = { accountValue: 1000, marginUsed: 950, withdrawable: 50, positions: [position('BTC', 1)] };
     expect(quote({ type: 'limit', price: '100', isBuy: false, size: '1', account }).liquidation).toBeNull();
   });
 });
@@ -471,5 +485,16 @@ describe('closing in USD', () => {
       priceBandBps: 100,
     } as never);
     expect(q.sizeText).toBe('0.18492');
+  });
+});
+
+describe('available to trade', () => {
+  it('is the account value less the margin used, not withdrawable (which keeps 10% of the notional back)', () => {
+    // A vault on 2026-12-28: $1,123.75 of value, $905.69 of margin on $14,275 of positions; Hyperliquid answers
+    // withdrawable 0 (transfer margin max(905.69, 1,427.5) > value) while $218.06 is free for new positions.
+    const account = { accountValue: 1123.75, marginUsed: 905.69, withdrawable: 0, positions: [] };
+    const q = quote({ size: '0.001', account });
+    expect(q.freeMargin).toBeCloseTo(218.06, 2);
+    expect(q.noMargin).toBe(false);
   });
 });
