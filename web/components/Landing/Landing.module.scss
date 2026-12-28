@@ -214,50 +214,38 @@ $max: 1200px;
   }
 }
 
-// "trading" in the hero title as the dot matrix of the vault cards (ui/DotBar): square cells in the accent over a dim
-// solid word, so the word reads at any size. A soft band of brightness drifts across the cells: a third mask layer,
-// not a gradient on the text.
+// "trading" in the hero title: the accent word with a soft white glint passing over it every few seconds. The glint is
+// a white copy of the word under a moving mask band (not a gradient on the text); still under reduced motion.
 .dots {
   position: relative;
-  // A box as tall as the line, so the lit copy sits exactly on the word.
+  // A box as tall as the line, so the copy sits exactly on the word.
   display: inline-block;
   font-style: normal;
-  color: color-mix(in srgb, $accent 30%, transparent);
+  color: $accent;
 
   i {
     position: absolute;
     // Down past the line for the descenders (the g): a mask hides whatever lies outside the element's box.
     inset: 0 0 -0.3em;
     font-style: normal;
-    color: $accent;
-    // Cells of 0.075em with 22% gaps, like the cards' meter (two stripe masks intersected into squares), and the band.
-    mask:
-      linear-gradient(90deg, #000 78%, transparent 0) 0 0 / 0.075em 0.075em,
-      linear-gradient(#000 78%, transparent 0) 0 0 / 0.075em 0.075em,
-      linear-gradient(105deg, rgb(0 0 0 / 0.62) 35%, #000 50%, rgb(0 0 0 / 0.62) 65%) 100% 0 / 250% 100% repeat;
-    mask-composite: intersect;
-    animation: dotsShimmer 7s linear infinite;
+    color: color-mix(in srgb, #fff 92%, $accent);
+    mask: linear-gradient(105deg, transparent 30%, rgb(0 0 0 / 0.9) 50%, transparent 70%) 100% 0 / 250% 100% repeat;
+    animation: dotsShimmer 6s ease-in-out infinite;
   }
 
   @media (prefers-reduced-motion: reduce) {
     i {
-      animation: none;
+      display: none;
     }
   }
 }
 
 @keyframes dotsShimmer {
   from {
-    mask-position:
-      0 0,
-      0 0,
-      100% 0;
+    mask-position: 100% 0;
   }
   to {
-    mask-position:
-      0 0,
-      0 0,
-      -150% 0;
+    mask-position: -150% 0;
   }
 }
 
