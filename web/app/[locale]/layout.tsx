@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { Suspense } from 'react';
 import type { Metadata } from 'next';
 import {
   Bitter,
@@ -24,6 +24,7 @@ import { routing } from '@/i18n/routing';
 import shared from '@/styles/shared.module.scss';
 
 import Providers from '../providers';
+import ReferralCapture from '@/components/ReferralCapture/ReferralCapture';
 import TxToasts from '@/components/TxToasts/TxToasts';
 import UnderConstruction from '@/components/UnderConstruction/UnderConstruction';
 import { MAINTENANCE } from '@/lib/config/constants';
@@ -138,6 +139,9 @@ export default async function LocaleLayout({ children, params }: Props) {
               <>
                 <main className={`${shared.container} ${styles.main}`}>{children}</main>
                 <TxToasts />
+                <Suspense fallback={null}>
+                  <ReferralCapture />
+                </Suspense>
               </>
             )}
           </Providers>

@@ -21,7 +21,7 @@ export { depositorFigures } from '@/lib/math/depositors';
  */
 export type VaultMode = 'public' | 'api' | 'hyperliquid';
 
-/** What the leader wrote about the vault in VaultProfiles (their text, never a figure). */
+/** What the leader wrote about the vault in VaultProfileRegistry (their text, never a figure). */
 export type LeaderProfile = {
   name: string;
   headline: string;

@@ -51,7 +51,7 @@ contract M9MarketsFitASmallBlockTest is ManyMarketsGasBase {
     /// @notice A deposit reads the NAV (22 positions on the main dex, 7 HIP-3 dexes, 8 tokens) and the position, mark
     ///         and oracle of the 22 held perps (the worse side of each), and pays 3 queued withdrawals on the side.
     function test_fixed_depositFitsWithManyMarketsHeld() public {
-        _call("deposit", bob, abi.encodeCall(vault.deposit, (1000e6, type(uint256).max)));
+        _call("deposit", bob, abi.encodeWithSignature("deposit(uint256,uint256)", 1000e6, type(uint256).max));
         assertEq(vault.payHead(), 3, "three paid on the side");
     }
 
@@ -83,7 +83,7 @@ contract M9MarketsFitASmallBlockTest is ManyMarketsGasBase {
     function _variant(uint32 openPerps, uint32 heldSpots) internal {
         vault = _build(openPerps, heldSpots);
         _queue(QUEUED);
-        _call("deposit", bob, abi.encodeCall(vault.deposit, (1000e6, type(uint256).max)));
+        _call("deposit", bob, abi.encodeWithSignature("deposit(uint256,uint256)", 1000e6, type(uint256).max));
         _nextBlocks(_creditBlocks() + 1);
         _chunkedWithdrawal(30, vault.balanceOf(alice), 4);
         _chunkedStop(30);

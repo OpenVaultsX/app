@@ -8,16 +8,25 @@ import {CoreWriterLib} from "@hyper-evm-lib/src/CoreWriterLib.sol";
 import {PrecompileLib} from "@hyper-evm-lib/src/PrecompileLib.sol";
 import {HLConstants} from "@hyper-evm-lib/src/common/HLConstants.sol";
 
-import {IOpenVault} from "../interfaces/IOpenVault.sol";
+import {IOpenVault, IPlatformTunables} from "../interfaces/IOpenVault.sol";
 import {
     BPS,
     EMERGENCY_STEP_DELAY,
     HIP3_ASSET_OFFSET,
     MIN_ORDER_USD,
     SPOT_ASSET_OFFSET,
-    UNTRACKED_STEP_BPS
+    UNTRACKED_STEP_BPS,
+    USDC_TOKEN
 } from "../types/Constants.sol";
-import {CloseArgs, CloseCost, CloseResult, RoundWalk, TrackedSpot} from "../types/VaultTypes.sol";
+import {
+    CloseArgs,
+    CloseCost,
+    CloseResult,
+    PlatformTunables,
+    RoundWalk,
+    TrackedSpot,
+    TradeFee
+} from "../types/VaultTypes.sol";
 import {CoreValuation} from "./CoreValuation.sol";
 
 /// @title CoreOrders
@@ -37,6 +46,38 @@ library CoreOrders {
 
     /// @notice Strict-mode order check: the limit within `bandBps` of `oracleAsset`'s oracle and, unless the order
     ///         only reduces (`notional` 0), the notional at most `maxNotionalBps` of the NAV.
+    /// @notice Strict mode: the platform's trading fee on an order the leader or the trading key places: the order's
+    ///         notional (`f.sz` × `f.limitPx`, 6 decimals) × the factory's `platformTradeFeeBps`, on a market order
+    ///         (tif Ioc) and, with `chargeLimitOrders`, on a resting one too. Sent in this call from the vault's
+    ///         HyperCore account: the USDC goes from the perp account to spot (action 7) and from spot to `f.to`, the
+    ///         platform's HyperCore account (action 6, knowledge W2; an EOA: only a user-signed action takes money out
+    ///         of a HyperCore account, V10), the order the vault already relies on for its own payouts
+    ///         (`_bridgeUsdcToEvm`). The vault's active leader referrer (`f.referrer`) gets `f.referrerBps` of the fee
+    ///         the same way, out of the platform's part, but only while their HyperCore account exists: a send to a
+    ///         new account would pay its activation fee (X3a). Nothing with a rate of 0, no `f.to`, a fee of 0, or a
+    ///         resting order while the flag is off. A send HyperCore refuses is silent (W6): the platform (or the
+    ///         referrer) misses that part, the vault keeps it. Returns the whole fee (0 when nothing was sent).
+    function platformTradeFee(TradeFee memory f, address factory) external returns (uint256 fee) {
+        PlatformTunables memory t = IPlatformTunables(factory).tunables();
+        if (t.platformTradeFeeBps == 0 || f.to == address(0)) return 0;
+        if (f.tif != HLConstants.LIMIT_ORDER_TIF_IOC && !t.chargeLimitOrders) return 0;
+        uint256 notional = uint256(f.sz) * f.limitPx / 1e10;
+        fee = notional * t.platformTradeFeeBps / BPS;
+        if (fee == 0) return 0;
+        uint256 part;
+        if (f.referrer != address(0) && f.referrerBps != 0 && PrecompileLib.coreUserExists(f.referrer)) {
+            part = fee * f.referrerBps / BPS;
+        }
+        // HyperCore amounts are uint64 (spot USDC in 8 decimals): a fee past that reverts rather than truncates.
+        CoreWriterLib.transferUsdClass(SafeCast.toUint64(fee), false);
+        if (part > 0) {
+            CoreWriterLib.spotSend(f.referrer, USDC_TOKEN, SafeCast.toUint64(part * 100));
+            emit IOpenVault.ReferralTradeFeePaid(f.referrer, f.asset, part);
+        }
+        if (fee > part) CoreWriterLib.spotSend(f.to, USDC_TOKEN, SafeCast.toUint64((fee - part) * 100));
+        emit IOpenVault.PlatformTradeFeePaid(f.asset, notional, fee - part, f.to);
+    }
+
     function checkOrder(
         uint32 oracleAsset,
         uint64 limitPx,

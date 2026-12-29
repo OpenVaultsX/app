@@ -256,6 +256,7 @@ const Sidebar: React.FC<{ isOn: (href: string) => boolean; hydrated: boolean }> 
       </Link>
       {item('/app', t('nav.discover'), 'discover')}
       {item('/portfolio', t('nav.portfolio'), 'portfolio')}
+      {item('/referrals', t('nav.referrals'), 'referrals')}
       {address && chainReady && holdings.length ? (
         <Link
           href="/portfolio"

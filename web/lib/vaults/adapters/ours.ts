@@ -32,7 +32,7 @@ import {
 /**
  * The one place one of our vaults becomes VaultStats on the direct path (the indexer not answering): the contract's
  * summary and terms, the event-log history (share price, holders, deposits and withdrawals), the vault's HyperCore
- * account `portfolio` and the leader's VaultProfiles text. Definitions per field are on the type in stats.ts; every
+ * account `portfolio` and the leader's VaultProfileRegistry text. Definitions per field are on the type in stats.ts; every
  * figure is `lib/math` over those reads, the same functions the indexer runs.
  *
  * Returns (`month`, `sinceLaunch`, drawdowns, `history`) come from the PnL index of the account's `portfolio`, the

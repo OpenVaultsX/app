@@ -19,7 +19,7 @@ import { payState, type PayState } from '@/lib/vaults/unpaid';
  * decides whether it can send the top-up. `enabled` false leaves the chain alone.
  */
 export function usePayState(vault: Address, enabled = true) {
-  const read = { query: { enabled, refetchInterval: 3_000 }, chainId: chain.id } as const;
+  const read = { query: { enabled, refetchInterval: 5_000 }, chainId: chain.id } as const;
   const balance = useReadContract({
     address: usdcAddress,
     abi: erc20Abi,

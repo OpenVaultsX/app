@@ -191,9 +191,10 @@ $bookColumn: 290px;
   grid-area: book;
 }
 
-.orderPanel {
+// `section.orderPanel` outranks the grid's `> section { overflow: hidden }` above by order at equal specificity.
+section.orderPanel {
   grid-area: order;
-  overflow-y: auto !important;
+  overflow-y: auto;
 }
 
 // HIP-3 margin: the dex's balance line and the move control under the order ticket (DexMargin).

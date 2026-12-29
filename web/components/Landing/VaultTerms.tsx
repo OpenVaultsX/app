@@ -8,9 +8,10 @@ import { Link } from '@/i18n/routing';
 import { deployments } from '@/lib/contracts/generated/deployments';
 import { chain } from '@/lib/config/network';
 import { useMarkets } from '@/lib/hooks/useMarkets';
+import { usePlatformTunables } from '@/lib/hooks/usePlatformTunables';
 import { useVault } from '@/lib/hooks/useVault';
 import { TradingMode } from '@/lib/types/vault';
-import { formatBps, formatDuration, shortAddress } from '@/lib/utils/format';
+import { formatBps, formatDuration, formatPpm, shortAddress } from '@/lib/utils/format';
 import { drawdownStopOff } from '@/lib/vaults/math';
 import type { VaultStats } from '@/lib/vaults/stats';
 
@@ -27,6 +28,7 @@ type Row = { label: string; value: string; note?: string };
 const TermsTable: React.FC<{ address: Address }> = ({ address }) => {
   const t = useTranslations('Landing');
   const { details } = useVault(address);
+  const tunables = usePlatformTunables();
   const markets = useMarkets();
 
   if (!details) return <p className={styles.panelNote}>{t('terms.loading')}</p>;
@@ -60,8 +62,18 @@ const TermsTable: React.FC<{ address: Address }> = ({ address }) => {
       note: t('terms.rows.performanceFeeNote'),
     },
     { label: t('terms.rows.entryFee'), value: formatBps(details.entryFeeBps), note: t('terms.rows.entryFeeNote') },
-    ...(details.platformEntryFeeBps > 0
-      ? [{ label: t('terms.rows.platformFee'), value: formatBps(details.platformEntryFeeBps) }]
+    ...(details.platformEntryFeePpm > 0
+      ? [{ label: t('terms.rows.platformFee'), value: formatPpm(details.platformEntryFeePpm) }]
+      : []),
+    ...(strict && details.features.tradeFee && tunables && tunables.platformTradeFeeBps > 0
+      ? [
+          {
+            label: t('terms.rows.tradeFee'),
+            value: t(tunables.chargeLimitOrders ? 'terms.rows.tradeFeeAll' : 'terms.rows.tradeFeeMarket', {
+              fee: formatBps(tunables.platformTradeFeeBps),
+            }),
+          },
+        ]
       : []),
     { label: t('terms.rows.closeFee'), value: formatBps(details.closeFeeBps), note: t('terms.rows.closeFeeNote') },
     {

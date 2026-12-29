@@ -4,7 +4,7 @@ import { useQueries, useQuery } from '@tanstack/react-query';
 import { formatUnits, parseEventLogs, zeroAddress, type Address, type PublicClient } from 'viem';
 import { usePublicClient } from 'wagmi';
 
-import { chain, deployment } from '@/lib/config/network';
+import { chain, factories } from '@/lib/config/network';
 import { openVaultAbi, vaultFactoryAbi } from '@/lib/contracts';
 import { samplePrices } from '@/lib/hooks/vaultSamples';
 import type { HistoryPoint } from '@/lib/math/series';
@@ -46,7 +46,7 @@ export function useVaultHistory(vault: Address | undefined, samples = HISTORY_SA
   const client = usePublicClient({ chainId: chain.id });
   return useQuery({
     ...historyQueryOptions(client, vault as Address, samples),
-    enabled: Boolean(vault && client && deployment?.factory),
+    enabled: Boolean(vault && client && factories.length),
     refetchInterval: 60_000,
   });
 }
@@ -57,7 +57,7 @@ export function useVaultHistories(vaults: Address[], samples = HISTORY_SAMPLES, 
   return useQueries({
     queries: vaults.map((vault) => ({
       ...historyQueryOptions(client, vault, samples),
-      enabled: enabled && Boolean(client && deployment?.factory),
+      enabled: enabled && Boolean(client && factories.length),
       refetchInterval: 60_000,
     })),
   });
@@ -74,15 +74,21 @@ export const historyQueryOptions = (client: PublicClient | undefined, vault: Add
 
 async function readHistory(client: PublicClient, vault: Address, samples: number): Promise<VaultHistory> {
   const latest = await client.getBlockNumber();
-  const created = await client.getContractEvents({
-    address: deployment!.factory,
-    abi: vaultFactoryAbi,
-    eventName: 'VaultCreated',
-    args: { vault },
-    fromBlock: BigInt(deployment!.startBlock ?? 0),
-    toBlock: latest,
-  });
-  const start = created[0]?.blockNumber ?? latest;
+  // The vault's creation, from whichever factory created it (the current platform's is asked first).
+  let creation;
+  for (const factory of factories) {
+    const created = await client.getContractEvents({
+      address: factory.address,
+      abi: vaultFactoryAbi,
+      eventName: 'VaultCreated',
+      args: { vault },
+      fromBlock: BigInt(factory.startBlock),
+      toBlock: latest,
+    });
+    creation = created[0];
+    if (creation) break;
+  }
+  const start = creation?.blockNumber ?? latest;
 
   const [sampled, logs] = await Promise.all([
     samplePrices(client, vault, start, latest, samples),
@@ -129,7 +135,6 @@ async function readHistory(client: PublicClient, vault: Address, samples: number
     .sort((a, b) => (b.shares > a.shares ? 1 : -1));
 
   // The leader's seed is minted at creation without a Deposited event; the factory's VaultCreated records it.
-  const creation = created[0];
   if (creation) {
     const seedTimes = await blockTimes(client, [creation.blockNumber]);
     activity.unshift({

@@ -2,6 +2,7 @@ import { z } from 'zod';
 import type { Address } from 'viem';
 
 import { factoryConstants } from '@/lib/contracts/generated/constants';
+import { REFERRAL_CODE_RE } from '@/lib/referrals/code';
 import { usdcToNumber } from '@/lib/utils/format';
 
 /** Which way money goes in a deposit/withdraw form. */
@@ -71,6 +72,8 @@ export const createVaultSchema = z
     gasHype: z.number().min(0),
     /** Strict mode: most perp notional of all positions together, in times the NAV (50 = no cap). */
     maxExposureX: z.number().min(EXPOSURE_MIN_X).max(EXPOSURE_NONE_X),
+    /** The referral code the leader arrived with (ReferralRouter), lower case; empty for none. */
+    referralCode: z.string().regex(REFERRAL_CODE_RE).or(z.literal('')),
   })
   .superRefine((value, ctx) => {
     if (value.mode !== TradingMode.Strict) return;

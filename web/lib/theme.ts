@@ -71,14 +71,6 @@ export const THEMES = [
 export type ThemeName = (typeof THEMES)[number];
 
 /** How panels are drawn (styles/themes.scss, html[data-surface]). */
-export const SURFACES = ['glass', 'solid', 'outline', 'board', 'press'] as const;
-/** The corners of everything (styles/themes.scss, html[data-corners]): the four shape tokens at once. */
-export const CORNERS = ['soft', 'sharp', 'square', 'round'] as const;
-export type CornerStyle = (typeof CORNERS)[number];
-export type SurfaceStyle = (typeof SURFACES)[number];
-/** How the top of a vault page uses the vault's art (VaultHero, html[data-hero]). */
-export const HEROES = ['aura', 'art', 'plain'] as const;
-export type HeroStyle = (typeof HEROES)[number];
 /** How vault cards in the list use the art (VaultTile, html[data-cards]): art on top with the figures on the page's
  *  surface, a panel with the art fading in from a corner, or art under the whole card, dimmed. */
 export const CARD_STYLES = ['split', 'aura', 'full'] as const;

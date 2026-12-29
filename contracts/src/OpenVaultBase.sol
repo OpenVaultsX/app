@@ -13,12 +13,15 @@ import {PrecompileLib} from "@hyper-evm-lib/src/PrecompileLib.sol";
 import {HLConstants} from "@hyper-evm-lib/src/common/HLConstants.sol";
 
 import {IOpenVault, IOpenVaultCore, IPlatformTunables, ISpotAllowlist} from "./interfaces/IOpenVault.sol";
+import {IReferralRouter} from "./interfaces/IReferralRouter.sol";
+import {CoreOrders} from "./libraries/CoreOrders.sol";
 import {CoreValuation} from "./libraries/CoreValuation.sol";
 import "./types/Constants.sol" as Constants;
 import {
     AssetState,
     CloidPlaced,
     CloseCost,
+    FeeKind,
     PlatformTunables,
     RoundWalk,
     TrackedSpot,
@@ -35,6 +38,8 @@ abstract contract OpenVaultBase is IOpenVault, ERC20, Initializable, ReentrancyG
 
     /// @dev Basis points: 10,000 = 100%.
     uint256 public constant BPS = Constants.BPS;
+    /// @dev Millionths: 1,000,000 = 100% (the platform entry fee's unit).
+    uint256 public constant PPM = Constants.PPM;
     /// @dev Share price = USDC per whole share with 18 decimals: assets (6 dec) * PRICE_SCALE / shares (18 dec).
     uint256 public constant PRICE_SCALE = 1e30;
     /// @dev Share price at creation: 1 USDC per share (18 decimals).
@@ -137,6 +142,14 @@ abstract contract OpenVaultBase is IOpenVault, ERC20, Initializable, ReentrancyG
     /// @dev `recover` found money only the API key could have put there (Agent mode).
     uint8 public constant EMERGENCY_KEY_MISUSE = 4;
 
+    // States of `CloseCost.sentBlock` for a withdrawal's first closing round (OpenVaultQueue, OpenVaultHolders).
+    /// @dev `CloseCost.sentBlock` of a first round whose window cannot be measured: it keeps `CloseCost.keep`.
+    uint64 internal constant UNMEASURED = type(uint64).max;
+    /// @dev `CloseCost.sentBlock` of a first round that has no baseline yet.
+    uint64 internal constant PENDING = type(uint64).max - 1;
+    /// @dev `CloseCost.sentBlock` of a first round that has its baseline and is going out, call by call.
+    uint64 internal constant SENDING = type(uint64).max - 2;
+
     IERC20 public usdc;
     address public factory;
     address public leader;
@@ -158,7 +171,7 @@ abstract contract OpenVaultBase is IOpenVault, ERC20, Initializable, ReentrancyG
     uint16 public platformFeeShareBps;
     address public builder;
     uint64 public builderMaxFeeRate;
-    uint16 public platformEntryFeeBps;
+    uint32 public platformEntryFeePpm;
 
     bool public activated;
     bool public emergency;
@@ -320,6 +333,24 @@ abstract contract OpenVaultBase is IOpenVault, ERC20, Initializable, ReentrancyG
     ///      to): with `pendingCoreBase`, what tells that it landed (`_inFlight`).
     int256 internal _pendingPerpBase;
 
+    /// @dev Referrals (see ReferralRouter): the router that keeps each depositor's referrer and is credited with
+    ///      referrers' parts; the leader's referrer at creation (0: none) and when that binding runs out, after which
+    ///      the platform keeps its whole part again; and the referrer's share of the platform entry fee, of the
+    ///      platform's part of a performance fee and of the platform's trading fee (basis points of that platform
+    ///      part), fixed at creation like the other fee settings.
+    address public referralRouter;
+    address public leaderReferrer;
+    uint16 public referralEntryShareBps;
+    uint16 public referralPerfShareBps;
+    uint64 public leaderReferrerUntil;
+    uint16 public referralTradeShareBps;
+    /// @dev Strict mode: platform trading fees sent from the HyperCore account in `_tradeFeeOutBlock` (USDC, 6
+    ///      decimals). HyperCore runs the send after the block and the precompiles show the account as of the block's
+    ///      start (knowledge P2), so the NAV takes them off itself until the next block: nobody buys or sells shares
+    ///      priced on money already on its way out.
+    uint128 internal _tradeFeeOut;
+    uint64 internal _tradeFeeOutBlock;
+
     // The checks live in functions so each modifier use costs a jump, not a copy (the contract is near 24 KB).
     modifier onlyLeader() {
         _onlyLeader();
@@ -442,9 +473,17 @@ abstract contract OpenVaultBase is IOpenVault, ERC20, Initializable, ReentrancyG
     }
 
     /// @dev `_netAssets` with the HyperCore account worth `core`. The precompiles show the account as of the block's
-    ///      start all block (knowledge P2), so one read serves a whole call.
+    ///      start all block (knowledge P2), so one read serves a whole call; platform trading fees sent this block
+    ///      are already taken off (`_tradeFeeOut`).
     function _netAssetsAt(int256 core) internal view returns (int256) {
-        return int256(_cash() + _inFlight(core)) - int256(totalOwed) + core;
+        int256 leaving = _tradeFeeOutBlock == block.number ? int256(uint256(_tradeFeeOut)) : int256(0);
+        return int256(_cash() + _inFlight(core)) - int256(totalOwed) + core - leaving;
+    }
+
+    /// @dev Counts a platform trading fee of `fee` USDC sent this block as leaving (see `_tradeFeeOut`).
+    function _noteTradeFeeOut(uint256 fee) internal {
+        if (_tradeFeeOutBlock != block.number) (_tradeFeeOut, _tradeFeeOutBlock) = (0, uint64(block.number));
+        _tradeFeeOut += uint128(fee);
     }
 
     function _coreValue() internal view returns (int256) {
@@ -689,6 +728,11 @@ abstract contract OpenVaultBase is IOpenVault, ERC20, Initializable, ReentrancyG
         }
     }
 
+    /// @dev Strict mode: the active set (perps and spot tokens) has room for one more asset.
+    function _requireRoom() internal view {
+        if (_active.length + _trackedSpots.length >= MAX_ACTIVE) revert TooManyOpen(MAX_ACTIVE);
+    }
+
     /// @dev Counts a spot token in the NAV; a strict vault's list is bounded by its markets, not MAX_TRACKED_SPOTS.
     function _trackSpot(TrackedSpot memory spot) internal {
         CoreValuation.trackSpot(
@@ -768,6 +812,42 @@ abstract contract OpenVaultBase is IOpenVault, ERC20, Initializable, ReentrancyG
         return Math.mulDiv(shares, (price - entry) * performanceFeeBps, price * BPS);
     }
 
+    /// @dev Whom a platform fee paid by `payer` is shared with: their own active referrer (the router's binding, for
+    ///      every vault), else the vault's leader referrer while that binding lasts; nobody when that would be the
+    ///      payer (a referral of oneself earns nothing). Also until when `payer` pays no platform entry fee
+    ///      (`discountUntil`, 0: no discount), from the router.
+    function _referralOf(address payer) internal view returns (address referrer, uint64 discountUntil) {
+        (referrer,, discountUntil) = IReferralRouter(referralRouter).referralOf(payer);
+        if (referrer == address(0)) referrer = _activeLeaderReferrer();
+        if (referrer == payer) referrer = address(0);
+    }
+
+    /// @dev `_referralOf`'s referrer alone.
+    function _referrerFor(address payer) internal view returns (address referrer) {
+        (referrer,) = _referralOf(payer);
+    }
+
+    /// @dev The vault's leader referrer while their binding lasts (0 afterwards: the platform keeps its whole part).
+    function _activeLeaderReferrer() internal view returns (address) {
+        return block.timestamp < leaderReferrerUntil ? leaderReferrer : address(0);
+    }
+
+    /// @dev `referrer`'s part of a platform fee `fee` (0 for nobody): `shareBps` of it, taken out of it.
+    function _referralPart(address referrer, uint256 fee, uint256 shareBps) internal pure returns (uint256) {
+        return referrer == address(0) ? 0 : fee * shareBps / BPS;
+    }
+
+    /// @dev Sends `amount` USDC of a `kind` platform fee that `payer` paid to the ReferralRouter and credits it to
+    ///      `referrer` there. Returns what was credited: 0 if the USDC contract refused the transfer to the router (it
+    ///      can blacklist an address), when the whole fee stays the platform's, so a refused router can hold up
+    ///      neither a deposit nor the distribution after a stop.
+    function _creditReferral(address referrer, address payer, FeeKind kind, uint256 amount) internal returns (uint256) {
+        (bool ok, bytes memory data) = address(usdc).call(abi.encodeCall(IERC20.transfer, (referralRouter, amount)));
+        if (!ok || !(data.length == 0 || abi.decode(data, (bool)))) return 0;
+        IReferralRouter(referralRouter).creditUsdc(referrer, address(this), payer, kind, amount);
+        return amount;
+    }
+
     /// @dev Share price from the NAV now (0 if nothing is left). Before activation it is the price activation will
     ///      set, which the first deposit gets: the account fee HyperCore took from the seed is the leader's (see
     ///      `_activate`).
@@ -812,5 +892,90 @@ abstract contract OpenVaultBase is IOpenVault, ERC20, Initializable, ReentrancyG
             );
         } while (usedAgent[fresh]);
         _registerAgent(fresh);
+    }
+
+    /// @dev Records a withdrawal owed `assets` to `owner`, last in the payment order.
+    function _record(address owner, uint256 shares, uint256 price, uint256 assets) internal returns (uint256 id) {
+        id = nextWithdrawalId++;
+        Withdrawal storage withdrawal = withdrawals[id];
+        withdrawal.owner = owner;
+        withdrawal.requestedAt = uint64(block.timestamp);
+        withdrawal.shares = shares;
+        withdrawal.price = price;
+        withdrawal.assets = assets;
+        totalOwed += assets;
+        cumOwed += assets;
+        withdrawal.cumAssets = cumOwed;
+    }
+
+    /// @dev Settles the closing-cost measurement in progress if it can: nothing leaves HyperCore while one runs. After a
+    ///      stop the slot frees once its cost is settled, even if the round's rest never goes out (the stop closes it):
+    ///      a round kept unmeasured before it was out would otherwise hold it until someone sent its last chunk, and
+    ///      no funds request, so no `distribute` round, could bring HyperCore's USDC over.
+    function _settleOpen() internal {
+        uint256 open = _measuring;
+        if (open == 0) return;
+        _settleCost(open - 1);
+        if (emergency && _closeCost[open - 1].held == 0) _measuring = 0;
+    }
+
+    /// @dev Settles what withdrawal `id` held back for closing (if anything): its closes' actual cost stays in the
+    ///      vault and the rest is owed back to its owner as a new withdrawal record. The cost is measured over the
+    ///      whole first round, however many calls it took, and only while nothing but its own orders changed the
+    ///      account: from the baseline before its first call, the account's USD where its orders add it
+    ///      (`CoreValuation.roundCost`: realised USD of every perp dex with HyperCore vault equity for perp closes,
+    ///      spot USDC for token sales, all as of a block's start) must have grown by what its orders add at their send
+    ///      blocks' prices, less the cost, and by no more (USDC someone sent keeps the fixed estimate; a place its
+    ///      orders do not add to is not read); every perp position and token balance
+    ///      must be exactly where its orders, filled in full, leave them; no strict order or leader USD move came
+    ///      within `coreCreditBlocks` before the baseline or since, nor any other close or stop step (`closeSends`
+    ///      counted from the baseline, before, between or after the round's own calls), funds request or deposit to
+    ///      HyperCore; and no funding hour has passed (funding is paid every hour, knowledge M6). Only one
+    ///      measurement runs at a time (`_measuring`), and while it does no other withdrawal's closes, no funds
+    ///      request and no deposit go out, so only the leader, the stop, a funding hour, a partial fill or a token
+    ///      someone sends can spoil it. A window that cannot be measured keeps one fixed estimate (`keep`) from
+    ///      every withdrawer alike; a round that sent nothing keeps nothing. Returns whether it settled.
+    function _settleCost(uint256 id) internal returns (bool) {
+        CloseCost storage hold = _closeCost[id];
+        uint256 held = hold.held;
+        if (held == 0) return false;
+        uint256 sentBlock = hold.sentBlock;
+        // A round with more to send settles only after a stop (whose closes spoil its window anyway).
+        if (sentBlock >= SENDING && sentBlock != UNMEASURED && !emergency) return false;
+        uint256 cost = sentBlock == 0 ? 0 : hold.keep;
+        if (sentBlock != 0 && sentBlock < SENDING) {
+            if (block.number == sentBlock) return false;
+            uint256 window = _creditBlocks();
+            uint256 base = hold.baseBlock;
+            if (
+                lastOrderBlock + window < base && closeSends == hold.closeSends && lastFundsRequestBlock < base
+                    && pendingToCoreBlock < base && block.timestamp / 1 hours == hold.sentAt / 1 hours
+            ) {
+                if (CoreOrders.positionsHash(_active, _trackedSpots) == hold.positions) {
+                    // -1: USDC its orders cannot explain arrived; it keeps the fixed estimate.
+                    int256 spent = CoreValuation.roundCost(hold, _perpDexes, _coreVaults);
+                    if (spent >= 0) cost = Math.min(uint256(spent), held);
+                    _landedThrough = uint64(sentBlock);
+                } else if (block.number < sentBlock + window) {
+                    // The orders may still be on their way (knowledge W5): measure later.
+                    return false;
+                }
+            }
+        }
+        // The slot frees once the round is out too (or at once after a stop), so no later close of it lands in the
+        // next measurement's window.
+        if (_measuring == id + 1 && (emergency || _restClosedInRound[id] == withdrawals[id].round)) _measuring = 0;
+        delete _closeCost[id];
+        totalOwed -= held;
+        totalHeld -= held;
+        uint256 refund = held - cost;
+        uint256 refundId;
+        if (refund > 0) {
+            Withdrawal storage withdrawal = withdrawals[id];
+            refundId = _record(withdrawal.owner, 0, withdrawal.price, refund);
+            withdrawals[refundId].tried = true;
+        }
+        emit CloseCostSettled(id, cost, refund, refundId);
+        return true;
     }
 }

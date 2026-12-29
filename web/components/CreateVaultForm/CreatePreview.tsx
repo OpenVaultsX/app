@@ -8,7 +8,8 @@ import { useAccount } from 'wagmi';
 import VaultCard from '@/components/Discover/VaultCard';
 import { vaultConstants } from '@/lib/contracts/generated/constants';
 import { EXPOSURE_NONE_X, TradingMode, type CreateVaultFormValues } from '@/lib/types/vault';
-import { formatDuration } from '@/lib/utils/format';
+import { usePlatformTunables } from '@/lib/hooks/usePlatformTunables';
+import { formatBps, formatDuration, shortAddress } from '@/lib/utils/format';
 import type { VaultStats } from '@/lib/vaults/stats';
 
 import styles from './CreateVaultForm.module.scss';
@@ -18,6 +19,8 @@ type Props = {
   shortLabel: (asset: number) => string;
   /** VaultFactory.platformFeeShareBps as a fraction; null until read. */
   platformShare: number | null;
+  /** Owner of the referral code typed, once the router confirmed it; null for none. */
+  referrer?: Address | null;
 };
 
 /** A vault that does not exist yet, as cards show it: no record, the seed as its size and the leader's stake. */
@@ -60,10 +63,12 @@ export function draftStats(
 }
 
 /** The live preview: the vault's card as depositors will see it, and the terms the contract will hold it to. */
-const CreatePreview: React.FC<Props> = ({ values, shortLabel, platformShare }) => {
+const CreatePreview: React.FC<Props> = ({ values, shortLabel, platformShare, referrer = null }) => {
   const t = useTranslations('CreateVault');
   const { address } = useAccount();
   const strict = values.mode === TradingMode.Strict;
+  // The platform's trading fee a public vault's market orders will pay (a live platform setting).
+  const tunables = usePlatformTunables();
   const pct = (value: number) => `${Number.isFinite(value) ? +value.toFixed(2) : 0}%`;
   const rows: [string, string, string?][] = [
     [
@@ -90,9 +95,27 @@ const CreatePreview: React.FC<Props> = ({ values, shortLabel, platformShare }) =
       platformShare !== null ? t('terms.platform', { pct: pct(platformShare * 100) }) : undefined,
     ],
     [t('entryFee'), pct(values.entryFeePct)],
+    ...(strict && tunables
+      ? ([
+          [
+            t('terms.tradeFee'),
+            t(tunables.chargeLimitOrders ? 'terms.tradeFeeAll' : 'terms.tradeFeeMarket', {
+              fee: formatBps(tunables.platformTradeFeeBps),
+            }),
+            t('terms.tradeFeeNote'),
+          ],
+        ] as [string, string, string][])
+      : []),
     [t('closeFee'), pct(values.closeFeePct)],
     [t('minLeaderShare'), pct(values.minLeaderSharePct)],
     [t('liquidityBuffer'), pct(values.liquidityBufferPct)],
+    ...(values.referralCode && referrer
+      ? ([[t('terms.referral'), values.referralCode, t('terms.referralNote', { owner: shortAddress(referrer) })]] as [
+          string,
+          string,
+          string,
+        ][])
+      : []),
   ];
 
   return (

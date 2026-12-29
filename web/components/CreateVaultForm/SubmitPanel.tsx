@@ -29,6 +29,8 @@ type Props = {
   /** The create flow got past the Terms in this visit. */
   termsSigned: boolean;
   txError: string | null;
+  /** The referral code typed is registered to nobody: the factory would refuse it. */
+  referralUnknown?: boolean;
 };
 
 /** The setup step whose wallet prompt is open during each stage of the create flow. */
@@ -49,6 +51,7 @@ const SubmitPanel: React.FC<Props> = ({
   step,
   termsSigned,
   txError,
+  referralUnknown = false,
 }) => {
   const t = useTranslations('CreateVault');
   const ts = useTranslations('Setup');
@@ -67,7 +70,7 @@ const SubmitPanel: React.FC<Props> = ({
     !draft.symbol?.trim() && t('needSymbol'),
     strict && draft.markets.length === 0 && t('needMarkets'),
   ].filter(Boolean) as string[];
-  const incomplete = missing.length > 0 || !createVaultSchema.safeParse(draft).success;
+  const incomplete = missing.length > 0 || !createVaultSchema.safeParse(draft).success || referralUnknown;
   const shortUsdc = address !== undefined && balances.usdc !== undefined && seedValue > balances.usdc;
   const shortHype = address !== undefined && balances.hype !== undefined && hypeNeeded > balances.hype;
   // The approval step is skipped when the factory may already take the seed: read from the chain, so a reload after
@@ -147,6 +150,8 @@ const SubmitPanel: React.FC<Props> = ({
           <p className={styles.note}>{t('wrongNetwork', { network: chain.name })}</p>
         ) : missing.length > 0 ? (
           <p className={styles.note}>{t('needs', { list: missing.join(', ') })}</p>
+        ) : referralUnknown ? (
+          <p className={styles.note}>{t('referralUnknown')}</p>
         ) : incomplete ? (
           <p className={styles.note}>{t('needsFix')}</p>
         ) : null}

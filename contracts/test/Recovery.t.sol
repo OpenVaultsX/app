@@ -261,17 +261,21 @@ contract RecoveryTest is VaultTestBase {
         fresh.activate();
     }
 
-    /// @dev `distribute` runs in OpenVaultQueue and deposits in OpenVaultStop since the review fixes of 2026-12-25.
+    /// @dev `distribute` and deposits run in OpenVaultHolders (before the referral change of 2026-12-28, in OpenVaultQueue
+    ///      and OpenVaultStop); the leader's list functions (`addPerpDex`, `trackSpot`, …) in OpenVaultStop since the
+    ///      trading fee (size), the orders in OpenVaultOps.
     function test_opsModule_calledDirectly_doesNothing() public {
-        (address queue, address stop, address ops) = (vault.QUEUE(), vault.STOP(), vault.OPS());
+        (address holders, address stop, address ops) = (vault.HOLDERS(), vault.STOP(), vault.OPS());
         vm.expectRevert(IOpenVault.NotEmergency.selector);
-        OpenVault(payable(queue)).distribute(10);
+        OpenVault(payable(holders)).distribute(10);
         vm.expectRevert(IOpenVault.NotLeader.selector);
-        OpenVault(payable(ops)).addPerpDex(1);
+        OpenVault(payable(stop)).addPerpDex(1);
+        vm.expectRevert(IOpenVault.NotLeader.selector);
+        OpenVault(payable(ops)).deployToCore();
         vm.expectRevert(IOpenVault.WrongMode.selector);
         OpenVault(payable(stop)).reactivate(HYPE_PERP);
         // A deposit straight into the module: never activated, no HyperCore account.
         vm.expectRevert(IOpenVault.NotActivated.selector);
-        OpenVault(payable(stop)).deposit(1e6, type(uint256).max);
+        OpenVault(payable(holders)).deposit(1e6, type(uint256).max);
     }
 }

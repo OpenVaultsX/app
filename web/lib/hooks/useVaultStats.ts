@@ -5,8 +5,7 @@ import type { Address } from 'viem';
 import { useAccount, useReadContracts } from 'wagmi';
 
 import { SMALL_TVL_USD } from '@/lib/config/constants';
-import { chain } from '@/lib/config/network';
-import { openVaultAbi, vaultProfilesAbi } from '@/lib/contracts';
+import { openVaultAbi } from '@/lib/contracts';
 import {
   configuredSources,
   directPathEnabled,
@@ -25,12 +24,11 @@ import { useMyDeposits } from '@/lib/hooks/useMyDeposits';
 import { useNow } from '@/lib/hooks/useNow';
 import { useSavedVaults } from '@/lib/hooks/useStored';
 import { useVaultHistories } from '@/lib/hooks/useVaultHistory';
-import { vaultProfilesAddress } from '@/lib/hooks/useVaultProfile';
+import { profileRegistryAddress, useProfiles } from '@/lib/hooks/useVaultProfile';
 import { useVaultList } from '@/lib/hooks/useVaults';
 import { resultOf } from '@/lib/math/depositors';
 import { fromQuery, mergeStates, settled as settledState, type SyncInput } from '@/lib/sync/status';
 import { marketLabel } from '@/lib/types/market';
-import type { VaultProfile } from '@/lib/types/profile';
 import { sameAddress } from '@/lib/utils/address';
 import { sharesToNumber } from '@/lib/utils/format';
 import { hyperliquidStats, identityOf, type DetailsState } from '@/lib/vaults/adapters/hyperliquid';
@@ -114,17 +112,12 @@ export function useVaultStats() {
     ),
     query: { enabled: direct && ourVaults.length > 0, staleTime: 60_000 },
   });
-  // The leader's showcase text for every vault, one multicall (VaultProfiles; absent on deployments without it).
-  const profiles = useReadContracts({
-    contracts: ourVaults.map((v) => ({
-      address: vaultProfilesAddress,
-      abi: vaultProfilesAbi,
-      functionName: 'profile' as const,
-      args: [v.address] as const,
-      chainId: chain.id,
-    })),
-    query: { enabled: direct && Boolean(vaultProfilesAddress) && ourVaults.length > 0, staleTime: 120_000 },
-  });
+  // The leader's showcase text for every vault: one multicall on the VaultProfileRegistry, whatever the vault's
+  // factory (plus the legacy stores for vaults not imported yet; useProfiles).
+  const profiles = useProfiles(
+    ourVaults.map((v) => ({ address: v.address, factory: v.factory })),
+    direct,
+  );
   const hyperliquidList = useHyperliquidVaults(direct);
 
   // Where the wallet has money: our vaults (shares at the live price) and Hyperliquid vaults through its account. The
@@ -175,7 +168,6 @@ export function useVaultStats() {
       const fee = read<number>(0);
       const lockup = read<number>(1);
       const cap = read<number>(2);
-      const rawProfile = profiles.data?.[i];
       const base = ourVaultStats({
         vault: v,
         history: histories[i]?.data,
@@ -185,7 +177,7 @@ export function useVaultStats() {
           exposureCapBps: cap === undefined ? undefined : Number(cap),
           markets: read<readonly [readonly number[], ...unknown[]]>(3)?.[0],
         },
-        profile: rawProfile?.status === 'success' ? (rawProfile.result as VaultProfile) : undefined,
+        profile: profiles.data?.[i] ?? undefined,
         portfolio: portfolios[i],
         now,
         marketLabel: label,
@@ -300,7 +292,7 @@ export function useVaultStats() {
         hyperevm: mergeStates([
           ours.sync,
           ourVaults.length ? fromQuery(terms) : null,
-          ourVaults.length && vaultProfilesAddress ? fromQuery(profiles) : null,
+          ourVaults.length && profileRegistryAddress ? fromQuery(profiles) : null,
           user ? fromQuery(myDeposits) : null,
         ]),
         hyperliquid: mergeStates([

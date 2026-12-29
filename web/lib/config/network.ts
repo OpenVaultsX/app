@@ -59,13 +59,53 @@ export const isLocal = network === 'local';
 export const isTestnet = network === 'testnet';
 export const usdcAddress = USDC[network];
 export const deployment = deployments[chain.id];
+
+/** One VaultFactory the site reads: the current platform's, or an earlier platform's whose vaults stay listed. */
+export type Factory = {
+  address: Address;
+  /** Block the platform was deployed in: where its event logs start. */
+  startBlock: number;
+  feeRouter: Address;
+  /** Legacy VaultProfiles store of this factory (earlier platforms only), read for a vault with nothing in the registry yet. */
+  vaultProfiles: Address | undefined;
+  /** The factory vaults are created on now; the others are paused and only read. */
+  current: boolean;
+};
+
+/**
+ * Every factory of this chain, the current one first (contracts/deployments/<chainId>.json and its `previous`). The
+ * vaults of each stay listed and work for what their implementation supports: what an earlier platform's vaults do
+ * not have is read from the vault itself (lib/vaults/features), never from this list.
+ */
+export const factories: readonly Factory[] = deployment
+  ? [
+      {
+        address: deployment.factory,
+        startBlock: deployment.startBlock,
+        feeRouter: deployment.feeRouter,
+        vaultProfiles: deployment.vaultProfiles,
+        current: true,
+      },
+      ...(deployment.previous ?? []).map((p) => ({
+        address: p.factory,
+        startBlock: p.startBlock,
+        feeRouter: p.feeRouter,
+        vaultProfiles: p.vaultProfiles,
+        current: false,
+      })),
+    ]
+  : [];
+
+/** The factory at `address` (any case), if the site reads it. */
+export const factoryAt = (address: string | undefined): Factory | undefined =>
+  address ? factories.find((f) => f.address.toLowerCase() === address.toLowerCase()) : undefined;
 /** The block explorer's page of an address or a transaction; null on a network without an explorer. */
 export const explorerUrl = (kind: 'address' | 'tx', id: string): string | null => {
   const base = chain.blockExplorers?.default.url;
   return base ? `${base}/${kind}/${id}` : null;
 };
-/** Share holders that are not depositors: the FeeRouter holds the platform's part of performance fees. */
-export const feeHolders: readonly Address[] = deployment ? [deployment.feeRouter] : [];
+/** Share holders that are not depositors: a FeeRouter (each platform's) holds the platform's part of performance fees. */
+export const feeHolders: readonly Address[] = [...new Set(factories.map((f) => f.feeRouter))];
 
 /** Perps the devnet simulates: scripts/devnet.sh writes them into the deployment. */
 export const LOCAL_MARKETS: readonly string[] = deployment?.localMarkets ?? ['BTC', 'ETH', 'SOL', 'HYPE'];

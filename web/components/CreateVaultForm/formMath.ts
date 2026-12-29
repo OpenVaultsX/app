@@ -38,6 +38,7 @@ export const DEFAULTS: CreateVaultFormValues = {
   liquidityBufferPct: 0,
   markets: [],
   initialAgent: '',
+  referralCode: '',
   // HYPE sent to the vault's HyperCore account: HyperCore charges it as gas when USDC goes back to HyperEVM
   // (withdrawals). Fixed here; the leader can add more on the vault page.
   gasHype: 0.05,

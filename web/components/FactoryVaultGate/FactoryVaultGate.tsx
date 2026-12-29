@@ -12,12 +12,13 @@ import { settled } from '@/lib/sync/status';
 import styles from './FactoryVaultGate.module.scss';
 
 /**
- * Renders the vault page or terminal only for a vault this site's factory created. Any other address from a link gets
- * a warning and nothing to deposit into or trade with; while the factory answers, only a loading line shows.
+ * Renders the vault page or terminal only for a vault one of this site's factories created (the current platform's or
+ * an earlier one's). Any other address from a link gets a warning and nothing to deposit into or trade with; while
+ * the factories answer, only a loading line shows.
  */
 const FactoryVaultGate: React.FC<{ vault: Address; children: React.ReactNode }> = ({ vault, children }) => {
   const t = useTranslations('FactoryCheck');
-  const check = useFactoryVault(vault);
+  const { check } = useFactoryVault(vault);
   // The factory's answer is the page's first HyperEVM read: the shell's sync bar counts it.
   useSyncReport({
     hyperevm: settled(check === 'vault' || check === 'notVault', {

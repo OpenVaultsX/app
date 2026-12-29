@@ -1,6 +1,6 @@
 'use client';
 
-import { parseAbi, parseSignature, type Address, type Hash } from 'viem';
+import { parseAbi, parseSignature, type Address, type Hash, type Hex } from 'viem';
 import { useTranslations } from 'next-intl';
 import { useRef } from 'react';
 import { useConfig } from 'wagmi';
@@ -46,13 +46,18 @@ export function useVaultActions(vault: Address) {
           chainId: chain.id,
         }),
       ),
-    deposit: (assets: bigint, maxPrice: bigint) =>
-      run('deposit', () => writeContract(config, { ...base, functionName: 'deposit', args: [assets, maxPrice] })),
+    /** `referralCode`: the code's bytes32 key (lib/referrals/code), sets the caller's referrer if they have none. */
+    deposit: (assets: bigint, maxPrice: bigint, referralCode?: Hex) =>
+      run('deposit', () =>
+        referralCode
+          ? writeContract(config, { ...base, functionName: 'deposit', args: [assets, maxPrice, referralCode] })
+          : writeContract(config, { ...base, functionName: 'deposit', args: [assets, maxPrice] }),
+      ),
     /**
      * A deposit without an approve transaction: the wallet first signs a permit for exactly `assets` (free, no gas),
      * then sends the deposit. Wallets that cannot sign permits fall back to approve + deposit in the caller.
      */
-    depositWithPermit: (assets: bigint, maxPrice: bigint) =>
+    depositWithPermit: (assets: bigint, maxPrice: bigint, referralCode?: Hex) =>
       run('depositWithPermit', async () => {
         const owner = getAccount(config).address;
         if (!owner) throw new Error('No wallet connected');
@@ -91,11 +96,18 @@ export function useVaultActions(vault: Address) {
           throw cause;
         });
         const { r, s, v, yParity } = parseSignature(signature);
-        return writeContract(config, {
-          ...base,
-          functionName: 'depositWithPermit',
-          args: [assets, maxPrice, deadline, Number(v ?? BigInt(27 + yParity)), r, s],
-        });
+        const vv = Number(v ?? BigInt(27 + yParity));
+        return referralCode
+          ? writeContract(config, {
+              ...base,
+              functionName: 'depositWithPermit',
+              args: [assets, maxPrice, referralCode, deadline, vv, r, s],
+            })
+          : writeContract(config, {
+              ...base,
+              functionName: 'depositWithPermit',
+              args: [assets, maxPrice, deadline, vv, r, s],
+            });
       }),
     claimHeld: (to: Address) =>
       run('claimHeld', () => writeContract(config, { ...base, functionName: 'claimHeld', args: [to] })),

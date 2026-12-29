@@ -4,17 +4,10 @@
 // Dialogs opened from a position row: Limit / Market close and TP/SL. Dense like the order ticket. They sit inside a
 // table cell, so the cell's nowrap and alignment are reset here; otherwise the note stretches the panel past the dialog.
 .dialog {
-  width: min(400px, calc(100vw - 32px));
+  @include mixins.dialog(400px);
   white-space: normal;
   text-align: left;
-  padding: 0;
-  border: none;
-  background: none;
   color: variables.$text;
-
-  &::backdrop {
-    background: rgba(4, 6, 10, 0.6);
-  }
 }
 
 .panel {

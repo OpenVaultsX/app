@@ -11,9 +11,9 @@ import {
 } from '@tanstack/react-query';
 import type { Address, PublicClient } from 'viem';
 import { useConfig, usePublicClient } from 'wagmi';
-import { readContractQueryOptions, readContractsQueryOptions } from 'wagmi/query';
+import { readContractsQueryOptions } from 'wagmi/query';
 
-import { chain, deployment, isLocal } from '@/lib/config/network';
+import { chain, factories, isLocal } from '@/lib/config/network';
 import { openVaultAbi, vaultFactoryAbi } from '@/lib/contracts';
 import { portfolioQueryOptions } from '@/lib/hooks/useAccountPortfolio';
 import { fillsQueryOptions } from '@/lib/hooks/useFills';
@@ -145,12 +145,20 @@ export function directReads(
         rate: Number(f.delta.fundingRate),
       })),
     factoryVaults: async () => {
-      const factory = deployment?.factory;
-      if (!factory) return [];
-      const addresses = await queryClient.fetchQuery(
-        readContractQueryOptions(config, { address: factory, abi: vaultFactoryAbi, functionName: 'vaults' }),
+      if (!factories.length) return [];
+      // Every factory's list (the current platform's first, each newest first), as useVaultList reads them.
+      const lists = await queryClient.fetchQuery(
+        readContractsQueryOptions(config, {
+          contracts: factories.map((f) => ({
+            address: f.address,
+            abi: vaultFactoryAbi,
+            functionName: 'vaults' as const,
+          })),
+        }),
       );
-      const list = [...addresses].reverse();
+      const list = lists.flatMap((read) =>
+        read.status === 'success' ? [...(read.result as readonly Address[])].reverse() : [],
+      );
       if (!list.length) return [];
       // The same four reads per vault as useVaultList, so this is its cache entry.
       const reads = await queryClient.fetchQuery(

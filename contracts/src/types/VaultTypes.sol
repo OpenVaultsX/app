@@ -148,6 +148,13 @@ struct PlatformTunables {
     uint32 maxTraderTtl;
     /// @dev HyperEVM blocks a CoreWriter action or a USDC credit may take to show on HyperCore (see OpenVaultBase).
     uint16 coreCreditBlocks;
+    /// @dev Strict mode: the platform's fee on the notional of a market order (tif Ioc) the leader or the trading key
+    ///      places, in basis points, sent to the platform's HyperCore account in the same call (OpenVaultOps.placeOrder,
+    ///      CoreOrders.platformTradeFee). A strict vault's CoreWriter orders carry no builder code (knowledge W2), so
+    ///      this takes the builder fee's place; the vault's own closes for withdrawals and the stop pay none.
+    uint16 platformTradeFeeBps;
+    /// @dev Strict mode: charge the same fee on resting orders (tif Gtc, Alo) at placement, on their full notional.
+    bool chargeLimitOrders;
 }
 
 /// @notice Bounds the factory owner sets for new vaults' parameters, each within a hard cap in VaultFactory.
@@ -172,8 +179,59 @@ struct PlatformParams {
     address builder;
     /// @dev Max builder fee approved for the vault account, in tenths of a basis point.
     uint64 builderMaxFeeRate;
-    /// @dev Platform fee on each deposit, in basis points, sent to the FeeRouter in USDC (0 = none).
-    uint16 platformEntryFeeBps;
+    /// @dev Platform fee on each deposit, in millionths (1 = 0.0001%), sent to the FeeRouter in USDC (0 = none).
+    uint32 platformEntryFeePpm;
+    /// @dev ReferralRouter that keeps each depositor's referrer and what referrers are owed.
+    address referralRouter;
+    /// @dev The leader's referrer at creation (0: none), the router's binding for the leader (from the code given at
+    ///      creation when the leader had none active). Fees of holders without an active referrer of their own are
+    ///      shared with this address until `leaderReferrerUntil`, when that binding ran out.
+    address leaderReferrer;
+    uint64 leaderReferrerUntil;
+    /// @dev Referrer's share of the platform entry fee on a deposit, of the platform's part of a performance fee and
+    ///      of the platform's trading fee on a strict vault's orders, in basis points of that platform part; taken out
+    ///      of the platform's part, never added.
+    uint16 referralEntryShareBps;
+    uint16 referralPerfShareBps;
+    uint16 referralTradeShareBps;
+}
+
+/// @notice Referrers' shares of the platform's fees, set by the factory owner for new vaults (the creation share is
+///         used by the factory itself), each in basis points of the platform's part of the fee and at most
+///         VaultFactory.MAX_REFERRAL_SHARE_BPS (100%). The leader's own fees are never touched.
+struct ReferralShares {
+    /// @dev Of the creation fee (HYPE), to the leader's referrer.
+    uint16 creationBps;
+    /// @dev Of the platform entry fee on a deposit, to the depositor's referrer (else the leader's).
+    uint16 entryBps;
+    /// @dev Of the platform's part of a performance fee, to the holder's referrer (else the leader's).
+    uint16 perfBps;
+    /// @dev Of the platform's trading fee on a strict vault's market orders, to the leader's referrer (sent on
+    ///      HyperCore with the fee; only while their HyperCore account exists, knowledge X3a).
+    uint16 tradeBps;
+}
+
+/// @notice Strict mode: what `CoreOrders.platformTradeFee` charges on one order (see it).
+/// @param to The platform's HyperCore account (the vault's `builder`). @param referrer The vault's active leader
+///        referrer (0: none), paid `referrerBps` of the fee on HyperCore when their account exists.
+struct TradeFee {
+    uint32 asset;
+    uint64 limitPx;
+    uint64 sz;
+    uint8 tif;
+    address to;
+    address referrer;
+    uint16 referrerBps;
+}
+
+/// @notice Which platform fee a referral share was taken from.
+/// @dev Creation: the creation fee (HYPE), shared with the leader's referrer. Entry: the platform entry fee on a
+///      deposit (USDC). Performance: the platform's part of a performance fee (USDC when paid by `distribute`; at a
+///      withdrawal the referrer's part is paid in vault shares, see IOpenVault.ReferralSharesPaid).
+enum FeeKind {
+    Creation,
+    Entry,
+    Performance
 }
 
 /// @notice A withdrawal. Its amount is fixed when it is made (shares burned at the live price, minus the close fee

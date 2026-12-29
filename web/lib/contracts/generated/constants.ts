@@ -3,6 +3,7 @@
 /** Constants of every contract (types/Constants.sol) (seconds for durations). */
 export const sharedConstants = {
   BPS: 10000n,
+  PPM: 1000000n,
   USDC_TOKEN: 0n,
   ABSTRACTION_STANDARD: 1n,
   SPOT_ASSET_OFFSET: 10000n,
@@ -17,6 +18,7 @@ export const sharedConstants = {
 /** Constants of OpenVaultBase (seconds for durations). */
 export const vaultConstants = {
   BPS: 10000n,
+  PPM: 1000000n,
   PRICE_SCALE: 1000000000000000000000000000000n,
   INITIAL_PRICE: 1000000000000000000n,
   DEAD_SHARES: 1000000000000000n,
@@ -63,7 +65,8 @@ export const factoryConstants = {
   MAX_PLATFORM_FEE_SHARE_BPS: 5000n,
   MAX_ENTRY_FEE_BPS: 100n,
   MAX_CLOSE_FEE_BPS: 100n,
-  MAX_PLATFORM_ENTRY_FEE_BPS: 100n,
+  MAX_PLATFORM_ENTRY_FEE_PPM: 10000n,
+  MAX_REFERRAL_SHARE_BPS: 10000n,
   MAX_BUILDER_FEE_RATE: 100n,
   MAX_CLOSE_SLIPPAGE_BPS: 300n,
   MIN_CLOSE_SLIPPAGE_BPS: 50n,
@@ -86,6 +89,7 @@ export const factoryConstants = {
   MAX_MAX_TRADER_TTL: 15552000n,
   MIN_CORE_CREDIT_BLOCKS: 5n,
   MAX_CORE_CREDIT_BLOCKS: 60n,
+  MAX_PLATFORM_TRADE_FEE_BPS: 10n,
 } as const;
 
 /** Constants of VaultAccountFactory (seconds for durations). */
@@ -101,14 +105,19 @@ export const vaultAccountConstants = {
   MIN_VAULT_BALANCE: 5000000n,
 } as const;
 
-/** Constants of VaultProfiles (seconds for durations). */
+/** Constants of VaultProfileRegistry (seconds for durations). */
 export const profileConstants = {
-  MAX_NAME: 48n,
-  MAX_HEADLINE: 120n,
-  MAX_PITCH: 2000n,
-  MAX_URL: 160n,
-  ACCENT_COUNT: 6n,
-  METRIC_COUNT: 8n,
+  MAX_VALUE: 2048n,
+  MAX_KEYS: 32n,
+} as const;
+
+/** Constants of ReferralRouter (seconds for durations). */
+export const referralConstants = {
+  MIN_CODE_LENGTH: 3n,
+  MAX_CODE_LENGTH: 32n,
+  MIN_REFERRAL_DURATION: 86400n,
+  MAX_REFERRAL_DURATION: 157680000n,
+  MAX_REFEREE_DISCOUNT: 31536000n,
 } as const;
 
 /** Constants of CoreOrders (seconds for durations). */
@@ -127,6 +136,7 @@ export const valuationConstants = {
 export const constantDocs: Record<string, Record<string, string>> = {
   "OpenVaultBase": {
     "BPS": "Basis points: 10,000 = 100%.",
+    "PPM": "Millionths: 1,000,000 = 100% (the platform entry fee's unit).",
     "PRICE_SCALE": "Share price = USDC per whole share with 18 decimals: assets (6 dec) * PRICE_SCALE / shares (18 dec).",
     "INITIAL_PRICE": "Share price at creation: 1 USDC per share (18 decimals).",
     "DEAD_SHARES": "Burned at creation so the share supply never returns to zero (inflation-attack guard).",
@@ -158,12 +168,12 @@ export const constantDocs: Record<string, Record<string, string>> = {
     "EMERGENCY_LEADER": "Emergency reason: the leader stopped the vault.",
     "EMERGENCY_DRAWDOWN": "Emergency reason: a drawdown past the limit held for PRICE_CONFIRM_DELAY.",
     "EMERGENCY_OVERDUE": "Emergency reason: a withdrawal stayed unpaid for WITHDRAWAL_GRACE.",
-    "EMERGENCY_KEY_MISUSE": "`recover` found money only the API key could have put there (Agent mode)."
-  },
-  "OpenVaultQueue": {
+    "EMERGENCY_KEY_MISUSE": "`recover` found money only the API key could have put there (Agent mode).",
     "UNMEASURED": "`CloseCost.sentBlock` of a first round whose window cannot be measured: it keeps `CloseCost.keep`.",
     "PENDING": "`CloseCost.sentBlock` of a first round that has no baseline yet.",
-    "SENDING": "`CloseCost.sentBlock` of a first round that has its baseline and is going out, call by call.",
+    "SENDING": "`CloseCost.sentBlock` of a first round that has its baseline and is going out, call by call."
+  },
+  "OpenVaultQueue": {
     "UNMEASURED_KEEP_BPS": "Share of the hold a round that cannot be measured keeps: one fixed estimate for every withdrawer alike, leader or not, whatever spoiled the window (the leader's orders, a funding hour, a partial fill, a token someone sent to the account). Half the worst case, which assumes every order fills at the edge of its band: a leaver gains by an unmeasured window only when the real cost is above half the band, and whoever spoils someone else's window gains at most their share of the other half.",
     "MAX_HOLD_BPS": "Most a round that cannot be measured keeps, in basis points of what the withdrawal is worth. A measured cost is charged in full: the hold is the whole worst case (`closeSlippageBps` + taker fee on the close notional), refunded down to what the closes cost.",
     "WAIT": "`CloseResult.notional` of a strict call that sent nothing: it must wait, or it settled another withdrawal's closing cost instead (no revert, so that settlement stands).",
@@ -174,7 +184,8 @@ export const constantDocs: Record<string, Record<string, string>> = {
     "MAX_PLATFORM_FEE_SHARE_BPS": "Highest platform share of the leader's performance fee.",
     "MAX_ENTRY_FEE_BPS": "Highest leader's entry fee on deposits.",
     "MAX_CLOSE_FEE_BPS": "Highest leader's fee on withdrawals that close positions.",
-    "MAX_PLATFORM_ENTRY_FEE_BPS": "Highest platform fee on deposits.",
+    "MAX_PLATFORM_ENTRY_FEE_PPM": "Highest platform fee on deposits, in millionths (1%). The unit lets the owner set it below 0.01%.",
+    "MAX_REFERRAL_SHARE_BPS": "Most of the platform's part of a fee a referrer can be given: all of it. A referrer's share is a share of the platform's part only (of the creation fee, the platform entry fee, the platform's part of the performance fee), so no setting here reaches the leader's own fees or what a payer pays.",
     "MAX_BUILDER_FEE_RATE": "Highest builder fee rate a vault approves, in tenths of a basis point (HyperCore's unit for `approveBuilderFee`, knowledge W2): 100 = 0.1% of each order's notional sent through the API. Every vault can be made to approve the factory's current rate (`OpenVault.approveBuilder`), so this bounds what the owner can ever let the builder take from existing vaults; a vault approves a raise only when its leader calls. Hyperliquid caps builder fees at 0.1% on perps and 1% on spot (knowledge V10).",
     "MAX_CLOSE_SLIPPAGE_BPS": "Widest price band of the orders that close a withdrawer's share; the withdrawer pays the actual cost.",
     "MIN_CLOSE_SLIPPAGE_BPS": "Narrowest such band. A close is a reduce-only IOC priced off the worse of oracle and mark; it must still cross the book after the taker fee (5 bps), the gap between those prices and the best bid or ask, and the price moves of the few seconds a CoreWriter order waits (knowledge W5) while mark and oracle update every ~3 s (M2). A tighter band leaves closes unfilled and withdrawals waiting for retry rounds. The withdrawer pays only the actual cost, so the wider floor costs them nothing when the book is deep.",
@@ -196,7 +207,8 @@ export const constantDocs: Record<string, Record<string, string>> = {
     "MIN_MAX_TRADER_TTL": "Longest validity of a strict-mode trading key: at least a day so the site's key is usable; at most 180 days, Hyperliquid's own API-wallet limit (knowledge X14). Default 180 days.",
     "MAX_MAX_TRADER_TTL": "",
     "MIN_CORE_CREDIT_BLOCKS": "Blocks an action or a USDC credit may take to show on HyperCore: at least 5 (5 s of small blocks, above the 0.35-0.43 s measured for a credit, X2, and \"a few seconds\" for actions, W5); at most 60 (a minute), since the same window delays every withdrawal after a deposit and every redeploy after a funds request. Default 10.",
-    "MAX_CORE_CREDIT_BLOCKS": ""
+    "MAX_CORE_CREDIT_BLOCKS": "",
+    "MAX_PLATFORM_TRADE_FEE_BPS": "Strict mode: highest platform fee on a market order's notional (0.1%), on top of Hyperliquid's own fees and in place of the builder fee API vaults pay (knowledge V10: at most 0.1% on perps there too). Default from the deploy (1 = 0.01%)."
   },
   "VaultAccountFactory": {
     "MAX_PLATFORM_ENTRY_FEE_BPS": "Highest platform fee on deposits into Hyperliquid vaults made through a depositor's account.",
@@ -207,13 +219,16 @@ export const constantDocs: Record<string, Record<string, string>> = {
     "ACCOUNT_FEE": "HyperCore charges this much USDC from the first credit to create an account.",
     "MIN_VAULT_BALANCE": "HyperCore refuses a vault deposit under $5 and a withdrawal that leaves between nothing and $5 in the vault (\"Vault deposits must be at least $5.\", knowledge V5, V6)."
   },
-  "VaultProfiles": {
-    "MAX_NAME": "Longest display name, in bytes (the factory's limit on a vault name).",
-    "MAX_HEADLINE": "Longest headline, in bytes.",
-    "MAX_PITCH": "Longest pitch, in bytes.",
-    "MAX_URL": "Longest link or avatar URL, in bytes.",
-    "ACCENT_COUNT": "Colours in the site's accent palette; `accent` is an index below it.",
-    "METRIC_COUNT": "Live figures the site can feature; `metrics` bits at or above it are refused."
+  "VaultProfileRegistry": {
+    "MAX_VALUE": "Longest value, in bytes (the pitch of the earlier VaultProfiles held 2,000).",
+    "MAX_KEYS": "Most keys a vault's profile may hold (bounds `clear` and `profile` to one small block)."
+  },
+  "ReferralRouter": {
+    "MIN_CODE_LENGTH": "",
+    "MAX_CODE_LENGTH": "",
+    "MIN_REFERRAL_DURATION": "Bounds of the terms the owner sets: a binding lasts a day to five years, the referee's discount at most a year (0 turns it off).",
+    "MAX_REFERRAL_DURATION": "",
+    "MAX_REFEREE_DISCOUNT": ""
   },
   "CoreOrders": {
     "PERP_MAX_DECIMALS": "Perp prices have at most 6 - szDecimals decimals (Hyperliquid tick rules).",

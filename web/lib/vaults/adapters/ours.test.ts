@@ -11,6 +11,7 @@ const E18 = 10n ** 18n;
 
 const vault: VaultSummary = {
   address: '0x00000000000000000000000000000000000000c1',
+  factory: '0x00000000000000000000000000000000000000f1',
   name: 'Ours',
   state: {
     leader: LEADER,

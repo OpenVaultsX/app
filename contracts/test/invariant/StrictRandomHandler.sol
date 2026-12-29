@@ -12,6 +12,7 @@ import {HLConstants} from "@hyper-evm-lib/src/common/HLConstants.sol";
 import {OpenVault} from "../../src/OpenVault.sol";
 import {VaultFactory} from "../../src/VaultFactory.sol";
 import {IOpenVault} from "../../src/interfaces/IOpenVault.sol";
+import {IReferralRouter} from "../../src/interfaces/IReferralRouter.sol";
 import {BPS, HIP3_ASSET_OFFSET, SPOT_ASSET_OFFSET} from "../../src/types/Constants.sol";
 import {AssetState, CloseCost, PlatformTunables, TrackedSpot, Withdrawal} from "../../src/types/VaultTypes.sol";
 import {MockCoreDepositWallet} from "../mocks/MockCoreDepositWallet.sol";
@@ -137,6 +138,8 @@ contract StrictRandomHandler is Test {
         uint256 burned;
         uint256 paid;
         uint256 setAside;
+        /// @dev Platform trading fees the call sent to the platform's HyperCore account (off the NAV at once).
+        uint256 fees;
         uint256 kept;
         uint256 events;
     }
@@ -190,6 +193,14 @@ contract StrictRandomHandler is Test {
     uint256 public lastUsdcDonationBlock;
     /// @dev Simulator rounding the perp fills of the current block span may add to the NAV (see SimHyperCore).
     uint256 internal fillSlack;
+    /// @dev Platform trading fees sent this block, per recipient, with the recipient's spot USDC when the first one
+    ///      was sent: a fee HyperCore refused (the chaos writer drops actions) stays in the account, so the NAV comes
+    ///      back up by it across the block.
+    address[] internal feeRecipients;
+    mapping(address => uint256) internal feesTo;
+    mapping(address => uint64) internal recipientSpotBefore;
+    uint256 public tradeFeesSent;
+    uint256 public tradeFeesLanded;
     bool public reactivatedPastMax;
     bool public settled;
     bool public distributionDone;
@@ -252,6 +263,44 @@ contract StrictRandomHandler is Test {
     //////////////////////////////////////////////////////////////*/
 
     /// @notice A depositor (or the leader) deposits a random amount; sometimes with the quoted maxPrice.
+    /// @notice A holder takes a referral code: through the router (no vault call) or with a deposit, a third of the
+    ///         time a code nobody owns (the deposit must revert; the router keeps the first referrer either way).
+    function referral(uint256 who, uint256 codeSeed, uint256 amount) external {
+        if (referralCodes.length == 0) return;
+        address actor = _holder(who);
+        bytes32 code =
+            codeSeed % 3 == 0 ? bytes32("nobody-owns-this") : referralCodes[(codeSeed / 3) % referralCodes.length];
+        IReferralRouter router = IReferralRouter(vault.referralRouter());
+        address before = router.referrerOf(actor);
+        if (codeSeed % 2 == 0) {
+            vm.prank(actor);
+            try router.setReferrer(code) {} catch {}
+        } else {
+            _begin();
+            amount = bound(amount, 1e6, 20_000e6);
+            _fundUser(actor, amount);
+            _call(
+                K_DEPOSIT,
+                actor,
+                abi.encodeWithSignature("deposit(uint256,uint256,bytes32)", amount, type(uint256).max, code)
+            );
+            _end();
+        }
+        address after_ = router.referrerOf(actor);
+        // The router answers a binding only while it lasts: an active one never changes, an expired one may.
+        if (before != address(0) && after_ != before) _fail("a referrer changed once set");
+        if (before == address(0) && after_ != address(0) && router.codeOwner(code) != after_) {
+            _fail("a referrer set from a code nobody owns");
+        }
+    }
+
+    /// @notice Codes the `referral` action may pass (registered by the test's setUp).
+    function setReferralCodes(bytes32[] calldata codes) external {
+        referralCodes = codes;
+    }
+
+    bytes32[] internal referralCodes;
+
     function deposit(uint256 who, uint256 amount, uint256 flags) external {
         _begin();
         address actor = _holder(who);
@@ -263,7 +312,7 @@ contract StrictRandomHandler is Test {
                 if (d != 0) maxPrice = d;
             } catch {}
         }
-        _call(K_DEPOSIT, actor, abi.encodeCall(vault.deposit, (amount, maxPrice)));
+        _call(K_DEPOSIT, actor, abi.encodeWithSignature("deposit(uint256,uint256)", amount, maxPrice));
         if (flags % 2 == 0) _advance(1);
         _end();
     }
@@ -466,14 +515,16 @@ contract StrictRandomHandler is Test {
     function setTunables(uint256 seed) external {
         _begin();
         PlatformTunables memory t = factory.tunables();
-        uint256 pick = seed % 6;
+        uint256 pick = seed % 8;
         uint256 v = seed >> 3;
         if (pick == 0) t.minWithdrawal = uint32(bound(v, 1e6, 100e6));
         else if (pick == 1) t.takerFeeBps = uint16(bound(v, 0, 20));
         else if (pick == 2) t.closeSlippageCapBps = uint16(bound(v, 100, 500));
         else if (pick == 3) t.closeRetryDelay = uint32(bound(v, 10, 600));
         else if (pick == 4) t.maxTraderTtl = uint32(bound(v, 1 days, 180 days));
-        else t.coreCreditBlocks = uint16(bound(v, 5, 60));
+        else if (pick == 5) t.coreCreditBlocks = uint16(bound(v, 5, 60));
+        else if (pick == 6) t.platformTradeFeeBps = uint16(bound(v, 0, 10));
+        else t.chargeLimitOrders = v % 2 == 0;
         vm.prank(platformOwner);
         try factory.setTunables(t) {}
         catch {
@@ -718,6 +769,13 @@ contract StrictRandomHandler is Test {
             } else if (sig == IOpenVault.PositionsReduced.selector) {
                 reducedId = uint256(logs[i].topics[1]);
                 (, reducedRound) = abi.decode(logs[i].data, (uint256, uint32));
+            } else if (sig == IOpenVault.PlatformTradeFeePaid.selector) {
+                // `asset` is indexed; the data holds (notional, fee, to).
+                (, uint256 fee, address to) = abi.decode(logs[i].data, (uint256, uint256, address));
+                _noteFee(to, fee);
+            } else if (sig == IOpenVault.ReferralTradeFeePaid.selector) {
+                // The leader referrer's part, sent the same way: `referrer` and `asset` indexed, `amount` in the data.
+                _noteFee(address(uint160(uint256(logs[i].topics[1]))), abi.decode(logs[i].data, (uint256)));
             }
         }
         // Label the orders this call sent with the withdrawal round they belong to.
@@ -996,7 +1054,7 @@ contract StrictRandomHandler is Test {
         int256 owedDelta = int256(vault.totalOwed()) - int256(c.owedBefore);
         // A token joining the tracked list (a buy, `reactivate`) brings its balance into the NAV; a pruned one takes its
         // dust out (NC-4).
-        int256 expected = c.depNet - owedDelta - int256(c.paid) - int256(c.setAside) + _trackedChange();
+        int256 expected = c.depNet - owedDelta - int256(c.paid) - int256(c.setAside) + _trackedChange() - int256(c.fees);
         int256 diff = navAfter - c.navBefore - expected;
         int256 tol = int256(4 + c.events);
         if (diff > tol || diff < -tol) {
@@ -1015,7 +1073,10 @@ contract StrictRandomHandler is Test {
         // The share price for those who stayed: never down (except a pruned token's dust), outside the distribution.
         if (!c.wasEmergency && c.kind != K_DISTRIBUTE && c.priceBefore != 0) {
             uint256 priceAfter = _price();
-            uint256 slack = c.kind == K_PRUNE ? Math.mulDiv(vault.DUST_USD(), PRICE_SCALE, c.supplyBefore) : 0;
+            // A pruned token's dust, or the platform's trading fee an order paid, may lower the price for stayers.
+            uint256 slack = c.kind == K_PRUNE
+                ? Math.mulDiv(vault.DUST_USD(), PRICE_SCALE, c.supplyBefore)
+                : Math.mulDiv(c.fees, PRICE_SCALE, c.supplyBefore);
             if (priceAfter + priceAfter / 1e12 + 2 + slack < c.priceBefore) {
                 _record(
                     "price fell for stayers",
@@ -1294,6 +1355,7 @@ contract StrictRandomHandler is Test {
             core.safeProcessPendingOrders();
         }
         expected += _fillImpact(f0);
+        expected += _feesRefused();
         int256 nav1 = _nav();
         if (liquidated || nav0 == type(int256).min || nav1 == type(int256).min) return;
         int256 diff = nav1 - nav0 - expected;
@@ -1305,6 +1367,33 @@ contract StrictRandomHandler is Test {
                 string.concat("NAV moved by ", vm.toString(nav1 - nav0), ", expected ", vm.toString(expected))
             );
         }
+    }
+
+    /// @dev A part of a platform trading fee sent to `to` in this call (the platform's or the leader referrer's).
+    function _noteFee(address to, uint256 fee) internal {
+        c.fees += fee;
+        if (feesTo[to] == 0) {
+            feeRecipients.push(to);
+            recipientSpotBefore[to] = core.readSpotBalance(to, 0).total;
+        }
+        feesTo[to] += fee;
+        tradeFeesSent += fee;
+    }
+
+    /// @dev Platform trading fees sent this block that HyperCore did not deliver (the chaos writer dropped the class
+    ///      transfer or the send): the vault took them off its NAV at once, so across the block it gets them back.
+    function _feesRefused() internal returns (int256 back) {
+        for (uint256 i = 0; i < feeRecipients.length; i++) {
+            address to = feeRecipients[i];
+            uint256 landed = (core.readSpotBalance(to, 0).total - recipientSpotBefore[to]) / 100;
+            uint256 sent = feesTo[to];
+            if (landed > sent) landed = sent;
+            tradeFeesLanded += landed;
+            back += int256(sent - landed);
+            delete feesTo[to];
+            delete recipientSpotBefore[to];
+        }
+        delete feeRecipients;
     }
 
     /// @dev Applies scheduled price moves and donations; returns what they add to the NAV.

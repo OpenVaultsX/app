@@ -154,6 +154,13 @@ export function formatBps(bps: number): string {
   return `${(bps / 100).toFixed(bps % 100 === 0 ? 0 : 2)}%`;
 }
 
+/** Millionths (the platform entry fee's unit, 1 = 0.0001%) as a percentage with the digits it needs: 100 → "0.01%". */
+export function formatPpm(ppm: number): string {
+  const pct = ppm / 10_000;
+  const digits = ppm % 10_000 === 0 ? 0 : ppm % 100 === 0 ? 2 : 4;
+  return `${pct.toFixed(digits).replace(/(\.\d*?[1-9])0+$/, '$1')}%`;
+}
+
 export function shortAddress(address: string): string {
   return `${address.slice(0, 6)}…${address.slice(-4)}`;
 }

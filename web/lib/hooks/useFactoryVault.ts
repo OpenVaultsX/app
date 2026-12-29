@@ -1,23 +1,38 @@
 'use client';
 
 import type { Address } from 'viem';
-import { useReadContract } from 'wagmi';
+import { useReadContracts } from 'wagmi';
 
-import { chain, deployment } from '@/lib/config/network';
+import { chain, factories, factoryAt, type Factory } from '@/lib/config/network';
 import { vaultFactoryAbi } from '@/lib/contracts';
 import { factoryCheck, type FactoryCheck } from '@/lib/vaults/factoryCheck';
 
-/** Asks this site's VaultFactory whether `vault` is one of its vaults (see factoryCheck). */
-export function useFactoryVault(vault: Address): FactoryCheck {
-  const factory = deployment?.factory;
-  const read = useReadContract({
-    address: factory,
-    abi: vaultFactoryAbi,
-    functionName: 'isVault',
-    args: [vault],
-    chainId: chain.id,
+/**
+ * Asks every VaultFactory this site reads whether `vault` is one of its vaults (see factoryCheck), and which one: the
+ * vault page and the terminal open for a vault of any of them, and the factory tells where its profile lives.
+ */
+export function useFactoryVault(vault: Address): { check: FactoryCheck; factory: Factory | undefined } {
+  const reads = useReadContracts({
+    contracts: factories.map((f) => ({
+      address: f.address,
+      abi: vaultFactoryAbi,
+      functionName: 'isVault' as const,
+      args: [vault] as const,
+      chainId: chain.id,
+    })),
     // A factory never forgets a vault: one answer is enough.
-    query: { enabled: Boolean(factory), staleTime: Infinity },
+    query: { enabled: factories.length > 0, staleTime: Infinity },
   });
-  return factoryCheck({ factory, isPending: read.isPending, isError: read.isError, data: read.data });
+  const result = factoryCheck(
+    factories.map((f, i) => {
+      const read = reads.data?.[i];
+      return {
+        factory: f.address,
+        isPending: reads.isPending || read === undefined,
+        isError: reads.isError || read?.status === 'failure',
+        data: read?.status === 'success' ? (read.result as boolean) : undefined,
+      };
+    }),
+  );
+  return { check: result.check, factory: factoryAt(result.factory) };
 }
