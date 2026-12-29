@@ -25,6 +25,9 @@ const RPC_TIMEOUT_MS = 4000;
 const KEEP_MS = 15_000;
 const KEEP_ENTRIES = 500;
 const LIST_MS = 2_000;
+/** How long a page's metadata waits for the vault's record before it keeps the site's own: a crawler is given the
+ *  page in time, while the read itself (RPC_TIMEOUT_MS, then the indexer) goes on for the picture and the next visitor. */
+export const PREVIEW_BUDGET_MS = 1_500;
 
 const client = createPublicClient({
   chain,
@@ -141,4 +144,14 @@ export async function readVaultPreview(input: Address): Promise<CardVault | null
   // A failed read is not kept: the next visitor asks again.
   answer.catch(() => kept.get(address)?.answer === answer && kept.delete(address));
   return answer;
+}
+
+/** readVaultPreview, or null when it has no answer within `budget` ms. The read is not given up: it stays kept and
+ *  finishes for the picture route and the next visitor. */
+export function readVaultPreviewWithin(input: Address, budget = PREVIEW_BUDGET_MS): Promise<CardVault | null> {
+  let late: ReturnType<typeof setTimeout> | undefined;
+  const gaveUp = new Promise<null>((resolve) => {
+    late = setTimeout(resolve, budget, null);
+  });
+  return Promise.race([readVaultPreview(input), gaveUp]).finally(() => clearTimeout(late));
 }

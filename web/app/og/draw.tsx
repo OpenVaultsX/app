@@ -76,16 +76,29 @@ export async function drawCard(layout: CardLayout, seed: string, monthReturn: nu
 /** The picture library asks here for letters assets/fonts lack. */
 const LETTERS_FROM = 'https://fonts.googleapis.com/css2?family=Noto+Sans&text=a';
 const LETTERS_MS = 3_000;
+/** After one failed attempt nobody waits LETTERS_MS again for this long: an outage costs a minute of plain cards. */
+const REFUSED_MS = 60_000;
+let refusedUntil = 0;
 
 /**
  * A drawing with letters of others. The library waits for them without a limit and puts boxes where it gets none, so
- * this rejects when nobody answers there or the whole takes too long.
+ * this rejects when nobody answers there or the whole takes too long, and at once for a minute after either.
  */
 export async function withBorrowedLetters<T>(draw: () => Promise<T>, within = LETTERS_MS): Promise<T> {
+  if (Date.now() < refusedUntil) throw new Error('Google Fonts refused lately');
+  const refuse = (cause: unknown) => {
+    refusedUntil = Date.now() + REFUSED_MS;
+    throw cause;
+  };
   const limit = AbortSignal.timeout(within);
-  const { ok, status } = await fetch(LETTERS_FROM, { signal: limit });
-  if (!ok) throw new Error(`Google Fonts answered ${status}`);
-  const isLate = new Promise<never>((_, reject) => limit.addEventListener('abort', () => reject(limit.reason)));
+  const { ok, status } = await fetch(LETTERS_FROM, { signal: limit }).catch(refuse);
+  if (!ok) refuse(new Error(`Google Fonts answered ${status}`));
+  const isLate = new Promise<never>((_, reject) =>
+    limit.addEventListener('abort', () => {
+      refusedUntil = Date.now() + REFUSED_MS;
+      reject(limit.reason);
+    }),
+  );
   return Promise.race([draw(), isLate]);
 }
 
