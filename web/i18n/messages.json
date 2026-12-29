@@ -351,11 +351,18 @@
         "all": "All",
         "perp": "Perps",
         "spot": "Spot",
-        "favorites": "Favorites"
+        "favorites": "Favorites",
+        "hip3": "HIP-3"
       },
       "favorite": "Favorite",
       "noFavorites": "Star markets to keep them here.",
       "noMarkets": "No market matches.",
+      "notInVault": "Not added",
+      "notInVaultHint": "Not in this vault’s NAV. Only the vault’s leader can add it.",
+      "addDex": "Add {dex}",
+      "addDexHint": "Adds the whole {label} DEX to the vault’s NAV: all {count, plural, one {# market} other {# markets}}, in one transaction.",
+      "trackSpot": "Track {token}",
+      "trackSpotHint": "Counts the {token} token in the vault’s NAV, so {pair} can be traded.",
       "viewOnly": "You are viewing {name}’s terminal: only its leader can trade here.",
       "tradingForVault": "You are trading for {name}.",
       "backToVault": "Back to the vault",
@@ -3438,13 +3445,6 @@
       "setReferral": "Set referral",
       "referralFailed": "Hyperliquid did not accept the referral code: {reason}",
       "referralUnknown": "no reason given"
-    },
-    "MoreMarkets": {
-      "title": "More markets ({count})",
-      "note": "Allowed by the platform but not counted in the vault's NAV yet, so they are not in the list. Add one and its markets appear.",
-      "dex": "{label}: {count} HIP-3 markets",
-      "addDex": "Add {dex} to the vault's NAV",
-      "trackSpot": "Track {token}"
     },
     "DexMargin": {
       "line": "Margin on {dex}: {value} ({free} free), main: {main}",

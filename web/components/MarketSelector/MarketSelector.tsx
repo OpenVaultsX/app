@@ -5,28 +5,38 @@ import clsx from 'clsx';
 import { useTranslations } from 'next-intl';
 
 import { useFavorites } from '@/lib/hooks/useFavorites';
+import type { MarketAdder } from '@/lib/hooks/useAddMarket';
 import { useAllMarketStats, type MarketRowStats } from '@/lib/hooks/useMarketData';
+import { marketMatches, type MarketAddition, type TerminalMarket } from '@/lib/terminal/markets';
 import type { Market } from '@/lib/types/market';
 import { formatCompactUsd, formatPrice } from '@/lib/utils/format';
-import type { MarketKind } from '@/lib/hyperliquid/precision';
 
 import styles from './MarketSelector.module.scss';
 
 type Props = {
-  markets: Market[];
+  /** Active rows the vault trades now; inactive ones it could add (lib/terminal/markets). */
+  markets: TerminalMarket[];
   selected: Market | undefined;
   mids: Record<string, string>;
   onSelect: (market: Market) => void;
+  /** Set when the viewer may add inactive markets (the leader of a running API vault); others see them muted. */
+  adder?: MarketAdder;
 };
 
-type Tab = 'all' | MarketKind | 'favorites';
+type Tab = 'all' | 'perp' | 'spot' | 'hip3' | 'favorites';
 type SortKey = 'symbol' | 'price' | 'change' | 'funding' | 'volume' | 'oi';
 
+/** Which tab a market belongs to: main-dex perps, spot pairs or HIP-3 perps. */
+const tabOf = (market: Market): Exclude<Tab, 'all' | 'favorites'> =>
+  market.kind === 'spot' ? 'spot' : market.dex ? 'hip3' : 'perp';
+
 /**
- * Market picker as a sortable table, the way exchange terminals do it: tabs for perps, spot and favourites,
- * search, and per market its price, 24h change, funding, volume and open interest.
+ * Market picker as a sortable table, the way exchange terminals do it: tabs for perps, spot, HIP-3 and favourites,
+ * search, and per market its price, 24h change, funding, volume and open interest. Markets the vault does not count
+ * in its NAV yet are listed muted and cannot be picked; the leader adds them from the row (the whole dex, or the
+ * pair's token), and they turn active once the transaction confirmed.
  */
-const MarketSelector: React.FC<Props> = ({ markets, selected, mids, onSelect }) => {
+const MarketSelector: React.FC<Props> = ({ markets, selected, mids, onSelect, adder }) => {
   const t = useTranslations('Terminal');
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
@@ -34,9 +44,12 @@ const MarketSelector: React.FC<Props> = ({ markets, selected, mids, onSelect }) 
   const [sort, setSort] = useState<{ key: SortKey; ascending: boolean }>({ key: 'volume', ascending: false });
   const { favorites: favoriteList, toggle: toggleFavorite } = useFavorites();
   const favorites = useMemo(() => new Set(favoriteList), [favoriteList]);
-  const stats = useAllMarketStats(open);
-  // The spot tab shows only when this vault may trade spot.
+  // The spot and HIP-3 tabs show only when this vault has (or could add) such markets.
   const hasSpot = markets.some((market) => market.kind === 'spot');
+  const hasHip3 = markets.some((market) => market.dex);
+  // Inactive rows bring the last column (add button or note) with them.
+  const hasInactive = markets.some((market) => !market.active);
+  const stats = useAllMarketStats(open, hasHip3);
   const root = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -55,7 +68,6 @@ const MarketSelector: React.FC<Props> = ({ markets, selected, mids, onSelect }) 
   }, [open]);
 
   const rows = useMemo(() => {
-    const q = query.trim().toUpperCase();
     const change = (s?: MarketRowStats) => (s && s.prevDayPx > 0 ? s.markPx / s.prevDayPx - 1 : null);
     const value = (market: Market): number | string | null => {
       const s = stats.get(market.coin);
@@ -76,13 +88,15 @@ const MarketSelector: React.FC<Props> = ({ markets, selected, mids, onSelect }) 
     };
     return markets
       .filter((market) => {
-        if (tab === 'perp' && market.kind !== 'perp') return false;
-        if (tab === 'spot' && market.kind !== 'spot') return false;
-        if (tab === 'favorites' && !favorites.has(market.coin)) return false;
-        return !q || market.label.toUpperCase().includes(q);
+        if (tab === 'favorites') {
+          if (!favorites.has(market.coin)) return false;
+        } else if (tab !== 'all' && tabOf(market) !== tab) return false;
+        return marketMatches(market, query);
       })
       .map((market) => ({ market, stats: stats.get(market.coin), change: change(stats.get(market.coin)) }))
       .sort((a, b) => {
+        // What the vault trades now first, then what it could add; each part by the chosen column.
+        if (a.market.active !== b.market.active) return a.market.active ? -1 : 1;
         const x = value(a.market);
         const y = value(b.market);
         if (x === null) return 1;
@@ -107,6 +121,45 @@ const MarketSelector: React.FC<Props> = ({ markets, selected, mids, onSelect }) 
     </button>
   );
 
+  const pick = (market: TerminalMarket) => {
+    if (!market.active) return;
+    onSelect(market);
+    setOpen(false);
+    setQuery('');
+  };
+  /** The row's right end for an inactive market: the add button for whoever may, a note for everyone else. */
+  const action = (add: MarketAddition) => {
+    if (!adder)
+      return (
+        <span
+          className={styles.notInVault}
+          title={t('notInVaultHint')}
+        >
+          {t('notInVault')}
+        </span>
+      );
+    const label =
+      add.kind === 'dex' ? t('addDex', { dex: add.name }) : t('trackSpot', { token: add.label.split('/')[0] });
+    const title =
+      add.kind === 'dex'
+        ? t('addDexHint', { label: add.label, count: add.markets })
+        : t('trackSpotHint', { token: add.label.split('/')[0], pair: add.label });
+    return (
+      <button
+        type="button"
+        className={styles.add}
+        disabled={adder.pending}
+        title={title}
+        onClick={(event) => {
+          event.stopPropagation();
+          void adder.add(add);
+        }}
+      >
+        {label}
+      </button>
+    );
+  };
+
   return (
     <div
       ref={root}
@@ -129,7 +182,7 @@ const MarketSelector: React.FC<Props> = ({ markets, selected, mids, onSelect }) 
       </button>
       {open ? (
         <div
-          className={styles.panel}
+          className={clsx(styles.panel, hasInactive && styles.withActions)}
           role="dialog"
           aria-label={t('pickMarket')}
         >
@@ -145,7 +198,15 @@ const MarketSelector: React.FC<Props> = ({ markets, selected, mids, onSelect }) 
               className={styles.tabs}
               role="tablist"
             >
-              {(['all', 'perp', ...(hasSpot ? (['spot'] as const) : []), 'favorites'] as const).map((value) => (
+              {(
+                [
+                  'all',
+                  'perp',
+                  ...(hasSpot ? (['spot'] as const) : []),
+                  ...(hasHip3 ? (['hip3'] as const) : []),
+                  'favorites',
+                ] as const
+              ).map((value) => (
                 <button
                   key={value}
                   type="button"
@@ -164,45 +225,49 @@ const MarketSelector: React.FC<Props> = ({ markets, selected, mids, onSelect }) 
             {header('symbol', t('col.market'), 'left')}
             {header('price', t('col.lastPrice'))}
             {header('change', t('change24h'))}
-            {header('funding', t('funding'))}
+            {header('funding', t('col.funding'))}
             {header('volume', t('volume24h'))}
             {header('oi', t('openInterest'))}
+            <span />
           </div>
           <ul className={styles.list}>
             {rows.map(({ market, stats: s, change }) => (
               <li key={market.asset}>
                 <div
-                  className={clsx(styles.row, market.asset === selected?.asset && styles.active)}
+                  className={clsx(
+                    styles.row,
+                    market.asset === selected?.asset && styles.active,
+                    !market.active && styles.inactive,
+                  )}
                   role="button"
-                  tabIndex={0}
-                  onClick={() => {
-                    onSelect(market);
-                    setOpen(false);
-                    setQuery('');
-                  }}
+                  tabIndex={market.active ? 0 : -1}
+                  aria-disabled={!market.active}
+                  onClick={() => pick(market)}
                   onKeyDown={(event) => {
-                    if (event.key === 'Enter') {
-                      onSelect(market);
-                      setOpen(false);
-                    }
+                    if (event.key === 'Enter') pick(market);
                   }}
                 >
-                  <button
-                    type="button"
-                    className={clsx(styles.star, favorites.has(market.coin) && styles.starOn)}
-                    aria-label={t('favorite')}
-                    aria-pressed={favorites.has(market.coin)}
-                    onClick={(event) => {
-                      event.stopPropagation();
-                      toggleFavorite(market.coin);
-                    }}
-                  >
-                    ★
-                  </button>
+                  {market.active ? (
+                    <button
+                      type="button"
+                      className={clsx(styles.star, favorites.has(market.coin) && styles.starOn)}
+                      aria-label={t('favorite')}
+                      aria-pressed={favorites.has(market.coin)}
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        toggleFavorite(market.coin);
+                      }}
+                    >
+                      ★
+                    </button>
+                  ) : (
+                    <span />
+                  )}
                   <span className={styles.symbol}>
                     {market.label}
                     {market.maxLeverage ? <span className={styles.lev}>{market.maxLeverage}x</span> : null}
-                    {market.kind === 'spot' ? <span className={styles.spotTag}>{t('marketTab.spot')}</span> : null}
+                    {market.kind === 'spot' ? <span className={styles.tag}>{t('marketTab.spot')}</span> : null}
+                    {market.dex ? <span className={styles.tag}>{market.dex}</span> : null}
                   </span>
                   <span className={styles.num}>{s ? formatPrice(s.markPx) : (mids[market.coin] ?? '—')}</span>
                   <span className={clsx(styles.num, change !== null && (change >= 0 ? styles.up : styles.down))}>
@@ -218,6 +283,7 @@ const MarketSelector: React.FC<Props> = ({ markets, selected, mids, onSelect }) 
                   </span>
                   <span className={styles.num}>{s ? formatCompactUsd(s.dayVolume) : '—'}</span>
                   <span className={styles.num}>{s?.openInterest ? formatCompactUsd(s.openInterest) : '—'}</span>
+                  <span className={styles.action}>{market.add ? action(market.add) : null}</span>
                 </div>
               </li>
             ))}
@@ -225,6 +291,7 @@ const MarketSelector: React.FC<Props> = ({ markets, selected, mids, onSelect }) 
               <li className={styles.empty}>{tab === 'favorites' ? t('noFavorites') : t('noMarkets')}</li>
             ) : null}
           </ul>
+          {adder?.error ? <p className={styles.error}>{adder.error}</p> : null}
         </div>
       ) : null}
     </div>
