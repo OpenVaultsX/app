@@ -108,6 +108,7 @@ $mono: var(--font-landing-mono), ui-monospace, Menlo, monospace;
   }
 }
 
+// The wordmark as the landing draws it.
 .logo {
   display: flex;
   align-items: center;
@@ -118,12 +119,19 @@ $mono: var(--font-landing-mono), ui-monospace, Menlo, monospace;
   color: variables.$text;
   font-weight: variables.$weightSemibold;
   font-size: variables.$textSizeM;
+  letter-spacing: -0.01em;
   text-decoration: none;
 
   i {
     font-family: variables.$fontAccent;
+    font-size: variables.$textSizeML;
     font-weight: variables.$weightRegular;
   }
+}
+
+// `.shell a` makes links inherit the sidebar's muted colour: the wordmark keeps the text colour at that weight.
+.shell .logo {
+  color: variables.$text;
 }
 
 .mark {
