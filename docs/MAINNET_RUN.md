@@ -340,8 +340,6 @@ then after (released; the second order goes through). Client ids are never reuse
 | T6.4 | A strict vault's order (T1)                                                                    | no builder fee (CoreWriter orders have no builder field)                                          |
 | T6.5 | `X` calls `approveBuilder()` on `L2` while the factory's values equal the vault's              | refused for `X` (only the leader resends the same values); `L2`'s leader may call it              |
 | T6.6 | On `L2` read a fill of T6.2 in `userFills`                                                    | `fee` = base fee + `builderFee` (knowledge V12): the builder fee is paid on top                   |
-| T6.7 | Create a vault `L3` with a leader referral code whose owner `R` is an EOA in standard mode with ≥ 100 USDC of perp account value; after activation read `referrerBuilder()` and `info` `maxBuilderFee` for (vault, `R`) and for (vault, `B`) | `referrerBuilder() == R`; both approvals present at the factory's rate: HyperCore keeps one approval per builder (knowledge V10: up to ten per account), the second did not revoke the first |
-| T6.8 | `K1` order on `L3` with `builder: {b: R, f}`, then one with `builder: {b: B, f}`; `X` calls `approveBuilder()` after the Safe set a new platform builder | both orders fill and credit their builder; the platform's approval moves to the new builder, `referrerBuilder()` unchanged; the site terminal sends `R`, and `B` once `R`'s perp value is under 100 USDC |
 
 **T6b. Platform trading fee on a public vault** (vault `L1`, strict; `B` the platform builder)
 

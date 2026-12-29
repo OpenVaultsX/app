@@ -52,35 +52,6 @@
       "closeSlippageHint": "Worst price, from the oracle and mark, for orders that close a withdrawer’s share of positions; 0.5% to 3%. In a Public vault a withdrawal holds back this limit plus the taker fee on its closes and pays what they actually cost; when that cannot be measured, half the amount held back, at most 5% of the withdrawal. Too low on a thin market leaves closes unfilled until a retry round widens it.",
       "closeFee": "Close fee",
       "closeFeeHint": "If positions are closed for a withdrawal, the withdrawer pays this on the closed notional; it stays in the vault.",
-      "compare": {
-        "open": "What’s the difference?",
-        "title": "Public vault or API vault",
-        "close": "Close",
-        "choose": "Choose this",
-        "chosen": "Selected",
-        "agent": {
-          "name": "API vault",
-          "tagline": "Only for depositors who trust you, or for your own money. You trade on Hyperliquid directly with a key the vault registers; the contract does not see these orders.",
-          "pro1": "Orders reach Hyperliquid at once",
-          "pro2": "Every market and order type: perps, HIP-3, spot, stops; you set leverage",
-          "pro3": "No gas per order",
-          "con1": "The key can also move the vault's money into its sub-accounts, Earn or other Hyperliquid vaults; it comes back only through recover(), which also stops the vault when the money was in Earn or another Hyperliquid vault",
-          "con2": "Nothing stops trades at bad prices against another account of the leader",
-          "fit": "Depositors trust the leader. Suits fast trading and markets outside a fixed list."
-        },
-        "strict": {
-          "name": "Public vault",
-          "tagline": "The main kind: rules on-chain. Every order goes through the vault contract on HyperEVM, which checks it before it reaches Hyperliquid.",
-          "pro1": "Each order is priced within a band around the oracle and under a size cap, on markets listed at creation",
-          "pro2": "No key can move money off the vault's account",
-          "pro3": "Enable trading once and orders go without a wallet prompt; bots can use the same key",
-          "con1": "An order reaches Hyperliquid up to a few seconds later",
-          "con2": "Leverage stays at Hyperliquid's default; no stop or take-profit orders",
-          "con3": "Each order costs HyperEVM gas, a fraction of a cent",
-          "fit": "Depositors do not have to trust the leader's trades."
-        },
-        "more": "Full comparison in the docs"
-      },
       "connectFirst": "Connect your wallet to create the vault.",
       "needs": "Still needed: {list}.",
       "needName": "a name",
@@ -872,6 +843,12 @@
         "chargeLimitOrders": "Charge it on limit orders too",
         "on": "on",
         "off": "off"
+      },
+      "referralTerms": {
+        "title": "Referral terms (live)",
+        "note": "Read by every vault from the ReferralRouter: how long a referral binding lasts, and how long a referred depositor pays no platform entry fee (0 turns it off). Days; within bounds written into the router.",
+        "duration": "Referral binding (days)",
+        "discount": "Referee’s fee-free period (days)"
       }
     },
     "Tx": {
@@ -2528,12 +2505,8 @@
         "by": "by {leader}, {days} days running, {mode}",
         "last30": "last 30 days",
         "chart": "{name}, change over the last 30 days",
-        "feeValue": "{fee} of profit",
-        "none2": "none",
         "full": "Full page",
-        "foot": "TVL {tvl}, {depositors} depositors",
-        "feeTitle": "{fee} of depositors' profit",
-        "footTvl": "TVL {tvl}"
+        "feeTitle": "{fee} of depositors' profit"
       },
       "top": {
         "title": "Top this month",
@@ -2688,8 +2661,7 @@
         "openYours": "Open your vault",
         "closed": "Closed",
         "deposit": "Deposit",
-        "noDepositorsShort": "No depositors yet.",
-        "depositsRefused": "This vault does not accept deposits"
+        "noDepositorsShort": "No depositors yet."
       },
       "table": {
         "vault": "Vault",
@@ -2795,7 +2767,8 @@
         "referralEmpty": "Optional. The code of whoever sent you here; it costs you nothing.",
         "referrer": "Referrer",
         "referrerHint": "Set once, for every vault, by your first deposit with a code. Paid out of the platform’s part of your fees; you pay the same.",
-        "referralEarlier": "Referral codes do not apply here: this vault was created on an earlier factory."
+        "referralEarlier": "Referral codes do not apply here: this vault was created on an earlier factory.",
+        "referralDiscount": "No platform fee for you until {date} (referral)."
       },
       "wd": {
         "connect": "Your shares in this vault show up here.",
@@ -3337,9 +3310,7 @@
         "capNote": "The factory caps the rate at {cap}; a higher rate than the vault approves takes your call.",
         "approve": "Approve the platform builder",
         "approveRaise": "Approve the higher rate",
-        "about": "What the builder fee is",
-        "referrer": "Leader’s referrer",
-        "referrerNote": "The leader’s referrer is approved as a second builder for the vault’s life. API orders from this site carry their code while that wallet holds at least 100 USDC of perp account value on Hyperliquid; otherwise the platform’s. The platform earns no builder fee on orders sent with the referrer’s code."
+        "about": "What the builder fee is"
       },
       "close": "Close",
       "fresh": {
@@ -3534,8 +3505,8 @@
       "notDeployed": "No ReferralRouter on this network.",
       "connect": "Connect a wallet to register a code or see what it earned.",
       "reading": "Reading the router…",
-      "lead": "Anyone can register a code. A leader who creates a vault with your code, or a depositor who deposits with it, pays the same as without; the platform gives you {creation} of its creation fee, {entry} of its entry fee and {perf} of its part of the performance fee instead. Vaults credit the router at the moment a fee is paid; you claim whenever you like.",
-      "leadNoFees": "Anyone can register a code. Whoever creates a vault or deposits with it pays the same as without; a part of the platform’s fees goes to you instead, credited when each fee is paid.",
+      "lead": "Anyone can register a code. Whoever creates a vault or deposits with it pays the same as without; for {duration} from then on, the platform gives you {creation} of its creation fee, {entry} of its entry fee, {perf} of its part of the performance fee and {trade} of its trading fee on public vaults’ orders instead. Vaults credit the router at the moment a fee is paid; you claim whenever you like.",
+      "leadNoFees": "Anyone can register a code. Whoever creates a vault or deposits with it pays the same as without; a part of the platform’s fees goes to you instead for a time, credited when each fee is paid.",
       "field": {
         "label": "Referral code",
         "placeholder": "my-code",
@@ -3558,10 +3529,11 @@
       },
       "referrer": {
         "title": "Your referrer",
-        "set": "{referrer}, set for every vault.",
-        "none": "No referrer yet. A code set here or with your first deposit holds for every vault and cannot be changed.",
+        "set": "{referrer}, set for every vault until {until}.",
+        "none": "No referrer yet. A code set here or with your first deposit holds for every vault for a time and cannot be changed while it lasts.",
         "save": "Set referrer",
-        "how": "Your referrer is paid out of the platform’s part of your fees. You pay the same with or without one."
+        "how": "Your referrer is paid out of the platform’s part of your fees. You pay the same with or without one.",
+        "discount": "No platform entry fee for you until {date}."
       },
       "balances": {
         "title": "Claimable",
@@ -3583,7 +3555,8 @@
         "empty": "Nothing credited yet.",
         "unavailable": "The RPC did not return the event log. Balances above are read from the router itself.",
         "how": "Read from the chain’s events: the router’s credits and the vaults’ share payments to this wallet."
-      }
+      },
+      "offer": "Whoever uses your code pays no platform entry fee for {duration} after their first deposit with it."
     }
   }
 }

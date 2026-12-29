@@ -479,7 +479,7 @@ contract FactoryEdgeCasesTest is VaultTestBase {
             address(0),
             0,
             address(referralRouter),
-            ReferralShares({creationBps: 0, entryBps: 0, perfBps: 10_001}),
+            ReferralShares({creationBps: 0, entryBps: 0, perfBps: 10_001, tradeBps: 0}),
             0
         );
     }

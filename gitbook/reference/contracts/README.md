@@ -10,7 +10,7 @@ Reference generated from the contracts: every external function with its signatu
 | [OpenVault](OpenVault.md) | A pooled trading vault whose funds live on its own HyperCore account (same address as this contract) |
 | [VaultFactory](VaultFactory.md) | Creates OpenVault clones |
 | [FeeRouter](FeeRouter.md) | Platform treasury on HyperEVM |
-| [ReferralRouter](ReferralRouter.md) | Referral codes anyone can register (first come, first served; one per address, kept for good), each address's one-time referrer, and the balances code owners are owed |
+| [ReferralRouter](ReferralRouter.md) | Referral codes anyone can register (first come, first served; one per address, kept for good), each address's referrer for a time, and the balances code owners are owed |
 | [VaultAccountFactory](VaultAccountFactory.md) | Deposits HyperEVM USDC into any native Hyperliquid vault through a personal VaultAccount (one per depositor for all vaults, created on their first deposit) |
 | [VaultAccount](VaultAccount.md) | One depositor's own HyperCore account, held by a contract, invested in any native Hyperliquid vaults |
 | [VaultProfiles](VaultProfiles.md) | Public showcase of the platform's vaults: the leader of a vault the VaultFactory created writes a short profile for it (name, headline, pitch, links, avatar, accent, the live figures to feature) and anyone reads it |

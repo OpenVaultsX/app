@@ -9,6 +9,7 @@ import { LeaderMark, ModeTag } from '@/components/VaultBits/VaultBits';
 import { Link, useRouter } from '@/i18n/routing';
 import type { TradeRow } from '@/lib/data';
 import { useNarrow } from '@/lib/hooks/useNarrow';
+import { useNow } from '@/lib/hooks/useNow';
 import { formatAge, formatCompactUsd, formatFraction, formatPrice, formatSignedUsd } from '@/lib/utils/format';
 import type { VaultStats } from '@/lib/vaults/stats';
 
@@ -37,14 +38,9 @@ type Props = {
   now: number;
 };
 
-/** Unix seconds, ticking every 10 s: the relative times re-render together, from one clock per block. */
+/** Unix seconds on the chain's clock, ticking every 10 s: the relative times re-render together (lib/hooks/useNow). */
 export function useTradesClock(): number {
-  const [now, setNow] = useState(() => Math.floor(Date.now() / 1000));
-  useEffect(() => {
-    const id = setInterval(() => setNow(Math.floor(Date.now() / 1000)), 10_000);
-    return () => clearInterval(id);
-  }, []);
-  return now;
+  return useNow(10_000);
 }
 
 /** The trade's label: open, close, flip by side; the three others by class. */

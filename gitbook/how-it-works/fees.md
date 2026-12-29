@@ -24,35 +24,18 @@ Every withdrawal closes its share of the positions and pays the leader's close f
 | Platform fee on deposits | Optional, on deposits; set in millionths of the deposit (100 = 0.01%), at most 1% | `VaultFactory.setPlatformEntryFee`, `VaultAccountFactory.setPlatformEntryFee` (that one in basis points) |
 | Share of performance fees | As vault shares to FeeRouter | `VaultFactory.setPlatformFeeShare` |
 | Trading fee on public vaults | On each market order (tif Ioc) a public vault's leader or trading key places, in basis points of the order's notional (at most 0.1%; 0.01% at launch), sent from the vault's Hyperliquid account to the platform's in the same transaction; resting orders too when the platform turns that on. Not on the vault's own closes for withdrawals or a stop. A public vault's orders carry no builder fee, so this takes its place; API vaults pay the builder fee instead | `VaultFactory.setTunables` (`platformTradeFeeBps`, `chargeLimitOrders`) |
-| Referrers' shares | Out of each platform fee above, to the referrer; nothing added | `VaultFactory.setReferralShares` |
+| Referrers' shares | Out of each platform fee above (creation, deposits, performance share, trading fee), to the referrer; nothing added | `VaultFactory.setReferralShares`, `ReferralRouter.setReferralTerms` |
 
 Changes to a vault's platform fees apply only to vaults created afterwards. The platform entry fee on deposits into Hyperliquid's own vaults through a personal account (`VaultAccountFactory`, at most 1%) is different: a change applies to every such deposit from then on. The taker fee charged on a withdrawal's closes and the trading fee on public vaults' market orders are two of the eight operational parameters every vault reads live from the factory (`setTunables`); the platform can set the taker fee from 0% to 0.2% (0.05% by default) and the trading fee from 0% to 0.1% (0.01% at launch), and a change reaches existing vaults of that factory. See [Guarantees](../security/guarantees.md).
 
 ## Referral codes
 
 Anyone can register a referral code on the `ReferralRouter` (3 to 32 characters: letters, digits and dashes; one per
-address, kept for good) and share it as a link. The code changes nothing for the person who uses it: a leader who
-creates a vault with a code pays the same creation fee, a depositor who deposits with one pays the same platform fee
-and the same performance fee. What changes is where the platform's part goes: the factory holds three shares, fixed
-into each vault at creation like its other fee settings, of the creation fee (to the owner of the leader's code), of
-the platform entry fee and of the platform's part of the performance fee (to the depositor's own referrer, else to
-the owner of the leader's code). Each share is at most 100% of the platform's part; the leader's own fees are never
-touched.
-
-A depositor's referrer is set once, for every vault, by their first deposit with a code or on the Referrals page, as
-Hyperliquid's one-time referrer, and cannot be changed afterwards. A leader who creates a vault without a code but has
-a referrer of their own gives the vault that referrer. A code never earns on its owner's own deposits or vaults. The
-USDC and HYPE a referrer earned sit in the router until they claim them; the referrer's part of a performance fee
-taken at a withdrawal is paid as vault shares, which they hold and withdraw as any depositor does.
-
-The owner of the leader's code is also approved by the vault as a second builder, next to the platform's, at the
-platform's builder fee rate of the vault's creation and for the vault's life (`referrerBuilder`). Orders sent from the
-OpenVaults terminal through the Hyperliquid API carry that wallet's builder code while it can take builder fees on
-Hyperliquid (an EOA in standard account mode with at least 100 USDC of perp account value), otherwise the platform's;
-the platform earns no builder fee on orders sent with the referrer's code.
-
-Vaults created on an earlier factory have none of this: no referral code on their deposits, no leader referrer, no
-referrer builder, and their platform entry fee is kept in basis points. The site hides those controls on them.
+address, kept for good) and share it as a link. The code changes nothing in what the person who uses it pays to the
+vault; the platform's own fees may be shared with the code's owner, or waived for the referred user, for a time. The
+shares, the term and the waiver are parameters of the factory and the router, readable from the contracts
+(`VaultFactory.referralShares`, `ReferralRouter.referralDuration`, `ReferralRouter.refereeDiscount`); the Referrals
+page of the site shows the live values. Vaults created on an earlier factory take no referral code.
 
 ## Outside the contracts
 

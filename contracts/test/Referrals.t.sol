@@ -96,6 +96,13 @@ contract ReferralsTest is VaultTestBase {
     }
 
     function test_credit_needsTheMoney() public {
+        // Only a registered vault or an allowed factory credits; here the factory.
+        vm.expectRevert(IReferralRouter.NotAllowed.selector);
+        referralRouter.creditUsdc(aliceRef, address(1), alice, FeeKind.Entry, 5e6);
+        vm.deal(address(this), 1e18);
+        vm.expectRevert(IReferralRouter.NotAllowed.selector);
+        referralRouter.creditHype{value: 1e18}(aliceRef, address(1), alice, FeeKind.Creation);
+        vm.startPrank(address(factory));
         vm.expectRevert(abi.encodeWithSelector(IReferralRouter.NotReceived.selector, 5e6));
         referralRouter.creditUsdc(aliceRef, address(1), alice, FeeKind.Entry, 5e6);
         vm.expectRevert(IReferralRouter.ZeroCredit.selector);
@@ -105,8 +112,9 @@ contract ReferralsTest is VaultTestBase {
         // Money that did arrive is credited; a claim takes both balances.
         deal(address(usdc), address(referralRouter), 5e6);
         referralRouter.creditUsdc(aliceRef, address(1), alice, FeeKind.Entry, 5e6);
-        vm.deal(address(this), 1e18);
+        vm.deal(address(factory), 1e18);
         referralRouter.creditHype{value: 1e18}(aliceRef, address(1), alice, FeeKind.Creation);
+        vm.stopPrank();
         assertEq(referralRouter.usdcBalance(aliceRef), 5e6);
         assertEq(referralRouter.hypeBalance(aliceRef), 1e18);
         vm.prank(bob);
@@ -200,7 +208,9 @@ contract ReferralsTest is VaultTestBase {
         OpenVault vault = _referredVault();
         uint256 before = usdc.balanceOf(address(feeRouter));
         vm.expectEmit(true, true, false, true, address(referralRouter));
-        emit IReferralRouter.ReferrerSet(alice, aliceRef, DEPOSITOR_CODE, address(vault));
+        emit IReferralRouter.ReferrerSet(
+            alice, aliceRef, DEPOSITOR_CODE, address(vault), uint64(block.timestamp + referralRouter.referralDuration())
+        );
         vm.prank(alice);
         uint256 shares = vault.deposit(1000e6, type(uint256).max, DEPOSITOR_CODE);
         uint256 fee = uint256(1000e6) * ENTRY_FEE_PPM / 1_000_000;
@@ -312,7 +322,7 @@ contract ReferralsTest is VaultTestBase {
 
     function test_withdraw_zeroShareLeavesEverythingAsBefore() public {
         vm.prank(owner);
-        factory.setReferralShares(ReferralShares({creationBps: 0, entryBps: 0, perfBps: 0}));
+        factory.setReferralShares(ReferralShares({creationBps: 0, entryBps: 0, perfBps: 0, tradeBps: 0}));
         OpenVault vault = _referredVault();
         uint256 shares = _deposit(vault, alice, 1000e6);
         _gain(vault, 5000);
@@ -392,13 +402,15 @@ contract ReferralsTest is VaultTestBase {
     function test_setReferralShares_capsAndOwnerOnly() public {
         vm.prank(alice);
         vm.expectRevert(abi.encodeWithSelector(Ownable.OwnableUnauthorizedAccount.selector, alice));
-        factory.setReferralShares(ReferralShares({creationBps: 1, entryBps: 1, perfBps: 1}));
+        factory.setReferralShares(ReferralShares({creationBps: 1, entryBps: 1, perfBps: 1, tradeBps: 1}));
         vm.startPrank(owner);
         vm.expectRevert(abi.encodeWithSelector(VaultFactory.InvalidParams.selector, "referralCreationShareBps"));
-        factory.setReferralShares(ReferralShares({creationBps: 10_001, entryBps: 0, perfBps: 0}));
+        factory.setReferralShares(ReferralShares({creationBps: 10_001, entryBps: 0, perfBps: 0, tradeBps: 0}));
         vm.expectRevert(abi.encodeWithSelector(VaultFactory.InvalidParams.selector, "referralEntryShareBps"));
-        factory.setReferralShares(ReferralShares({creationBps: 0, entryBps: 10_001, perfBps: 0}));
-        factory.setReferralShares(ReferralShares({creationBps: 10_000, entryBps: 10_000, perfBps: 10_000}));
+        factory.setReferralShares(ReferralShares({creationBps: 0, entryBps: 10_001, perfBps: 0, tradeBps: 0}));
+        factory.setReferralShares(
+            ReferralShares({creationBps: 10_000, entryBps: 10_000, perfBps: 10_000, tradeBps: 10_000})
+        );
         vm.stopPrank();
         // Existing vaults keep their shares; new ones take the new values.
         OpenVault vault = _referredVault();
@@ -419,7 +431,7 @@ contract ReferralsTest is VaultTestBase {
         amount = uint96(bound(amount, 1e6, 50_000e6));
         vm.startPrank(owner);
         factory.setPlatformEntryFee(feePpm);
-        factory.setReferralShares(ReferralShares({creationBps: 0, entryBps: entryShare, perfBps: 0}));
+        factory.setReferralShares(ReferralShares({creationBps: 0, entryBps: entryShare, perfBps: 0, tradeBps: 0}));
         vm.stopPrank();
         OpenVault vault = _referredVault();
         uint256 treasuryBefore = usdc.balanceOf(address(feeRouter));
@@ -442,7 +454,9 @@ contract ReferralsTest is VaultTestBase {
         perfShare = uint16(bound(perfShare, 0, 10_000));
         gainBps = uint16(bound(gainBps, 100, 9000));
         vm.prank(owner);
-        factory.setReferralShares(ReferralShares({creationBps: 0, entryBps: 0, perfBps: perfShare}));
+        factory.setReferralShares(
+            ReferralShares({creationBps: 0, entryBps: 0, perfBps: perfShare, tradeBps: perfShare})
+        );
         OpenVault vault = _referredVault();
         vm.prank(alice);
         uint256 shares = vault.deposit(1000e6, type(uint256).max, DEPOSITOR_CODE);

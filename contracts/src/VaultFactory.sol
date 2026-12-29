@@ -251,8 +251,8 @@ contract VaultFactory is Ownable2Step, ISpotAllowlist {
         emit TunablesSet(_tunables);
     }
 
-    /// @notice Creates a vault led by the caller. Pulls `seed` USDC from the caller. A referrer the router keeps for
-    ///         the caller becomes the vault's leader referrer (see the overload with a code).
+    /// @notice Creates a vault led by the caller. Pulls `seed` USDC from the caller. An active referrer the router
+    ///         keeps for the caller becomes the vault's leader referrer (see the overload with a code).
     /// @dev msg.value = creationFee (HYPE, kept in the FeeRouter) + at least `minCoreGas` HYPE for the vault's
     ///      HyperCore gas (Core -> EVM transfers pay gas from it). From the next block the vault activates itself on
     ///      its first call (or anyone calls `activate()`).
@@ -260,15 +260,13 @@ contract VaultFactory is Ownable2Step, ISpotAllowlist {
         return _createVault(params, seed, bytes32(0));
     }
 
-    /// @notice `createVault` with a referral code (its bytes32 key, as `ReferralRouter.key` gives it; 0 for none: then
-    ///         the leader's own referrer, if the router keeps one, takes the code owner's place). The code's owner
-    ///         becomes the vault's leader referrer for good: they get the referrers' share of the creation fee now
-    ///         (`referralShares.creationBps`) and, later, of the platform fees paid by holders who have no referrer of
-    ///         their own, all out of the platform's part, and the vault approves them as a second builder next to the
-    ///         platform's (`OpenVault.referrerBuilder`, at the platform's rate of this moment), so the site can send
-    ///         the vault's API orders with their builder code (knowledge V10: an EOA in standard mode with 100 USDC of
-    ///         perp account value; the platform earns no builder fee on those orders). A code nobody owns reverts
-    ///         `UnknownReferralCode`; the leader's own code is ignored.
+    /// @notice `createVault` with a referral code (its bytes32 key, as `ReferralRouter.key` gives it; 0 for none). The
+    ///         code binds the leader on the router as a deposit with it would (for the router's `referralDuration`,
+    ///         unless an active binding stands), and the leader's active referrer becomes the vault's leader referrer
+    ///         until that binding runs out (`leaderReferrerUntil`): they get the referrers' share of the creation fee
+    ///         now (`referralShares.creationBps`) and, meanwhile, of the platform fees paid by holders who have no
+    ///         active referrer of their own and of the platform's trading fee on a strict vault's orders, all out of
+    ///         the platform's part. A code nobody owns reverts `UnknownReferralCode`; the leader's own code is ignored.
     function createVault(VaultParams calldata params, uint256 seed, bytes32 referralCode)
         external
         payable
@@ -286,7 +284,7 @@ contract VaultFactory is Ownable2Step, ISpotAllowlist {
         if (msg.value < creationFee) revert InsufficientFee(creationFee);
         if (msg.value - creationFee < minCoreGas) revert InsufficientCoreGas(creationFee + minCoreGas);
         _validate(params, seed);
-        address referrer = _resolveReferrer(referralCode);
+        (address referrer, uint64 referrerUntil) = _resolveReferrer(referralCode);
 
         vault = Clones.clone(implementation);
         isVault[vault] = true;
@@ -314,8 +312,10 @@ contract VaultFactory is Ownable2Step, ISpotAllowlist {
             platformEntryFeePpm: platformEntryFeePpm,
             referralRouter: referralRouter,
             leaderReferrer: referrer,
+            leaderReferrerUntil: referrerUntil,
             referralEntryShareBps: referralShares.entryBps,
-            referralPerfShareBps: referralShares.perfBps
+            referralPerfShareBps: referralShares.perfBps,
+            referralTradeShareBps: referralShares.tradeBps
         });
         IOpenVaultCore(vault).initialize{value: msg.value - creationFee}(params, platform, msg.sender, seed);
 
@@ -323,17 +323,14 @@ contract VaultFactory is Ownable2Step, ISpotAllowlist {
         if (referrer != address(0)) emit VaultReferred(vault, referrer, referralCode);
     }
 
-    /// @dev The owner of `referralCode`, or without a code the leader's own referrer as the router keeps it (set with
-    ///      an earlier deposit or on the router; 0 for none); 0 when that is the leader (no share for referring
-    ///      oneself). A code nobody owns reverts.
-    function _resolveReferrer(bytes32 referralCode) internal view returns (address referrer) {
-        if (referralCode == bytes32(0)) {
-            referrer = IReferralRouter(referralRouter).referrerOf(msg.sender);
-        } else {
-            referrer = IReferralRouter(referralRouter).codeOwner(referralCode);
-            if (referrer == address(0)) revert UnknownReferralCode(referralCode);
-        }
-        if (referrer == msg.sender) referrer = address(0);
+    /// @dev The leader's referrer for the vault: the router's active binding for the leader, which `referralCode`
+    ///      (0 for none) sets first when they have none active, as a deposit with the code would (the leader's own
+    ///      code, or oneself, binds nothing; a code nobody owns reverts there). Returns it (0 for none) with the
+    ///      moment the binding runs out.
+    function _resolveReferrer(bytes32 referralCode) internal returns (address referrer, uint64 until) {
+        IReferralRouter router = IReferralRouter(referralRouter);
+        if (referralCode != bytes32(0)) router.setReferrerFor(msg.sender, referralCode);
+        (referrer, until,) = router.referralOf(msg.sender);
     }
 
     function vaults() external view returns (address[] memory) {
@@ -511,6 +508,7 @@ contract VaultFactory is Ownable2Step, ISpotAllowlist {
         if (shares.creationBps > MAX_REFERRAL_SHARE_BPS) revert InvalidParams("referralCreationShareBps");
         if (shares.entryBps > MAX_REFERRAL_SHARE_BPS) revert InvalidParams("referralEntryShareBps");
         if (shares.perfBps > MAX_REFERRAL_SHARE_BPS) revert InvalidParams("referralPerfShareBps");
+        if (shares.tradeBps > MAX_REFERRAL_SHARE_BPS) revert InvalidParams("referralTradeShareBps");
     }
 
     function _validate(VaultParams calldata params, uint256 seed) internal view {

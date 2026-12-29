@@ -11,7 +11,7 @@ import {HLConstants} from "@hyper-evm-lib/src/common/HLConstants.sol";
 import {CoreOrders} from "./libraries/CoreOrders.sol";
 import {CoreValuation} from "./libraries/CoreValuation.sol";
 import {NO_EXPOSURE_CAP_BPS} from "./types/Constants.sol";
-import {AssetState, CloidPlaced, TradingMode} from "./types/VaultTypes.sol";
+import {AssetState, CloidPlaced, TradeFee, TradingMode} from "./types/VaultTypes.sol";
 
 import {OpenVaultBase} from "./OpenVaultBase.sol";
 
@@ -118,9 +118,12 @@ contract OpenVaultOps is OpenVaultBase {
         lastOrderBlock = uint64(block.number);
         CoreWriterLib.placeLimitOrder(asset, isBuy, limitPx, sz, reduceOnly, tif, cloid);
         emit OrderPlaced(asset, isBuy, limitPx, sz, reduceOnly, cloid);
-        // The platform's trading fee on the order, sent to the platform's HyperCore account (the builder's) in this
-        // call and off the NAV at once (CoreOrders.platformTradeFee; the vault's own closes pay none).
-        uint256 fee = CoreOrders.platformTradeFee(asset, limitPx, sz, tif, factory, builder);
+        // The platform's trading fee on the order, sent to the platform's HyperCore account (the builder's), the
+        // leader referrer's share to theirs, in this call and off the NAV at once (CoreOrders.platformTradeFee; the
+        // vault's own closes pay none).
+        uint256 fee = CoreOrders.platformTradeFee(
+            TradeFee(asset, limitPx, sz, tif, builder, _activeLeaderReferrer(), referralTradeShareBps), factory
+        );
         if (fee > 0) _noteTradeFeeOut(fee);
     }
 

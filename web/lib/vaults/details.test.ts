@@ -1,10 +1,9 @@
-import { zeroAddress } from 'viem';
+import { getAbiItem } from 'viem';
 import { describe, expect, it } from 'vitest';
 
-import { parseVaultDetails, VAULT_DETAIL_READS } from './details';
+import { parseVaultDetails, VAULT_DETAIL_READS, vaultDetailContracts } from './details';
 
 const LEADER = '0x00000000000000000000000000000000000000aa';
-const REFERRER = '0x00000000000000000000000000000000000000b2';
 const state = {
   leader: LEADER,
   mode: 0,
@@ -28,33 +27,25 @@ const fail: Read = { status: 'failure', error: new Error('no such function') };
 const reads = (answers: Partial<Record<(typeof VAULT_DETAIL_READS)[number], unknown>>): Read[] =>
   VAULT_DETAIL_READS.map((name) => (name in answers ? ok(answers[name]) : fail));
 
+describe('vaultDetailContracts', () => {
+  it('reads every function with an ABI that has it (a read encoded without it fails before the chain)', () => {
+    for (const read of vaultDetailContracts('0x00000000000000000000000000000000000000c1')) {
+      expect(getAbiItem({ abi: read.abi, name: read.functionName }), read.functionName).toBeDefined();
+    }
+  });
+});
+
 describe('parseVaultDetails', () => {
   it('reads a vault of the referral platform: fee in millionths, referral features on', () => {
-    const details = parseVaultDetails(
-      reads({ state, platformEntryFeePpm: 100, referrerBuilder: REFERRER, referrerBuilderMaxFeeRate: 50n }),
-    );
+    const details = parseVaultDetails(reads({ state, platformEntryFeePpm: 100 }));
     expect(details?.platformEntryFeePpm).toBe(100);
-    expect(details?.features).toEqual({
-      referralCodes: true,
-      referrerBuilder: true,
-      entryFeePpm: true,
-      tradeFee: true,
-    });
-    expect(details?.referrerBuilder).toBe(REFERRER);
-    expect(details?.referrerBuilderMaxFeeRate).toBe(50);
+    expect(details?.features).toEqual({ referralCodes: true, entryFeePpm: true, tradeFee: true });
   });
 
   it('reads a vault of an earlier factory: fee from basis points, referral features off', () => {
-    const details = parseVaultDetails(reads({ state, platformEntryFeeBps: 1, builderMaxFeeRate: 50n }));
+    const details = parseVaultDetails(reads({ state, platformEntryFeeBps: 1 }));
     expect(details?.platformEntryFeePpm).toBe(100);
-    expect(details?.features).toEqual({
-      referralCodes: false,
-      referrerBuilder: false,
-      entryFeePpm: false,
-      tradeFee: false,
-    });
-    expect(details?.referrerBuilder).toBe(zeroAddress);
-    expect(details?.builderMaxFeeRate).toBe(50);
+    expect(details?.features).toEqual({ referralCodes: false, entryFeePpm: false, tradeFee: false });
   });
 
   it('is null until the state is read', () => {

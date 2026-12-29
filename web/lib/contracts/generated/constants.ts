@@ -119,6 +119,9 @@ export const profileConstants = {
 export const referralConstants = {
   MIN_CODE_LENGTH: 3n,
   MAX_CODE_LENGTH: 32n,
+  MIN_REFERRAL_DURATION: 86400n,
+  MAX_REFERRAL_DURATION: 157680000n,
+  MAX_REFEREE_DISCOUNT: 31536000n,
 } as const;
 
 /** Constants of CoreOrders (seconds for durations). */
@@ -230,7 +233,10 @@ export const constantDocs: Record<string, Record<string, string>> = {
   },
   "ReferralRouter": {
     "MIN_CODE_LENGTH": "",
-    "MAX_CODE_LENGTH": ""
+    "MAX_CODE_LENGTH": "",
+    "MIN_REFERRAL_DURATION": "Bounds of the terms the owner sets: a binding lasts a day to five years, the referee's discount at most a year (0 turns it off).",
+    "MAX_REFERRAL_DURATION": "",
+    "MAX_REFEREE_DISCOUNT": ""
   },
   "CoreOrders": {
     "PERP_MAX_DECIMALS": "Perp prices have at most 6 - szDecimals decimals (Hyperliquid tick rules).",

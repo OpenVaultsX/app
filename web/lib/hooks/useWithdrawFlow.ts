@@ -63,20 +63,20 @@ export function useWithdrawFlow(vault: Address, nextWithdrawalId: bigint | undef
     contracts: mine.map(
       (row) => ({ address: vault, abi: openVaultAbi, functionName: 'closedInRound', args: [row.id, 0] }) as const,
     ),
-    query: { enabled: mine.length > 0, refetchInterval: 3_000 },
+    query: { enabled: mine.length > 0, refetchInterval: 5_000 },
   });
   // Strict mode: what each withdrawal holds back for its closes, and whose round holds the measurement.
   const costs = useReadContracts({
     contracts: mine.map(
       (row) => ({ address: vault, abi: openVaultAbi, functionName: 'closeCost', args: [row.id] }) as const,
     ),
-    query: { enabled: mine.length > 0, refetchInterval: 3_000 },
+    query: { enabled: mine.length > 0, refetchInterval: 5_000 },
   });
   const measuring = useReadContract({
     address: vault,
     abi: openVaultAbi,
     functionName: 'measuring',
-    query: { enabled: mine.length > 0, refetchInterval: 3_000 },
+    query: { enabled: mine.length > 0, refetchInterval: 5_000 },
   });
   const costOf = (row: WithdrawalRow) => costs.data?.[mine.indexOf(row)]?.result;
   const open = mine.filter((row, i) => {
@@ -115,10 +115,10 @@ export function useWithdrawFlow(vault: Address, nextWithdrawalId: bigint | undef
             ({ address: vault, abi: openVaultAbi, functionName: 'closedInRound', args: [current.id, asset] }) as const,
         )
       : [],
-    query: { enabled: Boolean(current) && assets.length > 0, refetchInterval: 3_000 },
+    query: { enabled: Boolean(current) && assets.length > 0, refetchInterval: 5_000 },
   });
 
-  const read = { query: { enabled: open.length > 0, refetchInterval: 3_000 }, chainId: chain.id } as const;
+  const read = { query: { enabled: open.length > 0, refetchInterval: 5_000 }, chainId: chain.id } as const;
   const balance = useReadContract({
     address: usdcAddress,
     abi: erc20Abi,

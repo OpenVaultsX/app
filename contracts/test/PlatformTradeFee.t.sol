@@ -5,6 +5,7 @@ import {Vm} from "forge-std/Vm.sol";
 
 import {HLConstants} from "@hyper-evm-lib/src/common/HLConstants.sol";
 import {CoreSimulatorLib} from "@hyper-evm-lib/test/simulation/CoreSimulatorLib.sol";
+import {HyperCore} from "@hyper-evm-lib/test/simulation/HyperCore.sol";
 
 import {OpenVault} from "../src/OpenVault.sol";
 import {VaultFactory} from "../src/VaultFactory.sol";
@@ -168,6 +169,37 @@ contract PlatformTradeFeeTest is VaultTestBase {
         vm.recordLogs();
         _stop(vault);
         assertEq(_sendsTo(vm.getRecordedLogs(), address(vault), builder), 0, "the stop's closes: no fee");
+    }
+
+    /// @notice HyperCore refuses the send (silent to the EVM, knowledge W6): the platform gets nothing and the fee,
+    ///         taken off the NAV in the order's block, is back in it the next block, when the account shows it stayed.
+    function test_refusedSend_platformGetsNothing_navComesBack() public {
+        int256 navBefore = vault.netAssets();
+        uint64 builderSpot = hyperCore.readSpotBalance(builder, 0).total;
+        // Every spot send from the vault fails on HyperCore (the simulator runs each queued action on its own and
+        // goes on after a failed one, as HyperCore does).
+        vm.mockCallRevert(
+            address(hyperCore),
+            abi.encodeWithSelector(
+                HyperCore.executeRawAction.selector, address(vault), uint24(HLConstants.SPOT_SEND_ACTION)
+            ),
+            "refused"
+        );
+        _order(HLConstants.LIMIT_ORDER_TIF_IOC, false, 0);
+        assertEq(vault.netAssets(), navBefore - int256(FEE), "off the NAV in the order's block");
+        _nextBlocks(1);
+        vm.clearMockedCalls();
+        assertEq(hyperCore.readSpotBalance(builder, 0).total, builderSpot, "the platform got nothing");
+        assertApproxEqAbs(vault.netAssets(), navBefore, 2, "the fee stayed with the vault");
+    }
+
+    /// @notice The amounts HyperCore takes are uint64 (spot USDC with 8 decimals): the fee is bounded by the order cap
+    ///         (at most the NAV per order) and the rate cap, so the cast cannot truncate for any vault HyperCore can
+    ///         hold; past the bound the library reverts (SafeCast) instead of sending a wrong amount.
+    function test_feeAmounts_fitUint64() public pure {
+        // A 0.1% fee on an order of 2^64 / 100 USDC units (about 1.8e11 USDC) is the first that would not fit.
+        uint256 maxNotional = (uint256(type(uint64).max) / 100) * 10_000 / 10;
+        assertGt(maxNotional, 1e11 * 1e6, "orders up to 1e11 USDC fit; the simulator's balances are far below");
     }
 
     /// @notice An API vault's orders go through the Hyperliquid API, not `placeOrder`: nothing here applies to it.

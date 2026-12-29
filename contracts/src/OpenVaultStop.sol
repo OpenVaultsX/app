@@ -233,14 +233,11 @@ contract OpenVaultStop is OpenVaultBase {
 
     /// @dev See OpenVault.approveBuilder. (Here rather than in OpenVaultOps only for the 24 KB contract size limit.)
     function approveBuilder() external nonReentrant whenActivated {
-        bool isLeader = msg.sender == leader;
-        // The leader referrer's approval never changes; the leader may send it again (a failed action is silent, W6).
-        if (isLeader && referrerBuilder != address(0)) _approveReferrerBuilder();
         (address b, uint64 rate) = (IPlatformBuilder(factory).builder(), IPlatformBuilder(factory).builderMaxFeeRate());
         if (b == address(0)) return;
         // Outsiders only pass on a change that does not raise the rate the vault approves; a raise needs the leader,
-        // who may also resend the same approval. The factory caps the rate in code.
-        if (!isLeader && ((b == builder && rate == builderMaxFeeRate) || rate > builderMaxFeeRate)) return;
+        // who may also resend the same approval (a failed action is silent, W6). The factory caps the rate in code.
+        if (msg.sender != leader && ((b == builder && rate == builderMaxFeeRate) || rate > builderMaxFeeRate)) return;
         (builder, builderMaxFeeRate) = (b, rate);
         CoreWriterLib.approveBuilderFee(rate, b);
         emit BuilderApproved(b, rate);

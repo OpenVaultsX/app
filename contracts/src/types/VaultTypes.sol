@@ -183,13 +183,17 @@ struct PlatformParams {
     uint32 platformEntryFeePpm;
     /// @dev ReferralRouter that keeps each depositor's referrer and what referrers are owed.
     address referralRouter;
-    /// @dev Owner of the referral code the leader created the vault with (0: none). Fees of holders without a
-    ///      referrer of their own are shared with this address.
+    /// @dev The leader's referrer at creation (0: none), the router's binding for the leader (from the code given at
+    ///      creation when the leader had none active). Fees of holders without an active referrer of their own are
+    ///      shared with this address until `leaderReferrerUntil`, when that binding ran out.
     address leaderReferrer;
-    /// @dev Referrer's share of the platform entry fee on a deposit, and of the platform's part of a performance fee,
-    ///      in basis points of that platform part; taken out of the platform's part, never added.
+    uint64 leaderReferrerUntil;
+    /// @dev Referrer's share of the platform entry fee on a deposit, of the platform's part of a performance fee and
+    ///      of the platform's trading fee on a strict vault's orders, in basis points of that platform part; taken out
+    ///      of the platform's part, never added.
     uint16 referralEntryShareBps;
     uint16 referralPerfShareBps;
+    uint16 referralTradeShareBps;
 }
 
 /// @notice Referrers' shares of the platform's fees, set by the factory owner for new vaults (the creation share is
@@ -202,6 +206,22 @@ struct ReferralShares {
     uint16 entryBps;
     /// @dev Of the platform's part of a performance fee, to the holder's referrer (else the leader's).
     uint16 perfBps;
+    /// @dev Of the platform's trading fee on a strict vault's market orders, to the leader's referrer (sent on
+    ///      HyperCore with the fee; only while their HyperCore account exists, knowledge X3a).
+    uint16 tradeBps;
+}
+
+/// @notice Strict mode: what `CoreOrders.platformTradeFee` charges on one order (see it).
+/// @param to The platform's HyperCore account (the vault's `builder`). @param referrer The vault's active leader
+///        referrer (0: none), paid `referrerBps` of the fee on HyperCore when their account exists.
+struct TradeFee {
+    uint32 asset;
+    uint64 limitPx;
+    uint64 sz;
+    uint8 tif;
+    address to;
+    address referrer;
+    uint16 referrerBps;
 }
 
 /// @notice Which platform fee a referral share was taken from.

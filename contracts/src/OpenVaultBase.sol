@@ -334,21 +334,16 @@ abstract contract OpenVaultBase is IOpenVault, ERC20, Initializable, ReentrancyG
     int256 internal _pendingPerpBase;
 
     /// @dev Referrals (see ReferralRouter): the router that keeps each depositor's referrer and is credited with
-    ///      referrers' parts, the owner of the code the leader created the vault with (0: none), and the referrer's
-    ///      share of the platform entry fee and of the platform's part of a performance fee (basis points of that
-    ///      platform part), fixed at creation like the other fee settings.
+    ///      referrers' parts; the leader's referrer at creation (0: none) and when that binding runs out, after which
+    ///      the platform keeps its whole part again; and the referrer's share of the platform entry fee, of the
+    ///      platform's part of a performance fee and of the platform's trading fee (basis points of that platform
+    ///      part), fixed at creation like the other fee settings.
     address public referralRouter;
     address public leaderReferrer;
     uint16 public referralEntryShareBps;
     uint16 public referralPerfShareBps;
-    /// @dev The leader referrer as a second builder (0: none): approved at activation at the platform's builder fee
-    ///      rate of the vault's creation (`referrerBuilderMaxFeeRate`), next to the platform's builder, and fixed for
-    ///      the vault's life (`approveBuilder` moves the platform's approval only). The site sends API orders with
-    ///      this builder when the referrer can take builder fees (knowledge V10: an EOA in standard mode with 100 USDC
-    ///      of perp account value), else with the platform's. HyperCore keeps one approval per builder address, up to
-    ///      ten per account (V10), so the two stand side by side.
-    address public referrerBuilder;
-    uint64 public referrerBuilderMaxFeeRate;
+    uint64 public leaderReferrerUntil;
+    uint16 public referralTradeShareBps;
     /// @dev Strict mode: platform trading fees sent from the HyperCore account in `_tradeFeeOutBlock` (USDC, 6
     ///      decimals). HyperCore runs the send after the block and the precompiles show the account as of the block's
     ///      start (knowledge P2), so the NAV takes them off itself until the next block: nobody buys or sells shares
@@ -418,15 +413,8 @@ abstract contract OpenVaultBase is IOpenVault, ERC20, Initializable, ReentrancyG
 
         CoreWriterLib.setAbstraction(address(this), Constants.ABSTRACTION_STANDARD);
         if (builder != address(0)) CoreWriterLib.approveBuilderFee(builderMaxFeeRate, builder);
-        if (referrerBuilder != address(0)) _approveReferrerBuilder();
         if (mode == TradingMode.Agent && agent != address(0)) _registerAgent(agent);
         emit Activated(builder, agent);
-    }
-
-    /// @dev Sends HyperCore the approval of the leader referrer's builder fee, always the same address and rate.
-    function _approveReferrerBuilder() internal {
-        CoreWriterLib.approveBuilderFee(referrerBuilderMaxFeeRate, referrerBuilder);
-        emit ReferrerBuilderApproved(referrerBuilder, referrerBuilderMaxFeeRate);
     }
 
     constructor() ERC20("", "") {
@@ -824,13 +812,24 @@ abstract contract OpenVaultBase is IOpenVault, ERC20, Initializable, ReentrancyG
         return Math.mulDiv(shares, (price - entry) * performanceFeeBps, price * BPS);
     }
 
-    /// @dev Whom a platform fee paid by `payer` is shared with: their own referrer (kept by the router for every
-    ///      vault), else the vault's leader referrer; nobody when that would be the payer (a referral of oneself earns
-    ///      nothing).
-    function _referrerFor(address payer) internal view returns (address referrer) {
-        referrer = IReferralRouter(referralRouter).referrerOf(payer);
-        if (referrer == address(0)) referrer = leaderReferrer;
+    /// @dev Whom a platform fee paid by `payer` is shared with: their own active referrer (the router's binding, for
+    ///      every vault), else the vault's leader referrer while that binding lasts; nobody when that would be the
+    ///      payer (a referral of oneself earns nothing). Also until when `payer` pays no platform entry fee
+    ///      (`discountUntil`, 0: no discount), from the router.
+    function _referralOf(address payer) internal view returns (address referrer, uint64 discountUntil) {
+        (referrer,, discountUntil) = IReferralRouter(referralRouter).referralOf(payer);
+        if (referrer == address(0)) referrer = _activeLeaderReferrer();
         if (referrer == payer) referrer = address(0);
+    }
+
+    /// @dev `_referralOf`'s referrer alone.
+    function _referrerFor(address payer) internal view returns (address referrer) {
+        (referrer,) = _referralOf(payer);
+    }
+
+    /// @dev The vault's leader referrer while their binding lasts (0 afterwards: the platform keeps its whole part).
+    function _activeLeaderReferrer() internal view returns (address) {
+        return block.timestamp < leaderReferrerUntil ? leaderReferrer : address(0);
     }
 
     /// @dev `referrer`'s part of a platform fee `fee` (0 for nobody): `shareBps` of it, taken out of it.

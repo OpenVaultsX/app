@@ -21,9 +21,8 @@ The settings below have no defaults: the script stops when one is missing. Mainn
 | `MIN_CORE_GAS`           | Least HYPE a new vault must get for its HyperCore gas, on top of `CREATION_FEE` (18 decimals). HyperCore takes its new-account fee, about 1 USD, from this HYPE (knowledge X3a); each payout to HyperEVM then costs 200k gas at the base fee (W10). Without HYPE the fee is paid in USDC, and a transfer of the whole balance is refused. Owner: `setMinCoreGas`. | `50000000000000000` (0.05 HYPE: about 1700 payouts left at 0.1 gwei and 63.5 USD per HYPE; the account fee is fixed in USD, so fewer as HYPE falls) |
 | `PLATFORM_ENTRY_FEE_PPM` | Platform fee on each deposit into vaults created afterwards, in millionths (1 = 0.0001%), paid in USDC to the FeeRouter less the referrer's part. Max 10000 (1%).                                                                                                                                                                                                 | `100` (0.01%)                                                                                                                                       |
 | `PLATFORM_TRADE_FEE_BPS` | Public (strict) vaults: platform fee on the notional of each market order (tif Ioc) the leader or trading key places, bps; sent from the vault's HyperCore account to `BUILDER`'s in the same call (`CoreOrders.platformTradeFee`). Max 10 (0.1%). The start value of the tunable `platformTradeFeeBps` (section 2a): the owner changes it later without a redeploy. | `1` (0.01%) |
-| `REFERRAL_CREATION_SHARE_BPS` | Referrer's share of the creation fee (leader code), bps of the fee. Max 10000. Placeholder for the owner to confirm.                                                                                                                                                                                                                                              | `5000` (50%)                                                                                                                                        |
-| `REFERRAL_ENTRY_SHARE_BPS` | Referrer's share of the platform entry fee on a deposit (depositor's referrer, else the leader's), bps of the fee. Max 10000.                                                                                                                                                                                                                                     | `10000` (100%)                                                                                                                                      |
-| `REFERRAL_PERF_SHARE_BPS` | Referrer's share of the platform's part of a performance fee, bps of that part (never of the leader's). Max 10000.                                                                                                                                                                                                                                                | `6000` (60%)                                                                                                                                        |
+| `REFERRAL_CREATION_SHARE_BPS`, `REFERRAL_ENTRY_SHARE_BPS`, `REFERRAL_PERF_SHARE_BPS`, `REFERRAL_TRADE_SHARE_BPS` | Referrers' shares of the platform's part of the creation fee, the platform entry fee, the performance fee and the trading fee (`VaultFactory.referralShares`), bps of that part, each at most 10000 (`MAX_REFERRAL_SHARE_BPS`). | see `deploy/mainnet.env.example` |
+| `REFERRAL_DURATION_DAYS`, `REFEREE_DISCOUNT_DAYS` | A new ReferralRouter's terms (`setReferralTerms`), days: `referralDuration` (1 to 1825) and `refereeDiscount` (0 to 365). Read only when `REFERRAL_ROUTER` is `0x0…0`. | see `deploy/mainnet.env.example` |
 | `REFERRAL_ROUTER`        | Existing ReferralRouter to reuse, or `0x0…0` for a new one (owned by `OWNER`). Unset means new (the devnet); on mainnet it must be set. The new factory must be allowed on it (`setFactory`): the script does it when the broadcaster is the owner, else the owner-calls batch.                                                                                   | mainnet: set                                                                                                                                        |
 | `PLATFORM_FEE_SHARE_BPS` | Platform share of each leader's performance fee. Max 5000.                                                                                                                                                                                                                                                                                                        | `500` (5%)                                                                                                                                          |
 | `BUILDER`                | Builder code approved by new vaults: the platform's fee address. Needs ≥ 100 USDC of perp account value on HyperCore; fees accrue to its HyperCore account. On mainnet `0x0…0` is refused unless `ALLOW_NO_BUILDER=true` (owner decision 2026-12-25: the next deploy has the builder on).                                                                         | the platform's fee address                                                                                                                         |
@@ -64,7 +63,7 @@ factory: only its vaults can have a profile). It reads every wired value back an
 | Creation fee (HYPE)                | `setCreationFee(wei)`                                          | any                        |
 | Platform share of performance fees | `setPlatformFeeShare(bps)`                                     | ≤ 5000                     |
 | Platform fee on deposits (USDC)    | `setPlatformEntryFee(ppm)` (millionths: 100 = 0.01%)          | ≤ 10000 (1%)               |
-| Referrers' shares of platform fees | `setReferralShares({creationBps, entryBps, perfBps})`          | each ≤ 10000 (100% of the platform's part; the leader's part and what payers pay never change) |
+| Referrers' shares of platform fees | `setReferralShares({creationBps, entryBps, perfBps, tradeBps})`          | each ≤ 10000 (100% of the platform's part; the leader's part and what payers pay never change) |
 | Builder code                       | `setBuilder(address, maxFeeRate)`                              | rate ≤ 100 (0.1%, `MAX_BUILDER_FEE_RATE`, also in the constructor); existing vaults take a raise only by their leader's `approveBuilder` |
 | FeeRouter                          | `setFeeRouter(address)`                                        | non-zero                   |
 | Limits on leaders' choices         | `setLimits(FactoryLimits)`                                     | each ≤ its hard cap, below |
@@ -188,12 +187,12 @@ otherwise anyone pays it with `processWithdrawal`).
 
 ## 6a. ReferralRouter (referral codes)
 
-No fee settings of its own: the shares come from the VaultFactory (section 2) at each vault's creation. Anyone
-`register(code)`s one code per address (3–32 characters of `a-z0-9-`, kept for good) and `setReferrer(key)`s their
-own one-time referrer; vaults set a depositor's referrer from the code passed with a deposit. The owner only
-`setFactory(factory, allowed)`s which factories' vaults may do that (the deploy's owner-calls batch allows the new
-factory). Balances are claimed by their owners (`claim(to)`); the owner cannot move them. Design:
-`docs/design/REFERRALS.md`.
+Owned by the Safe (`Ownable2Step`). Anyone `register(code)`s one code per address (3–32 characters of `a-z0-9-`,
+kept for good); `setReferrer(key)` binds the caller to a code's owner for `referralDuration`; vaults and the factory
+bind a user from the code passed with a deposit or at creation (`setReferrerFor`). The owner's calls:
+`setFactory(factory, allowed)`, and `setReferralTerms(referralDuration, refereeDiscount)` (seconds; bounds
+`MIN_REFERRAL_DURATION` 1 day, `MAX_REFERRAL_DURATION` 1825 days, `MAX_REFEREE_DISCOUNT` 365 days; read live by every
+vault). Codes, bindings and balances are not the owner's to change.
 
 ## 7. Web app (`web/.env`)
 
@@ -207,7 +206,7 @@ factory). Balances are claimed by their owners (`claim(to)`); the owner cannot m
 
 - [ ] Owner is a multisig on all three contracts.
 - [ ] Creation fee, platform shares and limits agreed.
-- [ ] **Next deploy: builder must be set** to the platform fee address (owner, 2026-12-25; see docs/design/NO_LIST_CAPS.md). Builder address and fee agreed; referral code created ($10k volume on the platform wallet). The deploy script refuses a zero builder on chain 999 unless `ALLOW_NO_BUILDER=true`.
+- [ ] **Next deploy: builder must be set** to the platform fee address. Builder address and fee agreed. The deploy script refuses a zero builder on chain 999 unless `ALLOW_NO_BUILDER=true`.
 - [ ] New factory: `tunables()` at the defaults of section 2a (or the `setTunables` batch signed), allowlist batch signed (`spotMarkets()` 15 entries, `hip3Dexes()` 3), old factory paused if so decided.
 - [ ] Platform fee on deposits into Hyperliquid vaults; HYPE budget for new accounts' gas.
 - [ ] Testnet checklist (`docs/TESTNET_CHECKLIST.md`) passed.

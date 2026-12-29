@@ -7,12 +7,19 @@ import { useAccount } from 'wagmi';
 
 import { vaultHref } from '@/components/AppShell/appPaths';
 import { Link } from '@/i18n/routing';
-import { useReferralAccount, useReferralActions, useCodeOwner, referralRouter } from '@/lib/hooks/useReferrals';
+import {
+  useReferralAccount,
+  useReferralActions,
+  useCodeOwner,
+  useReferralTerms,
+  referralRouter,
+} from '@/lib/hooks/useReferrals';
 import { useReferralCredits, type CreditKind, type ReferralCredit } from '@/lib/hooks/useReferralCredits';
 import { useStoredReferralCode } from '@/lib/hooks/useReferralCode';
+import { useNow } from '@/lib/hooks/useNow';
 import { usePlatformFees } from '@/lib/hooks/usePlatformFees';
 import { isReferralCode, normalizeReferralCode, referralLink } from '@/lib/referrals/code';
-import { formatBps, formatShares, formatUsd, shortAddress } from '@/lib/utils/format';
+import { formatBps, formatDay, formatDuration, formatShares, formatUsd, shortAddress } from '@/lib/utils/format';
 import Button from '@/ui/Button/Button';
 import Input from '@/ui/Input/Input';
 
@@ -45,6 +52,8 @@ const Referrals: React.FC = () => {
   const actions = useReferralActions();
   const credits = useReferralCredits(address);
   const fees = usePlatformFees();
+  const terms = useReferralTerms();
+  const now = useNow(60_000);
   const [stored, setStored] = useStoredReferralCode();
   const [draft, setDraft] = useState('');
   const draftOwner = useCodeOwner(draft);
@@ -85,14 +94,19 @@ const Referrals: React.FC = () => {
   return (
     <div className={styles.page}>
       <p className={styles.lead}>
-        {fees
+        {fees && terms
           ? t('lead', {
               entry: formatBps(fees.referralEntryShareBps),
               perf: formatBps(fees.referralPerfShareBps),
               creation: formatBps(fees.referralCreationShareBps),
+              trade: formatBps(fees.referralTradeShareBps),
+              duration: formatDuration(terms.duration),
             })
           : t('leadNoFees')}
       </p>
+      {terms && terms.discount > 0 ? (
+        <p className={styles.lead}>{t('offer', { duration: formatDuration(terms.discount) })}</p>
+      ) : null}
       {!address ? <p className={styles.note}>{t('connect')}</p> : null}
 
       <section className={styles.card}>
@@ -166,7 +180,12 @@ const Referrals: React.FC = () => {
         </header>
         <div className={styles.body}>
           {!address ? null : account.referrer ? (
-            <p className={styles.note}>{t('referrer.set', { referrer: shortAddress(account.referrer) })}</p>
+            <p className={styles.note}>
+              {t('referrer.set', { referrer: shortAddress(account.referrer), until: formatDay(account.until) })}
+              {account.discountUntil > now
+                ? ` ${t('referrer.discount', { date: formatDay(account.discountUntil) })}`
+                : ''}
+            </p>
           ) : (
             <div className={styles.form}>
               <ReferralCodeField

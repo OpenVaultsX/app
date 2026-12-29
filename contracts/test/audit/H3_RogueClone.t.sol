@@ -107,7 +107,9 @@ contract H3RogueCloneTest is VaultTestBase {
             referralRouter: address(referralRouter),
             leaderReferrer: address(0),
             referralEntryShareBps: 0,
-            referralPerfShareBps: 0
+            referralPerfShareBps: 0,
+            leaderReferrerUntil: 0,
+            referralTradeShareBps: 0
         });
     }
 

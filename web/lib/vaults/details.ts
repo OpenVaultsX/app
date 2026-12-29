@@ -1,4 +1,4 @@
-import { zeroAddress, type Abi, type Address } from 'viem';
+import { parseAbi, zeroAddress, type Abi, type Address } from 'viem';
 
 import { openVaultAbi } from '@/lib/contracts';
 import type { VaultDetails } from '@/lib/hooks/useVault';
@@ -27,15 +27,21 @@ export const VAULT_DETAIL_READS = [
   'liquidityBufferBps',
   // Vaults of an earlier platform answer these instead of / in addition to the above (lib/vaults/features).
   'platformEntryFeeBps',
-  'builderMaxFeeRate',
-  'referrerBuilder',
-  'referrerBuilderMaxFeeRate',
 ] as const;
+
+/** Getters of earlier implementations that the current ABI no longer has: read with their own fragment, since a read
+ *  encoded from an ABI without the function fails before it reaches the chain. */
+const legacyAbi = parseAbi(['function platformEntryFeeBps() view returns (uint16)']);
+const LEGACY_READS: ReadonlySet<string> = new Set(['platformEntryFeeBps']);
 
 /** The ABI widened to `Abi`: wagmi's result typing over this many reads is deeper than tsc allows, and
  *  `parseVaultDetails` reads each result by position anyway. */
 export const vaultDetailContracts = (vault: Address) =>
-  VAULT_DETAIL_READS.map((functionName) => ({ address: vault, abi: openVaultAbi as Abi, functionName }));
+  VAULT_DETAIL_READS.map((functionName) => ({
+    address: vault,
+    abi: (LEGACY_READS.has(functionName) ? legacyAbi : openVaultAbi) as Abi,
+    functionName,
+  }));
 
 type Read = { status: 'success'; result: unknown } | { status: 'failure'; error: unknown };
 
@@ -65,9 +71,6 @@ export function parseVaultDetails(data: readonly Read[] | undefined): VaultDetai
     platformEntryFeePpm: referralPlatform ? result(15, 0) : result(18, 0) * 100,
     lockupSeconds: result(16, 0),
     liquidityBufferBps: result(17, 0),
-    builderMaxFeeRate: Number(result<bigint | number>(19, 0)),
-    referrerBuilder: result(20, zeroAddress as Address),
-    referrerBuilderMaxFeeRate: Number(result<bigint | number>(21, 0)),
     features: vaultFeatures(referralPlatform),
   };
 }

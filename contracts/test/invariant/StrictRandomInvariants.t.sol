@@ -77,6 +77,11 @@ abstract contract StrictRandomBase is VaultTestBase {
         referralRouter.register("ref-alice");
         vm.prank(bob);
         referralRouter.register("ref-bob");
+        // Alice's HyperCore account exists, so the leader referrer's part of the trading fee is sent to her; short
+        // terms, so the campaign's warps run bindings and discount windows out.
+        CoreSimulatorLib.forceAccountActivation(alice);
+        vm.prank(owner);
+        referralRouter.setReferralTerms(2 days, 12 hours);
         vault = _createVault(params, bytes32("ref-alice"));
         for (uint256 i = 0; i < NPERPS; i++) {
             CoreSimulatorLib.forcePerpLeverage(address(vault), perpList[i], LEVERAGE);

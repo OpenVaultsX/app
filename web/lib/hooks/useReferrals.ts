@@ -39,7 +39,7 @@ export function useReferralAccount(user: Address | undefined) {
   const reads = useReadContracts({
     contracts: [
       { ...r, functionName: 'codeOf', args: [who] },
-      { ...r, functionName: 'referrerOf', args: [who] },
+      { ...r, functionName: 'referralOf', args: [who] },
       { ...r, functionName: 'usdcBalance', args: [who] },
       { ...r, functionName: 'hypeBalance', args: [who] },
     ],
@@ -50,17 +50,36 @@ export function useReferralAccount(user: Address | undefined) {
     return result?.status === 'success' ? (result.result as T) : fallback;
   };
   const key = v<Hex>(0, ZERO_KEY);
-  const referrer = v<Address>(1, zeroAddress);
+  const [referrer, until, discountUntil] = v<readonly [Address, bigint, bigint]>(1, [zeroAddress, 0n, 0n]);
   return {
     ready: reads.isFetched,
     /** The code `user` registered ("" for none). */
     code: key === ZERO_KEY ? '' : codeFromKey(key),
-    /** Their referrer in every vault, null for none. */
+    /** Their referrer in every vault while the binding lasts, null for none (or run out). */
     referrer: referrer === zeroAddress ? null : referrer,
+    /** When the binding ends (seconds), 0 for none. */
+    until: Number(until),
+    /** Until when they pay no platform entry fee (seconds), 0 for none. */
+    discountUntil: Number(discountUntil),
     usdc: v<bigint>(2, 0n),
     hype: v<bigint>(3, 0n),
     refetch: reads.refetch,
   };
+}
+
+/** The router's terms: how long a binding lasts and how long a referred user pays no platform entry fee (seconds). */
+export function useReferralTerms() {
+  const r = { address: referralRouter, abi: referralRouterAbi } as const;
+  const reads = useReadContracts({
+    contracts: [
+      { ...r, functionName: 'referralDuration' },
+      { ...r, functionName: 'refereeDiscount' },
+    ],
+    query: { enabled: Boolean(referralRouter), staleTime: 60_000 },
+  });
+  const [duration, discount] = reads.data ?? [];
+  if (duration?.status !== 'success' || discount?.status !== 'success') return null;
+  return { duration: Number(duration.result), discount: Number(discount.result) };
 }
 
 /** The router's writes, each through the Terms gate (useTx). */

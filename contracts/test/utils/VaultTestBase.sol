@@ -47,9 +47,14 @@ abstract contract VaultTestBase is Test {
     uint256 internal constant CREATION_FEE = 10e18;
     uint256 internal constant SEED = 1000e6;
     uint16 internal constant PLATFORM_FEE_SHARE_BPS = 2000;
-    uint16 internal constant REFERRAL_CREATION_SHARE_BPS = 5000;
-    uint16 internal constant REFERRAL_ENTRY_SHARE_BPS = 10_000;
-    uint16 internal constant REFERRAL_PERF_SHARE_BPS = 6000;
+    uint16 internal constant REFERRAL_CREATION_SHARE_BPS = 3000;
+    uint16 internal constant REFERRAL_ENTRY_SHARE_BPS = 3000;
+    uint16 internal constant REFERRAL_PERF_SHARE_BPS = 3000;
+    uint16 internal constant REFERRAL_TRADE_SHARE_BPS = 3000;
+    /// @dev The router's terms in these tests: a binding lasts a year; the referee's discount is off unless a test
+    ///      turns it on (`setReferralTerms`), so fee splits can be checked on a referred deposit.
+    uint32 internal constant REFERRAL_DURATION = 365 days;
+    uint32 internal constant REFEREE_DISCOUNT = 0;
     uint64 internal constant BUILDER_MAX_FEE = 50;
 
     HyperCore internal hyperCore;
@@ -92,7 +97,7 @@ abstract contract VaultTestBase is Test {
         );
 
         feeRouter = new FeeRouter(owner);
-        referralRouter = new ReferralRouter(owner);
+        referralRouter = new ReferralRouter(owner, REFERRAL_DURATION, REFEREE_DISCOUNT);
         factory = new VaultFactory(
             address(
                 new OpenVault(
@@ -127,7 +132,8 @@ abstract contract VaultTestBase is Test {
         return ReferralShares({
             creationBps: REFERRAL_CREATION_SHARE_BPS,
             entryBps: REFERRAL_ENTRY_SHARE_BPS,
-            perfBps: REFERRAL_PERF_SHARE_BPS
+            perfBps: REFERRAL_PERF_SHARE_BPS,
+            tradeBps: REFERRAL_TRADE_SHARE_BPS
         });
     }
 

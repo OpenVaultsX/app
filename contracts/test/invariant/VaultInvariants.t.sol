@@ -195,6 +195,7 @@ contract VaultHandler is Test {
     function referral(uint256 actorSeed, uint256 codeSeed, uint256 amount) external watched {
         address actor = actors[actorSeed % actors.length];
         bytes32 code = codeSeed % 3 == 0 ? bytes32("nobody-owns-this") : codes[(codeSeed / 3) % codes.length];
+        // An active binding (the router answers it while it lasts) never changes; an expired one may be replaced.
         address before = referralRouter.referrerOf(actor);
         if (codeSeed % 2 == 0) {
             vm.prank(actor);
@@ -232,11 +233,18 @@ contract VaultHandler is Test {
         }
     }
 
-    /// @dev Whom a fee `payer` pays now is shared with, as the vault resolves it.
+    /// @dev Whom a fee `payer` pays now is shared with, as the vault resolves it: their active binding, else the
+    ///      leader referrer while the leader's binding lasts.
     function _referrerFor(address payer) internal view returns (address referrer) {
         referrer = referralRouter.referrerOf(payer);
-        if (referrer == address(0)) referrer = vault.leaderReferrer();
+        if (referrer == address(0) && block.timestamp < vault.leaderReferrerUntil()) referrer = vault.leaderReferrer();
         if (referrer == payer) referrer = address(0);
+    }
+
+    /// @dev Whether `payer` is inside the referee's discount window now (no platform entry fee).
+    function _discounted(address payer) internal view returns (bool) {
+        (,, uint64 discountUntil) = referralRouter.referralOf(payer);
+        return block.timestamp < discountUntil;
     }
 
     /// @dev USDC credited to referrers by this call (router `Credited` events with the USDC token); a credit by anyone
@@ -273,11 +281,16 @@ contract VaultHandler is Test {
         bool wasEmergency = vault.emergency();
         (uint256 before, uint256 stayers) = (_crystallizedPrice(), vault.totalSupply());
         uint256 sentBefore = _sentToCoreThisBlock();
-        // The referrer the fee goes to: the one the code sets now (if any and unset), else as the vault resolves it.
+        // The referrer the fee goes to: the one the code sets now (if any and none active), else as the vault
+        // resolves it; a binding set now also opens the referee's discount window at once.
         address referrer = _referrerFor(actor);
+        bool discounted = _discounted(actor);
         if (code != bytes32(0) && referralRouter.referrerOf(actor) == address(0)) {
             address owner = referralRouter.codeOwner(code);
-            if (owner != address(0) && owner != actor) referrer = owner;
+            if (owner != address(0) && owner != actor) {
+                referrer = owner;
+                discounted = referralRouter.refereeDiscount() != 0;
+            }
         }
         vm.recordLogs();
         vm.prank(actor);
@@ -293,7 +306,8 @@ contract VaultHandler is Test {
         }
         if (ok) {
             if (wasEmergency) depositAfterEmergency = true;
-            uint256 fee = amount * vault.platformEntryFeePpm() / 1_000_000;
+            // No platform fee inside the referee's discount window, so nothing for the referrer either.
+            uint256 fee = discounted ? 0 : amount * vault.platformEntryFeePpm() / 1_000_000;
             uint256 part = referrer == address(0) ? 0 : fee * vault.referralEntryShareBps() / BPS;
             platformFeesPaid += fee - part;
             Vm.Log[] memory logs = vm.getRecordedLogs();
@@ -1031,6 +1045,9 @@ contract VaultInvariantTest is VaultTestBase {
         referralRouter.register("ref-a");
         vm.prank(refs[1]);
         referralRouter.register("ref-b");
+        // Short terms, so the campaign's warps run bindings and discount windows out: 3 days and 1 day.
+        vm.prank(owner);
+        referralRouter.setReferralTerms(3 days, 1 days);
         vault = _createVault(params, codes[0]);
         _mockOraclePx(HYPE_PERP, HYPE_ORACLE_RAW);
         CoreSimulatorLib.setMarkPx(HYPE_PERP, HYPE_ORACLE_RAW);

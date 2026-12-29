@@ -16,6 +16,7 @@ export type PlatformFees = {
   referralCreationShareBps: number;
   referralEntryShareBps: number;
   referralPerfShareBps: number;
+  referralTradeShareBps: number;
 };
 
 /** What the platform currently charges new vaults (VaultFactory): null until read, or with no factory on the network. */
@@ -39,7 +40,7 @@ export function usePlatformFees(): PlatformFees | null {
   ) {
     return null;
   }
-  const [creation, entryShare, perf] = referral.result as readonly [number, number, number];
+  const [creation, entryShare, perf, trade] = referral.result as readonly [number, number, number, number];
   return {
     creationFee: fee.result as bigint,
     platformEntryFeePpm: Number(entry.result),
@@ -47,5 +48,6 @@ export function usePlatformFees(): PlatformFees | null {
     referralCreationShareBps: Number(creation),
     referralEntryShareBps: Number(entryShare),
     referralPerfShareBps: Number(perf),
+    referralTradeShareBps: Number(trade),
   };
 }

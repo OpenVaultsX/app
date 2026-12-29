@@ -70,6 +70,13 @@ contract OpenVaultHolders is OpenVaultBase {
         return _deposit(assets, maxPrice);
     }
 
+    /// @dev The platform's fee on a deposit of `assets`: `platformEntryFeePpm` of it, or nothing while the depositor is
+    ///      within the router's `refereeDiscount` of their referral binding (then no referrer's part either).
+    function _platformEntryFee(uint256 assets) internal view returns (uint256) {
+        (, uint64 discountUntil) = _referralOf(msg.sender);
+        return block.timestamp < discountUntil ? 0 : assets * platformEntryFeePpm / PPM;
+    }
+
     function _permit(uint256 assets, uint256 deadline, uint8 v, bytes32 r, bytes32 s) internal {
         // A permit someone already used (front-run) fails, but leaves the allowance it set: go on with it.
         try IERC20Permit(address(usdc)).permit(msg.sender, address(this), assets, deadline, v, r, s) {} catch {}
@@ -103,7 +110,7 @@ contract OpenVaultHolders is OpenVaultBase {
         uint256 price = Math.mulDiv(nav, PRICE_SCALE, supply);
         if (price > maxPrice) revert Slippage(maxPrice, price);
         if (price < MIN_DEPOSIT_PRICE) revert VaultInsolvent();
-        uint256 platformFee = assets * platformEntryFeePpm / PPM;
+        uint256 platformFee = _platformEntryFee(assets);
         uint256 net = assets - platformFee;
         // The leader's entry fee stays in the vault for those already in: shares are priced as if it were there.
         uint256 entryFee = net * entryFeeBps / BPS;

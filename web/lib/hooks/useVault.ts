@@ -29,12 +29,7 @@ export type VaultDetails = {
   closeSlippageBps: number;
   priceBandBps: number;
   maxOrderNotionalBps: number;
-  /** The platform builder the vault approved and its rate (tenths of a basis point). */
   builder: Address;
-  builderMaxFeeRate: number;
-  /** The leader referrer approved as a second builder, for the vault's life (zero: none), and its rate. */
-  referrerBuilder: Address;
-  referrerBuilderMaxFeeRate: number;
   markets: readonly number[];
   /** Seconds a depositor's shares stay locked after their latest deposit (0: never). */
   lockupSeconds: number;

@@ -43,7 +43,7 @@ export const STATS_ORIGIN = 'https://stats-data.hyperliquid.xyz';
 
 const DEFAULT_LOCAL_RPC = 'http://127.0.0.1:8545';
 
-export function networkOf(value: string | undefined): CspNetwork {
+function networkOf(value: string | undefined): CspNetwork {
   return value === 'testnet' || value === 'local' ? value : 'mainnet';
 }
 

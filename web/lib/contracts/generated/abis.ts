@@ -1611,12 +1611,22 @@ export const openVaultAbi = [
             "internalType": "address"
           },
           {
+            "name": "leaderReferrerUntil",
+            "type": "uint64",
+            "internalType": "uint64"
+          },
+          {
             "name": "referralEntryShareBps",
             "type": "uint16",
             "internalType": "uint16"
           },
           {
             "name": "referralPerfShareBps",
+            "type": "uint16",
+            "internalType": "uint16"
+          },
+          {
+            "name": "referralTradeShareBps",
             "type": "uint16",
             "internalType": "uint16"
           }
@@ -1742,6 +1752,19 @@ export const openVaultAbi = [
         "name": "",
         "type": "address",
         "internalType": "address"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "leaderReferrerUntil",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint64",
+        "internalType": "uint64"
       }
     ],
     "stateMutability": "view"
@@ -2350,26 +2373,13 @@ export const openVaultAbi = [
   },
   {
     "type": "function",
-    "name": "referrerBuilder",
+    "name": "referralTradeShareBps",
     "inputs": [],
     "outputs": [
       {
         "name": "",
-        "type": "address",
-        "internalType": "address"
-      }
-    ],
-    "stateMutability": "view"
-  },
-  {
-    "type": "function",
-    "name": "referrerBuilderMaxFeeRate",
-    "inputs": [],
-    "outputs": [
-      {
-        "name": "",
-        "type": "uint64",
-        "internalType": "uint64"
+        "type": "uint16",
+        "internalType": "uint16"
       }
     ],
     "stateMutability": "view"
@@ -3730,19 +3740,25 @@ export const openVaultAbi = [
   },
   {
     "type": "event",
-    "name": "ReferrerBuilderApproved",
+    "name": "ReferralTradeFeePaid",
     "inputs": [
       {
-        "name": "builder",
+        "name": "referrer",
         "type": "address",
         "indexed": true,
         "internalType": "address"
       },
       {
-        "name": "maxFeeRate",
-        "type": "uint64",
+        "name": "asset",
+        "type": "uint32",
+        "indexed": true,
+        "internalType": "uint32"
+      },
+      {
+        "name": "amount",
+        "type": "uint256",
         "indexed": false,
-        "internalType": "uint64"
+        "internalType": "uint256"
       }
     ],
     "anonymous": false
@@ -4444,6 +4460,11 @@ export const vaultFactoryAbi = [
           },
           {
             "name": "perfBps",
+            "type": "uint16",
+            "internalType": "uint16"
+          },
+          {
+            "name": "tradeBps",
             "type": "uint16",
             "internalType": "uint16"
           }
@@ -5353,6 +5374,11 @@ export const vaultFactoryAbi = [
         "name": "perfBps",
         "type": "uint16",
         "internalType": "uint16"
+      },
+      {
+        "name": "tradeBps",
+        "type": "uint16",
+        "internalType": "uint16"
       }
     ],
     "stateMutability": "view"
@@ -5567,6 +5593,11 @@ export const vaultFactoryAbi = [
           },
           {
             "name": "perfBps",
+            "type": "uint16",
+            "internalType": "uint16"
+          },
+          {
+            "name": "tradeBps",
             "type": "uint16",
             "internalType": "uint16"
           }
@@ -6057,6 +6088,11 @@ export const vaultFactoryAbi = [
           },
           {
             "name": "perfBps",
+            "type": "uint16",
+            "internalType": "uint16"
+          },
+          {
+            "name": "tradeBps",
             "type": "uint16",
             "internalType": "uint16"
           }
@@ -8283,6 +8319,16 @@ export const referralRouterAbi = [
         "name": "owner_",
         "type": "address",
         "internalType": "address"
+      },
+      {
+        "name": "referralDuration_",
+        "type": "uint32",
+        "internalType": "uint32"
+      },
+      {
+        "name": "refereeDiscount_",
+        "type": "uint32",
+        "internalType": "uint32"
       }
     ],
     "stateMutability": "nonpayable"
@@ -8302,6 +8348,32 @@ export const referralRouterAbi = [
   },
   {
     "type": "function",
+    "name": "MAX_REFEREE_DISCOUNT",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint32",
+        "internalType": "uint32"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "MAX_REFERRAL_DURATION",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint32",
+        "internalType": "uint32"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
     "name": "MIN_CODE_LENGTH",
     "inputs": [],
     "outputs": [
@@ -8309,6 +8381,19 @@ export const referralRouterAbi = [
         "name": "",
         "type": "uint256",
         "internalType": "uint256"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "MIN_REFERRAL_DURATION",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint32",
+        "internalType": "uint32"
       }
     ],
     "stateMutability": "view"
@@ -8547,7 +8632,33 @@ export const referralRouterAbi = [
   },
   {
     "type": "function",
-    "name": "referrerOf",
+    "name": "refereeDiscount",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint32",
+        "internalType": "uint32"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "referralDuration",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint32",
+        "internalType": "uint32"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "referralOf",
     "inputs": [
       {
         "name": "user",
@@ -8558,6 +8669,54 @@ export const referralRouterAbi = [
     "outputs": [
       {
         "name": "referrer",
+        "type": "address",
+        "internalType": "address"
+      },
+      {
+        "name": "until",
+        "type": "uint64",
+        "internalType": "uint64"
+      },
+      {
+        "name": "discountUntil",
+        "type": "uint64",
+        "internalType": "uint64"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "referredAt",
+    "inputs": [
+      {
+        "name": "user",
+        "type": "address",
+        "internalType": "address"
+      }
+    ],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint64",
+        "internalType": "uint64"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "referrerOf",
+    "inputs": [
+      {
+        "name": "user",
+        "type": "address",
+        "internalType": "address"
+      }
+    ],
+    "outputs": [
+      {
+        "name": "",
         "type": "address",
         "internalType": "address"
       }
@@ -8616,6 +8775,24 @@ export const referralRouterAbi = [
         "name": "allowed",
         "type": "bool",
         "internalType": "bool"
+      }
+    ],
+    "outputs": [],
+    "stateMutability": "nonpayable"
+  },
+  {
+    "type": "function",
+    "name": "setReferralTerms",
+    "inputs": [
+      {
+        "name": "referralDuration_",
+        "type": "uint32",
+        "internalType": "uint32"
+      },
+      {
+        "name": "refereeDiscount_",
+        "type": "uint32",
+        "internalType": "uint32"
       }
     ],
     "outputs": [],
@@ -8881,6 +9058,25 @@ export const referralRouterAbi = [
   },
   {
     "type": "event",
+    "name": "ReferralTermsSet",
+    "inputs": [
+      {
+        "name": "referralDuration",
+        "type": "uint32",
+        "indexed": false,
+        "internalType": "uint32"
+      },
+      {
+        "name": "refereeDiscount",
+        "type": "uint32",
+        "indexed": false,
+        "internalType": "uint32"
+      }
+    ],
+    "anonymous": false
+  },
+  {
+    "type": "event",
     "name": "ReferrerSet",
     "inputs": [
       {
@@ -8906,6 +9102,12 @@ export const referralRouterAbi = [
         "type": "address",
         "indexed": false,
         "internalType": "address"
+      },
+      {
+        "name": "until",
+        "type": "uint64",
+        "indexed": false,
+        "internalType": "uint64"
       }
     ],
     "anonymous": false
@@ -8954,6 +9156,11 @@ export const referralRouterAbi = [
   {
     "type": "error",
     "name": "InvalidCode",
+    "inputs": []
+  },
+  {
+    "type": "error",
+    "name": "InvalidTerms",
     "inputs": []
   },
   {

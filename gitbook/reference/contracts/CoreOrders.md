@@ -9,7 +9,7 @@ Orders the vault sends to HyperCore by itself: closing a fraction of positions (
 
 External library: runs via DELEGATECALL, so CoreWriter actions are sent from the vault's address.
 
-Source: `src/libraries/CoreOrders.sol:29`
+Source: `src/libraries/CoreOrders.sol:37`
 
 ## Functions
 
@@ -34,6 +34,7 @@ Source: `src/libraries/CoreOrders.sol:29`
 | Event |
 |---|
 | `PlatformTradeFeePaid(uint32 indexed asset, uint256 notional, uint256 fee, address to)` |
+| `ReferralTradeFeePaid(address indexed referrer, uint32 indexed asset, uint256 amount)` |
 
 ## Errors
 

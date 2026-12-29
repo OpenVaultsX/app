@@ -10,9 +10,8 @@ refuses to run while `contracts/deployments/999.json` holds a platform that is n
 redeploy production.
 
 Sections 1–5 are the same steps by hand, the general flow (testnet, a rehearsal). Section 6 is the step-by-step for
-the next mainnet deploy: the referral platform (`docs/design/REFERRALS.md`): a new OpenVault implementation with
-four modules, a new VaultFactory and the first ReferralRouter, owned by the Safe, next to the two earlier mainnet
-factories, whose vaults stay listed on the site.
+the next mainnet deploy: a new OpenVault implementation with four modules, a new VaultFactory and the first
+ReferralRouter, owned by the Safe, next to the two earlier mainnet factories, whose vaults stay listed on the site.
 
 ## 1. Prepare the deployer
 
@@ -93,9 +92,9 @@ accumulate in `FeeRouter`. The deposit fee is off (0) until the owner calls `fac
 
 ## 6. New factory on mainnet
 
-The referral platform needs a new OpenVault implementation (referral codes on deposits, the leader referrer and its
-builder approval, the platform entry fee in millionths), four modules (OpenVaultHolders is new) and relinked
-libraries, so a new VaultFactory (its `implementation` is immutable), the first ReferralRouter and a new
+This deploy needs a new OpenVault implementation (referral codes on deposits, the platform entry fee in millionths,
+the trading fee on public vaults' market orders), four modules (OpenVaultHolders is new) and relinked libraries, so a
+new VaultFactory (its `implementation` is immutable), the first ReferralRouter and a new
 VaultProfiles (bound to one factory). FeeRouter and VaultAccountFactory have no code change on this branch and are
 reused from the current platform (deployed 2026-12-26, `contracts/deployments/999.json`): the treasury stays in one
 place and depositors' accounts in Hyperliquid's own vaults stay where they are.
@@ -127,7 +126,7 @@ is no `transferOwnership` / `acceptOwnership` step.
 | Builder fee                | `BUILDER_MAX_FEE_RATE` (≤ 100 tenths of a bp) and the site's `NEXT_PUBLIC_BUILDER_FEE` (≤ the max rate) agreed.                                                                                                              |
 | Safe signers               | Enough signers of `0x4fa302ae934f2ED6d0437dE9A1D79B951091911e` available for two batches (allowlist; owner calls), and HYPE on the signer that executes.                                                                     |
 | Code                       | `feat/referral-codes` merged and the full test suite green (`forge test`); deploy from that commit and write it down. `forge build` must compile, tests included, before `forge verify-contract` runs.                       |
-| Referral shares            | `REFERRAL_CREATION_SHARE_BPS=5000`, `REFERRAL_ENTRY_SHARE_BPS=10000`, `REFERRAL_PERF_SHARE_BPS=6000` (owner's defaults, 2026-12-28), `PLATFORM_ENTRY_FEE_PPM=100` and `PLATFORM_TRADE_FEE_BPS=1` (strict vaults' market orders; a tunable, ≤ 10) in the env file; each share ≤ 10000 or the script stops. |
+| Fee settings               | `REFERRAL_CREATION_SHARE_BPS`, `REFERRAL_ENTRY_SHARE_BPS`, `REFERRAL_PERF_SHARE_BPS`, `REFERRAL_TRADE_SHARE_BPS` (bps, each ≤ 10000), `REFERRAL_DURATION_DAYS`, `REFEREE_DISCOUNT_DAYS` (a new router's terms, days), `PLATFORM_ENTRY_FEE_PPM` (millionths) and `PLATFORM_TRADE_FEE_BPS` (bps, ≤ 10) in the env file, confirmed by the owner. |
 | Earlier factories          | `OLD_FACTORY` lists the factories to pause (comma-separated). `cast call <factory> "creationPaused()(bool)"` on the first one tells whether the Safe paused it already; drop a paused one from the list. |
 | Allowlist                  | `contracts/script/allowlist/mainnet.json` reviewed: 15 spot pairs (incl. the reviewed aliases HSEI, HTAO, ONEAR, XMR2, HXMR) and 3 HIP-3 dexes (xyz 1, para 8, io 10). Re-run `python3 -I scripts/allowlist.py mainnet` and diff if it is days old. |
 
@@ -143,8 +142,9 @@ set -a; . ../deploy/.env.mainnet; set +a
 `deploy/mainnet.env` keeps the values the first platform was deployed with (`run.py production`); the new factory
 takes its own from the example file. Values to fill or confirm (all in the example file, explained in
 `docs/PARAMETERS.md` section 1): `OWNER` (the Safe), `CREATION_FEE`, `MIN_CORE_GAS`, `PLATFORM_FEE_SHARE_BPS`,
-`PLATFORM_ENTRY_FEE_PPM` (millionths), `PLATFORM_TRADE_FEE_BPS` (bps, ≤ 10), `REFERRAL_CREATION_SHARE_BPS`, `REFERRAL_ENTRY_SHARE_BPS`,
-`REFERRAL_PERF_SHARE_BPS` (the owner's defaults are in the example file), **`BUILDER`** (an EOA),
+`PLATFORM_ENTRY_FEE_PPM` (millionths), `PLATFORM_TRADE_FEE_BPS` (bps, ≤ 10), `REFERRAL_CREATION_SHARE_BPS`,
+`REFERRAL_ENTRY_SHARE_BPS`, `REFERRAL_PERF_SHARE_BPS`, `REFERRAL_TRADE_SHARE_BPS` (bps), `REFERRAL_DURATION_DAYS`,
+`REFEREE_DISCOUNT_DAYS` (days, a new router's), **`BUILDER`** (an EOA),
 `BUILDER_MAX_FEE_RATE`, `FEE_ROUTER`, `ACCOUNT_FACTORY`, `REFERRAL_ROUTER` (`0x0…0` deploys the first one),
 `ALLOWLIST`, `OLD_FACTORY` (the earlier factories to pause, comma-separated; delete the line to leave them open).
 Optional: `TUNABLE_*` (non-default tunables), `POST_BUILDER*`.
@@ -234,9 +234,10 @@ cast call $F "builderMaxFeeRate()(uint64)" $R           # == BUILDER_MAX_FEE_RAT
 cast call $F "creationFee()(uint256)" $R; cast call $F "minCoreGas()(uint256)" $R
 cast call $F "platformFeeShareBps()(uint16)" $R; cast call $F "platformEntryFeePpm()(uint32)" $R   # 500, 100
 cast call $F "referralRouter()(address)" $R             # == .referralRouter
-cast call $F "referralShares()((uint16,uint16,uint16))" $R   # (5000, 10000, 6000)
+cast call $F "referralShares()((uint16,uint16,uint16,uint16))" $R   # == the env's REFERRAL_*_SHARE_BPS
 RR=$(jq -r .referralRouter deployments/999.json)
 cast call $RR "owner()(address)" $R                     # == SAFE
+cast call $RR "referralDuration()(uint32)" $R; cast call $RR "refereeDiscount()(uint32)" $R   # == the env's days × 86400
 cast call $RR "isFactory(address)(bool)" $F $R          # false until the owner-calls batch runs, then true
 cast call $F "tunables()((uint32,uint16,uint16,uint32,uint32,uint16,uint16,bool))" $R   # (10000000, 5, 300, 30, 15552000, 10, 1, false)
 cast call $F "limits()((uint16,uint16,uint16,uint16,uint16,uint16,uint256))" $R
@@ -280,8 +281,8 @@ deploy script already replaced `999.json` and moved the current platform's file 
 reads the top folder and `previous/`, and writes the earlier factories into the deployment's `previous` list: the
 site (`factories` in `web/lib/config/network.ts`) lists the vaults of every factory, opens their pages and reads
 their profiles from their own VaultProfiles; what an earlier vault lacks (referral codes, the leader referrer, the
-referrer builder, the fee in millionths) it finds out from the vault itself (`docs/design/REFERRALS.md`, "What
-vaults from earlier factories do not get"). No placeholder to fill by hand: the script's `999.json` is the config.
+fee in millionths, the trading fee) it finds out from the vault itself (`web/lib/vaults/features.ts`). No
+placeholder to fill by hand: the script's `999.json` is the config.
 
 ```sh
 cd web

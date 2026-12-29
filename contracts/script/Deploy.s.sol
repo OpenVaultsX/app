@@ -28,10 +28,12 @@ import {SafeBatchWriter} from "./SafeBatch.s.sol";
 /// @dev Required (no defaults, so nothing is deployed with a value nobody chose): OWNER (the Safe), CREATION_FEE
 ///      (HYPE wei), MIN_CORE_GAS (HYPE wei), PLATFORM_FEE_SHARE_BPS, PLATFORM_ENTRY_FEE_PPM (millionths: 100 =
 ///      0.01%), BUILDER, BUILDER_MAX_FEE_RATE (tenths of a bp, at most VaultFactory.MAX_BUILDER_FEE_RATE),
-///      REFERRAL_CREATION_SHARE_BPS, REFERRAL_ENTRY_SHARE_BPS, REFERRAL_PERF_SHARE_BPS (referrers' shares of the
-///      platform's part of each fee, each at most VaultFactory.MAX_REFERRAL_SHARE_BPS), PLATFORM_TRADE_FEE_BPS (the
-///      strict vaults' trading fee on market orders, at most VaultFactory.MAX_PLATFORM_TRADE_FEE_BPS; a tunable the
-///      owner changes later with setTunables, with TUNABLE_CHARGE_LIMIT_ORDERS for resting orders).
+///      REFERRAL_CREATION_SHARE_BPS, REFERRAL_ENTRY_SHARE_BPS, REFERRAL_PERF_SHARE_BPS, REFERRAL_TRADE_SHARE_BPS
+///      (referrers' shares of the platform's part of each fee, bps, each at most VaultFactory.MAX_REFERRAL_SHARE_BPS),
+///      PLATFORM_TRADE_FEE_BPS (the strict vaults' trading fee on market orders, bps, at most
+///      VaultFactory.MAX_PLATFORM_TRADE_FEE_BPS; a tunable the owner changes later with setTunables, with
+///      TUNABLE_CHARGE_LIMIT_ORDERS for resting orders); for a new ReferralRouter REFERRAL_DURATION_DAYS and
+///      REFEREE_DISCOUNT_DAYS (its terms, days; see ReferralRouter for the bounds).
 ///      FEE_ROUTER / ACCOUNT_FACTORY / REFERRAL_ROUTER: an existing contract to reuse, or 0x0 to deploy a new one;
 ///      unset means new (the devnet). On mainnet (chain 999) all three must be set explicitly, and ALLOWLIST too. A
 ///      new VaultAccountFactory needs ACCOUNT_ENTRY_FEE_BPS. A ReferralRouter must allow the new factory
@@ -62,6 +64,8 @@ contract Deploy is SafeBatchWriter {
         address referralRouter; // 0 = deploy a new one
         ReferralShares referralShares;
         uint16 platformTradeFeeBps;
+        uint32 referralDuration; // seconds, a new router's
+        uint32 refereeDiscount; // seconds, a new router's
     }
 
     struct Deployed {
@@ -117,8 +121,13 @@ contract Deploy is SafeBatchWriter {
         cfg.referralShares = ReferralShares({
             creationBps: _u16(vm.envUint("REFERRAL_CREATION_SHARE_BPS"), "REFERRAL_CREATION_SHARE_BPS"),
             entryBps: _u16(vm.envUint("REFERRAL_ENTRY_SHARE_BPS"), "REFERRAL_ENTRY_SHARE_BPS"),
-            perfBps: _u16(vm.envUint("REFERRAL_PERF_SHARE_BPS"), "REFERRAL_PERF_SHARE_BPS")
+            perfBps: _u16(vm.envUint("REFERRAL_PERF_SHARE_BPS"), "REFERRAL_PERF_SHARE_BPS"),
+            tradeBps: _u16(vm.envUint("REFERRAL_TRADE_SHARE_BPS"), "REFERRAL_TRADE_SHARE_BPS")
         });
+        if (cfg.referralRouter == address(0)) {
+            cfg.referralDuration = _u32(vm.envUint("REFERRAL_DURATION_DAYS") * 1 days, "REFERRAL_DURATION_DAYS");
+            cfg.refereeDiscount = _u32(vm.envUint("REFEREE_DISCOUNT_DAYS") * 1 days, "REFEREE_DISCOUNT_DAYS");
+        }
     }
 
     function _checkConfig(Config memory cfg) internal view {
@@ -132,7 +141,7 @@ contract Deploy is SafeBatchWriter {
         require(cfg.platformTradeFeeBps <= 10, "PLATFORM_TRADE_FEE_BPS above MAX_PLATFORM_TRADE_FEE_BPS (10 = 0.1%)");
         require(
             cfg.referralShares.creationBps <= 10_000 && cfg.referralShares.entryBps <= 10_000
-                && cfg.referralShares.perfBps <= 10_000,
+                && cfg.referralShares.perfBps <= 10_000 && cfg.referralShares.tradeBps <= 10_000,
             "REFERRAL_*_SHARE_BPS above MAX_REFERRAL_SHARE_BPS (10000 = 100%)"
         );
 
@@ -192,8 +201,9 @@ contract Deploy is SafeBatchWriter {
         d.queue = new OpenVaultQueue();
         d.stop = new OpenVaultStop();
         d.holders = new OpenVaultHolders();
-        d.referralRouter =
-            d.newReferralRouter ? new ReferralRouter(cfg.owner) : ReferralRouter(payable(cfg.referralRouter));
+        d.referralRouter = d.newReferralRouter
+            ? new ReferralRouter(cfg.owner, cfg.referralDuration, cfg.refereeDiscount)
+            : ReferralRouter(payable(cfg.referralRouter));
         d.implementation = new OpenVault(address(d.ops), address(d.queue), address(d.stop), address(d.holders));
         d.factory = new VaultFactory(
             address(d.implementation),
@@ -237,13 +247,21 @@ contract Deploy is SafeBatchWriter {
             f.platformFeeShareBps() == cfg.platformFeeShareBps && f.platformEntryFeePpm() == cfg.platformEntryFeePpm,
             "factory platform fees"
         );
-        (uint16 creationBps, uint16 entryBps, uint16 perfBps) = f.referralShares();
+        (uint16 creationBps, uint16 entryBps, uint16 perfBps, uint16 tradeBps) = f.referralShares();
         require(
             f.referralRouter() == address(d.referralRouter) && creationBps == cfg.referralShares.creationBps
-                && entryBps == cfg.referralShares.entryBps && perfBps == cfg.referralShares.perfBps,
+                && entryBps == cfg.referralShares.entryBps && perfBps == cfg.referralShares.perfBps
+                && tradeBps == cfg.referralShares.tradeBps,
             "factory referrals"
         );
         require(d.referralRouter.owner() == cfg.owner, "ReferralRouter owner");
+        if (d.newReferralRouter) {
+            require(
+                d.referralRouter.referralDuration() == cfg.referralDuration
+                    && d.referralRouter.refereeDiscount() == cfg.refereeDiscount,
+                "ReferralRouter terms"
+            );
+        }
         require(!f.creationPaused(), "factory paused");
         PlatformTunables memory t = f.tunables();
         require(
@@ -323,6 +341,9 @@ contract Deploy is SafeBatchWriter {
         vm.serializeUint(detailKey, "referralCreationShareBps", cfg.referralShares.creationBps);
         vm.serializeUint(detailKey, "referralEntryShareBps", cfg.referralShares.entryBps);
         vm.serializeUint(detailKey, "referralPerfShareBps", cfg.referralShares.perfBps);
+        vm.serializeUint(detailKey, "referralTradeShareBps", cfg.referralShares.tradeBps);
+        vm.serializeUint(detailKey, "referralDuration", d.referralRouter.referralDuration());
+        vm.serializeUint(detailKey, "refereeDiscount", d.referralRouter.refereeDiscount());
         vm.serializeUint(detailKey, "platformTradeFeeBps", cfg.platformTradeFeeBps);
         string memory detail = vm.serializeUint(detailKey, "platformEntryFeePpm", cfg.platformEntryFeePpm);
         vm.createDir(string.concat(root, "/detail"), true);

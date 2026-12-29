@@ -9,9 +9,12 @@ import {FeeKind} from "../types/VaultTypes.sol";
 interface IReferralRouter {
     /// @notice `owner` registered referral code `code` (`key` is the code as bytes32, how vaults take it).
     event CodeRegistered(bytes32 indexed key, address indexed owner, string code);
-    /// @notice `user` now has `referrer` (the owner of `code`) as their referrer in every vault, for good; set by the
-    ///         user themselves (`setter` is the user) or by a vault they deposited into with the code.
-    event ReferrerSet(address indexed user, address indexed referrer, bytes32 code, address setter);
+    /// @notice `user` now has `referrer` (the owner of `code`) as their referrer in every vault until `until`
+    ///         (`referralDuration` from now); set by the user themselves (`setter` is the user), by a vault they
+    ///         deposited into with the code, or by the factory when they created a vault with it.
+    event ReferrerSet(address indexed user, address indexed referrer, bytes32 code, address setter, uint64 until);
+    /// @notice The owner set how long a referral binding lasts and how long a referred user pays no platform entry fee.
+    event ReferralTermsSet(uint32 referralDuration, uint32 refereeDiscount);
     /// @notice `referrer` was credited `amount` of `token` (the USDC contract, or address(0) for HYPE): their part of
     ///         a `kind` platform fee that `payer` paid on `vault` (the vault being created, for the creation fee).
     event Credited(
@@ -37,8 +40,11 @@ interface IReferralRouter {
     error AlreadyRegistered(bytes32 key);
     /// @notice Nobody owns the code.
     error UnknownReferralCode(bytes32 key);
-    /// @notice Only a registered vault sets another address's referrer; only an allowed factory registers vaults.
+    /// @notice Only a registered vault or an allowed factory sets another address's referrer or credits a balance;
+    ///         only an allowed factory registers vaults.
     error NotAllowed();
+    /// @notice `setReferralTerms` outside the bounds written in the router.
+    error InvalidTerms();
     /// @notice A credit for nobody, or of nothing.
     error ZeroCredit();
     /// @notice The USDC credited did not arrive here before the call.
@@ -53,13 +59,23 @@ interface IReferralRouter {
     function creditUsdc(address referrer, address vault, address payer, FeeKind kind, uint256 amount) external;
     function creditHype(address referrer, address vault, address payer, FeeKind kind) external payable;
     function claim(address payable to) external returns (uint256 usdcAmount, uint256 hypeAmount);
+    function setReferralTerms(uint32 referralDuration_, uint32 refereeDiscount_) external;
 
     /// @return Owner of the code with key `key` (0: nobody).
     function codeOwner(bytes32 key) external view returns (address);
     /// @return Key of the code `owner` registered (0: none).
     function codeOf(address owner) external view returns (bytes32);
-    /// @return `user`'s referrer in every vault (0: none).
+    /// @return `user`'s referrer in every vault while the binding is active (0: none, or expired).
     function referrerOf(address user) external view returns (address);
+    /// @return referrer `user`'s referrer (0 when none or expired).
+    /// @return until When the binding ends (0 when none).
+    /// @return discountUntil Until when `user` pays no platform entry fee (`refereeDiscount` after the binding; 0 off).
+    function referralOf(address user) external view returns (address referrer, uint64 until, uint64 discountUntil);
+    /// @return When `user`'s current binding was set (0: never).
+    function referredAt(address user) external view returns (uint64);
+    /// @return Seconds a binding lasts, and seconds a referred user pays no platform entry fee after it.
+    function referralDuration() external view returns (uint32);
+    function refereeDiscount() external view returns (uint32);
     function isFactory(address factory) external view returns (bool);
     function isVault(address vault) external view returns (bool);
     function usdcBalance(address owner) external view returns (uint256);

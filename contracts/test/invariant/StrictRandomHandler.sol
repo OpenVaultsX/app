@@ -287,6 +287,7 @@ contract StrictRandomHandler is Test {
             _end();
         }
         address after_ = router.referrerOf(actor);
+        // The router answers a binding only while it lasts: an active one never changes, an expired one may.
         if (before != address(0) && after_ != before) _fail("a referrer changed once set");
         if (before == address(0) && after_ != address(0) && router.codeOwner(code) != after_) {
             _fail("a referrer set from a code nobody owns");
@@ -771,13 +772,10 @@ contract StrictRandomHandler is Test {
             } else if (sig == IOpenVault.PlatformTradeFeePaid.selector) {
                 // `asset` is indexed; the data holds (notional, fee, to).
                 (, uint256 fee, address to) = abi.decode(logs[i].data, (uint256, uint256, address));
-                c.fees += fee;
-                if (feesTo[to] == 0) {
-                    feeRecipients.push(to);
-                    recipientSpotBefore[to] = core.readSpotBalance(to, 0).total;
-                }
-                feesTo[to] += fee;
-                tradeFeesSent += fee;
+                _noteFee(to, fee);
+            } else if (sig == IOpenVault.ReferralTradeFeePaid.selector) {
+                // The leader referrer's part, sent the same way: `referrer` and `asset` indexed, `amount` in the data.
+                _noteFee(address(uint160(uint256(logs[i].topics[1]))), abi.decode(logs[i].data, (uint256)));
             }
         }
         // Label the orders this call sent with the withdrawal round they belong to.
@@ -1369,6 +1367,17 @@ contract StrictRandomHandler is Test {
                 string.concat("NAV moved by ", vm.toString(nav1 - nav0), ", expected ", vm.toString(expected))
             );
         }
+    }
+
+    /// @dev A part of a platform trading fee sent to `to` in this call (the platform's or the leader referrer's).
+    function _noteFee(address to, uint256 fee) internal {
+        c.fees += fee;
+        if (feesTo[to] == 0) {
+            feeRecipients.push(to);
+            recipientSpotBefore[to] = core.readSpotBalance(to, 0).total;
+        }
+        feesTo[to] += fee;
+        tradeFeesSent += fee;
     }
 
     /// @dev Platform trading fees sent this block that HyperCore did not deliver (the chaos writer dropped the class

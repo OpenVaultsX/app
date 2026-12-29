@@ -146,7 +146,8 @@ def deploy():
             env = {**os.environ, "FOUNDRY_BROADCAST": logs, "FOUNDRY_CACHE_PATH": logs, "OWNER": W1,
                    "CREATION_FEE": "1500000000000000", "MIN_CORE_GAS": "50000000000000000", "PLATFORM_ENTRY_FEE_PPM": "100", "PLATFORM_TRADE_FEE_BPS": "1", "PLATFORM_FEE_SHARE_BPS": "500",
                    "ACCOUNT_ENTRY_FEE_BPS": "1", "BUILDER": "0x" + "0" * 40, "BUILDER_MAX_FEE_RATE": "50",
-                   "REFERRAL_CREATION_SHARE_BPS": "5000", "REFERRAL_ENTRY_SHARE_BPS": "10000", "REFERRAL_PERF_SHARE_BPS": "6000"}
+                   "REFERRAL_CREATION_SHARE_BPS": "3000", "REFERRAL_ENTRY_SHARE_BPS": "3000", "REFERRAL_PERF_SHARE_BPS": "3000",
+                   "REFERRAL_TRADE_SHARE_BPS": "3000", "REFERRAL_DURATION_DAYS": "365", "REFEREE_DISCOUNT_DAYS": "30"}
             subprocess.run(["forge", "script", "script/Deploy.s.sol", "--rpc-url", RPC, "--broadcast", "--slow", "--unlocked",
                             "--sender", W1], cwd=CONTRACTS, env=env, check=True, stdout=subprocess.DEVNULL, stdin=subprocess.DEVNULL)
         new = open(path).read()

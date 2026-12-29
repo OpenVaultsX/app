@@ -11,10 +11,6 @@ interface IOpenVault {
     /// @notice `approveBuilder` sent HyperCore an approval of the platform's current builder fee: up to `maxFeeRate`
     ///         (tenths of a basis point) for `builder`.
     event BuilderApproved(address indexed builder, uint64 maxFeeRate);
-    /// @notice The vault sent HyperCore its approval of the leader referrer's builder fee (`referrerBuilder`, up to
-    ///         `maxFeeRate` tenths of a basis point): at activation, and again whenever the leader calls
-    ///         `approveBuilder`. Never a different address or rate.
-    event ReferrerBuilderApproved(address indexed builder, uint64 maxFeeRate);
     /// @notice Shares minted for a deposit (`assets` after the platform fee) at `price`.
     event Deposited(address indexed user, uint256 assets, uint256 shares, uint256 price);
     /// @notice Shares burned for a withdrawal: `assets` owed, `closeNotional` of positions closed for it at a
@@ -57,6 +53,9 @@ interface IOpenVault {
     /// @notice Strict mode: the platform's trading fee `fee` (USDC, 6 decimals) on an order of `notional` on `asset`
     ///         was sent from the vault's HyperCore account to the platform's (`to`) in the same call.
     event PlatformTradeFeePaid(uint32 indexed asset, uint256 notional, uint256 fee, address to);
+    /// @notice Strict mode: `referrer` (the vault's leader referrer) was sent `amount` USDC of the platform's trading
+    ///         fee on an order on `asset`, from the vault's HyperCore account to theirs, in the same call.
+    event ReferralTradeFeePaid(address indexed referrer, uint32 indexed asset, uint256 amount);
     event OrderCancelled(uint32 indexed asset, uint128 cloid);
     event MarketAdded(uint32 indexed asset);
     /// @notice Strict mode: listed market `asset` may hold something now (an order that may open it or buy it), so

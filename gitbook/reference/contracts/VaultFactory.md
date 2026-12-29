@@ -11,8 +11,8 @@ Source: `src/VaultFactory.sol:36`
 
 | Function | Restrictions | What it does |
 |---|---|---|
-| `createVault(tuple, uint256, bytes32)` | takes HYPE | Creates a vault led by the caller. Pulls `seed` USDC from the caller. A referrer the router keeps for the caller becomes the vault's leader referrer (see the overload with a code). |
-| `createVault(tuple, uint256)` | takes HYPE | Creates a vault led by the caller. Pulls `seed` USDC from the caller. A referrer the router keeps for the caller becomes the vault's leader referrer (see the overload with a code). |
+| `createVault(tuple, uint256, bytes32)` | takes HYPE | Creates a vault led by the caller. Pulls `seed` USDC from the caller. An active referrer the router keeps for the caller becomes the vault's leader referrer (see the overload with a code). |
+| `createVault(tuple, uint256)` | takes HYPE | Creates a vault led by the caller. Pulls `seed` USDC from the caller. An active referrer the router keeps for the caller becomes the vault's leader referrer (see the overload with a code). |
 | `vaults()` | read-only | — |
 | `vaultCount()` | read-only | — |
 | `limits()` | read-only | — |
@@ -76,7 +76,7 @@ Source: `src/VaultFactory.sol:36`
 | `builder` | `address` | — |
 | `builderMaxFeeRate` | `uint64` | — |
 | `platformEntryFeePpm` | `uint32` | Platform fee on deposits into new vaults, in millionths (1 = 0.0001%); 0 until the owner sets it. |
-| `referralShares` | `uint16, uint16, uint16` | Referrers' shares of the platform's fees (ReferralShares), for new vaults (the creation share for vaults created from now on); each at most MAX_REFERRAL_SHARE_BPS. Taken out of the platform's part: what leaders and depositors pay is the same with or without a code. |
+| `referralShares` | `uint16, uint16, uint16, uint16` | Referrers' shares of the platform's fees (ReferralShares), for new vaults (the creation share for vaults created from now on); each at most MAX_REFERRAL_SHARE_BPS. Taken out of the platform's part: what leaders and depositors pay is the same with or without a code. |
 | `creationPaused` | `bool` | When true nobody can create a vault. Existing vaults are unaffected. |
 | `modeEnabled` | `bool` | — |
 | `isVault` | `bool` | — |

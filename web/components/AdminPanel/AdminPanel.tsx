@@ -16,6 +16,7 @@ import FactoryCard from './FactoryCard';
 import FixedCard from './FixedCard';
 import OwnerBadge from './OwnerBadge';
 import PlatformShares from './PlatformShares';
+import ReferralTermsCard from './ReferralTermsCard';
 import TreasuryCard from './TreasuryCard';
 import TunablesCard from './TunablesCard';
 import type { Send } from './admin';
@@ -64,6 +65,10 @@ const AdminPanel: React.FC = () => {
         pending={tx.pending}
       />
       <AccountsCard
+        send={send}
+        pending={tx.pending}
+      />
+      <ReferralTermsCard
         send={send}
         pending={tx.pending}
       />

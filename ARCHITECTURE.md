@@ -41,7 +41,7 @@ here talks to Elysium.
 | `CoreOrders` | External library: closes a fraction of a perp position (reduce-only IOC priced off the worse of oracle and mark) and of tracked spot and HyperCore vault balances, for `withdraw`, `processWithdrawal`, `closeFor` and `emergencyClose`, and sells untracked spot tokens after a stop (`sellUntrackedSpot`); oracle price-band check; HyperCore tick rounding. |
 | `VaultFactory` | Validates params (caps include `MAX_CLOSE_SLIPPAGE_BPS` 3%, `MAX_PRICE_BAND_BPS` 2%, `MAX_LOCKUP` 7 days, `MAX_LIQUIDITY_BUFFER_BPS` 20%; a strict vault's exposure cap from `MIN_EXPOSURE_BPS` 1x to `NO_EXPOSURE_CAP_BPS` 50x, which means no cap; no cap on the length of a strict market list; when the clone initializes, each strict perp market is read with `perpAssetInfo`, so an unknown id reverts), takes the creation fee in HYPE, clones and initializes vaults. Owner (multisig) sets platform settings for new vaults, including the strict-mode spot allowlist (`setSpotMarket`), and the platform parameters every vault reads live (`setTunables`: smallest withdrawal, taker fee, widest closing band, wait between closing rounds, longest trading-key validity, HyperCore credit window), each within bounds fixed in the factory. |
 | `FeeRouter` | Platform treasury: holds HYPE creation fees, the optional USDC fee on deposits (`setPlatformEntryFee`, in millionths, new vaults only, max 1%) and performance-fee shares, each less the referrer's part. Only the owner withdraws (`withdrawHype`, `withdraw`, `redeemVaultShares`). |
-| `ReferralRouter` | Referral codes (anyone registers one, first come first served, one per address), each address's one-time referrer (set by the user, or by a vault from the code passed with a deposit; vaults are registered by allowed factories), and the USDC/HYPE owed to code owners, credited by vaults and the factory when a platform fee is paid and claimed at will. The owner only allowlists factories. Design: `docs/design/REFERRALS.md`. |
+| `ReferralRouter` | Referral codes (anyone registers one, first come first served, one per address), each address's referrer for a term (set by the user, or by a vault from the code passed with a deposit; vaults are registered by allowed factories), and the USDC/HYPE owed to code owners, credited by vaults and the factory when a platform fee is paid and claimed at will. The owner allowlists factories and sets the binding term and the referee's fee-free period (`setReferralTerms`). Reference: `gitbook/reference/contracts/ReferralRouter.md`. |
 | `VaultAccountFactory`, `VaultAccount` | One personal HyperCore account per user for depositing into Hyperliquid's own vaults. The first deposit creates the account and only arrives (HyperCore refuses actions from an account created in the same block); anyone calls `investPending()` from the next block to put it into the vault the owner chose. Later deposits go in at once. The exit takes three calls: the owner's `withdraw` (out of the vault; HyperCore runs a vault transfer seconds after the block, behind every other action, knowledge W8), the owner's `collect` once the money shows on HyperCore (perp to spot to HyperEVM), and anyone's `claim` (to the owner's wallet). |
 | `VaultProfiles` | Each vault's showcase text (name, headline, pitch, links, avatar, accent, which figures to show large), set and cleared only by the leader of a vault the factory created (`isVault`, `leader()` read on each call). Lengths and URL schemes checked on-chain, an event per change. No owner, no fee, no upgrade; vaults never read it. The site's `/vault/<address>/welcome` shows it beside figures read from the vault and HyperCore. |
 
@@ -51,7 +51,8 @@ here talks to Elysium.
 ```
 leader → factory.createVault{value: creationFee + HYPE for Core gas}(params, seed USDC)
   factory: creationFee HYPE → FeeRouter (less the leader referrer's share → ReferralRouter, when a code was passed),
-           seed → clone, clone.initialize() (the code's owner is the vault's leaderReferrer for good)
+           seed → clone, clone.initialize() (the leader's referrer on the router is the vault's leaderReferrer,
+           until that binding runs out)
   vault: mints seed shares (minus dead shares), bridges the whole seed to its Core perp account (the first credit
          creates the account, HyperCore keeps 1 USDC; the rest is margin at once), bridges gas HYPE
 from the next block, the first call that needs it (deposit, withdrawal, order, stop, recover) activates the
@@ -60,8 +61,7 @@ address is predictable, so its HyperCore account may exist already) and while th
 more than MAX_ACTIVATION_CUT (1 USDC, the account fee): the seed is still on its way
   leader's shares cut to what the seed is worth on Core: the share price starts at exactly 1 (HyperCore's account
   fee comes out of the seed; sharePrice() reports that price before activation too)
-  CoreWriter setAbstraction(standard) · approveBuilderFee(platform builder) · approveBuilderFee(leader referrer, if any)
-  · addApiWallet(leader key) [Agent mode]
+  CoreWriter setAbstraction(standard) · approveBuilderFee(platform builder) · addApiWallet(leader key) [Agent mode]
 browser: the new API key signs setReferrer(platform code) on the Hyperliquid API   [Agent mode, best effort]
   (no CoreWriter action sets a referrer; the platform earns 10% of the vault's fees, the vault pays 4% less)
 ```

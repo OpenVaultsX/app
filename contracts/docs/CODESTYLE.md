@@ -21,7 +21,7 @@ src/
                         CoreRecovery — external, linked at deploy, keep the vault and its modules under 24 KB
   VaultFactory.sol      creation + platform settings and tunables
   FeeRouter.sol         platform revenue
-  ReferralRouter.sol    referral codes, one-time referrers, referrers' balances (docs/design/REFERRALS.md)
+  ReferralRouter.sol    referral codes, referrers (bindings with a term), referrers' balances
   VaultAccount(Factory) per-depositor accounts; VaultProfiles leader profiles
   interfaces/           IOpenVault: events, errors, external API
   types/VaultTypes.sol  shared structs and enums
@@ -52,13 +52,14 @@ script/Deploy.s.sol         writes deployments/<chainId>.json
 - `nonReentrant` on every function that moves USDC or shares.
 
 ## Contract size
-`OpenVault` runtime is ~24.5 KB, `OpenVaultQueue` ~23.8 KB, `OpenVaultOps` ~22.0 KB, `OpenVaultStop` ~21.8 KB and
-`OpenVaultHolders` ~21.2 KB (limit 24.576 KB). `claimHeld`, `checkpoint` and the distribution run in
+`OpenVault` runtime is 24,424 B, about 150 B under the 24,576 B limit (EIP-170): a new public getter or stub costs
+40–60 B, so anything bigger goes into a module or a library. `OpenVaultQueue` ~23.9 KB, `OpenVaultOps` ~22.1 KB,
+`OpenVaultStop` ~21.7 KB and `OpenVaultHolders` ~21.3 KB. `claimHeld`, `checkpoint` and the distribution run in
 `OpenVaultHolders`, `emergencyCancel`, `prune`, `approveBuilder` and the leader's NAV-list functions (`addPerpDex`,
 `trackSpot`, `trackCoreVault` and their reverse) in `OpenVaultStop` and the checks of
 `sellUntrackedSpot` in `CoreOrders.sellOffList` for size only; non-Ops modules activate the vault by calling its own
 `activate` (the code lives in Ops). New logic goes into `libraries/` or the module with room; check with
-`forge build src --sizes`.
+`forge build --skip test --sizes` (production contracts only; the test harnesses are over the limit by design).
 
 ## Tests
 - Offline simulator: `CoreSimulatorLib.init()` + `hyperCore.setUseRealL1Read(false)` — no RPC, CI-safe.
