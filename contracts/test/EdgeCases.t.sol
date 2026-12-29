@@ -389,7 +389,8 @@ contract FactoryEdgeCasesTest is VaultTestBase {
             address(0),
             0,
             address(referralRouter),
-            _referralShares()
+            _referralShares(),
+            0
         );
         vm.expectRevert(VaultFactory.ZeroAddress.selector);
         new VaultFactory(
@@ -403,7 +404,8 @@ contract FactoryEdgeCasesTest is VaultTestBase {
             address(0),
             0,
             address(referralRouter),
-            _referralShares()
+            _referralShares(),
+            0
         );
         vm.expectRevert(abi.encodeWithSelector(VaultFactory.InvalidParams.selector, "platformFeeShareBps"));
         new VaultFactory(
@@ -417,7 +419,8 @@ contract FactoryEdgeCasesTest is VaultTestBase {
             address(0),
             0,
             address(referralRouter),
-            _referralShares()
+            _referralShares(),
+            0
         );
         vm.expectRevert(abi.encodeWithSelector(VaultFactory.InvalidParams.selector, "platformEntryFeePpm"));
         new VaultFactory(
@@ -431,7 +434,8 @@ contract FactoryEdgeCasesTest is VaultTestBase {
             address(0),
             0,
             address(referralRouter),
-            _referralShares()
+            _referralShares(),
+            0
         );
         VaultFactory withEntryFee = new VaultFactory(
             implementation,
@@ -444,12 +448,24 @@ contract FactoryEdgeCasesTest is VaultTestBase {
             address(0),
             0,
             address(referralRouter),
-            _referralShares()
+            _referralShares(),
+            0
         );
         assertEq(withEntryFee.platformEntryFeePpm(), 5);
         vm.expectRevert(VaultFactory.ZeroAddress.selector);
         new VaultFactory(
-            implementation, owner, payable(address(feeRouter)), 0, 0, 0, 0, address(0), 0, address(0), _referralShares()
+            implementation,
+            owner,
+            payable(address(feeRouter)),
+            0,
+            0,
+            0,
+            0,
+            address(0),
+            0,
+            address(0),
+            _referralShares(),
+            0
         );
         vm.expectRevert(abi.encodeWithSelector(VaultFactory.InvalidParams.selector, "referralPerfShareBps"));
         new VaultFactory(
@@ -463,7 +479,8 @@ contract FactoryEdgeCasesTest is VaultTestBase {
             address(0),
             0,
             address(referralRouter),
-            ReferralShares({creationBps: 0, entryBps: 0, perfBps: 10_001})
+            ReferralShares({creationBps: 0, entryBps: 0, perfBps: 10_001}),
+            0
         );
     }
 

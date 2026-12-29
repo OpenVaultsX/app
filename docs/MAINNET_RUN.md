@@ -343,6 +343,15 @@ then after (released; the second order goes through). Client ids are never reuse
 | T6.7 | Create a vault `L3` with a leader referral code whose owner `R` is an EOA in standard mode with ≥ 100 USDC of perp account value; after activation read `referrerBuilder()` and `info` `maxBuilderFee` for (vault, `R`) and for (vault, `B`) | `referrerBuilder() == R`; both approvals present at the factory's rate: HyperCore keeps one approval per builder (knowledge V10: up to ten per account), the second did not revoke the first |
 | T6.8 | `K1` order on `L3` with `builder: {b: R, f}`, then one with `builder: {b: B, f}`; `X` calls `approveBuilder()` after the Safe set a new platform builder | both orders fill and credit their builder; the platform's approval moves to the new builder, `referrerBuilder()` unchanged; the site terminal sends `R`, and `B` once `R`'s perp value is under 100 USDC |
 
+**T6b. Platform trading fee on a public vault** (vault `L1`, strict; `B` the platform builder)
+
+| Step | Action                                                                                         | Expected                                                                                          |
+| ---- | ---------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| T6b.1 | Leader sends a market order (tif Ioc) of about 100 USD through the site; read `B`'s spot USDC before and after | `PlatformTradeFeePaid(asset, notional, fee, B)` in the receipt with fee = notional × `platformTradeFeeBps` / 10000; `B`'s spot USDC up by the fee a few seconds later (actions 7 then 6 ran in order, both from a contract: knowledge W2, TESTNET_CHECKLIST 24) |
+| T6b.2 | A resting order (Gtc) with `chargeLimitOrders` false, then the Safe sets it true and another Gtc goes out | first: no event, `B` unchanged; second: event and the fee |
+| T6b.3 | A withdrawal that closes positions, and the stop's closes                                       | no `PlatformTradeFeePaid`, `B` unchanged                                                          |
+| T6b.4 | `netAssets()` right after the order's block and one block later                                | the fee is off the NAV in both (knowledge P2: taken off at once, not twice)                      |
+
 **T7. Tunables** (Safe; vault `L1`)
 
 | Step | Action                                                                                          | Expected                                                                  |

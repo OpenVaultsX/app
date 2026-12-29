@@ -8,7 +8,6 @@ import {CoreWriterLib} from "@hyper-evm-lib/src/CoreWriterLib.sol";
 import {PrecompileLib} from "@hyper-evm-lib/src/PrecompileLib.sol";
 import {HLConstants} from "@hyper-evm-lib/src/common/HLConstants.sol";
 
-import {ISpotAllowlist} from "./interfaces/IOpenVault.sol";
 import {CoreOrders} from "./libraries/CoreOrders.sol";
 import {CoreValuation} from "./libraries/CoreValuation.sol";
 import {NO_EXPOSURE_CAP_BPS} from "./types/Constants.sol";
@@ -119,6 +118,10 @@ contract OpenVaultOps is OpenVaultBase {
         lastOrderBlock = uint64(block.number);
         CoreWriterLib.placeLimitOrder(asset, isBuy, limitPx, sz, reduceOnly, tif, cloid);
         emit OrderPlaced(asset, isBuy, limitPx, sz, reduceOnly, cloid);
+        // The platform's trading fee on the order, sent to the platform's HyperCore account (the builder's) in this
+        // call and off the NAV at once (CoreOrders.platformTradeFee; the vault's own closes pay none).
+        uint256 fee = CoreOrders.platformTradeFee(asset, limitPx, sz, tif, factory, builder);
+        if (fee > 0) _noteTradeFeeOut(fee);
     }
 
     /// @dev Checks an order against the band and the size cap and, for a perp order that may open, the exposure cap.
@@ -184,11 +187,6 @@ contract OpenVaultOps is OpenVaultBase {
         }
     }
 
-    /// @dev Strict mode: the active set (perps and spot tokens) has room for one more asset.
-    function _requireRoom() internal view {
-        if (_active.length + _trackedSpots.length >= MAX_ACTIVE) revert TooManyOpen(MAX_ACTIVE);
-    }
-
     /// @dev See OpenVault.cancelOrder.
     function cancelOrder(uint32 asset, uint128 cloid) external whenActivated {
         _onlyTrader();
@@ -239,68 +237,5 @@ contract OpenVaultOps is OpenVaultBase {
         // Leader activity: a closing cost is not measured across it (the move itself leaves the account's USD alone).
         lastOrderBlock = uint64(block.number);
         CoreWriterLib.transferUsdClass(usd, toPerp);
-    }
-
-    /// @dev See OpenVault.addPerpDex.
-    function addPerpDex(uint32 dex) external onlyLeader notEmergency {
-        // A strict vault uses only the HIP-3 dexes of the markets it listed at creation.
-        if (mode == TradingMode.Strict && dex != 0 && !_listedDex[dex]) revert MarketNotAllowed(dex);
-        _whenListsFixed();
-        _trackPerpDex(dex);
-    }
-
-    /// @dev See OpenVault.removePerpDex.
-    function removePerpDex(uint32 dex) external onlyLeader notEmergency {
-        if (mode != TradingMode.Agent) revert WrongMode();
-        if (!CoreValuation.removeDex(_perpDexes, _isPerpDex, dex, 0)) revert CannotPrune();
-    }
-
-    /// @dev See OpenVault.untrackSpot.
-    function untrackSpot(uint64 token) external onlyLeader notEmergency {
-        if (mode != TradingMode.Agent) revert WrongMode();
-        CoreValuation.untrackSpot(_trackedSpots, _isTrackedSpot, token, 0);
-    }
-
-    /// @dev See OpenVault.untrackCoreVault.
-    function untrackCoreVault(address vault) external onlyLeader notEmergency {
-        CoreValuation.removeVault(_coreVaults, _isCoreVault, vault);
-    }
-
-    /// @dev See OpenVault.trackSpot.
-    function trackSpot(uint64 token, uint64 spotIndex) external onlyLeader notEmergency {
-        if (CoreValuation.spotToken(spotIndex) != token) revert SpotMismatch(token, spotIndex);
-        _whenListsFixed();
-        // Only pairs mapped to a perp oracle: a token the leader can price on a thin book of their own would let them
-        // raise the NAV at will. A strict vault takes only the spot markets it listed at creation, at the oracle it
-        // stored then; an Agent-mode vault only pairs the factory set before the vault was created, so a mapping
-        // the platform changes later never reaches an existing vault.
-        uint32 asset = SPOT_ASSET_OFFSET + uint32(spotIndex);
-        uint32 oracle;
-        if (mode == TradingMode.Strict) {
-            // A strict vault counts a listed token from its first buy by itself; the leader may count it earlier.
-            if (_listedSpot[asset].oracle == 0) revert MarketNotAllowed(asset);
-            AssetState storage state = _assetState[asset];
-            if (state.active) return;
-            _requireRoom();
-            state.active = true;
-            _trackSpot(_listedSpot[asset]);
-            emit MarketActivated(asset);
-            return;
-        } else if (ISpotAllowlist(factory).spotMarketSetAt(spotIndex) < createdBlock) {
-            oracle = ISpotAllowlist(factory).spotOracle(spotIndex);
-        }
-        if (oracle == 0) revert MarketNotAllowed(asset);
-        _trackSpot(CoreValuation.spotOf(spotIndex, oracle));
-    }
-
-    /// @dev See OpenVault.trackCoreVault.
-    function trackCoreVault(address vault) external onlyLeader notEmergency {
-        if (_isCoreVault[vault]) return;
-        _whenListsFixed();
-        if (_coreVaults.length >= MAX_CORE_VAULTS) revert TooMany();
-        PrecompileLib.userVaultEquity(address(this), vault);
-        _isCoreVault[vault] = true;
-        _coreVaults.push(vault);
-        emit CoreVaultTracked(vault);
     }
 }

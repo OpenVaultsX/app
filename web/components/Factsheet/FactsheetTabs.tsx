@@ -407,6 +407,17 @@ const Terms: React.FC<Props> = ({ vault, details, stat }) => {
           {row(t('terms.performance'), formatBps(details.performanceFeeBps), t('terms.performanceHelp'))}
           {row(t('terms.entry'), formatBps(details.entryFeeBps), t('terms.entryHelp'))}
           {row(t('terms.platformEntry'), formatPpm(details.platformEntryFeePpm), t('terms.platformEntryHelp'))}
+          {strict && details.features.tradeFee
+            ? row(
+                t('terms.tradeFee'),
+                tunables
+                  ? t(tunables.chargeLimitOrders ? 'terms.tradeFeeAll' : 'terms.tradeFeeMarket', {
+                      fee: formatBps(tunables.platformTradeFeeBps),
+                    })
+                  : '—',
+                t('terms.tradeFeeHelp', { max: formatBps(Number(F.MAX_PLATFORM_TRADE_FEE_BPS)) }),
+              )
+            : null}
           {row(t('terms.close'), formatBps(details.closeFeeBps), t('terms.closeHelp'))}
           {strict ? row(t('terms.slippage'), formatBps(details.closeSlippageBps), t('terms.slippageHelp')) : null}
           {row(

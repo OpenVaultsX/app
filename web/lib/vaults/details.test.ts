@@ -34,7 +34,12 @@ describe('parseVaultDetails', () => {
       reads({ state, platformEntryFeePpm: 100, referrerBuilder: REFERRER, referrerBuilderMaxFeeRate: 50n }),
     );
     expect(details?.platformEntryFeePpm).toBe(100);
-    expect(details?.features).toEqual({ referralCodes: true, referrerBuilder: true, entryFeePpm: true });
+    expect(details?.features).toEqual({
+      referralCodes: true,
+      referrerBuilder: true,
+      entryFeePpm: true,
+      tradeFee: true,
+    });
     expect(details?.referrerBuilder).toBe(REFERRER);
     expect(details?.referrerBuilderMaxFeeRate).toBe(50);
   });
@@ -42,7 +47,12 @@ describe('parseVaultDetails', () => {
   it('reads a vault of an earlier factory: fee from basis points, referral features off', () => {
     const details = parseVaultDetails(reads({ state, platformEntryFeeBps: 1, builderMaxFeeRate: 50n }));
     expect(details?.platformEntryFeePpm).toBe(100);
-    expect(details?.features).toEqual({ referralCodes: false, referrerBuilder: false, entryFeePpm: false });
+    expect(details?.features).toEqual({
+      referralCodes: false,
+      referrerBuilder: false,
+      entryFeePpm: false,
+      tradeFee: false,
+    });
     expect(details?.referrerBuilder).toBe(zeroAddress);
     expect(details?.builderMaxFeeRate).toBe(50);
   });

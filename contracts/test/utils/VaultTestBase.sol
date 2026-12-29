@@ -111,7 +111,8 @@ abstract contract VaultTestBase is Test {
             builder,
             BUILDER_MAX_FEE,
             address(referralRouter),
-            _referralShares()
+            _referralShares(),
+            0
         );
         vm.prank(owner);
         referralRouter.setFactory(address(factory), true);

@@ -31,8 +31,8 @@ import {OpenVaultBase} from "./OpenVaultBase.sol";
 /// @dev Deployed as an EIP-1167 clone by VaultFactory. Deposits and withdrawals are priced at once at the live share
 ///      price (NAV read from HyperCore precompiles); a withdrawal closes its share of every position, and each is paid
 ///      once the USDC is on HyperEVM. Withdrawals and the distribution after a stop are forwarded to OpenVaultQueue,
-///      the leader and trading functions to OpenVaultOps, the stop, recovery, `prune`, `reactivate` and
-///      `approveBuilder` to OpenVaultStop, and deposits and the distribution after a stop to OpenVaultHolders (all
+///      the leader and trading functions to OpenVaultOps, the stop, recovery, `prune`, `reactivate`,
+///      `approveBuilder` and the leader's changes to what the NAV counts to OpenVaultStop, and deposits and the distribution after a stop to OpenVaultHolders (all
 ///      shared by every vault), by DELEGATECALL; their code is there.
 contract OpenVault is OpenVaultBase, IOpenVaultCore {
     using SafeERC20 for IERC20;
@@ -296,7 +296,11 @@ contract OpenVault is OpenVaultBase, IOpenVaultCore {
     ///         rules. The leader or the trading key (`setTrader`). An order that may open a perp position or buy a token
     ///         makes its market active (read by every NAV, mark check and close until `prune`); a resting one
     ///         (not IOC) needs a client order id of its own, by which `cancelOrder` releases it. A client id (not 0)
-    ///         is used once: an order naming one used before reverts `CloidRequired` (`cloidPlaced`).
+    ///         is used once: an order naming one used before reverts `CloidRequired` (`cloidPlaced`). A market order
+    ///         (tif Ioc) pays the platform's trading fee, the factory's `tunables().platformTradeFeeBps` of its
+    ///         notional (size × limit price; a resting order too when `chargeLimitOrders` is on), sent from the
+    ///         vault's HyperCore account to the platform's (`builder`) in the same call and taken off the NAV at once
+    ///         (`PlatformTradeFeePaid`); the vault's own closes for withdrawals and the stop pay none.
     // Spot orders are banded by the oracle of the perp the factory mapped to the same coin.
     function placeOrder(uint32, bool, uint64, uint64, bool, uint8, uint128) external {
         _delegate(OPS);
@@ -355,12 +359,12 @@ contract OpenVault is OpenVaultBase, IOpenVaultCore {
     ///         do `trackSpot`, `trackCoreVault` and `recover`.
     /// @dev Reads the dex once, so one that does not exist reverts here instead of breaking every later NAV read.
     function addPerpDex(uint32) external {
-        _delegate(OPS);
+        _delegate(STOP);
     }
 
     /// @notice Agent mode: the leader stops counting HIP-3 dex `dex` once it holds no position and no USDC.
     function removePerpDex(uint32) external {
-        _delegate(OPS);
+        _delegate(STOP);
     }
 
     /// @notice Counts a non-USDC spot token in the NAV at the oracle of the same coin's perp.
@@ -368,22 +372,22 @@ contract OpenVault is OpenVaultBase, IOpenVaultCore {
     /// @dev `spotIndex` must be the token's own market against USDC: pricing a token by another pair's price would
     ///      let a worthless token count as BTC.
     function trackSpot(uint64, uint64) external {
-        _delegate(OPS);
+        _delegate(STOP);
     }
 
     /// @notice Agent mode: the leader stops counting spot token `token` once the vault holds none of it.
     function untrackSpot(uint64) external {
-        _delegate(OPS);
+        _delegate(STOP);
     }
 
     /// @notice Counts the vault's equity in a HyperCore vault (e.g. HLP) in the NAV. Leader only.
     function trackCoreVault(address) external {
-        _delegate(OPS);
+        _delegate(STOP);
     }
 
     /// @notice The leader stops counting HyperCore vault `vault` once the vault's equity in it is zero.
     function untrackCoreVault(address) external {
-        _delegate(OPS);
+        _delegate(STOP);
     }
 
     /// @notice Turns on the emergency stop and, in the same transaction, cancels the resting orders given

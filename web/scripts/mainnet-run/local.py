@@ -144,7 +144,7 @@ def deploy():
             if os.path.exists(compiled):  # saves compiling everything again
                 shutil.copy(compiled, logs)
             env = {**os.environ, "FOUNDRY_BROADCAST": logs, "FOUNDRY_CACHE_PATH": logs, "OWNER": W1,
-                   "CREATION_FEE": "1500000000000000", "MIN_CORE_GAS": "50000000000000000", "PLATFORM_ENTRY_FEE_PPM": "100", "PLATFORM_FEE_SHARE_BPS": "500",
+                   "CREATION_FEE": "1500000000000000", "MIN_CORE_GAS": "50000000000000000", "PLATFORM_ENTRY_FEE_PPM": "100", "PLATFORM_TRADE_FEE_BPS": "1", "PLATFORM_FEE_SHARE_BPS": "500",
                    "ACCOUNT_ENTRY_FEE_BPS": "1", "BUILDER": "0x" + "0" * 40, "BUILDER_MAX_FEE_RATE": "50",
                    "REFERRAL_CREATION_SHARE_BPS": "5000", "REFERRAL_ENTRY_SHARE_BPS": "10000", "REFERRAL_PERF_SHARE_BPS": "6000"}
             subprocess.run(["forge", "script", "script/Deploy.s.sol", "--rpc-url", RPC, "--broadcast", "--slow", "--unlocked",

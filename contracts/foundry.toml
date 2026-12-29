@@ -15,6 +15,9 @@ remappings = [
   "@hyper-evm-lib/=lib/hyper-evm-lib/",
   "forge-std/=lib/forge-std/src/",
 ]
+# The liveness drive of the strict random campaign (afterInvariant.settleAll) outruns the default per-test gas limit
+# (2^30) on some seeds before any contract does, as in the ci and deep profiles.
+gas_limit = "18446744073709551615"
 
 [profile.default.fuzz]
 runs = 256

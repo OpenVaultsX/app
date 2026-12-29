@@ -3637,6 +3637,37 @@ export const openVaultAbi = [
   },
   {
     "type": "event",
+    "name": "PlatformTradeFeePaid",
+    "inputs": [
+      {
+        "name": "asset",
+        "type": "uint32",
+        "indexed": true,
+        "internalType": "uint32"
+      },
+      {
+        "name": "notional",
+        "type": "uint256",
+        "indexed": false,
+        "internalType": "uint256"
+      },
+      {
+        "name": "fee",
+        "type": "uint256",
+        "indexed": false,
+        "internalType": "uint256"
+      },
+      {
+        "name": "to",
+        "type": "address",
+        "indexed": false,
+        "internalType": "address"
+      }
+    ],
+    "anonymous": false
+  },
+  {
+    "type": "event",
     "name": "PositionsReduced",
     "inputs": [
       {
@@ -4417,6 +4448,11 @@ export const vaultFactoryAbi = [
             "internalType": "uint16"
           }
         ]
+      },
+      {
+        "name": "platformTradeFeeBps_",
+        "type": "uint16",
+        "internalType": "uint16"
       }
     ],
     "stateMutability": "nonpayable"
@@ -4606,6 +4642,19 @@ export const vaultFactoryAbi = [
   {
     "type": "function",
     "name": "MAX_PLATFORM_FEE_SHARE_BPS",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint16",
+        "internalType": "uint16"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "MAX_PLATFORM_TRADE_FEE_BPS",
     "inputs": [],
     "outputs": [
       {
@@ -5588,6 +5637,16 @@ export const vaultFactoryAbi = [
             "name": "coreCreditBlocks",
             "type": "uint16",
             "internalType": "uint16"
+          },
+          {
+            "name": "platformTradeFeeBps",
+            "type": "uint16",
+            "internalType": "uint16"
+          },
+          {
+            "name": "chargeLimitOrders",
+            "type": "bool",
+            "internalType": "bool"
           }
         ]
       }
@@ -5698,6 +5757,16 @@ export const vaultFactoryAbi = [
             "name": "coreCreditBlocks",
             "type": "uint16",
             "internalType": "uint16"
+          },
+          {
+            "name": "platformTradeFeeBps",
+            "type": "uint16",
+            "internalType": "uint16"
+          },
+          {
+            "name": "chargeLimitOrders",
+            "type": "bool",
+            "internalType": "bool"
           }
         ]
       }
@@ -6060,6 +6129,16 @@ export const vaultFactoryAbi = [
             "name": "coreCreditBlocks",
             "type": "uint16",
             "internalType": "uint16"
+          },
+          {
+            "name": "platformTradeFeeBps",
+            "type": "uint16",
+            "internalType": "uint16"
+          },
+          {
+            "name": "chargeLimitOrders",
+            "type": "bool",
+            "internalType": "bool"
           }
         ]
       }

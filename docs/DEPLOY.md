@@ -127,7 +127,7 @@ is no `transferOwnership` / `acceptOwnership` step.
 | Builder fee                | `BUILDER_MAX_FEE_RATE` (≤ 100 tenths of a bp) and the site's `NEXT_PUBLIC_BUILDER_FEE` (≤ the max rate) agreed.                                                                                                              |
 | Safe signers               | Enough signers of `0x4fa302ae934f2ED6d0437dE9A1D79B951091911e` available for two batches (allowlist; owner calls), and HYPE on the signer that executes.                                                                     |
 | Code                       | `feat/referral-codes` merged and the full test suite green (`forge test`); deploy from that commit and write it down. `forge build` must compile, tests included, before `forge verify-contract` runs.                       |
-| Referral shares            | `REFERRAL_CREATION_SHARE_BPS=5000`, `REFERRAL_ENTRY_SHARE_BPS=10000`, `REFERRAL_PERF_SHARE_BPS=6000` (owner's defaults, 2026-12-28) and `PLATFORM_ENTRY_FEE_PPM=100` in the env file; each ≤ 10000 or the script stops. |
+| Referral shares            | `REFERRAL_CREATION_SHARE_BPS=5000`, `REFERRAL_ENTRY_SHARE_BPS=10000`, `REFERRAL_PERF_SHARE_BPS=6000` (owner's defaults, 2026-12-28), `PLATFORM_ENTRY_FEE_PPM=100` and `PLATFORM_TRADE_FEE_BPS=1` (strict vaults' market orders; a tunable, ≤ 10) in the env file; each share ≤ 10000 or the script stops. |
 | Earlier factories          | `OLD_FACTORY` lists the factories to pause (comma-separated). `cast call <factory> "creationPaused()(bool)"` on the first one tells whether the Safe paused it already; drop a paused one from the list. |
 | Allowlist                  | `contracts/script/allowlist/mainnet.json` reviewed: 15 spot pairs (incl. the reviewed aliases HSEI, HTAO, ONEAR, XMR2, HXMR) and 3 HIP-3 dexes (xyz 1, para 8, io 10). Re-run `python3 -I scripts/allowlist.py mainnet` and diff if it is days old. |
 
@@ -143,7 +143,7 @@ set -a; . ../deploy/.env.mainnet; set +a
 `deploy/mainnet.env` keeps the values the first platform was deployed with (`run.py production`); the new factory
 takes its own from the example file. Values to fill or confirm (all in the example file, explained in
 `docs/PARAMETERS.md` section 1): `OWNER` (the Safe), `CREATION_FEE`, `MIN_CORE_GAS`, `PLATFORM_FEE_SHARE_BPS`,
-`PLATFORM_ENTRY_FEE_PPM` (millionths), `REFERRAL_CREATION_SHARE_BPS`, `REFERRAL_ENTRY_SHARE_BPS`,
+`PLATFORM_ENTRY_FEE_PPM` (millionths), `PLATFORM_TRADE_FEE_BPS` (bps, ≤ 10), `REFERRAL_CREATION_SHARE_BPS`, `REFERRAL_ENTRY_SHARE_BPS`,
 `REFERRAL_PERF_SHARE_BPS` (the owner's defaults are in the example file), **`BUILDER`** (an EOA),
 `BUILDER_MAX_FEE_RATE`, `FEE_ROUTER`, `ACCOUNT_FACTORY`, `REFERRAL_ROUTER` (`0x0…0` deploys the first one),
 `ALLOWLIST`, `OLD_FACTORY` (the earlier factories to pause, comma-separated; delete the line to leave them open).
@@ -238,7 +238,7 @@ cast call $F "referralShares()((uint16,uint16,uint16))" $R   # (5000, 10000, 600
 RR=$(jq -r .referralRouter deployments/999.json)
 cast call $RR "owner()(address)" $R                     # == SAFE
 cast call $RR "isFactory(address)(bool)" $F $R          # false until the owner-calls batch runs, then true
-cast call $F "tunables()((uint32,uint16,uint16,uint32,uint32,uint16))" $R   # (10000000, 5, 300, 30, 15552000, 10)
+cast call $F "tunables()((uint32,uint16,uint16,uint32,uint32,uint16,uint16,bool))" $R   # (10000000, 5, 300, 30, 15552000, 10, 1, false)
 cast call $F "limits()((uint16,uint16,uint16,uint16,uint16,uint16,uint256))" $R
 cast call $F "creationPaused()(bool)" $R                # false
 I=$(jq -r .implementation deployments/999.json)
@@ -263,7 +263,7 @@ cast call 0x90B9a305c94f06B6FbA9924DD535952ac94886e8 "owner()(address)" $R      
 2. **Owner calls** (`deployments/safe/999-owner-calls.json`): `ReferralRouter.setFactory(newFactory, true)` (raw
    calldata; without it `createVault` reverts `NotAllowed`, since the factory registers each vault with the router),
    `setCreationPaused(true)` on each factory of `OLD_FACTORY`; `setTunables` with raw calldata when non-default
-   tunables were set (the description field lists the six values); `setBuilder` when the builder comes after the
+   tunables were set (the description field lists the eight values); `setBuilder` when the builder comes after the
    deploy. Each call was tried as the Safe in the script's simulation. Nobody can create a vault on the new factory
    before this batch runs, so execute it right after the allowlist.
 3. After execution: `cast call $F "spotMarkets()(uint64[])" $R` (15), `cast call $F "hip3Dexes()(uint32[])" $R`

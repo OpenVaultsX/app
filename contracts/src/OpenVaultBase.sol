@@ -349,6 +349,12 @@ abstract contract OpenVaultBase is IOpenVault, ERC20, Initializable, ReentrancyG
     ///      ten per account (V10), so the two stand side by side.
     address public referrerBuilder;
     uint64 public referrerBuilderMaxFeeRate;
+    /// @dev Strict mode: platform trading fees sent from the HyperCore account in `_tradeFeeOutBlock` (USDC, 6
+    ///      decimals). HyperCore runs the send after the block and the precompiles show the account as of the block's
+    ///      start (knowledge P2), so the NAV takes them off itself until the next block: nobody buys or sells shares
+    ///      priced on money already on its way out.
+    uint128 internal _tradeFeeOut;
+    uint64 internal _tradeFeeOutBlock;
 
     // The checks live in functions so each modifier use costs a jump, not a copy (the contract is near 24 KB).
     modifier onlyLeader() {
@@ -479,9 +485,17 @@ abstract contract OpenVaultBase is IOpenVault, ERC20, Initializable, ReentrancyG
     }
 
     /// @dev `_netAssets` with the HyperCore account worth `core`. The precompiles show the account as of the block's
-    ///      start all block (knowledge P2), so one read serves a whole call.
+    ///      start all block (knowledge P2), so one read serves a whole call; platform trading fees sent this block
+    ///      are already taken off (`_tradeFeeOut`).
     function _netAssetsAt(int256 core) internal view returns (int256) {
-        return int256(_cash() + _inFlight(core)) - int256(totalOwed) + core;
+        int256 leaving = _tradeFeeOutBlock == block.number ? int256(uint256(_tradeFeeOut)) : int256(0);
+        return int256(_cash() + _inFlight(core)) - int256(totalOwed) + core - leaving;
+    }
+
+    /// @dev Counts a platform trading fee of `fee` USDC sent this block as leaving (see `_tradeFeeOut`).
+    function _noteTradeFeeOut(uint256 fee) internal {
+        if (_tradeFeeOutBlock != block.number) (_tradeFeeOut, _tradeFeeOutBlock) = (0, uint64(block.number));
+        _tradeFeeOut += uint128(fee);
     }
 
     function _coreValue() internal view returns (int256) {
@@ -724,6 +738,11 @@ abstract contract OpenVaultBase is IOpenVault, ERC20, Initializable, ReentrancyG
             CoreWriterLib.sendAsset(address(this), address(0), dex, 0, USDC_TOKEN, uint64(amount * 100));
             sent += amount;
         }
+    }
+
+    /// @dev Strict mode: the active set (perps and spot tokens) has room for one more asset.
+    function _requireRoom() internal view {
+        if (_active.length + _trackedSpots.length >= MAX_ACTIVE) revert TooManyOpen(MAX_ACTIVE);
     }
 
     /// @dev Counts a spot token in the NAV; a strict vault's list is bounded by its markets, not MAX_TRACKED_SPOTS.

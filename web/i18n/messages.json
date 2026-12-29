@@ -164,7 +164,11 @@
         "platform": "the platform keeps {pct} of it",
         "fixed": "Written into the vault contract at creation; no one can change them later.",
         "referral": "Referral code",
-        "referralNote": "written into the vault: {owner} shares the platform’s fees"
+        "referralNote": "written into the vault: {owner} shares the platform’s fees",
+        "tradeFee": "Platform trading fee",
+        "tradeFeeMarket": "{fee} on market orders",
+        "tradeFeeAll": "{fee} on market and limit orders",
+        "tradeFeeNote": "sent to the platform with each order; a platform setting, read live"
       },
       "steps": {
         "label": "Steps",
@@ -863,7 +867,11 @@
         "closeSlippageCapBps": "Widest band of a withdrawal’s retry rounds",
         "closeRetryDelay": "Wait between closing rounds (seconds)",
         "maxTraderTtl": "Longest trading key validity (days)",
-        "coreCreditBlocks": "HyperCore credit window (blocks)"
+        "coreCreditBlocks": "HyperCore credit window (blocks)",
+        "platformTradeFeeBps": "Trading fee on public vaults’ market orders",
+        "chargeLimitOrders": "Charge it on limit orders too",
+        "on": "on",
+        "off": "off"
       }
     },
     "Tx": {
@@ -1757,7 +1765,10 @@
           "buffer": "Kept as cash",
           "bufferNote": "on HyperEVM, so withdrawals pay out at once",
           "payout": "Withdrawals go to",
-          "payoutValue": "your own wallet only"
+          "payoutValue": "your own wallet only",
+          "tradeFee": "Platform trading fee",
+          "tradeFeeMarket": "{fee} on market orders",
+          "tradeFeeAll": "{fee} on market and limit orders"
         }
       },
       "markets": {
@@ -3050,7 +3061,11 @@
         "stake": "Leader's own money",
         "stakeValue": "{pct} of the vault, {usd}",
         "stakeHelp": "The leader's shares at today's price, read from the contract. The leader cannot go below the minimum share while others are in.",
-        "platformAbout": "About the platform settings"
+        "platformAbout": "About the platform settings",
+        "tradeFee": "Trading fee",
+        "tradeFeeMarket": "{fee} on market orders",
+        "tradeFeeAll": "{fee} on market and limit orders",
+        "tradeFeeHelp": "The platform’s fee on each order the leader sends, in percent of the order’s notional, sent to the platform’s Hyperliquid account with the order. A platform setting, at most {max}; not charged on the closes a withdrawal or a stop makes."
       },
       "leader": {
         "record": "{days} days running this vault",

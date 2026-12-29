@@ -30,7 +30,7 @@ contract H3CloneDeployer is ISpotAllowlist {
 
     /// @dev The clone reads its platform parameters from here too; the attacker answers the platform's defaults.
     function tunables() external pure returns (PlatformTunables memory) {
-        return PlatformTunables(10e6, 5, 300, 30 seconds, 180 days, 10);
+        return PlatformTunables(10e6, 5, 300, 30 seconds, 180 days, 10, 0, false);
     }
 
     function allowSpot(uint64 spotIndex, uint32 oraclePerp) external {

@@ -34,7 +34,7 @@ export const CONTRACT_DOCS: DocContract[] = [
     "file": "src/OpenVault.sol",
     "line": 37,
     "notice": "A pooled trading vault whose funds live on its own HyperCore account (same address as this contract). Depositors hold ERC-20 shares. The leader can trade the account but has no way to withdraw it: funds leave HyperCore only through this contract, pro rata to shares.",
-    "details": "Deployed as an EIP-1167 clone by VaultFactory. Deposits and withdrawals are priced at once at the live share price (NAV read from HyperCore precompiles); a withdrawal closes its share of every position, and each is paid once the USDC is on HyperEVM. Withdrawals and the distribution after a stop are forwarded to OpenVaultQueue, the leader and trading functions to OpenVaultOps, the stop, recovery, `prune`, `reactivate` and `approveBuilder` to OpenVaultStop, and deposits and the distribution after a stop to OpenVaultHolders (all shared by every vault), by DELEGATECALL; their code is there.",
+    "details": "Deployed as an EIP-1167 clone by VaultFactory. Deposits and withdrawals are priced at once at the live share price (NAV read from HyperCore precompiles); a withdrawal closes its share of every position, and each is paid once the USDC is on HyperEVM. Withdrawals and the distribution after a stop are forwarded to OpenVaultQueue, the leader and trading functions to OpenVaultOps, the stop, recovery, `prune`, `reactivate`, `approveBuilder` and the leader's changes to what the NAV counts to OpenVaultStop, and deposits and the distribution after a stop to OpenVaultHolders (all shared by every vault), by DELEGATECALL; their code is there.",
     "functions": [
       {
         "name": "initialize",
@@ -454,14 +454,14 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "placeOrder",
-        "line": 301,
+        "line": 305,
         "head": "function placeOrder(uint32, bool, uint64, uint64, bool, uint8, uint128) external",
         "mutability": "nonpayable",
         "access": [
           "not in emergency",
           "after activation"
         ],
-        "notice": "Strict mode: places a limit order (perp, or an allowed spot pair) after checking it against the vault rules. The leader or the trading key (`setTrader`). An order that may open a perp position or buy a token makes its market active (read by every NAV, mark check and close until `prune`); a resting one (not IOC) needs a client order id of its own, by which `cancelOrder` releases it. A client id (not 0) is used once: an order naming one used before reverts `CloidRequired` (`cloidPlaced`).",
+        "notice": "Strict mode: places a limit order (perp, or an allowed spot pair) after checking it against the vault rules. The leader or the trading key (`setTrader`). An order that may open a perp position or buy a token makes its market active (read by every NAV, mark check and close until `prune`); a resting one (not IOC) needs a client order id of its own, by which `cancelOrder` releases it. A client id (not 0) is used once: an order naming one used before reverts `CloidRequired` (`cloidPlaced`). A market order (tif Ioc) pays the platform's trading fee, the factory's `tunables().platformTradeFeeBps` of its notional (size × limit price; a resting order too when `chargeLimitOrders` is on), sent from the vault's HyperCore account to the platform's (`builder`) in the same call and taken off the NAV at once (`PlatformTradeFeePaid`); the vault's own closes for withdrawals and the stop pay none.",
         "details": "",
         "params": [
           {
@@ -504,7 +504,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "cancelOrder",
-        "line": 311,
+        "line": 315,
         "head": "function cancelOrder(uint32, uint128) external",
         "mutability": "nonpayable",
         "access": [
@@ -528,7 +528,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "prune",
-        "line": 324,
+        "line": 328,
         "head": "function prune(uint32) external",
         "mutability": "nonpayable",
         "access": [],
@@ -545,7 +545,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "reactivate",
-        "line": 336,
+        "line": 340,
         "head": "function reactivate(uint32) external",
         "mutability": "nonpayable",
         "access": [],
@@ -562,7 +562,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "moveUsdc",
-        "line": 342,
+        "line": 346,
         "head": "function moveUsdc(uint64, bool) external",
         "mutability": "nonpayable",
         "access": [
@@ -587,7 +587,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "moveDexUsdc",
-        "line": 349,
+        "line": 353,
         "head": "function moveDexUsdc(uint32, uint64, bool) external",
         "mutability": "nonpayable",
         "access": [
@@ -617,7 +617,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "addPerpDex",
-        "line": 357,
+        "line": 361,
         "head": "function addPerpDex(uint32) external",
         "mutability": "nonpayable",
         "access": [
@@ -637,7 +637,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "removePerpDex",
-        "line": 362,
+        "line": 366,
         "head": "function removePerpDex(uint32) external",
         "mutability": "nonpayable",
         "access": [
@@ -657,7 +657,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "trackSpot",
-        "line": 370,
+        "line": 374,
         "head": "function trackSpot(uint64, uint64) external",
         "mutability": "nonpayable",
         "access": [
@@ -682,7 +682,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "untrackSpot",
-        "line": 375,
+        "line": 379,
         "head": "function untrackSpot(uint64) external",
         "mutability": "nonpayable",
         "access": [
@@ -702,7 +702,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "trackCoreVault",
-        "line": 380,
+        "line": 384,
         "head": "function trackCoreVault(address) external",
         "mutability": "nonpayable",
         "access": [
@@ -722,7 +722,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "untrackCoreVault",
-        "line": 385,
+        "line": 389,
         "head": "function untrackCoreVault(address) external",
         "mutability": "nonpayable",
         "access": [
@@ -742,7 +742,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "triggerEmergency",
-        "line": 400,
+        "line": 404,
         "head": "function triggerEmergency(uint256, uint32[] calldata, uint32[] calldata, uint64[] calldata) external",
         "mutability": "nonpayable",
         "access": [
@@ -777,7 +777,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "emergencyClose",
-        "line": 412,
+        "line": 416,
         "head": "function emergencyClose(uint32[] calldata) external",
         "mutability": "nonpayable",
         "access": [],
@@ -794,7 +794,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "distribute",
-        "line": 428,
+        "line": 432,
         "head": "function distribute(uint256) external returns (uint256)",
         "mutability": "nonpayable",
         "access": [],
@@ -817,7 +817,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "sellUntrackedSpot",
-        "line": 438,
+        "line": 442,
         "head": "function sellUntrackedSpot(uint64 token, uint64 spotIndex) external nonReentrant",
         "mutability": "nonpayable",
         "access": [],
@@ -839,7 +839,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "revokeAgent",
-        "line": 455,
+        "line": 459,
         "head": "function revokeAgent() external",
         "mutability": "nonpayable",
         "access": [],
@@ -850,7 +850,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "emergencyCancel",
-        "line": 460,
+        "line": 464,
         "head": "function emergencyCancel(uint32, uint64) external",
         "mutability": "nonpayable",
         "access": [],
@@ -872,7 +872,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "recover",
-        "line": 468,
+        "line": 472,
         "head": "function recover(uint8, bytes calldata) external",
         "mutability": "nonpayable",
         "access": [
@@ -896,7 +896,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "netAssets",
-        "line": 478,
+        "line": 482,
         "head": "function netAssets() external view returns (int256)",
         "mutability": "view",
         "access": [],
@@ -913,7 +913,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "sharePrice",
-        "line": 484,
+        "line": 488,
         "head": "function sharePrice() external view returns (uint256)",
         "mutability": "view",
         "access": [],
@@ -930,7 +930,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "quotePrices",
-        "line": 494,
+        "line": 498,
         "head": "function quotePrices() external view returns (uint256 depositPrice, uint256 withdrawalPrice)",
         "mutability": "view",
         "access": [],
@@ -952,7 +952,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "holderCount",
-        "line": 507,
+        "line": 511,
         "head": "function holderCount() external view returns (uint256)",
         "mutability": "view",
         "access": [],
@@ -969,7 +969,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "withdrawal",
-        "line": 512,
+        "line": 516,
         "head": "function withdrawal(uint256 id) external view returns (Withdrawal memory)",
         "mutability": "view",
         "access": [],
@@ -992,7 +992,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "closeCost",
-        "line": 522,
+        "line": 526,
         "head": "function closeCost(uint256 id) external view returns (CloseCost memory)",
         "mutability": "view",
         "access": [],
@@ -1015,7 +1015,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "measuring",
-        "line": 529,
+        "line": 533,
         "head": "function measuring() external view returns (uint256)",
         "mutability": "view",
         "access": [],
@@ -1032,7 +1032,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "lists",
-        "line": 534,
+        "line": 538,
         "head": "function lists() external view returns (uint32[] memory, uint32[] memory, TrackedSpot[] memory, address[] memory)",
         "mutability": "view",
         "access": [],
@@ -1064,7 +1064,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "activeMarkets",
-        "line": 539,
+        "line": 543,
         "head": "function activeMarkets(uint32 asset) external view returns (uint32[] memory, AssetState memory)",
         "mutability": "view",
         "access": [],
@@ -1092,7 +1092,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "closedInRound",
-        "line": 547,
+        "line": 551,
         "head": "function closedInRound(uint256 id, uint32 asset) external view returns (uint32, bool)",
         "mutability": "view",
         "access": [],
@@ -1125,7 +1125,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "state",
-        "line": 555,
+        "line": 559,
         "head": "function state() external view returns (VaultState memory)",
         "mutability": "view",
         "access": [],
@@ -2109,7 +2109,7 @@ export const CONTRACT_DOCS: DocContract[] = [
         "signature": "CloseCostSettled(uint256 indexed id, uint256 cost, uint256 refund, uint256 refundId)",
         "notice": "",
         "file": "src/interfaces/IOpenVault.sol",
-        "line": 78
+        "line": 81
       },
       {
         "name": "CoreFundsRequested",
@@ -2130,14 +2130,14 @@ export const CONTRACT_DOCS: DocContract[] = [
         "signature": "CoreVaultTracked(address indexed vault)",
         "notice": "",
         "file": "src/interfaces/IOpenVault.sol",
-        "line": 70
+        "line": 73
       },
       {
         "name": "CoreVaultUntracked",
         "signature": "CoreVaultUntracked(address indexed vault)",
         "notice": "",
         "file": "src/interfaces/IOpenVault.sol",
-        "line": 72
+        "line": 75
       },
       {
         "name": "DeployedToCore",
@@ -2165,14 +2165,14 @@ export const CONTRACT_DOCS: DocContract[] = [
         "signature": "Distributed(address indexed holder, uint256 shares, uint256 assets)",
         "notice": "",
         "file": "src/interfaces/IOpenVault.sol",
-        "line": 83
+        "line": 86
       },
       {
         "name": "DistributionRound",
         "signature": "DistributionRound(uint256 paidPerShare, uint256 assets)",
         "notice": "",
         "file": "src/interfaces/IOpenVault.sol",
-        "line": 81
+        "line": 84
       },
       {
         "name": "DrawdownSeen",
@@ -2193,7 +2193,7 @@ export const CONTRACT_DOCS: DocContract[] = [
         "signature": "EmergencyTriggered(address indexed caller, uint8 reason)",
         "notice": "",
         "file": "src/interfaces/IOpenVault.sol",
-        "line": 73
+        "line": 76
       },
       {
         "name": "HeldClaimed",
@@ -2207,28 +2207,28 @@ export const CONTRACT_DOCS: DocContract[] = [
         "signature": "MarketActivated(uint32 indexed asset)",
         "notice": "",
         "file": "src/interfaces/IOpenVault.sol",
-        "line": 61
+        "line": 64
       },
       {
         "name": "MarketAdded",
         "signature": "MarketAdded(uint32 indexed asset)",
         "notice": "",
         "file": "src/interfaces/IOpenVault.sol",
-        "line": 58
+        "line": 61
       },
       {
         "name": "MarketPruned",
         "signature": "MarketPruned(uint32 indexed asset)",
         "notice": "",
         "file": "src/interfaces/IOpenVault.sol",
-        "line": 63
+        "line": 66
       },
       {
         "name": "OrderCancelled",
         "signature": "OrderCancelled(uint32 indexed asset, uint128 cloid)",
         "notice": "",
         "file": "src/interfaces/IOpenVault.sol",
-        "line": 57
+        "line": 60
       },
       {
         "name": "OrderPlaced",
@@ -2256,14 +2256,21 @@ export const CONTRACT_DOCS: DocContract[] = [
         "signature": "PerpDexAdded(uint32 indexed dex)",
         "notice": "",
         "file": "src/interfaces/IOpenVault.sol",
-        "line": 64
+        "line": 67
       },
       {
         "name": "PerpDexRemoved",
         "signature": "PerpDexRemoved(uint32 indexed dex)",
         "notice": "",
         "file": "src/interfaces/IOpenVault.sol",
-        "line": 66
+        "line": 69
+      },
+      {
+        "name": "PlatformTradeFeePaid",
+        "signature": "PlatformTradeFeePaid(uint32 indexed asset, uint256 notional, uint256 fee, address to)",
+        "notice": "",
+        "file": "src/interfaces/IOpenVault.sol",
+        "line": 59
       },
       {
         "name": "PositionsReduced",
@@ -2291,14 +2298,14 @@ export const CONTRACT_DOCS: DocContract[] = [
         "signature": "SpotTracked(uint64 indexed token, uint64 spotIndex)",
         "notice": "",
         "file": "src/interfaces/IOpenVault.sol",
-        "line": 67
+        "line": 70
       },
       {
         "name": "SpotUntracked",
         "signature": "SpotUntracked(uint64 indexed token)",
         "notice": "",
         "file": "src/interfaces/IOpenVault.sol",
-        "line": 69
+        "line": 72
       },
       {
         "name": "TraderSet",
@@ -2335,196 +2342,196 @@ export const CONTRACT_DOCS: DocContract[] = [
         "signature": "AgentReused(address agent)",
         "notice": "",
         "file": "src/interfaces/IOpenVault.sol",
-        "line": 106
+        "line": 109
       },
       {
         "name": "AlreadyActivated",
         "signature": "AlreadyActivated()",
         "notice": "",
         "file": "src/interfaces/IOpenVault.sol",
-        "line": 87
+        "line": 90
       },
       {
         "name": "BelowMinimum",
         "signature": "BelowMinimum(uint256 minimum)",
         "notice": "",
         "file": "src/interfaces/IOpenVault.sol",
-        "line": 94
+        "line": 97
       },
       {
         "name": "CannotPrune",
         "signature": "CannotPrune()",
         "notice": "",
         "file": "src/interfaces/IOpenVault.sol",
-        "line": 121
+        "line": 124
       },
       {
         "name": "CloidRequired",
         "signature": "CloidRequired()",
         "notice": "",
         "file": "src/interfaces/IOpenVault.sol",
-        "line": 112
+        "line": 115
       },
       {
         "name": "CoreAccountMissing",
         "signature": "CoreAccountMissing()",
         "notice": "",
         "file": "src/interfaces/IOpenVault.sol",
-        "line": 89
+        "line": 92
       },
       {
         "name": "EmergencyActive",
         "signature": "EmergencyActive()",
         "notice": "",
         "file": "src/interfaces/IOpenVault.sol",
-        "line": 91
+        "line": 94
       },
       {
         "name": "EmergencyConditionNotMet",
         "signature": "EmergencyConditionNotMet()",
         "notice": "",
         "file": "src/interfaces/IOpenVault.sol",
-        "line": 113
+        "line": 116
       },
       {
         "name": "InvalidTraderExpiry",
         "signature": "InvalidTraderExpiry(uint64 expiry)",
         "notice": "",
         "file": "src/interfaces/IOpenVault.sol",
-        "line": 123
+        "line": 126
       },
       {
         "name": "LeaderShareTooLow",
         "signature": "LeaderShareTooLow(uint256 minShareBps)",
         "notice": "",
         "file": "src/interfaces/IOpenVault.sol",
-        "line": 96
+        "line": 99
       },
       {
         "name": "MarkOffOracle",
         "signature": "MarkOffOracle(uint256 markPx, uint256 oraclePx)",
         "notice": "",
         "file": "src/interfaces/IOpenVault.sol",
-        "line": 124
+        "line": 127
       },
       {
         "name": "MarketNotAllowed",
         "signature": "MarketNotAllowed(uint32 asset)",
         "notice": "",
         "file": "src/interfaces/IOpenVault.sol",
-        "line": 107
+        "line": 110
       },
       {
         "name": "MarketsNotSorted",
         "signature": "MarketsNotSorted()",
         "notice": "",
         "file": "src/interfaces/IOpenVault.sol",
-        "line": 114
+        "line": 117
       },
       {
         "name": "NotActivated",
         "signature": "NotActivated()",
         "notice": "",
         "file": "src/interfaces/IOpenVault.sol",
-        "line": 88
+        "line": 91
       },
       {
         "name": "NotEmergency",
         "signature": "NotEmergency()",
         "notice": "",
         "file": "src/interfaces/IOpenVault.sol",
-        "line": 92
+        "line": 95
       },
       {
         "name": "NotLeader",
         "signature": "NotLeader()",
         "notice": "",
         "file": "src/interfaces/IOpenVault.sol",
-        "line": 85
+        "line": 88
       },
       {
         "name": "NotReady",
         "signature": "NotReady(uint256 readyAt)",
         "notice": "",
         "file": "src/interfaces/IOpenVault.sol",
-        "line": 97
+        "line": 100
       },
       {
         "name": "NothingToClose",
         "signature": "NothingToClose()",
         "notice": "",
         "file": "src/interfaces/IOpenVault.sol",
-        "line": 98
+        "line": 101
       },
       {
         "name": "OracleUnavailable",
         "signature": "OracleUnavailable()",
         "notice": "",
         "file": "src/interfaces/IOpenVault.sol",
-        "line": 100
+        "line": 103
       },
       {
         "name": "OrderTooLarge",
         "signature": "OrderTooLarge(uint256 notional, uint256 maxNotional)",
         "notice": "",
         "file": "src/interfaces/IOpenVault.sol",
-        "line": 109
+        "line": 112
       },
       {
         "name": "PositionsOpen",
         "signature": "PositionsOpen()",
         "notice": "",
         "file": "src/interfaces/IOpenVault.sol",
-        "line": 102
+        "line": 105
       },
       {
         "name": "PriceOutOfBand",
         "signature": "PriceOutOfBand(uint64 limitPx, uint256 oraclePx)",
         "notice": "",
         "file": "src/interfaces/IOpenVault.sol",
-        "line": 108
+        "line": 111
       },
       {
         "name": "SharesLocked",
         "signature": "SharesLocked(uint256 until)",
         "notice": "",
         "file": "src/interfaces/IOpenVault.sol",
-        "line": 103
+        "line": 106
       },
       {
         "name": "SharesNotTransferable",
         "signature": "SharesNotTransferable()",
         "notice": "",
         "file": "src/interfaces/IOpenVault.sol",
-        "line": 127
+        "line": 130
       },
       {
         "name": "Slippage",
         "signature": "Slippage(uint256 received, uint256 minimum)",
         "notice": "",
         "file": "src/interfaces/IOpenVault.sol",
-        "line": 95
+        "line": 98
       },
       {
         "name": "SpotMismatch",
         "signature": "SpotMismatch(uint64 token, uint64 spotIndex)",
         "notice": "",
         "file": "src/interfaces/IOpenVault.sol",
-        "line": 86
+        "line": 89
       },
       {
         "name": "TooMany",
         "signature": "TooMany()",
         "notice": "",
         "file": "src/interfaces/IOpenVault.sol",
-        "line": 115
+        "line": 118
       },
       {
         "name": "TooManyOpen",
         "signature": "TooManyOpen(uint256 max)",
         "notice": "",
         "file": "src/interfaces/IOpenVault.sol",
-        "line": 118
+        "line": 121
       },
       {
         "name": "TransferFailed",
@@ -2538,28 +2545,28 @@ export const CONTRACT_DOCS: DocContract[] = [
         "signature": "UnknownReferralCode(bytes32 code)",
         "notice": "",
         "file": "src/VaultFactory.sol",
-        "line": 190
+        "line": 195
       },
       {
         "name": "UnknownWithdrawal",
         "signature": "UnknownWithdrawal()",
         "notice": "",
         "file": "src/interfaces/IOpenVault.sol",
-        "line": 105
+        "line": 108
       },
       {
         "name": "VaultInsolvent",
         "signature": "VaultInsolvent()",
         "notice": "",
         "file": "src/interfaces/IOpenVault.sol",
-        "line": 104
+        "line": 107
       },
       {
         "name": "WrongMode",
         "signature": "WrongMode()",
         "notice": "",
         "file": "src/interfaces/IOpenVault.sol",
-        "line": 90
+        "line": 93
       },
       {
         "name": "ZeroAddress",
@@ -2573,7 +2580,7 @@ export const CONTRACT_DOCS: DocContract[] = [
         "signature": "ZeroAmount()",
         "notice": "",
         "file": "src/interfaces/IOpenVault.sol",
-        "line": 93
+        "line": 96
       }
     ]
   },
@@ -2581,13 +2588,13 @@ export const CONTRACT_DOCS: DocContract[] = [
     "name": "VaultFactory",
     "kind": "contract",
     "file": "src/VaultFactory.sol",
-    "line": 35,
-    "notice": "Creates OpenVault clones. The creation fee is paid in HYPE and kept in the FeeRouter; the leader's USDC seed becomes the first deposit. Platform settings changed here apply to new vaults only: the owner can pause creation, switch trading modes on and off and tighten parameter limits. The one exception is `tunables` (smallest withdrawal, taker fee, widest closing band, wait between closing rounds, longest trading-key validity, HyperCore credit window), which every vault reads when it uses them, each within hard bounds written here; beyond those the owner has no power over a vault once it exists. A leader may create a vault with a referral code (ReferralRouter): its owner becomes the vault's leader referrer and gets the referrers' shares (`referralShares`) of the creation fee and of the platform fees the vault's holders without a referrer of their own pay later, out of the platform's take.",
+    "line": 36,
+    "notice": "Creates OpenVault clones. The creation fee is paid in HYPE and kept in the FeeRouter; the leader's USDC seed becomes the first deposit. Platform settings changed here apply to new vaults only: the owner can pause creation, switch trading modes on and off and tighten parameter limits. The one exception is `tunables` (smallest withdrawal, taker fee, widest closing band, wait between closing rounds, longest trading-key validity, HyperCore credit window, the platform's trading fee on strict vaults' market orders and whether resting orders pay it too), which every vault reads when it uses them, each within hard bounds written here; beyond those the owner has no power over a vault once it exists. A leader may create a vault with a referral code (ReferralRouter): its owner becomes the vault's leader referrer and gets the referrers' shares (`referralShares`) of the creation fee and of the platform fees the vault's holders without a referrer of their own pay later, out of the platform's take.",
     "details": "",
     "functions": [
       {
         "name": "createVault",
-        "line": 250,
+        "line": 259,
         "head": "function createVault(VaultParams calldata params, uint256 seed) external payable returns (address vault)",
         "mutability": "payable",
         "access": [],
@@ -2620,7 +2627,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "createVault",
-        "line": 250,
+        "line": 259,
         "head": "function createVault(VaultParams calldata params, uint256 seed) external payable returns (address vault)",
         "mutability": "payable",
         "access": [],
@@ -2648,7 +2655,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "vaults",
-        "line": 330,
+        "line": 339,
         "head": "function vaults() external view returns (address[] memory)",
         "mutability": "view",
         "access": [],
@@ -2665,7 +2672,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "vaultCount",
-        "line": 334,
+        "line": 343,
         "head": "function vaultCount() external view returns (uint256)",
         "mutability": "view",
         "access": [],
@@ -2682,7 +2689,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "limits",
-        "line": 338,
+        "line": 347,
         "head": "function limits() external view returns (FactoryLimits memory)",
         "mutability": "view",
         "access": [],
@@ -2699,7 +2706,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "tunables",
-        "line": 343,
+        "line": 352,
         "head": "function tunables() external view returns (PlatformTunables memory)",
         "mutability": "view",
         "access": [],
@@ -2716,7 +2723,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "spotMarkets",
-        "line": 348,
+        "line": 357,
         "head": "function spotMarkets() external view returns (uint64[] memory)",
         "mutability": "view",
         "access": [],
@@ -2733,7 +2740,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "hip3Dexes",
-        "line": 353,
+        "line": 362,
         "head": "function hip3Dexes() external view returns (uint32[] memory)",
         "mutability": "view",
         "access": [],
@@ -2750,7 +2757,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "setCreationFee",
-        "line": 361,
+        "line": 370,
         "head": "function setCreationFee(uint256 fee) external onlyOwner",
         "mutability": "nonpayable",
         "access": [
@@ -2769,7 +2776,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "setMinCoreGas",
-        "line": 366,
+        "line": 375,
         "head": "function setMinCoreGas(uint256 amount) external onlyOwner",
         "mutability": "nonpayable",
         "access": [
@@ -2788,7 +2795,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "setFeeRouter",
-        "line": 371,
+        "line": 380,
         "head": "function setFeeRouter(address payable feeRouter_) external onlyOwner",
         "mutability": "nonpayable",
         "access": [
@@ -2807,7 +2814,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "setPlatformFeeShare",
-        "line": 377,
+        "line": 386,
         "head": "function setPlatformFeeShare(uint16 bps) external onlyOwner",
         "mutability": "nonpayable",
         "access": [
@@ -2826,7 +2833,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "setPlatformEntryFee",
-        "line": 385,
+        "line": 394,
         "head": "function setPlatformEntryFee(uint32 ppm) external onlyOwner",
         "mutability": "nonpayable",
         "access": [
@@ -2845,7 +2852,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "setReferralShares",
-        "line": 393,
+        "line": 402,
         "head": "function setReferralShares(ReferralShares calldata shares) external onlyOwner",
         "mutability": "nonpayable",
         "access": [
@@ -2864,7 +2871,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "setCreationPaused",
-        "line": 400,
+        "line": 409,
         "head": "function setCreationPaused(bool paused) external onlyOwner",
         "mutability": "nonpayable",
         "access": [
@@ -2883,7 +2890,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "setModeEnabled",
-        "line": 406,
+        "line": 415,
         "head": "function setModeEnabled(TradingMode mode, bool enabled) external onlyOwner",
         "mutability": "nonpayable",
         "access": [
@@ -2907,7 +2914,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "setLimits",
-        "line": 412,
+        "line": 421,
         "head": "function setLimits(FactoryLimits calldata limits_) external onlyOwner",
         "mutability": "nonpayable",
         "access": [
@@ -2926,7 +2933,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "setTunables",
-        "line": 432,
+        "line": 441,
         "head": "function setTunables(PlatformTunables calldata t) external onlyOwner",
         "mutability": "nonpayable",
         "access": [
@@ -2945,7 +2952,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "setSpotMarket",
-        "line": 457,
+        "line": 467,
         "head": "function setSpotMarket(uint64 spotIndex, uint32 oraclePerp, bool allowed) external onlyOwner",
         "mutability": "nonpayable",
         "access": [
@@ -2974,7 +2981,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "setHip3Dex",
-        "line": 474,
+        "line": 484,
         "head": "function setHip3Dex(uint32 dex, bool allowed) external onlyOwner",
         "mutability": "nonpayable",
         "access": [
@@ -2998,7 +3005,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "setBuilder",
-        "line": 489,
+        "line": 499,
         "head": "function setBuilder(address builder_, uint64 maxFeeRate) external onlyOwner",
         "mutability": "nonpayable",
         "access": [
@@ -3024,7 +3031,7 @@ export const CONTRACT_DOCS: DocContract[] = [
     "getters": [
       {
         "name": "MAX_PERFORMANCE_FEE_BPS",
-        "line": 40,
+        "line": 41,
         "head": "uint16 public constant MAX_PERFORMANCE_FEE_BPS = 5000",
         "notice": "",
         "details": "Highest performance fee the platform can let leaders set.",
@@ -3032,7 +3039,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "MAX_PLATFORM_FEE_SHARE_BPS",
-        "line": 42,
+        "line": 43,
         "head": "uint16 public constant MAX_PLATFORM_FEE_SHARE_BPS = 5000",
         "notice": "",
         "details": "Highest platform share of the leader's performance fee.",
@@ -3040,7 +3047,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "MAX_ENTRY_FEE_BPS",
-        "line": 44,
+        "line": 45,
         "head": "uint16 public constant MAX_ENTRY_FEE_BPS = 100",
         "notice": "",
         "details": "Highest leader's entry fee on deposits.",
@@ -3048,7 +3055,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "MAX_CLOSE_FEE_BPS",
-        "line": 46,
+        "line": 47,
         "head": "uint16 public constant MAX_CLOSE_FEE_BPS = 100",
         "notice": "",
         "details": "Highest leader's fee on withdrawals that close positions.",
@@ -3056,7 +3063,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "MAX_PLATFORM_ENTRY_FEE_PPM",
-        "line": 48,
+        "line": 49,
         "head": "uint32 public constant MAX_PLATFORM_ENTRY_FEE_PPM = 10_000",
         "notice": "",
         "details": "Highest platform fee on deposits, in millionths (1%). The unit lets the owner set it below 0.01%.",
@@ -3064,7 +3071,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "MAX_REFERRAL_SHARE_BPS",
-        "line": 52,
+        "line": 53,
         "head": "uint16 public constant MAX_REFERRAL_SHARE_BPS = uint16(Constants.BPS)",
         "notice": "",
         "details": "Most of the platform's part of a fee a referrer can be given: all of it. A referrer's share is a share of the platform's part only (of the creation fee, the platform entry fee, the platform's part of the performance fee), so no setting here reaches the leader's own fees or what a payer pays.",
@@ -3072,7 +3079,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "MAX_BUILDER_FEE_RATE",
-        "line": 58,
+        "line": 59,
         "head": "uint64 public constant MAX_BUILDER_FEE_RATE = 100",
         "notice": "",
         "details": "Highest builder fee rate a vault approves, in tenths of a basis point (HyperCore's unit for `approveBuilderFee`, knowledge W2): 100 = 0.1% of each order's notional sent through the API. Every vault can be made to approve the factory's current rate (`OpenVault.approveBuilder`), so this bounds what the owner can ever let the builder take from existing vaults; a vault approves a raise only when its leader calls. Hyperliquid caps builder fees at 0.1% on perps and 1% on spot (knowledge V10).",
@@ -3080,7 +3087,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "MAX_CLOSE_SLIPPAGE_BPS",
-        "line": 60,
+        "line": 61,
         "head": "uint16 public constant MAX_CLOSE_SLIPPAGE_BPS = 300",
         "notice": "",
         "details": "Widest price band of the orders that close a withdrawer's share; the withdrawer pays the actual cost.",
@@ -3088,7 +3095,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "MIN_CLOSE_SLIPPAGE_BPS",
-        "line": 66,
+        "line": 67,
         "head": "uint16 public constant MIN_CLOSE_SLIPPAGE_BPS = 50",
         "notice": "",
         "details": "Narrowest such band. A close is a reduce-only IOC priced off the worse of oracle and mark; it must still cross the book after the taker fee (5 bps), the gap between those prices and the best bid or ask, and the price moves of the few seconds a CoreWriter order waits (knowledge W5) while mark and oracle update every ~3 s (M2). A tighter band leaves closes unfilled and withdrawals waiting for retry rounds. The withdrawer pays only the actual cost, so the wider floor costs them nothing when the book is deep.",
@@ -3096,7 +3103,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "MAX_MIN_LEADER_SHARE_BPS",
-        "line": 69,
+        "line": 70,
         "head": "uint16 public constant MAX_MIN_LEADER_SHARE_BPS = 9000",
         "notice": "",
         "details": "Highest share of the vault a leader may commit to keep: at 100% no one else could ever deposit, and the dead shares alone would put the leader below it.",
@@ -3104,7 +3111,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "MIN_ORDER_USD",
-        "line": 71,
+        "line": 72,
         "head": "uint256 public constant MIN_ORDER_USD = Constants.MIN_ORDER_USD",
         "notice": "",
         "details": "HyperCore's smallest order (knowledge X9): a strict vault's order cap must allow it at the minimum seed.",
@@ -3112,7 +3119,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "MAX_PRICE_BAND_BPS",
-        "line": 73,
+        "line": 74,
         "head": "uint16 public constant MAX_PRICE_BAND_BPS = 200",
         "notice": "",
         "details": "Strict mode: a wider band would let a leader trade a listed market against their own account at a loss.",
@@ -3120,7 +3127,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "MIN_SEED",
-        "line": 75,
+        "line": 76,
         "head": "uint256 public constant MIN_SEED = 100e6",
         "notice": "",
         "details": "Hard floor for the seed: covers the 1 USDC HyperCore account fee and leaves a meaningful first deposit.",
@@ -3128,7 +3135,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "MAX_LOCKUP",
-        "line": 77,
+        "line": 78,
         "head": "uint32 public constant MAX_LOCKUP = 7 days",
         "notice": "Longest share lock-up a leader may set: how long a depositor waits after their latest deposit.",
         "details": "",
@@ -3136,7 +3143,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "MAX_LIQUIDITY_BUFFER_BPS",
-        "line": 79,
+        "line": 80,
         "head": "uint16 public constant MAX_LIQUIDITY_BUFFER_BPS = 2000",
         "notice": "Most of the NAV a leader may keep as USDC on HyperEVM for instant withdrawals.",
         "details": "",
@@ -3144,7 +3151,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "MIN_EXPOSURE_BPS",
-        "line": 82,
+        "line": 83,
         "head": "uint32 public constant MIN_EXPOSURE_BPS = uint32(Constants.BPS)",
         "notice": "Strict mode: lowest exposure cap a leader may set (1x the NAV): one order may be the whole NAV (`maxOrderNotionalBps` up to 10_000), so a lower cap would refuse orders the order cap allows.",
         "details": "",
@@ -3152,7 +3159,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "NO_EXPOSURE_CAP_BPS",
-        "line": 85,
+        "line": 86,
         "head": "uint32 public constant NO_EXPOSURE_CAP_BPS = Constants.NO_EXPOSURE_CAP_BPS",
         "notice": "Strict mode: an exposure cap of this (50x) means no cap; nothing higher is accepted. Hyperliquid's margin tables go up to 50x (knowledge H3), so a cap at 50x could never bind anyway.",
         "details": "",
@@ -3160,7 +3167,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "MIN_MIN_WITHDRAWAL",
-        "line": 91,
+        "line": 92,
         "head": "uint32 public constant MIN_MIN_WITHDRAWAL = 1e6",
         "notice": "",
         "details": "Smallest withdrawal: at least 1 USDC so a withdrawal is never dust for the queue; at most 100 USDC so a small holder can always leave in a few steps (a full exit is never refused). Default 10 USDC.",
@@ -3168,7 +3175,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "MAX_MIN_WITHDRAWAL",
-        "line": 92,
+        "line": 93,
         "head": "uint32 public constant MAX_MIN_WITHDRAWAL = 100e6",
         "notice": "",
         "details": "",
@@ -3176,7 +3183,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "MAX_TAKER_FEE_BPS",
-        "line": 95,
+        "line": 96,
         "head": "uint16 public constant MAX_TAKER_FEE_BPS = 20",
         "notice": "",
         "details": "Taker fee a withdrawer pays on its closes: Hyperliquid's base taker fee is 4.5 bps (rounded to 5); 0 allows a fee-free promotion; 20 bps covers a fee schedule raised four times over. Default 5.",
@@ -3184,7 +3191,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "MIN_CLOSE_SLIPPAGE_CAP_BPS",
-        "line": 99,
+        "line": 100,
         "head": "uint16 public constant MIN_CLOSE_SLIPPAGE_CAP_BPS = 100",
         "notice": "",
         "details": "Widest band a withdrawal's retry rounds may reach: at least 1% so a retry can cross a book that moved during the few seconds a CoreWriter order waits (knowledge W5); at most 5%, the widest emergency band, so a withdrawal's closes never sell worse than the stop's. Default 3% (MAX_CLOSE_SLIPPAGE_BPS).",
@@ -3192,7 +3199,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "MAX_CLOSE_SLIPPAGE_CAP_BPS",
-        "line": 100,
+        "line": 101,
         "head": "uint16 public constant MAX_CLOSE_SLIPPAGE_CAP_BPS = 500",
         "notice": "",
         "details": "",
@@ -3200,7 +3207,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "MIN_CLOSE_RETRY_DELAY",
-        "line": 104,
+        "line": 105,
         "head": "uint32 public constant MIN_CLOSE_RETRY_DELAY = 10 seconds",
         "notice": "",
         "details": "Wait between a withdrawal's closing rounds: at least 10 s so the orders of the last round have landed (up to a few seconds, W5) and been read back; at most 10 minutes so a withdrawal is never held for long. Default 30 s.",
@@ -3208,7 +3215,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "MAX_CLOSE_RETRY_DELAY",
-        "line": 105,
+        "line": 106,
         "head": "uint32 public constant MAX_CLOSE_RETRY_DELAY = 10 minutes",
         "notice": "",
         "details": "",
@@ -3216,7 +3223,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "MIN_MAX_TRADER_TTL",
-        "line": 108,
+        "line": 109,
         "head": "uint32 public constant MIN_MAX_TRADER_TTL = 1 days",
         "notice": "",
         "details": "Longest validity of a strict-mode trading key: at least a day so the site's key is usable; at most 180 days, Hyperliquid's own API-wallet limit (knowledge X14). Default 180 days.",
@@ -3224,7 +3231,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "MAX_MAX_TRADER_TTL",
-        "line": 109,
+        "line": 110,
         "head": "uint32 public constant MAX_MAX_TRADER_TTL = 180 days",
         "notice": "",
         "details": "",
@@ -3232,7 +3239,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "MIN_CORE_CREDIT_BLOCKS",
-        "line": 114,
+        "line": 115,
         "head": "uint16 public constant MIN_CORE_CREDIT_BLOCKS = 5",
         "notice": "",
         "details": "Blocks an action or a USDC credit may take to show on HyperCore: at least 5 (5 s of small blocks, above the 0.35-0.43 s measured for a credit, X2, and \"a few seconds\" for actions, W5); at most 60 (a minute), since the same window delays every withdrawal after a deposit and every redeploy after a funds request. Default 10.",
@@ -3240,15 +3247,23 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "MAX_CORE_CREDIT_BLOCKS",
-        "line": 115,
+        "line": 116,
         "head": "uint16 public constant MAX_CORE_CREDIT_BLOCKS = 60",
         "notice": "",
         "details": "",
         "type": "uint16"
       },
       {
+        "name": "MAX_PLATFORM_TRADE_FEE_BPS",
+        "line": 120,
+        "head": "uint16 public constant MAX_PLATFORM_TRADE_FEE_BPS = 10",
+        "notice": "",
+        "details": "Strict mode: highest platform fee on a market order's notional (0.1%), on top of Hyperliquid's own fees and in place of the builder fee API vaults pay (knowledge V10: at most 0.1% on perps there too). Default from the deploy (1 = 0.01%).",
+        "type": "uint16"
+      },
+      {
         "name": "implementation",
-        "line": 117,
+        "line": 122,
         "head": "address public immutable implementation",
         "notice": "",
         "details": "",
@@ -3256,7 +3271,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "usdc",
-        "line": 118,
+        "line": 123,
         "head": "IERC20 public immutable usdc",
         "notice": "",
         "details": "",
@@ -3264,7 +3279,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "referralRouter",
-        "line": 120,
+        "line": 125,
         "head": "address public immutable referralRouter",
         "notice": "Resolves referral codes for `createVault` and the vaults, and keeps what referrers are owed.",
         "details": "",
@@ -3272,7 +3287,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "feeRouter",
-        "line": 122,
+        "line": 127,
         "head": "address payable public feeRouter",
         "notice": "",
         "details": "",
@@ -3280,7 +3295,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "creationFee",
-        "line": 124,
+        "line": 129,
         "head": "uint256 public creationFee",
         "notice": "",
         "details": "Creation fee in HYPE (18 decimals), e.g. 10e18.",
@@ -3288,7 +3303,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "minCoreGas",
-        "line": 130,
+        "line": 135,
         "head": "uint256 public minCoreGas",
         "notice": "Least HYPE (18 decimals) a new vault must get for its HyperCore gas, on top of the creation fee. HyperCore takes its new-account fee (about 1 USD) from the first HYPE that arrives (knowledge X3a); the rest pays the gas of payouts to HyperEVM, 200k gas each at the base fee (knowledge W10). Without HYPE the fee is taken in USDC, so a transfer of the whole free USDC (a payout round after a stop) is refused until someone calls `fundCoreGas`.",
         "details": "",
@@ -3296,7 +3311,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "platformFeeShareBps",
-        "line": 131,
+        "line": 136,
         "head": "uint16 public platformFeeShareBps",
         "notice": "",
         "details": "",
@@ -3304,7 +3319,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "builder",
-        "line": 132,
+        "line": 137,
         "head": "address public builder",
         "notice": "",
         "details": "",
@@ -3312,7 +3327,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "builderMaxFeeRate",
-        "line": 133,
+        "line": 138,
         "head": "uint64 public builderMaxFeeRate",
         "notice": "",
         "details": "",
@@ -3320,7 +3335,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "platformEntryFeePpm",
-        "line": 135,
+        "line": 140,
         "head": "uint32 public platformEntryFeePpm",
         "notice": "",
         "details": "Platform fee on deposits into new vaults, in millionths (1 = 0.0001%); 0 until the owner sets it.",
@@ -3328,7 +3343,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "referralShares",
-        "line": 139,
+        "line": 144,
         "head": "ReferralShares public referralShares",
         "notice": "Referrers' shares of the platform's fees (ReferralShares), for new vaults (the creation share for vaults created from now on); each at most MAX_REFERRAL_SHARE_BPS. Taken out of the platform's part: what leaders and depositors pay is the same with or without a code.",
         "details": "",
@@ -3336,7 +3351,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "creationPaused",
-        "line": 142,
+        "line": 147,
         "head": "bool public creationPaused",
         "notice": "When true nobody can create a vault. Existing vaults are unaffected.",
         "details": "",
@@ -3344,7 +3359,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "modeEnabled",
-        "line": 143,
+        "line": 148,
         "head": "mapping(TradingMode mode => bool) public modeEnabled",
         "notice": "",
         "details": "",
@@ -3352,7 +3367,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "isVault",
-        "line": 147,
+        "line": 152,
         "head": "mapping(address vault => bool) public isVault",
         "notice": "",
         "details": "",
@@ -3360,7 +3375,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "spotOracle",
-        "line": 151,
+        "line": 156,
         "head": "mapping(uint64 spotIndex => uint32 oracle) public spotOracle",
         "notice": "",
         "details": "Read by each strict vault once, at creation: removing a market later does not affect vaults that list it.",
@@ -3368,7 +3383,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "hip3Dex",
-        "line": 155,
+        "line": 160,
         "head": "mapping(uint32 dex => bool) public hip3Dex",
         "notice": "",
         "details": "Read by each strict vault once, at creation, like `spotOracle`.",
@@ -3376,7 +3391,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "spotMarketSetAt",
-        "line": 158,
+        "line": 163,
         "head": "mapping(uint64 spotIndex => uint64 blockNumber) public spotMarketSetAt",
         "notice": "",
         "details": "Agent-mode vaults take only pairs set before they were created, so a later change never reaches them.",
@@ -3396,21 +3411,21 @@ export const CONTRACT_DOCS: DocContract[] = [
         "signature": "BuilderSet(address builder, uint64 maxFeeRate)",
         "notice": "",
         "file": "src/VaultFactory.sol",
-        "line": 169
+        "line": 174
       },
       {
         "name": "CreationFeeSet",
         "signature": "CreationFeeSet(uint256 fee)",
         "notice": "",
         "file": "src/VaultFactory.sol",
-        "line": 165
+        "line": 170
       },
       {
         "name": "CreationPausedSet",
         "signature": "CreationPausedSet(bool paused)",
         "notice": "",
         "file": "src/VaultFactory.sol",
-        "line": 170
+        "line": 175
       },
       {
         "name": "FeeRouterSet",
@@ -3424,28 +3439,28 @@ export const CONTRACT_DOCS: DocContract[] = [
         "signature": "Hip3DexSet(uint32 indexed dex, bool allowed)",
         "notice": "",
         "file": "src/VaultFactory.sol",
-        "line": 178
+        "line": 183
       },
       {
         "name": "LimitsSet",
         "signature": "LimitsSet(tuple limits)",
         "notice": "",
         "file": "src/VaultFactory.sol",
-        "line": 172
+        "line": 177
       },
       {
         "name": "MinCoreGasSet",
         "signature": "MinCoreGasSet(uint256 amount)",
         "notice": "",
         "file": "src/VaultFactory.sol",
-        "line": 166
+        "line": 171
       },
       {
         "name": "ModeEnabledSet",
         "signature": "ModeEnabledSet(uint8 mode, bool enabled)",
         "notice": "",
         "file": "src/VaultFactory.sol",
-        "line": 171
+        "line": 176
       },
       {
         "name": "PlatformEntryFeeSet",
@@ -3459,42 +3474,42 @@ export const CONTRACT_DOCS: DocContract[] = [
         "signature": "PlatformFeeShareSet(uint16 bps)",
         "notice": "",
         "file": "src/VaultFactory.sol",
-        "line": 168
+        "line": 173
       },
       {
         "name": "ReferralSharesSet",
         "signature": "ReferralSharesSet(tuple shares)",
         "notice": "",
         "file": "src/VaultFactory.sol",
-        "line": 174
+        "line": 179
       },
       {
         "name": "SpotMarketSet",
         "signature": "SpotMarketSet(uint64 indexed spotIndex, uint32 oraclePerp, bool allowed)",
         "notice": "",
         "file": "src/VaultFactory.sol",
-        "line": 177
+        "line": 182
       },
       {
         "name": "TunablesSet",
         "signature": "TunablesSet(tuple tunables)",
         "notice": "",
         "file": "src/VaultFactory.sol",
-        "line": 180
+        "line": 185
       },
       {
         "name": "VaultCreated",
         "signature": "VaultCreated(address indexed vault, address indexed leader, string name, uint8 mode, uint256 seed)",
         "notice": "",
         "file": "src/VaultFactory.sol",
-        "line": 164
+        "line": 169
       },
       {
         "name": "VaultReferred",
         "signature": "VaultReferred(address indexed vault, address indexed referrer, bytes32 code)",
         "notice": "",
         "file": "src/VaultFactory.sol",
-        "line": 176
+        "line": 181
       }
     ],
     "errors": [
@@ -3503,21 +3518,21 @@ export const CONTRACT_DOCS: DocContract[] = [
         "signature": "CreationPaused()",
         "notice": "",
         "file": "src/VaultFactory.sol",
-        "line": 187
+        "line": 192
       },
       {
         "name": "InsufficientCoreGas",
         "signature": "InsufficientCoreGas(uint256 required)",
         "notice": "",
         "file": "src/VaultFactory.sol",
-        "line": 184
+        "line": 189
       },
       {
         "name": "InsufficientFee",
         "signature": "InsufficientFee(uint256 required)",
         "notice": "",
         "file": "src/VaultFactory.sol",
-        "line": 183
+        "line": 188
       },
       {
         "name": "InvalidParams",
@@ -3531,7 +3546,7 @@ export const CONTRACT_DOCS: DocContract[] = [
         "signature": "ModeDisabled(uint8 mode)",
         "notice": "",
         "file": "src/VaultFactory.sol",
-        "line": 188
+        "line": 193
       },
       {
         "name": "TransferFailed",
@@ -3545,7 +3560,7 @@ export const CONTRACT_DOCS: DocContract[] = [
         "signature": "UnknownReferralCode(bytes32 code)",
         "notice": "",
         "file": "src/VaultFactory.sol",
-        "line": 190
+        "line": 195
       },
       {
         "name": "ZeroAddress",
@@ -4130,7 +4145,7 @@ export const CONTRACT_DOCS: DocContract[] = [
         "signature": "UnknownReferralCode(bytes32 key)",
         "notice": "",
         "file": "src/VaultFactory.sol",
-        "line": 190
+        "line": 195
       },
       {
         "name": "ZeroCredit",
@@ -5037,7 +5052,7 @@ export const CONTRACT_DOCS: DocContract[] = [
         "signature": "NotLeader(address vault, address leader)",
         "notice": "",
         "file": "src/interfaces/IOpenVault.sol",
-        "line": 85
+        "line": 88
       },
       {
         "name": "NotVault",
@@ -5397,28 +5412,28 @@ export const CONTRACT_DOCS: DocContract[] = [
         "signature": "CoreVaultUntracked(address indexed vault)",
         "notice": "",
         "file": "src/interfaces/IOpenVault.sol",
-        "line": 72
+        "line": 75
       },
       {
         "name": "PerpDexRemoved",
         "signature": "PerpDexRemoved(uint32 indexed dex)",
         "notice": "",
         "file": "src/interfaces/IOpenVault.sol",
-        "line": 66
+        "line": 69
       },
       {
         "name": "SpotTracked",
         "signature": "SpotTracked(uint64 indexed token, uint64 spotIndex)",
         "notice": "",
         "file": "src/interfaces/IOpenVault.sol",
-        "line": 67
+        "line": 70
       },
       {
         "name": "SpotUntracked",
         "signature": "SpotUntracked(uint64 indexed token)",
         "notice": "",
         "file": "src/interfaces/IOpenVault.sol",
-        "line": 69
+        "line": 72
       }
     ],
     "errors": [
@@ -5427,21 +5442,21 @@ export const CONTRACT_DOCS: DocContract[] = [
         "signature": "CannotPrune()",
         "notice": "",
         "file": "src/interfaces/IOpenVault.sol",
-        "line": 121
+        "line": 124
       },
       {
         "name": "SpotMismatch",
         "signature": "SpotMismatch(uint64 token, uint64 spotIndex)",
         "notice": "",
         "file": "src/interfaces/IOpenVault.sol",
-        "line": 86
+        "line": 89
       },
       {
         "name": "TooMany",
         "signature": "TooMany()",
         "notice": "",
         "file": "src/interfaces/IOpenVault.sol",
-        "line": 115
+        "line": 118
       }
     ]
   },
@@ -5449,17 +5464,28 @@ export const CONTRACT_DOCS: DocContract[] = [
     "name": "CoreOrders",
     "kind": "library",
     "file": "src/libraries/CoreOrders.sol",
-    "line": 28,
+    "line": 29,
     "notice": "Orders the vault sends to HyperCore by itself: closing a fraction of positions (for withdrawals and the emergency stop), the sales of `sellUntrackedSpot`, and the price band checks of strict-mode orders. CoreWriter prices and sizes are 1e8 × the human value.",
     "details": "External library: runs via DELEGATECALL, so CoreWriter actions are sent from the vault's address.",
     "functions": [
       {
+        "name": "platformTradeFee",
+        "line": 50,
+        "head": "function platformTradeFee(uint32 asset, uint64 limitPx, uint64 sz, uint8 tif, address factory, address to) external returns (uint256 fee)",
+        "mutability": "nonpayable",
+        "access": [],
+        "notice": "Strict-mode order check: the limit within `bandBps` of `oracleAsset`'s oracle and, unless the order only reduces (`notional` 0), the notional at most `maxNotionalBps` of the NAV.",
+        "details": "",
+        "params": [],
+        "returns": []
+      },
+      {
         "name": "checkOrder",
-        "line": 40,
+        "line": 65,
         "head": "function checkOrder( uint32 oracleAsset, uint64 limitPx, uint256 notional, uint256 bandBps, int256 nav, uint256 maxNotionalBps ) external view",
         "mutability": "view",
         "access": [],
-        "notice": "Strict-mode order check: the limit within `bandBps` of `oracleAsset`'s oracle and, unless the order only reduces (`notional` 0), the notional at most `maxNotionalBps` of the NAV.",
+        "notice": "",
         "details": "",
         "params": [
           {
@@ -5497,7 +5523,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "requireInHip3Band",
-        "line": 57,
+        "line": 82,
         "head": "function requireInHip3Band(uint32 asset, uint64 limitPx, uint256 bandBps) public view",
         "mutability": "view",
         "access": [],
@@ -5524,7 +5550,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "requireInBand",
-        "line": 75,
+        "line": 100,
         "head": "function requireInBand(uint32 asset, uint64 limitPx, uint256 bandBps) public view",
         "mutability": "view",
         "access": [],
@@ -5551,7 +5577,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "closePerp",
-        "line": 88,
+        "line": 113,
         "head": "function closePerp(uint32 asset, uint256 num, uint256 den, uint256 bandBps, bool atLeastMinimum, bool atMark) external returns (uint256 notional)",
         "mutability": "nonpayable",
         "access": [],
@@ -5562,7 +5588,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "closeRound",
-        "line": 110,
+        "line": 135,
         "head": "function closeRound( uint32[] storage perps, TrackedSpot[] storage spots, RoundWalk storage walk, uint256 id, CloseArgs memory c, CloseCost storage hold, bool measured ) external returns (CloseResult memory r)",
         "mutability": "nonpayable",
         "access": [],
@@ -5573,7 +5599,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "walked",
-        "line": 195,
+        "line": 220,
         "head": "function walked( uint32[] storage perps, TrackedSpot[] storage spots, RoundWalk storage walk, uint256 id, uint32 asset ) external view returns (bool)",
         "mutability": "view",
         "access": [],
@@ -5584,7 +5610,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "closeDue",
-        "line": 222,
+        "line": 247,
         "head": "function closeDue( uint32[] storage perps, TrackedSpot[] storage spots, mapping(uint32 => uint64) storage closedAt, uint256 delay, CloseArgs memory c ) external returns (uint256 notional, bool stepped)",
         "mutability": "nonpayable",
         "access": [],
@@ -5595,7 +5621,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "positionsHash",
-        "line": 266,
+        "line": 291,
         "head": "function positionsHash(uint32[] storage perps, TrackedSpot[] storage spots) external view returns (bytes32 positions)",
         "mutability": "view",
         "access": [],
@@ -5606,7 +5632,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "exitVaults",
-        "line": 305,
+        "line": 330,
         "head": "function exitVaults(address[] storage vaults, uint256 num, uint256 den) external",
         "mutability": "nonpayable",
         "access": [],
@@ -5617,7 +5643,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "closeRest",
-        "line": 366,
+        "line": 391,
         "head": "function closeRest(TrackedSpot[] storage spots, address[] storage vaults, uint256 num, uint256 den, uint256 bandBps) external returns (uint256 notional)",
         "mutability": "nonpayable",
         "access": [],
@@ -5628,7 +5654,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "roundPrice",
-        "line": 379,
+        "line": 404,
         "head": "function roundPrice(uint256 pxE8, uint8 maxDecimals, bool up) public pure returns (uint64)",
         "mutability": "pure",
         "access": [],
@@ -5661,7 +5687,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "sellOffList",
-        "line": 408,
+        "line": 433,
         "head": "function sellOffList( TrackedSpot[] storage spots, mapping(uint64 => bool) storage isTracked, mapping(uint32 => uint64) storage closedAt, mapping(uint64 => uint256) storage peakPx, uint64 token, uint64 spotIndex, uint256 stoppedAt, uint256 bandBps ) external returns (uint256 sold)",
         "mutability": "nonpayable",
         "access": [],
@@ -5673,56 +5699,64 @@ export const CONTRACT_DOCS: DocContract[] = [
     ],
     "getters": [],
     "inherited": [],
-    "events": [],
+    "events": [
+      {
+        "name": "PlatformTradeFeePaid",
+        "signature": "PlatformTradeFeePaid(uint32 indexed asset, uint256 notional, uint256 fee, address to)",
+        "notice": "",
+        "file": "src/interfaces/IOpenVault.sol",
+        "line": 59
+      }
+    ],
     "errors": [
       {
         "name": "MarkOffOracle",
         "signature": "MarkOffOracle(uint256 markPx, uint256 oraclePx)",
         "notice": "",
         "file": "src/interfaces/IOpenVault.sol",
-        "line": 124
+        "line": 127
       },
       {
         "name": "NotEmergency",
         "signature": "NotEmergency()",
         "notice": "",
         "file": "src/interfaces/IOpenVault.sol",
-        "line": 92
+        "line": 95
       },
       {
         "name": "NotReady",
         "signature": "NotReady(uint256 readyAt)",
         "notice": "",
         "file": "src/interfaces/IOpenVault.sol",
-        "line": 97
+        "line": 100
       },
       {
         "name": "NothingToClose",
         "signature": "NothingToClose()",
         "notice": "",
         "file": "src/interfaces/IOpenVault.sol",
-        "line": 98
+        "line": 101
       },
       {
         "name": "OrderTooLarge",
         "signature": "OrderTooLarge(uint256 notional, uint256 maxNotional)",
         "notice": "",
         "file": "src/interfaces/IOpenVault.sol",
-        "line": 109
+        "line": 112
       },
       {
         "name": "PriceOutOfBand",
         "signature": "PriceOutOfBand(uint64 limitPx, uint256 oraclePx)",
         "notice": "",
         "file": "src/interfaces/IOpenVault.sol",
-        "line": 108
+        "line": 111
       },
       {
         "name": "SpotMismatch",
         "signature": "SpotMismatch(uint64 token, uint64 spotIndex)",
         "notice": "",
         "file": "src/interfaces/IOpenVault.sol",
-        "line": 86
+        "line": 89
       }
     ]
   },

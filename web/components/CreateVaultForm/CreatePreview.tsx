@@ -8,7 +8,8 @@ import { useAccount } from 'wagmi';
 import VaultCard from '@/components/Discover/VaultCard';
 import { vaultConstants } from '@/lib/contracts/generated/constants';
 import { EXPOSURE_NONE_X, TradingMode, type CreateVaultFormValues } from '@/lib/types/vault';
-import { formatDuration, shortAddress } from '@/lib/utils/format';
+import { usePlatformTunables } from '@/lib/hooks/usePlatformTunables';
+import { formatBps, formatDuration, shortAddress } from '@/lib/utils/format';
 import type { VaultStats } from '@/lib/vaults/stats';
 
 import styles from './CreateVaultForm.module.scss';
@@ -66,6 +67,8 @@ const CreatePreview: React.FC<Props> = ({ values, shortLabel, platformShare, ref
   const t = useTranslations('CreateVault');
   const { address } = useAccount();
   const strict = values.mode === TradingMode.Strict;
+  // The platform's trading fee a public vault's market orders will pay (a live platform setting).
+  const tunables = usePlatformTunables();
   const pct = (value: number) => `${Number.isFinite(value) ? +value.toFixed(2) : 0}%`;
   const rows: [string, string, string?][] = [
     [
@@ -92,6 +95,17 @@ const CreatePreview: React.FC<Props> = ({ values, shortLabel, platformShare, ref
       platformShare !== null ? t('terms.platform', { pct: pct(platformShare * 100) }) : undefined,
     ],
     [t('entryFee'), pct(values.entryFeePct)],
+    ...(strict && tunables
+      ? ([
+          [
+            t('terms.tradeFee'),
+            t(tunables.chargeLimitOrders ? 'terms.tradeFeeAll' : 'terms.tradeFeeMarket', {
+              fee: formatBps(tunables.platformTradeFeeBps),
+            }),
+            t('terms.tradeFeeNote'),
+          ],
+        ] as [string, string, string][])
+      : []),
     [t('closeFee'), pct(values.closeFeePct)],
     [t('minLeaderShare'), pct(values.minLeaderSharePct)],
     [t('liquidityBuffer'), pct(values.liquidityBufferPct)],

@@ -6,7 +6,7 @@ import {HLConstants} from "@hyper-evm-lib/src/common/HLConstants.sol";
 import {CoreSimulatorLib} from "@hyper-evm-lib/test/simulation/CoreSimulatorLib.sol";
 
 import {OpenVault} from "../../src/OpenVault.sol";
-import {TradingMode, VaultParams} from "../../src/types/VaultTypes.sol";
+import {PlatformTunables, TradingMode, VaultParams} from "../../src/types/VaultTypes.sol";
 import {SpotHoldPrecompile} from "../mocks/SpotHoldSim.sol";
 import {VaultTestBase} from "../utils/VaultTestBase.sol";
 import {StrictRandomHandler} from "./StrictRandomHandler.sol";
@@ -47,6 +47,17 @@ abstract contract StrictRandomBase is VaultTestBase {
         _listMarkets();
         vm.prank(owner);
         factory.setPlatformEntryFee(1000);
+        // The platform's trading fee on market orders (the `setTunables` action moves it and the resting-order flag).
+        PlatformTunables memory t = factory.tunables();
+        t.platformTradeFeeBps = 5;
+        vm.prank(owner);
+        factory.setTunables(t);
+        // The platform's HyperCore accounts exist (an EOA with perp value, docs/DEPLOY.md), the builder action's
+        // candidates too: no activation fee on a vault's first send to them.
+        CoreSimulatorLib.forceAccountActivation(builder);
+        for (uint256 i = 0; i < 3; i++) {
+            CoreSimulatorLib.forceAccountActivation(address(uint160(0xB0B0 + i)));
+        }
 
         VaultParams memory params = _params(TradingMode.Strict);
         params.entryFeeBps = 10;
@@ -190,6 +201,8 @@ abstract contract StrictRandomBase is VaultTestBase {
         emit log_named_uint("liquidations (simulator)", handler.liquidations());
         emit log_named_uint("cancels that released", handler.cancelsReleased());
         emit log_named_uint("USDC gifts sent to the HyperCore account", handler.usdcGiftCount());
+        emit log_named_uint("platform trading fees sent", handler.tradeFeesSent());
+        emit log_named_uint("platform trading fees landed", handler.tradeFeesLanded());
         emit log_named_uint(
             "distribution checks with a token worth 10 USD but under one sellable minimum", handler.subLotDustSeen()
         );

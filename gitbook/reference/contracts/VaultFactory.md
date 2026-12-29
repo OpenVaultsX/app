@@ -3,9 +3,9 @@
 
 # VaultFactory
 
-Creates OpenVault clones. The creation fee is paid in HYPE and kept in the FeeRouter; the leader's USDC seed becomes the first deposit. Platform settings changed here apply to new vaults only: the owner can pause creation, switch trading modes on and off and tighten parameter limits. The one exception is `tunables` (smallest withdrawal, taker fee, widest closing band, wait between closing rounds, longest trading-key validity, HyperCore credit window), which every vault reads when it uses them, each within hard bounds written here; beyond those the owner has no power over a vault once it exists. A leader may create a vault with a referral code (ReferralRouter): its owner becomes the vault's leader referrer and gets the referrers' shares (`referralShares`) of the creation fee and of the platform fees the vault's holders without a referrer of their own pay later, out of the platform's take.
+Creates OpenVault clones. The creation fee is paid in HYPE and kept in the FeeRouter; the leader's USDC seed becomes the first deposit. Platform settings changed here apply to new vaults only: the owner can pause creation, switch trading modes on and off and tighten parameter limits. The one exception is `tunables` (smallest withdrawal, taker fee, widest closing band, wait between closing rounds, longest trading-key validity, HyperCore credit window, the platform's trading fee on strict vaults' market orders and whether resting orders pay it too), which every vault reads when it uses them, each within hard bounds written here; beyond those the owner has no power over a vault once it exists. A leader may create a vault with a referral code (ReferralRouter): its owner becomes the vault's leader referrer and gets the referrers' shares (`referralShares`) of the creation fee and of the platform fees the vault's holders without a referrer of their own pay later, out of the platform's take.
 
-Source: `src/VaultFactory.sol:35`
+Source: `src/VaultFactory.sol:36`
 
 ## Functions
 
@@ -65,6 +65,7 @@ Source: `src/VaultFactory.sol:35`
 | `MAX_MAX_TRADER_TTL` | `uint32` | — |
 | `MIN_CORE_CREDIT_BLOCKS` | `uint16` | Blocks an action or a USDC credit may take to show on HyperCore: at least 5 (5 s of small blocks, above the 0.35-0.43 s measured for a credit, X2, and "a few seconds" for actions, W5); at most 60 (a minute), since the same window delays every withdrawal after a deposit and every redeploy after a funds request. Default 10. |
 | `MAX_CORE_CREDIT_BLOCKS` | `uint16` | — |
+| `MAX_PLATFORM_TRADE_FEE_BPS` | `uint16` | Strict mode: highest platform fee on a market order's notional (0.1%), on top of Hyperliquid's own fees and in place of the builder fee API vaults pay (knowledge V10: at most 0.1% on perps there too). Default from the deploy (1 = 0.01%). |
 | `implementation` | `address` | — |
 | `usdc` | `address` | — |
 | `referralRouter` | `address` | Resolves referral codes for `createVault` and the vaults, and keeps what referrers are owed. |

@@ -12,6 +12,8 @@ export type VaultFeatures = {
   referrerBuilder: boolean;
   /** The platform entry fee is kept in millionths (`platformEntryFeePpm`); earlier vaults keep basis points. */
   entryFeePpm: boolean;
+  /** A public vault's market orders pay the platform's trading fee (`tunables().platformTradeFeeBps`). */
+  tradeFee: boolean;
 };
 
 /** The features of a vault whose probe read succeeded (`referralPlatform`) or failed. */
@@ -19,4 +21,5 @@ export const vaultFeatures = (referralPlatform: boolean): VaultFeatures => ({
   referralCodes: referralPlatform,
   referrerBuilder: referralPlatform,
   entryFeePpm: referralPlatform,
+  tradeFee: referralPlatform,
 });

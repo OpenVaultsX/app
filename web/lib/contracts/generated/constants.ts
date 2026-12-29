@@ -89,6 +89,7 @@ export const factoryConstants = {
   MAX_MAX_TRADER_TTL: 15552000n,
   MIN_CORE_CREDIT_BLOCKS: 5n,
   MAX_CORE_CREDIT_BLOCKS: 60n,
+  MAX_PLATFORM_TRADE_FEE_BPS: 10n,
 } as const;
 
 /** Constants of VaultAccountFactory (seconds for durations). */
@@ -207,7 +208,8 @@ export const constantDocs: Record<string, Record<string, string>> = {
     "MIN_MAX_TRADER_TTL": "Longest validity of a strict-mode trading key: at least a day so the site's key is usable; at most 180 days, Hyperliquid's own API-wallet limit (knowledge X14). Default 180 days.",
     "MAX_MAX_TRADER_TTL": "",
     "MIN_CORE_CREDIT_BLOCKS": "Blocks an action or a USDC credit may take to show on HyperCore: at least 5 (5 s of small blocks, above the 0.35-0.43 s measured for a credit, X2, and \"a few seconds\" for actions, W5); at most 60 (a minute), since the same window delays every withdrawal after a deposit and every redeploy after a funds request. Default 10.",
-    "MAX_CORE_CREDIT_BLOCKS": ""
+    "MAX_CORE_CREDIT_BLOCKS": "",
+    "MAX_PLATFORM_TRADE_FEE_BPS": "Strict mode: highest platform fee on a market order's notional (0.1%), on top of Hyperliquid's own fees and in place of the builder fee API vaults pay (knowledge V10: at most 0.1% on perps there too). Default from the deploy (1 = 0.01%)."
   },
   "VaultAccountFactory": {
     "MAX_PLATFORM_ENTRY_FEE_BPS": "Highest platform fee on deposits into Hyperliquid vaults made through a depositor's account.",

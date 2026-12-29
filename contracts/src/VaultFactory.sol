@@ -27,7 +27,8 @@ import {
 ///         USDC seed becomes the first deposit. Platform settings changed here apply to new vaults only: the owner
 ///         can pause creation, switch trading modes on and off and tighten parameter limits. The one exception is
 ///         `tunables` (smallest withdrawal, taker fee, widest closing band, wait between closing rounds, longest
-///         trading-key validity, HyperCore credit window), which every vault reads when it uses them, each within
+///         trading-key validity, HyperCore credit window, the platform's trading fee on strict vaults' market orders
+///         and whether resting orders pay it too), which every vault reads when it uses them, each within
 ///         hard bounds written here; beyond those the owner has no power over a vault once it exists. A leader may
 ///         create a vault with a referral code (ReferralRouter): its owner becomes the vault's leader referrer and gets
 ///         the referrers' shares (`referralShares`) of the creation fee and of the platform fees the vault's holders
@@ -113,6 +114,10 @@ contract VaultFactory is Ownable2Step, ISpotAllowlist {
     ///      10.
     uint16 public constant MIN_CORE_CREDIT_BLOCKS = 5;
     uint16 public constant MAX_CORE_CREDIT_BLOCKS = 60;
+    /// @dev Strict mode: highest platform fee on a market order's notional (0.1%), on top of Hyperliquid's own fees
+    ///      and in place of the builder fee API vaults pay (knowledge V10: at most 0.1% on perps there too). Default
+    ///      from the deploy (1 = 0.01%).
+    uint16 public constant MAX_PLATFORM_TRADE_FEE_BPS = 10;
 
     address public immutable implementation;
     IERC20 public immutable usdc;
@@ -200,7 +205,8 @@ contract VaultFactory is Ownable2Step, ISpotAllowlist {
         address builder_,
         uint64 builderMaxFeeRate_,
         address referralRouter_,
-        ReferralShares memory referralShares_
+        ReferralShares memory referralShares_,
+        uint16 platformTradeFeeBps_
     ) Ownable(owner_) {
         if (implementation_ == address(0) || feeRouter_ == address(0) || referralRouter_ == address(0)) {
             revert ZeroAddress();
@@ -208,6 +214,7 @@ contract VaultFactory is Ownable2Step, ISpotAllowlist {
         if (platformFeeShareBps_ > MAX_PLATFORM_FEE_SHARE_BPS) revert InvalidParams("platformFeeShareBps");
         if (platformEntryFeePpm_ > MAX_PLATFORM_ENTRY_FEE_PPM) revert InvalidParams("platformEntryFeePpm");
         if (builderMaxFeeRate_ > MAX_BUILDER_FEE_RATE) revert InvalidParams("builderMaxFeeRate");
+        if (platformTradeFeeBps_ > MAX_PLATFORM_TRADE_FEE_BPS) revert InvalidParams("platformTradeFeeBps");
         _checkReferralShares(referralShares_);
         implementation = implementation_;
         usdc = IERC20(HLConstants.usdc());
@@ -237,7 +244,9 @@ contract VaultFactory is Ownable2Step, ISpotAllowlist {
             closeSlippageCapBps: MAX_CLOSE_SLIPPAGE_BPS,
             closeRetryDelay: 30 seconds,
             maxTraderTtl: MAX_MAX_TRADER_TTL,
-            coreCreditBlocks: 10
+            coreCreditBlocks: 10,
+            platformTradeFeeBps: platformTradeFeeBps_,
+            chargeLimitOrders: false
         });
         emit TunablesSet(_tunables);
     }
@@ -446,6 +455,7 @@ contract VaultFactory is Ownable2Step, ISpotAllowlist {
         if (t.coreCreditBlocks < MIN_CORE_CREDIT_BLOCKS || t.coreCreditBlocks > MAX_CORE_CREDIT_BLOCKS) {
             revert InvalidParams("coreCreditBlocks");
         }
+        if (t.platformTradeFeeBps > MAX_PLATFORM_TRADE_FEE_BPS) revert InvalidParams("platformTradeFeeBps");
         _tunables = t;
         emit TunablesSet(t);
     }

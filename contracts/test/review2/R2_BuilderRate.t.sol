@@ -57,7 +57,8 @@ contract R2BuilderRateTest is VaultTestBase {
             builder,
             101,
             address(referralRouter),
-            _referralShares()
+            _referralShares(),
+            0
         );
     }
 

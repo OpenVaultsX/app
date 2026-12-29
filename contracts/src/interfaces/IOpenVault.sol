@@ -54,6 +54,9 @@ interface IOpenVault {
     event DeployedToCore(uint256 assets);
     event CoreGasFunded(uint256 amount);
     event OrderPlaced(uint32 indexed asset, bool isBuy, uint64 limitPx, uint64 sz, bool reduceOnly, uint128 cloid);
+    /// @notice Strict mode: the platform's trading fee `fee` (USDC, 6 decimals) on an order of `notional` on `asset`
+    ///         was sent from the vault's HyperCore account to the platform's (`to`) in the same call.
+    event PlatformTradeFeePaid(uint32 indexed asset, uint256 notional, uint256 fee, address to);
     event OrderCancelled(uint32 indexed asset, uint128 cloid);
     event MarketAdded(uint32 indexed asset);
     /// @notice Strict mode: listed market `asset` may hold something now (an order that may open it or buy it), so

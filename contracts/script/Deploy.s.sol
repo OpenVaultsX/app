@@ -29,7 +29,9 @@ import {SafeBatchWriter} from "./SafeBatch.s.sol";
 ///      (HYPE wei), MIN_CORE_GAS (HYPE wei), PLATFORM_FEE_SHARE_BPS, PLATFORM_ENTRY_FEE_PPM (millionths: 100 =
 ///      0.01%), BUILDER, BUILDER_MAX_FEE_RATE (tenths of a bp, at most VaultFactory.MAX_BUILDER_FEE_RATE),
 ///      REFERRAL_CREATION_SHARE_BPS, REFERRAL_ENTRY_SHARE_BPS, REFERRAL_PERF_SHARE_BPS (referrers' shares of the
-///      platform's part of each fee, each at most VaultFactory.MAX_REFERRAL_SHARE_BPS).
+///      platform's part of each fee, each at most VaultFactory.MAX_REFERRAL_SHARE_BPS), PLATFORM_TRADE_FEE_BPS (the
+///      strict vaults' trading fee on market orders, at most VaultFactory.MAX_PLATFORM_TRADE_FEE_BPS; a tunable the
+///      owner changes later with setTunables, with TUNABLE_CHARGE_LIMIT_ORDERS for resting orders).
 ///      FEE_ROUTER / ACCOUNT_FACTORY / REFERRAL_ROUTER: an existing contract to reuse, or 0x0 to deploy a new one;
 ///      unset means new (the devnet). On mainnet (chain 999) all three must be set explicitly, and ALLOWLIST too. A
 ///      new VaultAccountFactory needs ACCOUNT_ENTRY_FEE_BPS. A ReferralRouter must allow the new factory
@@ -39,8 +41,8 @@ import {SafeBatchWriter} from "./SafeBatch.s.sol";
 ///      refused unless ALLOW_EOA_OWNER=true.
 ///      Optional owner calls, written to the owner-calls batch (each checked here against the new factory first):
 ///      POST_BUILDER + POST_BUILDER_MAX_FEE_RATE (setBuilder), TUNABLE_MIN_WITHDRAWAL, TUNABLE_TAKER_FEE_BPS,
-///      TUNABLE_CLOSE_SLIPPAGE_CAP_BPS, TUNABLE_CLOSE_RETRY_DELAY, TUNABLE_MAX_TRADER_TTL, TUNABLE_CORE_CREDIT_BLOCKS
-///      (setTunables, when any differs from the default), OLD_FACTORY (setCreationPaused(true) on it; several
+///      TUNABLE_CLOSE_SLIPPAGE_CAP_BPS, TUNABLE_CLOSE_RETRY_DELAY, TUNABLE_MAX_TRADER_TTL, TUNABLE_CORE_CREDIT_BLOCKS,
+///      TUNABLE_PLATFORM_TRADE_FEE_BPS, TUNABLE_CHARGE_LIMIT_ORDERS (setTunables, when any differs from the default), OLD_FACTORY (setCreationPaused(true) on it; several
 ///      separated by commas).
 ///      DEPLOYMENTS_DIR (default "deployments", must stay under it: foundry.toml fs_permissions).
 ///      Runbook: docs/DEPLOY.md, "New factory on mainnet".
@@ -59,6 +61,7 @@ contract Deploy is SafeBatchWriter {
         address accountFactory; // 0 = deploy a new one
         address referralRouter; // 0 = deploy a new one
         ReferralShares referralShares;
+        uint16 platformTradeFeeBps;
     }
 
     struct Deployed {
@@ -110,6 +113,7 @@ contract Deploy is SafeBatchWriter {
         cfg.feeRouter = vm.envOr("FEE_ROUTER", address(0));
         cfg.accountFactory = vm.envOr("ACCOUNT_FACTORY", address(0));
         cfg.referralRouter = vm.envOr("REFERRAL_ROUTER", address(0));
+        cfg.platformTradeFeeBps = _u16(vm.envUint("PLATFORM_TRADE_FEE_BPS"), "PLATFORM_TRADE_FEE_BPS");
         cfg.referralShares = ReferralShares({
             creationBps: _u16(vm.envUint("REFERRAL_CREATION_SHARE_BPS"), "REFERRAL_CREATION_SHARE_BPS"),
             entryBps: _u16(vm.envUint("REFERRAL_ENTRY_SHARE_BPS"), "REFERRAL_ENTRY_SHARE_BPS"),
@@ -125,6 +129,7 @@ contract Deploy is SafeBatchWriter {
         );
         if (cfg.builder != address(0)) require(cfg.builderMaxFeeRate > 0, "BUILDER set with BUILDER_MAX_FEE_RATE 0");
         require(cfg.platformEntryFeePpm <= 10_000, "PLATFORM_ENTRY_FEE_PPM above MAX_PLATFORM_ENTRY_FEE_PPM (1%)");
+        require(cfg.platformTradeFeeBps <= 10, "PLATFORM_TRADE_FEE_BPS above MAX_PLATFORM_TRADE_FEE_BPS (10 = 0.1%)");
         require(
             cfg.referralShares.creationBps <= 10_000 && cfg.referralShares.entryBps <= 10_000
                 && cfg.referralShares.perfBps <= 10_000,
@@ -201,7 +206,8 @@ contract Deploy is SafeBatchWriter {
             cfg.builder,
             cfg.builderMaxFeeRate,
             address(d.referralRouter),
-            cfg.referralShares
+            cfg.referralShares,
+            cfg.platformTradeFeeBps
         );
         if (d.newAccountFactory) {
             d.accountImplementation = address(new VaultAccount());
@@ -242,7 +248,8 @@ contract Deploy is SafeBatchWriter {
         PlatformTunables memory t = f.tunables();
         require(
             t.minWithdrawal == 10e6 && t.takerFeeBps == 5 && t.closeSlippageCapBps == 300 && t.closeRetryDelay == 30
-                && t.maxTraderTtl == 180 days && t.coreCreditBlocks == 10,
+                && t.maxTraderTtl == 180 days && t.coreCreditBlocks == 10
+                && t.platformTradeFeeBps == cfg.platformTradeFeeBps && !t.chargeLimitOrders,
             "factory tunables are not the defaults"
         );
         require(
@@ -316,6 +323,7 @@ contract Deploy is SafeBatchWriter {
         vm.serializeUint(detailKey, "referralCreationShareBps", cfg.referralShares.creationBps);
         vm.serializeUint(detailKey, "referralEntryShareBps", cfg.referralShares.entryBps);
         vm.serializeUint(detailKey, "referralPerfShareBps", cfg.referralShares.perfBps);
+        vm.serializeUint(detailKey, "platformTradeFeeBps", cfg.platformTradeFeeBps);
         string memory detail = vm.serializeUint(detailKey, "platformEntryFeePpm", cfg.platformEntryFeePpm);
         vm.createDir(string.concat(root, "/detail"), true);
         string memory detailPath = string.concat(root, "/detail/", chain, ".json");
@@ -375,7 +383,12 @@ contract Deploy is SafeBatchWriter {
             ),
             coreCreditBlocks: _u16(
                 vm.envOr("TUNABLE_CORE_CREDIT_BLOCKS", uint256(current.coreCreditBlocks)), "TUNABLE_CORE_CREDIT_BLOCKS"
-            )
+            ),
+            platformTradeFeeBps: _u16(
+                vm.envOr("TUNABLE_PLATFORM_TRADE_FEE_BPS", uint256(current.platformTradeFeeBps)),
+                "TUNABLE_PLATFORM_TRADE_FEE_BPS"
+            ),
+            chargeLimitOrders: vm.envOr("TUNABLE_CHARGE_LIMIT_ORDERS", current.chargeLimitOrders)
         });
         if (keccak256(abi.encode(t)) != keccak256(abi.encode(current))) {
             bytes memory call = abi.encodeCall(VaultFactory.setTunables, (t));
@@ -386,7 +399,8 @@ contract Deploy is SafeBatchWriter {
                 "setTunables(",
                 string.concat(vm.toString(t.minWithdrawal), ", ", vm.toString(t.takerFeeBps), ", "),
                 string.concat(vm.toString(t.closeSlippageCapBps), ", ", vm.toString(t.closeRetryDelay), ", "),
-                string.concat(vm.toString(t.maxTraderTtl), ", ", vm.toString(t.coreCreditBlocks), "); ")
+                string.concat(vm.toString(t.maxTraderTtl), ", ", vm.toString(t.coreCreditBlocks), ", "),
+                string.concat(vm.toString(t.platformTradeFeeBps), ", ", vm.toString(t.chargeLimitOrders), "); ")
             );
             count++;
         }

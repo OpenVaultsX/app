@@ -8,7 +8,7 @@ import {Math} from "@openzeppelin/contracts/utils/math/Math.sol";
 import {CoreWriterLib} from "@hyper-evm-lib/src/CoreWriterLib.sol";
 import {PrecompileLib} from "@hyper-evm-lib/src/PrecompileLib.sol";
 
-import {IPlatformBuilder} from "./interfaces/IOpenVault.sol";
+import {IPlatformBuilder, ISpotAllowlist} from "./interfaces/IOpenVault.sol";
 import {CoreOrders} from "./libraries/CoreOrders.sol";
 import {CoreRecovery} from "./libraries/CoreRecovery.sol";
 import {CoreValuation} from "./libraries/CoreValuation.sol";
@@ -17,9 +17,11 @@ import {AssetState, CloseArgs, TrackedSpot, TradingMode, Withdrawal} from "./typ
 import {OpenVaultBase} from "./OpenVaultBase.sol";
 
 /// @title OpenVaultStop
-/// @notice The vault's emergency stop, the closes after it, recovery, `reactivate`, `prune` and `approveBuilder`.
-///         OpenVault forwards these calls here by DELEGATECALL, so they run on the vault's own storage and HyperCore
-///         account. (Deposits and the distribution after a stop run in OpenVaultHolders.)
+/// @notice The vault's emergency stop, the closes after it, recovery, `reactivate`, `prune`, `approveBuilder` and the
+///         leader's changes to what the NAV counts (perp dexes, spot tokens, HyperCore vaults). OpenVault forwards
+///         these calls here by DELEGATECALL, so they run on the vault's own storage and HyperCore account. (Deposits
+///         and the distribution after a stop run in OpenVaultHolders; the list functions sit here rather than in
+///         OpenVaultOps only for the 24 KB contract size limit.)
 /// @dev Deployed once and shared by every vault. Kept apart from OpenVault for the 24 KB contract size limit.
 contract OpenVaultStop is OpenVaultBase {
     using SafeERC20 for IERC20;
@@ -243,6 +245,77 @@ contract OpenVaultStop is OpenVaultBase {
         CoreWriterLib.approveBuilderFee(rate, b);
         emit BuilderApproved(b, rate);
     }
+
+    /*//////////////////////////////////////////////////////////////
+                         What the NAV counts (leader)
+    //////////////////////////////////////////////////////////////*/
+
+    /// @dev See OpenVault.addPerpDex.
+    function addPerpDex(uint32 dex) external onlyLeader notEmergency {
+        // A strict vault uses only the HIP-3 dexes of the markets it listed at creation.
+        if (mode == TradingMode.Strict && dex != 0 && !_listedDex[dex]) revert MarketNotAllowed(dex);
+        _whenListsFixed();
+        _trackPerpDex(dex);
+    }
+
+    /// @dev See OpenVault.removePerpDex.
+    function removePerpDex(uint32 dex) external onlyLeader notEmergency {
+        if (mode != TradingMode.Agent) revert WrongMode();
+        if (!CoreValuation.removeDex(_perpDexes, _isPerpDex, dex, 0)) revert CannotPrune();
+    }
+
+    /// @dev See OpenVault.untrackSpot.
+    function untrackSpot(uint64 token) external onlyLeader notEmergency {
+        if (mode != TradingMode.Agent) revert WrongMode();
+        CoreValuation.untrackSpot(_trackedSpots, _isTrackedSpot, token, 0);
+    }
+
+    /// @dev See OpenVault.untrackCoreVault.
+    function untrackCoreVault(address vault) external onlyLeader notEmergency {
+        CoreValuation.removeVault(_coreVaults, _isCoreVault, vault);
+    }
+
+    /// @dev See OpenVault.trackSpot.
+    function trackSpot(uint64 token, uint64 spotIndex) external onlyLeader notEmergency {
+        if (CoreValuation.spotToken(spotIndex) != token) revert SpotMismatch(token, spotIndex);
+        _whenListsFixed();
+        // Only pairs mapped to a perp oracle: a token the leader can price on a thin book of their own would let them
+        // raise the NAV at will. A strict vault takes only the spot markets it listed at creation, at the oracle it
+        // stored then; an Agent-mode vault only pairs the factory set before the vault was created, so a mapping
+        // the platform changes later never reaches an existing vault.
+        uint32 asset = SPOT_ASSET_OFFSET + uint32(spotIndex);
+        uint32 oracle;
+        if (mode == TradingMode.Strict) {
+            // A strict vault counts a listed token from its first buy by itself; the leader may count it earlier.
+            if (_listedSpot[asset].oracle == 0) revert MarketNotAllowed(asset);
+            AssetState storage state = _assetState[asset];
+            if (state.active) return;
+            _requireRoom();
+            state.active = true;
+            _trackSpot(_listedSpot[asset]);
+            emit MarketActivated(asset);
+            return;
+        } else if (ISpotAllowlist(factory).spotMarketSetAt(spotIndex) < createdBlock) {
+            oracle = ISpotAllowlist(factory).spotOracle(spotIndex);
+        }
+        if (oracle == 0) revert MarketNotAllowed(asset);
+        _trackSpot(CoreValuation.spotOf(spotIndex, oracle));
+    }
+
+    /// @dev See OpenVault.trackCoreVault.
+    function trackCoreVault(address vault) external onlyLeader notEmergency {
+        if (_isCoreVault[vault]) return;
+        _whenListsFixed();
+        if (_coreVaults.length >= MAX_CORE_VAULTS) revert TooMany();
+        PrecompileLib.userVaultEquity(address(this), vault);
+        _isCoreVault[vault] = true;
+        _coreVaults.push(vault);
+        emit CoreVaultTracked(vault);
+    }
+
+    /*//////////////////////////////////////////////////////////////
+                               Emergency
+    //////////////////////////////////////////////////////////////*/
 
     /// @dev See OpenVault.emergencyCancel.
     function emergencyCancel(uint32 asset, uint64 orderId) external {

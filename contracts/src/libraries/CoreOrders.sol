@@ -8,16 +8,17 @@ import {CoreWriterLib} from "@hyper-evm-lib/src/CoreWriterLib.sol";
 import {PrecompileLib} from "@hyper-evm-lib/src/PrecompileLib.sol";
 import {HLConstants} from "@hyper-evm-lib/src/common/HLConstants.sol";
 
-import {IOpenVault} from "../interfaces/IOpenVault.sol";
+import {IOpenVault, IPlatformTunables} from "../interfaces/IOpenVault.sol";
 import {
     BPS,
     EMERGENCY_STEP_DELAY,
     HIP3_ASSET_OFFSET,
     MIN_ORDER_USD,
     SPOT_ASSET_OFFSET,
-    UNTRACKED_STEP_BPS
+    UNTRACKED_STEP_BPS,
+    USDC_TOKEN
 } from "../types/Constants.sol";
-import {CloseArgs, CloseCost, CloseResult, RoundWalk, TrackedSpot} from "../types/VaultTypes.sol";
+import {CloseArgs, CloseCost, CloseResult, PlatformTunables, RoundWalk, TrackedSpot} from "../types/VaultTypes.sol";
 import {CoreValuation} from "./CoreValuation.sol";
 
 /// @title CoreOrders
@@ -37,6 +38,30 @@ library CoreOrders {
 
     /// @notice Strict-mode order check: the limit within `bandBps` of `oracleAsset`'s oracle and, unless the order
     ///         only reduces (`notional` 0), the notional at most `maxNotionalBps` of the NAV.
+    /// @notice Strict mode: the platform's trading fee on an order the leader or the trading key places: the order's
+    ///         notional (`sz` × `limitPx`, 6 decimals) × the factory's `platformTradeFeeBps`, on a market order (tif
+    ///         Ioc) and, with `chargeLimitOrders`, on a resting one too. Sent in this call from the vault's HyperCore
+    ///         account to `to`, the platform's HyperCore account (an EOA: only a user-signed action takes money out of
+    ///         a HyperCore account, knowledge V10): the USDC goes from the perp account to spot (action 7) and from
+    ///         spot to `to` (action 6, knowledge W2), the order the vault already relies on for its own payouts
+    ///         (`_bridgeUsdcToEvm`). Nothing with a rate of 0, no `to`, a fee of 0, or a resting order while the flag
+    ///         is off. A send HyperCore refuses is silent (W6): the platform misses that fee, the vault keeps it.
+    ///         Returns the fee (0 when nothing was sent).
+    function platformTradeFee(uint32 asset, uint64 limitPx, uint64 sz, uint8 tif, address factory, address to)
+        external
+        returns (uint256 fee)
+    {
+        PlatformTunables memory t = IPlatformTunables(factory).tunables();
+        if (t.platformTradeFeeBps == 0 || to == address(0)) return 0;
+        if (tif != HLConstants.LIMIT_ORDER_TIF_IOC && !t.chargeLimitOrders) return 0;
+        uint256 notional = uint256(sz) * limitPx / 1e10;
+        fee = notional * t.platformTradeFeeBps / BPS;
+        if (fee == 0) return 0;
+        CoreWriterLib.transferUsdClass(uint64(fee), false);
+        CoreWriterLib.spotSend(to, USDC_TOKEN, uint64(fee * 100));
+        emit IOpenVault.PlatformTradeFeePaid(asset, notional, fee, to);
+    }
+
     function checkOrder(
         uint32 oracleAsset,
         uint64 limitPx,

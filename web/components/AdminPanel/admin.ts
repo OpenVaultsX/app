@@ -49,6 +49,14 @@ export const withPpm = (input: string, run: (ppm: number) => Promise<unknown> | 
 /** A whole number typed in ("30"); null otherwise. */
 export const toWhole = (input: string): number | null => (/^\d+$/.test(input) ? Number(input) : null);
 
+/** "on" / "off" (or true / false), as a flag tunable takes it; null for anything else. */
+export const toOnOff = (input: string): boolean | null => {
+  const word = input.trim().toLowerCase();
+  if (word === 'on' || word === 'true') return true;
+  if (word === 'off' || word === 'false') return false;
+  return null;
+};
+
 /** The value if it lies within [min, max] (the contract's bounds), else null so the row shows it as invalid. */
 export const inRange = <T extends number | bigint>(value: T | null, min: T, max: T): T | null =>
   value !== null && value >= min && value <= max ? value : null;

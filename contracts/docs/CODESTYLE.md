@@ -14,8 +14,8 @@ src/
   OpenVault.sol         one vault (clone): views, creation, forwarding stubs
   OpenVaultBase.sol     storage, constants and helpers every module inherits (append-only storage)
   OpenVaultQueue.sol    withdrawals, closing rounds and costs                            (DELEGATECALL module)
-  OpenVaultOps.sol      leader and trading functions                                     (DELEGATECALL module)
-  OpenVaultStop.sol     stop, recovery, prune/reactivate, approveBuilder                 (DELEGATECALL module)
+  OpenVaultOps.sol      leader and trading functions (orders pay the platform's trading fee) (DELEGATECALL module)
+  OpenVaultStop.sol     stop, recovery, prune/reactivate, approveBuilder, the NAV lists  (DELEGATECALL module)
   OpenVaultHolders.sol  deposits (referral codes), distribution after a stop, claimHeld  (DELEGATECALL module)
   libraries/            CoreValuation (NAV, lists, measurement), CoreOrders (closes, stop steps, price band),
                         CoreRecovery — external, linked at deploy, keep the vault and its modules under 24 KB
@@ -52,9 +52,10 @@ script/Deploy.s.sol         writes deployments/<chainId>.json
 - `nonReentrant` on every function that moves USDC or shares.
 
 ## Contract size
-`OpenVault` runtime is ~24.1 KB, `OpenVaultQueue` ~23.6 KB, `OpenVaultOps` ~24.0 KB, `OpenVaultStop` ~18.8 KB and
-`OpenVaultHolders` ~20.8 KB (limit 24.576 KB). `claimHeld`, `checkpoint` and the distribution run in
-`OpenVaultHolders`, `emergencyCancel`, `prune` and `approveBuilder` in `OpenVaultStop` and the checks of
+`OpenVault` runtime is ~24.5 KB, `OpenVaultQueue` ~23.8 KB, `OpenVaultOps` ~22.0 KB, `OpenVaultStop` ~21.8 KB and
+`OpenVaultHolders` ~21.2 KB (limit 24.576 KB). `claimHeld`, `checkpoint` and the distribution run in
+`OpenVaultHolders`, `emergencyCancel`, `prune`, `approveBuilder` and the leader's NAV-list functions (`addPerpDex`,
+`trackSpot`, `trackCoreVault` and their reverse) in `OpenVaultStop` and the checks of
 `sellUntrackedSpot` in `CoreOrders.sellOffList` for size only; non-Ops modules activate the vault by calling its own
 `activate` (the code lives in Ops). New logic goes into `libraries/` or the module with room; check with
 `forge build src --sizes`.

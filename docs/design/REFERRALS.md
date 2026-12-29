@@ -161,3 +161,7 @@ global, so a depositor's referrer set on a new vault earns nothing on their depo
 - Owner-side: the deploy's owner-calls batch must allow the new factory on the router (`setFactory`) before anyone
   creates a vault; a later factory needs the same call.
 - Attribution of builder fees to the referrer and their `claimRewards`: Hyperliquid's, outside the contracts.
+- A referrer's share of the platform's trading fee on strict vaults' market orders (`tunables().platformTradeFeeBps`,
+  sent to the platform's HyperCore account with each order, `CoreOrders.platformTradeFee`): the platform keeps all
+  of it for now. A later split would need the vault to send a second spot send to the referrer, or the platform to
+  pay referrers off chain from that account.

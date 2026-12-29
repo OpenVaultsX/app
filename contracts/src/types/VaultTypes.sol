@@ -148,6 +148,13 @@ struct PlatformTunables {
     uint32 maxTraderTtl;
     /// @dev HyperEVM blocks a CoreWriter action or a USDC credit may take to show on HyperCore (see OpenVaultBase).
     uint16 coreCreditBlocks;
+    /// @dev Strict mode: the platform's fee on the notional of a market order (tif Ioc) the leader or the trading key
+    ///      places, in basis points, sent to the platform's HyperCore account in the same call (OpenVaultOps.placeOrder,
+    ///      CoreOrders.platformTradeFee). A strict vault's CoreWriter orders carry no builder code (knowledge W2), so
+    ///      this takes the builder fee's place; the vault's own closes for withdrawals and the stop pay none.
+    uint16 platformTradeFeeBps;
+    /// @dev Strict mode: charge the same fee on resting orders (tif Gtc, Alo) at placement, on their full notional.
+    bool chargeLimitOrders;
 }
 
 /// @notice Bounds the factory owner sets for new vaults' parameters, each within a hard cap in VaultFactory.
