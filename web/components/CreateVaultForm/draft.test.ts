@@ -17,7 +17,7 @@ import {
   riskLimits,
   riskOf,
   symbolFrom,
-  termOptions,
+  termMarks,
   TOP_MARKETS,
   topMarkets,
 } from './draft';
@@ -169,18 +169,20 @@ describe('limits', () => {
 });
 
 describe('terms', () => {
-  it('offers the usual choices the platform allows', () => {
-    expect(termOptions('closeFeePct', 0, { ...limit, close: 0.1 })).toEqual([0, 0.05, 0.1]);
-    expect(termOptions('minLeaderSharePct', 7, { ...limit, minShare: 7 })).toEqual([7, 10, 25]);
-    expect(termOptions('lockupHours', 12, limit)).toEqual([0, 12, 24, 72, 168]);
+  it('names the ends of what the platform allows and the usual values between them', () => {
+    expect(termMarks('lockupHours', limit)).toEqual([0, 24, 72, 168]);
+    expect(termMarks('minLeaderSharePct', limit)).toEqual([0, 10, 25, 50, 90]);
+    // Too close to an end to be read.
+    expect(termMarks('minLeaderSharePct', { ...limit, minShare: 7 })).toEqual([7, 25, 50, 90]);
+    expect(termMarks('closeFeePct', { ...limit, close: 0.1 })).toEqual([0, 0.1]);
   });
 
   it("does not count the platform's floor as a change", () => {
     const floor = { ...limit, minShare: 5 };
     expect(changedTerms({ ...named, minLeaderSharePct: 5 }, floor)).toEqual([]);
     expect(changedTerms({ ...named, minLeaderSharePct: 10, lockupHours: 24 }, floor)).toEqual([
-      'lockupHours',
       'minLeaderSharePct',
+      'lockupHours',
     ]);
   });
 

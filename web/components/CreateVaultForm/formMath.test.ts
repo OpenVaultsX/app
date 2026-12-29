@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { SMALL_BLOCK_GAS } from '@/lib/config/constants';
 import { hip3Asset, spotAsset } from '@/lib/types/market';
 
-import { creationGas, perpRoom, SMALL_BLOCK_PERPS } from './formMath';
+import { creationGas, exposureLevel, perpRoom, SMALL_BLOCK_PERPS } from './formMath';
 
 /** So many markets of each kind, the HIP-3 perps spread evenly over so many dexes. */
 const list = (perps: number, spot = 0, hip3 = 0, dexes = 1) => [
@@ -65,4 +65,8 @@ describe('room for more perps', () => {
     expect(perpRoom(list(35))).toBe(0);
     expect(creationGas([...list(10, 5), ...list(19).slice(10)]).bigBlock).toBe(false);
   });
+});
+
+it('grades an exposure cap in four steps', () => {
+  expect([1, 2, 3, 5, 10, 15, 20, 50].map(exposureLevel)).toEqual([1, 1, 2, 2, 3, 3, 4, 4]);
 });

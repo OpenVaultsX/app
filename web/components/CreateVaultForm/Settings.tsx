@@ -7,16 +7,20 @@ import type { Address } from 'viem';
 import type { MarketRowStats } from '@/lib/hooks/useMarketData';
 import type { Market } from '@/lib/types/market';
 import { EXPOSURE_NONE_X, TradingMode, type CreateDraft } from '@/lib/types/vault';
+import { formatWholeUsd } from '@/lib/utils/format';
 import Button from '@/ui/Button/Button';
 
+import Calculator from './Calculator';
+import Customization from './Customization';
 import { firstMissing, stopPct, type BlockKey, type Missing } from './draft';
+import { EXAMPLE, inDollars, leaderYear, type Year } from './earnings';
 import type { Limits } from './formMath';
-import { FeeBlock, SeedBlock, TermsBlock } from './MoneyBlocks';
+import { FeeBlock, SeedBlock } from './MoneyBlocks';
 import NameHero from './NameHero';
 import { pointTo } from './pointTo';
 import { KeyBlock, KindBlock, MarketsBlock, RiskBlock, StopBlock } from './TradingBlocks';
 import type { MarketLists } from './useCreateDraft';
-import { percent, usdcAmount, type DraftText } from './useDraftText';
+import { percent, signedPercent, usdcAmount, type DraftText } from './useDraftText';
 import styles from './CreateVaultForm.module.scss';
 
 /** What every part of the settings works with. */
@@ -72,7 +76,10 @@ type Props = Part & {
 const Settings: React.FC<Props> = (props) => {
   const { draft, set, limit, text, seed, spot, onSpot, returning, onReview, cost, hype } = props;
   const t = useTranslations('CreateVault');
-  const [open, setOpen] = useState<Partial<Record<BlockKey | Missing, boolean>>>({});
+  // The calculator is no setting to pass by: a phone shows it open.
+  const [open, setOpen] = useState<Partial<Record<BlockKey | Missing, boolean>>>({ income: true });
+  const [example, setExample] = useState(EXAMPLE);
+  const year: Year = { ...example, platformShare: props.platformShare };
   const part: Part = { draft, set, limit, text };
   const block = (at: BlockKey): { state: BlockState } => ({
     state: { at, open: open[at] ?? false, onOpen: (next) => setOpen((now) => ({ ...now, [at]: next })) },
@@ -145,6 +152,12 @@ const Settings: React.FC<Props> = (props) => {
               />
             </>
           )}
+          <Customization
+            {...part}
+            {...block('terms')}
+            year={year}
+            onYear={() => onSpot({ to: 'income' })}
+          />
           <FeeBlock
             {...part}
             {...block('fee')}
@@ -155,9 +168,11 @@ const Settings: React.FC<Props> = (props) => {
             {...block('seed')}
             balance={props.balance}
           />
-          <TermsBlock
-            {...part}
-            {...block('terms')}
+          <Calculator
+            {...block('income')}
+            draft={draft}
+            year={year}
+            onYear={(next) => setExample((now) => ({ ...now, ...next }))}
           />
         </div>
 
@@ -191,6 +206,21 @@ const Settings: React.FC<Props> = (props) => {
                 <small>{t('cost.creatingNote', { hype })}</small>
               </dt>
               <dd>{cost.text}</dd>
+            </div>
+            <div className={styles.beside}>
+              <dt>
+                {t('income.sum')}
+                <small>
+                  {t('income.if', { rate: signedPercent(year.resultPct), money: formatWholeUsd(year.others) })}{' '}
+                  <button
+                    type="button"
+                    onClick={() => onSpot({ to: 'income' })}
+                  >
+                    {t('income.open')}
+                  </button>
+                </small>
+              </dt>
+              <dd>{formatWholeUsd(inDollars(leaderYear(draft, year)).income, true)}</dd>
             </div>
           </dl>
           <div className={styles.wideOnly}>{main}</div>

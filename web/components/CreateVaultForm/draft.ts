@@ -167,25 +167,28 @@ export function riskOf(draft: CreateDraft, limit: Limits): Risk | null {
 export const stopPct = (maxDrawdownPct: number) => (maxDrawdownPct >= 100 ? 0 : maxDrawdownPct);
 export const drawdownPct = (stop: number) => stop || 100;
 
+/** The latest stop a Public vault's slider offers. */
+export const STOP_MAX_PCT = 80;
+
 /* ---------- Terms ---------- */
 
-/** The terms most vaults leave alone, each with its usual choices. */
+/** The terms most vaults leave alone, in the form's order: how finely each is set, and the values named under it. */
 export const TERMS = {
-  lockupHours: [0, 24, 72, 168],
-  entryFeePct: [0, 0.25, 0.5, 1],
-  minLeaderSharePct: [0, 5, 10, 25],
-  liquidityBufferPct: [0, 5, 10, 20],
-  closeFeePct: [0, 0.05, 0.1, 0.5],
-  closeSlippagePct: [0.5, 1, 2, 3],
+  minLeaderSharePct: { step: 1, marks: [0, 10, 25, 50] },
+  liquidityBufferPct: { step: 1, marks: [0, 5, 10, 20] },
+  entryFeePct: { step: 0.05, marks: [0, 0.25, 0.5, 1] },
+  closeFeePct: { step: 0.05, marks: [0, 0.25, 0.5, 1] },
+  lockupHours: { step: 24, marks: [0, 24, 72, 168] },
+  closeSlippagePct: { step: 0.1, marks: [0.5, 1, 2, 3] },
 } as const;
 export type TermKey = keyof typeof TERMS;
 export const TERM_KEYS = Object.keys(TERMS) as TermKey[];
 
-/** What one term can be set to: its usual choices the platform allows, from the least it allows, and its value now. */
-export function termOptions(key: TermKey, value: number, limit: Limits): number[] {
+/** The values named under a term's slider: the ends of what the platform allows and the usual ones well inside it. */
+export function termMarks(key: TermKey, limit: Limits): number[] {
   const { min, max } = ranges(limit)[key];
-  const usual = TERMS[key].filter((option) => option >= min && option <= max);
-  return [...new Set([min, ...usual, value])].sort((a, b) => a - b);
+  const room = (max - min) / 9;
+  return [min, ...TERMS[key].marks.filter((mark) => mark - min >= room && max - mark >= room), max];
 }
 
 /** A term's usual value: what the form starts with, or the least the platform allows. */
@@ -204,7 +207,7 @@ export function feeSplit(feePct: number, platformShare: number) {
 /* ---------- What is left ---------- */
 
 /** The parts of the settings screen, in its order. */
-export type BlockKey = 'name' | 'kind' | 'markets' | 'risk' | 'key' | 'stop' | 'fee' | 'seed' | 'terms';
+export type BlockKey = 'name' | 'kind' | 'markets' | 'risk' | 'key' | 'stop' | 'terms' | 'fee' | 'seed' | 'income';
 
 export type Missing = 'name' | 'symbol' | 'markets' | 'key' | 'seed';
 

@@ -135,13 +135,18 @@
         "bold": "Bold",
         "own": "Your own mix",
         "upTo": "positions up to {x}x the vault",
+        "meter": "Risk of this limit",
+        "level1": "Low",
+        "level2": "Medium",
+        "level3": "High",
+        "level4": "Very high",
         "ownMix": "Your own mix.",
         "order": "One order takes up to {order} of the vault, at a price within {band} of the market.",
         "stopOn": "Emergency stop: down {stop} in a day.",
         "stopOff": "Emergency stop: off.",
         "tune": "Fine-tune",
         "exposure": "All positions together",
-        "exposureValue": "up to {x}x the vault",
+        "exposureValue": "{x}x the vault",
         "exposureNone": "no cap",
         "oneOrder": "One order",
         "oneOrderValue": "{order} of the vault",
@@ -149,7 +154,6 @@
         "stop": "Emergency stop",
         "stopValue": "down {stop} in a day",
         "stopNone": "off",
-        "stopNote": "If the share price falls this far in a day, or twice as far from its peak, and stays there for 10 minutes, anyone can stop the vault. Positions are closed and the money goes back to all holders.",
         "rowValue": "{risk}, up to {x}x",
         "rowNoCap": "{risk}, no cap"
       },
@@ -172,9 +176,10 @@
         "row": "Emergency stop",
         "off": "Off",
         "offNote": "no stop on losses",
-        "down": "Down {stop}",
-        "downNote": "in a day",
-        "rowOn": "Down {stop} in a day"
+        "onNote": "down in a day",
+        "rowOn": "Down {stop} in a day",
+        "note": "If the share price falls {stop} in a day, or {peak} from its peak, and stays there for 10 minutes, anyone can stop the vault. Positions are closed and the money goes back to all holders.",
+        "noteOff": "With a stop, once the share price has fallen as far as you set, anyone can stop the vault. Positions are closed and the money goes back to all holders."
       },
       "fee": {
         "title": "What do you charge?",
@@ -197,36 +202,80 @@
         "value": "{amount} USDC"
       },
       "terms": {
-        "title": "More terms",
+        "title": "Customization",
+        "about": "Minimum share, cash, lock-up, entry and close fees, and how they change your income.",
+        "glimpse": "Your income by minimum share",
         "usual": "all at usual values",
         "changed": "{count} changed",
+        "counted": "Your income here is for a {rate} return with {money} from depositors. <link>Change that in the calculator</link>",
         "none": "None",
         "days": "{count, plural, one {# day} other {# days}}",
         "hours": "{count, plural, one {# hour} other {# hours}}",
-        "lockupHours": {
-          "title": "Lock-up",
-          "note": "How long a new deposit has to stay"
-        },
-        "entryFeePct": {
-          "title": "Entry fee",
-          "note": "Stays in the vault, not with you"
-        },
         "minLeaderSharePct": {
-          "title": "Your minimum share",
-          "note": "You can’t withdraw below it while others are in"
+          "title": "Minimum share",
+          "off": "How much of the vault you promise to keep. It also limits what others can bring.",
+          "on": "Others can bring up to {room}. You can’t go below {share} while they are in."
         },
         "liquidityBufferPct": {
           "title": "Kept in cash",
-          "note": "Not traded, pays withdrawals at once"
+          "off": "A part that isn’t traded, so withdrawals are paid from it at once.",
+          "on": "{cash} of {all} isn’t traded and pays withdrawals at once."
+        },
+        "entryFeePct": {
+          "title": "Entry fee",
+          "off": "A charge on deposits that stays in the vault for those already in.",
+          "on": "Of a $1,000 deposit {fee} stays in the vault for those already in, you included."
         },
         "closeFeePct": {
           "title": "Close fee",
-          "note": "Paid to the vault when a withdrawal closes positions"
+          "off": "A charge on positions closed for a withdrawal. It stays in the vault.",
+          "on": "When a withdrawal closes $1,000 of positions, {fee} of it stays in the vault."
+        },
+        "lockupHours": {
+          "title": "Lock-up",
+          "off": "Depositors can leave any time.",
+          "on": "A deposit made now can leave from {date}."
         },
         "closeSlippagePct": {
-          "title": "Price limit for those closes",
-          "note": "How far from the market they may go"
+          "title": "Closing price limit",
+          "on": "When a withdrawal closes positions with the market at $100, the first try sells no lower than {price}."
+        },
+        "said": {
+          "share": "you keep at least {share} of the vault",
+          "noShare": "no minimum share",
+          "cash": "{share} kept in cash",
+          "noCash": "nothing kept in cash",
+          "entry": "{fee} entry fee",
+          "noEntry": "no entry fee",
+          "close": "{fee} close fee",
+          "noClose": "no close fee",
+          "limit": "closes within {slippage} of the market"
         }
+      },
+      "income": {
+        "title": "What could you earn in a year?",
+        "row": "Your income",
+        "value": "{amount} a year",
+        "result": "Vault return from trading",
+        "others": "Depositors’ money",
+        "cash": "With {cash} kept in cash the whole vault makes {rate}.",
+        "capped": "Your minimum share stops deposits at {room}.",
+        "profit": "Depositors earn {rate} on {money}",
+        "loss": "Depositors lose {rate} on {money}",
+        "fee": "Your fee: {fee} of their profit",
+        "noFee": "No fee on a loss",
+        "platform": "OpenVaults takes {share} of your fee",
+        "own": "Your own {seed} earns {rate}",
+        "ownLoss": "Your own {seed} loses {rate}",
+        "entry": "Your part of entry fees",
+        "sum": "Your income for a year",
+        "onOwn": "{rate} on your own {seed}",
+        "theyKeep": "Depositors keep {money}, {rate}",
+        "theyLose": "Depositors lose {money}, {rate}",
+        "how": "Counted as if depositors came on the first day and left after a year. You get your fee when they leave, as shares of the vault.",
+        "caption": "Your income: {amount} a year",
+        "if": "At a {rate} return with {money} from depositors.",
+        "open": "Open the calculator"
       },
       "short": {
         "title": "In short",
@@ -280,14 +329,6 @@
         "exposure": "Positions up to {x}x the vault",
         "noCap": "No cap on positions",
         "fee": "{fee} of a depositor’s profit",
-        "termLockup": "a {lockup}",
-        "termNoLockup": "no lock-up",
-        "termEntry": "{fee} entry fee",
-        "termNoEntry": "no entry fee",
-        "termShare": "you keep at least {share} of the vault",
-        "termCash": "{share} kept in cash",
-        "termClose": "{fee} close fee",
-        "termNoClose": "no close fee",
         "closes": "To pay a withdrawal, positions close within {slippage} of the market price",
         "free": "Yours to change any time",
         "freeNote": "On the vault’s page, whenever you like.",

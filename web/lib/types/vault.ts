@@ -27,6 +27,9 @@ const pct = (bps: bigint) => Number(bps) / 100;
 export const NAME_MAX = 48;
 export const SYMBOL_MAX = 12;
 export const DRAWDOWN_MIN_PCT = 3;
+/** OpenVaultBase._belowDrawdown: a slower fall trips the stop at twice its size below the peak, at most this far. The
+ *  peak is never below the day's price, so every stop from here on is the same one. */
+export const DRAWDOWN_PEAK_MAX_PCT = 90;
 /** Smallest seed the factory can ever require (VaultFactory.MIN_SEED), in USDC; the live floor is limits().minSeed. */
 export const MIN_SEED_USDC = usdcToNumber(factoryConstants.MIN_SEED);
 /** Exposure cap range in times the NAV (MIN_EXPOSURE_BPS to NO_EXPOSURE_CAP_BPS; the top means no cap). */

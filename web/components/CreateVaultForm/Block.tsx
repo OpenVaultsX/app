@@ -15,18 +15,19 @@ type Props = {
   value?: string;
   /** The value is missing. */
   asks?: boolean;
-  /** A row on a wide screen too. */
-  folds?: boolean;
+  /** On a wide screen it folds too, as a card: what the card says under its title until it is opened. */
+  closed?: React.ReactNode;
   open?: boolean;
   onOpen?: (open: boolean) => void;
   children: React.ReactNode;
 };
 
-/** One question of the create form. A wide screen shows it open under its title; a phone shows a row to open. */
-const Block: React.FC<Props> = ({ at, title, row, value, asks, folds, open = false, onOpen, children }) => (
+/** One question of the create form. A wide screen shows it open under its title, or as a card to open; a phone shows a
+ *  row to open. */
+const Block: React.FC<Props> = ({ at, title, row, value, asks, closed, open = false, onOpen, children }) => (
   <section
     id={spotId(at)}
-    className={clsx(styles.block, row && styles.rows, folds && styles.folds, open && styles.open)}
+    className={clsx(styles.block, row && styles.rows, closed && styles.card, open && styles.open)}
   >
     <h2>
       <span className={styles.title}>{title}</span>
@@ -39,6 +40,7 @@ const Block: React.FC<Props> = ({ at, title, row, value, asks, folds, open = fal
         >
           <span>{row}</span>
           <span className={clsx(styles.value, asks && styles.asks)}>{value}</span>
+          {closed ? <span className={styles.closed}>{closed}</span> : null}
           <span
             className={styles.chevron}
             aria-hidden="true"

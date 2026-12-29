@@ -1,23 +1,46 @@
 'use client';
 
-import React, { useId, useRef } from 'react';
+import React, { useRef } from 'react';
 import { useTranslations } from 'next-intl';
 
-import { DRAWDOWN_MIN_PCT, EXPOSURE_NONE_X, TradingMode, type CreateDraft, type MarketList } from '@/lib/types/vault';
+import {
+  DRAWDOWN_MIN_PCT,
+  DRAWDOWN_PEAK_MAX_PCT,
+  EXPOSURE_NONE_X,
+  TradingMode,
+  type CreateDraft,
+  type MarketList,
+} from '@/lib/types/vault';
+import DotBar from '@/ui/DotBar/DotBar';
 import Input from '@/ui/Input/Input';
 import Range from '@/ui/Range/Range';
 
 import Block from './Block';
 import Choice, { Choices } from './Choice';
-import { drawdownPct, EMPTY_DRAFT, MAJORS, perpCount, RISK_KEYS, riskLimits, stopPct, TOP_MARKETS } from './draft';
-import { ranges, SMALL_BLOCK_PERPS } from './formMath';
+import {
+  drawdownPct,
+  EMPTY_DRAFT,
+  MAJORS,
+  perpCount,
+  RISK_KEYS,
+  riskLimits,
+  STOP_MAX_PCT,
+  stopPct,
+  TOP_MARKETS,
+} from './draft';
+import { exposureLevel, ranges, SMALL_BLOCK_PERPS } from './formMath';
 import MarketsDialog from './MarketsDialog';
 import ModeCompare from './ModeCompare';
+import { spotId } from './pointTo';
 import type { BlockState, Part, Picking } from './Settings';
+import Tune from './Tune';
 import { needsBigBlock } from './useConfirmations';
 import type { MarketLists } from './useCreateDraft';
 import { percent } from './useDraftText';
 import styles from './Block.module.scss';
+
+const inPercent = (value: number) => ({ value, text: percent(value) });
+const riskTone = (x: number) => (exposureLevel(x) > 2 ? 'warn' : 'accent');
 
 const ofKind = ({ maxDrawdownPct, ownKey, initialAgent }: CreateDraft) => ({ maxDrawdownPct, ownKey, initialAgent });
 
@@ -151,29 +174,20 @@ export const MarketsBlock: React.FC<Part & { state: BlockState; lists: MarketLis
   );
 };
 
-/** One setting of the fine-tuning: its name, what it means now, and the slider. */
-const Tune: React.FC<{
-  label: string;
-  text: string;
-  value: number;
-  min: number;
-  max: number;
-  step: number;
-  onChange: (value: number) => void;
-  note?: string;
-}> = ({ label, text, note, ...range }) => {
-  const id = useId();
+/** How risky a cap on all positions is: the four steps of the site's risk meter. */
+const Exposure: React.FC<{ x: number }> = ({ x }) => {
+  const t = useTranslations('CreateVault');
+  const level = exposureLevel(x);
   return (
-    <div className={styles.tune}>
-      <label htmlFor={id}>{label}</label>
-      <output htmlFor={id}>{text}</output>
-      <Range
-        id={id}
-        text={text}
-        {...range}
-      />
-      {note ? <p className={styles.note}>{note}</p> : null}
-    </div>
+    <DotBar
+      value={level}
+      max={4}
+      steps={4}
+      rows={2}
+      tone={riskTone(x)}
+      label={t('risk.meter')}
+      text={t(`risk.level${level}`)}
+    />
   );
 };
 
@@ -198,6 +212,7 @@ export const RiskBlock: React.FC<Part & { state: BlockState }> = ({ draft, set, 
             checked={text.risk === risk}
             onPick={() => set(riskLimits(risk, limit))}
             title={t(`risk.${risk}`)}
+            meter={<Exposure x={riskLimits(risk, limit).maxExposureX} />}
             note={t('risk.upTo', { x: riskLimits(risk, limit).maxExposureX })}
           />
         ))}
@@ -207,7 +222,13 @@ export const RiskBlock: React.FC<Part & { state: BlockState }> = ({ draft, set, 
         {text.orders} {text.stopLine}
       </p>
       <details className={styles.fine}>
-        <summary>{t('risk.tune')}</summary>
+        <summary>
+          {t('risk.tune')}
+          <span
+            className={styles.chevron}
+            aria-hidden="true"
+          />
+        </summary>
         <div>
           <Tune
             label={t('risk.exposure')}
@@ -219,6 +240,11 @@ export const RiskBlock: React.FC<Part & { state: BlockState }> = ({ draft, set, 
             value={draft.maxExposureX}
             {...allowed.maxExposureX}
             step={1}
+            tone={riskTone(draft.maxExposureX)}
+            marks={[1, 10, 25, EXPOSURE_NONE_X].map((x) => ({
+              value: x,
+              text: x < EXPOSURE_NONE_X ? `${x}x` : t('risk.exposureNone'),
+            }))}
             onChange={(maxExposureX) => set({ maxExposureX })}
           />
           <Tune
@@ -227,6 +253,7 @@ export const RiskBlock: React.FC<Part & { state: BlockState }> = ({ draft, set, 
             value={draft.maxOrderNotionalPct}
             {...allowed.maxOrderNotionalPct}
             step={5}
+            marks={[allowed.maxOrderNotionalPct.min, 50, 100].map(inPercent)}
             onChange={(maxOrderNotionalPct) => set({ maxOrderNotionalPct })}
           />
           <Tune
@@ -235,6 +262,7 @@ export const RiskBlock: React.FC<Part & { state: BlockState }> = ({ draft, set, 
             value={draft.priceBandPct}
             {...allowed.priceBandPct}
             step={0.1}
+            marks={[allowed.priceBandPct.min, allowed.priceBandPct.max / 2, allowed.priceBandPct.max].map(inPercent)}
             onChange={(priceBandPct) => set({ priceBandPct })}
           />
           <Tune
@@ -242,11 +270,12 @@ export const RiskBlock: React.FC<Part & { state: BlockState }> = ({ draft, set, 
             text={stop ? t('risk.stopValue', { stop: percent(stop) }) : t('risk.stopNone')}
             value={stop}
             min={0}
-            max={80}
+            max={STOP_MAX_PCT}
             step={5}
+            marks={[{ value: 0, text: t('risk.stopNone') }, ...[25, 50, STOP_MAX_PCT].map(inPercent)]}
             onChange={(next) => set({ maxDrawdownPct: drawdownPct(next && Math.max(DRAWDOWN_MIN_PCT, next)) })}
-            note={t('risk.stopNote')}
           />
+          <p className={styles.note}>{text.stopNote}</p>
         </div>
       </details>
     </Block>
@@ -303,10 +332,13 @@ export const KeyBlock: React.FC<Part & { state: BlockState }> = ({ draft, set, t
   );
 };
 
-/** When anyone may stop an API vault; a Public vault has it among its limits. */
+/** On an API vault's slider "off" is the step under the smallest stop the contract takes. */
+const STOP_OFF = DRAWDOWN_MIN_PCT - 1;
+
+/** When anyone may stop an API vault: any percent the contract tells apart. A Public vault has it among its limits. */
 export const StopBlock: React.FC<Part & { state: BlockState }> = ({ draft, set, text, state }) => {
   const t = useTranslations('CreateVault');
-  const now = stopPct(draft.maxDrawdownPct);
+  const stop = stopPct(draft.maxDrawdownPct);
 
   return (
     <Block
@@ -315,19 +347,21 @@ export const StopBlock: React.FC<Part & { state: BlockState }> = ({ draft, set, 
       row={t('stop.row')}
       value={text.rows.stop}
     >
-      <Choices label={t('stop.title')}>
-        {[0, 25, 50].map((stop) => (
-          <Choice
-            key={stop}
-            name="stop"
-            checked={now === stop}
-            onPick={() => set({ maxDrawdownPct: drawdownPct(stop) })}
-            title={stop ? t('stop.down', { stop: percent(stop) }) : t('stop.off')}
-            note={t(stop ? 'stop.downNote' : 'stop.offNote')}
-          />
-        ))}
-      </Choices>
-      <p className={styles.note}>{t('risk.stopNote')}</p>
+      <p className={styles.figure}>
+        {stop ? <b>{percent(stop)}</b> : <strong>{t('stop.off')}</strong>} {t(stop ? 'stop.onNote' : 'stop.offNote')}
+      </p>
+      <Range
+        id={spotId('stop-range')}
+        label={t('stop.row')}
+        text={text.rows.stop}
+        min={STOP_OFF}
+        max={DRAWDOWN_PEAK_MAX_PCT}
+        step={1}
+        value={stop || STOP_OFF}
+        marks={[{ value: STOP_OFF, text: t('risk.stopNone') }, ...[25, 50, DRAWDOWN_PEAK_MAX_PCT].map(inPercent)]}
+        onChange={(next) => set({ maxDrawdownPct: drawdownPct(next > STOP_OFF ? next : 0) })}
+      />
+      <p className={styles.note}>{text.stopNote}</p>
     </Block>
   );
 };

@@ -50,6 +50,11 @@ export function formatUsdValue(value: number): string {
   return usdFormatter.format(value);
 }
 
+/** The same without cents where there are none, for round examples: "$190", "$2.50". */
+export function formatPlainUsd(value: number): string {
+  return usdFormatter.format(value).replace(/\.00$/, '');
+}
+
 /** The sign of a gain or loss: "+", "−" (a true minus), or nothing for zero. */
 function sign(value: number): string {
   return value > 0 ? '+' : value < 0 ? '−' : '';
@@ -59,6 +64,12 @@ function sign(value: number): string {
 export function formatSignedUsd(value: number, compact = false): string {
   const abs = Math.abs(value);
   return `${sign(value)}${compact ? formatCompactUsd(abs) : usdFormatter.format(abs)}`;
+}
+
+/** An estimate in whole dollars: "$1,205", or signed as a gain or loss: "+$1,205" / "−$88". */
+export function formatWholeUsd(value: number, signed = false): string {
+  const whole = Math.round(value);
+  return `${signed ? sign(whole) : ''}$${Math.abs(whole).toLocaleString(NUMBER_LOCALE)}`;
 }
 
 /** A fraction as a signed percent, for returns: 0.0123 → "+1.23%"; null → "—". */

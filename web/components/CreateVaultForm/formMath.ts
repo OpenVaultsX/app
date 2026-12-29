@@ -58,6 +58,9 @@ export function ranges(limit: Limits) {
 
 export type RangeKey = keyof ReturnType<typeof ranges>;
 
+/** An exposure cap as the four steps of the site's risk meter: 1 up to 2x, 2 up to 5x, 3 up to 15x, 4 above. */
+export const exposureLevel = (x: number) => (x <= 2 ? 1 : x <= 5 ? 2 : x <= 15 ? 3 : 4);
+
 /** HIP-3 dexes whose VaultFactory.hip3Dex flag reads true. */
 export function allowedHip3Dexes(dexes: readonly number[], flags: readonly { result?: unknown }[] | undefined) {
   return new Set(dexes.filter((_, i) => flags?.[i]?.result === true).map(Number));

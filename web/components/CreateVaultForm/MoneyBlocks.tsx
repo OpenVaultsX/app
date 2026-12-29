@@ -4,15 +4,19 @@ import React, { useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { formatUnits } from 'viem';
 
-import { formatUsdValue, USDC_DECIMALS } from '@/lib/utils/format';
+import { formatPlainUsd, USDC_DECIMALS } from '@/lib/utils/format';
+import DotSplit from '@/ui/DotBar/DotSplit';
 import Range from '@/ui/Range/Range';
 
 import Block from './Block';
-import { changedTerms, feeSplit, readAmount, TERM_KEYS, termOptions, usualTerm } from './draft';
+import { feeSplit, readAmount } from './draft';
 import { spotId } from './pointTo';
 import type { BlockState, Part } from './Settings';
 import { percent, usdcAmount } from './useDraftText';
 import styles from './Block.module.scss';
+
+const PARTS = ['depositor', 'leader', 'platform'] as const;
+const PART_COLOUR = { depositor: '--app-faint', leader: '--color-accent', platform: '--color-info' };
 
 /** The leader's fee on profit, and who gets what of a round profit. */
 export const FeeBlock: React.FC<Part & { state: BlockState; platformShare: number }> = ({
@@ -26,9 +30,6 @@ export const FeeBlock: React.FC<Part & { state: BlockState; platformShare: numbe
   const t = useTranslations('CreateVault');
   const fee = draft.performanceFeePct;
   const split = feeSplit(fee, platformShare);
-  const parts = ['depositor', 'leader', 'platform'] as const;
-  // Whole dollars unless there are cents.
-  const usd = (value: number) => formatUsdValue(value).replace(/\.00$/, '');
 
   return (
     <Block
@@ -37,7 +38,7 @@ export const FeeBlock: React.FC<Part & { state: BlockState; platformShare: numbe
       row={t('fee.row')}
       value={text.rows.fee}
     >
-      <p className={styles.fee}>
+      <p className={styles.figure}>
         <b>{percent(fee)}</b> {t('fee.note')}
       </p>
       <Range
@@ -48,26 +49,22 @@ export const FeeBlock: React.FC<Part & { state: BlockState; platformShare: numbe
         max={limit.performance}
         step={1}
         value={fee}
+        marks={[0, 10, 20, 30, 40]
+          .filter((mark) => mark < limit.performance)
+          .concat(limit.performance)
+          .map((mark) => ({ value: mark, text: percent(mark) }))}
         onChange={(performanceFeePct) => set({ performanceFeePct })}
       />
       <div className={styles.split}>
         <span>{t('fee.of')}</span>
-        <div aria-hidden="true">
-          {parts.map((part) => (
-            <i
-              key={part}
-              data-part={part}
-              style={{ flexGrow: split[part] }}
-            />
-          ))}
-        </div>
+        <DotSplit parts={PARTS.map((part) => ({ value: split[part], colour: PART_COLOUR[part] }))} />
         <ul>
-          {parts.map((part) => (
+          {PARTS.map((part) => (
             <li
               key={part}
               data-part={part}
             >
-              {t(`fee.${part}`)} <b>{usd(split[part])}</b>
+              {t(`fee.${part}`)} <b>{formatPlainUsd(split[part])}</b>
             </li>
           ))}
         </ul>
@@ -148,49 +145,6 @@ export const SeedBlock: React.FC<Part & { state: BlockState; balance: bigint | u
           : `${t('seed.wallet', { amount: usdcAmount(Math.floor(inWallet * 100) / 100) })}. `}
         {t('seed.note')}
       </p>
-    </Block>
-  );
-};
-
-/** The terms most vaults leave alone. */
-export const TermsBlock: React.FC<Part & { state: BlockState }> = ({ draft, set, limit, text, state }) => {
-  const t = useTranslations('CreateVault');
-  const changed = changedTerms(draft, limit).length;
-
-  return (
-    <Block
-      {...state}
-      folds
-      title={t('terms.title')}
-      row={t('terms.title')}
-      value={changed ? t('terms.changed', { count: changed }) : t('terms.usual')}
-    >
-      {TERM_KEYS.map((key) => (
-        <div
-          key={key}
-          className={styles.term}
-        >
-          <label htmlFor={spotId(key)}>
-            {t(`terms.${key}.title`)}
-            <small>{t(`terms.${key}.note`)}</small>
-          </label>
-          <select
-            id={spotId(key)}
-            value={draft[key]}
-            data-changed={draft[key] !== usualTerm(key, limit) || undefined}
-            onChange={(event) => set({ [key]: Number(event.target.value) })}
-          >
-            {termOptions(key, draft[key], limit).map((value) => (
-              <option
-                key={value}
-                value={value}
-              >
-                {value === 0 ? t('terms.none') : key === 'lockupHours' ? text.time(value) : percent(value)}
-              </option>
-            ))}
-          </select>
-        </div>
-      ))}
     </Block>
   );
 };

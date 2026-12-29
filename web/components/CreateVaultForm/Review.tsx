@@ -13,7 +13,7 @@ import { shortAddress, USDC_DECIMALS } from '@/lib/utils/format';
 import Button from '@/ui/Button/Button';
 
 import Confirmations from './Confirmations';
-import type { BlockKey } from './draft';
+import { TERM_KEYS, type BlockKey, type TermKey } from './draft';
 import { hypeAmount } from './formMath';
 import Hero from './Hero';
 import { pointTo, spotId } from './pointTo';
@@ -95,13 +95,12 @@ const Review: React.FC<Props> = (props) => {
   const lacks = usdcAmount(Math.ceil((draft.seedUsdc - (wallet.usdc ?? 0)) * 100) / 100);
   const instead = Math.floor(wallet.usdc ?? 0);
 
-  const terms = [
-    text.lockup ? t('review.termLockup', { lockup: text.lockup }) : t('review.termNoLockup'),
-    draft.entryFeePct ? t('review.termEntry', { fee: percent(draft.entryFeePct) }) : t('review.termNoEntry'),
-    ...(draft.minLeaderSharePct ? [t('review.termShare', { share: percent(draft.minLeaderSharePct) })] : []),
-    ...(draft.liquidityBufferPct ? [t('review.termCash', { share: percent(draft.liquidityBufferPct) })] : []),
-    draft.closeFeePct ? t('review.termClose', { fee: percent(draft.closeFeePct) }) : t('review.termNoClose'),
-  ].join(', ');
+  // The minimum share and the cash are said only when there are any; the price limit has a line of its own.
+  const said = (key: TermKey) =>
+    key === 'minLeaderSharePct' || key === 'liquidityBufferPct' ? draft[key] > 0 : key !== 'closeSlippagePct';
+  const terms = TERM_KEYS.filter(said)
+    .map((key) => text.terms[key])
+    .join(', ');
   const capital = (words: string) => words[0].toUpperCase() + words.slice(1);
 
   const main = (place: 'down' | 'up') =>

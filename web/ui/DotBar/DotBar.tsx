@@ -3,9 +3,10 @@
 import React, { useEffect, useRef } from 'react';
 import clsx from 'clsx';
 
+import { cellsOf, dotCanvas, rowsHeight } from './cells';
 import styles from './DotBar.module.scss';
 
-type Tone = 'accent' | 'up' | 'down' | 'warn' | 'muted' | 'current';
+export type Tone = 'accent' | 'up' | 'down' | 'warn' | 'muted' | 'current';
 
 type Props = {
   /** Value and the value of a full bar; the bar clamps to 0..max. */
@@ -21,9 +22,6 @@ type Props = {
   className?: string;
 };
 
-const CELL = 3;
-const GAP = 1;
-
 /**
  * A dot-matrix meter: rows of small square cells, filled from the left in the tone's colour, the rest of the grid
  * faint, the leading cells brightest. Cells land on whole device pixels. Drawn at its value straight away.
@@ -32,45 +30,26 @@ const DotBar: React.FC<Props> = ({ value, max, label, text, tone = 'accent', row
   const root = useRef<HTMLSpanElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const ratio = max > 0 ? Math.max(0, Math.min(1, value / max)) : 0;
-  const height = rows * (CELL + GAP) - GAP;
 
   useEffect(() => {
     const el = root.current;
     const c = canvas.current;
     if (!el || !c) return;
-    const geometry = () => {
-      const dpr = Math.min(3, Math.max(1, window.devicePixelRatio || 1));
-      const cell = Math.max(2, Math.round(CELL * dpr));
-      const gap = Math.max(1, Math.round(GAP * dpr));
-      const width = steps ? steps * (cell + gap) - gap : Math.floor(el.clientWidth * dpr);
-      const cols = steps ?? Math.max(1, Math.floor((width + gap) / (cell + gap)));
-      const on = ratio <= 0 ? 0 : Math.max(1, Math.round(ratio * cols));
-      return { dpr, cell, gap, cols, on };
-    };
-    const draw = (lit: number) => {
-      const g = geometry();
-      const w = g.cols * (g.cell + g.gap) - g.gap;
-      const h = rows * (g.cell + g.gap) - g.gap;
-      if (c.width !== w || c.height !== h) {
-        c.width = w;
-        c.height = h;
-        c.style.width = `${w / g.dpr}px`;
-        c.style.height = `${h / g.dpr}px`;
-      }
-      const ctx = c.getContext('2d');
-      if (!ctx) return;
-      const lead = steps ? 0 : lit >= 8 ? 2 : 1;
-      ctx.clearRect(0, 0, w, h);
-      ctx.fillStyle = getComputedStyle(el).color;
-      for (let i = 0; i < g.cols; i++) {
-        ctx.globalAlpha = i < lit ? (i >= lit - lead ? 1 : steps ? 0.92 : 0.6) : steps ? 0.26 : 0.14;
-        for (let r = 0; r < rows; r++) ctx.fillRect(i * (g.cell + g.gap), r * (g.cell + g.gap), g.cell, g.cell);
-      }
-      ctx.globalAlpha = 1;
-    };
     // Drawn at its value at once: no fill animation (it replayed whenever a list re-rendered or scrolled).
-    draw(geometry().on);
-    const resized = new ResizeObserver(() => draw(geometry().on));
+    const draw = () => {
+      const cells = cellsOf(el.clientWidth, steps);
+      const dots = dotCanvas(c, cells, rows);
+      if (!dots) return;
+      const lit = ratio <= 0 ? 0 : Math.max(1, Math.round(ratio * cells.cols));
+      const lead = steps ? 0 : lit >= 8 ? 2 : 1;
+      dots.ctx.fillStyle = getComputedStyle(el).color;
+      for (let i = 0; i < cells.cols; i++) {
+        dots.ctx.globalAlpha = i < lit ? (i >= lit - lead ? 1 : steps ? 0.92 : 0.6) : steps ? 0.26 : 0.14;
+        dots.fill(i, 0, rows);
+      }
+    };
+    draw();
+    const resized = new ResizeObserver(draw);
     resized.observe(el);
     return () => resized.disconnect();
   }, [ratio, rows, steps, tone]);
@@ -79,7 +58,7 @@ const DotBar: React.FC<Props> = ({ value, max, label, text, tone = 'accent', row
     <span
       ref={root}
       className={clsx(styles.bar, styles[tone], steps && styles.fixed, className)}
-      style={{ height }}
+      style={{ minHeight: rowsHeight(rows) }}
       role="meter"
       aria-valuemin={0}
       aria-valuemax={max}

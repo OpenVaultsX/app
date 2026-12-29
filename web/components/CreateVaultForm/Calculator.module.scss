@@ -1,0 +1,117 @@
+@use '@/styles/variables';
+
+.calculator {
+  display: grid;
+  gap: variables.$space4;
+  padding: variables.$space4;
+  border: 1px solid variables.$border;
+  border-radius: variables.$radiusS;
+  background: variables.$bg;
+
+  > * {
+    min-width: 0;
+  }
+}
+
+// Two in a row as long as a name and its value fit on one line.
+.inputs {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 224px), 1fr));
+  gap: variables.$space5 variables.$space6;
+}
+
+// The steps, and what they come to beside them as long as both fit.
+.result {
+  display: flex;
+  flex-wrap: wrap;
+  gap: variables.$space4 variables.$space6;
+  padding-top: variables.$space4;
+  border-top: 1px solid var(--app-line2);
+}
+
+.steps {
+  // The marks of the chart's two shades stand before the words.
+  --mark: 14px;
+
+  display: grid;
+  flex: 1 1 320px;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-content: start;
+  margin: 0;
+  font-size: variables.$textSizeS;
+
+  dt,
+  dd {
+    margin: 0;
+    padding: variables.$space1 0;
+  }
+
+  dt {
+    position: relative;
+    padding-left: var(--mark);
+    color: variables.$textMuted;
+  }
+
+  dd {
+    padding-left: variables.$space4;
+    font-family: var(--app-mono);
+    text-align: right;
+  }
+
+  // What the depositors make: the leader's part is counted from it.
+  dt:first-child + dd {
+    color: variables.$textMuted;
+  }
+
+  [data-part]::before {
+    position: absolute;
+    top: 11px;
+    left: 0;
+    width: 8px;
+    height: 8px;
+    border-radius: variables.$radiusTiny;
+    background: variables.$accent;
+    content: '';
+  }
+
+  [data-part='own']::before {
+    opacity: 0.45;
+  }
+
+  [data-part='loss']::before {
+    background: variables.$negative;
+  }
+}
+
+.sum {
+  flex: 1 1 220px;
+  min-width: 0;
+  color: variables.$textMuted;
+  font-size: variables.$textSizeS;
+
+  h3 {
+    color: variables.$text;
+    font-size: variables.$textSizeM;
+    font-weight: variables.$weightMedium;
+  }
+}
+
+.figure {
+  margin-bottom: variables.$space1;
+  color: variables.$positive;
+  font-family: var(--app-mono);
+  font-size: variables.$textSize2XL;
+  font-weight: variables.$weightMedium;
+  letter-spacing: -0.04em;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+
+.down {
+  color: variables.$negative;
+}
+
+.how {
+  color: var(--app-faint);
+  font-size: variables.$textSize2XS;
+}

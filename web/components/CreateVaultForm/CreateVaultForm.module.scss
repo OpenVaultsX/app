@@ -104,6 +104,17 @@
     font-family: var(--app-mono);
   }
 
+  // In one column it would repeat the calculator right under it.
+  .beside {
+    @media (max-width: 1240px) {
+      display: none;
+    }
+
+    dd {
+      color: variables.$positive;
+    }
+  }
+
   button {
     padding: 0;
     border: 0;

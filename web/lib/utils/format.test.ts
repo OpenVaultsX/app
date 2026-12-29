@@ -7,7 +7,9 @@ import {
   formatPrice,
   formatSignedFraction,
   formatSignedUsd,
+  formatPlainUsd,
   formatUsdValue,
+  formatWholeUsd,
   parseAmount,
   sharesToNumber,
   usdcToNumber,
@@ -37,6 +39,9 @@ describe('number formatting', () => {
 
   it('formats dollars', () => {
     expect(formatUsdValue(1234.5)).toBe('$1,234.50');
+    expect([190, 2.5].map(formatPlainUsd)).toEqual(['$190', '$2.50']);
+    expect(formatWholeUsd(1204.6)).toBe('$1,205');
+    expect([1204.6, -88.4, -0.4].map((value) => formatWholeUsd(value, true))).toEqual(['+$1,205', '−$88', '$0']);
   });
 
   it('reads typed amounts, treating empty or bad input as zero', () => {

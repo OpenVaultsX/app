@@ -51,6 +51,10 @@
   color: variables.$warning;
 }
 
+.closed {
+  display: none;
+}
+
 .chevron {
   flex: none;
   width: 8px;
@@ -105,8 +109,56 @@
   }
 }
 
-.folds {
-  @include folded;
+// On a wide screen a card that shows what is inside before it is opened.
+.card {
+  @media (min-width: 900px) {
+    border: 1px solid variables.$border;
+    border-radius: variables.$radius;
+    background: variables.$surface;
+
+    &:hover:not(.open) {
+      border-color: color-mix(in srgb, variables.$accent 45%, variables.$border);
+    }
+
+    .title,
+    .value {
+      display: none;
+    }
+
+    .row {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      gap: variables.$space3;
+      padding: variables.$space4;
+      font-size: variables.$textSizeML;
+      font-weight: variables.$weightSemibold;
+    }
+
+    &:not(.open) .closed {
+      display: grid;
+      grid-row: 2;
+      grid-column: 1 / -1;
+      grid-template-columns: minmax(0, 1fr) auto;
+      gap: variables.$space3 variables.$space5;
+
+      > :last-child {
+        grid-column: 1 / -1;
+      }
+    }
+
+    .body {
+      display: none;
+    }
+
+    &.open .body {
+      display: grid;
+      padding: 0 variables.$space4 variables.$space5;
+    }
+  }
+
+  .body {
+    gap: variables.$space5;
+  }
 }
 
 .rows {
@@ -164,10 +216,15 @@
   }
 
   b {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: variables.$space1;
     font-weight: variables.$weightSemibold;
   }
 
-  span {
+  > span {
     color: variables.$textMuted;
     font-size: variables.$textSizeXS;
     line-height: 1.45;
@@ -224,46 +281,87 @@
 
 .fine {
   > summary {
-    width: fit-content;
-    padding: variables.$space1 0;
-    color: variables.$accent;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    min-height: 44px;
+    padding: variables.$space2 variables.$space3;
+    border: 1px solid variables.$border;
+    border-radius: variables.$radiusS;
+    list-style: none;
     cursor: pointer;
+
+    &::-webkit-details-marker {
+      display: none;
+    }
+
+    &:hover {
+      border-color: color-mix(in srgb, variables.$accent 45%, variables.$border);
+    }
+  }
+
+  &[open] > summary .chevron {
+    transform: translateY(2px) rotate(225deg);
   }
 
   > div {
     display: grid;
-    gap: variables.$space4;
-    padding-top: variables.$space3;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
+    gap: variables.$space5 variables.$space6;
+    padding-top: variables.$space4;
+
+    > .note {
+      grid-column: 1 / -1;
+      margin-top: calc(-1 * #{variables.$space3});
+    }
   }
 }
+
+// ---------- One setting on a slider ----------
 
 .tune {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: 0 variables.$space3;
+  min-width: 0;
 
-  output {
-    font-family: var(--app-mono);
-    font-size: variables.$textSizeXS;
-    text-align: right;
-  }
-
-  > :nth-child(n + 3) {
-    grid-column: 1 / -1;
+  .note {
+    margin-top: variables.$space1;
   }
 }
 
-// ---------- The fee and who gets what ----------
+.over {
+  color: variables.$textMuted;
+  font-size: variables.$textSizeXS;
+}
 
-.fee {
+// Short of room, the name goes over two lines.
+.named {
+  display: flex;
+  align-items: baseline;
+  gap: variables.$space2;
+
+  output {
+    margin-left: auto;
+    font-family: var(--app-mono);
+    font-size: variables.$textSizeXS;
+    white-space: nowrap;
+  }
+}
+
+// ---------- An answer in figures, and who gets what of the fee ----------
+
+.figure {
   color: variables.$textMuted;
 
-  b {
+  b,
+  strong {
     margin-right: variables.$space1;
     color: variables.$text;
-    font-family: var(--app-mono);
     font-size: variables.$textSizeXL;
     font-weight: variables.$weightMedium;
+  }
+
+  // A word in its place, like "Off", stays in the letters of the text.
+  b {
+    font-family: var(--app-mono);
     letter-spacing: -0.04em;
   }
 }
@@ -273,17 +371,6 @@
   gap: variables.$space2;
   color: variables.$textMuted;
   font-size: variables.$textSizeXS;
-
-  > div {
-    display: flex;
-    gap: 2px;
-    height: 8px;
-  }
-
-  i {
-    flex: 0 1 0;
-    border-radius: variables.$radiusTiny;
-  }
 
   ul {
     display: flex;
@@ -314,7 +401,6 @@
   }
 
   @each $part, $colour in ('depositor': var(--app-faint), 'leader': variables.$accent, 'platform': variables.$info) {
-    i[data-part='#{$part}'],
     li[data-part='#{$part}']::before {
       background: $colour;
     }
@@ -386,36 +472,6 @@
     cursor: pointer;
 
     &:hover {
-      border-color: variables.$accent;
-    }
-  }
-}
-
-// ---------- The other terms ----------
-
-.term {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 132px;
-  align-items: center;
-  gap: variables.$space3;
-
-  small {
-    display: block;
-    color: var(--app-faint);
-    font-size: variables.$textSize2XS;
-  }
-
-  select {
-    width: 100%;
-    height: 44px;
-    padding: 0 variables.$space3;
-    border: 1px solid variables.$border;
-    border-radius: variables.$radiusS;
-    background: variables.$surfaceRaised;
-    color: variables.$text;
-    font: inherit;
-
-    &[data-changed] {
       border-color: variables.$accent;
     }
   }
