@@ -86,3 +86,16 @@ export function decodeRevert(cause: unknown): Revert | null {
     return { name: selectorNames.get(selector) ?? selector, args: [] };
   }
 }
+
+/**
+ * Seconds to wait when a call reverted `NotReady(untilBlock)`: an earlier deposit's USDC is still reaching HyperCore
+ * (OpenVaultBase._settleInFlight, at most coreCreditBlocks or IN_FLIGHT_FLOOR_BLOCKS from its send), or a closing-cost
+ * measurement runs. One small block a second (knowledge W9); at least one. Null for any other revert, or when the
+ * error carries no block (a wallet that kept only the selector).
+ */
+export function notReadyWait(revert: Revert | null, currentBlock: bigint): number | null {
+  if (revert?.name !== 'NotReady') return null;
+  const until = revert.args[0];
+  if (typeof until !== 'bigint') return null;
+  return Math.max(1, Number(until - currentBlock));
+}

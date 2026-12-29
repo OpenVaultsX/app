@@ -61,3 +61,16 @@ const isAddressList = (value: unknown): value is string[] =>
 
 /** Vaults the visitor saved to watch (lowercase addresses), shown in the sidebar. */
 export const useSavedVaults = createStored<string[]>('openvaults:saved-vaults', [], isAddressList);
+
+const isAddressLists = (value: unknown): value is Record<string, string[]> =>
+  typeof value === 'object' && value !== null && Object.values(value).every(isAddressList);
+
+/**
+ * Vaults each wallet withdrew from on this site (lowercase addresses, keyed by the lowercase wallet), so the portfolio
+ * still finds a withdrawal waiting for its USDC once the shares are gone. A convenience: the chain is the record.
+ */
+export const useWithdrawnVaults = createStored<Record<string, string[]>>(
+  'openvaults:withdrawn-vaults',
+  {},
+  isAddressLists,
+);

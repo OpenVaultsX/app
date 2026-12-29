@@ -37,8 +37,27 @@
 
 .meta {
   display: inline-flex;
-  gap: variables.$space3;
+  flex-wrap: wrap;
+  gap: variables.$space1 variables.$space3;
   color: variables.$textMuted;
+}
+
+// What the payment waits for; the gas case in the warning colour, and its row takes the finish on a line of its own.
+.state {
+  color: variables.$text;
+}
+
+.gasText {
+  color: variables.$warning;
+}
+
+.gasRow {
+  grid-template-columns: auto minmax(0, 1fr);
+  border-color: variables.$warning;
+
+  > :last-child {
+    grid-column: 1 / -1;
+  }
 }
 
 .paid {

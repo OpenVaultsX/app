@@ -274,6 +274,42 @@
   border-top: 1px solid var(--app-line2, #{variables.$border});
 }
 
+// What the payment waits for: one plain line under the amount, the gas case in the warning colour.
+.pay {
+  margin: variables.$space1 0 0;
+  font-size: variables.$textSizeS;
+  color: variables.$text;
+  line-height: 1.5;
+}
+
+.payWarn {
+  color: variables.$warning;
+}
+
+.fixed {
+  margin: 2px 0 0;
+  font-size: variables.$textSizeXS;
+  color: var(--app-faint, #{variables.$textMuted});
+  line-height: 1.5;
+}
+
+// The two-call finish for a withdrawal waiting for gas: why, then the one button (or why this wallet cannot).
+.payGas {
+  display: grid;
+  gap: variables.$space2;
+  margin-top: variables.$space2;
+  padding: 10px 12px;
+  border: 1px solid variables.$warning;
+  border-radius: variables.$radiusS;
+  font-size: variables.$textSizeXS;
+  color: variables.$textMuted;
+  line-height: 1.5;
+
+  p {
+    margin: 0;
+  }
+}
+
 .flowHead {
   display: flex;
   justify-content: space-between;

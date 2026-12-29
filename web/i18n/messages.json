@@ -571,6 +571,11 @@
       "paid": "Paid",
       "stop": "Overdue: stop vault",
       "process": "Process",
+      "state": {
+        "covered": "Ready: the vault holds the USDC, Process pays it",
+        "transit": "On its way from Hyperliquid, lands in about a block",
+        "gas": "Waiting for gas: the vault has no HYPE to send the USDC back"
+      },
       "stopConfirm": {
         "title": "Stop this vault?",
         "ok": "Stop the vault",
@@ -975,7 +980,8 @@
         "MarkOffOracle": "This HIP-3 market’s mark price is further from its oracle than the vault’s price band, so the contract refuses the order. Try again once they are closer.",
         "TooManyOpen": "The vault already holds 30 markets and tokens, the most a public vault may hold at once. Close a position and prune its market first.",
         "CannotPrune": "This market cannot be pruned yet: it still holds a position or a token worth 10 USD or more, has a counted resting order or something on hold, or its last order or cancel is less than 30 blocks old.",
-        "NotReady": "Not yet: a deposit is still on its way to Hyperliquid, or this needs to wait a few blocks. Try again in a few seconds.",
+        "NotReady": "An earlier deposit is still reaching Hyperliquid. Try again in a few seconds.",
+        "NotReadyIn": "An earlier deposit is still reaching Hyperliquid. Try again in about {secs} seconds.",
         "WrongMode": "Not available in this vault’s trading mode.",
         "NotVault": "This contract was not created by the platform's vault factory.",
         "TooLong": "A field is longer than the contract allows.",
@@ -2769,7 +2775,7 @@
           "BelowMinimum": "Below the minimum withdrawal. Withdraw more, or all of it.",
           "VaultInsolvent": "The vault's value is zero or negative: nothing can be withdrawn.",
           "NotActivated": "The vault is not activated yet.",
-          "NotReady": "Your last deposit is still on its way to Hyperliquid. Try again in a few seconds.",
+          "NotReady": "An earlier deposit is still reaching Hyperliquid. Try again in a few seconds.",
           "SharesLocked": "Your shares are in the lock-up.",
           "ZeroAmount": "Enter an amount.",
           "unknown": "This withdrawal would fail right now. Try a smaller amount or wait a moment."
@@ -2837,6 +2843,26 @@
         "low": "The vault has {hype} HYPE left to send USDC back to HyperEVM, about {count} transfers. Short of it, the fee is taken in USDC. Anyone can add some.",
         "empty": "The vault has no HYPE left to send USDC back to HyperEVM, so the fee is taken in USDC. Anyone can add some.",
         "add": "Add {amount} HYPE"
+      },
+      "pay": {
+        "paid": "Paid to your wallet.",
+        "covered": "Ready to pay: the vault holds the USDC on HyperEVM. The next call pays it.",
+        "transit": "On its way: the USDC was asked from Hyperliquid and lands in about a block. Then any call pays it.",
+        "gas": "Waiting for gas: the vault's Hyperliquid account has no HYPE to send the USDC back.",
+        "fixed": "{amount} was fixed in USDC when you asked. It no longer moves with the share price.",
+        "gasWhy": "Sending USDC from Hyperliquid to HyperEVM costs a little HYPE, paid from the vault's own account there. It has none left, so your USDC stays until someone adds HYPE. Anyone can; here it takes two wallet prompts.",
+        "finish": "Add {amount} HYPE and finish",
+        "noHype": "Your wallet has no HYPE on HyperEVM to pay the {amount} HYPE. Get some first, or anyone else with HYPE can add it from this page.",
+        "confirm": {
+          "title": "Two wallet prompts",
+          "ok": "Go ahead",
+          "cancel": "Cancel",
+          "points": [
+            "First: send {amount} HYPE to the vault's Hyperliquid account for gas. It stays with the vault and pays for about 500 transfers.",
+            "Then, once that is confirmed: process your withdrawal. It asks Hyperliquid for the USDC, which lands a block later; a refresh or Process pays it to your wallet.",
+            "If the first transaction fails or you decline it, nothing else is sent."
+          ]
+        }
       }
     },
     "Factsheet": {
