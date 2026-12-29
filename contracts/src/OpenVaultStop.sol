@@ -122,7 +122,7 @@ contract OpenVaultStop is OpenVaultBase {
                 _trackedSpots,
                 emergencyClosedAt,
                 EMERGENCY_STEP_DELAY,
-                CloseArgs(BPS, BPS, band, type(uint256).max, atMark, CLOSES_PER_CALL)
+                CloseArgs(BPS, BPS, band, type(uint256).max, atMark, CLOSES_PER_CALL, 0)
             );
             if (rest) CoreOrders.exitVaults(_coreVaults, BPS, BPS);
         } else {

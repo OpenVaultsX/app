@@ -91,7 +91,7 @@ library CoreOrders {
         external
         returns (uint256 notional)
     {
-        (notional,,,) = _closePerp(asset, CloseArgs(num, den, bandBps, need, atMark, 1));
+        (notional,,,) = _closePerp(asset, CloseArgs(num, den, bandBps, need, atMark, 1, 0));
     }
 
     /// @notice One call of a closing round (Strict mode) of withdrawal `id`: closes `c.num / c.den` of each perp in
@@ -101,7 +101,9 @@ library CoreOrders {
     ///         per call); a market with nothing to send (flat, empty, or a slice under the exchange minimum) costs its
     ///         reads and no order. A slice under the minimum is grown to it only while the round's orders so far
     ///         (`walk.sent`, over all its calls) are short of `c.need` (review 6: a retry round for a shortfall of a
-    ///         few USD grows one slice, not one of every asset). The caller keeps one round partly sent at a time and
+    ///         few USD grows one slice, not one of every asset), and only from walk index (`c.round` − 2) mod the
+    ///         markets walked on (review 7: the asset first in line changes every round, so one whose grown slice
+    ///         never fills does not hold a shortfall another could pay). The caller keeps one round partly sent at a time and
     ///         `prune` waits for it, so the lists only grow meanwhile and each market is walked once. For each market it sends an order to it adds
     ///         what the order adds at this block's prices (`expected`; token sales also to `sold`) and swaps, in
     ///         `positions`, the hash of what the market holds now for what it holds once the order fills (the vault
@@ -143,18 +145,22 @@ library CoreOrders {
         RoundWalk memory w = walk;
         bool resumed = w.id != 0;
         if (w.id != id + 1) (w.id, w.perps, w.spots, w.sent) = (uint128(id + 1), 0, 0, 0);
-        // What the round still has to send: its need less what its earlier calls sent.
-        c.need = _left(c.need, w.sent);
+        // What the round still has to send: its need less what its earlier calls sent. Slices under the minimum are
+        // grown to it from walk index `from` on (review 7: it rotates with the round, so an asset whose grown slice
+        // never fills does not take the need every round while an asset behind it could pay).
+        uint256 need = _left(c.need, w.sent);
+        uint256 from = _growFrom(c.round, perps.length + spots.length);
         uint256 left = c.max;
         uint256 looks = MARKETS_PER_CALL;
         for (uint256 n = perps.length; w.perps < n; w.perps++) {
             if (left == 0 || looks == 0) return _pause(walk, w, r);
             looks--;
             uint32 asset = perps[w.perps];
+            c.need = w.perps >= from ? need : 0;
             (uint256 part, int256 gain, int64 size, int64 before) = _closePerp(asset, c);
             if (part != 0) {
                 left--;
-                (w.sent, c.need) = (_add(w.sent, part), _left(c.need, part));
+                (w.sent, need) = (_add(w.sent, part), _left(need, part));
                 (r.sent, r.perpSent) = (true, true);
                 // What its order moves: the position it read now for the one it leaves.
                 unchecked {
@@ -169,10 +175,11 @@ library CoreOrders {
             if (left == 0 || looks == 0) return _pause(walk, w, r);
             looks--;
             TrackedSpot memory spot = spots[w.spots];
+            c.need = perps.length + w.spots >= from ? need : 0;
             (uint256 part, uint64 balance, uint64 before) = _sellSpot(spot, c, 0);
             if (part != 0) {
                 left--;
-                (w.sent, c.need) = (_add(w.sent, part), _left(c.need, part));
+                (w.sent, need) = (_add(w.sent, part), _left(need, part));
                 r.sent = true;
                 uint32 market = uint32(SPOT_ASSET_OFFSET + spot.spotIndex);
                 unchecked {
@@ -211,6 +218,13 @@ library CoreOrders {
     /// @dev What is left of `need` after `sent` (0 once covered).
     function _left(uint256 need, uint256 sent) private pure returns (uint256) {
         return need > sent ? need - sent : 0;
+    }
+
+    /// @dev Walk index (perps, then tokens) a retry round's growth of slices under the minimum starts at: the first
+    ///      retry round (2) at the top, each later round one further, round about the `n` markets walked. 0 for a
+    ///      first round and the stop (`round` 0 or 1), which grow nothing or everything.
+    function _growFrom(uint256 round, uint256 n) private pure returns (uint256) {
+        return round > 1 && n != 0 ? (round - 2) % n : 0;
     }
 
     /// @notice Whether market `asset` (spot tokens as 10000 + spot index) has been walked in the round withdrawal `id`
@@ -395,7 +409,7 @@ library CoreOrders {
         uint256 bandBps,
         uint256 need
     ) external returns (uint256 notional) {
-        CloseArgs memory c = CloseArgs(num, den, bandBps, need, false, 0);
+        CloseArgs memory c = CloseArgs(num, den, bandBps, need, false, 0, 0);
         for (uint256 i = 0; i < spots.length; i++) {
             (uint256 part,,) = _sellSpot(spots[i], c, 0);
             (notional, c.need) = (notional + part, _left(c.need, part));
@@ -487,7 +501,7 @@ library CoreOrders {
         PrecompileLib.TokenInfo memory info = PrecompileLib.tokenInfo(token);
         (notional,,) = _sellSpot(
             TrackedSpot(token, spotIndex, 0, info.szDecimals, info.weiDecimals),
-            CloseArgs(num, den, bandBps, 0, false, 0),
+            CloseArgs(num, den, bandBps, 0, false, 0, 0),
             peakPx[token]
         );
     }

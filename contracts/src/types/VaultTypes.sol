@@ -55,6 +55,9 @@ struct CloidPlaced {
 ///        few USD grows one slice, not every asset's (review 6).
 /// @param atMark Price perp closes off the mark alone (a day after a stop).
 /// @param max Most orders the walk sends in this call (it stops at the last; see also CoreOrders.MARKETS_PER_CALL).
+/// @param round The closing round (`closeRound`; 0 elsewhere): a retry round (> 1) starts the growth of slices under
+///        the minimum at walk index (round − 2) mod the number of markets walked, so an asset whose grown slice never
+///        fills does not take the `need` every round while an asset behind it could pay (review 7).
 struct CloseArgs {
     uint256 num;
     uint256 den;
@@ -62,6 +65,7 @@ struct CloseArgs {
     uint256 need;
     bool atMark;
     uint256 max;
+    uint256 round;
 }
 
 /// @notice Strict mode: the one closing round partly sent (`CoreOrders.closeRound`): it walks the active perps, then

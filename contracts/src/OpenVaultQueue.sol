@@ -326,7 +326,8 @@ contract OpenVaultQueue is OpenVaultBase {
         bool sent = true;
         if (mode == TradingMode.Strict) {
             if (_restClosedInRound[id] == round) return true;
-            CloseResult memory r = _closeOwnMarkets(id, round, CloseArgs(num, den, band, need, false, CLOSES_PER_CALL));
+            CloseResult memory r =
+                _closeOwnMarkets(id, round, CloseArgs(num, den, band, need, false, CLOSES_PER_CALL, round));
             if (r.notional >= SETTLED) return r.notional == SETTLED;
             if (r.done) {
                 _restClosedInRound[id] = round;
