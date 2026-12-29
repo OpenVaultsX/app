@@ -5939,18 +5939,18 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "closeRound",
-        "line": 114,
+        "line": 116,
         "head": "function closeRound( uint32[] storage perps, TrackedSpot[] storage spots, RoundWalk storage walk, uint256 id, CloseArgs memory c, CloseCost storage hold, bool measured ) external returns (CloseResult memory r)",
         "mutability": "nonpayable",
         "access": [],
-        "notice": "One call of a closing round (Strict mode) of withdrawal `id`: closes `c.num / c.den` of each perp in `perps`, then sells the same fraction of each spot token in `spots`, in list order, from where the round's last call stopped (`walk`; a round's first call starts at the top). It stops after its `c.max`-th order or once it has looked at MARKETS_PER_CALL markets and records where (`walk`, one storage write per call); a market with nothing to send (flat, empty, or a slice under the exchange minimum) costs its reads and no order. A slice under the minimum is grown to it only while the round's orders so far (`walk.sent`, over all its calls) are short of `c.need` (review 6: a retry round for a shortfall of a few USD grows one slice, not one of every asset). The caller keeps one round partly sent at a time and `prune` waits for it, so the lists only grow meanwhile and each market is walked once. For each market it sends an order to it adds what the order adds at this block's prices (`expected`; token sales also to `sold`) and swaps, in `positions`, the hash of what the market holds now for what it holds once the order fills (the vault records the hash of every position and balance at the baseline, so a fill of anything else between the baseline and the walk still shows at the settlement), so a round spread over calls is measured as one: when `measured` (a first round being measured) it adds them to `hold`, counts a call that sent in `hold.closeSends` (OpenVaultBase.closeSends at the baseline plus the round's sending calls, as the vault counts each of them once: any other close since leaves the vault's count ahead) and, once the round is out, records its last block (`sentBlock`; 0 if no call sent anything: nothing to charge).",
+        "notice": "One call of a closing round (Strict mode) of withdrawal `id`: closes `c.num / c.den` of each perp in `perps`, then sells the same fraction of each spot token in `spots`, in list order, from where the round's last call stopped (`walk`; a round's first call starts at the top). It stops after its `c.max`-th order or once it has looked at MARKETS_PER_CALL markets and records where (`walk`, one storage write per call); a market with nothing to send (flat, empty, or a slice under the exchange minimum) costs its reads and no order. A slice under the minimum is grown to it only while the round's orders so far (`walk.sent`, over all its calls) are short of `c.need` (review 6: a retry round for a shortfall of a few USD grows one slice, not one of every asset), and only from walk index (`c.round` − 2) mod the markets walked on (review 7: the asset first in line changes every round, so one whose grown slice never fills does not hold a shortfall another could pay). The caller keeps one round partly sent at a time and `prune` waits for it, so the lists only grow meanwhile and each market is walked once. For each market it sends an order to it adds what the order adds at this block's prices (`expected`; token sales also to `sold`) and swaps, in `positions`, the hash of what the market holds now for what it holds once the order fills (the vault records the hash of every position and balance at the baseline, so a fill of anything else between the baseline and the walk still shows at the settlement), so a round spread over calls is measured as one: when `measured` (a first round being measured) it adds them to `hold`, counts a call that sent in `hold.closeSends` (OpenVaultBase.closeSends at the baseline plus the round's sending calls, as the vault counts each of them once: any other close since leaves the vault's count ahead) and, once the round is out, records its last block (`sentBlock`; 0 if no call sent anything: nothing to charge).",
         "details": "",
         "params": [],
         "returns": []
       },
       {
         "name": "walked",
-        "line": 218,
+        "line": 232,
         "head": "function walked( uint32[] storage perps, TrackedSpot[] storage spots, RoundWalk storage walk, uint256 id, uint32 asset ) external view returns (bool)",
         "mutability": "view",
         "access": [],
@@ -5961,7 +5961,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "closeDue",
-        "line": 245,
+        "line": 259,
         "head": "function closeDue( uint32[] storage perps, TrackedSpot[] storage spots, mapping(uint32 => uint64) storage closedAt, uint256 delay, CloseArgs memory c ) external returns (uint256 notional, bool stepped)",
         "mutability": "nonpayable",
         "access": [],
@@ -5972,7 +5972,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "positionsHash",
-        "line": 289,
+        "line": 303,
         "head": "function positionsHash(uint32[] storage perps, TrackedSpot[] storage spots) external view returns (bytes32 positions)",
         "mutability": "view",
         "access": [],
@@ -5983,7 +5983,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "exitVaults",
-        "line": 328,
+        "line": 342,
         "head": "function exitVaults(address[] storage vaults, uint256 num, uint256 den) external",
         "mutability": "nonpayable",
         "access": [],
@@ -5994,7 +5994,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "closeRest",
-        "line": 390,
+        "line": 404,
         "head": "function closeRest( TrackedSpot[] storage spots, address[] storage vaults, uint256 num, uint256 den, uint256 bandBps, uint256 need ) external returns (uint256 notional)",
         "mutability": "nonpayable",
         "access": [],
@@ -6005,7 +6005,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "roundPrice",
-        "line": 408,
+        "line": 422,
         "head": "function roundPrice(uint256 pxE8, uint8 maxDecimals, bool up) public pure returns (uint64)",
         "mutability": "pure",
         "access": [],
@@ -6038,7 +6038,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "sellOffList",
-        "line": 437,
+        "line": 451,
         "head": "function sellOffList( TrackedSpot[] storage spots, mapping(uint64 => bool) storage isTracked, mapping(uint32 => uint64) storage closedAt, mapping(uint64 => uint256) storage peakPx, uint64 token, uint64 spotIndex, uint256 stoppedAt, uint256 bandBps ) external returns (uint256 sold)",
         "mutability": "nonpayable",
         "access": [],
