@@ -57,7 +57,7 @@ const PositionsTable: React.FC<Props> = ({ positions }) => {
   );
   return (
     <div className={styles.tw}>
-      <table className={styles.tbl}>
+      <table className={clsx(styles.tbl, styles.ptbl)}>
         <thead>
           <tr>
             {head('market', 'coin', t('pos.market'), false)}
