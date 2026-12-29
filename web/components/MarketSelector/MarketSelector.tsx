@@ -47,6 +47,8 @@ const MarketSelector: React.FC<Props> = ({ markets, selected, mids, onSelect, ad
   // The spot and HIP-3 tabs show only when this vault has (or could add) such markets.
   const hasSpot = markets.some((market) => market.kind === 'spot');
   const hasHip3 = markets.some((market) => market.dex);
+  // Inactive rows bring the last column (add button or note) with them.
+  const hasInactive = markets.some((market) => !market.active);
   const stats = useAllMarketStats(open, hasHip3);
   const root = useRef<HTMLDivElement>(null);
 
@@ -127,7 +129,15 @@ const MarketSelector: React.FC<Props> = ({ markets, selected, mids, onSelect, ad
   };
   /** The row's right end for an inactive market: the add button for whoever may, a note for everyone else. */
   const action = (add: MarketAddition) => {
-    if (!adder) return <span className={styles.notInVault}>{t('notInVault')}</span>;
+    if (!adder)
+      return (
+        <span
+          className={styles.notInVault}
+          title={t('notInVaultHint')}
+        >
+          {t('notInVault')}
+        </span>
+      );
     const label =
       add.kind === 'dex' ? t('addDex', { dex: add.name }) : t('trackSpot', { token: add.label.split('/')[0] });
     const title =
@@ -172,7 +182,7 @@ const MarketSelector: React.FC<Props> = ({ markets, selected, mids, onSelect, ad
       </button>
       {open ? (
         <div
-          className={styles.panel}
+          className={clsx(styles.panel, hasInactive && styles.withActions)}
           role="dialog"
           aria-label={t('pickMarket')}
         >
@@ -215,7 +225,7 @@ const MarketSelector: React.FC<Props> = ({ markets, selected, mids, onSelect, ad
             {header('symbol', t('col.market'), 'left')}
             {header('price', t('col.lastPrice'))}
             {header('change', t('change24h'))}
-            {header('funding', t('funding'))}
+            {header('funding', t('col.funding'))}
             {header('volume', t('volume24h'))}
             {header('oi', t('openInterest'))}
             <span />

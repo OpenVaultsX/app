@@ -1,8 +1,11 @@
 @use '@/styles/variables';
 @use '@/styles/mixins';
 
-// The last column holds an inactive row's add button or note; it stays empty on active rows.
-$columns: 28px minmax(140px, 1.6fr) repeat(5, minmax(84px, 1fr)) minmax(96px, auto);
+$columns: 28px minmax(140px, 1.6fr) repeat(5, minmax(84px, 1fr));
+// With inactive rows the list gets a last column for their add button or note, empty on active rows. Fixed widths:
+// the head and each row are grids of their own, so a content-sized column would not line up between them. Down to a
+// 760px panel the five figure columns keep 85px, enough for "Open interest" and the sort arrow.
+$columnsWithActions: 28px minmax(116px, 1.2fr) repeat(5, minmax(80px, 1fr)) 92px;
 
 .selector {
   position: relative;
@@ -109,6 +112,11 @@ $columns: 28px minmax(140px, 1.6fr) repeat(5, minmax(84px, 1fr)) minmax(96px, au
   padding: 0 variables.$space3;
 }
 
+.withActions .head,
+.withActions .row {
+  grid-template-columns: $columnsWithActions;
+}
+
 .head {
   height: 30px;
   border-bottom: 1px solid variables.$border;
@@ -164,18 +172,33 @@ $columns: 28px minmax(140px, 1.6fr) repeat(5, minmax(84px, 1fr)) minmax(96px, au
   background: color-mix(in srgb, variables.$accent 7%, transparent);
 }
 
-// Not in the vault's NAV yet: muted and not a pick, only its add button (or the note) answers.
+// Not in the vault's NAV yet: the whole row faint (the muted colour dimmed further, the add button at full
+// strength), no hover, not a pick; only its add button answers.
 .inactive {
   color: variables.$textMuted;
   cursor: default;
+
+  &:hover,
+  &:focus-visible {
+    background: none;
+  }
+
+  > :not(.action) {
+    opacity: 0.55;
+  }
 
   .symbol {
     font-weight: variables.$weightRegular;
   }
 
+  .lev,
   .up,
   .down {
     color: inherit;
+  }
+
+  .lev {
+    background: variables.$surfaceRaised;
   }
 }
 
@@ -230,12 +253,16 @@ $columns: 28px minmax(140px, 1.6fr) repeat(5, minmax(84px, 1fr)) minmax(96px, au
 .action {
   display: flex;
   justify-content: flex-end;
+  min-width: 0;
   white-space: nowrap;
 }
 
 .add {
+  max-width: 100%;
   height: 24px;
   padding: 0 variables.$space2;
+  overflow: hidden;
+  text-overflow: ellipsis;
   border: 1px solid variables.$border;
   border-radius: variables.$radiusChip;
   background: variables.$surfaceRaised;
@@ -289,12 +316,28 @@ $columns: 28px minmax(140px, 1.6fr) repeat(5, minmax(84px, 1fr)) minmax(96px, au
 @include mixins.mobile {
   .head,
   .row {
-    grid-template-columns: 24px minmax(110px, 1.5fr) repeat(2, minmax(70px, 1fr)) auto;
+    grid-template-columns: 24px minmax(110px, 1.5fr) repeat(2, minmax(70px, 1fr));
   }
 
-  // Funding, volume and open interest go; the add button at the row's end stays.
-  .head > :nth-child(n + 5):not(:last-child),
-  .row > :nth-child(n + 5):not(:last-child) {
+  // Funding, volume and open interest go.
+  .head > :nth-child(n + 5),
+  .row > :nth-child(n + 5) {
     display: none;
+  }
+
+  // With the add button at the row's end the 24h change goes too: name, price and the button fit a phone.
+  .withActions .head,
+  .withActions .row {
+    grid-template-columns: 20px minmax(100px, 1.5fr) minmax(64px, 1fr) 88px;
+  }
+
+  .withActions .head > :nth-child(n + 4):not(:last-child),
+  .withActions .row > :nth-child(n + 4):not(:last-child) {
+    display: none;
+  }
+
+  .withActions .head > :last-child,
+  .withActions .row > :last-child {
+    display: flex;
   }
 }
