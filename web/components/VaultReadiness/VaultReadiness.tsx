@@ -7,6 +7,8 @@ import { useTranslations } from 'next-intl';
 import { BaseError, type Address } from 'viem';
 import { useAccount, useConfig } from 'wagmi';
 
+import { studioHref } from '@/components/Studio/tabs';
+import { Link } from '@/i18n/routing';
 import type { VaultDetails } from '@/lib/hooks/useVault';
 import { useApplyReferral } from '@/lib/hooks/useApplyReferral';
 import { bigBlocksKey, setBigBlocks } from '@/lib/hooks/useBigBlocks';
@@ -21,13 +23,21 @@ import KeyHere from '@/components/KeyHere/KeyHere';
 import SetupSteps from './SetupSteps';
 import styles from './VaultReadiness.module.scss';
 
-type Props = { vault: Address; details: VaultDetails; steps: ReadinessStep[]; isLeader: boolean; compact?: boolean };
+type Props = {
+  vault: Address;
+  details: VaultDetails;
+  steps: ReadinessStep[];
+  isLeader: boolean;
+  compact?: boolean;
+  /** Inside a card that has its own title and says what is left. */
+  bare?: boolean;
+};
 
 /**
  * "Finish setting up your vault": the whole setup list (setupSteps, read from the chain and Hyperliquid, so it is the
  * same after a reload) with the next step named first and, when it needs the leader, its button.
  */
-const VaultReadiness: React.FC<Props> = ({ vault, details, steps, isLeader, compact = false }) => {
+const VaultReadiness: React.FC<Props> = ({ vault, details, steps, isLeader, compact = false, bare = false }) => {
   const t = useTranslations('Readiness');
   const ts = useTranslations('Setup');
   const actions = useVaultActions(vault);
@@ -96,12 +106,12 @@ const VaultReadiness: React.FC<Props> = ({ vault, details, steps, isLeader, comp
 
   return (
     <div
-      className={clsx(styles.box, compact && styles.compact)}
-      role="region"
-      aria-label={ts('title')}
+      className={clsx(bare ? styles.bare : styles.box, compact && styles.compact)}
+      role={bare ? undefined : 'region'}
+      aria-label={bare ? undefined : ts('title')}
     >
-      <strong>{ts('title')}</strong>
-      {next ? <p className={styles.next}>{ts('banner', { step: ts(`steps.${next.key}`) })}</p> : null}
+      {bare ? null : <strong>{ts('title')}</strong>}
+      {next && !bare ? <p className={styles.next}>{ts('banner', { step: ts(`steps.${next.key}`) })}</p> : null}
       <SetupSteps
         steps={steps}
         signing={
@@ -113,6 +123,11 @@ const VaultReadiness: React.FC<Props> = ({ vault, details, steps, isLeader, comp
         }
         action={activateButton}
       />
+      {bare && keyHere ? (
+        <p className={styles.key}>
+          {t('keyHere')} <Link href={studioHref(vault, 'settings')}>{t('exportKey')}</Link>
+        </p>
+      ) : null}
       {isLeader &&
       !details.state.emergency &&
       ((next?.key === 'referral' && !keyHere) || (next?.key === 'key' && next.wallet)) ? (

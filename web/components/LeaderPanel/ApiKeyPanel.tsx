@@ -14,10 +14,12 @@ import type { VaultDetails } from '@/lib/hooks/useVault';
 import { useVaultActions } from '@/lib/hooks/useVaultActions';
 import {
   AGENT_KEY_EVENT,
+  claimAgentKey,
   createAgentKey,
+  dropMadeKey,
+  keepMadeKey,
   loadAgentAddress,
   loadAgentKey,
-  saveAgentKey,
 } from '@/lib/hyperliquid/agentKey';
 import { getInfoClient } from '@/lib/hyperliquid/clients';
 import { applyReferral } from '@/lib/hyperliquid/referral';
@@ -67,10 +69,12 @@ const ApiKeyPanel: React.FC<Props> = ({ vault, details }) => {
       setAgentAddress(loadAgentAddress(vault));
       setRevealed(null);
     };
+    // Replaced by a transaction that was mined with this page gone: the old key would stay here for good.
+    claimAgentKey(vault, state.agent);
     read();
     window.addEventListener(AGENT_KEY_EVENT, read);
     return () => window.removeEventListener(AGENT_KEY_EVENT, read);
-  }, [vault]);
+  }, [vault, state.agent]);
 
   // Shown for 30 seconds at most, and hidden the moment the tab is left; unmounting drops it with the state.
   useEffect(() => (revealed ? revealWindow(() => setRevealed(null), REVEAL_MS) : undefined), [revealed]);
@@ -79,11 +83,11 @@ const ApiKeyPanel: React.FC<Props> = ({ vault, details }) => {
 
   const rotateKey = async () => {
     const key = createAgentKey();
-    if (await actions.setAgent(key.address)) {
-      saveAgentKey(vault, key);
-      setAgentAddress(key.address);
-      setRevealed(null);
-    }
+    keepMadeKey(key);
+    if (!(await actions.setAgent(key.address))) return;
+    claimAgentKey(vault, key.address);
+    // One made for the agent this replaces, if the registering page never saw it mined, is of no use now.
+    dropMadeKey(state.agent);
   };
 
   const setReferral = async () => {

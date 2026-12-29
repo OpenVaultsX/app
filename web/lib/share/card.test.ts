@@ -10,6 +10,7 @@ import {
   CARD_SIZES,
   cardLayout,
   DEFAULT_CARD,
+  newVaultCard,
   textWidth,
   vaultCardTexts,
   wrap,
@@ -70,6 +71,20 @@ describe('what a card says', () => {
     expect(vaultCardTexts({ ...VAULT, ageDays: null }, words).figure).toBeNull();
     expect(vaultCardTexts({ ...VAULT, leaderStake: null, feeBps: null }, words).facts).toBeNull();
     expect(vaultCardTexts({ ...VAULT, feeBps: 0 }, words, { ...DEFAULT_CARD, stake: false }).facts).toBe('No fee');
+  });
+
+  it('a vault the list has not read yet is new, by what its contract says', () => {
+    const details = {
+      name: 'Basis desk',
+      state: { leader: VAULT.leader, mode: 0 },
+      performanceFeeBps: 2000,
+    } as Parameters<typeof newVaultCard>[1];
+    const texts = vaultCardTexts(newVaultCard(VAULT.address, details, 1, 0), words);
+    expect(texts.brand).toBe('OpenVaults, API vault');
+    expect(texts.figure?.value).toBe('New');
+    expect(texts.facts).toBe('Leader stake 100%, fee 20%');
+    // Its age is not known either: no figure instead of a guess.
+    expect(vaultCardTexts(newVaultCard(VAULT.address, details, null, null), words).figure).toBeNull();
   });
 
   it('keeps what leaders write to plain lines the fonts can draw', () => {

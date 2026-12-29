@@ -5,7 +5,14 @@ import { useTranslations } from 'next-intl';
 import { zeroAddress, type Address } from 'viem';
 
 import { useVaultActions } from '@/lib/hooks/useVaultActions';
-import { createAgentKey, parseAgentKey, saveAgentKey } from '@/lib/hyperliquid/agentKey';
+import {
+  claimAgentKey,
+  createAgentKey,
+  dropMadeKey,
+  keepMadeKey,
+  parseAgentKey,
+  saveAgentKey,
+} from '@/lib/hyperliquid/agentKey';
 import Button from '@/ui/Button/Button';
 
 import styles from './KeyHere.module.scss';
@@ -36,6 +43,10 @@ const KeyHere: React.FC<Props> = ({ vault, agent, onReady }) => {
   const hasKey = agent.toLowerCase() !== zeroAddress;
   // Whatever was typed goes with the field: nothing of the key stays in state once the leader moves on.
   useEffect(() => () => setText(''), []);
+  // The key may be here after all: made for a transaction that was mined with its page gone.
+  useEffect(() => {
+    if (claimAgentKey(vault, agent)) onReady?.();
+  }, [vault, agent]);
 
   const applyPasted = () => {
     const key = parseAgentKey(text);
@@ -50,8 +61,11 @@ const KeyHere: React.FC<Props> = ({ vault, agent, onReady }) => {
 
   const newKey = async () => {
     const key = createAgentKey();
+    keepMadeKey(key);
     if (await actions.setAgent(key.address)) {
-      saveAgentKey(vault, key);
+      claimAgentKey(vault, key.address);
+      // One made for the agent this replaces, if the registering page never saw it mined, is of no use now.
+      if (hasKey) dropMadeKey(agent);
       onReady?.();
     }
   };

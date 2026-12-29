@@ -8,9 +8,9 @@ import { getAccount, getPublicClient, writeContract as send } from 'wagmi/action
 export const writeContract: typeof send = async (config, parameters) => {
   let gas: bigint | undefined;
   try {
-    const { address } = getAccount(config);
+    const account = parameters.account ?? getAccount(config).address;
     const client = getPublicClient(config, { chainId: parameters.chainId as number | undefined });
-    gas = await client?.estimateContractGas({ ...(parameters as object), account: address } as never);
+    gas = await client?.estimateContractGas({ ...(parameters as object), account } as never);
   } catch {
     gas = undefined;
   }

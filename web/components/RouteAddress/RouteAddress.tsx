@@ -10,6 +10,7 @@ import NotFound from '@/app/[locale]/not-found';
 import FactoryVaultGate from '@/components/FactoryVaultGate/FactoryVaultGate';
 import HyperliquidVaultView from '@/components/HyperliquidVaultView/HyperliquidVaultView';
 import TradeTerminal from '@/components/TradeTerminal/TradeTerminal';
+import VaultCreated from '@/components/VaultCreated/VaultCreated';
 import VaultShowcase from '@/components/VaultShowcase/VaultShowcase';
 import AppShell from '@/components/AppShell/AppShell';
 import Factsheet from '@/components/Factsheet/Factsheet';
@@ -137,6 +138,23 @@ export function TradeRoute({ address }: { address: string }) {
     >
       <FactoryVaultGate vault={vault}>
         <TradeTerminal vault={vault} />
+      </FactoryVaultGate>
+    </AppShell>
+  );
+}
+
+/** Where creating a vault ends, in the app shell under Your vaults (VaultCreated). */
+export function CreatedRoute({ address }: { address: string }) {
+  const t = useTranslations('App');
+  const vault = useRouteAddress(address);
+  if (!vault) return <NotFound />;
+  return (
+    <AppShell
+      title={<VaultName vault={vault} />}
+      parent={{ label: t('yourVaults') }}
+    >
+      <FactoryVaultGate vault={vault}>
+        <VaultCreated vault={vault} />
       </FactoryVaultGate>
     </AppShell>
   );

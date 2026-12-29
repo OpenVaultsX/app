@@ -2,6 +2,7 @@ import { z } from 'zod';
 import type { Address } from 'viem';
 
 import { factoryConstants } from '@/lib/contracts/generated/constants';
+import { byteLength } from '@/lib/types/profile';
 import { usdcToNumber } from '@/lib/utils/format';
 
 /** Which way money goes in a deposit/withdraw form. */
@@ -26,6 +27,9 @@ const pct = (bps: bigint) => Number(bps) / 100;
 export const NAME_MAX = 48;
 export const SYMBOL_MAX = 12;
 export const DRAWDOWN_MIN_PCT = 3;
+/** OpenVaultBase._belowDrawdown: a slower fall trips the stop at twice its size below the peak, at most this far. The
+ *  peak is never below the day's price, so every stop from here on is the same one. */
+export const DRAWDOWN_PEAK_MAX_PCT = 90;
 /** Smallest seed the factory can ever require (VaultFactory.MIN_SEED), in USDC; the live floor is limits().minSeed. */
 export const MIN_SEED_USDC = usdcToNumber(factoryConstants.MIN_SEED);
 /** Exposure cap range in times the NAV (MIN_EXPOSURE_BPS to NO_EXPOSURE_CAP_BPS; the top means no cap). */
@@ -35,7 +39,11 @@ export const EXPOSURE_NONE_X = Number(factoryConstants.NO_EXPOSURE_CAP_BPS) / BP
 /** Limits mirror VaultFactory validation so the form fails before the transaction does. */
 export const createVaultSchema = z
   .object({
-    name: z.string().trim().min(1).max(NAME_MAX),
+    name: z
+      .string()
+      .trim()
+      .min(1)
+      .refine((name) => byteLength(name) <= NAME_MAX),
     symbol: z
       .string()
       .trim()
@@ -82,6 +90,24 @@ export const createVaultSchema = z
   });
 
 export type CreateVaultFormValues = z.infer<typeof createVaultSchema>;
+
+/** Where a Public vault's market list comes from: the most traded perps today, the majors, or ticked one by one. */
+export const MARKET_LISTS = ['top', 'majors', 'own'] as const;
+export type MarketList = (typeof MARKET_LISTS)[number];
+
+/** The create form's draft: what is sent, and how the leader picked it (kept with the draft, not sent). */
+export const createDraftSchema = createVaultSchema.and(
+  z.object({
+    marketList: z.enum(MARKET_LISTS),
+    /** The list ticked one by one, kept while another one is chosen. */
+    ownMarkets: z.array(z.number().int().min(0)),
+    /** The share symbol was typed, not taken from the name. */
+    ownSymbol: z.boolean(),
+    /** API vault: the leader brings a key (its address is `initialAgent`) instead of one made with the vault. */
+    ownKey: z.boolean(),
+  }),
+);
+export type CreateDraft = z.infer<typeof createDraftSchema>;
 
 /** Argument for VaultFactory.createVault's VaultParams struct. */
 export type VaultParamsArg = {

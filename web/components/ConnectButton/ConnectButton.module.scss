@@ -95,6 +95,34 @@
   line-height: 1;
 }
 
+// As a page's main button: what it opens is as wide as the button.
+.main {
+  > button {
+    height: auto;
+    min-height: 50px;
+  }
+
+  .menu,
+  .noWallet,
+  .problem {
+    left: 0;
+    width: auto;
+    max-width: none;
+  }
+}
+
+// Placed by the bar, not by the button, so on a phone it is as wide as the bar.
+.up {
+  position: static;
+
+  .menu,
+  .noWallet,
+  .problem {
+    top: auto;
+    bottom: calc(100% + 6px);
+  }
+}
+
 /* ---------- Connected account ---------- */
 
 .account {

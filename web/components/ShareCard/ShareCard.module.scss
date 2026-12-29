@@ -1,0 +1,79 @@
+@use '@/styles/variables';
+@use '@/styles/mixins';
+
+.share {
+  display: grid;
+  gap: variables.$space3;
+  min-width: 0;
+}
+
+.frame {
+  display: grid;
+  place-items: center;
+  padding: variables.$space3;
+  border: 1px solid var(--app-line2);
+  border-radius: variables.$radius;
+  background: variables.$bg;
+
+  > * {
+    display: block;
+    width: 100%;
+    height: auto;
+    border-radius: variables.$radiusS;
+  }
+
+  @include mixins.mobile {
+    padding: 0;
+    border: 0;
+    background: none;
+  }
+}
+
+.blank {
+  background: var(--ink-paper);
+}
+
+.square {
+  max-width: 360px;
+}
+
+.story {
+  max-width: 230px;
+}
+
+.choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: variables.$space2;
+}
+
+.choice {
+  @include mixins.segmented(34px);
+}
+
+.note {
+  color: variables.$textMuted;
+  font-size: variables.$textSizeXS;
+}
+
+// The post first and widest where three do not fit side by side.
+.actions {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: variables.$space2;
+
+  @include mixins.mobile {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+
+    > :first-child {
+      grid-column: 1 / -1;
+    }
+  }
+}
+
+.link {
+  overflow-wrap: anywhere;
+  color: var(--app-faint);
+  font-family: var(--app-mono);
+  font-size: variables.$textSizeXS;
+}

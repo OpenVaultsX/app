@@ -21,8 +21,6 @@ type Props = {
   error?: string;
   /** A small live picture of what the value means. */
   children?: ReactNode;
-  /** Shows the value in an input box, for values typed as often as dragged (an amount of money). */
-  boxed?: boolean;
 };
 
 const decimals = (step: number) => Math.max(0, -Math.floor(Math.log10(step)));
@@ -43,7 +41,6 @@ const Slider: React.FC<Props> = ({
   hint,
   error,
   children,
-  boxed,
 }) => {
   const id = useId();
   const safe = Number.isFinite(value) ? value : min;
@@ -62,7 +59,7 @@ const Slider: React.FC<Props> = ({
           </label>
           {hint ? <InfoTip label={typeof label === 'string' ? label : '?'}>{hint}</InfoTip> : null}
         </span>
-        <span className={clsx(styles.value, boxed && styles.boxed)}>
+        <span className={styles.value}>
           <input
             type="number"
             inputMode="decimal"

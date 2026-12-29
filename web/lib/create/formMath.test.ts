@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 
 import { SMALL_BLOCK_GAS } from '@/lib/config/constants';
 import { hip3Asset, spotAsset } from '@/lib/types/market';
-import { EXPOSURE_MIN_X, EXPOSURE_NONE_X } from '@/lib/types/vault';
 
 import { creationGas, exposureLevel, perpRoom, SMALL_BLOCK_PERPS } from './formMath';
 
@@ -68,14 +67,6 @@ describe('room for more perps', () => {
   });
 });
 
-describe('exposure level', () => {
-  it('reads the cap as a risk level, no cap as the highest', () => {
-    expect(EXPOSURE_MIN_X).toBe(1);
-    expect(EXPOSURE_NONE_X).toBe(50);
-    expect(exposureLevel(1)).toBe(1);
-    expect(exposureLevel(3)).toBe(2);
-    expect(exposureLevel(10)).toBe(3);
-    expect(exposureLevel(20)).toBe(4);
-    expect(exposureLevel(50)).toBe(4);
-  });
+it('grades an exposure cap in four steps', () => {
+  expect([1, 2, 3, 5, 10, 15, 20, 50].map(exposureLevel)).toEqual([1, 1, 2, 2, 3, 3, 4, 4]);
 });

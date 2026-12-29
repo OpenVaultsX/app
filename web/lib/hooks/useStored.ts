@@ -2,17 +2,25 @@
 
 import { useCallback, useSyncExternalStore } from 'react';
 
+import { migrateStored } from '@/lib/storage/keys';
+
 /**
  * A small per-browser preference in localStorage, shared by every component that reads it and kept in step across
- * tabs. For conveniences only (a theme, a saved list, a view): pages render without it.
+ * tabs. For conveniences only (a theme, a saved list, a view): pages render without it. What is found under one of
+ * `legacyKeys` (the names it had before) is moved to `key` on the first read.
  */
-export function createStored<T>(key: string, fallback: T, valid: (value: unknown) => value is T) {
+export function createStored<T>(
+  key: string,
+  fallback: T,
+  valid: (value: unknown) => value is T,
+  legacyKeys: readonly string[] = [],
+) {
   const listeners = new Set<() => void>();
   let cache: { raw: string | null; value: T } | null = null;
   const read = (): T => {
     let raw: string | null = null;
     try {
-      raw = localStorage.getItem(key);
+      raw = migrateStored(localStorage, key, legacyKeys);
     } catch {
       // Storage blocked: the fallback for this visit (or what was set during it).
       return cache?.value ?? fallback;

@@ -65,11 +65,6 @@ export function formatUsdValue(value: number): string {
   return usdFormatter.format(value);
 }
 
-/** Whole dollars, "$1,204": what a deposit became, where cents would be noise. */
-export function formatWholeUsd(value: number): string {
-  return wholeUsdFormatter.format(value);
-}
-
 /** The sign of a gain or loss: "+", "−" (a true minus), or nothing for zero. */
 function sign(value: number): string {
   return value > 0 ? '+' : value < 0 ? '−' : '';
@@ -79,6 +74,12 @@ function sign(value: number): string {
 export function formatSignedUsd(value: number, compact = false): string {
   const abs = Math.abs(value);
   return `${sign(value)}${compact ? formatCompactUsd(abs) : usdFormatter.format(abs)}`;
+}
+
+/** Whole dollars, "$1,205", where cents would be noise; or signed as a gain or loss: "+$1,205" / "−$88". */
+export function formatWholeUsd(value: number, signed = false): string {
+  const whole = Math.round(value);
+  return `${signed ? sign(whole) : ''}${wholeUsdFormatter.format(Math.abs(whole))}`;
 }
 
 /** A fraction as a signed percent, for returns: 0.0123 → "+1.23%"; null → "—". */

@@ -134,20 +134,18 @@ export const InProfit: React.FC<{ vault: VaultStats }> = ({ vault }) => {
 };
 
 /** `period`: the span of the headline figure and the chart (the month unless Discover's period switch says otherwise);
- *  `bare`: no links or actions (the phone deck has its own); `preview`: the create form's draft, bare and yours. */
+ *  `bare`: no links or actions (the phone deck has its own). */
 const VaultCard: React.FC<{
   vault: VaultStats;
   look: CardStyle | 'feat';
   period?: Period;
-  preview?: boolean;
   bare?: boolean;
-}> = ({ vault, look, period = 'month', preview, bare }) => {
-  const plain = preview || bare;
+}> = ({ vault, look, period = 'month', bare }) => {
   const t = useTranslations('Discover');
   const { address } = useAccount();
   const headline = useHeadline(period)(vault);
   const hint = useGapHint();
-  const you = preview || isLedBy(vault, address);
+  const you = isLedBy(vault, address);
   const href = vaultHref(vault);
   // The chart covers the headline's span (the period, or the whole record once stopped), coloured by its change.
   const shown = heroSeries(vault, period);
@@ -169,7 +167,7 @@ const VaultCard: React.FC<{
   );
   const name = (
     <div className={styles.gvrow}>
-      {plain ? (
+      {bare ? (
         <span className={styles.gvn}>
           <InkDot
             seed={vault.address}
@@ -391,8 +389,8 @@ const VaultCard: React.FC<{
       aria-label={vault.name}
     >
       {body}
-      {plain ? null : peek}
-      {plain ? null : actions}
+      {bare ? null : peek}
+      {bare ? null : actions}
     </article>
   );
 };

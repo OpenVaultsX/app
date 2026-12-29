@@ -1,33 +1,21 @@
 'use client';
 
 import React from 'react';
-import clsx from 'clsx';
-import { useForm } from 'react-hook-form';
-import { zodResolver } from '@hookform/resolvers/zod';
 import { useTranslations } from 'next-intl';
 import type { Address } from 'viem';
 
 import ShowcaseView from '@/components/VaultShowcase/ShowcaseView';
 import type { VaultDetails } from '@/lib/hooks/useVault';
-import { useVaultProfileActions } from '@/lib/hooks/useVaultProfile';
-import {
-  ACCENTS,
-  MAX_HEADLINE,
-  MAX_NAME,
-  MAX_PITCH,
-  MAX_URL,
-  METRICS,
-  byteLength,
-  profileSchema,
-  type ProfileFormValues,
-} from '@/lib/types/profile';
+import { MAX_HEADLINE, MAX_NAME, MAX_PITCH, MAX_URL, byteLength, type ProfileFormValues } from '@/lib/types/profile';
 import type { ShowcaseNumbers } from '@/lib/vaults/showcase';
 import Button from '@/ui/Button/Button';
 import Confirm from '@/ui/Confirm/Confirm';
 import Input from '@/ui/Input/Input';
 import Textarea from '@/ui/Textarea/Textarea';
 
+import { AccentPicker, FigurePicker } from './LookPickers';
 import styles from './ShowcaseEditor.module.scss';
+import { useProfileForm } from './useProfileForm';
 
 type Props = {
   vault: Address;
@@ -46,26 +34,15 @@ const LINK_FIELDS = ['x', 'telegram', 'discord', 'website'] as const;
 /** The leader's form for the showcase, with the page itself as the live preview. One transaction saves it all. */
 const ShowcaseEditor: React.FC<Props> = ({ vault, details, initial, exists, numbers, depositsClosed, onDone }) => {
   const t = useTranslations('ShowcaseEditor');
-  const actions = useVaultProfileActions(vault);
-  const form = useForm<ProfileFormValues>({
-    resolver: zodResolver(profileSchema),
-    defaultValues: initial,
-    mode: 'onTouched',
-  });
+  const { form, actions, problem: error } = useProfileForm(vault, initial);
   const {
     register,
     handleSubmit,
     watch,
     setValue,
-    formState: { errors, isDirty },
+    formState: { isDirty },
   } = form;
   const draft = watch();
-  const metrics = draft.metrics;
-
-  const error = (key: keyof ProfileFormValues) => {
-    const message = errors[key]?.message;
-    return message ? (t.has(`error.${message}`) ? t(`error.${message}`) : t('error.invalid')) : undefined;
-  };
   const bytes = (value: string, max: number) => t('bytes', { used: byteLength(value ?? ''), max });
 
   const onSubmit = async (values: ProfileFormValues) => {
@@ -148,53 +125,17 @@ const ShowcaseEditor: React.FC<Props> = ({ vault, details, initial, exists, numb
           {...register('avatar')}
         />
 
-        <fieldset className={styles.group}>
-          <legend>{t('accent')}</legend>
-          <div
-            className={styles.swatches}
-            role="radiogroup"
-            aria-label={t('accent')}
-          >
-            {ACCENTS.map((accent, index) => (
-              <button
-                key={accent}
-                type="button"
-                role="radio"
-                aria-checked={draft.accent === index}
-                className={clsx(styles.swatch, draft.accent === index && styles.swatchOn)}
-                data-accent={accent}
-                onClick={() => setValue('accent', index, { shouldDirty: true })}
-              >
-                <span aria-hidden="true" />
-                {t(`accentName.${accent}`)}
-              </button>
-            ))}
-          </div>
-        </fieldset>
-
-        <fieldset className={styles.group}>
-          <legend>{t('featured')}</legend>
-          <div className={styles.checks}>
-            {METRICS.map((key, bit) => (
-              <label
-                key={key}
-                className={styles.check}
-              >
-                <input
-                  type="checkbox"
-                  checked={((metrics >> bit) & 1) === 1}
-                  onChange={(event) =>
-                    setValue('metrics', event.target.checked ? metrics | (1 << bit) : metrics & ~(1 << bit), {
-                      shouldDirty: true,
-                    })
-                  }
-                />
-                {t(`metric.${key}`)}
-              </label>
-            ))}
-          </div>
+        <AccentPicker
+          value={draft.accent}
+          onChange={(accent) => setValue('accent', accent, { shouldDirty: true })}
+        />
+        <div className={styles.group}>
+          <FigurePicker
+            value={draft.metrics}
+            onChange={(metrics) => setValue('metrics', metrics, { shouldDirty: true })}
+          />
           <p className={styles.hint}>{t('featuredHint')}</p>
-        </fieldset>
+        </div>
 
         {actions.error ? <p className={styles.error}>{actions.error}</p> : null}
 

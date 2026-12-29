@@ -174,26 +174,3 @@ $thumb: 16px;
 .invalid {
   border-color: color-mix(in srgb, variables.$negative 50%, transparent);
 }
-
-// The value in an input box (boxed), as the site's other inputs (ui/Input): declared after .value so it overrides
-// its large semibold figure.
-.boxed {
-  align-items: center;
-  height: 40px;
-  padding: 0 variables.$space3;
-  background: variables.$bg;
-  border: 1px solid variables.$border;
-  border-radius: variables.$radiusS;
-  font-size: variables.$textSizeM;
-  font-weight: variables.$weightRegular;
-  cursor: text;
-
-  &:focus-within {
-    border-color: variables.$accent;
-  }
-
-  // The border shows focus; the figure stays in the text colour.
-  input:focus {
-    color: variables.$text;
-  }
-}

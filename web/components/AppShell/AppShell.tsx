@@ -87,7 +87,8 @@ const Shell: React.FC<Props> = ({ title, parent, middle, prerendered = false, wi
       icon: 'vaults',
     },
   ];
-  const studio = /^\/vault\/[^/]+\/studio/.test(pathname);
+  // The leader's own pages of a vault: the studio, and the one creating a vault ends on.
+  const studio = /^\/vault\/[^/]+\/(studio|created)/.test(pathname);
   const isOn = (href: string) =>
     href === '/app'
       ? pathname === '/app' ||

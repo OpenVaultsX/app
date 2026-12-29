@@ -1,0 +1,138 @@
+@use '@/styles/variables';
+
+// What a finger finds; the handle seen in the middle of it is thinner.
+$grip: 32px;
+$handle: 27px;
+
+@mixin handle {
+  box-sizing: border-box;
+  width: $grip;
+  height: 100%;
+  border: 0;
+  border-radius: 0;
+  background: linear-gradient(variables.$text, variables.$text) center / 4px $handle no-repeat;
+  appearance: none;
+}
+
+.range {
+  min-width: 0;
+}
+
+.track {
+  position: relative;
+  // Taller than the dots, so a finger finds it.
+  padding: 12px 0;
+  border-radius: variables.$radiusTiny;
+
+  // Around the bar, clear of the values named under it.
+  &:has(input:focus-visible)::after {
+    content: '';
+    position: absolute;
+    inset: 4px -6px;
+    border: 2px solid variables.$accent;
+    border-radius: variables.$radiusTiny;
+    pointer-events: none;
+  }
+
+  input {
+    position: absolute;
+    top: 0;
+    // Half a grip out at both ends: the middle of the grip then stops exactly where the dots do.
+    left: calc(#{$grip} / -2);
+    width: calc(100% + #{$grip});
+    height: 100%;
+    margin: 0;
+    background: none;
+    appearance: none;
+    cursor: pointer;
+
+    &:focus {
+      outline: none;
+    }
+
+    &::-webkit-slider-runnable-track {
+      height: 100%;
+      background: none;
+    }
+
+    &::-moz-range-track {
+      height: 100%;
+      background: none;
+    }
+
+    &::-webkit-slider-thumb {
+      @include handle;
+    }
+
+    &::-moz-range-thumb {
+      @include handle;
+    }
+
+    // A finger that scrolls the page over a slider must not move it: only the handle takes a touch.
+    @media (pointer: coarse) {
+      pointer-events: none;
+
+      &::-webkit-slider-thumb {
+        pointer-events: auto;
+      }
+
+      &::-moz-range-thumb {
+        pointer-events: auto;
+      }
+    }
+  }
+}
+
+// The handle stays on the dots, and a thin line goes up from it through the picture.
+.tall {
+  display: grid;
+  gap: variables.$space2;
+  margin-top: variables.$space2;
+  padding-top: 0;
+
+  &:has(input:focus-visible)::after {
+    top: -6px;
+  }
+
+  @mixin through {
+    background:
+      linear-gradient(variables.$text, variables.$text) center bottom 6px / 4px $handle no-repeat,
+      linear-gradient(variables.$textMuted, variables.$textMuted) center top / 1px calc(100% - 6px - #{$handle})
+        no-repeat;
+  }
+
+  input::-webkit-slider-thumb {
+    @include through;
+  }
+
+  input::-moz-range-thumb {
+    @include through;
+  }
+}
+
+.marks {
+  position: relative;
+  height: 18px;
+  margin-top: -6px;
+
+  button {
+    position: absolute;
+    left: calc(var(--at) * 100%);
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--app-faint);
+    font-family: var(--app-mono);
+    font-size: variables.$textSize2XS;
+    line-height: 18px;
+    white-space: nowrap;
+    // Under its place on the bar; the first and the last stay within the bar's ends.
+    transform: translateX(calc(var(--at) * -100%));
+    cursor: pointer;
+
+    &:hover,
+    &.on {
+      color: variables.$text;
+    }
+  }
+}

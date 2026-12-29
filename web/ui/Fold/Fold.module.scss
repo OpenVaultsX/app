@@ -1,0 +1,64 @@
+@use '@/styles/variables';
+
+.fold {
+  min-width: 0;
+  border: 1px solid variables.$border;
+  border-radius: variables.$radius;
+  background: variables.$surfaceRaised;
+}
+
+.summary {
+  display: flex;
+  align-items: center;
+  gap: variables.$space3;
+  min-height: 56px;
+  padding: variables.$space2 variables.$space4;
+  border-radius: inherit;
+  list-style: none;
+  cursor: pointer;
+
+  &::-webkit-details-marker {
+    display: none;
+  }
+}
+
+.title {
+  flex: none;
+  font-size: variables.$textSizeM;
+  font-weight: variables.$weightSemibold;
+}
+
+.status {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: variables.$textMuted;
+  font-size: variables.$textSizeXS;
+  text-align: right;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.warn {
+  color: variables.$warning;
+}
+
+.chevron {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  margin: 0 3px;
+  border: solid variables.$textMuted;
+  border-width: 0 1.5px 1.5px 0;
+  transform: translateY(-2px) rotate(45deg);
+
+  .fold[open] & {
+    transform: translateY(2px) rotate(225deg);
+  }
+}
+
+.body {
+  display: grid;
+  gap: variables.$space4;
+  padding: variables.$space1 variables.$space4 variables.$space4;
+}

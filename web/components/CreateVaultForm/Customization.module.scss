@@ -1,0 +1,76 @@
+@use '@/styles/variables';
+@use '@/styles/mixins';
+
+// ---------- The closed card ----------
+
+.about {
+  color: variables.$textMuted;
+  font-size: variables.$textSizeS;
+  font-weight: variables.$weightRegular;
+}
+
+.glimpse {
+  display: grid;
+  gap: variables.$space1;
+  width: 196px;
+  color: var(--app-faint);
+  font-size: variables.$textSize2XS;
+  font-weight: variables.$weightRegular;
+}
+
+.tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+
+  span {
+    padding: 3px variables.$space2;
+    border: 1px solid var(--app-line);
+    border-radius: variables.$radiusChip;
+    color: variables.$textMuted;
+    font-size: variables.$textSize2XS;
+    font-weight: variables.$weightRegular;
+    line-height: 1.4;
+  }
+
+  .on {
+    border-color: variables.$accent;
+    color: variables.$text;
+  }
+}
+
+// ---------- The terms ----------
+
+// Two in a row as long as a name, what it changes and its value fit on one line.
+.terms {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
+  gap: variables.$space5 variables.$space6;
+}
+
+.link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: variables.$accent;
+  font: inherit;
+  cursor: pointer;
+
+  &:hover {
+    text-decoration: underline;
+  }
+}
+
+.effect {
+  font-family: var(--app-mono);
+  font-size: variables.$textSize2XS;
+  white-space: nowrap;
+}
+
+.more {
+  color: variables.$positive;
+}
+
+.less {
+  color: variables.$negative;
+}

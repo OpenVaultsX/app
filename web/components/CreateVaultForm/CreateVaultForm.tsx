@@ -1,284 +1,181 @@
 'use client';
 
-import React, { useEffect, useMemo, useState } from 'react';
-import clsx from 'clsx';
-import { useForm } from 'react-hook-form';
-import { zodResolver } from '@hookform/resolvers/zod';
+import React, { useEffect, useRef, useState } from 'react';
 import { useTranslations } from 'next-intl';
+import { formatEther } from 'viem';
 
+import { firstMissing, type BlockKey } from '@/lib/create/draft';
+import { coreGasWei, hypeAmount } from '@/lib/create/formMath';
 import { useHyperEvmBalances } from '@/lib/hooks/useHyperEvmBalances';
+import { useAllMarketStats } from '@/lib/hooks/useMarketData';
 import { useMarkets } from '@/lib/hooks/useMarkets';
-import { createVaultSchema, TradingMode, type CreateVaultFormValues } from '@/lib/types/vault';
-import Button from '@/ui/Button/Button';
-import Input from '@/ui/Input/Input';
+import { formatUsdValue } from '@/lib/utils/format';
 
-import CreatePreview from './CreatePreview';
-import ExposureField from './ExposureField';
-import FeeBlock from './FeeBlock';
-import MarketsBlock from './MarketsBlock';
-import ModeChoice from './ModeChoice';
-import RuleRows from './RuleRows';
-import SeedBlock from './SeedBlock';
-import SubmitPanel from './SubmitPanel';
-import { DEFAULTS, type PctKey } from './formMath';
+import MakingScreen from './MakingScreen';
+import PhoneNote from './PhoneNote';
+import Review from './Review';
+import Settings, { type Spot } from './Settings';
+import { CONFIRMATIONS, useConfirmations } from './useConfirmations';
+import { useCreateDraft } from './useCreateDraft';
 import { useCreateVault } from './useCreateVault';
+import { usdcAmount, useDraftText } from './useDraftText';
 import { useFactoryReads } from './useFactoryReads';
+import { useNextVault } from './useNextVault';
 import styles from './CreateVaultForm.module.scss';
 
-const STEPS = ['basics', 'mode', 'rules', 'terms', 'seed'] as const;
-type StepKey = (typeof STEPS)[number];
-/** The fields each step owns: Continue is offered once they are valid. */
-const FIELDS: Record<StepKey, (keyof CreateVaultFormValues)[]> = {
-  basics: ['name', 'symbol'],
-  mode: ['mode'],
-  rules: ['markets', 'maxExposureX', 'priceBandPct', 'maxOrderNotionalPct', 'maxDrawdownPct', 'initialAgent'],
-  terms: [
-    'performanceFeePct',
-    'lockupHours',
-    'entryFeePct',
-    'closeFeePct',
-    'closeSlippagePct',
-    'minLeaderSharePct',
-    'liquidityBufferPct',
-  ],
-  seed: ['seedUsdc'],
-};
-const STRICT_RULES: readonly PctKey[] = ['priceBandPct', 'maxOrderNotionalPct', 'maxDrawdownPct'];
-const TERMS: readonly PctKey[] = [
-  'lockupHours',
-  'entryFeePct',
-  'closeFeePct',
-  'closeSlippagePct',
-  'minLeaderSharePct',
-  'liquidityBufferPct',
-];
+const REVIEW = '#review';
+
+/** The review as a step of the browser's history, so Back returns to the settings, on a phone's own button too. */
+function useReviewStep() {
+  const [on, setOn] = useState(false);
+  useEffect(() => {
+    const read = () => setOn(window.location.hash === REVIEW);
+    read();
+    window.addEventListener('popstate', read);
+    return () => window.removeEventListener('popstate', read);
+  }, []);
+
+  const open = () => {
+    window.history.pushState({ fromSettings: true }, '', REVIEW);
+    setOn(true);
+  };
+  const close = () => {
+    // Reached by a link or a reload there is no step to go back to.
+    if (window.history.state?.fromSettings) return window.history.back();
+    window.history.replaceState(null, '', window.location.pathname + window.location.search);
+    setOn(false);
+  };
+  return { on, open, close };
+}
 
 /**
- * Creating a vault in five steps (name, mode, rules, terms, seed) beside a live preview of the card and the terms
- * depositors will see. Every bound comes from the factory's limits or the contracts' constants; the create flow
- * itself (Terms, approval, createVault) is useCreateVault.
+ * Creating a vault in two screens: the settings, all with values that work (Settings), and a check of what is locked,
+ * what it costs and what the wallet will ask (Review). Then the wallet confirmations one after another (MakingScreen),
+ * which end on the page of the new vault. Every bound comes from the factory's limits or the contracts' constants.
  */
 const CreateVaultForm: React.FC = () => {
   const t = useTranslations('CreateVault');
   const balances = useHyperEvmBalances();
   const markets = useMarkets();
-  const factoryReads = useFactoryReads();
-  const { factory, limit, platformFloor } = factoryReads;
-  const [editMarkets, setEditMarkets] = useState(false);
-  const [step, setStep] = useState(0);
-
-  const form = useForm<CreateVaultFormValues>({
-    resolver: zodResolver(createVaultSchema),
-    defaultValues: DEFAULTS,
-    mode: 'onTouched',
+  const [picking, setPicking] = useState(false);
+  // Builder dexes are read only for the table that lists them: each is a call of its own.
+  const stats = useAllMarketStats(true, picking);
+  const reads = useFactoryReads();
+  const { limit } = reads;
+  const { form, draft, set, lists, forget } = useCreateDraft({
+    limit,
+    limitsRead: reads.limitsRead,
+    markets: markets.data,
+    stats,
   });
-  const {
-    register,
-    handleSubmit,
-    watch,
-    setValue,
-    trigger,
-    getFieldState,
-    formState: { errors },
-  } = form;
-  const {
-    step: txStep,
-    termsSigned,
-    agentAddress,
-    generateKey,
-    onSubmit,
-    txError,
-  } = useCreateVault(setValue, factoryReads.creationFee, factoryReads.minCoreGas);
+  const text = useDraftText(draft, limit, markets.data);
+  const next = useNextVault();
+  const steps = useConfirmations(draft);
+  const { making, create, resume, activate, leave, dismiss, startOver } = useCreateVault({
+    creationFee: reads.creationFee,
+    minCoreGas: reads.minCoreGas,
+    // A vault asked for before may turn up when the settings are of another one by now.
+    onCreated: (name) => name === form.getValues('name').trim() && forget(),
+  });
+  const review = useReviewStep();
+  const [returning, setReturning] = useState(false);
+  const [spot, setSpot] = useState<Spot | null>(null);
+  // Where the review was opened from and what it sends back to, for the moment the settings show again.
+  const back = useRef<{ scroll: number; to: BlockKey | null }>({ scroll: 0, to: null });
 
-  // The leader's minimum share starts at what the platform requires (Platform settings); the leader may raise it.
+  const screen = making ? 'making' : review.on && !firstMissing(draft, limit) ? 'review' : 'settings';
+  const shown = useRef(screen);
   useEffect(() => {
-    if (platformFloor !== null && !getFieldState('minLeaderSharePct').isDirty) {
-      setValue('minLeaderSharePct', platformFloor);
+    if (shown.current === 'review' && screen === 'settings') {
+      if (back.current.to) setSpot({ to: back.current.to });
+      else window.scrollTo(0, back.current.scroll);
+      back.current.to = null;
     }
-  }, [platformFloor, getFieldState, setValue]);
+    shown.current = screen;
+  }, [screen]);
 
-  const values = watch();
-  const strict = values.mode === TradingMode.Strict;
-  const marketLabel = useMemo(() => new Map((markets.data ?? []).map((m) => [m.asset, m.label])), [markets.data]);
-  const shortLabel = (asset: number) => (marketLabel.get(asset) ?? `#${asset}`).replace(/-PERP$/, '');
+  if (!reads.factory) return <p>{t('notDeployed')}</p>;
 
-  if (!factory) return <p className={styles.note}>{t('notDeployed')}</p>;
-
-  const fieldError = (key: keyof CreateVaultFormValues) => (errors[key] ? t('invalid') : undefined);
-  const key = STEPS[step];
-  const next = async () => {
-    if (await trigger(FIELDS[key])) setStep((s) => Math.min(STEPS.length - 1, s + 1));
-  };
-
-  let body: React.ReactNode = null;
-  if (key === 'basics')
-    body = (
-      <div className={styles.nameRow}>
-        <Input
-          id="name"
-          label={t('name')}
-          placeholder="Alpha Basis"
-          error={fieldError('name')}
-          {...register('name')}
-        />
-        <Input
-          id="symbol"
-          label={t('symbol')}
-          placeholder="ovALPHA"
-          error={fieldError('symbol')}
-          {...register('symbol')}
-        />
-        <p className={styles.hint}>{t('basicsHint')}</p>
-      </div>
-    );
-  if (key === 'mode')
-    body = (
-      <ModeChoice
-        mode={values.mode}
-        onPick={(mode) => setValue('mode', mode, { shouldValidate: true })}
-      />
-    );
-  if (key === 'rules')
-    body = strict ? (
-      <>
-        <MarketsBlock
-          markets={markets.data ?? []}
-          allowedSpots={factoryReads.allowedSpots}
-          allowedHip3={factoryReads.allowedHip3}
-          selected={values.markets}
-          onChange={(list) => setValue('markets', list, { shouldValidate: true })}
-          editing={editMarkets}
-          onEditing={setEditMarkets}
-          invalid={Boolean(errors.markets)}
-          shortLabel={shortLabel}
-        />
-        <p className={styles.hint}>{t('marketsNoCap', { count: values.markets.length })}</p>
-        <ExposureField
-          value={values.maxExposureX}
-          onChange={(x) => setValue('maxExposureX', x, { shouldValidate: true })}
-        />
-        <RuleRows
-          form={form}
-          limit={limit}
-          keys={STRICT_RULES}
-          fieldError={fieldError}
-        />
-      </>
-    ) : (
-      <>
-        <div className={styles.block}>
-          <span className={styles.label}>{t('agentKey')}</span>
-          <p className={styles.hint}>{t('agentKeyHint')}</p>
-          <div className={styles.agentRow}>
-            <Input
-              id="initialAgent"
-              aria-label={t('agentAddress')}
-              placeholder={t('agentAddress')}
-              error={fieldError('initialAgent')}
-              {...register('initialAgent')}
-            />
-            <Button
-              theme="secondary"
-              onClick={generateKey}
-            >
-              {t('generateKey')}
-            </Button>
-          </div>
-          {agentAddress ? <p className={styles.hint}>{t('keyStored')}</p> : null}
-        </div>
-        <RuleRows
-          form={form}
-          limit={limit}
-          keys={['maxDrawdownPct']}
-          fieldError={fieldError}
-        />
-      </>
-    );
-  if (key === 'terms')
-    body = (
-      <>
-        <FeeBlock
-          value={values.performanceFeePct}
-          max={limit.performance}
-          onChange={(value) => setValue('performanceFeePct', value, { shouldValidate: true })}
-          error={fieldError('performanceFeePct')}
-        />
-        <RuleRows
-          form={form}
-          limit={limit}
-          keys={TERMS}
-          fieldError={fieldError}
-        />
-      </>
-    );
-  if (key === 'seed')
-    body = (
-      <>
-        <SeedBlock
-          value={values.seedUsdc}
-          balance={balances.usdc}
-          onChange={(value) => setValue('seedUsdc', value, { shouldValidate: true })}
-          error={fieldError('seedUsdc')}
-        />
-        <SubmitPanel
-          form={form}
-          strict={strict}
-          creationFee={factoryReads.creationFee}
-          minCoreGas={factoryReads.minCoreGas}
-          balances={balances}
-          step={txStep}
-          termsSigned={termsSigned}
-          txError={txError}
-        />
-      </>
-    );
+  const gas = coreGasWei(draft.gasHype, reads.minCoreGas);
+  const creationFee = reads.creationFee ?? 0n;
+  const hype = hypeAmount(gas + creationFee);
+  const price = stats.get('HYPE')?.markPx;
+  // To ten cents: the price moves every few seconds, and the figure should not.
+  const usd = price ? Math.round(Number(formatEther(gas + creationFee)) * price * 10) / 10 : null;
+  const inHype = t('cost.hype', { amount: hype });
+  const cost =
+    usd === null
+      ? { text: inHype, short: inHype }
+      : { text: t('cost.about', { usd: formatUsdValue(usd) }), short: formatUsdValue(usd) };
+  // Trying again keeps the confirmations given before on the list, next to those still to come.
+  const listed = CONFIRMATIONS.filter((step) => steps.includes(step) || making?.steps.includes(step));
+  const start = () => void form.handleSubmit((values) => create(values, listed))();
+  const part = { draft, set, limit, text };
 
   return (
-    <>
-      <nav
-        className={styles.stepper}
-        aria-label={t('steps.label')}
-      >
-        {STEPS.map((s, i) => (
-          <button
-            key={s}
-            type="button"
-            className={clsx(i < step && styles.done, i === step && styles.on)}
-            aria-current={i === step ? 'step' : undefined}
-            disabled={i > step}
-            onClick={() => setStep(i)}
-          >
-            <span>{i + 1}</span>
-            {s === 'rules' && !strict ? t('steps.key') : t(`steps.${s}`)}
-          </button>
-        ))}
-      </nav>
-      <form
-        className={styles.layout}
-        onSubmit={handleSubmit(onSubmit)}
-        noValidate
-      >
-        <div className={styles.form}>
-          {body}
-          <div className={styles.stepNav}>
-            {step > 0 ? (
-              <Button
-                theme="secondary"
-                onClick={() => setStep((s) => s - 1)}
-              >
-                {t('back')}
-              </Button>
-            ) : null}
-            {step < STEPS.length - 1 ? <Button onClick={() => void next()}>{t('continue')}</Button> : null}
-          </div>
-        </div>
-        <CreatePreview
-          values={values}
-          shortLabel={shortLabel}
-          platformShare={factoryReads.platformShare !== undefined ? factoryReads.platformShare / 10_000 : null}
+    <div className={styles.page}>
+      {/* Kept while the review is open, so what was unfolded and typed is there on the way back. */}
+      <div hidden={screen !== 'settings'}>
+        <PhoneNote />
+        <Settings
+          {...part}
+          seed={next}
+          lists={lists}
+          picking={{
+            open: picking,
+            setOpen: setPicking,
+            markets: markets.data ?? [],
+            stats,
+            allowedSpots: reads.allowedSpots,
+            allowedHip3: reads.allowedHip3,
+          }}
+          // 5% until it is read.
+          platformShare={(reads.platformShare ?? 500) / 10_000}
+          balance={balances.usdc}
+          cost={cost}
+          hype={hype}
+          spot={spot}
+          onSpot={setSpot}
+          returning={returning}
+          onReview={() => {
+            back.current = { scroll: window.scrollY, to: null };
+            setReturning(true);
+            review.open();
+          }}
         />
-      </form>
-    </>
+      </div>
+      {screen === 'review' ? (
+        <Review
+          {...part}
+          seed={next}
+          balances={balances}
+          gas={gas}
+          creationFee={creationFee}
+          cost={cost}
+          steps={steps}
+          ready={reads.creationFee !== undefined && reads.minCoreGas !== undefined}
+          onBack={review.close}
+          onChange={(to) => {
+            back.current.to = to;
+            review.close();
+          }}
+          onCreate={start}
+        />
+      ) : null}
+      {making ? (
+        <MakingScreen
+          making={making}
+          chips={text.chips}
+          seed={next}
+          amounts={{ seed: usdcAmount(draft.seedUsdc), hype }}
+          onRetry={() => (making.vault ? void activate(making.vault) : start())}
+          onCheck={() => void resume(making.from)}
+          onStartOver={startOver}
+          onBack={dismiss}
+          onLater={leave}
+        />
+      ) : null}
+    </div>
   );
 };
 

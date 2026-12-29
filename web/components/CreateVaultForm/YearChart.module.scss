@@ -1,0 +1,25 @@
+@use '@/styles/variables';
+
+.chart {
+  position: relative;
+  display: block;
+  line-height: 0;
+
+  // Never in the way of a narrower box: it is drawn anew for its width.
+  canvas {
+    display: block;
+    max-width: 100%;
+  }
+
+  // Over the dots at the left, where a loss leaves the upper part empty.
+  span {
+    position: absolute;
+    left: 0;
+    padding: 0 variables.$space1 2px 0;
+    background: variables.$bg;
+    color: var(--app-faint);
+    font-family: var(--app-mono);
+    font-size: variables.$textSize2XS;
+    line-height: 1;
+  }
+}

@@ -1,10 +1,86 @@
 @use '@/styles/variables';
+@use '@/styles/mixins';
+
+// ---------- The dialog: on a phone, a sheet from the bottom of the screen ----------
+
+.dialog {
+  width: min(680px, calc(100vw - 32px));
+  max-width: none;
+  max-height: none;
+  padding: 0;
+  border: 1px solid variables.$border;
+  border-radius: variables.$radius;
+  background: variables.$surface;
+  color: variables.$text;
+
+  &::backdrop {
+    background: rgba(4, 6, 10, 0.6);
+  }
+
+  @include mixins.mobile {
+    width: 100vw;
+    margin: auto 0 0;
+    border-width: 1px 0 0;
+    border-bottom-left-radius: 0;
+    border-bottom-right-radius: 0;
+  }
+}
+
+.panel {
+  display: flex;
+  flex-direction: column;
+  // The same height whatever the search leaves, so the list does not jump under the finger.
+  height: min(720px, calc(100dvh - 48px));
+
+  > :not(.picker) {
+    padding: variables.$space3 variables.$space4;
+  }
+}
+
+.dialogHead {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+
+  h2 {
+    font-size: variables.$textSizeML;
+    font-weight: variables.$weightSemibold;
+  }
+
+  button {
+    width: 40px;
+    height: 40px;
+    margin: -5px -10px -5px 0;
+    border: 0;
+    background: none;
+    color: variables.$textMuted;
+    font-size: variables.$textSizeL;
+    cursor: pointer;
+
+    &:hover {
+      color: variables.$text;
+    }
+  }
+}
+
+.dialogFoot {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: variables.$space3;
+  border-top: 1px solid variables.$border;
+}
+
+// ---------- The table ----------
 
 .picker {
   display: flex;
+  flex: 1;
   flex-direction: column;
   gap: variables.$space3;
   min-width: 0;
+  min-height: 0;
+  padding: 0 variables.$space4 variables.$space3;
 }
 
 .top {
@@ -41,6 +117,10 @@
 }
 
 .table {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
   border: 1px solid variables.$border;
   border-radius: variables.$radiusS;
   overflow: hidden;
@@ -48,17 +128,18 @@
 }
 
 .body {
-  max-height: 320px;
+  flex: 1;
   overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
 .row {
   display: grid;
-  grid-template-columns: 20px minmax(90px, 1.4fr) repeat(3, minmax(64px, 1fr)) minmax(80px, 1.2fr);
+  grid-template-columns: 20px minmax(90px, 1.8fr) repeat(3, minmax(64px, 1fr)) minmax(80px, 1.2fr);
   align-items: center;
   gap: variables.$space3;
   width: 100%;
-  min-height: 36px;
+  min-height: 42px;
   padding: 0 variables.$space3;
   border: 0;
   border-bottom: 1px solid variables.$border;
@@ -66,37 +147,47 @@
   color: variables.$text;
   font-size: inherit;
   text-align: left;
-  cursor: pointer;
+  @include mixins.clickRow(null);
 
   &:last-child {
     border-bottom: 0;
   }
 
-  &:hover:not(:disabled) {
-    background: variables.$surfaceRaised;
-  }
-
-  &:disabled {
-    cursor: not-allowed;
-
-    .label {
-      color: variables.$textMuted;
-      font-weight: variables.$weightRegular;
-    }
+  // Inside the row: the table's edges would cut a frame around it.
+  &:focus-visible {
+    outline-offset: -2px;
   }
 
   @media (max-width: 640px) {
-    grid-template-columns: 20px minmax(80px, 1fr) repeat(3, minmax(56px, 1fr));
+    grid-template-columns: 16px minmax(0, 1fr) clamp(64px, 17.5vw, 68px) clamp(60px, 17.5vw, 68px);
+    gap: 0 variables.$space2;
+    min-height: 52px;
+    padding: 0 variables.$space2;
 
-    .optional {
+    // The change stands under the price: the names need the room of its column.
+    > * {
+      grid-row: 1 / span 2;
+    }
+
+    > .price {
+      grid-area: 1 / 3;
+      align-self: end;
+    }
+
+    > .change {
+      grid-area: 2 / 3;
+      align-self: start;
+      font-size: variables.$textSizeXS;
+    }
+
+    > .optional {
       display: none;
     }
   }
 }
 
 .head {
-  position: sticky;
-  top: 0;
+  flex: none;
   min-height: 32px;
   background: variables.$surface;
   color: variables.$textMuted;
@@ -109,6 +200,7 @@
   background: none;
   color: inherit;
   font-size: inherit;
+  text-align: left;
   cursor: pointer;
 
   &:hover {
@@ -151,6 +243,13 @@
   }
 }
 
+// The font's capitals and figures stand a pixel above the middle of their line.
+.box,
+.label > :first-child {
+  position: relative;
+  top: -1px;
+}
+
 .box {
   display: grid;
   place-items: center;
@@ -158,57 +257,18 @@
   height: 16px;
   border: 1px solid variables.$border;
   border-radius: var(--radius-tiny);
-  font-size: variables.$textSizeXS;
 }
 
 .label {
-  font-weight: variables.$weightSemibold;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.empty {
-  margin: 0;
-  padding: variables.$space4;
-  color: variables.$textMuted;
-}
-
-.selectedHead {
   display: flex;
-  justify-content: space-between;
-  color: variables.$textMuted;
-  font-size: variables.$textSizeS;
-}
-
-.clear {
-  border: 0;
-  background: none;
-  color: variables.$textMuted;
-  font-size: variables.$textSizeS;
-  text-decoration: underline;
-  cursor: pointer;
-}
-
-.chips {
-  display: flex;
-  flex-wrap: wrap;
+  align-items: center;
   gap: variables.$space2;
-}
+  min-width: 0;
+  font-weight: variables.$weightSemibold;
 
-.chip {
-  height: 28px;
-  padding: 0 variables.$space3;
-  border: 1px solid variables.$accent;
-  border-radius: var(--radius-chip);
-  background: variables.$surfaceRaised;
-  color: variables.$accent;
-  font-size: variables.$textSizeS;
-  cursor: pointer;
-}
-
-.error {
-  margin: 0;
-  color: variables.$negative;
-  font-size: variables.$textSizeS;
+  > :last-child {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
 }
