@@ -163,7 +163,7 @@ steps) keep their decimals-from-tick formatting, which is theirs. ≈30 lines re
 Removable in all: ≈1 100 lines (≈600 SCSS, ≈500 TSX), against ≈350 new lines of shared components, mixins and tests.
 Order of work: 3 (styles, the base for the rest), 1, 2, 4, 5, 6, 10; then 7, 8, 9 in a next pass.
 
-## Status (2026-12-28, branch `refactor/ui-dedup`)
+## Status (2026-12-29, branch `refactor/ui-dedup`, rebased onto main after #45–#53)
 
 Done, one commit each:
 
@@ -171,27 +171,62 @@ Done, one commit each:
   `rowActions`, `clickRow`, `skeleton`, `sortableHead`, `help`; the seven module copies include them (−521 / +261,
   compiled CSS checked rule by rule against the copies).
 - 1 — `components/Positions/PositionsTable.tsx`: the vault page, the Hyperliquid page, the studio and the terminal
-  (TP/SL and close columns through `extra`, `onPickCoin`, `dense`); strings in a `Positions` namespace.
+  (TP/SL and close columns through `extra`, `onPickCoin`, `dense`); strings in a `Positions` namespace. Main's fit
+  fix (#52: 8 px cell gaps, figures a step smaller, a 44 px share meter) lives in `Positions.module.scss`, so all
+  four places take it.
 - 2 — `ui/Tag`: `ModeTag`, `RiskBadge` and the header status pills. The landing keeps its own tag (its tokens).
   `ui/Badge` stays for the admin.
-- 4 — `ui/TabBar`: the six underline strips. `ui/Tabs` keeps the segmented control; `OrderTabs` keeps its Pro menu.
+- 4 — `ui/TabBar`: the six underline strips, the market picker's Spot and HIP-3 tabs (#53) among them. `ui/Tabs`
+  keeps the segmented control; `OrderTabs` keeps its Pro menu.
 - 5 — `ui/EmptyState`: sixteen blocks on five pages; one-line empties inside dense panels stay where they are.
 - 6 — `lib/data/fills.ts` `fillsToTradeRows`: the vault page's fallback fills in `TradesTable`.
+- 7 — `components/Positions/OrdersTable.tsx`: the vault page's resting orders and the terminal's open orders (the
+  terminal's time, type, original size, reduce-only and trigger columns through `detail`, cancel through `extra`,
+  `onPickCoin`, `dense`), on the positions table's styles; strings in an `Orders` namespace.
 - 8 — `components/KeyFigure` with `KeyStrip`: Factsheet, the Hyperliquid page, Portfolio.
-- 10 — `formatCoinAmount`, `formatDateTime`, `formatSharePriceValue`, `formatFundingRate`, `formatPct` at the sites
-  listed above.
+- 9 — `components/VaultBits/VaultName.tsx` over the `vaultName` mixin: the Discover table, the trades, Portfolio
+  (twice), the leader's other vaults, Compare, the test cases. The sidebar `VaultRow` (AppShell) is a layout of its
+  own (today's figure under the name, the month beside) and stays.
+- 10 — `formatCoinAmount`, `formatDateTime`, `formatDate`, `formatDay`, `formatSharePriceValue`,
+  `formatFundingRate`, `formatPct`, `formatWholeUsd` at the sites listed above and at the seven date sites; HYPE
+  amounts (wallet menu, money panel, finish-with-gas) through `formatCoinAmount`.
 
-Web tree: 54 files, +1 545 / −1 642 lines, of which ≈190 are new tests; SCSS −352 net.
+Web tree against main: 69 files, +1 973 / −1 941 lines, of which ≈200 are new tests; SCSS −367 net.
+
+Checked after the rebase, what main added since the audit:
+
+- The Discover top frame (#47, `DiscoverTop`): the vault of the week and the month's list are one design of their
+  own (a grid of links with a head row, $1,000 figures, the leader's own meter), not a data table; its curated strip
+  is the `segmented` mixin. Recent large trades and the vault pages' trades are the shared `TradesTable` (compact
+  mode).
+- The market picker (#53): its rows are a grid in the terminal's dense type; its `.lev` / `.tag` chips (leverage,
+  dex) are 13 px inline chips, not the 20 px uppercase `ui/Tag`. Left with the terminal's `.table` as that design.
+- Withdrawals (#49, `WithdrawalsPanel`): a list of bordered rows (amount, owner, state, action), not a table.
+- `PriceChart`, `OrderBook`, `MarketBar` keep their decimals-from-tick formatting (theirs); `Sparkline` and
+  `ShareChart` round path coordinates, not figures.
+
+Visual differences made by the merges in this pass (before → after):
+
+- Vault page, resting orders: the Factsheet table (12 px gutters, body size) → the positions table's (8 px, caption
+  size); columns price, size, notional → size, order value, price (Hyperliquid's order, as the terminal); a perp
+  market "BTC-PERP" → "BTC" (as the positions above it), a side "buy" / "sell" → "Long" / "Short" ("Buy" / "Sell"
+  for spot pairs, whose market reads as the pair, not "@107"); sizes grouped.
+- Terminal, Orders tab: the mono `.table` (sticky 13 px header) → the dense data table its Positions tab uses
+  (30 px header, 34 px rows, side bar before the market).
+- Studio and terminal positions tables: the vault page's fit fix applies (8 px gutters, caption-size figures, 44 px
+  share meter; the meter was 56 px).
+- Compare column heads: 26 px ink and 10 px gap → 24 px and 13 px; the head keeps a 170 px minimum (was 150).
+- A tag beside a vault name (the leader's other vaults, the trades): gap 10 / 13 px → 9 px.
+- Lock-until moments (ticket, outside funds) and the money panel's times: "12/12/2026, 14:03:27" → "12 Dec,
+  14:03:27". The other date sites print what they did ("12 Dec 2026", "12 Dec").
+- HYPE in the wallet menu: three fixed decimals → up to four, grouped; the money panel's HYPE: four fixed → up to
+  four.
 
 Left for a next pass:
 
-- 7 — one `OrdersTable` for `HoldingsTables` and the terminal's open orders (with cancel).
 - 6 — the terminal's trade history onto `TradesTable` once it has a fee column and an explorer link per row; the
-  terminal's orders, history and balances still use its own `.table` style.
-- 9 — a `VaultName` component over the `vaultName` mixin (eight hand-written ink + name cells, the sidebar row).
+  terminal's history and balances still use its own `.table` style.
 - 8 — the studio's KPI cards (`Studio .kpis/.kpi`) are a second key-figure design to decide on.
-- Dates: `Ticket`, `OutsideFunds`, `MoneyPanel`, `StudioSettings`, `ApiKeyPanel`, `SuspicionNotice`, `TraderKeyBar`
-  still spell their own `toLocaleDateString`; `formatDateTime` / a `formatDate` can take them.
 - `HyperliquidVaultView.module.scss` `.grid .keys dd:not(.ks)` names a class of another module (`.ks` is local to
   the key strip), so that selector matches every `dd`; found while moving the strip, not changed.
 - Found on the way: `TradesTable` now shows "—" for a row without a time (devnet fills).
