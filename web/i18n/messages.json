@@ -3276,12 +3276,18 @@
       "cross": "(Cross)",
       "isolated": "(Isolated)",
       "funding": "Funding",
-      "pnl": "Unrealized PnL"
+      "pnl": "Unrealized PnL",
+      "coin": "Coin",
+      "value": "Position value",
+      "entryPrice": "Entry price",
+      "markPrice": "Mark price",
+      "pnlRoe": "PnL (ROE %)"
     },
     "Orders": {
       "time": "Time",
       "type": "Type",
       "market": "Market",
+      "coin": "Coin",
       "direction": "Direction",
       "size": "Size",
       "origSize": "Original size",

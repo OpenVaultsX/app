@@ -12,6 +12,7 @@ import type { VaultDetails } from '@/lib/hooks/useVault';
 import { METRICS, accentOf, metricsOf, type ProfileFormValues } from '@/lib/types/profile';
 import { shortAddress } from '@/lib/utils/format';
 import type { ShowcaseNumbers } from '@/lib/vaults/showcase';
+import Card from '@/ui/Card/Card';
 
 import styles from './VaultCreated.module.scss';
 
@@ -23,7 +24,7 @@ type Props = {
   numbers: ShowcaseNumbers;
 };
 
-/** The head of the vault's showcase in small: who, in which colour, and the figures shown large. */
+/** The head of the vault's showcase in small (ui/Card `look`): who, in which colour, and the figures shown large. */
 const LookPreview: React.FC<Props> = ({ vault, details, profile, numbers }) => {
   const t = useTranslations('VaultCreated');
   const ts = useTranslations('Showcase');
@@ -33,9 +34,11 @@ const LookPreview: React.FC<Props> = ({ vault, details, profile, numbers }) => {
   const small = METRICS.filter((key) => !large.includes(key));
 
   return (
-    <div
+    <Card
+      variant="look"
+      as="div"
       className={styles.look}
-      data-accent={accentOf(profile.accent)}
+      accent={accentOf(profile.accent)}
     >
       <div className={styles.who}>
         <span className={styles.avatar}>
@@ -74,7 +77,7 @@ const LookPreview: React.FC<Props> = ({ vault, details, profile, numbers }) => {
       {small.length ? (
         <p>{t('look.rest', { list: small.map((key) => ts(`metric.${key}.label`)).join(', ') })}</p>
       ) : null}
-    </div>
+    </Card>
   );
 };
 

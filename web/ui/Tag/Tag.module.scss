@@ -1,5 +1,31 @@
 @use '@/styles/variables';
 
+// A vault's term in a word or two: a hairline chip in the text's own face, lit when the term is set.
+.term {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px variables.$space2;
+  border: 1px solid var(--app-line);
+  border-radius: variables.$radiusChip;
+  color: variables.$textMuted;
+  font-size: variables.$textSize2XS;
+  font-weight: variables.$weightRegular;
+  line-height: 1.4;
+}
+
+.on {
+  border-color: variables.$accent;
+  color: variables.$text;
+}
+
+// On the vault's art (ui/Card `ink`): translucent over the ink, in the card's light text and the mono face.
+.onInk {
+  border-color: color-mix(in srgb, variables.$textOnFill 18%, transparent);
+  background: color-mix(in srgb, variables.$bg 60%, transparent);
+  color: inherit;
+  font-family: var(--app-mono);
+}
+
 // The tag's chip: the vault header's pill geometry (20 px, 7 px sides), the list tag's type.
 .tag {
   display: inline-flex;

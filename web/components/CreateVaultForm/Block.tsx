@@ -5,6 +5,7 @@ import clsx from 'clsx';
 
 import type { BlockKey } from '@/lib/create/draft';
 import { spotId } from '@/lib/create/pointTo';
+import Card from '@/ui/Card/Card';
 
 import styles from './Block.module.scss';
 
@@ -23,12 +24,15 @@ type Props = {
   children: React.ReactNode;
 };
 
-/** One question of the create form. A wide screen shows it open under its title, or as a card to open; a phone shows a
- *  row to open. */
+/** One question of the create form. A wide screen shows it open under its title, or as a card to open (ui/Card
+ *  `block`); a phone shows a row to open. */
 const Block: React.FC<Props> = ({ at, title, row, value, asks, closed, open = false, onOpen, children }) => (
-  <section
+  <Card
+    as="section"
+    variant={closed ? 'block' : 'bare'}
     id={spotId(at)}
     className={clsx(styles.block, row && styles.rows, closed && styles.card, open && styles.open)}
+    data-closed={closed && !open ? '' : undefined}
   >
     <h2>
       <span className={styles.title}>{title}</span>
@@ -50,7 +54,7 @@ const Block: React.FC<Props> = ({ at, title, row, value, asks, closed, open = fa
       ) : null}
     </h2>
     <div className={styles.body}>{children}</div>
-  </section>
+  </Card>
 );
 
 export default Block;

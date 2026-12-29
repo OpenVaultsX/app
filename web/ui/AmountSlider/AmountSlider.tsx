@@ -1,10 +1,9 @@
 'use client';
 
-import React from 'react';
-import clsx from 'clsx';
+import React, { useId } from 'react';
 import { formatUnits, parseUnits } from 'viem';
 
-import styles from './AmountSlider.module.scss';
+import Range from '@/ui/Range/Range';
 
 type Props = {
   /** The amount as typed in the number field next to it (decimal string). */
@@ -32,8 +31,10 @@ const parse = (value: string, decimals: number) => {
   }
 };
 
-/** A slider under an amount field, kept in sync with it: 0 (or `min`) to `max`, with 25%, 50%, 75% and Max stops. */
+/** A slider (ui/Range) under an amount field, kept in sync with it: 0 (or `min`) to `max`, with 25%, 50%, 75% and
+ *  Max stops. */
 const AmountSlider: React.FC<Props> = ({ value, onChange, max, min = 0n, decimals, precision, label, maxLabel }) => {
+  const id = useId();
   const span = max - min;
   const disabled = span <= 0n;
   const amount = parse(value, decimals);
@@ -51,37 +52,18 @@ const AmountSlider: React.FC<Props> = ({ value, onChange, max, min = 0n, decimal
   };
 
   return (
-    <div className={clsx(styles.slider, disabled && styles.disabled)}>
-      <div
-        className={styles.track}
-        style={{ '--fill': position } as React.CSSProperties}
-      >
-        <input
-          type="range"
-          min={0}
-          max={STEPS}
-          step={1}
-          value={Math.round(position * STEPS)}
-          disabled={disabled}
-          aria-label={label}
-          onChange={(event) => write(event.target.valueAsNumber / STEPS)}
-        />
-      </div>
-      <div className={styles.stops}>
-        {[...STOPS, 1].map((stop) => (
-          <button
-            key={stop}
-            type="button"
-            disabled={disabled}
-            className={clsx(styles.stop, !disabled && Math.abs(position - stop) < 0.0005 && styles.stopOn)}
-            style={{ left: `${stop * 100}%` }}
-            onClick={() => write(stop)}
-          >
-            {stop === 1 ? maxLabel : `${stop * 100}%`}
-          </button>
-        ))}
-      </div>
-    </div>
+    <Range
+      id={id}
+      min={0}
+      max={STEPS}
+      step={1}
+      value={Math.round(position * STEPS)}
+      disabled={disabled}
+      label={label}
+      text={value || '0'}
+      marks={[...STOPS, 1].map((stop) => ({ value: stop * STEPS, text: stop === 1 ? maxLabel : `${stop * 100}%` }))}
+      onChange={(steps) => write(steps / STEPS)}
+    />
   );
 };
 

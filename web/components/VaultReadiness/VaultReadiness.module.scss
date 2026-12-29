@@ -31,98 +31,11 @@
   }
 }
 
-.steps {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-
-  li {
-    display: flex;
-    align-items: flex-start;
-    gap: variables.$space2;
-  }
-
-  li > .dot {
-    margin-top: 4px;
-  }
-
-  em {
-    font-style: normal;
-    color: variables.$textMuted;
-  }
-}
-
-.dot {
-  flex: none;
-  width: 10px;
-  height: 10px;
-  border-radius: 50%;
-  border: 2px solid variables.$border;
-  transform: translateY(1px);
-}
-
-.done {
-  color: variables.$textMuted;
-
-  .dot {
-    border-color: variables.$positive;
-    background: variables.$positive;
-  }
-}
-
-.now .dot {
-  width: 10px;
-  height: 10px;
-  transform: none;
-  border-color: variables.$accent;
-  border-right-color: transparent;
-}
-
-.later {
-  color: variables.$textMuted;
-}
+// The list itself is ui/Steps `checklist`; under the current step, why it matters and its button.
 
 .error {
   color: variables.$negative;
   font-size: variables.$textSizeXS;
-}
-
-.body {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  gap: 4px;
-  min-width: 0;
-}
-
-.line {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 4px variables.$space2;
-}
-
-.num {
-  font-family: var(--app-mono);
-  font-size: variables.$textSizeXS;
-  color: variables.$textMuted;
-}
-
-.state {
-  margin-left: auto;
-  font-size: variables.$textSizeXS;
-}
-
-.now {
-  color: variables.$text;
-
-  .state {
-    color: variables.$text;
-    font-weight: variables.$weightMedium;
-  }
 }
 
 .why {

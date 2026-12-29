@@ -158,61 +158,7 @@
   scroll-margin-top: 92px;
 }
 
-// ---------- What the wallet asks ----------
-
-.steps {
-  display: grid;
-  gap: variables.$space3;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-
-  li {
-    display: grid;
-    grid-template-columns: 26px minmax(0, 1fr);
-    gap: variables.$space3;
-    line-height: 1.4;
-
-    > span {
-      display: grid;
-      place-items: center;
-      width: 26px;
-      height: 26px;
-      border: 1px solid variables.$border;
-      border-radius: 50%;
-      color: variables.$textMuted;
-      font-family: var(--app-mono);
-      font-size: variables.$textSize2XS;
-    }
-  }
-
-  b {
-    display: block;
-    font-weight: variables.$weightMedium;
-  }
-
-  small {
-    display: block;
-    color: var(--app-faint);
-    font-size: variables.$textSize2XS;
-  }
-
-  [data-state='done'] > span {
-    border-color: variables.$accent;
-    background: variables.$accent;
-    color: variables.$accentInk;
-  }
-
-  [data-state='now'] > span {
-    border-color: variables.$accent;
-    color: variables.$accent;
-  }
-
-  [data-state='halted'] > span {
-    border-color: variables.$warning;
-    color: variables.$warning;
-  }
-}
+// ---------- The creation (what the wallet asks is ui/Steps) ----------
 
 .making {
   display: grid;

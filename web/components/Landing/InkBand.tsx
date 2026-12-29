@@ -6,6 +6,7 @@ import type { FlowSheet } from '@/lib/art/inkArt';
 import { paintInkSheet } from '@/lib/art/inkPaint';
 import { requestSheet } from '@/lib/art/inkSheets';
 import { HERO_INK } from '@/lib/config/site';
+import { BAND_INK } from '@/lib/design/tokens';
 import { REDUCED_MOTION_QUERY } from '@/lib/utils/motion';
 
 /** The sheet behind the hero is the same marbling as a vault's art (lib/art/inkArt.ts), seeded by a fixed name.
@@ -16,7 +17,7 @@ const OUT_H = 110;
 /** A whole warp cycle (ms) and the shortest gap between frames: the water moves slowly. */
 const CYCLE_MS = 40_000;
 const FRAME_MS = 40;
-const TONES = { paper: '#0b0d0e', indigo: '#1a2230' };
+const TONES = BAND_INK;
 
 /** The painted sheet as near-black green-grey pixels, ready to copy (one 32-bit word per pixel). */
 function shimmerPalette(sheet: FlowSheet): Uint32Array {

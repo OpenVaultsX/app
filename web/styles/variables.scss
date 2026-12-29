@@ -1,3 +1,8 @@
+// The "floating ink" art (lib/art/inkArt.ts) puts the whole vault card on cream paper with indigo ink, whatever
+// the palette: $inkPaper, $inkIndigo, $inkGreen, $inkVermilion, $inkMuted are that paper's colours, not theme tokens,
+// and $shell* the app shell's sheet. They are written from lib/design/tokens.ts (npm run tokens:sync).
+@forward 'tokens/ink';
+
 // Colors are CSS custom properties so the palette can change at runtime (themes in styles/themes.scss, picked in
 // the header). Green and red mean gain and loss and nothing else; the accent marks what you can act on.
 $bg: var(--color-bg);
@@ -15,13 +20,6 @@ $warning: var(--color-warning);
 $info: var(--color-info);
 // Hyperliquid's own mint, for labels of native Hyperliquid vaults.
 $hyperliquid: var(--color-hyperliquid);
-
-// The "floating ink" art (lib/art/inkArt.ts) puts the whole vault card on cream paper with indigo ink, whatever
-// the palette: these are that paper's colours, not theme tokens. Keep $inkPaper equal to INK_PAPER there.
-$inkPaper: #efe6d1;
-$inkMuted: #5a6276;
-$inkGreen: #2f6b4f;
-$inkVermilion: #b8432c;
 
 // A leader's showcase accent (VaultProfiles.accent, lib/types/profile.ts ACCENTS; index 0 is the theme's $accent).
 // Decoration only (a rule, the avatar's ring): never a figure, a gain or a button. No green or red: those mean gain
@@ -43,14 +41,24 @@ $radiusS: var(--radius-control);
 $radiusChip: var(--radius-chip);
 $radiusTiny: var(--radius-tiny);
 
+// The product's two faces (app/fonts.ts loads them and sets the properties): a grotesk for text and a mono for
+// figures, labels and keys. The landing page and the app shell set --font-body to the grotesk; the font setting
+// (styles/themes.scss) may put another family there.
+$fontSans:
+  var(--font-sans),
+  system-ui,
+  -apple-system,
+  'Segoe UI',
+  sans-serif;
+$fontMono: var(--font-mono), ui-monospace, Menlo, monospace;
 $fontBody:
   var(--font-body),
   system-ui,
   -apple-system,
   'Segoe UI',
   sans-serif;
-// Figures use the body face with tabular numerals; a monospace face is kept for keys and hashes only.
-$fontMono: ui-monospace, 'SF Mono', Menlo, monospace;
+// Figures use the body face with tabular numerals; the system's monospace face is kept for keys and hashes only.
+$fontCode: ui-monospace, 'SF Mono', Menlo, monospace;
 $fontDisplay: var(--font-body), system-ui, sans-serif;
 // The italic half of the wordmark only.
 $fontAccent: var(--font-accent), Georgia, serif;

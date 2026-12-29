@@ -7,7 +7,7 @@ import { useTranslations } from 'next-intl';
 import type { PlatformFees } from '@/lib/hooks/usePlatformFees';
 import { DRAWDOWN_MIN_PCT } from '@/lib/types/vault';
 import { formatUsdValue } from '@/lib/utils/format';
-import Slider from '@/ui/Slider/Slider';
+import RangeField from '@/ui/Range/RangeField';
 
 import { depositExample } from './depositExample';
 import { LIMITS } from './facts';
@@ -60,7 +60,7 @@ const TermsPreview: React.FC<{ fees: PlatformFees | null }> = ({ fees }) => {
       </div>
       <div className={styles.preview}>
         <div className={styles.controls}>
-          <Slider
+          <RangeField
             label={t('params.slider.perf')}
             value={perf}
             onChange={setPerf}
@@ -68,7 +68,7 @@ const TermsPreview: React.FC<{ fees: PlatformFees | null }> = ({ fees }) => {
             max={LIMITS.performancePct}
             step={1}
           />
-          <Slider
+          <RangeField
             label={t('params.slider.entry')}
             value={entry}
             onChange={setEntry}
@@ -76,7 +76,7 @@ const TermsPreview: React.FC<{ fees: PlatformFees | null }> = ({ fees }) => {
             max={LIMITS.entryPct}
             step={0.05}
           />
-          <Slider
+          <RangeField
             label={t('params.slider.close')}
             value={close}
             onChange={setClose}
@@ -84,7 +84,7 @@ const TermsPreview: React.FC<{ fees: PlatformFees | null }> = ({ fees }) => {
             max={LIMITS.closePct}
             step={0.05}
           />
-          <Slider
+          <RangeField
             label={t('params.slider.skin')}
             value={skin}
             onChange={setSkin}
@@ -92,7 +92,7 @@ const TermsPreview: React.FC<{ fees: PlatformFees | null }> = ({ fees }) => {
             max={LIMITS.leaderSharePct}
             step={1}
           />
-          <Slider
+          <RangeField
             label={t('params.slider.lock')}
             value={lock}
             onChange={setLock}
@@ -101,7 +101,7 @@ const TermsPreview: React.FC<{ fees: PlatformFees | null }> = ({ fees }) => {
             step={1}
             unit={t('params.daysUnit')}
           />
-          <Slider
+          <RangeField
             label={t('params.slider.drawdown')}
             value={drawdown}
             onChange={setDrawdown}
@@ -109,7 +109,7 @@ const TermsPreview: React.FC<{ fees: PlatformFees | null }> = ({ fees }) => {
             max={DRAWDOWN.max}
             step={1}
           />
-          <Slider
+          <RangeField
             label={t('params.slider.ret')}
             value={ret}
             onChange={setRet}

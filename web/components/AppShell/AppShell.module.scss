@@ -4,7 +4,6 @@
 // The app's tokens, the landing page's Graphite by default (components/Landing/Landing.module.scss), so the landing
 // and the app read as one product. The theme's custom properties are set again here, so the shared primitives inside
 // (Button, Input, Tabs) take the app's colours, corners and face. Four dark themes change every token.
-$mono: var(--font-landing-mono), ui-monospace, Menlo, monospace;
 
 // The shell runs edge to edge: the layout's container and padding do not apply.
 :global(main):has(> .shell) {
@@ -22,12 +21,12 @@ $mono: var(--font-landing-mono), ui-monospace, Menlo, monospace;
   --color-surface: #0f1112;
   --color-surface-raised: #131617;
   --color-border: #202427;
-  --color-text: #e7e9ea;
-  --color-text-muted: #9ba1a6;
+  --color-text: #{variables.$shellText};
+  --color-text-muted: #{variables.$shellTextMuted};
   --color-accent: #6cc396;
   --color-accent-ink: #08110c;
-  --color-positive: #6cc396;
-  --color-negative: #ef7f66;
+  --color-positive: #{variables.$shellPositive};
+  --color-negative: #{variables.$shellNegative};
   --color-warning: #d6aa5c;
   --color-warning-ink: #1b1508;
   --color-info: #a3adf0;
@@ -42,14 +41,14 @@ $mono: var(--font-landing-mono), ui-monospace, Menlo, monospace;
   --app-down-wash: #2a1712;
   --app-warn-wash: #261f13;
   --app-info-wash: #1a1e33;
-  --ink-paper: #1a1d1f;
-  --ink-indigo: #6a82c2;
+  --ink-paper: #{variables.$shellInkPaper};
+  --ink-indigo: #{variables.$shellInkIndigo};
   --radius-panel: 10px;
   --radius-control: 6px;
   --radius-chip: 4px;
   --radius-tiny: 2px;
-  --font-body: var(--font-landing);
-  --app-mono: #{$mono};
+  --font-body: var(--font-sans);
+  --app-mono: #{variables.$fontMono};
   color-scheme: dark;
   display: grid;
   grid-template-columns: 248px minmax(0, 1fr);

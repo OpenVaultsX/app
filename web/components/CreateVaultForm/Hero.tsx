@@ -3,6 +3,9 @@
 import React from 'react';
 import clsx from 'clsx';
 
+import Card from '@/ui/Card/Card';
+import Tag from '@/ui/Tag/Tag';
+
 import InkPanel from './InkPanel';
 import styles from './Hero.module.scss';
 
@@ -18,22 +21,33 @@ type Props = {
   children: React.ReactNode;
 };
 
-/** The vault as it will look: its ink, its name on it and its terms under the name. */
+/** The vault as it will look: its ink (ui/Card `ink`), its name on it and its terms under the name. */
 const Hero: React.FC<Props> = ({ seed, grown, size, chips, children }) => (
-  <div className={clsx(styles.hero, size && styles[size])}>
-    <InkPanel
-      seed={seed}
-      grown={grown}
-    />
-    <div className={styles.inner}>
-      {children}
-      <ul className={styles.chips}>
-        {chips.map((chip) => (
-          <li key={chip}>{chip}</li>
-        ))}
-      </ul>
-    </div>
-  </div>
+  <Card
+    variant="ink"
+    as="div"
+    className={clsx(size && styles[size])}
+    art={
+      <InkPanel
+        seed={seed}
+        grown={grown}
+      />
+    }
+  >
+    {children}
+    <ul className={styles.chips}>
+      {chips.map((chip) => (
+        <li key={chip}>
+          <Tag
+            variant="term"
+            onInk
+          >
+            {chip}
+          </Tag>
+        </li>
+      ))}
+    </ul>
+  </Card>
 );
 
 export default Hero;

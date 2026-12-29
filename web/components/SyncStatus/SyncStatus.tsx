@@ -4,6 +4,7 @@ import React, { createContext, useCallback, useContext, useEffect, useId, useMem
 import { useTranslations } from 'next-intl';
 
 import NoticeBar from '@/components/NoticeBar/NoticeBar';
+import CheckIcon from '@/ui/CheckIcon/CheckIcon';
 import { configuredSources } from '@/lib/data';
 import { mergeInputs, secondsSince, syncStatus, type SyncInput, type SyncStatus as Status } from '@/lib/sync/status';
 
@@ -123,7 +124,7 @@ export const SyncBar: React.FC = () => {
           aria-label={t(`sync.states.${part.state}`)}
         >
           {t(`sync.parts.${part.name}`)}{' '}
-          {part.state === 'done' ? '✓' : part.state === 'waiting' ? '…' : t('sync.retrying')}
+          {part.state === 'done' ? <CheckIcon /> : part.state === 'waiting' ? '…' : t('sync.retrying')}
         </span>
       ))}
     </NoticeBar>

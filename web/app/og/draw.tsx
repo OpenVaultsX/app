@@ -6,19 +6,11 @@ import { ImageResponse } from 'next/og';
 
 import { inkReturn, inkSheet } from '@/lib/art/inkArt';
 import { inkSvg } from '@/lib/art/inkSvg';
-import { CARD_THEMES, type CardFont, type CardLayout } from '@/lib/share/card';
+import { CARD_THEMES, type CardLayout } from '@/lib/share/card';
+import { FACES } from '@/lib/share/faces';
+import { FACE_METRICS } from '@/lib/share/faces.generated';
 
-/** The card's faces (assets/fonts): the picture library reads TrueType, which next/font does not keep. */
-const FACES: Record<
-  CardFont,
-  { file: string; family: string; weight: 400 | 500 | 600; ascent: number; descent: number }
-> = {
-  sans: { file: 'HankenGrotesk-Regular', family: 'Hanken Grotesk', weight: 400, ascent: 1, descent: 0.303 },
-  sansBold: { file: 'HankenGrotesk-SemiBold', family: 'Hanken Grotesk', weight: 600, ascent: 1, descent: 0.303 },
-  mono: { file: 'DMMono-Regular', family: 'DM Mono', weight: 400, ascent: 0.992, descent: 0.31 },
-  monoBold: { file: 'DMMono-Medium', family: 'DM Mono', weight: 500, ascent: 0.992, descent: 0.31 },
-};
-
+// The picture library reads the faces as TrueType (assets/fonts), which next/font does not keep.
 type Loaded = { name: string; data: Buffer; weight: 400 | 500 | 600; style: 'normal' };
 let faces: Promise<Loaded[]> | undefined;
 const loadFaces = () =>
@@ -45,15 +37,16 @@ export async function drawCard(layout: CardLayout, seed: string, monthReturn: nu
         alt=""
       />
       {lines.map(({ text, x, y, size, font, tone }) => {
-        const { family, weight, ascent, descent } = FACES[font];
+        const { family, weight, file } = FACES[font];
+        const { ascender, descender, unitsPerEm } = FACE_METRICS[file];
         return (
           <div
             key={y}
             style={{
               position: 'absolute',
               left: x,
-              // From the baseline to the top of a line one em high, by the face's own ascent and descent.
-              top: y - ((1 + ascent - descent) / 2) * size,
+              // From the baseline to the top of a line one em high, by the face's own ascender and descender.
+              top: y - ((1 + (ascender + descender) / unitsPerEm) / 2) * size,
               color: theme[tone],
               fontFamily: family,
               fontSize: size,

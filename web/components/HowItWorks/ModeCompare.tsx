@@ -2,6 +2,7 @@ import React from 'react';
 import clsx from 'clsx';
 import { getTranslations } from 'next-intl/server';
 
+import CheckIcon from '@/ui/CheckIcon/CheckIcon';
 import SourceLink from '@/ui/SourceLink/SourceLink';
 
 import Reveal from './Reveal';
@@ -139,7 +140,7 @@ const ModeCompare: React.FC = async () => {
               className={styles.mark}
               aria-hidden="true"
             >
-              ✓
+              <CheckIcon size={8} />
             </span>
             <div>
               <strong>{t('modes.strict.name')}</strong>

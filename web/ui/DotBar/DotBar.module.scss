@@ -13,6 +13,18 @@
   }
 }
 
+// A chart of columns (DotColumns): the figures of its scale are laid over it by the composition.
+.columns {
+  position: relative;
+  display: block;
+  line-height: 0;
+
+  canvas {
+    display: block;
+    max-width: 100%;
+  }
+}
+
 .fixed {
   display: inline-block;
   width: auto;

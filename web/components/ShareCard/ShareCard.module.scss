@@ -41,14 +41,11 @@
   max-width: 230px;
 }
 
+// The format and the look, each a ui/Choice strip.
 .choices {
   display: flex;
   flex-wrap: wrap;
   gap: variables.$space2;
-}
-
-.choice {
-  @include mixins.segmented(34px);
 }
 
 .note {

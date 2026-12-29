@@ -1,6 +1,7 @@
 import { getAddress } from 'viem';
 
 import { siteLabel } from '@/lib/config/site';
+import { CARD_THEMES } from '@/lib/design/tokens';
 import { formatBps, formatFraction, formatSignedFraction, shortAddress } from '@/lib/utils/format';
 import { hasMonth } from '@/lib/math/ranking';
 import { MONTH_DAYS } from '@/lib/math/thresholds';
@@ -8,7 +9,9 @@ import type { VaultDetails } from '@/lib/hooks/useVault';
 import { kindOfMode } from '@/lib/vaults/kinds';
 import type { VaultStats } from '@/lib/vaults/stats';
 
-import { ADVANCES, MONO_ADVANCE, OWN_LETTERS } from './advances';
+import { FACES, type CardFont } from './faces';
+import { FACE_METRICS } from './faces.generated';
+import { OWN_LETTERS } from './letters';
 
 /**
  * A vault's share card: its ink on one side, its name and figures on the other. This file decides what the card says
@@ -20,28 +23,11 @@ import { ADVANCES, MONO_ADVANCE, OWN_LETTERS } from './advances';
 export const CARD_SIZES = { wide: [1200, 630], square: [1080, 1080], story: [1080, 1920] } as const;
 export type CardFormat = keyof typeof CARD_SIZES;
 
-/** The card's two looks: the art's own paper, and the app's dark sheet (AppShell's --ink-paper and --ink-indigo). */
-export const CARD_THEMES = {
-  night: {
-    paper: '#1a1d1f',
-    indigo: '#6a82c2',
-    ink: '#e7e9ea',
-    dim: '#a3a9ae',
-    gain: '#6cc396',
-    loss: '#ef7f66',
-  },
-  paper: {
-    paper: '#efe6d1',
-    indigo: '#1d2a4a',
-    ink: '#1d2a4a',
-    dim: '#5a6070',
-    gain: '#2f6b4f',
-    loss: '#b8432c',
-  },
-} as const;
+/** The card's two looks: the app's dark sheet and the art's own paper (lib/design/tokens.ts). */
+export { CARD_THEMES } from '@/lib/design/tokens';
 export type CardTheme = keyof typeof CARD_THEMES;
 
-export type CardFont = 'sans' | 'sansBold' | 'mono' | 'monoBold';
+export type { CardFont } from './faces';
 export type CardTone = 'ink' | 'dim' | 'gain' | 'loss';
 
 /** What a card says, already worded. */
@@ -190,15 +176,16 @@ export type CardLayout = {
   lines: CardLine[];
 };
 
-/** How wide a text is at a size, in pixels. A character the tables do not have counts as a full square. */
+/** How wide a text is at a size, in pixels. A character the tables do not have counts as a full square, or as the one
+ *  width of a monospaced face when it is not a wide letter (CJK and beyond). */
 export function textWidth(text: string, font: CardFont, size: number): number {
+  const { advances, fixed, unitsPerEm } = FACE_METRICS[FACES[font].file];
   let sum = 0;
   for (const char of text) {
     const code = char.codePointAt(0)! - 0x20;
-    const table = font === 'sans' || font === 'sansBold' ? ADVANCES[font] : null;
-    sum += table ? (table[code] ?? 1000) : code < 0x3000 ? MONO_ADVANCE : 1000;
+    sum += advances[code] ?? (fixed !== null && code < 0x3000 ? fixed : unitsPerEm);
   }
-  return (sum * size) / 1000;
+  return (sum * size) / unitsPerEm;
 }
 
 const fits = (text: string, font: CardFont, size: number, width: number) => textWidth(text, font, size) <= width;

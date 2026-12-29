@@ -230,3 +230,60 @@ Left for a next pass:
 - `HyperliquidVaultView.module.scss` `.grid .keys dd:not(.ks)` names a class of another module (`.ks` is local to
   the key strip), so that selector matches every `dd`; found while moving the strip, not changed.
 - Found on the way: `TradesTable` now shows "—" for a row without a time (devnet fills).
+
+## Design system (2026-12-29, branch `feat/design-system`, on #55 and #56)
+
+The create flow (#56) brought richer pieces than the app had: a card with the vault's art, a card that folds, card
+radios, a dot-matrix slider, a list of what the wallet will ask. This pass promotes them into `web/ui/` as variants of
+one component each, moves the two sources of truth that were typed twice (the faces, the ink colours) into one, and
+changes nothing on screen except two greys (below).
+
+### Fonts
+
+- `app/fonts.ts` is the one declaration of the product's faces (Hanken Grotesk, DM Mono), as `--font-sans` and
+  `--font-mono`; styles read them as `variables.$fontSans` and `$fontMono` (the app's `--app-mono` is `$fontMono`).
+  `$fontBody` stays the body face the font setting changes; `$fontCode` is the system monospace for keys and hashes.
+- The share card's pictures (`app/og`, `lib/share/paint.ts`) read one face map, `lib/share/faces.ts` (family, weight,
+  TrueType file, CSS variable). The faces' ascenders, descenders and advance widths are no longer typed by hand:
+  `npm run fonts:sync` (`scripts/sync-fonts.mjs`, a 40-line TrueType reader: `head`, `hhea`, `hmtx`, `cmap` format 4)
+  writes `lib/share/faces.generated.ts` from `assets/fonts/*.ttf`; `lib/share/card.test.ts` fails when the two
+  disagree. `lib/share/advances.ts` is gone; the letter patterns it held are `lib/share/letters.ts`.
+
+### Tokens
+
+- `lib/design/tokens.ts` holds the colours both code and styles paint with: the ink art's paper and inks (`INK`), the
+  app shell's sheet and default text colours (`SHELL`), the landing band's near-black (`BAND_INK`) and the share
+  card's two looks (`CARD_THEMES`). `npm run tokens:sync` writes `styles/tokens/_ink.scss` (`$inkPaper`,
+  `$shellText`…), which `variables.scss` forwards; `lib/design/tokens.test.ts` fails when the file is behind.
+  `lib/art/inkArt.ts`, `components/Landing/InkBand.tsx`, `lib/share/card.ts` and the AppShell's `--ink-*`,
+  `--color-text`, `--color-text-muted`, `--color-positive`, `--color-negative` read from it.
+- Two greys that had drifted from the tokens (before → after): the night card's dim text `#a3a9ae` → `#9ba1a6` (the
+  shell's muted text); the paper card's dim text `#5a6070` → `#5a6276` (`$inkMuted`).
+
+### Components and their variants
+
+| Component                                              | Variants                                                                                                                                                                                                                                                                                     | Was                                                                                                                                                             |
+| ------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ui/Card`                                              | `plain` (glass panel, title row), `bare`, `block` (bordered surface; `data-closed` tints the border under the pointer), `look` (accent rule along the top, `accent`), `ink` (the vault's art under its content, `art` slot; `--card-ink-height` sets its height)                             | `CreateVaultForm/Block.module.scss` `.card`, `VaultCreated.module.scss` `.look`, `Hero.module.scss` `.hero .inner`                                              |
+| `ui/Tag`                                               | `tag` (tones `neutral accent up warn down info danger`), `term` (hairline chip of a vault's term; `on`, `onInk`)                                                                                                                                                                             | `Hero.module.scss` `.chips li`, `Customization.module.scss` `.tags span`                                                                                        |
+| `ui/Choice` + `Choices`                                | `card` (the whole card the radio; title, meter, note, last line, `warn`, `disabled`; `wide` for two), `row` (words in a segmented strip)                                                                                                                                                     | `CreateVaultForm/Choice.tsx`, `ShareCard`'s format and look buttons                                                                                             |
+| `ui/Range` + `RangeField`                              | the dot-matrix slider (marks, a picture on the bar, `disabled`); `RangeField` adds the bordered field with name and editable value                                                                                                                                                           | `ui/Slider` (deleted), `ui/AmountSlider`'s own track (AmountSlider stays as the amount adapter over Range)                                                      |
+| `ui/DotBar/DotColumns`                                 | columns of dots, each a list of segments (row span, colour property, alpha); the composition lays figures over it                                                                                                                                                                            | `CreateVaultForm/YearChart`'s drawing (YearChart keeps the year's arithmetic and the scale)                                                                     |
+| `ui/Steps`                                             | `numbered` (a number in a ring, a `CheckIcon` once done, `!` when halted), `checklist` (a dot that fills, a spinner while `busy`, number, name and `status` on one line, children under it)                                                                                                  | `CreateVaultForm/Confirmations` list, `VaultReadiness/SetupSteps` list                                                                                          |
+| `components/Positions` `PositionsTable`, `OrdersTable` | `page` (the vault pages' data table: share meter, sorting, two-line margin and PnL), `terminal` (the trading screen's dense table as before #54: one line per figure, coin button with its side's edge, no share, no sort; `columns.ts` lists both, `columns.test.ts` guards the terminal's) | `dense` and `detail` flags                                                                                                                                      |
+| `ui/CheckIcon`                                         | —                                                                                                                                                                                                                                                                                            | the text "✓" in `Confirmations`, `SyncStatus`, `HowItWorks/ModeCompare` (the `content: '✓'` in two stylesheets stays: a pseudo-element cannot hold a component) |
+
+The segmented strip mixin (`styles/mixins.scss` `segmented`) takes what a segment is, a button or a label, so the
+radio strip of `ui/Choice` and the button strips are one drawing. The terminal's dense table is two mixins
+(`terminalTable`, `terminalCoin`) shared by its history and balances tables.
+
+When to add a variant and when a component: a variant when it is the same thing in another place or state (a card
+with a frame or without, a slider with or without its field, a list of steps planned or in progress); a component
+when the thing is different (a tag is not a chip of terms until it shares the chip's geometry and tones, so `term`
+is a variant with its own class, not a tone). A feature keeps its own layout module for what is only its own (the
+block's folding row, the year chart's scale) and composes the `ui` piece inside it.
+
+Not done, on purpose: `ui/CoinIcon` in the shared tables (positions, orders, trades, the market bar and selector).
+The tables show no market pictures today, so adding them is a visible change, and the rows carry no market list to
+name the pictures by (`coinIconNames` needs the markets and the spot-to-perp map); left for a pass that decides the
+look of the lists.

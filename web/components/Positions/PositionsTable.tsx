@@ -15,6 +15,7 @@ import {
 } from '@/lib/utils/format';
 import DotBar from '@/ui/DotBar/DotBar';
 
+import { POSITION_COLUMNS, type TableVariant } from './columns';
 import styles from './Positions.module.scss';
 
 /** A position as Hyperliquid reports it; the trading details (entry, mark, liquidation, margin, funding) show where
@@ -40,8 +41,8 @@ type Props<P extends PositionRow> = {
   onPickCoin?: (coin: string) => void;
   /** Columns after the shared ones. */
   extra?: readonly PositionColumn<P>[];
-  /** Inside a dense panel (the terminal): a sticky header, the panel's side padding, shorter rows. */
-  dense?: boolean;
+  /** `page` (the vault pages' data table) or `terminal` (the dense table of the trading screen, columns.ts). */
+  variant?: TableVariant;
 };
 
 type SortKey = 'coin' | 'notional' | 'pnl';
@@ -52,13 +53,13 @@ const tone = (value: number | null | undefined) =>
   value == null || value === 0 ? undefined : value > 0 ? styles.up : styles.dn;
 
 /**
- * The one table of open positions: the vault page, the Hyperliquid vault page, the studio and the terminal show the
- * same columns. On every dex read (main and HIP-3; the dex column shows once a HIP-3 position is open): the coin
- * marked by its side with its leverage beside it, size, notional, share of all notional, entry, mark, liquidation
- * price, margin with its mode, funding, and the unrealized PnL with the ROE under it. Any header sorts the rows
- * (the share follows the notional); a second click turns the order round.
+ * The vault pages' table (the vault page, the Hyperliquid vault page, the studio). On every dex read (main and HIP-3;
+ * the dex column shows once a HIP-3 position is open): the coin marked by its side with its leverage beside it, size,
+ * notional, share of all notional, entry, mark, liquidation price, margin with its mode, funding, and the unrealized
+ * PnL with the ROE under it. Any header sorts the rows (the share follows the notional); a second click turns the
+ * order round.
  */
-function PositionsTable<P extends PositionRow>({ positions, onPickCoin, extra = [], dense }: Props<P>) {
+function PagePositions<P extends PositionRow>({ positions, onPickCoin, extra = [] }: Props<P>) {
   const t = useTranslations('Positions');
   const total = positions.reduce((sum, p) => sum + Math.abs(p.positionValue), 0);
   const dexes = positions.some((p) => p.dex);
@@ -89,7 +90,7 @@ function PositionsTable<P extends PositionRow>({ positions, onPickCoin, extra = 
   );
   return (
     <div className={styles.tw}>
-      <table className={clsx(styles.tbl, dense && styles.dense)}>
+      <table className={styles.tbl}>
         <thead>
           <tr>
             {head('market', 'coin', t('market'), false)}
@@ -181,6 +182,85 @@ function PositionsTable<P extends PositionRow>({ positions, onPickCoin, extra = 
       </table>
     </div>
   );
+}
+
+/**
+ * The terminal's table, as Hyperliquid lays its own out: dense, calm, every figure on one line in the account's
+ * order. The coin is a button with its side's edge and its leverage beside it; size as "0.415 BTC" in the side's
+ * colour; position value, entry and mark price; PnL with the ROE in brackets; liquidation price; margin with its
+ * mode in brackets; funding. The header stays while the panel scrolls, so the table stands in the panel itself.
+ */
+function TerminalPositions<P extends PositionRow>({ positions, onPickCoin, extra = [] }: Props<P>) {
+  const t = useTranslations('Positions');
+  return (
+    <table className={styles.terminal}>
+      <thead>
+        <tr>
+          {POSITION_COLUMNS.terminal.map((key) => (
+            <th key={key}>{t(key)}</th>
+          ))}
+          {extra.map((c) => (
+            <th
+              key={c.key}
+              className={c.className}
+            >
+              {c.head}
+            </th>
+          ))}
+        </tr>
+      </thead>
+      <tbody>
+        {positions.map((p) => {
+          const long = p.size > 0;
+          return (
+            <tr key={p.coin}>
+              <td>
+                <button
+                  type="button"
+                  className={clsx(styles.coin, long ? styles.edgeLong : styles.edgeShort)}
+                  onClick={() => onPickCoin?.(p.coin)}
+                >
+                  {p.coin} {p.leverage ? <span>{`${p.leverage}x`}</span> : null}
+                </button>
+              </td>
+              <td className={long ? styles.up : styles.dn}>
+                {formatCoinAmount(p.size, 4)} {p.coin}
+              </td>
+              <td>{formatUsdValue(p.positionValue)}</td>
+              <td>{p.entryPx ? formatPrice(p.entryPx) : '—'}</td>
+              <td>{p.markPx ? formatPrice(p.markPx) : '—'}</td>
+              <td className={p.unrealizedPnl >= 0 ? styles.up : styles.dn}>
+                {formatSignedUsd(p.unrealizedPnl)} {p.roe != null ? <span>({formatFraction(p.roe, 1)})</span> : null}
+              </td>
+              <td>{p.liquidationPx ? formatPrice(p.liquidationPx) : '—'}</td>
+              <td>
+                {formatUsdValue(p.positionValue / (p.leverage || 1))}{' '}
+                {p.leverageType ? (
+                  <span className={styles.muted}>{t(p.leverageType === 'cross' ? 'cross' : 'isolated')}</span>
+                ) : null}
+              </td>
+              <td className={p.funding == null ? undefined : p.funding >= 0 ? styles.up : styles.dn}>
+                {p.funding == null ? '—' : formatUsdValue(p.funding)}
+              </td>
+              {extra.map((c) => (
+                <td
+                  key={c.key}
+                  className={c.className}
+                >
+                  {c.cell(p)}
+                </td>
+              ))}
+            </tr>
+          );
+        })}
+      </tbody>
+    </table>
+  );
+}
+
+/** The one table of open positions, in the look of the page it stands on (columns.ts). */
+function PositionsTable<P extends PositionRow>({ variant = 'page', ...props }: Props<P>) {
+  return variant === 'terminal' ? <TerminalPositions {...props} /> : <PagePositions {...props} />;
 }
 
 export default PositionsTable;

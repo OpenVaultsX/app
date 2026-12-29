@@ -3,9 +3,9 @@
 @use '@/styles/mixins';
 
 // The landing page is dark only, in its own tokens: the theme's custom properties are set again on the root, so the
-// shared primitives inside (Button, Slider) and the variables below take the landing's colours, corners and face.
+// shared primitives inside (Button, Range) and the variables below take the landing's colours, corners and face.
 $page: #0a0b0c;
-$mono: var(--font-landing-mono), ui-monospace, Menlo, monospace;
+$mono: variables.$fontMono;
 $lineSoft: var(--landing-line-soft);
 $faint: var(--landing-faint);
 $max: 1200px;
@@ -43,7 +43,7 @@ $max: 1200px;
   --radius-control: 7px;
   --radius-chip: 4px;
   --radius-tiny: 2px;
-  --font-body: var(--font-landing);
+  --font-body: var(--font-sans);
   --landing-line-soft: #171a1c;
   --landing-faint: #7d848a;
   --landing-accent-wash: #12221a;

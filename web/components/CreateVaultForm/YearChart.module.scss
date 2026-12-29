@@ -1,17 +1,8 @@
 @use '@/styles/variables';
 
+// The figures of the scale over the chart's dots (ui/DotBar/DotColumns), at the left, where a loss leaves the upper
+// part empty.
 .chart {
-  position: relative;
-  display: block;
-  line-height: 0;
-
-  // Never in the way of a narrower box: it is drawn anew for its width.
-  canvas {
-    display: block;
-    max-width: 100%;
-  }
-
-  // Over the dots at the left, where a loss leaves the upper part empty.
   span {
     position: absolute;
     left: 0;

@@ -1,8 +1,9 @@
 @use '@/styles/variables';
 @use '@/styles/mixins';
 
-// The account tables (components/Positions: PositionsTable, OrdersTable) on the app's data-table mixins: the same
-// rows on the vault page, the Hyperliquid vault page, the studio and the terminal.
+// The account tables (components/Positions: PositionsTable, OrdersTable). The vault page, the Hyperliquid vault page
+// and the studio show them on the app's data-table mixins; the terminal in its own dense look (`.terminal`, the
+// `terminal` variant), as Hyperliquid lays its tables out.
 
 @include mixins.tones;
 
@@ -136,41 +137,19 @@
   content: ' \2193';
 }
 
-// Inside the terminal's account panel: the header stays while the rows scroll, cells keep the panel's side padding
-// (the table runs to its edges), rows a step shorter.
-.dense {
-  th {
-    position: sticky;
-    top: 0;
-    z-index: 1;
-    height: 30px;
-    background: variables.$surface;
-  }
+// The terminal's look: the table stands in the account panel itself (its wrapper scrolls), so the header stays.
+.terminal {
+  @include mixins.terminalTable;
+}
 
-  td {
-    height: 34px;
-  }
+.coin {
+  @include mixins.terminalCoin;
+}
 
-  th:first-child,
-  td:first-child {
-    padding-left: variables.$space3;
-  }
+.edgeLong {
+  border-left-color: variables.$positive;
+}
 
-  th:last-child,
-  td:last-child {
-    padding-right: variables.$space3;
-  }
-
-  // Three classes, as the base rule: the later one wins.
-  .coinCell.coinCell {
-    padding-left: calc(#{variables.$space3} + 10px);
-
-    &::before {
-      left: variables.$space3;
-    }
-  }
-
-  tbody tr:hover td {
-    background: color-mix(in srgb, variables.$text 3%, transparent);
-  }
+.edgeShort {
+  border-left-color: variables.$negative;
 }
