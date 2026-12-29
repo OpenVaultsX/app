@@ -20,8 +20,8 @@ import { useWithdrawPreview } from '@/lib/hooks/useWithdrawPreview';
 import { txFlow } from '@/lib/txStatus';
 import { TradingMode, type Side } from '@/lib/types/vault';
 import {
-  DATE_LOCALE,
   formatBps,
+  formatDateTime,
   formatDay,
   formatDuration,
   formatSharePrice,
@@ -386,7 +386,7 @@ const WithdrawSide: React.FC<SideProps & { onMade: (receipt: TransactionReceipt)
         {t('wd.locked', {
           value: formatUsd(value),
           left: formatDuration(lockedUntil - now),
-          date: new Date(lockedUntil * 1000).toLocaleString(DATE_LOCALE),
+          date: formatDateTime(lockedUntil * 1000),
         })}
         <DotBar
           value={served}

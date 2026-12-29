@@ -9,7 +9,14 @@ import ShareChart from '@/components/ShareChart/ShareChart';
 import { LeaderMark, leaderName, RiskBadge, useGapHint } from '@/components/VaultBits/VaultBits';
 import { Link } from '@/i18n/routing';
 import { useStableRanking } from '@/lib/hooks/useStableRanking';
-import { formatBps, formatCompactUsd, formatDrawdown, formatFraction, formatSignedFraction } from '@/lib/utils/format';
+import {
+  formatBps,
+  formatCompactUsd,
+  formatDrawdown,
+  formatFraction,
+  formatSignedFraction,
+  formatWholeUsd,
+} from '@/lib/utils/format';
 import {
   curated,
   CURATED_KEYS,
@@ -38,8 +45,6 @@ const VOTW_FLOOR_TEXT = formatFraction(VOTW_MIN_DRAWDOWN, 0);
 const TOP_COUNT = 5;
 /** The deposit each row follows through the 30 days, USD. */
 const DEPOSIT = 1_000;
-/** Whole dollars: what a deposit of DEPOSIT became; cents would be noise. */
-const dollars = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 });
 
 /** A point of a vault's record: unix seconds and the value the return is read from (share price or PnL index). */
 type Point = { time: number; value: number };
@@ -217,10 +222,10 @@ const DiscoverTop: React.FC<{ vaults: VaultStats[]; settled: boolean }> = ({ vau
     return (
       <>
         <span className={clsx(styles.fig, styles.lead, now !== null && toneOf(now - DEPOSIT))}>
-          {now === null ? '—' : dollars.format(now)}
+          {now === null ? '—' : formatWholeUsd(now)}
         </span>
         <span className={clsx(styles.fig, low !== null && low < DEPOSIT && styles.dn)}>
-          {low === null ? '—' : dollars.format(low)}
+          {low === null ? '—' : formatWholeUsd(low)}
         </span>
         {v.leaderStake !== null ? (
           <span

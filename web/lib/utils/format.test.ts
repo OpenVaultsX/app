@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   formatCoinAmount,
+  formatDate,
   formatDateTime,
   formatDrawdown,
   formatDuration,
@@ -12,6 +13,7 @@ import {
   formatSignedFraction,
   formatSignedUsd,
   formatUsdValue,
+  formatWholeUsd,
   parseAmount,
   formatSharePriceValue,
   sharesToNumber,
@@ -38,6 +40,11 @@ describe('number formatting', () => {
     expect(formatPrice(96_543.21)).toBe('96,543.2');
     expect(formatPrice(25.123456)).toBe('25.1235');
     expect(formatPrice(0.000123456)).toBe('0.000123');
+  });
+
+  it('formats whole dollars without cents', () => {
+    expect(formatWholeUsd(1204.5)).toBe('$1,205');
+    expect(formatWholeUsd(999.4)).toBe('$999');
   });
 
   it('formats dollars', () => {
@@ -97,5 +104,9 @@ describe('amounts and moments', () => {
 
   it('shows a moment as day, month and time', () => {
     expect(formatDateTime(Date.UTC(2026, 11, 12, 14, 3, 27))).toMatch(/^12 Dec, \d{2}:\d{2}:\d{2}$/);
+  });
+
+  it('shows a date with its year', () => {
+    expect(formatDate(Date.UTC(2026, 11, 12, 12))).toBe('12 Dec 2026');
   });
 });

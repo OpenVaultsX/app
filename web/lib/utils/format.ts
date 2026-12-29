@@ -19,6 +19,11 @@ const usdFormatter = new Intl.NumberFormat(NUMBER_LOCALE, {
   maximumFractionDigits: 2,
 });
 const numberFormatter = new Intl.NumberFormat(NUMBER_LOCALE, { maximumFractionDigits: 4 });
+const wholeUsdFormatter = new Intl.NumberFormat(NUMBER_LOCALE, {
+  style: 'currency',
+  currency: 'USD',
+  maximumFractionDigits: 0,
+});
 
 export function formatUsd(value: bigint, decimals = USDC_DECIMALS): string {
   return usdFormatter.format(Number(formatUnits(value, decimals)));
@@ -58,6 +63,11 @@ export function formatCompactUsd(value: number): string {
 /** A USD amount already in dollars: "$1,204.50". */
 export function formatUsdValue(value: number): string {
   return usdFormatter.format(value);
+}
+
+/** Whole dollars, "$1,204": what a deposit became, where cents would be noise. */
+export function formatWholeUsd(value: number): string {
+  return wholeUsdFormatter.format(value);
 }
 
 /** The sign of a gain or loss: "+", "−" (a true minus), or nothing for zero. */
@@ -100,6 +110,11 @@ export function formatDateTime(ms: number): string {
     minute: '2-digit',
     second: '2-digit',
   });
+}
+
+/** A moment, in ms, as a date with its year: "12 Dec 2026" (a key's expiry, the day a vault was created). */
+export function formatDate(ms: number): string {
+  return new Date(ms).toLocaleDateString(DATE_LOCALE, { day: 'numeric', month: 'short', year: 'numeric' });
 }
 
 /** A market price as exchanges show it: fewer decimals the larger the number. */
