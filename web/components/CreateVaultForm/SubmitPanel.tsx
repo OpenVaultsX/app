@@ -86,7 +86,7 @@ const SubmitPanel: React.FC<Props> = ({
   };
   // A long market list is created in a big block: the wallet's block type is read from the RPC (not on the devnet,
   // whose blocks hold everything) and polled while the flow waits for the switch to land.
-  const bigBlock = strict && !isLocal && creationGas(draft.markets.length).bigBlock;
+  const bigBlock = strict && !isLocal && creationGas(draft.markets).bigBlock;
   const bigBlocks = useBigBlocks(bigBlock || step === 'created' ? address : undefined, step === 'bigBlocks');
   const steps = setupSteps({
     strict,

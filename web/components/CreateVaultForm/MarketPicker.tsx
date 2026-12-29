@@ -10,7 +10,7 @@ import { formatCompactUsd, formatPct, formatPrice } from '@/lib/utils/format';
 import Input from '@/ui/Input/Input';
 import Tabs from '@/ui/Tabs/Tabs';
 
-import { SMALL_BLOCK_MARKETS } from './formMath';
+import { perpRoom, SMALL_BLOCK_PERPS } from './formMath';
 import type { MarketKind } from '@/lib/hyperliquid/precision';
 
 import styles from './MarketPicker.module.scss';
@@ -106,11 +106,10 @@ const MarketPicker: React.FC<{
   const add = (assets: number[]) => onChange([...new Set([...selected, ...assets])]);
   const byVolume = (list: Row[]) => [...list].sort((a, b) => (b.stats?.dayVolume ?? 0) - (a.stats?.dayVolume ?? 0));
   // Top perps by volume up to what still fits a small block, counting what is already picked.
-  const room = Math.max(0, SMALL_BLOCK_MARKETS - selected.length);
   const fill = byVolume(perpRows)
     .map((r) => r.asset!)
     .filter((a) => !selected.includes(a))
-    .slice(0, room);
+    .slice(0, perpRoom(selected));
   const majors = perpRows.filter((r) => MAJORS.includes(r.label.replace('-PERP', ''))).map((r) => r.asset!);
   const dexes = [...new Set(hip3Rows.map((r) => r.note ?? ''))].map((dex) => ({
     dex,
@@ -182,8 +181,7 @@ const MarketPicker: React.FC<{
         </div>
       </div>
 
-      {/* Every kind counts together; a list past the normal block is not a problem, the create step handles it. */}
-      <p className={styles.note}>{t('picked', { count: selected.length, max: SMALL_BLOCK_MARKETS })}</p>
+      <p className={styles.note}>{t('picked', { count: selected.length, max: SMALL_BLOCK_PERPS })}</p>
 
       {kind === 'spot' ? <p className={styles.note}>{t('spotNote')}</p> : null}
 

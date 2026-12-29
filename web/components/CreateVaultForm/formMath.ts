@@ -2,7 +2,7 @@ import { formatEther, parseEther, parseUnits } from 'viem';
 
 import { SMALL_BLOCK_GAS } from '@/lib/config/constants';
 import { factoryConstants as F } from '@/lib/contracts/generated/constants';
-import { spotAsset } from '@/lib/types/market';
+import { hip3DexOf, isHip3Asset, isSpotAsset, spotAsset } from '@/lib/types/market';
 import {
   DEFAULT_EXPOSURE_X,
   DRAWDOWN_MIN_PCT,
@@ -141,23 +141,33 @@ export function exposureLevel(x: number): 1 | 2 | 3 | 4 {
 }
 
 /**
- * Creation gas of a Public vault by the length of its market list: about 60k gas per listed market and 3.75M for 60
- * markets (docs/SECURITY_REVIEW.md, "No caps on a strict vault's markets"; simulator gas), so about 150k besides.
+ * What creating a vault costs in gas: the vault itself, each market on its list by kind, and each HIP-3 dex they come
+ * from. A few percent over what createVault of the mainnet factory estimates to, with the longest name and every rule
+ * set too (2026-12-29, the figures are in formMath.test.ts).
  */
-export const CREATE_GAS_PER_MARKET = 60_000n;
-export const CREATE_GAS_BASE = 150_000n;
+const CREATE_GAS = { vault: 1_050_000n, perp: 43_000n, spot: 88_000n, hip3: 31_000n, dex: 25_000n };
+
+const marketKind = (asset: number) => (isHip3Asset(asset) ? 'hip3' : isSpotAsset(asset) ? 'spot' : 'perp');
+const listGas = (markets: readonly number[]) => {
+  const dexes = new Set(markets.filter(isHip3Asset).map(hip3DexOf)).size;
+  return markets.reduce(
+    (sum, asset) => sum + CREATE_GAS[marketKind(asset)],
+    CREATE_GAS.vault + CREATE_GAS.dex * BigInt(dexes),
+  );
+};
 
 /** The creation's gas limit as sent (lib/contracts/write.ts adds 30% to the estimate) and whether it needs a big
  *  block: a HyperEVM small block holds 3M gas. */
-export function creationGas(markets: number): { limit: bigint; bigBlock: boolean } {
-  const estimate = CREATE_GAS_BASE + CREATE_GAS_PER_MARKET * BigInt(markets);
-  const limit = (estimate * 13n) / 10n;
+export function creationGas(markets: readonly number[]): { limit: bigint; bigBlock: boolean } {
+  const limit = (listGas(markets) * 13n) / 10n;
   return { limit, bigBlock: limit > SMALL_BLOCK_GAS };
 }
 
-/** Most markets a vault can list and still be created in a small block. */
-export const SMALL_BLOCK_MARKETS = (() => {
-  let n = 0;
-  while (!creationGas(n + 1).bigBlock) n++;
-  return n;
-})();
+/** How many more perps a list takes before its vault no longer fits a small block. */
+export function perpRoom(markets: readonly number[]): number {
+  const left = (SMALL_BLOCK_GAS * 10n) / 13n - listGas(markets);
+  return left > 0n ? Number(left / CREATE_GAS.perp) : 0;
+}
+
+/** Most perps a vault can list and still be created in a small block; a spot pair takes the room of two. */
+export const SMALL_BLOCK_PERPS = perpRoom([]);
