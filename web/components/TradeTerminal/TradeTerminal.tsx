@@ -23,7 +23,7 @@ import { useVaultReadiness } from '@/lib/hooks/useVaultReadiness';
 import { useRoleSettled } from '@/lib/hooks/useRoleSettled';
 import { usePlatformMarkets, useVaultLists } from '@/lib/hooks/useVaultLists';
 import { openVaultAbi } from '@/lib/contracts';
-import { terminalMarkets } from '@/lib/terminal/markets';
+import { canAddMarkets, terminalMarkets } from '@/lib/terminal/markets';
 import { useFills } from '@/lib/hooks/useFills';
 import { usePlaceOrder } from '@/lib/hooks/usePlaceOrder';
 import { useReleaseRestingOrders } from '@/lib/hooks/useReleaseRestingOrders';
@@ -34,6 +34,7 @@ import { useAssetCtxs, useMarketStats, useMids, type CandleInterval } from '@/li
 import { useMarkets } from '@/lib/hooks/useMarkets';
 import { useVault } from '@/lib/hooks/useVault';
 import { useTermsAcceptance } from '@/lib/hooks/useTermsAcceptance';
+import { useAddMarket } from '@/lib/hooks/useAddMarket';
 import { useVaultActions } from '@/lib/hooks/useVaultActions';
 import type { CoreOrderView, CorePositionView } from '@/lib/types/core';
 import { type Market, marketLabel } from '@/lib/types/market';
@@ -42,7 +43,6 @@ import { formatMultiple, formatSignedUsd, formatUsd, formatUsdValue } from '@/li
 
 import FavoritesBar from './FavoritesBar';
 import MarketBar from './MarketBar';
-import MoreMarkets from '@/components/MoreMarkets/MoreMarkets';
 import TraderKeyBar from '@/components/TraderKeyBar/TraderKeyBar';
 
 import type { CloseOrder } from './ClosePositionDialog';
@@ -99,7 +99,8 @@ const TradeTerminal: React.FC<{ vault: Address }> = ({ vault }) => {
   const fills = useFills(vault, markets.data);
 
   // Only what the vault may trade and counts in its NAV (lib/terminal/markets): a strict vault's listed markets; an API
-  // vault's main perps plus the HIP-3 dexes and spot tokens it tracks. Search, favourites and the first pick use it.
+  // vault's main perps plus the HIP-3 dexes and spot tokens it tracks. Favourites and the first pick use `tradable`; the
+  // picker lists `markets`, which also has what an API vault could add, inactive until its leader adds it.
   const lists = useVaultLists(vault);
   const platform = usePlatformMarkets();
   const createdBlock = useReadContract({
@@ -108,7 +109,7 @@ const TradeTerminal: React.FC<{ vault: Address }> = ({ vault }) => {
     functionName: 'createdBlock',
     query: { staleTime: Infinity },
   });
-  const { tradable, more } = useMemo(
+  const { tradable, markets: pickerMarkets } = useMemo(
     () =>
       terminalMarkets({
         all: markets.data ?? [],
@@ -122,6 +123,9 @@ const TradeTerminal: React.FC<{ vault: Address }> = ({ vault }) => {
       }),
     [markets.data, details, lists.trackedDexes, lists.trackedSpots, platform.dexes, platform.spots, createdBlock.data],
   );
+
+  // Adding a dex or token from the picker re-reads the lists, so the rows turn active once the transaction confirmed.
+  const adder = useAddMarket(vault, () => lists.refetch());
 
   useEffect(() => {
     if (!market && tradable.length) setMarket(tradable.find((m) => m.coin === 'BTC') ?? tradable[0]);
@@ -329,12 +333,13 @@ const TradeTerminal: React.FC<{ vault: Address }> = ({ vault }) => {
       />
       <div className={styles.top}>
         <MarketBar
-          markets={tradable}
+          markets={pickerMarkets}
           market={market}
           mids={mids}
           stats={stats}
           priceDecimals={priceDecimals}
           onSelect={select}
+          adder={canAddMarkets({ isLeader, strict, emergency: details.state.emergency }) ? adder : undefined}
         />
         <Link
           href={`/vault/${vault}`}
@@ -427,14 +432,6 @@ const TradeTerminal: React.FC<{ vault: Address }> = ({ vault }) => {
             dex={dexMargin ? { value: dexMargin.accountValue, free: dexMargin.withdrawable } : undefined}
             main={summary ? { value: summary.accountValue, free: summary.withdrawable } : undefined}
             onMoved={() => account.refetch()}
-          />
-        ) : null}
-        {isLeader && !strict && !details.state.emergency ? (
-          <MoreMarkets
-            vault={vault}
-            dexes={more.dexes}
-            spots={more.spots}
-            onAdded={() => void lists.refetch()}
           />
         ) : null}
       </section>

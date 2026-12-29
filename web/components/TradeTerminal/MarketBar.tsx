@@ -5,20 +5,24 @@ import clsx from 'clsx';
 import { useTranslations } from 'next-intl';
 
 import MarketSelector from '@/components/MarketSelector/MarketSelector';
+import type { MarketAdder } from '@/lib/hooks/useAddMarket';
 import { useFavorites } from '@/lib/hooks/useFavorites';
 import type { MarketStats } from '@/lib/hooks/useMarketData';
+import type { TerminalMarket } from '@/lib/terminal/markets';
 import type { Market } from '@/lib/types/market';
 import { NUMBER_LOCALE } from '@/lib/utils/format';
 
 import styles from './TradeTerminal.module.scss';
 
 type Props = {
-  markets: Market[];
+  markets: TerminalMarket[];
   market: Market | undefined;
   mids: Record<string, string>;
   stats: MarketStats | null;
   priceDecimals: number;
   onSelect: (market: Market) => void;
+  /** Set when the viewer may add the picker's inactive markets to the vault. */
+  adder?: MarketAdder;
 };
 
 /** Whole dollars and cents with separators, as Hyperliquid prints 24 h volume and open interest. */
@@ -43,7 +47,7 @@ const FundingCountdown: React.FC = () => {
 };
 
 /** The market strip: what is being traded and its 24 h figures, the first thing a trader reads. */
-const MarketBar: React.FC<Props> = ({ markets, market, mids, stats, priceDecimals, onSelect }) => {
+const MarketBar: React.FC<Props> = ({ markets, market, mids, stats, priceDecimals, onSelect, adder }) => {
   const t = useTranslations('Terminal');
   const px = (value: number) =>
     value.toLocaleString(NUMBER_LOCALE, { minimumFractionDigits: priceDecimals, maximumFractionDigits: priceDecimals });
@@ -73,6 +77,7 @@ const MarketBar: React.FC<Props> = ({ markets, market, mids, stats, priceDecimal
         selected={market}
         mids={mids}
         onSelect={onSelect}
+        adder={adder}
       />
       {market?.maxLeverage ? <span className={styles.leverageTag}>{market.maxLeverage}x</span> : null}
       <dl className={styles.stats}>

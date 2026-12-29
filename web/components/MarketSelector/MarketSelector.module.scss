@@ -1,7 +1,8 @@
 @use '@/styles/variables';
 @use '@/styles/mixins';
 
-$columns: 28px minmax(140px, 1.6fr) repeat(5, minmax(84px, 1fr));
+// The last column holds an inactive row's add button or note; it stays empty on active rows.
+$columns: 28px minmax(140px, 1.6fr) repeat(5, minmax(84px, 1fr)) minmax(96px, auto);
 
 .selector {
   position: relative;
@@ -163,6 +164,21 @@ $columns: 28px minmax(140px, 1.6fr) repeat(5, minmax(84px, 1fr));
   background: color-mix(in srgb, variables.$accent 7%, transparent);
 }
 
+// Not in the vault's NAV yet: muted and not a pick, only its add button (or the note) answers.
+.inactive {
+  color: variables.$textMuted;
+  cursor: default;
+
+  .symbol {
+    font-weight: variables.$weightRegular;
+  }
+
+  .up,
+  .down {
+    color: inherit;
+  }
+}
+
 .star {
   width: 20px;
   height: 20px;
@@ -194,7 +210,7 @@ $columns: 28px minmax(140px, 1.6fr) repeat(5, minmax(84px, 1fr));
 }
 
 .lev,
-.spotTag {
+.tag {
   padding: 1px 5px;
   border-radius: var(--radius-tiny);
   font-size: variables.$denseXS;
@@ -206,9 +222,40 @@ $columns: 28px minmax(140px, 1.6fr) repeat(5, minmax(84px, 1fr));
   color: variables.$accent;
 }
 
-.spotTag {
+.tag {
   background: variables.$surfaceRaised;
   color: variables.$textMuted;
+}
+
+.action {
+  display: flex;
+  justify-content: flex-end;
+  white-space: nowrap;
+}
+
+.add {
+  height: 24px;
+  padding: 0 variables.$space2;
+  border: 1px solid variables.$border;
+  border-radius: variables.$radiusChip;
+  background: variables.$surfaceRaised;
+  color: variables.$text;
+  font-size: variables.$denseXS;
+  cursor: pointer;
+
+  &:hover:not(:disabled) {
+    border-color: variables.$accent;
+  }
+
+  &:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+}
+
+.notInVault {
+  color: variables.$textMuted;
+  font-size: variables.$denseXS;
 }
 
 .num {
@@ -231,14 +278,23 @@ $columns: 28px minmax(140px, 1.6fr) repeat(5, minmax(84px, 1fr));
   font-size: variables.$denseS;
 }
 
+.error {
+  margin: 0;
+  padding: variables.$space2 variables.$space3;
+  border-top: 1px solid variables.$border;
+  color: variables.$negative;
+  font-size: variables.$denseXS;
+}
+
 @include mixins.mobile {
   .head,
   .row {
-    grid-template-columns: 24px minmax(110px, 1.5fr) repeat(2, minmax(70px, 1fr));
+    grid-template-columns: 24px minmax(110px, 1.5fr) repeat(2, minmax(70px, 1fr)) auto;
   }
 
-  .head > :nth-child(n + 5),
-  .row > :nth-child(n + 5) {
+  // Funding, volume and open interest go; the add button at the row's end stays.
+  .head > :nth-child(n + 5):not(:last-child),
+  .row > :nth-child(n + 5):not(:last-child) {
     display: none;
   }
 }
