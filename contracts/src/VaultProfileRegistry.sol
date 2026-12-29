@@ -73,11 +73,13 @@ contract VaultProfileRegistry is IVaultProfileRegistry, Ownable2Step {
     /// @notice Copies `vault`'s profile from the legacy VaultProfiles store `legacy` (one the owner named) into the
     ///         same keys the site writes: `name`, `headline`, `pitch`, `avatar`, `link.x`, `link.telegram`,
     ///         `link.discord`, `link.website` (empty fields are skipped), `card.accent` and `card.metrics` as decimal
-    ///         text. Anyone may call it, once per vault: it refuses a vault that already has a key here, so it never
-    ///         overwrites what a leader wrote. The legacy store already checked that the vault is its factory's.
+    ///         text. Anyone may call it, once per vault: it refuses a vault whose profile was ever written here (a key
+    ///         set, an import, or a `clear`: `updatedAt` is set by each), so it never overwrites what a leader wrote
+    ///         and nobody can bring a cleared profile back. The legacy store already checked that the vault is its
+    ///         factory's.
     function importLegacy(address legacy, address vault) external {
         if (!isLegacy[legacy]) revert NotLegacy(legacy);
-        if (_keys[vault].length() != 0) revert AlreadyHasProfile(vault);
+        if (_keys[vault].length() != 0 || updatedAt[vault] != 0) revert AlreadyHasProfile(vault);
         Profile memory p = IVaultProfiles(legacy).profile(vault);
         if (bytes(p.name).length == 0) revert NoLegacyProfile(vault);
         address leader = IVaultLeader(vault).leader();

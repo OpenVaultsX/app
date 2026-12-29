@@ -422,18 +422,11 @@ contract VaultProfileRegistryTest is VaultTestBase {
         assertEq(changedAt, 1_900_000_000, "the legacy store's time, not the import's");
     }
 
+    /// @dev Changed in review 6 (R6-4): an import is refused once the profile was ever written here, a `clear`
+    ///      included, so nobody can bring a profile the leader cleared back.
     function test_importLegacy_neverOverwrites_andTheLeaderEditsAfterwards() public {
         vm.prank(leader);
         legacy.setProfile(address(vault), _legacyProfile());
-        vm.prank(leader);
-        registry.set(address(vault), _one(NAME, "Written here first"));
-
-        vm.expectRevert(abi.encodeWithSelector(IVaultProfileRegistry.AlreadyHasProfile.selector, address(vault)));
-        registry.importLegacy(address(legacy), address(vault));
-        assertEq(string(registry.get(address(vault), NAME)), "Written here first");
-
-        vm.prank(leader);
-        registry.clear(address(vault));
         registry.importLegacy(address(legacy), address(vault));
         vm.expectRevert(abi.encodeWithSelector(IVaultProfileRegistry.AlreadyHasProfile.selector, address(vault)));
         registry.importLegacy(address(legacy), address(vault));
@@ -442,6 +435,32 @@ contract VaultProfileRegistryTest is VaultTestBase {
         registry.set(address(vault), _one(HEADLINE, "Edited after the import"));
         assertEq(string(registry.get(address(vault), HEADLINE)), "Edited after the import");
         assertEq(string(registry.get(address(vault), NAME)), "Ann Trader");
+
+        // The leader clears the imported profile: nobody can import it again.
+        vm.prank(leader);
+        registry.clear(address(vault));
+        vm.expectRevert(abi.encodeWithSelector(IVaultProfileRegistry.AlreadyHasProfile.selector, address(vault)));
+        registry.importLegacy(address(legacy), address(vault));
+        (ProfileEntry[] memory entries,) = registry.profile(address(vault));
+        assertEq(entries.length, 0, "stays cleared");
+        vm.prank(leader);
+        registry.set(address(vault), _one(NAME, "Written anew"));
+        assertEq(string(registry.get(address(vault), NAME)), "Written anew");
+    }
+
+    function test_importLegacy_refusedForAVaultWrittenHereFirst_alsoAfterAClear() public {
+        vm.prank(leader);
+        legacy.setProfile(address(vault), _legacyProfile());
+        vm.prank(leader);
+        registry.set(address(vault), _one(NAME, "Written here first"));
+        vm.expectRevert(abi.encodeWithSelector(IVaultProfileRegistry.AlreadyHasProfile.selector, address(vault)));
+        registry.importLegacy(address(legacy), address(vault));
+        assertEq(string(registry.get(address(vault), NAME)), "Written here first");
+
+        vm.prank(leader);
+        registry.clear(address(vault));
+        vm.expectRevert(abi.encodeWithSelector(IVaultProfileRegistry.AlreadyHasProfile.selector, address(vault)));
+        registry.importLegacy(address(legacy), address(vault));
     }
 
     function test_importLegacy_refusesUnknownStoresAndVaultsWithoutAProfile() public {
