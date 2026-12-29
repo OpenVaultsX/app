@@ -141,8 +141,9 @@ contract OpenVaultOps is OpenVaultBase {
     ///      Alo), with a rate of 0 or a fee of 0 (a leader with no shares). The referrer's part (`referralTradeShareBps`
     ///      of the shares, to the vault's active leader referrer) is moved as a performance fee's is
     ///      (OpenVaultQueue._payPerformanceFee): they hold the shares as a depositor who bought them at this price
-    ///      would. ERC20._update: past the no-transfer rule and the leader's own lock-up (the fee is not the leader
-    ///      cashing out) and the minimum-share check, which `_leaderFreeShares` has already applied.
+    ///      would, under the leader's lock-up and a deposit's wait (`_moveTradeFee`). ERC20._update: past the
+    ///      no-transfer rule and the leader's own lock-up (the fee is not the leader cashing out) and the
+    ///      minimum-share check, which `_leaderFreeShares` has already applied.
     function _chargeTradeFee(
         uint32 asset,
         uint64 limitPx,
@@ -193,6 +194,11 @@ contract OpenVaultOps is OpenVaultBase {
             entryPrice[referrer] = _blendedEntry(referrer, referralShares, price);
             ERC20._update(leader, referrer, referralShares);
             _addHolder(referrer);
+            // The shares keep the leader's lock-up (the referrer's own, if later) and wait as a deposit's do (review 6):
+            // a locked leader could otherwise cash locked shares out through an accomplice referrer at once.
+            uint64 leaderLock = lockedUntil[leader];
+            if (leaderLock > lockedUntil[referrer]) lockedUntil[referrer] = leaderLock;
+            depositBlock[referrer] = uint64(block.number);
             emit ReferralSharesPaid(referrer, leader, referralShares, price);
         }
         uint256 platformShares = shares - referralShares;
