@@ -1,0 +1,53 @@
+@use '@/styles/variables';
+
+// The tag's chip: the vault header's pill geometry (20 px, 7 px sides), the list tag's type.
+.tag {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  height: 20px;
+  padding: 0 7px;
+  border-radius: variables.$radiusChip;
+  font-family: var(--app-mono);
+  font-size: variables.$textSize2XS;
+  font-weight: variables.$weightMedium;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.neutral {
+  background: var(--app-panel3);
+  color: variables.$textMuted;
+}
+
+.accent {
+  background: var(--app-accent-wash);
+  color: variables.$accent;
+}
+
+.up {
+  background: var(--app-up-wash);
+  color: variables.$positive;
+}
+
+.warn {
+  background: var(--app-warn-wash);
+  color: variables.$warning;
+}
+
+.down {
+  background: var(--app-down-wash);
+  color: variables.$negative;
+}
+
+.info {
+  background: var(--app-info-wash);
+  color: variables.$info;
+}
+
+.danger {
+  background: variables.$negative;
+  color: variables.$accentInk;
+}

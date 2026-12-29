@@ -20,8 +20,8 @@ import { useWithdrawPreview } from '@/lib/hooks/useWithdrawPreview';
 import { txFlow } from '@/lib/txStatus';
 import { TradingMode, type Side } from '@/lib/types/vault';
 import {
-  DATE_LOCALE,
   formatBps,
+  formatDateTime,
   formatDay,
   formatDuration,
   formatSharePrice,
@@ -36,6 +36,7 @@ import { BPS, depositQuote, leaderWithdrawCap, MIN_USEFUL_DEPOSIT, PRICE_SCALE, 
 import { depositCapFor, withdrawQuoteFor } from '@/lib/vaults/quotes';
 import Button from '@/ui/Button/Button';
 import DotBar from '@/ui/DotBar/DotBar';
+import TabBar from '@/ui/TabBar/TabBar';
 
 import GasNotice from './GasNotice';
 import styles from './Ticket.module.scss';
@@ -86,25 +87,21 @@ const Ticket: React.FC<Props> = ({ vault, initialSide = 'deposit' }) => {
       className={styles.ticket}
       id="deposit"
     >
-      <div
-        className={styles.ttabs}
-        role="tablist"
-        aria-label={t('label')}
-      >
-        {(['deposit', 'withdraw'] as const).map((s) => (
-          <button
-            key={s}
-            type="button"
-            role="tab"
-            aria-selected={side === s}
-            className={clsx(side === s && styles.on)}
-            onClick={() => setSide(s)}
-          >
-            {t(s)}
-            {s === 'withdraw' && holding > 0n ? <span className={styles.num}>{formatUsd(holding)}</span> : null}
-          </button>
-        ))}
-      </div>
+      <TabBar
+        fill
+        label={t('label')}
+        value={side}
+        options={(['deposit', 'withdraw'] as const).map((s) => ({
+          value: s,
+          label: (
+            <>
+              {t(s)}
+              {s === 'withdraw' && holding > 0n ? <span className={styles.num}>{formatUsd(holding)}</span> : null}
+            </>
+          ),
+        }))}
+        onChange={setSide}
+      />
       <div
         className={styles.tbody}
         role="tabpanel"
@@ -389,7 +386,7 @@ const WithdrawSide: React.FC<SideProps & { onMade: (receipt: TransactionReceipt)
         {t('wd.locked', {
           value: formatUsd(value),
           left: formatDuration(lockedUntil - now),
-          date: new Date(lockedUntil * 1000).toLocaleString(DATE_LOCALE),
+          date: formatDateTime(lockedUntil * 1000),
         })}
         <DotBar
           value={served}

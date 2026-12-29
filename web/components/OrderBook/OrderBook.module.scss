@@ -8,33 +8,6 @@
   height: 100%;
 }
 
-.tabs {
-  display: flex;
-  border-bottom: 1px solid variables.$border;
-}
-
-.tab {
-  flex: 1;
-  height: 36px;
-  border: none;
-  border-bottom: 2px solid transparent;
-  margin-bottom: -1px;
-  background: none;
-  color: variables.$textMuted;
-  font-size: variables.$denseXS;
-  font-weight: variables.$weightMedium;
-  cursor: pointer;
-
-  &:hover {
-    color: variables.$text;
-  }
-}
-
-.active {
-  color: variables.$text;
-  border-bottom-color: variables.$accent;
-}
-
 .book {
   display: flex;
   flex-direction: column;

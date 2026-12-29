@@ -9,7 +9,9 @@ import type { MarketAdder } from '@/lib/hooks/useAddMarket';
 import { useAllMarketStats, type MarketRowStats } from '@/lib/hooks/useMarketData';
 import { marketMatches, type MarketAddition, type TerminalMarket } from '@/lib/terminal/markets';
 import type { Market } from '@/lib/types/market';
-import { formatCompactUsd, formatPrice } from '@/lib/utils/format';
+import { formatCompactUsd, formatFundingRate, formatPct, formatPrice } from '@/lib/utils/format';
+
+import TabBar from '@/ui/TabBar/TabBar';
 
 import styles from './MarketSelector.module.scss';
 
@@ -194,11 +196,10 @@ const MarketSelector: React.FC<Props> = ({ markets, selected, mids, onSelect, ad
               value={query}
               onChange={(event) => setQuery(event.target.value)}
             />
-            <div
-              className={styles.tabs}
-              role="tablist"
-            >
-              {(
+            <TabBar
+              size="dense"
+              value={tab}
+              options={(
                 [
                   'all',
                   'perp',
@@ -206,19 +207,9 @@ const MarketSelector: React.FC<Props> = ({ markets, selected, mids, onSelect, ad
                   ...(hasHip3 ? (['hip3'] as const) : []),
                   'favorites',
                 ] as const
-              ).map((value) => (
-                <button
-                  key={value}
-                  type="button"
-                  role="tab"
-                  aria-selected={tab === value}
-                  className={clsx(styles.tab, tab === value && styles.tabActive)}
-                  onClick={() => setTab(value)}
-                >
-                  {t(`marketTab.${value}`)}
-                </button>
-              ))}
-            </div>
+              ).map((value) => ({ value, label: t(`marketTab.${value}`) }))}
+              onChange={setTab}
+            />
           </div>
           <div className={styles.head}>
             <span />
@@ -271,7 +262,7 @@ const MarketSelector: React.FC<Props> = ({ markets, selected, mids, onSelect, ad
                   </span>
                   <span className={styles.num}>{s ? formatPrice(s.markPx) : (mids[market.coin] ?? '—')}</span>
                   <span className={clsx(styles.num, change !== null && (change >= 0 ? styles.up : styles.down))}>
-                    {change === null ? '—' : `${change >= 0 ? '+' : ''}${(change * 100).toFixed(2)}%`}
+                    {change === null ? '—' : formatPct(change * 100)}
                   </span>
                   <span
                     className={clsx(
@@ -279,7 +270,7 @@ const MarketSelector: React.FC<Props> = ({ markets, selected, mids, onSelect, ad
                       s?.funding !== null && s?.funding !== undefined && (s.funding >= 0 ? styles.up : styles.down),
                     )}
                   >
-                    {s?.funding === null || s?.funding === undefined ? '—' : `${(s.funding * 100).toFixed(4)}%`}
+                    {s?.funding === null || s?.funding === undefined ? '—' : formatFundingRate(s.funding)}
                   </span>
                   <span className={styles.num}>{s ? formatCompactUsd(s.dayVolume) : '—'}</span>
                   <span className={styles.num}>{s?.openInterest ? formatCompactUsd(s.openInterest) : '—'}</span>

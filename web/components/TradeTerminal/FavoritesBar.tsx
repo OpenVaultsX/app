@@ -8,6 +8,7 @@ import { useFavorites } from '@/lib/hooks/useFavorites';
 import { useAllMarketStats } from '@/lib/hooks/useMarketData';
 import type { Market } from '@/lib/types/market';
 
+import { formatPct } from '@/lib/utils/format';
 import styles from './TradeTerminal.module.scss';
 
 type Props = { markets: Market[]; selected: Market | undefined; onSelect: (market: Market) => void };
@@ -46,10 +47,7 @@ const FavoritesBar: React.FC<Props> = ({ markets, selected, onSelect }) => {
           >
             <span>{market.label}</span>
             {change !== null ? (
-              <span className={change >= 0 ? styles.up : styles.down}>
-                {change >= 0 ? '+' : ''}
-                {change.toFixed(2)}%
-              </span>
+              <span className={change >= 0 ? styles.up : styles.down}>{formatPct(change)}</span>
             ) : null}
           </button>
         );

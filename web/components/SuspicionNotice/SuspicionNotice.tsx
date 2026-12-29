@@ -5,7 +5,7 @@ import clsx from 'clsx';
 import { useTranslations } from 'next-intl';
 
 import type { VaultSuspicion } from '@/lib/hooks/useVaultSuspicion';
-import { DATE_LOCALE, formatCompactUsd } from '@/lib/utils/format';
+import { formatCompactUsd, formatDate } from '@/lib/utils/format';
 
 import styles from './SuspicionNotice.module.scss';
 
@@ -13,8 +13,7 @@ import styles from './SuspicionNotice.module.scss';
 const SuspicionNotice: React.FC<{ suspicion: VaultSuspicion }> = ({ suspicion }) => {
   const t = useTranslations('Suspicion');
   if (suspicion.level === 'none') return null;
-  const date = (ms: number) =>
-    new Date(ms).toLocaleDateString(DATE_LOCALE, { day: 'numeric', month: 'short', year: 'numeric' });
+  const date = formatDate;
   return (
     <section
       className={clsx(styles.box, styles[suspicion.level])}

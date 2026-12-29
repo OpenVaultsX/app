@@ -3,7 +3,7 @@
 import React from 'react';
 import { useTranslations } from 'next-intl';
 
-import { NUMBER_LOCALE } from '@/lib/utils/format';
+import { formatCoinAmount } from '@/lib/utils/format';
 import { GAS_TOPUP_HYPE } from '@/lib/vaults/leader';
 import { walletCoversTopUp } from '@/lib/vaults/unpaid';
 import { GAS_TOPUP_WEI } from '@/lib/hooks/useWithdrawFlow';
@@ -11,8 +11,6 @@ import Button from '@/ui/Button/Button';
 import Confirm from '@/ui/Confirm/Confirm';
 
 import styles from './Ticket.module.scss';
-
-const hypeFormat = new Intl.NumberFormat(NUMBER_LOCALE, { maximumFractionDigits: 4 });
 
 type Props = {
   /** The connected wallet's HYPE on HyperEVM (wei), undefined until read. */
@@ -28,7 +26,7 @@ type Props = {
  */
 const FinishWithGas: React.FC<Props> = ({ walletHype, pending, onFinish }) => {
   const t = useTranslations('Ticket');
-  const amount = hypeFormat.format(GAS_TOPUP_HYPE);
+  const amount = formatCoinAmount(GAS_TOPUP_HYPE, 4);
   const covers = walletCoversTopUp(walletHype, GAS_TOPUP_WEI);
   return (
     <div className={styles.payGas}>

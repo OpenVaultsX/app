@@ -10,7 +10,7 @@ import { useFavorites } from '@/lib/hooks/useFavorites';
 import type { MarketStats } from '@/lib/hooks/useMarketData';
 import type { TerminalMarket } from '@/lib/terminal/markets';
 import type { Market } from '@/lib/types/market';
-import { NUMBER_LOCALE } from '@/lib/utils/format';
+import { NUMBER_LOCALE, formatFundingRate, formatPct } from '@/lib/utils/format';
 
 import styles from './TradeTerminal.module.scss';
 
@@ -94,9 +94,7 @@ const MarketBar: React.FC<Props> = ({ markets, market, mids, stats, priceDecimal
         <div>
           <dt>{t('change24h')}</dt>
           <dd className={up ? styles.up : styles.down}>
-            {change !== null && changePct !== null
-              ? `${up ? '+' : ''}${px(change)} / ${up ? '+' : ''}${changePct.toFixed(2)}%`
-              : '—'}
+            {change !== null && changePct !== null ? `${up ? '+' : ''}${px(change)} / ${formatPct(changePct)}` : '—'}
           </dd>
         </div>
         <div>
@@ -113,7 +111,7 @@ const MarketBar: React.FC<Props> = ({ markets, market, mids, stats, priceDecimal
           <div>
             <dt>{t('funding')}</dt>
             <dd>
-              <span className={stats.funding >= 0 ? styles.up : styles.down}>{(stats.funding * 100).toFixed(4)}%</span>{' '}
+              <span className={stats.funding >= 0 ? styles.up : styles.down}>{formatFundingRate(stats.funding)}</span>{' '}
               <span className={styles.countdown}>
                 <FundingCountdown />
               </span>

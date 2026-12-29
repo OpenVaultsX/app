@@ -76,33 +76,6 @@ $columnsWithActions: 28px minmax(116px, 1.2fr) repeat(5, minmax(80px, 1fr)) 92px
   }
 }
 
-.tabs {
-  display: flex;
-  gap: variables.$space4;
-  border-bottom: 1px solid variables.$border;
-}
-
-.tab {
-  height: 32px;
-  padding: 0;
-  border: none;
-  border-bottom: 2px solid transparent;
-  margin-bottom: -1px;
-  background: none;
-  color: variables.$textMuted;
-  font-size: variables.$denseXS;
-  font-weight: variables.$weightMedium;
-
-  &:hover {
-    color: variables.$text;
-  }
-}
-
-.tabActive {
-  color: variables.$text;
-  border-bottom-color: variables.$accent;
-}
-
 .head,
 .row {
   display: grid;
