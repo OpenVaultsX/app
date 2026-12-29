@@ -17,7 +17,7 @@ import { enrichDetail } from '@/lib/data/apply';
 import { apiProvider, hyperliquidProvider, publicProvider } from './index';
 import type { OurDetailInput } from './types';
 
-// `portfolio{user}` of our first vault 0x8EC3…d498 read on 2026-12-27, ~45 minutes after creation: every window has
+// `portfolio{user}` of a vault read on 2026-12-27, ~45 minutes after creation: every window has
 // four points, two of them zeros from before the seed; the plain windows count 0.0356 HYPE of gas at USD value
 // (1002.46), the perp ones do not (1000.0 → 994.317647, PnL −5.682353).
 const raw = ours as [string, PortfolioPeriod][];

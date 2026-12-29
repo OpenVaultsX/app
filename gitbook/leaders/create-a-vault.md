@@ -25,7 +25,7 @@ Every setting must stay within limits the factory enforces. The limits apply to 
 
 ## Long market lists
 
-Each listed market costs gas at creation, about 60,000 per market. A HyperEVM small block holds 3M gas, so a long list does not fit one: the creation is then mined in a big block (30M gas, about one a minute). Your wallet address has to switch to big blocks once on Hyperliquid (the `evmUserModify` action, "use big blocks"); without it the transaction waits and fails. The form shows the estimate and says when this applies.
+Each listed market costs gas at creation: about 43,000 for a perp, 88,000 for a spot pair and 31,000 for a HIP-3 perp, on top of about 1.05M for the vault itself. A HyperEVM small block holds 3M gas and the site sends 30% more than the estimate, so 29 perps fit one. A longer list is mined in a big block (30M gas, about one a minute), and your wallet address has to switch to big blocks once on Hyperliquid (the `evmUserModify` action, "use big blocks"); without it the transaction waits and fails. MetaMask and Rabby refuse to sign that switch, because Hyperliquid's actions are signed for another chain id: with them, keep to a list that fits. The form says how many do.
 
 ## What happens
 

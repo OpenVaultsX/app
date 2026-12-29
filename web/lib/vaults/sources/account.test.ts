@@ -15,7 +15,7 @@ import {
   type AccountInfo,
 } from './account';
 
-// Live mainnet answers of 2026-12-27: our first vault 0x8EC3…d498 (one BTC short on the main dex, `xyz` empty) and
+// Live mainnet answers of 2026-12-27: a vault (one BTC short on the main dex, `xyz` empty) and
 // Winwin 0xa7f1…7c8e (one BTC short). Winwin's state stands in for a HIP-3 dex to test the merge.
 type State = Parameters<typeof perDexView>[0];
 const OURS = '0x00000000000000000000000000000000000000a1' as const;

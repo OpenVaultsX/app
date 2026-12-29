@@ -7,6 +7,8 @@
       "reconnecting": "Connecting…",
       "browserWallet": "Browser wallet",
       "noWallet": "No wallet found in this browser. Install MetaMask or Rabby, then reload the page.",
+      "noWalletMobile": "Browsers on a phone have no wallet. Open the site inside your wallet app.",
+      "openInMetaMask": "Open in MetaMask",
       "getWallet": "Get MetaMask",
       "dismiss": "Dismiss",
       "account": "Account",
@@ -44,6 +46,7 @@
       },
       "bigBlocksNoAccount": "Your wallet has no Hyperliquid account yet, so it cannot sign the switch to big blocks. Send any USDC or HYPE to this wallet's address on Hyperliquid first (from another Hyperliquid account, or from HyperEVM through the Hyperliquid app): the first credit opens the account. Then press Create vault again.",
       "bigBlocksSlow": "Hyperliquid accepted the switch to big blocks, but the network does not show it yet. Wait a moment and press Create vault again.",
+      "bigBlocksRefused": "This wallet refuses to sign the switch to big blocks, as MetaMask and Rabby do. List {max} perps or fewer (a spot pair takes the room of two), then press Create vault again.",
       "bigBlocksFailed": "The switch to big blocks did not go through: {reason}",
       "markets": "Perp markets",
       "entryFee": "Entry fee",
@@ -113,7 +116,7 @@
         "addFill": "Add the top {count} perps by volume",
         "addAllSpot": "Add all {count} allowed pairs",
         "addDex": "Add all of {dex} ({count})",
-        "picked": "{count, plural, =0 {No market picked yet} one {# market picked} other {# markets picked}} (perps, HIP-3 and spot together). Any number can be listed; up to {max} fit a normal block, a longer list is created in a big block, which the create step switches on for you.",
+        "picked": "{count, plural, =0 {No market picked yet} one {# market picked} other {# markets picked}} (perps, HIP-3 and spot together). Up to {max} perps fit a normal block, and a spot pair takes the room of two. A longer list needs a big block: the create step asks your wallet to sign the switch, which MetaMask and Rabby refuse.",
         "market": "Market",
         "dex": "Deployed by",
         "price": "Price",
@@ -1741,7 +1744,7 @@
       },
       "markets": {
         "kicker": "Markets",
-        "title": "What a public vault may trade is decided once.",
+        "title": "A public vault trades only the markets listed at creation.",
         "body": "In a public vault the contract checks every order and rejects one that breaks a rule. An API vault is the other mode: the leader trades through an API key, the limits are not enforced on-chain, and depositors trust the leader. The app marks those vaults API.",
         "tries": "The leader tries to",
         "rows": {
@@ -1765,7 +1768,7 @@
       },
       "pricing": {
         "kicker": "NAV",
-        "title": "A pushed price can’t buy you cheap shares or pay you extra.",
+        "title": "How the share price is calculated",
         "body": "The share price is read from the vault’s HyperCore account. Allowed spot tokens count at the same coin’s perp oracle, not the order book. In a public vault, when a held perp’s mark drifts from its oracle, a deposit is priced at the side worse for the depositor and a withdrawal at the side worse for the leaver. Nothing pauses.",
         "panel": "Held long: mark against oracle",
         "dia": {
@@ -1815,7 +1818,7 @@
       },
       "params": {
         "kicker": "Parameters",
-        "title": "The leader sets the terms once. You see what they mean.",
+        "title": "What a $10,000 deposit pays out under different terms",
         "body": "These are the settings a leader picks when creating a vault, within the platform’s limits. Move a slider and the right side shows what a $10,000 deposit would pay out. After launch none of them can change.",
         "fine": "Creating a vault takes a seed of at least {seed} USDC and a {fee} HYPE fee. The platform takes {entry} of each deposit and {share} of the leader’s performance fee.",
         "fineSeed": "Creating a vault takes a seed of at least {seed} USDC.",
@@ -1896,7 +1899,7 @@
           },
           "audit": {
             "title": "Security firm audit",
-            "text": "Not done. Size your deposit with that in mind.",
+            "text": "Not done.",
             "link": "Known risks",
             "status": "not audited"
           }
@@ -1908,8 +1911,7 @@
         "body": "The marbling is drawn from the vault’s address and its last 30 days: greens and gold after a gain, vermilion after a loss. Open any row to see its terms."
       },
       "close": {
-        "titleTop": "Pick a vault. Read its terms.",
-        "titleBottom": "Deposit USDC.",
+        "title": "Vaults open for deposits",
         "body": "Shares at the live share price. Withdraw any time, unless the leader set a lock-up.",
         "seeVault": "See the largest vault",
         "create": "Create a vault"
@@ -3499,6 +3501,27 @@
       "twap": "TWAP",
       "shareOf": "{share} of the vault",
       "shareHint": "The trade over the vault’s value: a share below 100 %, a multiple (×) above it"
+    },
+    "ShareCard": {
+      "public": "OpenVaults, public vault",
+      "api": "OpenVaults, API vault",
+      "by": "by {leader}",
+      "new": "New",
+      "newNote": "under 30 days of record",
+      "monthNote": "30-day return",
+      "sinceNote": "since launch",
+      "drawdown": "max drawdown −{pct}",
+      "stake": "leader stake {pct}",
+      "fee": "fee {fee}",
+      "noFee": "no fee"
+    },
+    "Preview": {
+      "brand": "OpenVaults",
+      "siteTitle": "Managed trading on your terms.",
+      "siteLine": "Trading vaults on Hyperliquid, held by HyperEVM contracts.",
+      "vaultTitle": "{name} | OpenVaults",
+      "public": "Public vault on Hyperliquid, run by {leader}.",
+      "api": "API vault on Hyperliquid, run by {leader}."
     }
   }
 }

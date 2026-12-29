@@ -27,6 +27,7 @@ import Providers from '../providers';
 import TxToasts from '@/components/TxToasts/TxToasts';
 import UnderConstruction from '@/components/UnderConstruction/UnderConstruction';
 import { MAINTENANCE } from '@/lib/config/constants';
+import { siteHref, siteUrl } from '@/lib/config/site';
 import styles from './layout.module.scss';
 
 type Props = {
@@ -80,11 +81,23 @@ const zillaSlab = Zilla_Slab({
 });
 const accent = Instrument_Serif({ subsets: ['latin'], weight: '400', style: 'italic', variable: '--font-accent' });
 
+const DESCRIPTION = 'Trading vaults on Hyperliquid, held by HyperEVM contracts.';
+
 // The tab icon is app/icon.svg, a copy of public/brand/icons/mark-neon.svg (DEFAULT_ICON): Next links it on
 // every page, the root not-found included, so browsers no longer fall back to asking for /favicon.ico.
 export const metadata: Metadata = {
+  metadataBase: new URL(siteUrl),
   title: 'OpenVaults',
-  description: 'Trading vaults on Hyperliquid, held by HyperEVM contracts.',
+  description: DESCRIPTION,
+  // What a shared link shows (app/og draws the picture); a vault's pages put their own in place of it.
+  openGraph: {
+    type: 'website',
+    siteName: 'OpenVaults',
+    title: 'OpenVaults',
+    description: DESCRIPTION,
+    images: [{ url: siteHref('/og/site.png'), width: 1200, height: 630, alt: 'OpenVaults' }],
+  },
+  twitter: { card: 'summary_large_image' },
   // Kept out of search engines (also robots.txt and the X-Robots-Tag header on the server build).
   robots: { index: false, follow: false, nocache: true, googleBot: { index: false, follow: false } },
 };

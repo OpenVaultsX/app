@@ -1,6 +1,7 @@
-// Builds the site as static files for GitHub Pages (out/): no server, so no middleware (proxy.ts is set aside for the
-// build), every URL carries its locale, and the pages live under the repository's name. The 404 page sends
-// /vault/<address>(/trade|/welcome|/studio) and /hyperliquid/<address> to the page prebuilt for them (components/RouteAddress).
+// Builds the site as static files for GitHub Pages (out/): no server, so no middleware and no pictures drawn per vault
+// (proxy.ts and that route are set aside for the build), every URL carries its locale, and the pages live under the
+// repository's name. The 404 page sends /vault/<address>(/trade|/welcome|/studio) and /hyperliquid/<address> to the page
+// prebuilt for them (components/RouteAddress).
 //
 //   NEXT_PUBLIC_BASE_PATH=/app NEXT_PUBLIC_NETWORK=local NEXT_PUBLIC_LOCAL_RPC_URL=<chain's JSON-RPC> \
 //     node scripts/build-pages.mjs
@@ -23,14 +24,14 @@ const env = {
   NEXT_PUBLIC_NETWORK: process.env.NEXT_PUBLIC_NETWORK ?? 'local',
 };
 
-const proxy = path.join(web, 'proxy.ts');
-const proxyAside = path.join(web, 'proxy.ts.static-export');
-fs.renameSync(proxy, proxyAside);
+const serverOnly = ['proxy.ts', 'app/og/[file]/route.ts'].map((file) => path.join(web, file));
+const aside = (file) => `${file}.static-export`;
+for (const file of serverOnly) fs.renameSync(file, aside(file));
 let status;
 try {
   status = spawnSync('npx', ['next', 'build'], { cwd: web, env, stdio: 'inherit' }).status;
 } finally {
-  fs.renameSync(proxyAside, proxy);
+  for (const file of serverOnly) fs.renameSync(aside(file), file);
 }
 if (status !== 0) process.exit(status ?? 1);
 

@@ -9,7 +9,14 @@ import { useRouter } from '@/i18n/routing';
 import { writeContract } from '@/lib/contracts/write';
 import { chain, deployment, isLocal, usdcAddress } from '@/lib/config/network';
 import { erc20Abi, vaultFactoryAbi } from '@/lib/contracts';
-import { bigBlocksKey, isBigBlocksSlow, isNoCoreAccount, readBigBlocks, setBigBlocks } from '@/lib/hooks/useBigBlocks';
+import {
+  bigBlocksKey,
+  isBigBlocksRefused,
+  isBigBlocksSlow,
+  isNoCoreAccount,
+  readBigBlocks,
+  setBigBlocks,
+} from '@/lib/hooks/useBigBlocks';
 import { useTermsAcceptance } from '@/lib/hooks/useTermsAcceptance';
 import { useTx } from '@/lib/hooks/useTx';
 import { txFlow } from '@/lib/txStatus';
@@ -18,7 +25,7 @@ import { toVaultParams, TradingMode, type CreateVaultFormValues } from '@/lib/ty
 import { USDC_DECIMALS } from '@/lib/utils/format';
 import { useQueryClient } from '@tanstack/react-query';
 
-import { coreGasWei, creationGas, type Step } from './formMath';
+import { coreGasWei, creationGas, SMALL_BLOCK_PERPS, type Step } from './formMath';
 
 /** The API key made for a vault being created, until the receipt names the vault it is saved under. */
 let pendingKey: AgentKey | null = null;
@@ -73,7 +80,9 @@ export function useCreateVault(
           ? t('bigBlocksNoAccount')
           : isBigBlocksSlow(cause)
             ? t('bigBlocksSlow')
-            : t('bigBlocksFailed', { reason: message || tt('failed') }),
+            : isBigBlocksRefused(cause)
+              ? t('bigBlocksRefused', { max: SMALL_BLOCK_PERPS })
+              : t('bigBlocksFailed', { reason: message || tt('failed') }),
       );
       return false;
     } finally {
@@ -122,7 +131,7 @@ export function useCreateVault(
     }
 
     // Only a public vault lists markets at creation; the devnet's blocks hold any list.
-    const gas = creationGas(values.mode === TradingMode.Strict ? values.markets.length : 0);
+    const gas = creationGas(values.mode === TradingMode.Strict ? values.markets : []);
     const bigBlock = gas.bigBlock && !isLocal;
     if (bigBlock) {
       setStep('bigBlocks');

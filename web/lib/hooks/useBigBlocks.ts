@@ -62,6 +62,18 @@ export class BigBlocksSlowError extends Error {
 
 export const isBigBlocksSlow = (cause: unknown): cause is BigBlocksSlowError => cause instanceof BigBlocksSlowError;
 
+/** Thrown when the wallet refuses to sign for a chain it is not on. Hyperliquid's actions are signed for chain 1337,
+ *  and MetaMask and Rabby sign typed data only for the network they are on. */
+export class BigBlocksRefusedError extends Error {
+  constructor() {
+    super('This wallet does not sign for another chain');
+    this.name = 'BigBlocksRefusedError';
+  }
+}
+
+export const isBigBlocksRefused = (cause: unknown): cause is BigBlocksRefusedError =>
+  cause instanceof BigBlocksRefusedError;
+
 /** How long to wait for the RPC to show the switch after Hyperliquid accepted the action. */
 const SWITCH_TIMEOUT_MS = 60_000;
 const SWITCH_POLL_MS = 1_500;
@@ -76,6 +88,8 @@ export async function setBigBlocks(config: Config, address: Address, usingBigBlo
   if (isLocal) return;
   const { userExists } = await getInfoClient().preTransferCheck({ user: address, source: address });
   if (!userExists) throw new NoCoreAccountError();
+  // What the wallet itself said: the SDK reports every refusal as one error of its own.
+  let refusal: unknown = null;
   // The SDK's "viem local account" shape: an address and signTypedData, here answered by the connected wallet.
   const wallet = {
     address,
@@ -84,10 +98,18 @@ export async function setBigBlocks(config: Config, address: Address, usingBigBlo
       types: Record<string, readonly { name: string; type: string }[]>;
       primaryType: string;
       message: Record<string, unknown>;
-    }) => signTypedData(config, { ...params, account: address } as never),
+    }) =>
+      signTypedData(config, { ...params, account: address } as never).catch((cause: unknown) => {
+        refusal = cause;
+        throw cause;
+      }),
   };
   const exchange = new ExchangeClient({ transport: new HttpTransport({ isTestnet }), wallet });
-  await exchange.evmUserModify({ usingBigBlocks });
+  await exchange.evmUserModify({ usingBigBlocks }).catch((cause: unknown) => {
+    throw refusal instanceof Error && /chain ?id/i.test(refusal.message)
+      ? new BigBlocksRefusedError()
+      : (refusal ?? cause);
+  });
   const until = Date.now() + SWITCH_TIMEOUT_MS;
   while (Date.now() < until) {
     if ((await readBigBlocks(config, address).catch(() => !usingBigBlocks)) === usingBigBlocks) return;
