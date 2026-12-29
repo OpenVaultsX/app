@@ -7,6 +7,8 @@
       "reconnecting": "Connecting…",
       "browserWallet": "Browser wallet",
       "noWallet": "No wallet found in this browser. Install MetaMask or Rabby, then reload the page.",
+      "noWalletMobile": "Browsers on a phone have no wallet. Open the site inside your wallet app.",
+      "openInMetaMask": "Open in MetaMask",
       "getWallet": "Get MetaMask",
       "dismiss": "Dismiss",
       "account": "Account",

@@ -11,7 +11,8 @@ import { chain, explorerUrl } from '@/lib/config/network';
 import { useHydrated } from '@/lib/hooks/useHydrated';
 import { useHyperEvmBalances } from '@/lib/hooks/useHyperEvmBalances';
 import { formatUsd, shortAddress } from '@/lib/utils/format';
-import Button from '@/ui/Button/Button';
+import { isMobileBrowser, metaMaskAppLink } from '@/lib/utils/mobileWallet';
+import Button, { buttonClass } from '@/ui/Button/Button';
 
 import styles from './ConnectButton.module.scss';
 
@@ -118,17 +119,7 @@ const ConnectButton: React.FC = () => {
           {t('connect')}
         </Button>
         {open && wallets.length === 0 ? (
-          // No extension announced itself: nothing to connect to yet.
-          <div className={styles.noWallet}>
-            <p>{t('noWallet')}</p>
-            <a
-              href="https://metamask.io/download/"
-              target="_blank"
-              rel="noreferrer"
-            >
-              {t('getWallet')}
-            </a>
-          </div>
+          <NoWallet />
         ) : open ? (
           <ul
             className={styles.menu}
@@ -280,6 +271,36 @@ const ConnectButton: React.FC = () => {
           </button>
         </div>
       ) : null}
+    </div>
+  );
+};
+
+/**
+ * No wallet announced itself, so there is nothing to connect to yet. On a computer an extension is missing. A phone's
+ * browser has no extensions: the page has to be opened inside the wallet's app, and the button does that. Shown on a
+ * click only, so the browser is known by then.
+ */
+const NoWallet: React.FC = () => {
+  const t = useTranslations('Wallet');
+  const mobile = isMobileBrowser(navigator);
+  return (
+    <div className={styles.noWallet}>
+      <p>{mobile ? t('noWalletMobile') : t('noWallet')}</p>
+      {mobile ? (
+        <a
+          href={metaMaskAppLink(window.location.href)}
+          className={buttonClass({ fullwidth: true })}
+        >
+          {t('openInMetaMask')}
+        </a>
+      ) : null}
+      <a
+        href="https://metamask.io/download/"
+        target="_blank"
+        rel="noreferrer"
+      >
+        {t('getWallet')}
+      </a>
     </div>
   );
 };
