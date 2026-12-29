@@ -4,7 +4,7 @@ import { isAddress } from 'viem';
 import { defaultLocale } from '@/i18n/locales';
 import { inkReturn } from '@/lib/art/inkArt';
 import { readVaultPreview } from '@/lib/data/preview';
-import { OWN_LETTERS, SET_LETTERS } from '@/lib/share/advances';
+import { OWN_LETTERS, SET_LETTERS } from '@/lib/share/letters';
 import { cardLayout, vaultCardTexts, writtenIn, type CardVault } from '@/lib/share/card';
 
 import { drawCard, png, withBorrowedLetters } from '../draw';

@@ -5,7 +5,8 @@ import type { Address } from 'viem';
 
 import messages from '@/i18n/messages.json';
 
-import { ADVANCES, MONO_ADVANCE, OWN_LETTERS, SET_LETTERS } from './advances';
+import { measure, readFace } from '../../scripts/sync-fonts.mjs';
+
 import {
   CARD_SIZES,
   cardLayout,
@@ -19,6 +20,9 @@ import {
   type CardVault,
   type CardWords,
 } from './card';
+import { CARD_FONTS, FACES } from './faces';
+import { FACE_METRICS } from './faces.generated';
+import { OWN_LETTERS, SET_LETTERS } from './letters';
 
 const words: CardWords = (key, values = {}) =>
   messages.en.ShareCard[key].replace(/\{(\w+)\}/g, (_, name: string) => values[name]);
@@ -154,46 +158,17 @@ describe('where a card puts it', () => {
   });
 });
 
-/** A TrueType file's glyph for a character, 0 when it has none, and how wide that is (cmap format 4 and hmtx). */
-function readFont(file: string) {
-  const font = fs.readFileSync(path.resolve(__dirname, '../../assets/fonts', file));
-  const table = (tag: string) => {
-    for (let i = 0; i < font.readUInt16BE(4); i++) {
-      const at = 12 + i * 16;
-      if (font.toString('latin1', at, at + 4) === tag) return font.readUInt32BE(at + 8);
-    }
-    throw new Error(`${file}: no ${tag}`);
-  };
-  const cmap = table('cmap');
-  let map = 0;
-  for (let i = 0; i < font.readUInt16BE(cmap + 2); i++) {
-    const at = cmap + font.readUInt32BE(cmap + 4 + i * 8 + 4);
-    if (font.readUInt16BE(at) === 4) map = at;
-  }
-  const segments = font.readUInt16BE(map + 6);
-  const glyph = (code: number) => {
-    for (let s = 0; s < segments; s += 2) {
-      const start = font.readUInt16BE(map + 16 + segments + s);
-      if (code > font.readUInt16BE(map + 14 + s) || code < start) continue;
-      const delta = font.readUInt16BE(map + 16 + segments * 2 + s);
-      const rangeAt = map + 16 + segments * 3 + s;
-      const range = font.readUInt16BE(rangeAt);
-      const id = range ? font.readUInt16BE(rangeAt + range + (code - start) * 2) : code;
-      return (id + delta) & 0xffff;
-    }
-    return 0;
-  };
-  const metrics = font.readUInt16BE(table('hhea') + 34);
-  const hmtx = table('hmtx');
-  return { glyph, width: (code: number) => font.readUInt16BE(hmtx + Math.min(glyph(code), metrics - 1) * 4) };
-}
+/** A face of assets/fonts, read by the script that writes faces.generated.ts. */
+const fontOf = (file: string) => fs.readFileSync(path.resolve(__dirname, '../../assets/fonts', `${file}.ttf`));
 
-it('the width tables are the fonts’ own', () => {
-  const advancesOf = (file: string) => Array.from({ length: 95 }, (_, i) => readFont(file).width(0x20 + i));
-  expect(advancesOf('HankenGrotesk-Regular.ttf')).toEqual([...ADVANCES.sans]);
-  expect(advancesOf('HankenGrotesk-SemiBold.ttf')).toEqual([...ADVANCES.sansBold]);
-  expect(new Set(advancesOf('DMMono-Regular.ttf'))).toEqual(new Set([MONO_ADVANCE]));
-  expect(new Set(advancesOf('DMMono-Medium.ttf'))).toEqual(new Set([MONO_ADVANCE]));
+it('the measures are the fonts’ own (npm run fonts:sync)', () => {
+  for (const font of CARD_FONTS) {
+    const { file } = FACES[font];
+    expect(measure(fontOf(file))).toEqual(FACE_METRICS[file]);
+  }
+  // The mono faces are set as such: one width for every character.
+  expect(FACE_METRICS[FACES.mono.file].fixed).toBe(600);
+  expect(FACE_METRICS[FACES.sans.file].fixed).toBeNull();
 });
 
 describe('letters the fonts lack', () => {
@@ -202,8 +177,8 @@ describe('letters the fonts lack', () => {
       OWN_LETTERS.test(String.fromCharCode(code)),
     );
     expect(own.length).toBeGreaterThan(200);
-    for (const file of ['HankenGrotesk-Regular', 'HankenGrotesk-SemiBold', 'DMMono-Regular', 'DMMono-Medium']) {
-      const { glyph } = readFont(`${file}.ttf`);
+    for (const font of CARD_FONTS) {
+      const { glyph } = readFace(fontOf(FACES[font].file));
       expect(own.filter((code) => glyph(code) === 0)).toEqual([]);
     }
   });

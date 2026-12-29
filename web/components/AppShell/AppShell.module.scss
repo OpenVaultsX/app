@@ -4,7 +4,6 @@
 // The app's tokens, the landing page's Graphite by default (components/Landing/Landing.module.scss), so the landing
 // and the app read as one product. The theme's custom properties are set again here, so the shared primitives inside
 // (Button, Input, Tabs) take the app's colours, corners and face. Four dark themes change every token.
-$mono: var(--font-landing-mono), ui-monospace, Menlo, monospace;
 
 // The shell runs edge to edge: the layout's container and padding do not apply.
 :global(main):has(> .shell) {
@@ -48,8 +47,8 @@ $mono: var(--font-landing-mono), ui-monospace, Menlo, monospace;
   --radius-control: 6px;
   --radius-chip: 4px;
   --radius-tiny: 2px;
-  --font-body: var(--font-landing);
-  --app-mono: #{$mono};
+  --font-body: var(--font-sans);
+  --app-mono: #{variables.$fontMono};
   color-scheme: dark;
   display: grid;
   grid-template-columns: 248px minmax(0, 1fr);

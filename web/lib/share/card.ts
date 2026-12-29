@@ -8,7 +8,9 @@ import type { VaultDetails } from '@/lib/hooks/useVault';
 import { kindOfMode } from '@/lib/vaults/kinds';
 import type { VaultStats } from '@/lib/vaults/stats';
 
-import { ADVANCES, MONO_ADVANCE, OWN_LETTERS } from './advances';
+import { FACES, type CardFont } from './faces';
+import { FACE_METRICS } from './faces.generated';
+import { OWN_LETTERS } from './letters';
 
 /**
  * A vault's share card: its ink on one side, its name and figures on the other. This file decides what the card says
@@ -41,7 +43,7 @@ export const CARD_THEMES = {
 } as const;
 export type CardTheme = keyof typeof CARD_THEMES;
 
-export type CardFont = 'sans' | 'sansBold' | 'mono' | 'monoBold';
+export type { CardFont } from './faces';
 export type CardTone = 'ink' | 'dim' | 'gain' | 'loss';
 
 /** What a card says, already worded. */
@@ -190,15 +192,16 @@ export type CardLayout = {
   lines: CardLine[];
 };
 
-/** How wide a text is at a size, in pixels. A character the tables do not have counts as a full square. */
+/** How wide a text is at a size, in pixels. A character the tables do not have counts as a full square, or as the one
+ *  width of a monospaced face when it is not a wide letter (CJK and beyond). */
 export function textWidth(text: string, font: CardFont, size: number): number {
+  const { advances, fixed, unitsPerEm } = FACE_METRICS[FACES[font].file];
   let sum = 0;
   for (const char of text) {
     const code = char.codePointAt(0)! - 0x20;
-    const table = font === 'sans' || font === 'sansBold' ? ADVANCES[font] : null;
-    sum += table ? (table[code] ?? 1000) : code < 0x3000 ? MONO_ADVANCE : 1000;
+    sum += advances[code] ?? (fixed !== null && code < 0x3000 ? fixed : unitsPerEm);
   }
-  return (sum * size) / 1000;
+  return (sum * size) / unitsPerEm;
 }
 
 const fits = (text: string, font: CardFont, size: number, width: number) => textWidth(text, font, size) <= width;

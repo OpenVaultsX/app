@@ -1,19 +1,13 @@
 import type { FlowSheet } from '@/lib/art/inkArt';
 import { paintInkSheet } from '@/lib/art/inkPaint';
 
-import { CARD_THEMES, type CardFont, type CardLayout, type CardLine, type CardTheme } from './card';
+import { CARD_THEMES, type CardLayout, type CardLine, type CardTheme } from './card';
+import { FACES } from './faces';
 
-/** The card's faces in the browser: next/font puts each family's name in a variable on the page (app/fonts.ts). */
-const FACES: Record<CardFont, { weight: number; family: string; fallback: string }> = {
-  sans: { weight: 400, family: '--font-landing', fallback: 'sans-serif' },
-  sansBold: { weight: 600, family: '--font-landing', fallback: 'sans-serif' },
-  mono: { weight: 400, family: '--font-landing-mono', fallback: 'monospace' },
-  monoBold: { weight: 500, family: '--font-landing-mono', fallback: 'monospace' },
-};
-
+/** A line's font for the canvas: next/font puts each family's name in a custom property on the page (app/fonts.ts). */
 const fontOf = (css: CSSStyleDeclaration, { font, size }: CardLine) => {
-  const { weight, family, fallback } = FACES[font];
-  return `${weight} ${size}px ${css.getPropertyValue(family).trim() || fallback}, ${fallback}`;
+  const { weight, cssVar, fallback } = FACES[font];
+  return `${weight} ${size}px ${css.getPropertyValue(cssVar).trim() || fallback}, ${fallback}`;
 };
 
 /**

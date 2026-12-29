@@ -196,7 +196,7 @@
   code {
     padding: 1px 5px;
     border-radius: var(--radius-tiny);
-    font-family: variables.$fontMono;
+    font-family: variables.$fontCode;
     font-size: 0.86em;
     background: color-mix(in srgb, variables.$text 7%, transparent);
   }

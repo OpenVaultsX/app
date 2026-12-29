@@ -43,14 +43,24 @@ $radiusS: var(--radius-control);
 $radiusChip: var(--radius-chip);
 $radiusTiny: var(--radius-tiny);
 
+// The product's two faces (app/fonts.ts loads them and sets the properties): a grotesk for text and a mono for
+// figures, labels and keys. The landing page and the app shell set --font-body to the grotesk; the font setting
+// (styles/themes.scss) may put another family there.
+$fontSans:
+  var(--font-sans),
+  system-ui,
+  -apple-system,
+  'Segoe UI',
+  sans-serif;
+$fontMono: var(--font-mono), ui-monospace, Menlo, monospace;
 $fontBody:
   var(--font-body),
   system-ui,
   -apple-system,
   'Segoe UI',
   sans-serif;
-// Figures use the body face with tabular numerals; a monospace face is kept for keys and hashes only.
-$fontMono: ui-monospace, 'SF Mono', Menlo, monospace;
+// Figures use the body face with tabular numerals; the system's monospace face is kept for keys and hashes only.
+$fontCode: ui-monospace, 'SF Mono', Menlo, monospace;
 $fontDisplay: var(--font-body), system-ui, sans-serif;
 // The italic half of the wordmark only.
 $fontAccent: var(--font-accent), Georgia, serif;
