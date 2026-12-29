@@ -205,6 +205,7 @@ abstract contract StrictRandomBase is VaultTestBase {
         emit log_named_uint("liquidations (simulator)", handler.liquidations());
         emit log_named_uint("cancels that released", handler.cancelsReleased());
         emit log_named_uint("USDC gifts sent to the HyperCore account", handler.usdcGiftCount());
+        emit log_named_uint("calls in which an unseen deposit read landed (R3-R5)", handler.inFlightReadLandedInCall());
         emit log_named_uint("platform trading fees charged (USDC, 6 dp)", handler.tradeFeesCharged());
         emit log_named_uint("fee drain attempts (oversized reduce-only orders, churn)", handler.feeDrainAttempts());
         emit log_named_uint("largest trading fee one call charged (USDC, 6 dp)", handler.maxFeeSeen());

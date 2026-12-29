@@ -132,6 +132,10 @@ contract StrictRandomHandler is Test {
         uint256 ordersBefore;
         bytes32 balancesBefore;
         uint256 trackedBefore;
+        /// @dev USDC sent to HyperCore before the call and whether it was sent in an earlier block (so the NAV may
+        ///      read it landed inside the call, R3-R5).
+        uint256 pendingBefore;
+        bool pendingStale;
         // accumulated from the call's events
         int256 depNet;
         uint256 minted;
@@ -193,6 +197,8 @@ contract StrictRandomHandler is Test {
     /// @dev Measured closing costs not checked against their round's orders because of such late orders.
     uint256 public measuredAfterLateOrders;
     uint256 public donations;
+    /// @dev Calls in which USDC sent to HyperCore in an earlier block went from reading unseen to landed (R3-R5).
+    uint256 public inFlightReadLandedInCall;
     uint256 public lastDonationBlock;
     uint256 public lastUsdcDonationBlock;
     /// @dev Simulator rounding the perp fills of the current block span may add to the NAV (see SimHyperCore).
@@ -846,6 +852,8 @@ contract StrictRandomHandler is Test {
         } catch {}
         if (c.outsider) c.balancesBefore = _balancesHash();
         c.trackedBefore = _trackedMask();
+        c.pendingBefore = vault.pendingToCore();
+        c.pendingStale = c.pendingBefore != 0 && vault.pendingToCoreBlock() < block.number;
     }
 
     function _parse(Vm.Log[] memory logs) internal {
@@ -1165,6 +1173,20 @@ contract StrictRandomHandler is Test {
         int256 expected = c.depNet - owedDelta - int256(c.paid) - int256(c.setAside) + _trackedChange();
         int256 diff = navAfter - c.navBefore - expected;
         int256 tol = int256(4 + c.events);
+        // R3-R5: USDC sent to HyperCore in an earlier block that reads unseen before the call (the account fell under
+        // its landing mark since the credit: a loss, an oracle move on a tracked token) is counted in the NAV on top
+        // of the account that holds it. A call that lifts the account back over the mark without a settlement (a spot
+        // buy tracking a token the account held: `_openOn` runs after `_checkOrder` settled) reads it landed, and the
+        // NAV drops by exactly that amount inside the call; the across-block check gives the same slack. Allowed once,
+        // for exactly the amount, and counted; the price check then starts from the NAV without it.
+        if (c.pendingStale && diff + int256(c.pendingBefore) <= tol && diff + int256(c.pendingBefore) >= -tol) {
+            inFlightReadLandedInCall++;
+            diff += int256(c.pendingBefore);
+            c.navBefore -= int256(c.pendingBefore);
+            c.priceBefore = c.navBefore > 0 && c.supplyBefore > 0
+                ? Math.mulDiv(uint256(c.navBefore), PRICE_SCALE, c.supplyBefore)
+                : 0;
+        }
         if (diff > tol || diff < -tol) {
             _record(
                 "conservation in a call",

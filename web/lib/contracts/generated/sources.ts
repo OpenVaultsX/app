@@ -25,7 +25,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "_addExposure": {
     "file": "src/OpenVaultOps.sol",
-    "line": 251,
+    "line": 261,
     "sig": "function _addExposure(uint256 notional, uint256 nav, uint8 tif) internal"
   },
   "_addHolder": {
@@ -320,13 +320,18 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "_openOn": {
     "file": "src/OpenVaultOps.sol",
-    "line": 270,
+    "line": 280,
     "sig": "function _openOn(uint32 asset, bool perp, uint256 notional, uint8 tif, uint128 cloid) internal"
   },
   "_oracleLost": {
     "file": "src/libraries/CoreOrders.sol",
     "line": 480,
     "sig": "function _oracleLost(TrackedSpot[] storage spots, uint64 token) private view returns (bool)"
+  },
+  "_orderNav": {
+    "file": "src/OpenVaultOps.sol",
+    "line": 251,
+    "sig": "function _orderNav(bool settle) private returns (int256 nav)"
   },
   "_overdue": {
     "file": "src/OpenVaultStop.sol",
@@ -2525,7 +2530,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "invariant_strictRandom": {
     "file": "test/invariant/StrictRandomInvariants.t.sol",
-    "line": 296,
+    "line": 297,
     "sig": "function invariant_strictRandom() public view"
   },
   "invariant_supplyIsAccountedFor": {
@@ -3455,7 +3460,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "OpenVaultOps._addExposure": {
     "file": "src/OpenVaultOps.sol",
-    "line": 251,
+    "line": 261,
     "sig": "function _addExposure(uint256 notional, uint256 nav, uint8 tif) internal"
   },
   "OpenVaultOps._chargeTradeFee": {
@@ -3480,8 +3485,13 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "OpenVaultOps._openOn": {
     "file": "src/OpenVaultOps.sol",
-    "line": 270,
+    "line": 280,
     "sig": "function _openOn(uint32 asset, bool perp, uint256 notional, uint8 tif, uint128 cloid) internal"
+  },
+  "OpenVaultOps._orderNav": {
+    "file": "src/OpenVaultOps.sol",
+    "line": 251,
+    "sig": "function _orderNav(bool settle) private returns (int256 nav)"
   },
   "OpenVaultOps._tradeFeeShares": {
     "file": "src/OpenVaultOps.sol",
@@ -3500,7 +3510,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "OpenVaultOps.cancelOrder": {
     "file": "src/OpenVaultOps.sol",
-    "line": 294,
+    "line": 304,
     "sig": "function cancelOrder(uint32 asset, uint128 cloid) external whenActivated"
   },
   "OpenVaultOps.deployToCore": {
@@ -3515,12 +3525,12 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "OpenVaultOps.moveDexUsdc": {
     "file": "src/OpenVaultOps.sol",
-    "line": 322,
+    "line": 332,
     "sig": "function moveDexUsdc(uint32 dex, uint64 usd, bool toDex) external notEmergency whenActivated"
   },
   "OpenVaultOps.moveUsdc": {
     "file": "src/OpenVaultOps.sol",
-    "line": 338,
+    "line": 348,
     "sig": "function moveUsdc(uint64 usd, bool toPerp) external notEmergency whenActivated"
   },
   "OpenVaultOps.placeOrder": {
@@ -4748,6 +4758,46 @@ export const SOURCES: Record<string, SourceRef> = {
     "line": 68,
     "sig": "function test_fixed_leaderCannotRelockTheReferrersOwnDeposit() public"
   },
+  "R8CampaignReproTest": {
+    "file": "test/review8/R8_CampaignRepro.t.sol",
+    "line": 21,
+    "sig": "contract R8CampaignReproTest is StrictRandomBase"
+  },
+  "R8CampaignReproTest.test_fixed_campaignCounterexample_trackingATokenReadsTheDepositLandedInsideTheCall": {
+    "file": "test/review8/R8_CampaignRepro.t.sol",
+    "line": 114,
+    "sig": "function test_fixed_campaignCounterexample_trackingATokenReadsTheDepositLandedInsideTheCall() public"
+  },
+  "R8CampaignReproTest.test_theDepositReadsUnseenAgainAfterALoss": {
+    "file": "test/review8/R8_CampaignRepro.t.sol",
+    "line": 100,
+    "sig": "function test_theDepositReadsUnseenAgainAfterALoss() public"
+  },
+  "R8UnseenDepositSizingTest": {
+    "file": "test/review8/R8_UnseenDepositSizing.t.sol",
+    "line": 24,
+    "sig": "contract R8UnseenDepositSizingTest is StrictRandomBase"
+  },
+  "R8UnseenDepositSizingTest.test_control_depositLanded_orderSizedOnTheWholeNav": {
+    "file": "test/review8/R8_UnseenDepositSizing.t.sol",
+    "line": 84,
+    "sig": "function test_control_depositLanded_orderSizedOnTheWholeNav() public"
+  },
+  "R8UnseenDepositSizingTest.test_fixed_R8_2_lateCredit_orderSizedWithoutTheDepositUntilItShows": {
+    "file": "test/review8/R8_UnseenDepositSizing.t.sol",
+    "line": 101,
+    "sig": "function test_fixed_R8_2_lateCredit_orderSizedWithoutTheDepositUntilItShows() public"
+  },
+  "R8UnseenDepositSizingTest.test_fixed_R8_2_orderNotSizedOnADepositThatReadsUnseenAfterALoss": {
+    "file": "test/review8/R8_UnseenDepositSizing.t.sol",
+    "line": 58,
+    "sig": "function test_fixed_R8_2_orderNotSizedOnADepositThatReadsUnseenAfterALoss() public"
+  },
+  "R8UnseenDepositSizingTest.test_sendBlock_orderSizedWithTheDeposit": {
+    "file": "test/review8/R8_UnseenDepositSizing.t.sol",
+    "line": 129,
+    "sig": "function test_sendBlock_orderSizedWithTheDeposit() public"
+  },
   "rawBase": {
     "file": "src/types/VaultTypes.sol",
     "line": 277,
@@ -5965,27 +6015,27 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "StrictRandomInvariantTest": {
     "file": "test/invariant/StrictRandomInvariants.t.sol",
-    "line": 254,
+    "line": 255,
     "sig": "contract StrictRandomInvariantTest is StrictRandomBase"
   },
   "StrictRandomInvariantTest.invariant_strictRandom": {
     "file": "test/invariant/StrictRandomInvariants.t.sol",
-    "line": 296,
+    "line": 297,
     "sig": "function invariant_strictRandom() public view"
   },
   "StrictRandomInvariantTest.test_coverage_seededRandomWalk": {
     "file": "test/invariant/StrictRandomInvariants.t.sol",
-    "line": 312,
+    "line": 313,
     "sig": "function test_coverage_seededRandomWalk() public"
   },
   "StrictRandomInvariantTest.test_sanity_manyMarketsChunkedRoundStopAndDistribution": {
     "file": "test/invariant/StrictRandomInvariants.t.sol",
-    "line": 361,
+    "line": 362,
     "sig": "function test_sanity_manyMarketsChunkedRoundStopAndDistribution() public"
   },
   "StrictRandomInvariantTest.test_sanity_usdcGiftInsideAMeasurementIsChecked": {
     "file": "test/invariant/StrictRandomInvariants.t.sol",
-    "line": 385,
+    "line": 386,
     "sig": "function test_sanity_usdcGiftInsideAMeasurementIsChecked() public"
   },
   "StrictRandomRegressionsTest": {
@@ -6348,6 +6398,11 @@ export const SOURCES: Record<string, SourceRef> = {
     "line": 173,
     "sig": "function test_control_closesAtTheMark_holdIsRefunded() public"
   },
+  "test_control_depositLanded_orderSizedOnTheWholeNav": {
+    "file": "test/review8/R8_UnseenDepositSizing.t.sol",
+    "line": 84,
+    "sig": "function test_control_depositLanded_orderSizedOnTheWholeNav() public"
+  },
   "test_control_oneCallListingEveryMarket_growsOneSlice": {
     "file": "test/review7/R7_AgentSplitGrowth.t.sol",
     "line": 128,
@@ -6395,7 +6450,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "test_coverage_seededRandomWalk": {
     "file": "test/invariant/StrictRandomInvariants.t.sol",
-    "line": 312,
+    "line": 313,
     "sig": "function test_coverage_seededRandomWalk() public"
   },
   "test_createVault_activatesCoreAccount": {
@@ -6787,6 +6842,11 @@ export const SOURCES: Record<string, SourceRef> = {
     "file": "test/review3/R3_CampaignRepro.t.sol",
     "line": 37,
     "sig": "function test_fixed_campaignCounterexample_paidByTheLongerDrive() public"
+  },
+  "test_fixed_campaignCounterexample_trackingATokenReadsTheDepositLandedInsideTheCall": {
+    "file": "test/review8/R8_CampaignRepro.t.sol",
+    "line": 114,
+    "sig": "function test_fixed_campaignCounterexample_trackingATokenReadsTheDepositLandedInsideTheCall() public"
   },
   "test_fixed_campaignCounterexample_unsellableTokenDoesNotStrandTheLastLeaver": {
     "file": "test/review4/R4_CampaignRepro.t.sol",
@@ -7317,6 +7377,16 @@ export const SOURCES: Record<string, SourceRef> = {
     "file": "test/review3/R3_InFlightMisread.t.sol",
     "line": 88,
     "sig": "function test_fixed_R3_2_usdcGiftDoesNotLiftTheGuard() public"
+  },
+  "test_fixed_R8_2_lateCredit_orderSizedWithoutTheDepositUntilItShows": {
+    "file": "test/review8/R8_UnseenDepositSizing.t.sol",
+    "line": 101,
+    "sig": "function test_fixed_R8_2_lateCredit_orderSizedWithoutTheDepositUntilItShows() public"
+  },
+  "test_fixed_R8_2_orderNotSizedOnADepositThatReadsUnseenAfterALoss": {
+    "file": "test/review8/R8_UnseenDepositSizing.t.sol",
+    "line": 58,
+    "sig": "function test_fixed_R8_2_orderNotSizedOnADepositThatReadsUnseenAfterALoss() public"
   },
   "test_fixed_reactivateSpot_anyone_aboveDustOnly": {
     "file": "test/review2/R2_Fixes.t.sol",
@@ -8260,12 +8330,12 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "test_sanity_manyMarketsChunkedRoundStopAndDistribution": {
     "file": "test/invariant/StrictRandomInvariants.t.sol",
-    "line": 361,
+    "line": 362,
     "sig": "function test_sanity_manyMarketsChunkedRoundStopAndDistribution() public"
   },
   "test_sanity_usdcGiftInsideAMeasurementIsChecked": {
     "file": "test/invariant/StrictRandomInvariants.t.sol",
-    "line": 385,
+    "line": 386,
     "sig": "function test_sanity_usdcGiftInsideAMeasurementIsChecked() public"
   },
   "test_seedCreditedOnTimeGivesNoGain": {
@@ -8287,6 +8357,11 @@ export const SOURCES: Record<string, SourceRef> = {
     "file": "test/WithdrawalClosing.t.sol",
     "line": 152,
     "sig": "function test_sellsSpotAndExitsHlpByTheSameShare() public"
+  },
+  "test_sendBlock_orderSizedWithTheDeposit": {
+    "file": "test/review8/R8_UnseenDepositSizing.t.sol",
+    "line": 129,
+    "sig": "function test_sendBlock_orderSizedWithTheDeposit() public"
   },
   "test_set_changesOnlyTheGivenKeys": {
     "file": "test/VaultProfileRegistry.t.sol",
@@ -8497,6 +8572,11 @@ export const SOURCES: Record<string, SourceRef> = {
     "file": "test/ReferralTerms.t.sol",
     "line": 148,
     "sig": "function test_terms_changeReachesExistingBindings() public"
+  },
+  "test_theDepositReadsUnseenAgainAfterALoss": {
+    "file": "test/review8/R8_CampaignRepro.t.sol",
+    "line": 100,
+    "sig": "function test_theDepositReadsUnseenAgainAfterALoss() public"
   },
   "test_tinyWithdrawalClosesOnlyItsOwnPart": {
     "file": "test/ReviewFixes.t.sol",
