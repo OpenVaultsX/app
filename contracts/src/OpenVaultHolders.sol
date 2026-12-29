@@ -95,17 +95,25 @@ contract OpenVaultHolders is OpenVaultBase {
         if (assets == 0) revert ZeroAmount();
         // A tracked token whose oracle fails counts as zero: shares sold meanwhile would be too cheap.
         if (!CoreValuation.spotOraclesOk(_trackedSpots)) revert OracleUnavailable();
-        int256 core = _coreValue();
+        // The NAV walk also gives the tracked token value no sale can take (`stuck`, as a withdrawal's does).
+        (int256 core,,, uint256 stuck) = CoreValuation.valueAndClosable(_perpDexes, _trackedSpots, _coreVaults);
         (uint256 nav, uint256 supply,) = _syncAt(core);
         // Closing costs held back from withdrawals count in full, as if they all stayed: the conservative side for
         // the holders already in, since part comes back to the leavers as refunds. A deposit priced below it could be
         // timed just before a kept hold settles and take part of it; priced at it, the depositor pays at most their
         // share of what is later refunded, which `quotePrices` shows. Held perps count at the side worse for the
         // depositor (longs at the higher of mark and oracle, shorts at the lower), so shares never sell below fair
-        // value on a pushed mark (strict mode; an Agent-mode vault holds no active list). Like a withdrawal, it
-        // reverts while the vault is worth nothing at the side worse for a leaver.
-        (uint256 up, uint256 down,) = CoreValuation.markSkew(_active);
-        if (nav <= down) revert VaultInsolvent();
+        // value on a pushed mark (strict mode; an Agent-mode vault holds no active list). Like a withdrawal and
+        // `quotePrices`, it reverts while the vault is worth nothing at the side worse for a leaver: the mark skew and
+        // the tracked token value no sale can take both off the NAV (`CoreValuation.quoteSkew`'s `down`; review 6: a
+        // vault worth its dust alone took deposits priced on the dust). The price itself counts the dust (the `up`
+        // side), as before.
+        uint256 up;
+        {
+            uint256 down;
+            (up, down,) = CoreValuation.markSkew(_active);
+            if (nav <= down + stuck) revert VaultInsolvent();
+        }
         nav += totalHeld + up;
         uint256 price = Math.mulDiv(nav, PRICE_SCALE, supply);
         if (price > maxPrice) revert Slippage(maxPrice, price);
