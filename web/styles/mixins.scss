@@ -219,12 +219,19 @@
   }
 }
 
-/// A row that opens something: a faint wash under the pointer.
-@mixin clickRow {
+/// A row that opens something: a faint wash under the pointer, on its cells, or on the row itself (`$cells: null`)
+/// when it is one element, as a button laid out as a grid.
+@mixin clickRow($cells: td) {
   cursor: pointer;
 
-  &:hover td {
-    background: color-mix(in srgb, variables.$text 2%, transparent);
+  @if $cells {
+    &:hover #{$cells} {
+      background: color-mix(in srgb, variables.$text 2%, transparent);
+    }
+  } @else {
+    &:hover {
+      background: color-mix(in srgb, variables.$text 2%, transparent);
+    }
   }
 }
 

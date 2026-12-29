@@ -147,14 +147,10 @@
   color: variables.$text;
   font-size: inherit;
   text-align: left;
-  cursor: pointer;
+  @include mixins.clickRow(null);
 
   &:last-child {
     border-bottom: 0;
-  }
-
-  &:hover {
-    background: variables.$surfaceRaised;
   }
 
   // Inside the row: the table's edges would cut a frame around it.
@@ -275,10 +271,4 @@
     overflow: hidden;
     text-overflow: ellipsis;
   }
-}
-
-.empty {
-  margin: 0;
-  padding: variables.$space4;
-  color: variables.$textMuted;
 }

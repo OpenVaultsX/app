@@ -4,6 +4,8 @@ import React, { useMemo, useState } from 'react';
 import clsx from 'clsx';
 import { useTranslations } from 'next-intl';
 
+import { majorMarkets } from '@/lib/create/draft';
+import { perpRoom } from '@/lib/create/formMath';
 import type { MarketRowStats } from '@/lib/hooks/useMarketData';
 import { coinIconNames } from '@/lib/hyperliquid/coinIcon';
 import type { MarketKind } from '@/lib/hyperliquid/precision';
@@ -11,11 +13,9 @@ import { hip3DexOf, type Market } from '@/lib/types/market';
 import { formatCompactUsd, formatPct, formatPrice } from '@/lib/utils/format';
 import CheckIcon from '@/ui/CheckIcon/CheckIcon';
 import CoinIcon from '@/ui/CoinIcon/CoinIcon';
+import EmptyState from '@/ui/EmptyState/EmptyState';
 import Input from '@/ui/Input/Input';
 import Tabs from '@/ui/Tabs/Tabs';
-
-import { majorMarkets } from '@/lib/create/draft';
-import { perpRoom } from '@/lib/create/formMath';
 
 import styles from './MarketPicker.module.scss';
 
@@ -259,9 +259,7 @@ const MarketPicker: React.FC<{
             );
           })}
           {shown.length === 0 ? (
-            <p className={styles.empty}>
-              {rows.length === 0 ? t(kind === 'spot' ? 'spotNone' : 'none') : t('noMatch')}
-            </p>
+            <EmptyState>{rows.length === 0 ? t(kind === 'spot' ? 'spotNone' : 'none') : t('noMatch')}</EmptyState>
           ) : null}
         </div>
       </div>
