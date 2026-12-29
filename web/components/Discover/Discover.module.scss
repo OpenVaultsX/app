@@ -819,15 +819,6 @@
   @include mixins.clickRow;
 }
 
-.vn {
-  @include mixins.vaultName;
-
-  span {
-    font-size: variables.$textSizeXS;
-    color: var(--app-faint);
-  }
-}
-
 .rowActs {
   @include mixins.rowActions;
 }

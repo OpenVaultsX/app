@@ -7,11 +7,10 @@ import type { Address } from 'viem';
 
 import { vaultHref } from '@/components/AppShell/appPaths';
 import PositionsTable from '@/components/Positions/PositionsTable';
-import InkDot from '@/components/VaultArt/InkDot';
 import TradesTable, { useTradesClock } from '@/components/Trades/TradesTable';
 import { LeaderMark, ModeTag } from '@/components/VaultBits/VaultBits';
+import VaultName from '@/components/VaultBits/VaultName';
 import WithdrawalsPanel from '@/components/WithdrawalsPanel/WithdrawalsPanel';
-import { Link } from '@/i18n/routing';
 import { explorerUrl, feeHolders } from '@/lib/config/network';
 import { factoryConstants as F } from '@/lib/contracts/generated/constants';
 import {
@@ -525,17 +524,12 @@ const Leader: React.FC<Props> = ({ details, stat, all }) => {
               {others.map((o) => (
                 <tr key={o.address}>
                   <td>
-                    <Link
+                    <VaultName
+                      vault={o}
                       href={vaultHref(o)}
-                      className={styles.vn}
-                    >
-                      <InkDot
-                        seed={o.address}
-                        monthReturn={o.month}
-                      />
-                      <b>{o.name}</b>
-                      <ModeTag vault={o} />
-                    </Link>
+                      cellLink
+                      beside={<ModeTag vault={o} />}
+                    />
                   </td>
                   <td className={clsx(styles.n, o.stopped ? styles.dn : (o.month ?? 0) >= 0 ? styles.up : styles.dn)}>
                     {o.stopped ? t('leader.stopped') : hasMonth(o) ? formatSignedFraction(o.month, 1) : t('leader.new')}

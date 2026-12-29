@@ -4,9 +4,8 @@ import React from 'react';
 import { useTranslations } from 'next-intl';
 
 import { vaultHref } from '@/components/AppShell/appPaths';
-import InkDot from '@/components/VaultArt/InkDot';
 import { ModeTag } from '@/components/VaultBits/VaultBits';
-import { Link } from '@/i18n/routing';
+import VaultName from '@/components/VaultBits/VaultName';
 import { explorerUrl } from '@/lib/config/network';
 import { testCases } from '@/lib/config/testCases';
 import { useVaultStats } from '@/lib/hooks/useVaultStats';
@@ -53,19 +52,16 @@ const TestCases: React.FC = () => {
                   return (
                     <tr key={c.address}>
                       <td>
-                        <Link
+                        <VaultName
+                          vault={{
+                            address: c.address,
+                            name: stat?.name ?? shortAddress(c.address),
+                            month: stat?.month ?? null,
+                          }}
                           href={vaultHref({ address: c.address, mode: stat?.mode ?? 'public' })}
-                          className={styles.vn}
-                        >
-                          <InkDot
-                            seed={c.address}
-                            monthReturn={stat?.month ?? null}
-                          />
-                          <span>
-                            <b>{stat?.name ?? shortAddress(c.address)}</b>
-                            {stat ? <ModeTag vault={stat} /> : null}
-                          </span>
-                        </Link>
+                          cellLink
+                          sub={stat ? <ModeTag vault={stat} /> : null}
+                        />
                       </td>
                       <td>{c.scenario}</td>
                       <td className={styles.muted}>{c.note}</td>

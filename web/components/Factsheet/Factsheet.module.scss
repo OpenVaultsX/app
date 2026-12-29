@@ -445,10 +445,6 @@
   }
 }
 
-.vn {
-  @include mixins.vaultName(24px, 10px);
-}
-
 // Protected by the contract
 
 // Role-dependent blocks before the wallet has reconnected: the same box, nothing visible in it.

@@ -13,6 +13,7 @@ import WithdrawProgress from '@/components/Ticket/WithdrawProgress';
 import KeyFigure, { KeyStrip } from '@/components/KeyFigure/KeyFigure';
 import InkDot from '@/components/VaultArt/InkDot';
 import { leaderName, ModeTag } from '@/components/VaultBits/VaultBits';
+import VaultName from '@/components/VaultBits/VaultName';
 import { Link } from '@/i18n/routing';
 import { openVaultAbi } from '@/lib/contracts';
 import { useNow } from '@/lib/hooks/useNow';
@@ -217,21 +218,16 @@ const Portfolio: React.FC = () => {
                     return (
                       <tr key={vault.address}>
                         <td>
-                          <Link
+                          <VaultName
+                            vault={vault}
                             href={vaultHref(vault)}
-                            className={styles.vn}
-                          >
-                            <InkDot
-                              seed={vault.address}
-                              monthReturn={vault.month}
-                            />
-                            <div>
-                              <b>{vault.name}</b>
-                              <span>
+                            cellLink
+                            sub={
+                              <>
                                 {leaderName(vault)} <ModeTag vault={vault} />
-                              </span>
-                            </div>
-                          </Link>
+                              </>
+                            }
+                          />
                         </td>
                         <td className={styles.n}>{result ? formatUsdValue(result.putIn - result.takenOut) : '—'}</td>
                         <td className={styles.n}>{formatUsdValue(value)}</td>
@@ -309,21 +305,12 @@ const Portfolio: React.FC = () => {
                 {led.map((v) => (
                   <tr key={v.address}>
                     <td>
-                      <Link
+                      <VaultName
+                        vault={v}
                         href={vaultHref(v)}
-                        className={styles.vn}
-                      >
-                        <InkDot
-                          seed={v.address}
-                          monthReturn={v.month}
-                        />
-                        <div>
-                          <b>{v.name}</b>
-                          <span>
-                            <ModeTag vault={v} />
-                          </span>
-                        </div>
-                      </Link>
+                        cellLink
+                        sub={<ModeTag vault={v} />}
+                      />
                     </td>
                     <td className={styles.n}>{formatCompactUsd(v.tvl)}</td>
                     <td className={styles.n}>{t('led.depositors', { count: v.depositors ?? 0 })}</td>

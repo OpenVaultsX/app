@@ -82,17 +82,6 @@
   }
 }
 
-.vn {
-  @include mixins.vaultName(26px, 10px);
-  min-width: 0;
-
-  small {
-    color: var(--app-faint);
-    font-size: variables.$textSizeXS;
-    font-weight: variables.$weightRegular;
-  }
-}
-
 .spark {
   display: block;
   width: 140px;

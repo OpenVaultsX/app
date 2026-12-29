@@ -102,15 +102,12 @@
   @include mixins.clickRow;
 }
 
-.vn {
-  @include mixins.vaultName;
-
-  b {
-    overflow: hidden;
-    max-width: 220px;
-    white-space: nowrap;
-    text-overflow: ellipsis;
-  }
+// The vault cell (VaultName) in this narrow column: a long name is cut, not wrapped.
+.vn b {
+  overflow: hidden;
+  max-width: 220px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 
 .empty {

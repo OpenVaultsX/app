@@ -86,15 +86,6 @@
   @include mixins.dataTable($row: 48px);
 }
 
-.vn {
-  @include mixins.vaultName;
-
-  span {
-    font-size: variables.$textSizeXS;
-    color: var(--app-faint);
-  }
-}
-
 .dcell {
   @include mixins.meterCell;
 }
