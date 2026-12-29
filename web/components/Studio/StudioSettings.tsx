@@ -16,7 +16,7 @@ import { useStopArgs } from '@/lib/hooks/useStopArgs';
 import { useVaultActions } from '@/lib/hooks/useVaultActions';
 import { marketLabel } from '@/lib/types/market';
 import { TradingMode } from '@/lib/types/vault';
-import { DATE_LOCALE, formatBps, formatDuration, shortAddress } from '@/lib/utils/format';
+import { formatBps, formatDate, formatDuration, shortAddress } from '@/lib/utils/format';
 import { exposureCap } from '@/lib/vaults/discover';
 import { drawdownStopOff } from '@/lib/vaults/math';
 import Button, { buttonClass } from '@/ui/Button/Button';
@@ -62,10 +62,7 @@ const StudioSettings: React.FC<StudioProps> = ({ vault, details, stat }) => {
           [t('terms.orderCap'), t('terms.orderCapValue', { pct: formatBps(details.maxOrderNotionalBps) })],
         ] as [string, React.ReactNode][])
       : []),
-    [
-      t('terms.created'),
-      stat?.createdAt ? new Date(stat.createdAt * 1000).toLocaleDateString(DATE_LOCALE, { dateStyle: 'medium' }) : '—',
-    ],
+    [t('terms.created'), stat?.createdAt ? formatDate(stat.createdAt * 1000) : '—'],
     [
       t('terms.contract'),
       explorer ? (

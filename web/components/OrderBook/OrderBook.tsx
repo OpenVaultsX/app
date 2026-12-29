@@ -8,6 +8,8 @@ import { useOrderBook, useTrades, type Book } from '@/lib/hooks/useMarketData';
 import type { SizeUnit } from '@/lib/types/market';
 import { NUMBER_LOCALE } from '@/lib/utils/format';
 
+import TabBar from '@/ui/TabBar/TabBar';
+
 import styles from './OrderBook.module.scss';
 
 const DEPTH = 11;
@@ -94,23 +96,13 @@ const OrderBook: React.FC<Props> = ({ coin, mid, aggregation, onAggregation, pri
 
   return (
     <div className={styles.panel}>
-      <div
-        className={styles.tabs}
-        role="tablist"
-      >
-        {(['book', 'trades'] as const).map((value) => (
-          <button
-            key={value}
-            type="button"
-            role="tab"
-            aria-selected={view === value}
-            className={clsx(styles.tab, view === value && styles.active)}
-            onClick={() => setView(value)}
-          >
-            {t(value === 'book' ? 'book' : 'trades')}
-          </button>
-        ))}
-      </div>
+      <TabBar
+        size="dense"
+        fill
+        value={view}
+        options={(['book', 'trades'] as const).map((value) => ({ value, label: t(value) }))}
+        onChange={setView}
+      />
 
       {view === 'book' ? (
         <div className={styles.book}>

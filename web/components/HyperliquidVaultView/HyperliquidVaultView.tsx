@@ -7,8 +7,8 @@ import type { Address } from 'viem';
 
 import fs from '@/components/Factsheet/Factsheet.module.scss';
 import HistoryChart from '@/components/Factsheet/HistoryChart';
-import KeyFigure from '@/components/Factsheet/KeyFigure';
-import PositionsTable from '@/components/Factsheet/PositionsTable';
+import KeyFigure, { KeyStrip } from '@/components/KeyFigure/KeyFigure';
+import PositionsTable from '@/components/Positions/PositionsTable';
 import { useSyncReport } from '@/components/SyncStatus/SyncStatus';
 import TradesTable, { useTradesClock } from '@/components/Trades/TradesTable';
 import InkDot from '@/components/VaultArt/InkDot';
@@ -39,7 +39,10 @@ import { depositorsText } from '@/lib/vaults/discover';
 import { depositStateOfDetails } from '@/lib/vaults/depositGate';
 import { DAY } from '@/lib/vaults/stats';
 import Button, { buttonClass } from '@/ui/Button/Button';
+import TabBar from '@/ui/TabBar/TabBar';
+import Tag from '@/ui/Tag/Tag';
 
+import EmptyState from '@/ui/EmptyState/EmptyState';
 import styles from './HyperliquidVaultView.module.scss';
 
 const TABS = ['positions', 'trades', 'depositors', 'about'] as const;
@@ -111,7 +114,10 @@ const HyperliquidVaultView: React.FC<{ vault: Address }> = ({ vault }) => {
   const positions = detail.account?.positions ?? [];
 
   const keys = (
-    <dl className={clsx(fs.kstrip, styles.keys)}>
+    <KeyStrip
+      columns={9}
+      className={styles.keys}
+    >
       <KeyFigure
         label={tf('k.tvl')}
         value={formatCompactUsd(tvl)}
@@ -178,7 +184,7 @@ const HyperliquidVaultView: React.FC<{ vault: Address }> = ({ vault }) => {
         }
         hint={hint(stat, 'ageDays')}
       />
-    </dl>
+    </KeyStrip>
   );
 
   return (
@@ -206,9 +212,9 @@ const HyperliquidVaultView: React.FC<{ vault: Address }> = ({ vault }) => {
             <span title={t('native')}>
               <ModeTag vault={{ mode: 'hyperliquid' }} />
             </span>
-            <span className={fs.pill}>{child ? t('childVault') : protocol ? t('protocol') : t('leaderVault')}</span>
-            <span
-              className={clsx(fs.pill, deposits.state !== 'open' && fs.pillStop)}
+            <Tag tone="accent">{child ? t('childVault') : protocol ? t('protocol') : t('leaderVault')}</Tag>
+            <Tag
+              tone={deposits.state === 'open' ? 'accent' : 'down'}
               title={deposits.reason ? depositReason({ depositReason: deposits.reason }) : undefined}
             >
               {deposits.state === 'closed'
@@ -218,7 +224,7 @@ const HyperliquidVaultView: React.FC<{ vault: Address }> = ({ vault }) => {
                   : deposits.state === 'unknown'
                     ? t('checking')
                     : t('open')}
-            </span>
+            </Tag>
           </div>
         </div>
         <div className={fs.vacts}>
@@ -244,11 +250,7 @@ const HyperliquidVaultView: React.FC<{ vault: Address }> = ({ vault }) => {
             valueLabel={tc('accountValue')}
             ariaLabel={t('chartAria', { name: data.name })}
             note={(period, mode) => (period === 'allTime' && mode !== 'value' ? t('chartNote') : null)}
-            empty={
-              <div className={fs.empty}>
-                <h3>{t('noHistory')}</h3>
-              </div>
-            }
+            empty={<EmptyState title={t('noHistory')} />}
           />
         </section>
         <aside
@@ -256,8 +258,7 @@ const HyperliquidVaultView: React.FC<{ vault: Address }> = ({ vault }) => {
           aria-label={t('wayIn')}
         >
           {child ? (
-            <div className={fs.empty}>
-              <h3>{t('childVault')}</h3>
+            <EmptyState title={t('childVault')}>
               <p className={fs.note}>{t('childNote', { name: data.name })}</p>
               {parentOfChild ? (
                 <p className={fs.note}>
@@ -269,7 +270,7 @@ const HyperliquidVaultView: React.FC<{ vault: Address }> = ({ vault }) => {
                   </a>
                 </p>
               ) : null}
-            </div>
+            </EmptyState>
           ) : (
             <WrapperPanel
               target={vault}
@@ -280,23 +281,12 @@ const HyperliquidVaultView: React.FC<{ vault: Address }> = ({ vault }) => {
         </aside>
         {keys}
         <section className={styles.tabs}>
-          <div
+          <TabBar
             className={fs.tabs}
-            role="tablist"
-          >
-            {tabs.map((k) => (
-              <button
-                key={k}
-                type="button"
-                role="tab"
-                aria-selected={tab === k}
-                className={clsx(tab === k && fs.on)}
-                onClick={() => setTab(k)}
-              >
-                {t(`tabs.${k}`)}
-              </button>
-            ))}
-          </div>
+            value={tab}
+            options={tabs.map((k) => ({ value: k, label: t(`tabs.${k}`) }))}
+            onChange={setTab}
+          />
           <div
             className={fs.tpane}
             role="tabpanel"
@@ -305,9 +295,7 @@ const HyperliquidVaultView: React.FC<{ vault: Address }> = ({ vault }) => {
               positions.length ? (
                 <PositionsTable positions={positions} />
               ) : (
-                <div className={fs.empty}>
-                  <h3>{detail.account === null ? t('loading') : tf('pos.none')}</h3>
-                </div>
+                <EmptyState title={detail.account === null ? t('loading') : tf('pos.none')} />
               )
             ) : null}
             {tab === 'trades' ? (
@@ -333,11 +321,7 @@ const HyperliquidVaultView: React.FC<{ vault: Address }> = ({ vault }) => {
                 ) : null}
               </div>
             ) : null}
-            {tab === 'depositors' && child ? (
-              <div className={fs.empty}>
-                <h3>{t('dep.child')}</h3>
-              </div>
-            ) : null}
+            {tab === 'depositors' && child ? <EmptyState title={t('dep.child')} /> : null}
             {tab === 'depositors' && !child && fullList ? (
               fullList.length ? (
                 <div className={fs.tw}>
@@ -401,15 +385,11 @@ const HyperliquidVaultView: React.FC<{ vault: Address }> = ({ vault }) => {
                   {!ledger && capped ? <p className={fs.note}>{t('followersCapped')}</p> : null}
                 </div>
               ) : (
-                <div className={fs.empty}>
-                  <h3>{t('dep.none')}</h3>
-                </div>
+                <EmptyState title={t('dep.none')} />
               )
             ) : null}
             {tab === 'depositors' && !child && !fullList ? (
-              <div className={fs.empty}>
-                <h3>{depositorPages.failed ? t('dep.none') : t('loading')}</h3>
-              </div>
+              <EmptyState title={depositorPages.failed ? t('dep.none') : t('loading')} />
             ) : null}
             {tab === 'about' ? (
               <div className={styles.about}>

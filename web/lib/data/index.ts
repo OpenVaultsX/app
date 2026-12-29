@@ -16,6 +16,7 @@ export {
 } from './apply';
 export { directPathEnabled } from './gate';
 export { capPerVault } from './trades';
+export { fillsToTradeRows } from './fills';
 export { configuredSources } from './entities';
 export {
   DEPOSITOR_PAGE,

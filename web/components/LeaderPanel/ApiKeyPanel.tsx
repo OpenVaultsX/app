@@ -22,7 +22,7 @@ import {
 import { getInfoClient } from '@/lib/hyperliquid/clients';
 import { applyReferral } from '@/lib/hyperliquid/referral';
 import { REVEAL_MS, revealWindow } from '@/lib/hyperliquid/reveal';
-import { DATE_LOCALE, shortAddress } from '@/lib/utils/format';
+import { formatDate, shortAddress } from '@/lib/utils/format';
 import { keyExpiry } from '@/lib/vaults/leader';
 import Button from '@/ui/Button/Button';
 import Card from '@/ui/Card/Card';
@@ -60,7 +60,7 @@ const ApiKeyPanel: React.FC<Props> = ({ vault, details }) => {
     queryFn: () => getInfoClient().extraAgents({ user: vault }),
   });
   const expiry = isLocal ? null : keyExpiry(agents.data, state.agent, now * 1000);
-  const expiresOn = (at: number) => new Date(at).toLocaleDateString(DATE_LOCALE, { dateStyle: 'medium' });
+  const expiresOn = formatDate;
 
   useEffect(() => {
     const read = () => {

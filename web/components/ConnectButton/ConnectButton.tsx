@@ -10,7 +10,7 @@ import { Link } from '@/i18n/routing';
 import { chain, explorerUrl } from '@/lib/config/network';
 import { useHydrated } from '@/lib/hooks/useHydrated';
 import { useHyperEvmBalances } from '@/lib/hooks/useHyperEvmBalances';
-import { formatUsd, shortAddress } from '@/lib/utils/format';
+import { formatCoinAmount, formatUsd, shortAddress } from '@/lib/utils/format';
 import Button from '@/ui/Button/Button';
 
 import styles from './ConnectButton.module.scss';
@@ -256,7 +256,7 @@ const ConnectButton: React.FC = () => {
             </dd>
             <dd>
               <span>HYPE</span>
-              <b>{hype !== undefined ? Number(formatEther(hype)).toFixed(3) : '—'}</b>
+              <b>{hype !== undefined ? formatCoinAmount(Number(formatEther(hype)), 4) : '—'}</b>
             </dd>
           </dl>
           <Link

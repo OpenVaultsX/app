@@ -6,9 +6,9 @@ import { useTranslations } from 'next-intl';
 import { useAccount } from 'wagmi';
 
 import { vaultHref } from '@/components/AppShell/appPaths';
-import InkDot from '@/components/VaultArt/InkDot';
 import { DepositAction, ModeTag, RiskBadge, SaveButton, useGapHint } from '@/components/VaultBits/VaultBits';
-import { Link, useRouter } from '@/i18n/routing';
+import VaultName from '@/components/VaultBits/VaultName';
+import { useRouter } from '@/i18n/routing';
 import {
   formatBps,
   formatCompactUsd,
@@ -109,27 +109,19 @@ const VaultTable: React.FC<{ vaults: VaultStats[]; period: Period; empty: React.
                   onClick={() => router.push(href)}
                 >
                   <td>
-                    <div className={styles.vn}>
-                      <InkDot
-                        seed={v.address}
-                        monthReturn={v.month}
-                      />
-                      <div>
-                        <Link
-                          href={href}
-                          onClick={(event) => event.stopPropagation()}
-                        >
-                          <b>{v.name}</b>
-                        </Link>
-                        <span>
+                    <VaultName
+                      vault={v}
+                      href={href}
+                      sub={
+                        <>
                           {shortAddress(v.leader)}{' '}
                           <ModeTag
                             vault={v}
                             you={you}
                           />
-                        </span>
-                      </div>
-                    </div>
+                        </>
+                      }
+                    />
                   </td>
                   <td>
                     <RiskBadge

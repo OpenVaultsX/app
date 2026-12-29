@@ -296,33 +296,9 @@ $bookColumn: 290px;
   height: 100%;
 }
 
+// The section strip (ui/TabBar) with the panel's side padding.
 .accountTabs {
-  display: flex;
-  gap: variables.$space4;
   padding: 0 variables.$space3;
-  border-bottom: 1px solid variables.$border;
-}
-
-.accountTab {
-  height: 34px;
-  padding: 0;
-  border: none;
-  border-bottom: 2px solid transparent;
-  margin-bottom: -1px;
-  background: none;
-  color: variables.$textMuted;
-  font-size: variables.$denseXS;
-  font-weight: variables.$weightMedium;
-  cursor: pointer;
-
-  &:hover {
-    color: variables.$text;
-  }
-}
-
-.accountTabActive {
-  color: variables.$text;
-  border-bottom-color: variables.$accent;
 }
 
 .tableWrap {

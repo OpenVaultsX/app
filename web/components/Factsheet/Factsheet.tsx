@@ -13,6 +13,7 @@ import { studioHref } from '@/components/Studio/tabs';
 import SuspicionNotice from '@/components/SuspicionNotice/SuspicionNotice';
 import { useSyncReport } from '@/components/SyncStatus/SyncStatus';
 import Ticket from '@/components/Ticket/Ticket';
+import KeyFigure, { KeyStrip } from '@/components/KeyFigure/KeyFigure';
 import InkDot from '@/components/VaultArt/InkDot';
 import { leaderName, ModeTag, RiskBadge, SaveButton } from '@/components/VaultBits/VaultBits';
 import VaultReadiness from '@/components/VaultReadiness/VaultReadiness';
@@ -42,11 +43,12 @@ import { kindOfMode } from '@/lib/vaults/kinds';
 import { gapOf } from '@/lib/vaults/stats';
 import Button, { buttonClass } from '@/ui/Button/Button';
 import DotBar from '@/ui/DotBar/DotBar';
+import Tag from '@/ui/Tag/Tag';
 
+import EmptyState from '@/ui/EmptyState/EmptyState';
 import styles from './Factsheet.module.scss';
 import FactsheetTabs, { type FactsheetTab } from './FactsheetTabs';
 import HistoryChart from './HistoryChart';
-import KeyFigure from './KeyFigure';
 
 /**
  * A vault's page as a factsheet: who leads it, the chart (PnL and share price), four key numbers, the positions,
@@ -188,9 +190,9 @@ const Factsheet: React.FC<{ vault: Address }> = ({ vault }) => {
               </button>
             </span>
             <ModeTag vault={{ mode: strict ? 'public' : 'api' }} />
-            <span className={clsx(styles.pill, details.state.emergency && styles.pillStop)}>
+            <Tag tone={details.state.emergency ? 'down' : 'accent'}>
               {details.state.emergency ? t('stopped') : t('live')}
-            </span>
+            </Tag>
             {stat ? <RiskBadge vault={stat} /> : null}
             {explorer ? (
               <a
@@ -254,14 +256,15 @@ const Factsheet: React.FC<{ vault: Address }> = ({ vault }) => {
                     : null
             }
             empty={
-              <div className={styles.empty}>
-                <h3>
-                  {series.status === 'loading'
+              <EmptyState
+                title={
+                  series.status === 'loading'
                     ? t('chart.loading')
                     : series.status === 'error'
                       ? t('chart.failed')
-                      : t('chart.none')}
-                </h3>
+                      : t('chart.none')
+                }
+              >
                 <p>
                   {series.status === 'error'
                     ? t('chart.failedBody')
@@ -269,7 +272,7 @@ const Factsheet: React.FC<{ vault: Address }> = ({ vault }) => {
                       ? t('chart.noneBody')
                       : null}
                 </p>
-              </div>
+              </EmptyState>
             }
           />
         </section>
@@ -286,7 +289,7 @@ const Factsheet: React.FC<{ vault: Address }> = ({ vault }) => {
             {t('allTerms')}
           </button>
         </aside>
-        <dl className={clsx(styles.kstrip, styles.vkeys)}>
+        <KeyStrip className={styles.vkeys}>
           <KeyFigure
             label={t('k.tvl')}
             value={formatCompactUsd(stat?.tvl ?? usdcToNumber(details.netAssets ?? 0n))}
@@ -320,7 +323,7 @@ const Factsheet: React.FC<{ vault: Address }> = ({ vault }) => {
               />
             ) : null}
           </KeyFigure>
-        </dl>
+        </KeyStrip>
         <section
           ref={tabsRef}
           className={styles.vtabs}

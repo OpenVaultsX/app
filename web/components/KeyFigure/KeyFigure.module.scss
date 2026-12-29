@@ -1,0 +1,62 @@
+@use '@/styles/variables';
+@use '@/styles/mixins';
+
+// The key strip: `--cols` figures a row (the component sets it), two by two on phones.
+.strip {
+  display: grid;
+  grid-template-columns: repeat(var(--cols, 4), minmax(0, 1fr));
+  column-gap: variables.$space5;
+  margin: 0 0 variables.$space6;
+  border-top: 1px solid var(--app-line);
+  border-bottom: 1px solid var(--app-line2);
+
+  > div {
+    min-width: 0;
+    padding: variables.$space4 0;
+
+    > span[role='meter'] {
+      max-width: 120px;
+      margin-top: variables.$space2;
+    }
+  }
+
+  dt {
+    font-size: variables.$textSizeXS;
+    color: var(--app-faint);
+    white-space: nowrap;
+  }
+
+  dd {
+    margin: 6px 0 0;
+    font-family: var(--app-mono);
+    font-size: variables.$textSizeL;
+    letter-spacing: -0.03em;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+  }
+
+  dd.ks {
+    margin-top: 4px;
+    overflow: hidden;
+    font-family: inherit;
+    font-size: variables.$textSizeXS;
+    letter-spacing: 0;
+    color: var(--app-faint);
+    text-overflow: ellipsis;
+  }
+
+  @media (max-width: 899px) {
+    grid-template-columns: 1fr 1fr;
+    column-gap: variables.$space4;
+    margin-bottom: variables.$space5;
+
+    > div {
+      padding: variables.$space3 0;
+      border-bottom: 1px solid var(--app-line2);
+    }
+  }
+}
+
+.hlp {
+  @include mixins.help;
+}

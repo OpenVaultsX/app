@@ -18,7 +18,8 @@ app/[locale]/            pages: / (landing), /app (Discover), /portfolio, /compa
                          /vault/[address]/welcome (showcase), /hyperliquid/[address], /admin, /constants,
                          /how-it-works, /terms, /risks, /docs
 components/{Name}/       {Name}.tsx + {Name}.module.scss — features; AppShell/appPaths.ts holds the app's routes
-ui/{Name}/               primitives: Button, Card, Input, Tabs, Badge, DotBar, Slider, Confirm…
+ui/{Name}/               primitives: Button, Card, Input, Tabs (segmented), TabBar (underline), Tag, EmptyState, Badge,
+                         DotBar, Slider, Confirm…
 lib/
   config/                network.ts (chain, USDC, deployment, explorerUrl), constants.ts (site values), wagmi.ts
   contracts/             index.ts + generated/ (from Foundry, do not edit; constants.ts has every contract constant)
@@ -46,6 +47,12 @@ styles/                  variables, mixins, reset, shared.module.scss
   (`limits()`, `tunables()`), never a literal; units are named at the boundary (`usdcToNumber`, `sharesToNumber`,
   bps vs tenths of a bp).
 - A formula or format used by two components goes to `lib/vaults` or `lib/utils` with a test, not into either one.
+- One component per thing (`docs/design/UI_DUPLICATES.md`): a tag is `ui/Tag`, a tab strip `ui/TabBar`, an empty
+  block `ui/EmptyState`, a positions or orders table `components/Positions`, a trades list `components/Trades`, a
+  key-figure strip `components/KeyFigure`, a vault's ink-and-name cell `components/VaultBits/VaultName`. Data
+  tables, numeric cells, tones and vault-name cells come from the mixins in `styles/mixins.scss` (`dataTable`,
+  `numCell`, `tones`, `vaultName`, `meterCell`…); a module includes them, never pastes the rules. Numbers, prices
+  and dates are written by `lib/utils/format`, never by `toFixed` in a component.
 
 ## Naming
 

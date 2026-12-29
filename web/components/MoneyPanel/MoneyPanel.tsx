@@ -6,7 +6,7 @@ import type { Address, Hex } from 'viem';
 
 import { useVault, type VaultAction, type VaultAlert, type VaultMoneyRow } from '@/lib/data';
 import { useVaultActions } from '@/lib/hooks/useVaultActions';
-import { DATE_LOCALE, formatUsdValue, shortAddress } from '@/lib/utils/format';
+import { formatCoinAmount, formatDateTime, formatUsdValue, shortAddress } from '@/lib/utils/format';
 import Button from '@/ui/Button/Button';
 
 import styles from './MoneyPanel.module.scss';
@@ -39,11 +39,14 @@ const MoneyPanel: React.FC<Props> = ({ vault, kind, isLeader }) => {
   const money = record?.money;
   if (!money?.rows.length) return null;
 
-  const time = (s: number) =>
-    new Date(s * 1000).toLocaleString(DATE_LOCALE, { dateStyle: 'short', timeStyle: 'short' });
+  const time = (s: number) => formatDateTime(s * 1000);
   const where = (w: string | null | undefined) => (w && w.startsWith('0x') ? shortAddress(w) : (w ?? ''));
   const amount = (row: VaultMoneyRow) =>
-    row.usd !== null ? formatUsdValue(row.usd) : row.amount !== undefined ? `${row.amount.toFixed(4)} HYPE` : '—';
+    row.usd !== null
+      ? formatUsdValue(row.usd)
+      : row.amount !== undefined
+        ? `${formatCoinAmount(row.amount, 4)} HYPE`
+        : '—';
 
   const send = (a: VaultAction) => {
     const p = a.params;
