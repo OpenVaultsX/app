@@ -9,8 +9,8 @@ import { useAllMarketStats } from '@/lib/hooks/useMarketData';
 import { useMarkets } from '@/lib/hooks/useMarkets';
 import { formatUsdValue } from '@/lib/utils/format';
 
-import { firstMissing, type BlockKey } from './draft';
-import { coreGasWei, hypeAmount } from './formMath';
+import { firstMissing, type BlockKey } from '@/lib/create/draft';
+import { coreGasWei, hypeAmount } from '@/lib/create/formMath';
 import MakingScreen from './MakingScreen';
 import PhoneNote from './PhoneNote';
 import Review from './Review';

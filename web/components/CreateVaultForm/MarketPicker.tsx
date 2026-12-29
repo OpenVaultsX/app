@@ -14,8 +14,8 @@ import CoinIcon from '@/ui/CoinIcon/CoinIcon';
 import Input from '@/ui/Input/Input';
 import Tabs from '@/ui/Tabs/Tabs';
 
-import { majorMarkets } from './draft';
-import { perpRoom } from './formMath';
+import { majorMarkets } from '@/lib/create/draft';
+import { perpRoom } from '@/lib/create/formMath';
 
 import styles from './MarketPicker.module.scss';
 

@@ -6,7 +6,7 @@ import { formatAxisUsd } from '@/lib/utils/chartAxis';
 import { rowsHeight } from '@/ui/DotBar/cells';
 import { useDots } from '@/ui/DotBar/useDots';
 
-import { leaderYear, roundTop, type EarningTerms, type Year } from './earnings';
+import { leaderYear, roundTop, type EarningTerms, type Year } from '@/lib/math/forecast';
 import styles from './YearChart.module.scss';
 
 /** One year to work out: the vault's terms and what happens in it. */

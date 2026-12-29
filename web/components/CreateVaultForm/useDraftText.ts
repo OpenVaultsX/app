@@ -5,8 +5,8 @@ import type { Market } from '@/lib/types/market';
 import { DRAWDOWN_PEAK_MAX_PCT, EXPOSURE_NONE_X, TradingMode, type CreateDraft } from '@/lib/types/vault';
 import { NUMBER_LOCALE, shortAddress } from '@/lib/utils/format';
 
-import { riskOf, stopPct, type TermKey } from './draft';
-import type { Limits } from './formMath';
+import { riskOf, stopPct, type TermKey } from '@/lib/create/draft';
+import type { Limits } from '@/lib/create/formMath';
 
 /** A setting in percent as people write it: 20 → "20%", 0.25 → "0.25%". */
 export const percent = (value: number) => `${Number(value.toFixed(2))}%`;

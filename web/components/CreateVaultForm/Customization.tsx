@@ -9,10 +9,10 @@ import { DATE_LOCALE, formatUsdValue, formatWholeUsd } from '@/lib/utils/format'
 import type { CreateDraft } from '@/lib/types/vault';
 
 import Block from './Block';
-import { changedTerms, TERM_KEYS, TERMS, termMarks, usualTerm, type TermKey } from './draft';
-import { inDollars, leaderYear, roomForOthers, type Year } from './earnings';
-import { ranges } from './formMath';
-import { spotId } from './pointTo';
+import { changedTerms, TERM_KEYS, TERMS, termMarks, usualTerm, type TermKey } from '@/lib/create/draft';
+import { inDollars, leaderYear, roomForOthers, type Year } from '@/lib/math/forecast';
+import { ranges } from '@/lib/create/formMath';
+import { spotId } from '@/lib/create/pointTo';
 import type { BlockState, Part } from './Settings';
 import Tune from './Tune';
 import { percent, signedPercent } from './useDraftText';

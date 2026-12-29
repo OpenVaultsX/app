@@ -9,8 +9,8 @@ import { createStored } from '@/lib/hooks/useStored';
 import type { Market } from '@/lib/types/market';
 import { createDraftSchema, type CreateDraft } from '@/lib/types/vault';
 
-import { EMPTY_DRAFT, isDraft, majorMarkets, outOfRange, topMarkets } from './draft';
-import type { Limits } from './formMath';
+import { EMPTY_DRAFT, isDraft, majorMarkets, outOfRange, topMarkets } from '@/lib/create/draft';
+import type { Limits } from '@/lib/create/formMath';
 
 /** The draft as this browser keeps it, one per network (market ids and limits differ). Never a key: the one made for
  *  an API vault exists from the creation on, and only its address is ever in the form. */

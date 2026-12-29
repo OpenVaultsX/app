@@ -1,10 +1,14 @@
-import type { CreateDraft } from '@/lib/types/vault';
-
-/** The settings that decide what a vault pays its leader. */
-export type EarningTerms = Pick<
-  CreateDraft,
-  'seedUsdc' | 'performanceFeePct' | 'entryFeePct' | 'minLeaderSharePct' | 'liquidityBufferPct'
->;
+/**
+ * The settings that decide what a vault pays its leader, in the create form's units (USD and percent): the draft's
+ * fields of these names (lib/types/vault CreateDraft). Spelled out here: lib/math imports no alias (purity.test).
+ */
+export type EarningTerms = {
+  seedUsdc: number;
+  performanceFeePct: number;
+  entryFeePct: number;
+  minLeaderSharePct: number;
+  liquidityBufferPct: number;
+};
 
 /** What the year is worked out for. */
 export type Year = {

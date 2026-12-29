@@ -9,7 +9,7 @@ import { loadAcceptance } from '@/lib/terms/acceptance';
 import { TradingMode, type CreateDraft } from '@/lib/types/vault';
 import { setupSteps } from '@/lib/vaults/setupSteps';
 
-import { creationGas, parseUnitsSafe } from './formMath';
+import { creationGas, parseUnitsSafe } from '@/lib/create/formMath';
 
 /** What the wallet confirms on the way to a new vault, in order (keys of lib/vaults/setupSteps). */
 export const CONFIRMATIONS = ['terms', 'approve', 'bigBlocks', 'create', 'activate'] as const;

@@ -23,8 +23,8 @@ import { erc20Abi, openVaultAbi, vaultFactoryAbi } from '@/lib/contracts';
 import { agentStorageKey } from '@/lib/hyperliquid/agentKey';
 import { TradingMode, type CreateVaultFormValues } from '@/lib/types/vault';
 
-import { EMPTY_DRAFT } from './draft';
-import { keepPending, loadPending, notePending, type PendingCreation } from './pendingCreation';
+import { EMPTY_DRAFT } from '@/lib/create/draft';
+import { keepPending, loadPending, notePending, type PendingCreation } from '@/lib/create/pendingCreation';
 import { useCreateVault as callHook, type Making } from './useCreateVault';
 
 /**

@@ -40,9 +40,9 @@ import { toVaultParams, TradingMode, type CreateVaultFormValues } from '@/lib/ty
 import { sameAddress } from '@/lib/utils/address';
 import { shortAddress, USDC_DECIMALS } from '@/lib/utils/format';
 
-import { findMade } from './findMade';
-import { coreGasWei, creationGas, SMALL_BLOCK_PERPS } from './formMath';
-import { dropPending, keepPending, loadPending, notePending, type PendingCreation } from './pendingCreation';
+import { findMade } from '@/lib/create/findMade';
+import { coreGasWei, creationGas, SMALL_BLOCK_PERPS } from '@/lib/create/formMath';
+import { dropPending, keepPending, loadPending, notePending, type PendingCreation } from '@/lib/create/pendingCreation';
 import { needsBigBlock, type Confirmation } from './useConfirmations';
 
 /** How long to wait for the deposit to reach the vault's Hyperliquid account; it takes a few seconds. */

@@ -4,7 +4,7 @@ import { useReadContract, useReadContracts } from 'wagmi';
 import { deployment } from '@/lib/config/network';
 import { vaultFactoryAbi } from '@/lib/contracts';
 
-import { allowedHip3Dexes, allowedSpotOracles, readLimits } from './formMath';
+import { allowedHip3Dexes, allowedSpotOracles, readLimits } from '@/lib/create/formMath';
 
 /** What the create form reads from VaultFactory: fees, limits and the markets a strict vault may list. */
 export function useFactoryReads() {

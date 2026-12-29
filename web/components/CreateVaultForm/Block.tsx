@@ -3,8 +3,8 @@
 import React from 'react';
 import clsx from 'clsx';
 
-import type { BlockKey } from './draft';
-import { spotId } from './pointTo';
+import type { BlockKey } from '@/lib/create/draft';
+import { spotId } from '@/lib/create/pointTo';
 import styles from './Block.module.scss';
 
 type Props = {

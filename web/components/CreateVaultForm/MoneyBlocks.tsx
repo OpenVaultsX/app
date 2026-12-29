@@ -9,8 +9,8 @@ import DotSplit from '@/ui/DotBar/DotSplit';
 import Range from '@/ui/Range/Range';
 
 import Block from './Block';
-import { feeSplit, readAmount } from './draft';
-import { spotId } from './pointTo';
+import { feeSplit, readAmount } from '@/lib/create/draft';
+import { spotId } from '@/lib/create/pointTo';
 import type { BlockState, Part } from './Settings';
 import { percent, usdcAmount } from './useDraftText';
 import styles from './Block.module.scss';

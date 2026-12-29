@@ -29,11 +29,11 @@ import {
   STOP_MAX_PCT,
   stopPct,
   TOP_MARKETS,
-} from './draft';
-import { exposureLevel, ranges, SMALL_BLOCK_PERPS } from './formMath';
+} from '@/lib/create/draft';
+import { exposureLevel, ranges, SMALL_BLOCK_PERPS } from '@/lib/create/formMath';
 import MarketsDialog from './MarketsDialog';
 import ModeCompare from './ModeCompare';
-import { spotId } from './pointTo';
+import { spotId } from '@/lib/create/pointTo';
 import type { BlockState, Part, Picking } from './Settings';
 import Tune from './Tune';
 import { needsBigBlock } from './useConfirmations';
