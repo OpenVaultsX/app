@@ -102,7 +102,8 @@ withdraw(shares, minAssets, markets)
   (NotReady), and below the platform's `minWithdrawal` unless it takes every share left (BelowMinimum)
   performance fee crystallized first · live share price
   every withdrawal closes its share of every position (slices below HyperCore's 10 USD minimum are skipped and
-  cost nothing), so the holders who stay keep the vault's leverage
+  cost nothing), so the holders who stay keep the vault's leverage; a tracked token balance no sale can take
+  (whole lots under that minimum, the sub-lot rest) is left out of the leaver's price and stays with them
     → its share of positions is to be closed; it pays closeFeeBps × its share of the notional (kept by the vault)
       strict: also holds back the whole worst case, (closeSlippageBps + takerFeeBps) × notional, no cap;
               settled to the measured cost below

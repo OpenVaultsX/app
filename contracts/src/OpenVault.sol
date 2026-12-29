@@ -497,13 +497,15 @@ contract OpenVault is OpenVaultBase, IOpenVaultCore {
     ///         left, or while the vault is worth nothing at the leaver's side, when both revert), before the entry and
     ///         performance fees: the live share price with held perps valued at the side
     ///         worse for the person entering (longs at the higher of mark and oracle, shorts at the lower) or leaving
-    ///         (the other way round), and for a deposit the closing costs held back from withdrawals counted. The site
-    ///         sets `maxPrice` and `minAssets` from it; `sharePrice` (at the mark) is what the drawdown stop reads.
+    ///         (the other way round), for a deposit the closing costs held back from withdrawals counted, and for a
+    ///         withdrawal the tracked token balances no sale can take (whole lots under the exchange's 10 USD
+    ///         minimum, the sub-lot rest) left out. The site sets `maxPrice` and `minAssets` from it; `sharePrice`
+    ///         (at the mark) is what the drawdown stop reads.
     function quotePrices() external view returns (uint256 depositPrice, uint256 withdrawalPrice) {
         int256 nav = _netAssets();
         if (nav <= 0) return (0, 0);
         uint256 supply = totalSupply();
-        (uint256 up, uint256 down,) = CoreValuation.markSkew(_active);
+        (uint256 up, uint256 down) = CoreValuation.quoteSkew(_active, _trackedSpots);
         // Neither side trades while the vault is worth nothing at the side worse for a leaver (both revert).
         if (uint256(nav) <= down) return (0, 0);
         depositPrice = Math.mulDiv(uint256(nav) + totalHeld + up, PRICE_SCALE, supply);

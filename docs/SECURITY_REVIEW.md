@@ -904,3 +904,24 @@ CoreOrders 14,417 B, CoreValuation 11,972 B, VaultFactory 14,866 B (limit 24,576
 
 Old tests changed (each says so): `review2/R2_Fixes.test_fixed_reactivateSpot_pastMaxActive` (I-6),
 `review/ReviewActiveSet.test_reactivate_refusedUnlistedSpotFlatOrActive` (waits out the in-flight window, R3-2).
+
+### Fourth pass (2026-12-29): the CI campaign's stuck withdrawal
+
+Found by the CI-profile random campaign on the referral-codes branch (seed 0x19fb1edc…dd83, shrunk to seven actions;
+replay `contracts/test/review4/R4_CampaignRepro.t.sol`); reproduces on `main` and on the code the two mainnet factories
+deployed (0x0f22…, 2026-12-24; 0xAdE7…, 2026-12-26: same withdrawal price and sale paths), whose vaults are immutable.
+
+| # | Finding | Fix | Status | Tests |
+|---|---|---|---|---|
+| R4-1 (Low, liveness) | **A withdrawal was priced on token value no sale can take.** The withdrawal price counted every tracked token at its oracle, but a closing round sells a token in whole lots and sends no order under HyperCore's 10 USD minimum (`CoreOrders._sellSpot`), so a tracked balance whose whole lots are worth less (the campaign: 0.2 of a 25 USD token, 5 USD, sent by an outsider and counted from the trading key's first buy on that market; in practice also a bought token that fell under 10 USD, or the sub-lot rest of a sale) was paid to no leaver. Earlier leavers were paid out of free USDC and retry rounds that closed the shortfall from the positions; the last one, with nothing else left, stayed short by that value for good: `_closeFor` sized retry round after retry round from a `_closable` that counted the dust and `_sendCloses` sent nothing (round number up, `tried` set, no order), and only the overdue stop a day later (`triggerEmergency`, anyone) paid what there was, the rest owed forever (`distribute` cannot sell it either). Bounded under 10 USD per tracked token; anyone holding a listed token could set it up for the last leaver, usually the leader. | A withdrawal is priced without what no sale can take: `CoreValuation.unsellable` (a balance whose whole lots are under the minimum in full, the sub-lot rest of the others, from the balance read `valueAndClosable` already makes) comes off the NAV with the mark skew in `OpenVaultQueue._exitQuote`; `quotePrices` shows the same through `CoreValuation.quoteSkew`. The dust stays with the holders who remain (a deposit still pays for it, the conservative side); the last leaver is paid in full at once. | fixed | `StrictRandomRegressions.test_fixed_unsellableTokenIsNotPricedToTheLeaver` (fails without the change: the withdrawal quote counts the gift, and the leader's withdrawal would stay unpaid), control `test_sellableTokenIsPricedToTheLeaverButForItsSubLotRest`; `review4/R4_CampaignRepro.test_fixed_campaignCounterexample_unsellableTokenDoesNotStrandTheLastLeaver` (120 pay rounds and two liveness rules broken before, one round now) |
+
+Noted, not changed: a retry round (`round > 1`) grows a perp slice under the minimum to it (`_slice`, `atLeastMinimum`)
+but a token slice not (`_sellSpot` skips it), so a shortfall under 10 USD against a sellable token balance (a first
+round's IOC sale that did not fill) waits for the leader's own sale or the overdue stop. Not seen in a campaign (the
+healed simulator fills every IOC); the same class, bounded the same way.
+
+Interface changes: none on the vault (`quotePrices` keeps its signature; its withdrawal price now leaves the unsellable
+value out). Libraries (relinked at deploy): `CoreValuation.valueAndClosable` returns a fourth value (`stuck`), new
+`CoreValuation.quoteSkew(perps, spots)`. No storage change. Sizes: OpenVault 24,287 B (289 B left; one library call in
+`quotePrices` instead of one that decoded an unused array), OpenVaultQueue 23,954 B, CoreValuation 12,558 B.
+

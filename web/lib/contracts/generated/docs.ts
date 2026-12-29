@@ -930,11 +930,11 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "quotePrices",
-        "line": 502,
+        "line": 504,
         "head": "function quotePrices() external view returns (uint256 depositPrice, uint256 withdrawalPrice)",
         "mutability": "view",
         "access": [],
-        "notice": "What a deposit and a withdrawal would be priced at now (USDC per share, 18 decimals; 0 if nothing is left, or while the vault is worth nothing at the leaver's side, when both revert), before the entry and performance fees: the live share price with held perps valued at the side worse for the person entering (longs at the higher of mark and oracle, shorts at the lower) or leaving (the other way round), and for a deposit the closing costs held back from withdrawals counted. The site sets `maxPrice` and `minAssets` from it; `sharePrice` (at the mark) is what the drawdown stop reads.",
+        "notice": "What a deposit and a withdrawal would be priced at now (USDC per share, 18 decimals; 0 if nothing is left, or while the vault is worth nothing at the leaver's side, when both revert), before the entry and performance fees: the live share price with held perps valued at the side worse for the person entering (longs at the higher of mark and oracle, shorts at the lower) or leaving (the other way round), for a deposit the closing costs held back from withdrawals counted, and for a withdrawal the tracked token balances no sale can take (whole lots under the exchange's 10 USD minimum, the sub-lot rest) left out. The site sets `maxPrice` and `minAssets` from it; `sharePrice` (at the mark) is what the drawdown stop reads.",
         "details": "",
         "params": [],
         "returns": [
@@ -952,7 +952,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "holderCount",
-        "line": 515,
+        "line": 517,
         "head": "function holderCount() external view returns (uint256)",
         "mutability": "view",
         "access": [],
@@ -969,7 +969,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "withdrawal",
-        "line": 520,
+        "line": 522,
         "head": "function withdrawal(uint256 id) external view returns (Withdrawal memory)",
         "mutability": "view",
         "access": [],
@@ -992,7 +992,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "closeCost",
-        "line": 530,
+        "line": 532,
         "head": "function closeCost(uint256 id) external view returns (CloseCost memory)",
         "mutability": "view",
         "access": [],
@@ -1015,7 +1015,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "measuring",
-        "line": 537,
+        "line": 539,
         "head": "function measuring() external view returns (uint256)",
         "mutability": "view",
         "access": [],
@@ -1032,7 +1032,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "lists",
-        "line": 542,
+        "line": 544,
         "head": "function lists() external view returns (uint32[] memory, uint32[] memory, TrackedSpot[] memory, address[] memory)",
         "mutability": "view",
         "access": [],
@@ -1064,7 +1064,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "activeMarkets",
-        "line": 547,
+        "line": 549,
         "head": "function activeMarkets(uint32 asset) external view returns (uint32[] memory, AssetState memory)",
         "mutability": "view",
         "access": [],
@@ -1092,7 +1092,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "closedInRound",
-        "line": 555,
+        "line": 557,
         "head": "function closedInRound(uint256 id, uint32 asset) external view returns (uint32, bool)",
         "mutability": "view",
         "access": [],
@@ -1125,7 +1125,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "state",
-        "line": 563,
+        "line": 565,
         "head": "function state() external view returns (VaultState memory)",
         "mutability": "view",
         "access": [],
@@ -5493,18 +5493,18 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "valueAndClosable",
-        "line": 121,
-        "head": "function valueAndClosable(uint32[] storage dexes, TrackedSpot[] storage spots, address[] storage vaults) external view returns (int256 value, uint256 perps, uint256[] memory spotValues)",
+        "line": 122,
+        "head": "function valueAndClosable(uint32[] storage dexes, TrackedSpot[] storage spots, address[] storage vaults) external view returns (int256 value, uint256 perps, uint256[] memory spotValues, uint256 stuck)",
         "mutability": "view",
         "access": [],
-        "notice": "`coreValue` and what a withdrawal's closes would sell, from one walk (a withdrawal needs both): the notional of every perp position on the vault's dexes (whole, not scaled), and the value of each tracked spot balance at its oracle, in `spots` order (the caller takes its slices). USDC, 6 decimals.",
+        "notice": "`coreValue` and what a withdrawal's closes would sell, from one walk (a withdrawal needs both): the notional of every perp position on the vault's dexes (whole, not scaled), the value of each tracked spot balance at its oracle, in `spots` order (the caller takes its slices), and `unsellable`, the part of those balances no sale can take (see `unsellable`), which a leaver is not paid for. USDC, 6 decimals.",
         "details": "",
         "params": [],
         "returns": []
       },
       {
         "name": "mainPerpValue",
-        "line": 159,
+        "line": 161,
         "head": "function mainPerpValue() external view returns (int256)",
         "mutability": "view",
         "access": [],
@@ -5521,7 +5521,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "recordBase",
-        "line": 165,
+        "line": 167,
         "head": "function recordBase(CloseCost storage hold, uint32[] storage dexes, address[] storage vaults) external",
         "mutability": "nonpayable",
         "access": [],
@@ -5532,7 +5532,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "roundCost",
-        "line": 180,
+        "line": 182,
         "head": "function roundCost(CloseCost storage hold, uint32[] storage dexes, address[] storage vaults) external view returns (int256 spent)",
         "mutability": "view",
         "access": [],
@@ -5543,7 +5543,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "cashParts",
-        "line": 204,
+        "line": 206,
         "head": "function cashParts(uint32[] storage dexes, address[] storage vaults) internal view returns (int256 perp, uint256 spot)",
         "mutability": "view",
         "access": [],
@@ -5554,7 +5554,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "borrowed",
-        "line": 222,
+        "line": 224,
         "head": "function borrowed(address user, uint64 token) internal view returns (uint64)",
         "mutability": "view",
         "access": [],
@@ -5565,7 +5565,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "spotValue",
-        "line": 233,
+        "line": 235,
         "head": "function spotValue(TrackedSpot memory spot) public view returns (uint256)",
         "mutability": "view",
         "access": [],
@@ -5587,8 +5587,30 @@ export const CONTRACT_DOCS: DocContract[] = [
         ]
       },
       {
+        "name": "unsellable",
+        "line": 249,
+        "head": "function unsellable(TrackedSpot[] storage spots) internal view returns (uint256 sum)",
+        "mutability": "view",
+        "access": [],
+        "notice": "The value at their oracles of what no sale can take of the tracked spot balances (USDC, 6 decimals): a balance whose whole lots are worth less than the exchange minimum in full (`CoreOrders._sellSpot` sends no order for it), and the sub-lot rest of any other. A withdrawal is priced without it (a leaver can be paid only out of what the vault can sell; it stays with the holders who remain, anyone's gift included), a deposit with it. Zero for a token whose oracle cannot be read, as `spotValue`.",
+        "details": "",
+        "params": [],
+        "returns": []
+      },
+      {
+        "name": "quoteSkew",
+        "line": 259,
+        "head": "function quoteSkew(uint32[] storage perps, TrackedSpot[] storage spots) external view returns (uint256 up, uint256 down)",
+        "mutability": "view",
+        "access": [],
+        "notice": "The two sides of `OpenVault.quotePrices`: `markSkew`'s `up` and `down` over `perps`, with what is `unsellable` of `spots` in `down`.",
+        "details": "",
+        "params": [],
+        "returns": []
+      },
+      {
         "name": "sellable",
-        "line": 245,
+        "line": 289,
         "head": "function sellable(TrackedSpot memory spot) internal view returns (uint256)",
         "mutability": "view",
         "access": [],
@@ -5599,7 +5621,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "spotOf",
-        "line": 255,
+        "line": 299,
         "head": "function spotOf(uint64 spotIndex, uint32 oracle) external view returns (TrackedSpot memory)",
         "mutability": "view",
         "access": [],
@@ -5627,7 +5649,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "spotPriceE8",
-        "line": 264,
+        "line": 308,
         "head": "function spotPriceE8(TrackedSpot memory spot) internal view returns (uint256)",
         "mutability": "view",
         "access": [],
@@ -5638,7 +5660,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "spotOraclesOk",
-        "line": 269,
+        "line": 313,
         "head": "function spotOraclesOk(TrackedSpot[] storage spots) external view returns (bool)",
         "mutability": "view",
         "access": [],
@@ -5649,7 +5671,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "tryOracleE8",
-        "line": 280,
+        "line": 324,
         "head": "function tryOracleE8(uint32 asset) internal view returns (uint256)",
         "mutability": "view",
         "access": [],
@@ -5660,7 +5682,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "markSkew",
-        "line": 305,
+        "line": 349,
         "head": "function markSkew(uint32[] storage perps) external view returns (uint256 up, uint256 down, uint256[] memory closes)",
         "mutability": "view",
         "access": [],
@@ -5671,7 +5693,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "perpNotional",
-        "line": 338,
+        "line": 382,
         "head": "function perpNotional(uint32[] storage dexes) external view returns (uint256 value)",
         "mutability": "view",
         "access": [],
@@ -5682,7 +5704,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "onlyDust",
-        "line": 348,
+        "line": 392,
         "head": "function onlyDust(uint32[] storage dexes, TrackedSpot[] storage spots, address[] storage vaults, uint256 dust) external view returns (bool)",
         "mutability": "view",
         "access": [],
@@ -5693,7 +5715,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "spotToken",
-        "line": 366,
+        "line": 410,
         "head": "function spotToken(uint64 spotIndex) public view returns (uint64 token)",
         "mutability": "view",
         "access": [],
@@ -5716,7 +5738,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "oracleE8",
-        "line": 373,
+        "line": 417,
         "head": "function oracleE8(uint32 asset) internal view returns (uint256)",
         "mutability": "view",
         "access": [],
@@ -5727,7 +5749,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "perpIndex",
-        "line": 381,
+        "line": 425,
         "head": "function perpIndex(uint32 asset) internal pure returns (uint32)",
         "mutability": "pure",
         "access": [],

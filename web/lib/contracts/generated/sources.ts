@@ -40,7 +40,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "_baseline": {
     "file": "src/OpenVaultQueue.sol",
-    "line": 390,
+    "line": 395,
     "sig": "function _baseline(uint256 id, CloseCost storage hold) internal returns (bool)"
   },
   "_belowDrawdown": {
@@ -65,7 +65,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "_busy": {
     "file": "src/OpenVaultQueue.sol",
-    "line": 300,
+    "line": 305,
     "sig": "function _busy(uint256 id, uint256 window) internal view returns (bool)"
   },
   "_cash": {
@@ -95,27 +95,27 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "_cleanBaseline": {
     "file": "src/OpenVaultQueue.sol",
-    "line": 414,
+    "line": 419,
     "sig": "function _cleanBaseline(uint256 window) internal returns (bool)"
   },
   "_closable": {
     "file": "src/OpenVaultQueue.sol",
-    "line": 291,
+    "line": 296,
     "sig": "function _closable() internal view returns (uint256)"
   },
   "_closeCharge": {
     "file": "src/OpenVaultQueue.sol",
-    "line": 137,
+    "line": 142,
     "sig": "function _closeCharge(uint256 closeNotional, uint256 gross) internal view returns (uint256 fee, uint256 held)"
   },
   "_closeFor": {
     "file": "src/OpenVaultQueue.sol",
-    "line": 228,
+    "line": 233,
     "sig": "function _closeFor(uint256 id, uint32[] calldata markets, bool reverts) internal"
   },
   "_closeOwnMarkets": {
     "file": "src/OpenVaultQueue.sol",
-    "line": 362,
+    "line": 367,
     "sig": "function _closeOwnMarkets(uint256 id, uint32 round, CloseArgs memory args) internal returns (CloseResult memory r)"
   },
   "_closePerp": {
@@ -165,7 +165,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "_delegate": {
     "file": "src/OpenVault.sol",
-    "line": 586,
+    "line": 588,
     "sig": "function _delegate(address module) private"
   },
   "_deployIdle": {
@@ -205,7 +205,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "_exitQuote": {
     "file": "src/OpenVaultQueue.sol",
-    "line": 104,
+    "line": 107,
     "sig": "function _exitQuote() internal returns (Exit memory e)"
   },
   "_exitVault": {
@@ -330,12 +330,12 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "_payOrClose": {
     "file": "src/OpenVaultQueue.sol",
-    "line": 177,
+    "line": 182,
     "sig": "function _payOrClose(uint256 id, uint32[] calldata markets, bool closes, uint256 supply) internal"
   },
   "_payPerformanceFee": {
     "file": "src/OpenVaultQueue.sol",
-    "line": 148,
+    "line": 153,
     "sig": "function _payPerformanceFee(uint256 shares, uint256 price) internal returns (uint256 fee)"
   },
   "_performanceFeeShares": {
@@ -350,7 +350,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "_perpSlices": {
     "file": "src/OpenVaultQueue.sol",
-    "line": 126,
+    "line": 131,
     "sig": "function _perpSlices(uint256[] memory closes, uint256 num, uint256 den) internal pure returns (uint256 sum)"
   },
   "_perpValue": {
@@ -435,7 +435,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "_sendCloses": {
     "file": "src/OpenVaultQueue.sol",
-    "line": 310,
+    "line": 315,
     "sig": "function _sendCloses(uint256 id, uint32[] calldata markets, uint32 round, uint256 num, uint256 den)"
   },
   "_sendOrHold": {
@@ -485,7 +485,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "_skewOf": {
     "file": "src/libraries/CoreValuation.sol",
-    "line": 323,
+    "line": 367,
     "sig": "function _skewOf(uint32 perp) private view returns (uint256 up, uint256 down, uint256 close)"
   },
   "_slice": {
@@ -495,13 +495,18 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "_slices": {
     "file": "src/OpenVaultQueue.sol",
-    "line": 117,
+    "line": 122,
     "sig": "function _slices(uint256[] memory notionals, uint256 num, uint256 den) internal pure returns (uint256 sum)"
   },
   "_spotFree": {
     "file": "src/OpenVaultBase.sol",
     "line": 599,
     "sig": "function _spotFree() internal view returns (uint256)"
+  },
+  "_spotValues": {
+    "file": "src/libraries/CoreValuation.sol",
+    "line": 274,
+    "sig": "function _spotValues(TrackedSpot memory spot) private view returns (uint256 total, uint256 stuck)"
   },
   "_startsWith": {
     "file": "src/VaultProfiles.sol",
@@ -545,7 +550,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "_tryOracleRaw": {
     "file": "src/libraries/CoreValuation.sol",
-    "line": 287,
+    "line": 331,
     "sig": "function _tryOracleRaw(uint32 perp) private view returns (uint256)"
   },
   "_tunables": {
@@ -570,7 +575,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "_valueAndClosable": {
     "file": "src/libraries/CoreValuation.sol",
-    "line": 129,
+    "line": 130,
     "sig": "function _valueAndClosable("
   },
   "_whenListsFixed": {
@@ -610,7 +615,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "activeMarkets": {
     "file": "src/OpenVault.sol",
-    "line": 547,
+    "line": 549,
     "sig": "function activeMarkets(uint32 asset) external view returns (uint32[] memory, AssetState memory)"
   },
   "ActiveMarketsTest": {
@@ -805,7 +810,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "borrowed": {
     "file": "src/libraries/CoreValuation.sol",
-    "line": 222,
+    "line": 224,
     "sig": "function borrowed(address user, uint64 token) internal view returns (uint64)"
   },
   "builder": {
@@ -875,7 +880,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "cashParts": {
     "file": "src/libraries/CoreValuation.sol",
-    "line": 204,
+    "line": 206,
     "sig": "function cashParts(uint32[] storage dexes, address[] storage vaults)"
   },
   "ChaosCoreWriter": {
@@ -960,7 +965,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "closeCost": {
     "file": "src/OpenVault.sol",
-    "line": 530,
+    "line": 532,
     "sig": "function closeCost(uint256 id) external view returns (CloseCost memory)"
   },
   "CloseCost": {
@@ -1040,7 +1045,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "closedInRound": {
     "file": "src/OpenVault.sol",
-    "line": 555,
+    "line": 557,
     "sig": "function closedInRound(uint256 id, uint32 asset) external view returns (uint32, bool)"
   },
   "closeDue": {
@@ -1330,27 +1335,32 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "CoreValuation._skewOf": {
     "file": "src/libraries/CoreValuation.sol",
-    "line": 323,
+    "line": 367,
     "sig": "function _skewOf(uint32 perp) private view returns (uint256 up, uint256 down, uint256 close)"
+  },
+  "CoreValuation._spotValues": {
+    "file": "src/libraries/CoreValuation.sol",
+    "line": 274,
+    "sig": "function _spotValues(TrackedSpot memory spot) private view returns (uint256 total, uint256 stuck)"
   },
   "CoreValuation._tryOracleRaw": {
     "file": "src/libraries/CoreValuation.sol",
-    "line": 287,
+    "line": 331,
     "sig": "function _tryOracleRaw(uint32 perp) private view returns (uint256)"
   },
   "CoreValuation._valueAndClosable": {
     "file": "src/libraries/CoreValuation.sol",
-    "line": 129,
+    "line": 130,
     "sig": "function _valueAndClosable("
   },
   "CoreValuation.borrowed": {
     "file": "src/libraries/CoreValuation.sol",
-    "line": 222,
+    "line": 224,
     "sig": "function borrowed(address user, uint64 token) internal view returns (uint64)"
   },
   "CoreValuation.cashParts": {
     "file": "src/libraries/CoreValuation.sol",
-    "line": 204,
+    "line": 206,
     "sig": "function cashParts(uint32[] storage dexes, address[] storage vaults)"
   },
   "CoreValuation.coreValue": {
@@ -1360,37 +1370,42 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "CoreValuation.mainPerpValue": {
     "file": "src/libraries/CoreValuation.sol",
-    "line": 159,
+    "line": 161,
     "sig": "function mainPerpValue() external view returns (int256)"
   },
   "CoreValuation.markSkew": {
     "file": "src/libraries/CoreValuation.sol",
-    "line": 305,
+    "line": 349,
     "sig": "function markSkew(uint32[] storage perps)"
   },
   "CoreValuation.onlyDust": {
     "file": "src/libraries/CoreValuation.sol",
-    "line": 348,
+    "line": 392,
     "sig": "function onlyDust(uint32[] storage dexes, TrackedSpot[] storage spots, address[] storage vaults, uint256 dust)"
   },
   "CoreValuation.oracleE8": {
     "file": "src/libraries/CoreValuation.sol",
-    "line": 373,
+    "line": 417,
     "sig": "function oracleE8(uint32 asset) internal view returns (uint256)"
   },
   "CoreValuation.perpIndex": {
     "file": "src/libraries/CoreValuation.sol",
-    "line": 381,
+    "line": 425,
     "sig": "function perpIndex(uint32 asset) internal pure returns (uint32)"
   },
   "CoreValuation.perpNotional": {
     "file": "src/libraries/CoreValuation.sol",
-    "line": 338,
+    "line": 382,
     "sig": "function perpNotional(uint32[] storage dexes) external view returns (uint256 value)"
+  },
+  "CoreValuation.quoteSkew": {
+    "file": "src/libraries/CoreValuation.sol",
+    "line": 259,
+    "sig": "function quoteSkew(uint32[] storage perps, TrackedSpot[] storage spots)"
   },
   "CoreValuation.recordBase": {
     "file": "src/libraries/CoreValuation.sol",
-    "line": 165,
+    "line": 167,
     "sig": "function recordBase(CloseCost storage hold, uint32[] storage dexes, address[] storage vaults) external"
   },
   "CoreValuation.removeDex": {
@@ -1410,37 +1425,37 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "CoreValuation.roundCost": {
     "file": "src/libraries/CoreValuation.sol",
-    "line": 180,
+    "line": 182,
     "sig": "function roundCost(CloseCost storage hold, uint32[] storage dexes, address[] storage vaults)"
   },
   "CoreValuation.sellable": {
     "file": "src/libraries/CoreValuation.sol",
-    "line": 245,
+    "line": 289,
     "sig": "function sellable(TrackedSpot memory spot) internal view returns (uint256)"
   },
   "CoreValuation.spotOf": {
     "file": "src/libraries/CoreValuation.sol",
-    "line": 255,
+    "line": 299,
     "sig": "function spotOf(uint64 spotIndex, uint32 oracle) external view returns (TrackedSpot memory)"
   },
   "CoreValuation.spotOraclesOk": {
     "file": "src/libraries/CoreValuation.sol",
-    "line": 269,
+    "line": 313,
     "sig": "function spotOraclesOk(TrackedSpot[] storage spots) external view returns (bool)"
   },
   "CoreValuation.spotPriceE8": {
     "file": "src/libraries/CoreValuation.sol",
-    "line": 264,
+    "line": 308,
     "sig": "function spotPriceE8(TrackedSpot memory spot) internal view returns (uint256)"
   },
   "CoreValuation.spotToken": {
     "file": "src/libraries/CoreValuation.sol",
-    "line": 366,
+    "line": 410,
     "sig": "function spotToken(uint64 spotIndex) public view returns (uint64 token)"
   },
   "CoreValuation.spotValue": {
     "file": "src/libraries/CoreValuation.sol",
-    "line": 233,
+    "line": 235,
     "sig": "function spotValue(TrackedSpot memory spot) public view returns (uint256)"
   },
   "CoreValuation.trackSpot": {
@@ -1450,8 +1465,13 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "CoreValuation.tryOracleE8": {
     "file": "src/libraries/CoreValuation.sol",
-    "line": 280,
+    "line": 324,
     "sig": "function tryOracleE8(uint32 asset) internal view returns (uint256)"
+  },
+  "CoreValuation.unsellable": {
+    "file": "src/libraries/CoreValuation.sol",
+    "line": 249,
+    "sig": "function unsellable(TrackedSpot[] storage spots) internal view returns (uint256 sum)"
   },
   "CoreValuation.untrackSpot": {
     "file": "src/libraries/CoreValuation.sol",
@@ -1460,7 +1480,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "CoreValuation.valueAndClosable": {
     "file": "src/libraries/CoreValuation.sol",
-    "line": 121,
+    "line": 122,
     "sig": "function valueAndClosable(uint32[] storage dexes, TrackedSpot[] storage spots, address[] storage vaults)"
   },
   "coreValue": {
@@ -2350,7 +2370,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "holderCount": {
     "file": "src/OpenVault.sol",
-    "line": 515,
+    "line": 517,
     "sig": "function holderCount() external view returns (uint256)"
   },
   "HypePort": {
@@ -2620,7 +2640,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "lists": {
     "file": "src/OpenVault.sol",
-    "line": 542,
+    "line": 544,
     "sig": "function lists() external view returns (uint32[] memory, uint32[] memory, TrackedSpot[] memory, address[] memory)"
   },
   "lockupSeconds": {
@@ -2700,7 +2720,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "mainPerpValue": {
     "file": "src/libraries/CoreValuation.sol",
-    "line": 159,
+    "line": 161,
     "sig": "function mainPerpValue() external view returns (int256)"
   },
   "markets": {
@@ -2710,7 +2730,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "markSkew": {
     "file": "src/libraries/CoreValuation.sol",
-    "line": 305,
+    "line": 349,
     "sig": "function markSkew(uint32[] storage perps)"
   },
   "Math": {
@@ -2775,7 +2795,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "measuring": {
     "file": "src/OpenVault.sol",
-    "line": 537,
+    "line": 539,
     "sig": "function measuring() external view returns (uint256)"
   },
   "minSeed": {
@@ -2830,7 +2850,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "onlyDust": {
     "file": "src/libraries/CoreValuation.sol",
-    "line": 348,
+    "line": 392,
     "sig": "function onlyDust(uint32[] storage dexes, TrackedSpot[] storage spots, address[] storage vaults, uint256 dust)"
   },
   "OpenVault": {
@@ -2840,7 +2860,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "OpenVault._delegate": {
     "file": "src/OpenVault.sol",
-    "line": 586,
+    "line": 588,
     "sig": "function _delegate(address module) private"
   },
   "OpenVault.activate": {
@@ -2850,7 +2870,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "OpenVault.activeMarkets": {
     "file": "src/OpenVault.sol",
-    "line": 547,
+    "line": 549,
     "sig": "function activeMarkets(uint32 asset) external view returns (uint32[] memory, AssetState memory)"
   },
   "OpenVault.addPerpDex": {
@@ -2880,12 +2900,12 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "OpenVault.closeCost": {
     "file": "src/OpenVault.sol",
-    "line": 530,
+    "line": 532,
     "sig": "function closeCost(uint256 id) external view returns (CloseCost memory)"
   },
   "OpenVault.closedInRound": {
     "file": "src/OpenVault.sol",
-    "line": 555,
+    "line": 557,
     "sig": "function closedInRound(uint256 id, uint32 asset) external view returns (uint32, bool)"
   },
   "OpenVault.closeFor": {
@@ -2920,7 +2940,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "OpenVault.holderCount": {
     "file": "src/OpenVault.sol",
-    "line": 515,
+    "line": 517,
     "sig": "function holderCount() external view returns (uint256)"
   },
   "OpenVault.initialize": {
@@ -2930,12 +2950,12 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "OpenVault.lists": {
     "file": "src/OpenVault.sol",
-    "line": 542,
+    "line": 544,
     "sig": "function lists() external view returns (uint32[] memory, uint32[] memory, TrackedSpot[] memory, address[] memory)"
   },
   "OpenVault.measuring": {
     "file": "src/OpenVault.sol",
-    "line": 537,
+    "line": 539,
     "sig": "function measuring() external view returns (uint256)"
   },
   "OpenVault.moveDexUsdc": {
@@ -2970,7 +2990,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "OpenVault.quotePrices": {
     "file": "src/OpenVault.sol",
-    "line": 502,
+    "line": 504,
     "sig": "function quotePrices() external view returns (uint256 depositPrice, uint256 withdrawalPrice)"
   },
   "OpenVault.reactivate": {
@@ -3015,7 +3035,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "OpenVault.state": {
     "file": "src/OpenVault.sol",
-    "line": 563,
+    "line": 565,
     "sig": "function state() external view returns (VaultState memory)"
   },
   "OpenVault.trackCoreVault": {
@@ -3050,7 +3070,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "OpenVault.withdrawal": {
     "file": "src/OpenVault.sol",
-    "line": 520,
+    "line": 522,
     "sig": "function withdrawal(uint256 id) external view returns (Withdrawal memory)"
   },
   "OpenVault.withdrawFromCore": {
@@ -3500,77 +3520,77 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "OpenVaultQueue._baseline": {
     "file": "src/OpenVaultQueue.sol",
-    "line": 390,
+    "line": 395,
     "sig": "function _baseline(uint256 id, CloseCost storage hold) internal returns (bool)"
   },
   "OpenVaultQueue._busy": {
     "file": "src/OpenVaultQueue.sol",
-    "line": 300,
+    "line": 305,
     "sig": "function _busy(uint256 id, uint256 window) internal view returns (bool)"
   },
   "OpenVaultQueue._cleanBaseline": {
     "file": "src/OpenVaultQueue.sol",
-    "line": 414,
+    "line": 419,
     "sig": "function _cleanBaseline(uint256 window) internal returns (bool)"
   },
   "OpenVaultQueue._closable": {
     "file": "src/OpenVaultQueue.sol",
-    "line": 291,
+    "line": 296,
     "sig": "function _closable() internal view returns (uint256)"
   },
   "OpenVaultQueue._closeCharge": {
     "file": "src/OpenVaultQueue.sol",
-    "line": 137,
+    "line": 142,
     "sig": "function _closeCharge(uint256 closeNotional, uint256 gross) internal view returns (uint256 fee, uint256 held)"
   },
   "OpenVaultQueue._closeFor": {
     "file": "src/OpenVaultQueue.sol",
-    "line": 228,
+    "line": 233,
     "sig": "function _closeFor(uint256 id, uint32[] calldata markets, bool reverts) internal"
   },
   "OpenVaultQueue._closeOwnMarkets": {
     "file": "src/OpenVaultQueue.sol",
-    "line": 362,
+    "line": 367,
     "sig": "function _closeOwnMarkets(uint256 id, uint32 round, CloseArgs memory args) internal returns (CloseResult memory r)"
   },
   "OpenVaultQueue._exitQuote": {
     "file": "src/OpenVaultQueue.sol",
-    "line": 104,
+    "line": 107,
     "sig": "function _exitQuote() internal returns (Exit memory e)"
   },
   "OpenVaultQueue._payOrClose": {
     "file": "src/OpenVaultQueue.sol",
-    "line": 177,
+    "line": 182,
     "sig": "function _payOrClose(uint256 id, uint32[] calldata markets, bool closes, uint256 supply) internal"
   },
   "OpenVaultQueue._payPerformanceFee": {
     "file": "src/OpenVaultQueue.sol",
-    "line": 148,
+    "line": 153,
     "sig": "function _payPerformanceFee(uint256 shares, uint256 price) internal returns (uint256 fee)"
   },
   "OpenVaultQueue._perpSlices": {
     "file": "src/OpenVaultQueue.sol",
-    "line": 126,
+    "line": 131,
     "sig": "function _perpSlices(uint256[] memory closes, uint256 num, uint256 den) internal pure returns (uint256 sum)"
   },
   "OpenVaultQueue._sendCloses": {
     "file": "src/OpenVaultQueue.sol",
-    "line": 310,
+    "line": 315,
     "sig": "function _sendCloses(uint256 id, uint32[] calldata markets, uint32 round, uint256 num, uint256 den)"
   },
   "OpenVaultQueue._slices": {
     "file": "src/OpenVaultQueue.sol",
-    "line": 117,
+    "line": 122,
     "sig": "function _slices(uint256[] memory notionals, uint256 num, uint256 den) internal pure returns (uint256 sum)"
   },
   "OpenVaultQueue.closeFor": {
     "file": "src/OpenVaultQueue.sol",
-    "line": 222,
+    "line": 227,
     "sig": "function closeFor(uint256 id, uint32[] calldata markets) external nonReentrant"
   },
   "OpenVaultQueue.processWithdrawal": {
     "file": "src/OpenVaultQueue.sol",
-    "line": 197,
+    "line": 202,
     "sig": "function processWithdrawal(uint256 id, uint32[] calldata markets) external nonReentrant"
   },
   "OpenVaultQueue.withdraw": {
@@ -3810,7 +3830,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "oracleE8": {
     "file": "src/libraries/CoreValuation.sol",
-    "line": 373,
+    "line": 417,
     "sig": "function oracleE8(uint32 asset) internal view returns (uint256)"
   },
   "orderBlock": {
@@ -3910,7 +3930,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "perpIndex": {
     "file": "src/libraries/CoreValuation.sol",
-    "line": 381,
+    "line": 425,
     "sig": "function perpIndex(uint32 asset) internal pure returns (uint32)"
   },
   "platformEntryFeePpm": {
@@ -4240,8 +4260,13 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "quotePrices": {
     "file": "src/OpenVault.sol",
-    "line": 502,
+    "line": 504,
     "sig": "function quotePrices() external view returns (uint256 depositPrice, uint256 withdrawalPrice)"
+  },
+  "quoteSkew": {
+    "file": "src/libraries/CoreValuation.sol",
+    "line": 259,
+    "sig": "function quoteSkew(uint32[] storage perps, TrackedSpot[] storage spots)"
   },
   "R2BuilderRateTest": {
     "file": "test/review2/R2_BuilderRate.t.sol",
@@ -4508,6 +4533,16 @@ export const SOURCES: Record<string, SourceRef> = {
     "line": 19,
     "sig": "function test_R3_walkLivesInSlot77ForEveryModule() public"
   },
+  "R4CampaignReproTest": {
+    "file": "test/review4/R4_CampaignRepro.t.sol",
+    "line": 18,
+    "sig": "contract R4CampaignReproTest is StrictRandomBase"
+  },
+  "R4CampaignReproTest.test_fixed_campaignCounterexample_unsellableTokenDoesNotStrandTheLastLeaver": {
+    "file": "test/review4/R4_CampaignRepro.t.sol",
+    "line": 35,
+    "sig": "function test_fixed_campaignCounterexample_unsellableTokenDoesNotStrandTheLastLeaver() public"
+  },
   "rawBase": {
     "file": "src/types/VaultTypes.sol",
     "line": 297,
@@ -4515,7 +4550,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "recordBase": {
     "file": "src/libraries/CoreValuation.sol",
-    "line": 165,
+    "line": 167,
     "sig": "function recordBase(CloseCost storage hold, uint32[] storage dexes, address[] storage vaults) external"
   },
   "RecoveryTest": {
@@ -5275,7 +5310,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "roundCost": {
     "file": "src/libraries/CoreValuation.sol",
-    "line": 180,
+    "line": 182,
     "sig": "function roundCost(CloseCost storage hold, uint32[] storage dexes, address[] storage vaults)"
   },
   "roundPrice": {
@@ -5310,7 +5345,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "sellable": {
     "file": "src/libraries/CoreValuation.sol",
-    "line": 245,
+    "line": 289,
     "sig": "function sellable(TrackedSpot memory spot) internal view returns (uint256)"
   },
   "sellOffList": {
@@ -5515,32 +5550,32 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "spotOf": {
     "file": "src/libraries/CoreValuation.sol",
-    "line": 255,
+    "line": 299,
     "sig": "function spotOf(uint64 spotIndex, uint32 oracle) external view returns (TrackedSpot memory)"
   },
   "spotOraclesOk": {
     "file": "src/libraries/CoreValuation.sol",
-    "line": 269,
+    "line": 313,
     "sig": "function spotOraclesOk(TrackedSpot[] storage spots) external view returns (bool)"
   },
   "spotPriceE8": {
     "file": "src/libraries/CoreValuation.sol",
-    "line": 264,
+    "line": 308,
     "sig": "function spotPriceE8(TrackedSpot memory spot) internal view returns (uint256)"
   },
   "spotToken": {
     "file": "src/libraries/CoreValuation.sol",
-    "line": 366,
+    "line": 410,
     "sig": "function spotToken(uint64 spotIndex) public view returns (uint64 token)"
   },
   "spotValue": {
     "file": "src/libraries/CoreValuation.sol",
-    "line": 233,
+    "line": 235,
     "sig": "function spotValue(TrackedSpot memory spot) public view returns (uint256)"
   },
   "state": {
     "file": "src/OpenVault.sol",
-    "line": 563,
+    "line": 565,
     "sig": "function state() external view returns (VaultState memory)"
   },
   "StrictCancelTest": {
@@ -5770,18 +5805,23 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "StrictRandomRegressionsTest.test_fixed_distributeFreesTheSlotOfARoundKeptUnmeasuredBeforeItWasOut": {
     "file": "test/invariant/StrictRandomRegressions.t.sol",
-    "line": 227,
+    "line": 292,
     "sig": "function test_fixed_distributeFreesTheSlotOfARoundKeptUnmeasuredBeforeItWasOut() public"
   },
   "StrictRandomRegressionsTest.test_fixed_distributeSettlesEveryHoldAfterAStop": {
     "file": "test/invariant/StrictRandomRegressions.t.sol",
-    "line": 185,
+    "line": 250,
     "sig": "function test_fixed_distributeSettlesEveryHoldAfterAStop() public"
   },
   "StrictRandomRegressionsTest.test_fixed_subLotTokenDustDoesNotBlockTheDistribution": {
     "file": "test/invariant/StrictRandomRegressions.t.sol",
     "line": 108,
     "sig": "function test_fixed_subLotTokenDustDoesNotBlockTheDistribution() public"
+  },
+  "StrictRandomRegressionsTest.test_fixed_unsellableTokenIsNotPricedToTheLeaver": {
+    "file": "test/invariant/StrictRandomRegressions.t.sol",
+    "line": 170,
+    "sig": "function test_fixed_unsellableTokenIsNotPricedToTheLeaver() public"
   },
   "StrictRandomRegressionsTest.test_fixed_usdcSentInsideTheWindowIsNotBookedAsNegativeCost": {
     "file": "test/invariant/StrictRandomRegressions.t.sol",
@@ -5798,9 +5838,14 @@ export const SOURCES: Record<string, SourceRef> = {
     "line": 66,
     "sig": "function test_measuredCost_noDonation_isTheRealCost() public"
   },
+  "StrictRandomRegressionsTest.test_sellableTokenIsPricedToTheLeaverButForItsSubLotRest": {
+    "file": "test/invariant/StrictRandomRegressions.t.sol",
+    "line": 209,
+    "sig": "function test_sellableTokenIsPricedToTheLeaverButForItsSubLotRest() public"
+  },
   "StrictRandomRegressionsTest.test_sellableTokenStillHoldsTheDistributionUntilSold": {
     "file": "test/invariant/StrictRandomRegressions.t.sol",
-    "line": 161,
+    "line": 226,
     "sig": "function test_sellableTokenStillHoldsTheDistributionUntilSold() public"
   },
   "sz": {
@@ -6533,6 +6578,11 @@ export const SOURCES: Record<string, SourceRef> = {
     "line": 37,
     "sig": "function test_fixed_campaignCounterexample_paidByTheLongerDrive() public"
   },
+  "test_fixed_campaignCounterexample_unsellableTokenDoesNotStrandTheLastLeaver": {
+    "file": "test/review4/R4_CampaignRepro.t.sol",
+    "line": 35,
+    "sig": "function test_fixed_campaignCounterexample_unsellableTokenDoesNotStrandTheLastLeaver() public"
+  },
   "test_fixed_chunkedStopFits": {
     "file": "test/audit/M9_MarketsFitASmallBlock.t.sol",
     "line": 236,
@@ -6595,12 +6645,12 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "test_fixed_distributeFreesTheSlotOfARoundKeptUnmeasuredBeforeItWasOut": {
     "file": "test/invariant/StrictRandomRegressions.t.sol",
-    "line": 227,
+    "line": 292,
     "sig": "function test_fixed_distributeFreesTheSlotOfARoundKeptUnmeasuredBeforeItWasOut() public"
   },
   "test_fixed_distributeSettlesEveryHoldAfterAStop": {
     "file": "test/invariant/StrictRandomRegressions.t.sol",
-    "line": 185,
+    "line": 250,
     "sig": "function test_fixed_distributeSettlesEveryHoldAfterAStop() public"
   },
   "test_fixed_drawdown_twoSeparateDipsDoNotStopTheVault": {
@@ -7197,6 +7247,11 @@ export const SOURCES: Record<string, SourceRef> = {
     "file": "test/audit/H10_UnknownPerpId.t.sol",
     "line": 138,
     "sig": "function test_fixed_unknownPerpIdRefusedWhereverListed() public"
+  },
+  "test_fixed_unsellableTokenIsNotPricedToTheLeaver": {
+    "file": "test/invariant/StrictRandomRegressions.t.sol",
+    "line": 170,
+    "sig": "function test_fixed_unsellableTokenIsNotPricedToTheLeaver() public"
   },
   "test_fixed_unsizedReduceOnlyOrder_onlyTheLeaderPays": {
     "file": "test/audit/H1_TradeFeeUnsizedOrder.t.sol",
@@ -7908,9 +7963,14 @@ export const SOURCES: Record<string, SourceRef> = {
     "line": 277,
     "sig": "function test_seedCreditedOnTimeGivesNoGain() public"
   },
+  "test_sellableTokenIsPricedToTheLeaverButForItsSubLotRest": {
+    "file": "test/invariant/StrictRandomRegressions.t.sol",
+    "line": 209,
+    "sig": "function test_sellableTokenIsPricedToTheLeaverButForItsSubLotRest() public"
+  },
   "test_sellableTokenStillHoldsTheDistributionUntilSold": {
     "file": "test/invariant/StrictRandomRegressions.t.sol",
-    "line": 161,
+    "line": 226,
     "sig": "function test_sellableTokenStillHoldsTheDistributionUntilSold() public"
   },
   "test_sellsSpotAndExitsHlpByTheSameShare": {
@@ -8615,13 +8675,18 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "tryOracleE8": {
     "file": "src/libraries/CoreValuation.sol",
-    "line": 280,
+    "line": 324,
     "sig": "function tryOracleE8(uint32 asset) internal view returns (uint256)"
   },
   "tunables": {
     "file": "src/VaultFactory.sol",
     "line": 351,
     "sig": "function tunables() external view returns (PlatformTunables memory)"
+  },
+  "unsellable": {
+    "file": "src/libraries/CoreValuation.sol",
+    "line": 249,
+    "sig": "function unsellable(TrackedSpot[] storage spots) internal view returns (uint256 sum)"
   },
   "UserFlowTest": {
     "file": "test/UserFlow.t.sol",
@@ -8695,7 +8760,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "valueAndClosable": {
     "file": "src/libraries/CoreValuation.sol",
-    "line": 121,
+    "line": 122,
     "sig": "function valueAndClosable(uint32[] storage dexes, TrackedSpot[] storage spots, address[] storage vaults)"
   },
   "VaultAccount": {
@@ -9765,7 +9830,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "withdrawal": {
     "file": "src/OpenVault.sol",
-    "line": 520,
+    "line": 522,
     "sig": "function withdrawal(uint256 id) external view returns (Withdrawal memory)"
   },
   "Withdrawal": {

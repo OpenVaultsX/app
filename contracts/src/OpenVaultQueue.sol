@@ -100,14 +100,19 @@ contract OpenVaultQueue is OpenVaultBase {
 
     /// @dev Prices a withdrawal: the NAV with held perps at the side worse for the leaver (longs at the lower of mark
     ///      and oracle, shorts at the higher), so a pushed mark pays nobody out of the holders who stay (the drawdown
-    ///      checkpoint keeps the mark price), and from the same walks what its closes would sell.
+    ///      checkpoint keeps the mark price), and without the tracked token balances no sale can take
+    ///      (`CoreValuation.unsellable`: whole lots under the exchange minimum, the sub-lot rest), which no closing
+    ///      round could turn into the USDC a leaver priced on them would wait for (review 4, the CI campaign: a 5 USD
+    ///      token gift left the last leaver 5 USD short for good); and from the same walks what its closes would sell.
     function _exitQuote() internal returns (Exit memory e) {
         e.supply = totalSupply();
         int256 core;
-        (core, e.perpNotional, e.spots) = CoreValuation.valueAndClosable(_perpDexes, _trackedSpots, _coreVaults);
-        (uint256 nav,,) = _syncAt(core);
         uint256 down;
-        (, down, e.perps) = CoreValuation.markSkew(_active);
+        (core, e.perpNotional, e.spots, down) = CoreValuation.valueAndClosable(_perpDexes, _trackedSpots, _coreVaults);
+        (uint256 nav,,) = _syncAt(core);
+        uint256 skew;
+        (, skew, e.perps) = CoreValuation.markSkew(_active);
+        down += skew;
         if (nav <= down) revert VaultInsolvent();
         e.price = Math.mulDiv(nav - down, PRICE_SCALE, e.supply);
     }
