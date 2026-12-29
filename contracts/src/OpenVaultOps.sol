@@ -229,10 +229,7 @@ contract OpenVaultOps is OpenVaultBase {
     {
         bool sized = !(reduceOnly && perp);
         notional = sized ? uint256(sz) * limitPx / 1e10 : 0;
-        // A deposit HyperCore shows by now is settled before the NAV sizes the order, so a later loss cannot make the
-        // NAV count it again (`_inFlight` needs the value up by all of it until it is settled).
-        if (sized) _settleInFlight();
-        int256 signedNav = _netAssets();
+        int256 signedNav = _orderNav(sized);
         maxNotional = CoreOrders.checkOrder(
             perp ? asset : _listedSpot[asset].oracle - 1,
             limitPx,
@@ -243,6 +240,19 @@ contract OpenVaultOps is OpenVaultBase {
         );
         nav = signedNav > 0 ? uint256(signedNav) : 0;
         if (perp && sized) _addExposure(notional, nav, tif);
+    }
+
+    /// @dev The NAV an order is sized on. A deposit HyperCore shows by now is settled first (`settle`: a sized order),
+    ///      so a later loss cannot make the NAV count it again (`_inFlight` needs the value up by all of it until it is
+    ///      settled). One sent in an earlier block that still reads unseen may have landed and been lost since
+    ///      (R3-R5), so the order is sized without it: a landed deposit never counts twice against the caps or the
+    ///      fee, a late credit lowers them by the deposit for at most `pendingToCoreUntil`. In its send block it
+    ///      counts: the account cannot show it yet.
+    function _orderNav(bool settle) private returns (int256 nav) {
+        int256 core = _coreValue();
+        if (settle) _settleInFlightAt(core);
+        nav = _netAssetsAt(core);
+        if (pendingToCoreBlock != block.number) nav -= int256(_inFlight(core));
     }
 
     /// @dev Counts an opening perp order towards the vault's `maxExposureBps`: the positions as of the block's start,
