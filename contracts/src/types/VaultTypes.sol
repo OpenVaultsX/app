@@ -150,10 +150,10 @@ struct PlatformTunables {
     uint16 coreCreditBlocks;
     /// @dev Strict mode: the platform's fee rate on a market order (tif Ioc) the leader or the trading key places, in
     ///      basis points of the order's notional (at most the order cap), of which the leader pays their own share
-    ///      (their shares / supply) by a burn of their shares, sent to the platform's HyperCore account in the same
-    ///      call (OpenVaultOps.placeOrder, CoreOrders.platformTradeFee). A strict vault's CoreWriter orders carry no
-    ///      builder code (knowledge W2), so this takes the builder fee's place; resting orders (Gtc, Alo) and the
-    ///      vault's own closes for withdrawals and the stop pay none.
+    ///      (their shares / supply) in their own shares, moved to the FeeRouter (and the leader referrer) at the
+    ///      withdrawal price in the same call (OpenVaultOps.placeOrder); nothing leaves the vault. A strict vault's
+    ///      CoreWriter orders carry no builder code (knowledge W2), so this takes the builder fee's place; resting
+    ///      orders (Gtc, Alo) and the vault's own closes for withdrawals and the stop pay none.
     uint16 platformTradeFeeBps;
 }
 
@@ -206,38 +206,9 @@ struct ReferralShares {
     uint16 entryBps;
     /// @dev Of the platform's part of a performance fee, to the holder's referrer (else the leader's).
     uint16 perfBps;
-    /// @dev Of the platform's trading fee on a strict vault's market orders, to the leader's referrer (sent on
-    ///      HyperCore with the fee; only while their HyperCore account exists, knowledge X3a).
+    /// @dev Of the platform's trading fee on a strict vault's market orders, to the leader's referrer (paid in the
+    ///      leader's shares with the fee); at most VaultFactory.MAX_REFERRAL_TRADE_SHARE_BPS (50%).
     uint16 tradeBps;
-}
-
-/// @notice Strict mode: what `CoreOrders.platformTradeFee` charges on one order (see it), paid by the leader alone.
-/// @param closing Whether the order only closes (a reduce-only perp order, a spot sell): it pays nothing rather than
-///        revert when the leader's shares cannot cover the fee, so closing is never blocked.
-/// @param to The platform's HyperCore account (the vault's `builder`). @param referrer The vault's active leader
-///        referrer (0: none), paid `referrerBps` of the fee on HyperCore when their account exists.
-/// @param maxNotional The most of the order's notional the fee is charged on (6 decimals): the vault's order cap
-///        (`maxOrderNotionalBps` of the NAV), which every sized order is already under. A reduce-only perp order is
-///        not sized (HyperCore clamps it to the position), so without this cap one order of any size could send the
-///        whole vault away as its fee (audit H-1).
-/// @param nav The NAV the order was sized on (USDC, 6 decimals), with this block's earlier fees already off it, and
-///        `supply` the share supply: the share price the leader's shares are burnt at.
-/// @param leaderShares The leader's shares: their share of the fee is `leaderShares / supply` of it.
-/// @param freeShares The leader's shares a burn may take: those above the vault's minimum leader share.
-struct TradeFee {
-    uint32 asset;
-    uint64 limitPx;
-    uint64 sz;
-    uint8 tif;
-    bool closing;
-    address to;
-    address referrer;
-    uint16 referrerBps;
-    uint256 maxNotional;
-    uint256 nav;
-    uint256 supply;
-    uint256 leaderShares;
-    uint256 freeShares;
 }
 
 /// @notice Which platform fee a referral share was taken from.

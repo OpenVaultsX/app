@@ -294,17 +294,18 @@ contract OpenVault is OpenVaultBase, IOpenVaultCore {
     ///         makes its market active (read by every NAV, mark check and close until `prune`); a resting one
     ///         (not IOC) needs a client order id of its own, by which `cancelOrder` releases it. A client id (not 0)
     ///         is used once: an order naming one used before reverts `CloidRequired` (`cloidPlaced`). A market order
-    ///         (tif Ioc) pays the platform's trading fee, which the leader pays alone: the factory's
-    ///         `tunables().platformTradeFeeBps` of its notional (size × limit price, at most the order cap
+    ///         (tif Ioc) pays the platform's trading fee, which the leader pays alone, in their own shares: the
+    ///         factory's `tunables().platformTradeFeeBps` of its notional (size × limit price, at most the order cap
     ///         `maxOrderNotionalBps` of the NAV, so a reduce-only order, which is not sized, pays no more than a sized
-    ///         one) × the leader's share of the vault (their shares / supply), sent from the vault's HyperCore account
-    ///         to the platform's (`builder`) in the same call and taken off the NAV at once, with the leader's shares
-    ///         worth it burnt at the share price, so the other holders' price does not move (`PlatformTradeFeePaid`);
-    ///         the leader referrer's `referralTradeShareBps` of it goes to theirs while their binding lasts and their
-    ///         HyperCore account exists (`ReferralTradeFeePaid`). An order that may open reverts `LeaderStakeTooLow`
-    ///         when the leader's shares above the vault's minimum leader share cannot cover the fee; one that only
-    ///         closes (reduce-only, a spot sell) then pays nothing. Resting orders (Gtc, Alo) and the vault's own
-    ///         closes for withdrawals and the stop pay none.
+    ///         one) × the leader's share of the vault (their shares / supply), as shares at the withdrawal price
+    ///         (`quotePrices`; rounded up), moved from the leader to the platform's FeeRouter in the same call
+    ///         (`PlatformTradeFeePaid`); the leader referrer's `referralTradeShareBps` of them go to theirs while their
+    ///         binding lasts (`ReferralSharesPaid`). Nothing leaves the vault and the supply does not change, so the
+    ///         other holders' share price does not move. An order that may open reverts `LeaderStakeTooLow` when the
+    ///         leader's shares above the vault's minimum leader share cannot cover the fee (and `VaultInsolvent` while
+    ///         the vault is worth nothing at the leaver's side); one that only closes (reduce-only, a spot sell) then
+    ///         pays nothing. Resting orders (Gtc, Alo) and the vault's own closes for withdrawals and the stop pay
+    ///         none.
     // Spot orders are banded by the oracle of the perp the factory mapped to the same coin.
     function placeOrder(uint32, bool, uint64, uint64, bool, uint8, uint128) external {
         _delegate(OPS);

@@ -157,8 +157,12 @@ contract Deploy is SafeBatchWriter {
         require(cfg.platformTradeFeeBps <= 10, "PLATFORM_TRADE_FEE_BPS above MAX_PLATFORM_TRADE_FEE_BPS (10 = 0.1%)");
         require(
             cfg.referralShares.creationBps <= 10_000 && cfg.referralShares.entryBps <= 10_000
-                && cfg.referralShares.perfBps <= 10_000 && cfg.referralShares.tradeBps <= 10_000,
+                && cfg.referralShares.perfBps <= 10_000,
             "REFERRAL_*_SHARE_BPS above MAX_REFERRAL_SHARE_BPS (10000 = 100%)"
+        );
+        require(
+            cfg.referralShares.tradeBps <= 5000,
+            "REFERRAL_TRADE_SHARE_BPS above MAX_REFERRAL_TRADE_SHARE_BPS (5000 = 50%)"
         );
 
         if (block.chainid == MAINNET) {

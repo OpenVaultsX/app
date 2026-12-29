@@ -3674,7 +3674,7 @@ export const openVaultAbi = [
         "internalType": "address"
       },
       {
-        "name": "sharesBurnt",
+        "name": "shares",
         "type": "uint256",
         "indexed": false,
         "internalType": "uint256"
@@ -3737,31 +3737,6 @@ export const openVaultAbi = [
       },
       {
         "name": "price",
-        "type": "uint256",
-        "indexed": false,
-        "internalType": "uint256"
-      }
-    ],
-    "anonymous": false
-  },
-  {
-    "type": "event",
-    "name": "ReferralTradeFeePaid",
-    "inputs": [
-      {
-        "name": "referrer",
-        "type": "address",
-        "indexed": true,
-        "internalType": "address"
-      },
-      {
-        "name": "asset",
-        "type": "uint32",
-        "indexed": true,
-        "internalType": "uint32"
-      },
-      {
-        "name": "amount",
         "type": "uint256",
         "indexed": false,
         "internalType": "uint256"
@@ -4724,6 +4699,19 @@ export const vaultFactoryAbi = [
   {
     "type": "function",
     "name": "MAX_REFERRAL_SHARE_BPS",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint16",
+        "internalType": "uint16"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "MAX_REFERRAL_TRADE_SHARE_BPS",
     "inputs": [],
     "outputs": [
       {

@@ -77,9 +77,8 @@ abstract contract StrictRandomBase is VaultTestBase {
         referralRouter.register("ref-alice");
         vm.prank(bob);
         referralRouter.register("ref-bob");
-        // Alice's HyperCore account exists, so the leader referrer's part of the trading fee is sent to her; short
-        // terms, so the campaign's warps run bindings and discount windows out.
-        CoreSimulatorLib.forceAccountActivation(alice);
+        // Short terms, so the campaign's warps run bindings and discount windows out (alice, the leader referrer, gets
+        // her part of the trading fee as shares meanwhile).
         vm.prank(owner);
         referralRouter.setReferralTerms(2 days, 12 hours);
         vault = _createVault(params, bytes32("ref-alice"));
@@ -206,11 +205,10 @@ abstract contract StrictRandomBase is VaultTestBase {
         emit log_named_uint("liquidations (simulator)", handler.liquidations());
         emit log_named_uint("cancels that released", handler.cancelsReleased());
         emit log_named_uint("USDC gifts sent to the HyperCore account", handler.usdcGiftCount());
-        emit log_named_uint("platform trading fees sent", handler.tradeFeesSent());
-        emit log_named_uint("platform trading fees landed", handler.tradeFeesLanded());
+        emit log_named_uint("platform trading fees charged (USDC, 6 dp)", handler.tradeFeesCharged());
         emit log_named_uint("fee drain attempts (oversized reduce-only orders, churn)", handler.feeDrainAttempts());
         emit log_named_uint("largest trading fee one call charged (USDC, 6 dp)", handler.maxFeeSeen());
-        emit log_named_uint("leader shares burnt for trading fees", handler.leaderSharesBurnt());
+        emit log_named_uint("leader shares paid for trading fees", handler.leaderSharesPaid());
         emit log_named_uint("opening orders refused for the leader's stake", handler.openingRefusedForStake());
         emit log_named_uint("closing market orders that paid no fee", handler.closingFreeForStake());
         emit log_named_uint(

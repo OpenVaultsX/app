@@ -20,11 +20,12 @@ import {VaultTestBase} from "../utils/VaultTestBase.sol";
 ///
 ///         Fix: the fee is the leader's alone. It is charged on at most the order cap (`maxOrderNotionalBps` of the
 ///         NAV), the bound every sized order passes, × the leader's share of the vault (their shares / supply), and
-///         the leader's shares worth it are burnt at the share price in the same call: the other holders' price does
-///         not move, whatever the order's size, and nothing is minted on HyperEVM.
+///         the leader's shares worth it move to the FeeRouter at the withdrawal price in the same call (review 5;
+///         burnt against a USDC send before): nothing is minted, nothing leaves the vault, the supply and the other
+///         holders' price do not move, whatever the order's size.
 ///
-///         These tests send the auditor's orders unchanged and check that the FeeRouter gets no shares, only the
-///         leader's shares move, and no depositor loses a unit.
+///         These tests send the auditor's orders unchanged and check that the FeeRouter gets exactly the leader's
+///         shares worth the fee, only the leader's shares move, and no depositor loses a unit.
 contract H1TradeFeeUnsizedOrderTest is VaultTestBase {
     /// @dev 0.8% under the 25 USD oracle: inside the 1% price band, never fills a buy.
     uint64 internal constant PX = 24.8e8;
@@ -106,23 +107,23 @@ contract H1TradeFeeUnsizedOrderTest is VaultTestBase {
         vault.placeOrder(HYPE_PERP, true, PX, sz, false, 3, 1);
 
         vm.expectEmit(true, false, false, true, address(vault));
-        emit IOpenVault.PlatformTradeFeePaid(HYPE_PERP, nav * 5000 / 10_000, fee, builder, burnt);
+        emit IOpenVault.PlatformTradeFeePaid(HYPE_PERP, nav * 5000 / 10_000, fee, address(feeRouter), burnt);
         vm.prank(browserKey);
         vault.placeOrder(HYPE_PERP, true, PX, sz, true, 3, 1);
-        assertEq(nav - uint256(vault.netAssets()), bound, "the leader's share of the rate on the cap, off at once");
+        assertEq(uint256(vault.netAssets()), nav, "the NAV is the same: the fee moved shares, not money");
         _nextBlocks(2);
 
         Snap memory s1 = _snap(vault);
-        assertEq(vault.balanceOf(address(feeRouter)), 0, "nothing minted to the FeeRouter");
-        assertEq(s1.supply, s0.supply - burnt, "the supply is down by the burnt shares only");
+        assertEq(vault.balanceOf(address(feeRouter)), burnt, "the FeeRouter holds the leader's shares worth the fee");
+        assertEq(s1.supply, s0.supply, "the supply is the same: nothing minted, nothing burnt");
         assertEq(s1.leaderShares, s0.leaderShares - burnt, "all of them the leader's");
-        assertApproxEqAbs(uint256(vault.netAssets()), nav - bound, 2, "the NAV is down by the fee, once");
-        assertGe(s1.price, s0.price, "the share price did not fall");
-        assertLe(s1.price, s0.price + 1, "to the wei");
-        assertGe(s1.alice, s0.alice, "Alice: nothing");
-        assertGe(s1.bob, s0.bob, "Bob: nothing");
+        assertEq(uint256(vault.netAssets()), nav, "the NAV is the same later too");
+        assertEq(s1.price, s0.price, "the share price is the same to the wei");
+        assertEq(s1.alice, s0.alice, "Alice: nothing");
+        assertEq(s1.bob, s0.bob, "Bob: nothing");
         assertGe(s0.leader - s1.leader, bound, "the leader: the fee");
-        assertEq(usdc.balanceOf(address(feeRouter)), 0, "no USDC to the FeeRouter either");
+        assertLe(s0.leader - s1.leader, bound + 2, "and no more than the rounding");
+        assertEq(usdc.balanceOf(address(feeRouter)), 0, "no USDC to the FeeRouter: it holds shares");
     }
 
     struct Snap {
@@ -174,11 +175,13 @@ contract H1TradeFeeUnsizedOrderTest is VaultTestBase {
     }
 
     /// @notice After the same order the share price has not moved, so no drawdown can be sighted; when the leader
-    ///         stops the vault, the distribution pays Alice and Bob all of theirs and the FeeRouter nothing.
+    ///         stops the vault, the distribution pays Alice and Bob all of theirs and the FeeRouter the fee's worth
+    ///         (the shares the leader paid), out of the leader's part.
     function test_fixed_stopAfterOrderPaysHoldersEverything() public {
         OpenVault vault = _strictVault();
         (uint64 sz,) = _hugeSize(vault, 1000);
         uint256 price = vault.sharePrice();
+        uint256 fee = _bound(vault);
         vm.prank(leader);
         vault.placeOrder(HYPE_PERP, true, PX, sz, true, 3, 1);
         _nextBlocks(2);
@@ -195,7 +198,7 @@ contract H1TradeFeeUnsizedOrderTest is VaultTestBase {
         _stop(vault);
         _distributeAll(vault, 10);
 
-        assertEq(usdc.balanceOf(address(feeRouter)), 0, "the FeeRouter is paid nothing");
+        assertApproxEqAbs(usdc.balanceOf(address(feeRouter)), fee, 2, "the FeeRouter is paid the fee's worth, no more");
         assertGe(usdc.balanceOf(alice) - aliceUsdc + 2, aliceValue, "Alice is paid all of hers");
         assertGe(usdc.balanceOf(bob) - bobUsdc + 2, bobValue, "Bob is paid all of his");
         assertApproxEqAbs(usdc.balanceOf(alice) - aliceUsdc, 50_000e6, 1e6, "Alice: her 50,000");

@@ -95,7 +95,7 @@ abstract contract RehearsalBase is Test {
             address(0),
             50,
             address(new ReferralRouter(w1, 365 days, 30 days)),
-            ReferralShares({creationBps: 5000, entryBps: 10_000, perfBps: 6000, tradeBps: 6000}),
+            ReferralShares({creationBps: 5000, entryBps: 10_000, perfBps: 6000, tradeBps: 4000}),
             1
         );
         ReferralRouter referrals = ReferralRouter(factory.referralRouter());

@@ -68,6 +68,7 @@ export const factoryConstants = {
   MAX_CLOSE_FEE_BPS: 100n,
   MAX_PLATFORM_ENTRY_FEE_PPM: 10000n,
   MAX_REFERRAL_SHARE_BPS: 10000n,
+  MAX_REFERRAL_TRADE_SHARE_BPS: 5000n,
   MAX_BUILDER_FEE_RATE: 100n,
   MAX_CLOSE_SLIPPAGE_BPS: 300n,
   MIN_DRAWDOWN_BPS: 300n,
@@ -136,14 +137,14 @@ export const valuationConstants = {
 
 /** What creating a vault costs in gas, by kind, fitted to the simulator (contracts/gas/creation.json). */
 export const creationGas = {
-  vault: 1096726n,
+  vault: 1096686n,
   perp: 39158n,
   spot: 89093n,
-  hip3: 30123n,
+  hip3: 30101n,
   dex: 21541n,
   referral: 112533n,
   /** The lists measured: validator perps, spot pairs, HIP-3 perps and their dexes, with a referral code or not. */
-  samples: [{"perps":1,"spots":0,"hip3":0,"dexes":0,"referral":false,"gas":1113063},{"perps":21,"spots":0,"hip3":0,"dexes":0,"referral":false,"gas":1874469},{"perps":1,"spots":10,"hip3":0,"dexes":0,"referral":false,"gas":1993154},{"perps":1,"spots":0,"hip3":10,"dexes":1,"referral":false,"gas":1428175},{"perps":1,"spots":0,"hip3":10,"dexes":5,"referral":false,"gas":1523785},{"perps":1,"spots":0,"hip3":0,"dexes":0,"referral":true,"gas":1227012},{"perps":10,"spots":0,"hip3":0,"dexes":0,"referral":false,"gas":1488306},{"perps":29,"spots":0,"hip3":0,"dexes":0,"referral":false,"gas":2214199},{"perps":0,"spots":5,"hip3":0,"dexes":0,"referral":false,"gas":1536841},{"perps":0,"spots":15,"hip3":0,"dexes":0,"referral":false,"gas":2411961},{"perps":0,"spots":0,"hip3":30,"dexes":1,"referral":false,"gas":2002784},{"perps":10,"spots":5,"hip3":0,"dexes":0,"referral":false,"gas":1920022},{"perps":10,"spots":0,"hip3":10,"dexes":1,"referral":false,"gas":1803494},{"perps":0,"spots":0,"hip3":40,"dexes":3,"referral":false,"gas":2341862},{"perps":10,"spots":5,"hip3":0,"dexes":0,"referral":true,"gas":1922726},{"perps":25,"spots":0,"hip3":0,"dexes":0,"referral":true,"gas":2073306},{"perps":1,"spots":0,"hip3":0,"dexes":0,"referral":false,"gas":1098179}],
+  samples: [{"perps":1,"spots":0,"hip3":0,"dexes":0,"referral":false,"gas":1113023},{"perps":21,"spots":0,"hip3":0,"dexes":0,"referral":false,"gas":1874429},{"perps":1,"spots":10,"hip3":0,"dexes":0,"referral":false,"gas":1993114},{"perps":1,"spots":0,"hip3":10,"dexes":1,"referral":false,"gas":1427915},{"perps":1,"spots":0,"hip3":10,"dexes":5,"referral":false,"gas":1523525},{"perps":1,"spots":0,"hip3":0,"dexes":0,"referral":true,"gas":1226972},{"perps":10,"spots":0,"hip3":0,"dexes":0,"referral":false,"gas":1488266},{"perps":29,"spots":0,"hip3":0,"dexes":0,"referral":false,"gas":2214159},{"perps":0,"spots":5,"hip3":0,"dexes":0,"referral":false,"gas":1536801},{"perps":0,"spots":15,"hip3":0,"dexes":0,"referral":false,"gas":2411921},{"perps":0,"spots":0,"hip3":30,"dexes":1,"referral":false,"gas":2002084},{"perps":10,"spots":5,"hip3":0,"dexes":0,"referral":false,"gas":1919982},{"perps":10,"spots":0,"hip3":10,"dexes":1,"referral":false,"gas":1803234},{"perps":0,"spots":0,"hip3":40,"dexes":3,"referral":false,"gas":2340942},{"perps":10,"spots":5,"hip3":0,"dexes":0,"referral":true,"gas":1922686},{"perps":25,"spots":0,"hip3":0,"dexes":0,"referral":true,"gas":2073266},{"perps":1,"spots":0,"hip3":0,"dexes":0,"referral":false,"gas":1098139}],
 } as const;
 
 /** The NatSpec comment above each constant, per contract. */
@@ -201,6 +202,7 @@ export const constantDocs: Record<string, Record<string, string>> = {
     "MAX_CLOSE_FEE_BPS": "Highest leader's fee on withdrawals that close positions.",
     "MAX_PLATFORM_ENTRY_FEE_PPM": "Highest platform fee on deposits, in millionths (1%). The unit lets the owner set it below 0.01%.",
     "MAX_REFERRAL_SHARE_BPS": "Most of the platform's part of a fee a referrer can be given: all of it. A referrer's share is a share of the platform's part only (of the creation fee, the platform entry fee, the platform's part of the performance fee), so no setting here reaches the leader's own fees or what a payer pays.",
+    "MAX_REFERRAL_TRADE_SHARE_BPS": "Most of the platform's trading fee on a strict vault's orders a referrer can be given: half. The fee is paid in the leader's shares and the leader referrer gets their part as shares, so a leader whose referrer is an accomplice gets at most half of every fee back.",
     "MAX_BUILDER_FEE_RATE": "Highest builder fee rate a vault approves, in tenths of a basis point (HyperCore's unit for `approveBuilderFee`, knowledge W2): 100 = 0.1% of each order's notional sent through the API. Every vault can be made to approve the factory's current rate (`OpenVault.approveBuilder`), so this bounds what the owner can ever let the builder take from existing vaults; a vault approves a raise only when its leader calls. Hyperliquid caps builder fees at 0.1% on perps and 1% on spot (knowledge V10).",
     "MAX_CLOSE_SLIPPAGE_BPS": "Widest price band of the orders that close a withdrawer's share; the withdrawer pays the actual cost.",
     "MIN_DRAWDOWN_BPS": "Smallest drawdown limit a vault may set (3%): HyperCore keeps 1 USDC of the seed, so a tighter limit could be tripped right after creation. Constants.BPS (100%) turns the drawdown stop off.",

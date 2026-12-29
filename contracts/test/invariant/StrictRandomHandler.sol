@@ -138,10 +138,11 @@ contract StrictRandomHandler is Test {
         uint256 burned;
         uint256 paid;
         uint256 setAside;
-        /// @dev Platform trading fees the call sent to the platform's HyperCore account (off the NAV at once).
+        /// @dev Platform trading fees the call charged (PlatformTradeFeePaid's `fee`, USDC with 6 decimals).
         uint256 fees;
-        /// @dev The leader's shares the call burnt for those fees (PlatformTradeFeePaid), and theirs before the call.
-        uint256 burnt;
+        /// @dev The leader's shares the call moved for those fees (PlatformTradeFeePaid's `shares` to the FeeRouter
+        ///      and ReferralSharesPaid's to the leader referrer), and the leader's shares before the call.
+        uint256 feeShares;
         uint256 leaderBefore;
         uint256 kept;
         uint256 events;
@@ -196,21 +197,15 @@ contract StrictRandomHandler is Test {
     uint256 public lastUsdcDonationBlock;
     /// @dev Simulator rounding the perp fills of the current block span may add to the NAV (see SimHyperCore).
     uint256 internal fillSlack;
-    /// @dev Platform trading fees sent this block, per recipient, with the recipient's spot USDC when the first one
-    ///      was sent: a fee HyperCore refused (the chaos writer drops actions) stays in the account, so the NAV comes
-    ///      back up by it across the block.
-    address[] internal feeRecipients;
-    mapping(address => uint256) internal feesTo;
-    mapping(address => uint64) internal recipientSpotBefore;
-    uint256 public tradeFeesSent;
-    uint256 public tradeFeesLanded;
+    /// @dev Platform trading fees charged over the campaign (USDC, 6 decimals), paid in the leader's shares.
+    uint256 public tradeFeesCharged;
     /// @dev Oversized reduce-only orders sent (`feeDrainAttempt`) and the largest fee one call charged (6 decimals).
     uint256 public feeDrainAttempts;
     uint256 public maxFeeSeen;
-    /// @dev The leader's shares burnt for trading fees over the campaign, orders the fee refused (an opening order the
+    /// @dev The leader's shares moved for trading fees over the campaign, orders the fee refused (an opening order the
     ///      leader's shares could not cover) and closing market orders that paid nothing (a fee rounded to 0, or the
     ///      leader's shares could not cover it).
-    uint256 public leaderSharesBurnt;
+    uint256 public leaderSharesPaid;
     uint256 public openingRefusedForStake;
     uint256 public closingFreeForStake;
     bool public reactivatedPastMax;
@@ -701,6 +696,8 @@ contract StrictRandomHandler is Test {
         uint256 notional = uint256(o.sz) * o.px / 1e10;
         (expView, expTrue, expCap) = _exposure(notional);
         bool reused = o.cloid != 0 && _cloidUsed(o.cloid);
+        (, AssetState memory st) = vault.activeMarkets(o.asset);
+        bool wasActive = st.active;
         (bool ok, bytes memory ret) = _call(K_ORDER, sender, _orderData(o));
         if (!ok) {
             // The fee refuses only an order that may open, never one that closes (a reduce-only perp order, a spot
@@ -713,7 +710,7 @@ contract StrictRandomHandler is Test {
         }
         if (sender != leader && sender != trader) _fail("an outsider placed an order");
         if (reused) _fail("a client id was accepted twice");
-        _checkTradeFee(o, opening);
+        _checkTradeFee(o, opening, wasActive);
         if (o.cloid != 0) cloids.push(o.cloid);
         if (perp && opening && expCap != type(uint256).max) _exposureChecked(expView, expTrue, expCap);
         if (opening && o.tif != HLConstants.LIMIT_ORDER_TIF_IOC) {
@@ -722,14 +719,22 @@ contract StrictRandomHandler is Test {
         }
     }
 
-    /// @dev The platform's trading fee on one accepted order (the platform's part and the referrer's together) is
-    ///      paid by the leader alone: at most the leader's share (their shares / supply, before the call) of the rate
-    ///      on the order cap, what a sized order at the cap pays, whatever the order's size or flags (audit H-1);
-    ///      nothing on a resting order; the leader's shares down by exactly what the event says was burnt; and the
-    ///      price for everyone else not down by it (`_post`: no slack for an order).
-    function _checkTradeFee(Ord memory o, bool opening) internal {
-        if (o.tif != HLConstants.LIMIT_ORDER_TIF_IOC && (c.fees != 0 || c.burnt != 0)) {
+    /// @dev The platform's trading fee on one accepted order is paid by the leader alone, in their shares: at most the
+    ///      leader's share (their shares / supply, before the call) of the rate on the order cap, what a sized order
+    ///      at the cap pays, whatever the order's size or flags (audit H-1); nothing on a resting order; the leader's
+    ///      shares down by exactly what the events say moved to the FeeRouter and the leader referrer, worth the fee
+    ///      at the withdrawal price (so at least the fee at the mark price); and nothing else moved: the supply and
+    ///      the NAV are the same to the unit, so the price for everyone else is too (review 5: nothing is sent on
+    ///      HyperCore, nothing is burnt). An opening order on a market that was not active (`wasActive`) may activate
+    ///      it, and a balance it held off the lists then joins the NAV: the NAV check stands aside for that one.
+    function _checkTradeFee(Ord memory o, bool opening, bool wasActive) internal {
+        if (o.tif != HLConstants.LIMIT_ORDER_TIF_IOC && (c.fees != 0 || c.feeShares != 0)) {
             _fail("a resting order paid a trading fee");
+        }
+        if (vault.totalSupply() != c.supplyBefore) _fail("an order changed the share supply");
+        if (c.feeShares != 0 && (wasActive || !opening)) {
+            if (_nav() != c.navBefore) _fail("a trading fee moved the NAV");
+            if (_price() != c.priceBefore) _fail("a trading fee moved the share price");
         }
         if (c.navBefore > 0 && c.supplyBefore > 0) {
             uint256 feeBound = Math.mulDiv(
@@ -749,19 +754,20 @@ contract StrictRandomHandler is Test {
             }
             if (c.fees > maxFeeSeen) maxFeeSeen = c.fees;
         }
-        if (vault.balanceOf(leader) + c.burnt != c.leaderBefore) {
-            _fail("the leader's shares moved by more than the burn");
+        if (vault.balanceOf(leader) + c.feeShares != c.leaderBefore) {
+            _fail("the leader's shares moved by other than the fee's shares");
         }
-        if (c.fees != 0 && c.burnt == 0) _fail("a trading fee was sent with no shares burnt");
-        // The shares burnt are worth the fee at the price before the call, rounded up: never less.
-        if (c.burnt != 0 && Math.mulDiv(c.burnt, c.priceBefore, PRICE_SCALE) + 1 < c.fees) {
-            _fail("the shares burnt are worth less than the fee");
+        if (c.fees != 0 && c.feeShares == 0) _fail("a trading fee was charged with no shares moved");
+        // The shares moved are worth the fee at the withdrawal price, rounded up, so at least the fee at the mark
+        // price before the call: never less.
+        if (c.feeShares != 0 && Math.mulDiv(c.feeShares, c.priceBefore, PRICE_SCALE) + 1 < c.fees) {
+            _fail("the fee's shares are worth less than the fee");
         }
         if (
             !opening && o.tif == HLConstants.LIMIT_ORDER_TIF_IOC && c.fees == 0
                 && factory.tunables().platformTradeFeeBps != 0 && c.leaderBefore != 0
         ) closingFreeForStake++;
-        leaderSharesBurnt += c.burnt;
+        leaderSharesPaid += c.feeShares;
     }
 
     function _orderData(Ord memory o) internal view returns (bytes memory) {
@@ -863,14 +869,21 @@ contract StrictRandomHandler is Test {
                 reducedId = uint256(logs[i].topics[1]);
                 (, reducedRound) = abi.decode(logs[i].data, (uint256, uint32));
             } else if (sig == IOpenVault.PlatformTradeFeePaid.selector) {
-                // `asset` is indexed; the data holds (notional, fee, to, sharesBurnt).
-                (, uint256 fee, address to, uint256 burnt) =
+                // `asset` is indexed; the data holds (notional, fee, to, shares): the whole fee in USDC and the
+                // platform's shares of it.
+                (, uint256 fee, address to, uint256 shares) =
                     abi.decode(logs[i].data, (uint256, uint256, address, uint256));
-                _noteFee(to, fee);
-                c.burnt += burnt;
-            } else if (sig == IOpenVault.ReferralTradeFeePaid.selector) {
-                // The leader referrer's part, sent the same way: `referrer` and `asset` indexed, `amount` in the data.
-                _noteFee(address(uint160(uint256(logs[i].topics[1]))), abi.decode(logs[i].data, (uint256)));
+                if (to != feeRouter) _fail("a trading fee's shares went elsewhere than the FeeRouter");
+                c.fees += fee;
+                c.feeShares += shares;
+                tradeFeesCharged += fee;
+            } else if (sig == IOpenVault.ReferralSharesPaid.selector) {
+                // `referrer` and `user` indexed; (shares, price) in the data. With the leader as `user` it is the
+                // leader referrer's part of a trading fee (the leader pays no performance fee).
+                if (address(uint160(uint256(logs[i].topics[2]))) == leader) {
+                    (uint256 shares,) = abi.decode(logs[i].data, (uint256, uint256));
+                    c.feeShares += shares;
+                }
             }
         }
         // Label the orders this call sent with the withdrawal round they belong to.
@@ -1149,7 +1162,7 @@ contract StrictRandomHandler is Test {
         int256 owedDelta = int256(vault.totalOwed()) - int256(c.owedBefore);
         // A token joining the tracked list (a buy, `reactivate`) brings its balance into the NAV; a pruned one takes its
         // dust out (NC-4).
-        int256 expected = c.depNet - owedDelta - int256(c.paid) - int256(c.setAside) + _trackedChange() - int256(c.fees);
+        int256 expected = c.depNet - owedDelta - int256(c.paid) - int256(c.setAside) + _trackedChange();
         int256 diff = navAfter - c.navBefore - expected;
         int256 tol = int256(4 + c.events);
         if (diff > tol || diff < -tol) {
@@ -1169,7 +1182,7 @@ contract StrictRandomHandler is Test {
         if (!c.wasEmergency && c.kind != K_DISTRIBUTE && c.priceBefore != 0) {
             uint256 priceAfter = _price();
             // A pruned token's dust may lower the price for stayers. The platform's trading fee an order paid may
-            // not: the leader's shares worth it are burnt in the same call.
+            // not: it moves the leader's shares and nothing else (`_checkTradeFee`: the same to the unit).
             uint256 slack = c.kind == K_PRUNE ? Math.mulDiv(vault.DUST_USD(), PRICE_SCALE, c.supplyBefore) : 0;
             if (priceAfter + priceAfter / 1e12 + 2 + slack < c.priceBefore) {
                 _record(
@@ -1449,7 +1462,6 @@ contract StrictRandomHandler is Test {
             core.safeProcessPendingOrders();
         }
         expected += _fillImpact(f0);
-        expected += _feesRefused();
         int256 nav1 = _nav();
         if (liquidated || nav0 == type(int256).min || nav1 == type(int256).min) return;
         int256 diff = nav1 - nav0 - expected;
@@ -1461,33 +1473,6 @@ contract StrictRandomHandler is Test {
                 string.concat("NAV moved by ", vm.toString(nav1 - nav0), ", expected ", vm.toString(expected))
             );
         }
-    }
-
-    /// @dev A part of a platform trading fee sent to `to` in this call (the platform's or the leader referrer's).
-    function _noteFee(address to, uint256 fee) internal {
-        c.fees += fee;
-        if (feesTo[to] == 0) {
-            feeRecipients.push(to);
-            recipientSpotBefore[to] = core.readSpotBalance(to, 0).total;
-        }
-        feesTo[to] += fee;
-        tradeFeesSent += fee;
-    }
-
-    /// @dev Platform trading fees sent this block that HyperCore did not deliver (the chaos writer dropped the class
-    ///      transfer or the send): the vault took them off its NAV at once, so across the block it gets them back.
-    function _feesRefused() internal returns (int256 back) {
-        for (uint256 i = 0; i < feeRecipients.length; i++) {
-            address to = feeRecipients[i];
-            uint256 landed = (core.readSpotBalance(to, 0).total - recipientSpotBefore[to]) / 100;
-            uint256 sent = feesTo[to];
-            if (landed > sent) landed = sent;
-            tradeFeesLanded += landed;
-            back += int256(sent - landed);
-            delete feesTo[to];
-            delete recipientSpotBefore[to];
-        }
-        delete feeRecipients;
     }
 
     /// @dev Applies scheduled price moves and donations; returns what they add to the NAV.

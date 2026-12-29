@@ -43,6 +43,7 @@ Source: `src/VaultFactory.sol:36`
 | `MAX_CLOSE_FEE_BPS` | `uint16` | Highest leader's fee on withdrawals that close positions. |
 | `MAX_PLATFORM_ENTRY_FEE_PPM` | `uint32` | Highest platform fee on deposits, in millionths (1%). The unit lets the owner set it below 0.01%. |
 | `MAX_REFERRAL_SHARE_BPS` | `uint16` | Most of the platform's part of a fee a referrer can be given: all of it. A referrer's share is a share of the platform's part only (of the creation fee, the platform entry fee, the platform's part of the performance fee), so no setting here reaches the leader's own fees or what a payer pays. |
+| `MAX_REFERRAL_TRADE_SHARE_BPS` | `uint16` | Most of the platform's trading fee on a strict vault's orders a referrer can be given: half. The fee is paid in the leader's shares and the leader referrer gets their part as shares, so a leader whose referrer is an accomplice gets at most half of every fee back. |
 | `MAX_BUILDER_FEE_RATE` | `uint64` | Highest builder fee rate a vault approves, in tenths of a basis point (HyperCore's unit for `approveBuilderFee`, knowledge W2): 100 = 0.1% of each order's notional sent through the API. Every vault can be made to approve the factory's current rate (`OpenVault.approveBuilder`), so this bounds what the owner can ever let the builder take from existing vaults; a vault approves a raise only when its leader calls. Hyperliquid caps builder fees at 0.1% on perps and 1% on spot (knowledge V10). |
 | `MAX_CLOSE_SLIPPAGE_BPS` | `uint16` | Widest price band of the orders that close a withdrawer's share; the withdrawer pays the actual cost. |
 | `MIN_DRAWDOWN_BPS` | `uint16` | Smallest drawdown limit a vault may set (3%): HyperCore keeps 1 USDC of the seed, so a tighter limit could be tripped right after creation. Constants.BPS (100%) turns the drawdown stop off. |
@@ -77,7 +78,7 @@ Source: `src/VaultFactory.sol:36`
 | `builder` | `address` | — |
 | `builderMaxFeeRate` | `uint64` | — |
 | `platformEntryFeePpm` | `uint32` | Platform fee on deposits into new vaults, in millionths (1 = 0.0001%); 0 until the owner sets it. |
-| `referralShares` | `uint16, uint16, uint16, uint16` | Referrers' shares of the platform's fees (ReferralShares), for new vaults (the creation share for vaults created from now on); each at most MAX_REFERRAL_SHARE_BPS. Taken out of the platform's part: what leaders and depositors pay is the same with or without a code. |
+| `referralShares` | `uint16, uint16, uint16, uint16` | Referrers' shares of the platform's fees (ReferralShares), for new vaults (the creation share for vaults created from now on); each at most MAX_REFERRAL_SHARE_BPS, the trading fee's at most MAX_REFERRAL_TRADE_SHARE_BPS. Taken out of the platform's part: what leaders and depositors pay is the same with or without a code. |
 | `creationPaused` | `bool` | When true nobody can create a vault. Existing vaults are unaffected. |
 | `modeEnabled` | `bool` | — |
 | `isVault` | `bool` | — |

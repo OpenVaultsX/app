@@ -347,21 +347,6 @@ abstract contract OpenVaultBase is IOpenVault, ERC20, Initializable, ReentrancyG
     uint16 public referralPerfShareBps;
     uint64 public leaderReferrerUntil;
     uint16 public referralTradeShareBps;
-    /// @dev Strict mode: platform trading fees sent from the HyperCore account in `_tradeFeeOutBlock` (USDC, 6
-    ///      decimals). HyperCore runs the send after the block and the precompiles show the account as of the block's
-    ///      start (knowledge P2), so the NAV takes them off itself until the next block: nobody buys or sells shares
-    ///      priced on money already on its way out. The leader's shares worth each fee are burnt in the order's call
-    ///      (OpenVaultOps.placeOrder), so the share price is the same with the fee off the NAV here and once HyperCore
-    ///      shows it gone. The window that stays: if a send lands late (W5, a few seconds at most), the NAV counts the
-    ///      fee again from the next block until it shows, while the shares are already burnt; shares bought or sold
-    ///      then are priced high by at most that block's fees, one order's at most `platformTradeFeeBps` ×
-    ///      `maxOrderNotionalBps` × the leader's share of the NAV.
-    uint128 internal _tradeFeeOut;
-    uint64 internal _tradeFeeOutBlock;
-    /// @dev Set while OpenVaultOps burns the leader's shares for a trading fee, so the burn passes a deposit lock-up
-    ///      on them: the fee is not the leader cashing out, nothing leaves to them. Transient: no storage slot.
-    bool internal transient _feeBurn;
-
     // The checks live in functions so each modifier use costs a jump, not a copy (the contract is near 24 KB).
     modifier onlyLeader() {
         _onlyLeader();
@@ -484,17 +469,9 @@ abstract contract OpenVaultBase is IOpenVault, ERC20, Initializable, ReentrancyG
     }
 
     /// @dev `_netAssets` with the HyperCore account worth `core`. The precompiles show the account as of the block's
-    ///      start all block (knowledge P2), so one read serves a whole call; platform trading fees sent this block
-    ///      are already taken off (`_tradeFeeOut`).
+    ///      start all block (knowledge P2), so one read serves a whole call.
     function _netAssetsAt(int256 core) internal view returns (int256) {
-        int256 leaving = _tradeFeeOutBlock == block.number ? int256(uint256(_tradeFeeOut)) : int256(0);
-        return int256(_cash() + _inFlight(core)) - int256(totalOwed) + core - leaving;
-    }
-
-    /// @dev Counts a platform trading fee of `fee` USDC sent this block as leaving (see `_tradeFeeOut`).
-    function _noteTradeFeeOut(uint256 fee) internal {
-        if (_tradeFeeOutBlock != block.number) (_tradeFeeOut, _tradeFeeOutBlock) = (0, uint64(block.number));
-        _tradeFeeOut += uint128(fee);
+        return int256(_cash() + _inFlight(core)) - int256(totalOwed) + core;
     }
 
     function _coreValue() internal view returns (int256) {
@@ -786,16 +763,15 @@ abstract contract OpenVaultBase is IOpenVault, ERC20, Initializable, ReentrancyG
         emit CoreGasFunded(amount);
     }
 
-    /// @dev Locked shares do not move (a trading fee's burn of the leader's shares aside, `_feeBurn`); the leader
-    ///      cannot drop below the minimum share by moving or burning shares. After a stop shares leave only through
-    ///      `distribute`, which pays every holder at one price.
+    /// @dev Locked shares do not move; the leader cannot drop below the minimum share by moving or burning shares.
+    ///      After a stop shares leave only through `distribute`, which pays every holder at one price. The fees paid
+    ///      in shares (the performance fee in the withdrawal, OpenVaultQueue._payPerformanceFee; a strict vault's
+    ///      trading fee in the order, OpenVaultOps._chargeTradeFee) move with ERC20._update, past these checks: a fee
+    ///      is not its payer cashing out, and the trading fee keeps the minimum share by its own count.
     function _update(address from, address to, uint256 value) internal override {
-        if (from != address(0) && !_feeBurn && block.timestamp < lockedUntil[from]) {
-            revert SharesLocked(lockedUntil[from]);
-        }
+        if (from != address(0) && block.timestamp < lockedUntil[from]) revert SharesLocked(lockedUntil[from]);
         // As on Hyperliquid's vaults, shares are not a token people pass around: one could otherwise net a loss against
-        // another holder's gain, or hand shares to the leader (who pays no fee) to skip it. The fee moves with
-        // ERC20._update in the withdrawal itself.
+        // another holder's gain, or hand shares to the leader (who pays no fee) to skip it.
         if (from != address(0) && to != address(0)) revert SharesNotTransferable();
         super._update(from, to, value);
         if (from == leader && minLeaderShareBps > 0 && balanceOf(leader) * BPS < totalSupply() * minLeaderShareBps) {

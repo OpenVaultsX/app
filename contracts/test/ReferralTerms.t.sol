@@ -270,92 +270,84 @@ contract ReferralTermsTest is VaultTestBase {
         return Math.mulDiv(notional * bps, v.balanceOf(leader), 10_000 * v.totalSupply());
     }
 
-    /// @dev Spot sends `vault_` sent to `to` in the recorded logs, and the USDC they carry (6 decimals).
-    function _sentTo(Vm.Log[] memory logs, address vault_, address to) internal pure returns (uint256 n, uint256 usd) {
+    /// @dev CoreWriter actions `vault_` sent in the recorded logs.
+    function _actionsFrom(Vm.Log[] memory logs, address vault_) internal pure returns (uint256 n) {
         for (uint256 i = 0; i < logs.length; i++) {
-            if (logs[i].topics[0] != RawAction.selector || address(uint160(uint256(logs[i].topics[1]))) != vault_) {
-                continue;
-            }
-            bytes memory data = abi.decode(logs[i].data, (bytes));
-            if (uint8(data[3]) != uint8(HLConstants.SPOT_SEND_ACTION)) continue;
-            bytes memory args = new bytes(data.length - 4);
-            for (uint256 j = 4; j < data.length; j++) {
-                args[j - 4] = data[j];
-            }
-            (address dest,, uint64 wei_) = abi.decode(args, (address, uint64, uint64));
-            if (dest == to) {
-                n++;
-                usd += wei_ / 100;
-            }
+            if (logs[i].topics[0] == RawAction.selector && address(uint160(uint256(logs[i].topics[1]))) == vault_) n++;
         }
     }
 
-    function test_tradeFee_referrerShareOnHyperCore_onlyWithAnExistingAccount() public {
+    /// @dev The shares `v`'s next market order of `notional` moves: the fee's worth at the withdrawal price (here the
+    ///      mark price: no skew, no tokens), rounded up; and the referrer's part of them.
+    function _feeShares(OpenVault v, uint256 fee) internal view returns (uint256 shares, uint256 part) {
+        (, uint256 price) = v.quotePrices();
+        assertEq(price, v.sharePrice(), "mark at oracle, no tokens: the withdrawal price is the share price");
+        shares = Math.mulDiv(fee, v.totalSupply(), uint256(v.netAssets()), Math.Rounding.Ceil);
+        part = shares * REFERRAL_TRADE_SHARE_BPS / 10_000;
+    }
+
+    /// @notice The leader referrer's part of a trading fee comes as vault shares (ReferralSharesPaid, with the leader
+    ///         as the payer), moved from the leader with the platform's part in the order's call; nothing is sent on
+    ///         HyperCore, nothing burnt. The referrer holds them as a depositor who bought at that price. Once the
+    ///         binding runs out the platform gets the whole fee again.
+    function test_tradeFee_referrerShareAsShares_whileTheBindingLasts() public {
         _setTradeFee(10);
-        CoreSimulatorLib.forceAccountActivation(builder);
         _mockOraclePx(HYPE_PERP, HYPE_ORACLE_RAW);
         CoreSimulatorLib.setMarkPx(HYPE_PERP, HYPE_ORACLE_RAW);
         OpenVault vault = _referredVault(TradingMode.Strict);
         _deposit(vault, alice, 1000e6);
         _nextBlocks(_creditBlocks() + 1);
         // 4 HYPE at 25 USD = 100 USD; 10 bps = 0.10 USDC, of which the leader pays their share of the vault (about
-        // half here, from their own shares); the referrer's 30% of that.
+        // half here) in their own shares at the withdrawal price; the referrer's 30% of those shares.
         uint256 fee = _leaderFee(vault, 100e6, 10);
-        uint256 part = fee * REFERRAL_TRADE_SHARE_BPS / 10_000;
         assertApproxEqRel(fee, 0.05e6, 0.01e18, "about half of 0.10 USDC");
+        (uint256 shares, uint256 part) = _feeShares(vault, fee);
+        (, uint256 price) = vault.quotePrices();
+        assertGt(part, 0);
+        uint256 leaderBefore = vault.balanceOf(leader);
+        uint256 routerBefore = vault.balanceOf(address(feeRouter));
+        uint256 supply = vault.totalSupply();
+        int256 nav = vault.netAssets();
+        assertEq(vault.balanceOf(leaderRef), 0, "the referrer holds nothing yet");
 
-        // The referrer has no HyperCore account yet: the platform gets the whole fee (a send would open the account
-        // at the vault's cost, knowledge X3a).
-        vm.recordLogs();
-        vm.prank(leader);
-        vault.placeOrder(HYPE_PERP, true, 25e8, 4e8, false, HLConstants.LIMIT_ORDER_TIF_IOC, 0);
-        Vm.Log[] memory logs = vm.getRecordedLogs();
-        (uint256 n, uint256 usd) = _sentTo(logs, address(vault), builder);
-        assertEq(n, 1);
-        assertEq(usd, fee, "whole fee to the platform");
-        (n,) = _sentTo(logs, address(vault), leaderRef);
-        assertEq(n, 0, "nothing to an account that does not exist");
-
-        // With an account: the split, both sends in the order's call, the referrer's part landing on HyperCore.
-        CoreSimulatorLib.forceAccountActivation(leaderRef);
-        uint64 refSpot = hyperCore.readSpotBalance(leaderRef, 0).total;
-        fee = _leaderFee(vault, 100e6, 10); // the leader's share is a little smaller after the first burn
-        part = fee * REFERRAL_TRADE_SHARE_BPS / 10_000;
         vm.recordLogs();
         vm.expectEmit(true, true, false, true, address(vault));
-        emit IOpenVault.ReferralTradeFeePaid(leaderRef, HYPE_PERP, part);
-        vm.expectEmit(true, false, false, false, address(vault));
-        emit IOpenVault.PlatformTradeFeePaid(HYPE_PERP, 100e6, fee - part, builder, 0);
+        emit IOpenVault.ReferralSharesPaid(leaderRef, leader, part, price);
+        vm.expectEmit(true, false, false, true, address(vault));
+        emit IOpenVault.PlatformTradeFeePaid(HYPE_PERP, 100e6, fee, address(feeRouter), shares - part);
         vm.prank(leader);
         vault.placeOrder(HYPE_PERP, true, 25e8, 4e8, false, HLConstants.LIMIT_ORDER_TIF_IOC, 0);
-        logs = vm.getRecordedLogs();
-        (, usd) = _sentTo(logs, address(vault), builder);
-        assertEq(usd, fee - part, "platform's part");
-        (n, usd) = _sentTo(logs, address(vault), leaderRef);
-        assertEq(n, 1);
-        assertEq(usd, part, "referrer's part");
+        assertEq(_actionsFrom(vm.getRecordedLogs(), address(vault)), 1, "the order alone: no send on HyperCore");
+        assertEq(vault.balanceOf(leaderRef), part, "the referrer's part, as shares");
+        assertEq(vault.entryPrice(leaderRef), price, "bought at the withdrawal price");
+        assertEq(vault.balanceOf(address(feeRouter)) - routerBefore, shares - part, "the platform's part");
+        assertEq(leaderBefore - vault.balanceOf(leader), shares, "all of them the leader's");
+        assertEq(vault.totalSupply(), supply, "nothing burnt");
+        assertEq(vault.netAssets(), nav, "nothing left the vault");
         _nextBlocks(1);
-        assertEq(hyperCore.readSpotBalance(leaderRef, 0).total - refSpot, part * 100, "landed on HyperCore");
+        assertEq(vault.netAssets(), nav, "nor later");
 
         // The leader referrer's binding ran out: the platform gets the whole fee again.
         vm.warp(vault.leaderReferrerUntil());
         _nextBlocks(_creditBlocks() + 1);
         fee = _leaderFee(vault, 100e6, 10);
-        vm.recordLogs();
+        (shares,) = _feeShares(vault, fee);
+        routerBefore = vault.balanceOf(address(feeRouter));
+        uint256 refBefore = vault.balanceOf(leaderRef);
+        vm.expectEmit(true, false, false, true, address(vault));
+        emit IOpenVault.PlatformTradeFeePaid(HYPE_PERP, 100e6, fee, address(feeRouter), shares);
         vm.prank(leader);
         vault.placeOrder(HYPE_PERP, true, 25e8, 4e8, false, HLConstants.LIMIT_ORDER_TIF_IOC, 0);
-        logs = vm.getRecordedLogs();
-        (, usd) = _sentTo(logs, address(vault), builder);
-        assertEq(usd, fee);
-        (n,) = _sentTo(logs, address(vault), leaderRef);
-        assertEq(n, 0);
+        assertEq(vault.balanceOf(leaderRef), refBefore, "nothing more to the referrer");
+        assertEq(vault.balanceOf(address(feeRouter)) - routerBefore, shares, "the whole fee to the platform");
     }
 
     /*//////////////////////////////////////////////////////////////
                                  Shares
     //////////////////////////////////////////////////////////////*/
 
-    /// @notice The four shares the factory holds, each capped at 100% of the platform's part.
+    /// @notice The four shares the factory holds, each capped at 100% of the platform's part but the trading fee's,
+    ///         capped at 50% (paid in the leader's shares, which a referrer who is the leader's accomplice gets back).
     function test_shares_fourKinds_cappedAndSnapshotted() public {
         (uint16 c, uint16 e, uint16 p, uint16 tr) = factory.referralShares();
         assertEq(c, REFERRAL_CREATION_SHARE_BPS);
@@ -366,6 +358,7 @@ contract ReferralTermsTest is VaultTestBase {
         assertEq(vault.referralTradeShareBps(), REFERRAL_TRADE_SHARE_BPS, "snapshotted into the vault");
         vm.prank(owner);
         vm.expectRevert(abi.encodeWithSelector(VaultFactory.InvalidParams.selector, "referralTradeShareBps"));
-        factory.setReferralShares(ReferralShares({creationBps: 0, entryBps: 0, perfBps: 0, tradeBps: 10_001}));
+        factory.setReferralShares(ReferralShares({creationBps: 0, entryBps: 0, perfBps: 0, tradeBps: 5001}));
+        assertEq(factory.MAX_REFERRAL_TRADE_SHARE_BPS(), 5000, "the trading fee's share is capped at half");
     }
 }

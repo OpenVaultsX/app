@@ -915,13 +915,63 @@ deployed (0x0f22…, 2026-12-24; 0xAdE7…, 2026-12-26: same withdrawal price an
 |---|---|---|---|---|
 | R4-1 (Low, liveness) | **A withdrawal was priced on token value no sale can take.** The withdrawal price counted every tracked token at its oracle, but a closing round sells a token in whole lots and sends no order under HyperCore's 10 USD minimum (`CoreOrders._sellSpot`), so a tracked balance whose whole lots are worth less (the campaign: 0.2 of a 25 USD token, 5 USD, sent by an outsider and counted from the trading key's first buy on that market; in practice also a bought token that fell under 10 USD, or the sub-lot rest of a sale) was paid to no leaver. Earlier leavers were paid out of free USDC and retry rounds that closed the shortfall from the positions; the last one, with nothing else left, stayed short by that value for good: `_closeFor` sized retry round after retry round from a `_closable` that counted the dust and `_sendCloses` sent nothing (round number up, `tried` set, no order), and only the overdue stop a day later (`triggerEmergency`, anyone) paid what there was, the rest owed forever (`distribute` cannot sell it either). Bounded under 10 USD per tracked token; anyone holding a listed token could set it up for the last leaver, usually the leader. | A withdrawal is priced without what no sale can take: `CoreValuation.unsellable` (a balance whose whole lots are under the minimum in full, the sub-lot rest of the others, from the balance read `valueAndClosable` already makes) comes off the NAV with the mark skew in `OpenVaultQueue._exitQuote`; `quotePrices` shows the same through `CoreValuation.quoteSkew`. The dust stays with the holders who remain (a deposit still pays for it, the conservative side); the last leaver is paid in full at once. | fixed | `StrictRandomRegressions.test_fixed_unsellableTokenIsNotPricedToTheLeaver` (fails without the change: the withdrawal quote counts the gift, and the leader's withdrawal would stay unpaid), control `test_sellableTokenIsPricedToTheLeaverButForItsSubLotRest`; `review4/R4_CampaignRepro.test_fixed_campaignCounterexample_unsellableTokenDoesNotStrandTheLastLeaver` (120 pay rounds and two liveness rules broken before, one round now) |
 
-Noted, not changed: a retry round (`round > 1`) grows a perp slice under the minimum to it (`_slice`, `atLeastMinimum`)
-but a token slice not (`_sellSpot` skips it), so a shortfall under 10 USD against a sellable token balance (a first
-round's IOC sale that did not fill) waits for the leader's own sale or the overdue stop. Not seen in a campaign (the
-healed simulator fills every IOC); the same class, bounded the same way.
+Noted, not changed then (fixed in the fifth pass, R5-3): a retry round (`round > 1`) grows a perp slice under the
+minimum to it (`_slice`, `atLeastMinimum`) but a token slice not (`_sellSpot` skips it), so a shortfall under 10 USD
+against a sellable token balance (a first round's IOC sale that did not fill) waits for the leader's own sale or the
+overdue stop. Not seen in a campaign (the healed simulator fills every IOC); the same class, bounded the same way.
 
 Interface changes: none on the vault (`quotePrices` keeps its signature; its withdrawal price now leaves the unsellable
 value out). Libraries (relinked at deploy): `CoreValuation.valueAndClosable` returns a fourth value (`stuck`), new
 `CoreValuation.quoteSkew(perps, spots)`. No storage change. Sizes: OpenVault 24,287 B (289 B left; one library call in
 `quotePrices` instead of one that decoded an unused array), OpenVaultQueue 23,954 B, CoreValuation 12,558 B.
 
+
+### Fifth pass (2026-12-29): the trading fee's USDC send
+
+Independent review of PR #61 (the leader-paid trading fee on public vaults). Three findings with one root cause: the
+fee left the vault's HyperCore account as USDC in the order's call while the leader's shares for it were burnt at once,
+and the NAV could shield the send only for its own block (`_tradeFeeOut`). The review's PoCs are kept as regression
+tests in `contracts/test/review5/`, their assertions turned round: each scenario now costs the other holders 0.
+
+| # | Finding | Fix | Status | Tests |
+|---|---|---|---|---|
+| R5-1 (Medium) | **A late fee send inflated every share for a block.** HyperCore runs a CoreWriter send after the block (W5: "up to a few seconds"); the NAV took the fee off itself in the order's block only, so from the next block until the send showed it counted the fee again while the shares were already burnt. A reduce-only market order is charged on the order cap whatever its size and one that cannot fill still pays, so the leader could churn such orders in block N and withdraw (or have an accomplice deposit or withdraw) in block N+1 at the inflated price; with the leader referrer an alt of the leader, 30% of the fee came back and the leader ended ahead. PoC: ten orders, about 1% of the NAV; Alice (9% of the vault) lost most of it. | **The fee is paid in shares.** The amount is the same (min(notional, order cap) × `platformTradeFeeBps` × the leader's share of the vault, in USDC terms, IOC orders only); it is converted to shares at the withdrawal price (`nav − CoreValuation.quoteSkew.down`, the price an exit gets, rounded up against the leader) and moved from the leader with `ERC20._update`, exactly as the performance fee is (`OpenVaultQueue._payPerformanceFee`): the leader referrer's `referralTradeShareBps` to them, with `entryPrice` blending and `_addHolder`, the rest to the FeeRouter. Nothing is sent on HyperCore, nothing is burnt: the NAV, the supply and every other holder's price are the same to the unit, in the order's block and in every block after, whatever HyperCore's timing. | fixed | `review5/R5_LateFeeSend.test_fixed_lateWriter_churnMovesNoPrice_leaderExitsAtTheirSharesWorth` (the review's late CoreWriter kept: the leader's exit is worth exactly their shares, Alice loses nothing, the leader and the alt are behind by 70% of the fees), `test_fixed_depositorInTheWindowPaysTheRightPrice`; `PlatformTradeFee.*` (every test asserts NAV, supply, share price, both quotes and Alice's value equal to the unit); `attack/TradeFeeDrain.test_withdrawalAfterAFee_pricedExactlyAsBefore` |
+| R5-1b (Medium) | **A fee sent in a deposit's block kept the deposit in flight.** `_inFlight` rests on "no USDC leaves HyperCore while some is on its way in"; the fee's send did not wait, so the account rose by less than the deposit and the deposit stayed counted for the whole `coreCreditBlocks` window on top of the account that held it: every order in the window was sized against a NAV up by the deposit and every fee's burn priced at it (the leader burnt about two thirds of the fee's worth in the PoC). | Same fix: nothing leaves HyperCore for a fee, so the deposit shows landed the next block, the NAV `placeOrder` reads is the account's worth, the order cap and the fee's shares are read off it. | fixed | `review5/R5_FeeWhileDepositInFlight.test_fixed_feeInTheDepositsBlock_depositLands_feePricedOnTheTrueNav` (the leader's shares moved are worth the fee at the true price; Alice's value the same to the unit; `placeOrder` with the fee about 0.58M gas in the simulator) |
+| R5-2 (Low) | **The burn was priced at the mark NAV, not the withdrawal price.** A withdrawal is priced with held perps at the side worse for the leaver (`markSkew.down`) and without the token value no sale can take; the fee's burn used the plain NAV, so with the mark over the oracle on a long the leader took the fee's USDC out for fewer shares than any leaver would have to give, and the other holders' withdrawal price fell: the one path on which a pushed mark paid a leaver out of the holders who stay. | The fee's shares are priced at the withdrawal price (`quoteSkew`: the mark skew and the unsellable token value both off the NAV), rounded up. While the vault is worth nothing at that side (deposits and withdrawals revert `VaultInsolvent` too) an opening order reverts `VaultInsolvent`, a closing one pays nothing. | fixed | `review5/R5_FeeBurnSkew.test_fixed_markAboveOracleOnALong_feePricedAtTheWithdrawalPrice_othersUnchanged` (the withdrawal and mark prices the same to the wei after the fee; more shares taken than the mark price would ask), `test_markAtOracle_noEffect`; `PlatformTradeFee.test_insolventAtTheLeaversSide_openingRefused_closingFree` |
+
+Kept: closing orders (a reduce-only perp order, a spot sell) pay 0 when the leader's free shares cannot cover the fee,
+opening orders revert `LeaderStakeTooLow`; the per-order cap (audit H-1); a leader with no shares pays 0; resting
+orders and the vault's own closes pay none. `_leaderFreeShares` now counts for a move, not a burn: the leader's shares
+above `ceil(supply × minLeaderShareBps / BPS)`, so the minimum leader share holds exactly after the move (the burn
+formula, measured on a shrunk supply, would have let the leader fall under it).
+
+Removed: `_tradeFeeOut` / `_tradeFeeOutBlock` / `_noteTradeFeeOut` and the `leaving` term of `_netAssetsAt`; the
+transient `_feeBurn` flag (`_update` is bypassed with `ERC20._update`, as for the performance fee); the CoreWriter
+sends and the referrer's HyperCore-account check (X3a no longer applies: a referrer receives shares on HyperEVM);
+`CoreOrders.platformTradeFee` and the `TradeFee` struct (the charge lives in `OpenVaultOps._chargeTradeFee`,
+`_tradeFeeShares`, `_moveTradeFee`). Events: `PlatformTradeFeePaid(asset, notional, fee, to, shares)`: `fee` the whole
+fee in USDC terms, `to` the FeeRouter, `shares` the platform's part of the shares moved; the leader referrer's part
+is a `ReferralSharesPaid(referrer, leader, shares, price)` (the same event a performance fee's referral part emits,
+with the leader as `user`); `ReferralTradeFeePaid` is gone. `VaultFactory.referralShares.tradeBps` is capped at 50%
+(`MAX_REFERRAL_TRADE_SHARE_BPS`; the other three caps stay at 100%): the fee is paid in the leader's shares, so a
+referrer who is the leader's accomplice gets at most half of every fee back and every churned order costs the leader
+at least half of its fee net (70% at the 30% share set at deploy). The FeeRouter redeems the trading-fee shares as it
+does its performance-fee shares (`redeemVaultShares`; `PlatformTradeFee.test_feeRouterRedeemsTheFeeShares`).
+
+Invariant added to the campaign (`StrictRandomHandler._checkTradeFee`): an order never changes the share supply, and
+an order that charged a fee leaves the NAV and the share price the same to the unit (an opening order that activates
+a market it held a balance on aside, where that balance joins the NAV); the leader's shares move by exactly what the
+events say, to the FeeRouter and the leader referrer only; the fee's shares are worth at least the fee at the mark
+price. The `_post` conservation check no longer subtracts the fee from the NAV.
+
+Residual: an order sent while a landed deposit still reads as unseen (R3-R5) is priced on a NAV that counts the deposit
+twice, so the fee's shares are fewer by at most the deposit's share of the price for at most `pendingToCoreUntil`
+blocks; the fee's own send no longer makes that window (R5-1b), and no money moves because of it. The gas of
+`placeOrder` with a fee is about 0.58M in the simulator (one `quoteSkew` walk more); before, about 1M with the sends.
+
+Interface changes: `PlatformTradeFeePaid`'s last parameter is `shares` (was `sharesBurnt`) and `to` the FeeRouter (was
+the builder); `ReferralTradeFeePaid` removed; new `VaultFactory.MAX_REFERRAL_TRADE_SHARE_BPS`. Storage: the two
+`_tradeFeeOut*` slots and the transient flag are gone (this implementation has not been deployed; `forge inspect <C>
+storageLayout` of OpenVault and the four modules identical but for the contract name). Sizes: OpenVault 24,206 B (370
+B left; was 24,287), OpenVaultOps 23,000 B (was 22,682), OpenVaultQueue 23,873 B, CoreOrders 14,280 B (was 16,386),
+VaultFactory 17,396 B.

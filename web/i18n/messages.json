@@ -3299,7 +3299,7 @@
         "platformAbout": "About the platform settings",
         "tradeFee": "Trading fee",
         "tradeFeeMarket": "{fee} of each market order, paid by the leader",
-        "tradeFeeHelp": "The platform’s fee on each market order (IOC) the leader sends, in percent of the order’s notional up to the vault’s order cap, at most {max}. The leader pays it alone, with their own shares, sent to the platform’s Hyperliquid account with the order; depositors pay nothing. Resting orders and the vault’s own closes pay none."
+        "tradeFeeHelp": "The platform’s fee on each market order (IOC) the leader sends, in percent of the order’s notional up to the vault’s order cap, at most {max}. The leader pays it alone, with their own vault shares, moved to the platform with the order; nothing leaves the vault and depositors pay nothing. Resting orders and the vault’s own closes pay none."
       },
       "leader": {
         "record": "{days} days running this vault",

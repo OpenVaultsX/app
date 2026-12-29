@@ -8,8 +8,9 @@ import {SafeERC20} from "@openzeppelin/contracts/token/ERC20/utils/SafeERC20.sol
 import {IOpenVaultCore} from "./interfaces/IOpenVault.sol";
 
 /// @title FeeRouter
-/// @notice Platform treasury on HyperEVM. Holds vault creation fees (HYPE) and the platform's share of performance
-///         fees (vault shares). Only the owner (a multisig) can move anything out.
+/// @notice Platform treasury on HyperEVM. Holds vault creation fees (HYPE), platform entry fees (USDC), the
+///         platform's share of performance fees and the trading fees of strict vaults' market orders (both vault
+///         shares, see `redeemVaultShares`). Only the owner (a multisig) can move anything out.
 contract FeeRouter is Ownable2Step {
     using SafeERC20 for IERC20;
 
@@ -39,8 +40,10 @@ contract FeeRouter is Ownable2Step {
         emit Withdrawn(address(token), to, amount);
     }
 
-    /// @notice Redeems vault shares the platform earned as performance fee. The USDC lands here at once when the
-    ///         vault holds it on HyperEVM, otherwise when it is paid (anyone can call the vault's `processWithdrawal`).
+    /// @notice Redeems vault shares the platform earned as its share of performance fees and, on a strict vault, as
+    ///         the trading fee its leader paid in shares (`IOpenVault.PlatformTradeFeePaid`). The USDC lands here at
+    ///         once when the vault holds it on HyperEVM, otherwise when it is paid (anyone can call the vault's
+    ///         `processWithdrawal`).
     function redeemVaultShares(IOpenVaultCore vault, uint256 shares, uint256 minAssets)
         external
         onlyOwner

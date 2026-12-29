@@ -408,8 +408,10 @@ contract ReferralsTest is VaultTestBase {
         factory.setReferralShares(ReferralShares({creationBps: 10_001, entryBps: 0, perfBps: 0, tradeBps: 0}));
         vm.expectRevert(abi.encodeWithSelector(VaultFactory.InvalidParams.selector, "referralEntryShareBps"));
         factory.setReferralShares(ReferralShares({creationBps: 0, entryBps: 10_001, perfBps: 0, tradeBps: 0}));
+        vm.expectRevert(abi.encodeWithSelector(VaultFactory.InvalidParams.selector, "referralTradeShareBps"));
+        factory.setReferralShares(ReferralShares({creationBps: 0, entryBps: 0, perfBps: 0, tradeBps: 5001}));
         factory.setReferralShares(
-            ReferralShares({creationBps: 10_000, entryBps: 10_000, perfBps: 10_000, tradeBps: 10_000})
+            ReferralShares({creationBps: 10_000, entryBps: 10_000, perfBps: 10_000, tradeBps: 5000})
         );
         vm.stopPrank();
         // Existing vaults keep their shares; new ones take the new values.
@@ -455,7 +457,7 @@ contract ReferralsTest is VaultTestBase {
         gainBps = uint16(bound(gainBps, 100, 9000));
         vm.prank(owner);
         factory.setReferralShares(
-            ReferralShares({creationBps: 0, entryBps: 0, perfBps: perfShare, tradeBps: perfShare})
+            ReferralShares({creationBps: 0, entryBps: 0, perfBps: perfShare, tradeBps: perfShare / 2})
         );
         OpenVault vault = _referredVault();
         vm.prank(alice);

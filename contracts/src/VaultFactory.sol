@@ -51,6 +51,10 @@ contract VaultFactory is Ownable2Step, ISpotAllowlist {
     ///      the platform's part only (of the creation fee, the platform entry fee, the platform's part of the
     ///      performance fee), so no setting here reaches the leader's own fees or what a payer pays.
     uint16 public constant MAX_REFERRAL_SHARE_BPS = uint16(Constants.BPS);
+    /// @dev Most of the platform's trading fee on a strict vault's orders a referrer can be given: half. The fee is
+    ///      paid in the leader's shares and the leader referrer gets their part as shares, so a leader whose referrer
+    ///      is an accomplice gets at most half of every fee back.
+    uint16 public constant MAX_REFERRAL_TRADE_SHARE_BPS = 5000;
     /// @dev Highest builder fee rate a vault approves, in tenths of a basis point (HyperCore's unit for
     ///      `approveBuilderFee`, knowledge W2): 100 = 0.1% of each order's notional sent through the API. Every
     ///      vault can be made to approve the factory's current rate (`OpenVault.approveBuilder`), so this bounds what
@@ -142,8 +146,9 @@ contract VaultFactory is Ownable2Step, ISpotAllowlist {
     /// @dev Platform fee on deposits into new vaults, in millionths (1 = 0.0001%); 0 until the owner sets it.
     uint32 public platformEntryFeePpm;
     /// @notice Referrers' shares of the platform's fees (ReferralShares), for new vaults (the creation share for
-    ///         vaults created from now on); each at most MAX_REFERRAL_SHARE_BPS. Taken out of the platform's part: what
-    ///         leaders and depositors pay is the same with or without a code.
+    ///         vaults created from now on); each at most MAX_REFERRAL_SHARE_BPS, the trading fee's at most
+    ///         MAX_REFERRAL_TRADE_SHARE_BPS. Taken out of the platform's part: what leaders and depositors pay is the
+    ///         same with or without a code.
     ReferralShares public referralShares;
 
     /// @notice When true nobody can create a vault. Existing vaults are unaffected.
@@ -510,7 +515,7 @@ contract VaultFactory is Ownable2Step, ISpotAllowlist {
         if (shares.creationBps > MAX_REFERRAL_SHARE_BPS) revert InvalidParams("referralCreationShareBps");
         if (shares.entryBps > MAX_REFERRAL_SHARE_BPS) revert InvalidParams("referralEntryShareBps");
         if (shares.perfBps > MAX_REFERRAL_SHARE_BPS) revert InvalidParams("referralPerfShareBps");
-        if (shares.tradeBps > MAX_REFERRAL_SHARE_BPS) revert InvalidParams("referralTradeShareBps");
+        if (shares.tradeBps > MAX_REFERRAL_TRADE_SHARE_BPS) revert InvalidParams("referralTradeShareBps");
     }
 
     function _validate(VaultParams calldata params, uint256 seed) internal view {

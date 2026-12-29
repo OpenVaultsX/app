@@ -6,21 +6,21 @@ import {Vm} from "forge-std/Vm.sol";
 
 import {HLConstants} from "@hyper-evm-lib/src/common/HLConstants.sol";
 import {CoreSimulatorLib} from "@hyper-evm-lib/test/simulation/CoreSimulatorLib.sol";
-import {HyperCore} from "@hyper-evm-lib/test/simulation/HyperCore.sol";
 
 import {OpenVault} from "../src/OpenVault.sol";
 import {VaultFactory} from "../src/VaultFactory.sol";
-import {IOpenVault} from "../src/interfaces/IOpenVault.sol";
+import {IOpenVault, IOpenVaultCore} from "../src/interfaces/IOpenVault.sol";
 import {PlatformTunables, TradingMode, VaultParams} from "../src/types/VaultTypes.sol";
 import {VaultTestBase} from "./utils/VaultTestBase.sol";
 
-/// @notice The platform's trading fee on a strict vault's market orders, paid by the leader alone:
-///         `tunables().platformTradeFeeBps` of a market order's notional (at most the order cap) × the leader's share
-///         of the vault (their shares / supply), sent from the vault's HyperCore account to the platform's (the
-///         builder's) in the same call as the order, off the NAV at once, with the leader's shares worth it burnt at
-///         the share price, so the other holders' price does not move. Nothing on resting orders, on the vault's own
-///         closes for a withdrawal or the stop; the cap; a change reaches existing vaults; an opening order the
-///         leader's shares cannot cover is refused, a closing one pays nothing.
+/// @notice The platform's trading fee on a strict vault's market orders, paid by the leader alone and in their own
+///         shares: `tunables().platformTradeFeeBps` of a market order's notional (at most the order cap) × the
+///         leader's share of the vault (their shares / supply), as shares at the withdrawal price (rounded up), moved
+///         from the leader to the FeeRouter in the same call as the order. Nothing is sent on HyperCore and nothing is
+///         burnt, so the NAV, the supply and every other holder's price are the same to the unit (review 5). Nothing
+///         on resting orders, on the vault's own closes for a withdrawal or the stop; the cap; a change reaches
+///         existing vaults; an opening order the leader's shares cannot cover is refused, a closing one pays nothing;
+///         the FeeRouter redeems the shares.
 contract PlatformTradeFeeTest is VaultTestBase {
     uint16 internal constant FEE_BPS = 5;
     uint64 internal constant PX = 25e8;
@@ -34,9 +34,6 @@ contract PlatformTradeFeeTest is VaultTestBase {
 
     function setUp() public override {
         super.setUp();
-        // The platform's HyperCore account exists (an EOA with perp value, docs/DEPLOY.md): no activation fee is
-        // charged to the vault on the first send.
-        CoreSimulatorLib.forceAccountActivation(builder);
         _setTradeFee(FEE_BPS);
         _mockOraclePx(HYPE_PERP, HYPE_ORACLE_RAW);
         CoreSimulatorLib.setMarkPx(HYPE_PERP, HYPE_ORACLE_RAW);
@@ -58,11 +55,12 @@ contract PlatformTradeFeeTest is VaultTestBase {
     }
 
     /// @dev What `v`'s next market order of `notional` (already capped) costs: the leader's share of the rate on it,
-    ///      and the leader's shares burnt for it (worth the fee at the share price, rounded up).
-    function _quote(OpenVault v, uint256 notional, uint16 bps) internal view returns (uint256 fee, uint256 burnt) {
+    ///      and the leader's shares that move for it (worth the fee at the withdrawal price, rounded up; with the mark
+    ///      at the oracle and no tokens that price is the share price).
+    function _quote(OpenVault v, uint256 notional, uint16 bps) internal view returns (uint256 fee, uint256 shares) {
         uint256 supply = v.totalSupply();
         fee = Math.mulDiv(notional * bps, v.balanceOf(leader), 10_000 * supply);
-        burnt = fee == 0 ? 0 : Math.mulDiv(fee, supply, uint256(v.netAssets()), Math.Rounding.Ceil);
+        shares = fee == 0 ? 0 : Math.mulDiv(fee, supply, uint256(v.netAssets()), Math.Rounding.Ceil);
     }
 
     /// @dev The order cap: the most one order is charged on.
@@ -74,99 +72,93 @@ contract PlatformTradeFeeTest is VaultTestBase {
         return v.balanceOf(holder) * v.sharePrice() / v.PRICE_SCALE();
     }
 
-    /// @dev The share price for everyone but the leader did not move: the same to the wei, or up by one where the
-    ///      burn rounded against the leader.
-    function _assertPriceKept(OpenVault v, uint256 before) internal view {
-        uint256 after_ = v.sharePrice();
-        assertGe(after_, before, "the share price never falls for a trading fee");
-        assertLe(after_, before + 1, "the share price is the same to the wei (the rounding's wei aside)");
+    /// @dev Everything but the leader's and the platform's balances is the same to the unit: the NAV, the supply,
+    ///      the share price (at the mark and at both quotes) and Alice's value.
+    struct Snap {
+        int256 nav;
+        uint256 supply;
+        uint256 price;
+        uint256 depositQuote;
+        uint256 withdrawalQuote;
+        uint256 alice;
+        uint256 leader;
+        uint256 router;
     }
 
-    /// @dev The two actions a fee send is: perp -> spot for `fee`, then a spot send of it to `to`.
-    function _classTransfer(uint256 fee) internal pure returns (bytes memory) {
-        return _action(HLConstants.USD_CLASS_TRANSFER_ACTION, abi.encode(uint64(fee), false));
+    function _snap(OpenVault v) internal view returns (Snap memory s) {
+        s.nav = v.netAssets();
+        s.supply = v.totalSupply();
+        s.price = v.sharePrice();
+        (s.depositQuote, s.withdrawalQuote) = v.quotePrices();
+        s.alice = v.balanceOf(alice) * s.price / v.PRICE_SCALE();
+        s.leader = v.balanceOf(leader);
+        s.router = v.balanceOf(address(feeRouter));
     }
 
-    function _spotSend(address to, uint256 fee) internal pure returns (bytes memory) {
-        return _action(HLConstants.SPOT_SEND_ACTION, abi.encode(to, uint64(0), uint64(fee * 100)));
+    function _assertUnchangedForOthers(Snap memory before, Snap memory after_) internal pure {
+        assertEq(after_.nav, before.nav, "the NAV is the same to the unit: nothing left the vault");
+        assertEq(after_.supply, before.supply, "the supply is the same to the unit: nothing burnt");
+        assertEq(after_.price, before.price, "the share price is the same to the wei");
+        assertEq(after_.depositQuote, before.depositQuote, "the deposit price too");
+        assertEq(after_.withdrawalQuote, before.withdrawalQuote, "and the withdrawal price");
+        assertEq(after_.alice, before.alice, "Alice's value did not move");
     }
 
-    /// @dev Spot sends `vault` sent to `to` in the recorded logs.
-    function _sendsTo(Vm.Log[] memory logs, address vault_, address to) internal pure returns (uint256 n) {
+    /// @dev CoreWriter actions `vault_` sent in the recorded logs.
+    function _actionsFrom(Vm.Log[] memory logs, address vault_) internal pure returns (uint256 n) {
         for (uint256 i = 0; i < logs.length; i++) {
-            if (logs[i].topics[0] != RawAction.selector || address(uint160(uint256(logs[i].topics[1]))) != vault_) {
-                continue;
-            }
-            bytes memory data = abi.decode(logs[i].data, (bytes));
-            if (uint8(data[3]) != uint8(HLConstants.SPOT_SEND_ACTION)) continue;
-            bytes memory args = new bytes(data.length - 4);
-            for (uint256 j = 4; j < data.length; j++) {
-                args[j - 4] = data[j];
-            }
-            (address dest,,) = abi.decode(args, (address, uint64, uint64));
-            if (dest == to) n++;
+            if (logs[i].topics[0] == RawAction.selector && address(uint160(uint256(logs[i].topics[1]))) == vault_) n++;
         }
     }
 
     /// @notice A market order: the leader's share of the fee (about half here: the seed and Alice's deposit are
-    ///         equal) is sent in the same call, off the NAV at once, and the leader's shares worth it are burnt. Alice's
-    ///         price and value do not move, now or once HyperCore shows the money gone.
-    function test_marketOrder_leaderPaysTheirShare_sentInTheSameCall() public {
-        int256 navBefore = vault.netAssets();
-        uint256 priceBefore = vault.sharePrice();
-        uint256 aliceBefore = _value(vault, alice);
-        uint256 leaderShares = vault.balanceOf(leader);
-        uint256 supply = vault.totalSupply();
-        uint64 builderSpot = hyperCore.readSpotBalance(builder, 0).total;
-        (uint256 fee, uint256 burnt) = _quote(vault, NOTIONAL, FEE_BPS);
+    ///         equal), as their shares at the withdrawal price, moves to the FeeRouter in the same call. The order is
+    ///         the only CoreWriter action; the NAV, the supply, every price and Alice's value are the same to the unit,
+    ///         now and later.
+    function test_marketOrder_leaderPaysTheirShareInShares_nothingSent() public {
+        Snap memory s0 = _snap(vault);
+        (uint256 fee, uint256 shares) = _quote(vault, NOTIONAL, FEE_BPS);
         assertApproxEqRel(fee, FULL_FEE / 2, 0.01e18, "the leader's share of the fee: about half");
         assertLt(fee, FULL_FEE, "less than a sized order's whole fee");
 
-        vm.expectEmit(true, false, false, true, CORE_WRITER);
-        emit RawAction(address(vault), _classTransfer(fee));
-        vm.expectEmit(true, false, false, true, CORE_WRITER);
-        emit RawAction(address(vault), _spotSend(builder, fee));
+        vm.recordLogs();
         vm.expectEmit(true, false, false, true, address(vault));
-        emit IOpenVault.PlatformTradeFeePaid(HYPE_PERP, NOTIONAL, fee, builder, burnt);
+        emit IOpenVault.PlatformTradeFeePaid(HYPE_PERP, NOTIONAL, fee, address(feeRouter), shares);
         _order(HLConstants.LIMIT_ORDER_TIF_IOC, false, 0);
+        assertEq(_actionsFrom(vm.getRecordedLogs(), address(vault)), 1, "the order alone: nothing sent on HyperCore");
 
-        // Off the NAV in this block already, before HyperCore has run the send; the leader's shares gone with it.
-        assertEq(vault.netAssets(), navBefore - int256(fee), "the fee leaves the NAV at once");
-        assertEq(vault.balanceOf(leader), leaderShares - burnt, "the leader's shares burnt");
-        assertEq(vault.totalSupply(), supply - burnt, "out of the supply");
-        _assertPriceKept(vault, priceBefore);
-        assertGe(_value(vault, alice), aliceBefore, "Alice's value did not move");
+        Snap memory s1 = _snap(vault);
+        _assertUnchangedForOthers(s0, s1);
+        assertEq(s0.leader - s1.leader, shares, "the leader's shares moved");
+        assertEq(s1.router - s0.router, shares, "to the FeeRouter");
         _nextBlocks(1);
-        assertEq(hyperCore.readSpotBalance(builder, 0).total - builderSpot, fee * 100, "the platform got it");
-        // Once the account shows it gone, it is not taken off twice (the position's own PnL aside: price unchanged).
-        assertApproxEqAbs(vault.netAssets(), navBefore - int256(fee), 2, "counted once");
-        _assertPriceKept(vault, priceBefore);
-        assertGe(_value(vault, alice), aliceBefore, "Alice's value did not move once the send landed");
+        Snap memory s2 = _snap(vault);
+        _assertUnchangedForOthers(s0, s2);
+        assertEq(s2.router, s1.router);
     }
 
-    /// @notice Resting orders (Gtc, Alo) pay nothing: no send, no burn.
+    /// @notice Resting orders (Gtc, Alo) pay nothing: no shares move.
     function test_restingOrders_payNothing() public {
-        uint256 supply = vault.totalSupply();
-        int256 nav = vault.netAssets();
-        vm.recordLogs();
+        Snap memory s0 = _snap(vault);
         _order(HLConstants.LIMIT_ORDER_TIF_GTC, false, 1);
         _order(HLConstants.LIMIT_ORDER_TIF_ALO, false, 2);
-        assertEq(_sendsTo(vm.getRecordedLogs(), address(vault), builder), 0, "resting orders: no fee");
-        assertEq(vault.totalSupply(), supply, "no burn");
-        assertEq(vault.netAssets(), nav, "nothing off the NAV");
+        Snap memory s1 = _snap(vault);
+        _assertUnchangedForOthers(s0, s1);
+        assertEq(s1.leader, s0.leader, "resting orders: no fee");
+        assertEq(s1.router, s0.router);
     }
 
     function test_reduceOnlyMarketOrder_paysTheLeadersShare() public {
         _openHypeLong(vault, SZ);
         _nextBlocks(1);
-        uint256 priceBefore = vault.sharePrice();
-        (uint256 fee, uint256 burnt) = _quote(vault, NOTIONAL, FEE_BPS);
-        vm.recordLogs();
+        Snap memory s0 = _snap(vault);
+        (uint256 fee, uint256 shares) = _quote(vault, NOTIONAL, FEE_BPS);
         vm.expectEmit(true, false, false, true, address(vault));
-        emit IOpenVault.PlatformTradeFeePaid(HYPE_PERP, NOTIONAL, fee, builder, burnt);
+        emit IOpenVault.PlatformTradeFeePaid(HYPE_PERP, NOTIONAL, fee, address(feeRouter), shares);
         _order(HLConstants.LIMIT_ORDER_TIF_IOC, true, 0);
-        assertEq(_sendsTo(vm.getRecordedLogs(), address(vault), builder), 1);
-        _assertPriceKept(vault, priceBefore);
+        Snap memory s1 = _snap(vault);
+        _assertUnchangedForOthers(s0, s1);
+        assertEq(s0.leader - s1.leader, shares);
     }
 
     /// @notice The fee follows the leader's share of the vault: a leader alone pays the whole fee of a sized order,
@@ -175,14 +167,14 @@ contract PlatformTradeFeeTest is VaultTestBase {
         // 100%: the leader alone (the dead shares aside).
         OpenVault alone = _createVault(TradingMode.Strict);
         _nextBlocks(_creditBlocks() + 1);
-        (uint256 fee100, uint256 burnt100) = _quote(alone, NOTIONAL, FEE_BPS);
+        (uint256 fee100, uint256 shares100) = _quote(alone, NOTIONAL, FEE_BPS);
         assertApproxEqAbs(fee100, FULL_FEE, 1, "alone: the whole fee");
-        uint256 navAlone = uint256(alone.netAssets());
+        uint256 leaderBefore = alone.balanceOf(leader);
         vm.expectEmit(true, false, false, true, address(alone));
-        emit IOpenVault.PlatformTradeFeePaid(HYPE_PERP, NOTIONAL, fee100, builder, burnt100);
+        emit IOpenVault.PlatformTradeFeePaid(HYPE_PERP, NOTIONAL, fee100, address(feeRouter), shares100);
         vm.prank(leader);
         alone.placeOrder(HYPE_PERP, true, PX, SZ, false, HLConstants.LIMIT_ORDER_TIF_IOC, 0);
-        assertEq(navAlone - uint256(alone.netAssets()), fee100, "the whole fee off the NAV");
+        assertEq(leaderBefore - alone.balanceOf(leader), shares100, "the whole fee's shares from the leader");
 
         // 50%: the setUp vault (Alice's deposit equals the seed).
         (uint256 fee50,) = _quote(vault, NOTIONAL, FEE_BPS);
@@ -193,37 +185,36 @@ contract PlatformTradeFeeTest is VaultTestBase {
         _fund(alice, 99_000e6);
         _deposit(small, alice, 99_000e6);
         _nextBlocks(_creditBlocks() + 1);
-        (uint256 fee1, uint256 burnt1) = _quote(small, NOTIONAL, FEE_BPS);
+        (uint256 fee1, uint256 shares1) = _quote(small, NOTIONAL, FEE_BPS);
         assertApproxEqRel(fee1, FULL_FEE / 100, 0.02e18, "1% of the vault: 1% of the fee");
-        uint256 priceBefore = small.sharePrice();
-        uint256 aliceBefore = _value(small, alice);
+        Snap memory s0 = _snap(small);
         vm.expectEmit(true, false, false, true, address(small));
-        emit IOpenVault.PlatformTradeFeePaid(HYPE_PERP, NOTIONAL, fee1, builder, burnt1);
+        emit IOpenVault.PlatformTradeFeePaid(HYPE_PERP, NOTIONAL, fee1, address(feeRouter), shares1);
         vm.prank(leader);
         small.placeOrder(HYPE_PERP, true, PX, SZ, false, HLConstants.LIMIT_ORDER_TIF_IOC, 0);
-        _assertPriceKept(small, priceBefore);
-        assertGe(_value(small, alice), aliceBefore, "Alice, with 99% of the vault, pays nothing");
+        _assertUnchangedForOthers(s0, _snap(small));
+        assertEq(_value(small, alice), s0.alice, "Alice, with 99% of the vault, pays nothing");
     }
 
-    /// @notice Rounding: the shares burnt are the fee's worth at the share price rounded up, so the leader pays the fee
-    ///         and at most one unit more; the other holders' price is the same to the wei or a wei higher.
+    /// @notice Rounding: the shares moved are the fee's worth at the withdrawal price rounded up, so the leader pays
+    ///         the fee and at most one unit more; nothing else moves at all.
     function test_rounding_againstTheLeader_neverTheHolders() public {
         for (uint256 i = 0; i < 5; i++) {
             uint64 sz = uint64((i + 1) * 1.37e8);
             uint256 notional = uint256(sz) * PX / 1e10;
-            uint256 nav = uint256(vault.netAssets());
-            uint256 supply = vault.totalSupply();
-            uint256 priceBefore = vault.sharePrice();
-            uint256 leaderBefore = vault.balanceOf(leader);
-            (uint256 fee, uint256 burnt) = _quote(vault, notional, FEE_BPS);
-            assertEq(burnt, Math.mulDiv(fee, supply, nav, Math.Rounding.Ceil), "ceil(fee x supply / nav)");
+            Snap memory s0 = _snap(vault);
+            (uint256 fee, uint256 shares) = _quote(vault, notional, FEE_BPS);
+            assertEq(
+                shares, Math.mulDiv(fee, s0.supply, uint256(s0.nav), Math.Rounding.Ceil), "ceil(fee x supply / nav)"
+            );
             vm.prank(leader);
             vault.placeOrder(HYPE_PERP, true, PX, sz, false, HLConstants.LIMIT_ORDER_TIF_IOC, 0);
-            assertEq(leaderBefore - vault.balanceOf(leader), burnt, "burnt exactly");
-            uint256 worth = Math.mulDiv(burnt, priceBefore, vault.PRICE_SCALE());
-            assertGe(worth + 1, fee, "the shares burnt are worth the fee");
+            Snap memory s1 = _snap(vault);
+            assertEq(s0.leader - s1.leader, shares, "moved exactly");
+            uint256 worth = Math.mulDiv(shares, s0.withdrawalQuote, vault.PRICE_SCALE());
+            assertGe(worth + 1, fee, "the shares moved are worth the fee");
             assertLe(worth, fee + 1, "and at most a unit more");
-            _assertPriceKept(vault, priceBefore);
+            _assertUnchangedForOthers(s0, s1);
             _nextBlocks(1);
         }
     }
@@ -236,14 +227,12 @@ contract PlatformTradeFeeTest is VaultTestBase {
         assertTrue(_paid(vault, id));
         assertEq(vault.balanceOf(leader), 0);
         _nextBlocks(_creditBlocks() + 1);
-        int256 nav = vault.netAssets();
-        uint256 supply = vault.totalSupply();
-        vm.recordLogs();
+        Snap memory s0 = _snap(vault);
         _order(HLConstants.LIMIT_ORDER_TIF_IOC, true, 0);
         _order(HLConstants.LIMIT_ORDER_TIF_IOC, false, 0);
-        assertEq(_sendsTo(vm.getRecordedLogs(), address(vault), builder), 0, "no leader shares: no fee");
-        assertEq(vault.netAssets(), nav, "nothing off the NAV");
-        assertEq(vault.totalSupply(), supply, "nothing burnt");
+        Snap memory s1 = _snap(vault);
+        _assertUnchangedForOthers(s0, s1);
+        assertEq(s1.router, s0.router, "no leader shares: no fee");
     }
 
     /// @dev A strict vault whose leader must keep half of it, with Alice's deposit sized to leave the leader
@@ -260,47 +249,47 @@ contract PlatformTradeFeeTest is VaultTestBase {
         _nextBlocks(_creditBlocks() + 1);
     }
 
-    /// @dev The leader's shares above the floor: (held - b) x BPS >= (supply - b) x minBps.
+    /// @dev The leader's shares above the floor, which a move leaves where it is: (held - s) x BPS >= supply x minBps.
     function _free(OpenVault v) internal view returns (uint256) {
         uint256 held = v.balanceOf(leader);
-        uint256 floor_ = v.totalSupply() * v.minLeaderShareBps();
-        return held * 10_000 > floor_ ? (held * 10_000 - floor_) / (10_000 - v.minLeaderShareBps()) : 0;
+        uint256 floor_ = Math.ceilDiv(v.totalSupply() * v.minLeaderShareBps(), 10_000);
+        return held > floor_ ? held - floor_ : 0;
     }
 
-    /// @notice A vault with a minimum leader share: a market order that may open and whose fee would burn the leader
+    /// @notice A vault with a minimum leader share: a market order that may open and whose fee would take the leader
     ///         under it reverts `LeaderStakeTooLow`; the same order reduce-only passes with a fee of 0, as does a spot
-    ///         sell. Closing is never blocked by the fee.
+    ///         sell. Closing is never blocked by the fee. A fee the free shares cover leaves the leader at or above
+    ///         the minimum (the move does not shrink the supply, unlike the burn it replaces).
     function test_minimumLeaderShare_openingRefused_closingFree() public {
         _setTradeFee(10);
-        // The leader a hair over half of a vault whose floor is half: about 0.10 USDC of their 1000 may go.
-        OpenVault v = _flooredVault(new uint32[](0), 1e17);
+        // The leader a hair over half of a vault whose floor is half: about 0.10 USDC of their 1000 may go (Alice
+        // holds `room` fewer shares than the leader less the dead ones, so half the room is above the floor).
+        OpenVault v = _flooredVault(new uint32[](0), 2e17);
         uint256 free = _free(v);
-        assertGt(free, 0);
-        assertLt(free, 2e17, "a fifth of a share free at most");
+        assertApproxEqAbs(free, 1e17, 1e12, "a tenth of a share free");
         uint64 big = uint64(_cap(v) * 1e10 / PX); // at the order cap: fee 10 bps x 1000 x 50% = 0.5 USDC
-        (uint256 fee, uint256 burnt) = _quote(v, uint256(big) * PX / 1e10, 10);
-        assertGt(burnt, free, "the fee's shares are more than may go");
+        (uint256 fee, uint256 shares) = _quote(v, uint256(big) * PX / 1e10, 10);
+        assertGt(shares, free, "the fee's shares are more than may go");
         vm.prank(leader);
-        vm.expectRevert(abi.encodeWithSelector(IOpenVault.LeaderStakeTooLow.selector, burnt, free));
+        vm.expectRevert(abi.encodeWithSelector(IOpenVault.LeaderStakeTooLow.selector, shares, free));
         v.placeOrder(HYPE_PERP, true, PX, big, false, HLConstants.LIMIT_ORDER_TIF_IOC, 0);
 
-        uint256 supply = v.totalSupply();
-        int256 nav = v.netAssets();
-        vm.recordLogs();
+        Snap memory s0 = _snap(v);
         vm.prank(leader);
         v.placeOrder(HYPE_PERP, true, PX, big, true, HLConstants.LIMIT_ORDER_TIF_IOC, 0);
-        assertEq(_sendsTo(vm.getRecordedLogs(), address(v), builder), 0, "reduce-only: passes, pays nothing");
-        assertEq(v.totalSupply(), supply, "nothing burnt");
-        assertEq(v.netAssets(), nav, "nothing off the NAV");
+        Snap memory s1 = _snap(v);
+        _assertUnchangedForOthers(s0, s1);
+        assertEq(s1.leader, s0.leader, "reduce-only: passes, pays nothing");
         assertGt(fee, 0);
 
-        // A smaller opening order, whose shares fit above the floor, pays as usual.
-        (fee, burnt) = _quote(v, NOTIONAL, 10);
-        assertLe(burnt, _free(v));
+        // A smaller opening order, whose shares fit above the floor, pays as usual and keeps the minimum.
+        (fee, shares) = _quote(v, NOTIONAL, 10);
+        assertLe(shares, _free(v));
         vm.expectEmit(true, false, false, true, address(v));
-        emit IOpenVault.PlatformTradeFeePaid(HYPE_PERP, NOTIONAL, fee, builder, burnt);
+        emit IOpenVault.PlatformTradeFeePaid(HYPE_PERP, NOTIONAL, fee, address(feeRouter), shares);
         vm.prank(leader);
         v.placeOrder(HYPE_PERP, true, PX, SZ, false, HLConstants.LIMIT_ORDER_TIF_IOC, 0);
+        assertGe(v.balanceOf(leader) * 10_000, v.totalSupply() * v.minLeaderShareBps(), "still at the minimum");
     }
 
     /// @notice A spot sell is a closing order too: with the leader at the floor it passes and pays nothing.
@@ -314,15 +303,17 @@ contract PlatformTradeFeeTest is VaultTestBase {
         vm.prank(leader);
         vm.expectRevert();
         v.placeOrder(HYPE_SPOT_ASSET, true, PX, big, false, HLConstants.LIMIT_ORDER_TIF_IOC, 0);
-        uint256 supply = v.totalSupply();
+        Snap memory s0 = _snap(v);
         vm.prank(leader);
         v.placeOrder(HYPE_SPOT_ASSET, false, PX, big, false, HLConstants.LIMIT_ORDER_TIF_IOC, 0);
-        assertEq(v.totalSupply(), supply, "a spot sell at the floor: passes, nothing burnt");
+        Snap memory s1 = _snap(v);
+        _assertUnchangedForOthers(s0, s1);
+        assertEq(s1.leader, s0.leader, "a spot sell at the floor: passes, nothing moves");
     }
 
-    /// @notice The leader's own deposit locks their shares for the vault's lock-up, as anyone's; the fee's burn passes
-    ///         the lock (the fee is not the leader cashing out), while their withdrawal still waits.
-    function test_leaderLockup_feeStillBurns_withdrawalStillLocked() public {
+    /// @notice The leader's own deposit locks their shares for the vault's lock-up, as anyone's; the fee's shares move
+    ///         through the lock (the fee is not the leader cashing out), while their withdrawal still waits.
+    function test_leaderLockup_feeStillMoves_withdrawalStillLocked() public {
         VaultParams memory params = _params(TradingMode.Strict);
         params.lockupSeconds = 1 days;
         OpenVault v = _createVault(params);
@@ -333,44 +324,47 @@ contract PlatformTradeFeeTest is VaultTestBase {
         _nextBlocks(_creditBlocks() + 1);
         assertGt(v.lockedUntil(leader), block.timestamp, "locked");
         uint256 leaderBefore = v.balanceOf(leader);
-        (uint256 fee, uint256 burnt) = _quote(v, NOTIONAL, FEE_BPS);
+        (uint256 fee, uint256 shares) = _quote(v, NOTIONAL, FEE_BPS);
         assertGt(fee, 0);
         vm.prank(leader);
         v.placeOrder(HYPE_PERP, true, PX, SZ, false, HLConstants.LIMIT_ORDER_TIF_IOC, 0);
-        assertEq(leaderBefore - v.balanceOf(leader), burnt, "burnt through the lock");
+        assertEq(leaderBefore - v.balanceOf(leader), shares, "moved through the lock");
         uint64 until = v.lockedUntil(leader);
         vm.prank(leader);
         vm.expectRevert(abi.encodeWithSelector(IOpenVault.SharesLocked.selector, until));
         v.withdraw(1e18, 0, new uint32[](0));
     }
 
-    function test_rateZero_orNoBuilder_sendsNothing() public {
+    /// @notice With a rate of 0 nothing moves. The fee goes to the FeeRouter, not the builder: a factory without a
+    ///         builder charges it all the same.
+    function test_rateZero_nothingMoves_noBuilderStillCharged() public {
         _setTradeFee(0);
-        uint256 supply = vault.totalSupply();
-        vm.recordLogs();
+        Snap memory s0 = _snap(vault);
         _order(HLConstants.LIMIT_ORDER_TIF_IOC, false, 0);
-        assertEq(_sendsTo(vm.getRecordedLogs(), address(vault), builder), 0, "rate 0");
-        assertEq(vault.totalSupply(), supply, "rate 0: nothing burnt");
+        Snap memory s1 = _snap(vault);
+        _assertUnchangedForOthers(s0, s1);
+        assertEq(s1.leader, s0.leader, "rate 0: nothing moves");
 
-        // A vault without a platform builder has nobody to pay.
         vm.prank(owner);
         factory.setBuilder(address(0), 0);
         OpenVault plain = _createVault(TradingMode.Strict);
         _setTradeFee(FEE_BPS);
-        supply = plain.totalSupply();
-        vm.recordLogs();
+        _nextBlocks(_creditBlocks() + 1);
+        (uint256 fee, uint256 shares) = _quote(plain, NOTIONAL, FEE_BPS);
+        assertGt(shares, 0);
+        vm.expectEmit(true, false, false, true, address(plain));
+        emit IOpenVault.PlatformTradeFeePaid(HYPE_PERP, NOTIONAL, fee, address(feeRouter), shares);
         vm.prank(leader);
         plain.placeOrder(HYPE_PERP, true, PX, SZ, false, HLConstants.LIMIT_ORDER_TIF_IOC, 0);
-        assertEq(_sendsTo(vm.getRecordedLogs(), address(plain), builder), 0, "no builder: nothing sent");
-        assertEq(plain.totalSupply(), supply, "no builder: nothing burnt");
+        assertEq(plain.balanceOf(address(feeRouter)), shares, "no builder: the FeeRouter is paid all the same");
     }
 
     /// @notice A change of the tunable reaches a vault created before it, from its next order.
     function test_rateChange_reachesExistingVaults() public {
         _setTradeFee(10);
-        (uint256 fee, uint256 burnt) = _quote(vault, NOTIONAL, 10);
+        (uint256 fee, uint256 shares) = _quote(vault, NOTIONAL, 10);
         vm.expectEmit(true, false, false, true, address(vault));
-        emit IOpenVault.PlatformTradeFeePaid(HYPE_PERP, NOTIONAL, fee, builder, burnt);
+        emit IOpenVault.PlatformTradeFeePaid(HYPE_PERP, NOTIONAL, fee, address(feeRouter), shares);
         _order(HLConstants.LIMIT_ORDER_TIF_IOC, false, 0);
     }
 
@@ -388,49 +382,35 @@ contract PlatformTradeFeeTest is VaultTestBase {
     }
 
     /// @notice The vault's own closes pay no fee: a withdrawal's closing round and the stop's closes send orders from
-    ///         the same account, with no send to the platform and no burn.
+    ///         the same account, with no shares moved to the platform.
     function test_closesForAWithdrawalAndTheStop_payNoFee() public {
         _openHypeLong(vault, 20e8);
         _nextBlocks(1);
         uint256 leaderShares = vault.balanceOf(leader);
+        uint256 router = vault.balanceOf(address(feeRouter));
         uint256 shares = vault.balanceOf(alice);
-        vm.recordLogs();
         vm.prank(alice);
         vault.withdraw(shares, 0, new uint32[](0));
-        assertEq(_sendsTo(vm.getRecordedLogs(), address(vault), builder), 0, "a withdrawal's closes: no fee");
+        assertEq(vault.balanceOf(address(feeRouter)), router, "a withdrawal's closes: no fee");
         _nextBlocks(1);
-        vm.recordLogs();
         _stop(vault);
-        assertEq(_sendsTo(vm.getRecordedLogs(), address(vault), builder), 0, "the stop's closes: no fee");
+        assertEq(vault.balanceOf(address(feeRouter)), router, "the stop's closes: no fee");
         assertEq(vault.balanceOf(leader), leaderShares, "the leader's shares untouched");
     }
 
-    /// @notice HyperCore refuses the send (silent to the EVM, knowledge W6): the platform gets nothing and the fee,
-    ///         taken off the NAV in the order's block, is back in it the next block, when the account shows it
-    ///         stayed. The leader's shares are burnt all the same: the fee stays in the vault for every holder.
-    function test_refusedSend_platformGetsNothing_navComesBack() public {
-        int256 navBefore = vault.netAssets();
-        uint256 priceBefore = vault.sharePrice();
-        uint64 builderSpot = hyperCore.readSpotBalance(builder, 0).total;
-        (uint256 fee, uint256 burnt) = _quote(vault, NOTIONAL, FEE_BPS);
-        // Every spot send from the vault fails on HyperCore (the simulator runs each queued action on its own and
-        // goes on after a failed one, as HyperCore does).
-        vm.mockCallRevert(
-            address(hyperCore),
-            abi.encodeWithSelector(
-                HyperCore.executeRawAction.selector, address(vault), uint24(HLConstants.SPOT_SEND_ACTION)
-            ),
-            "refused"
-        );
-        uint256 leaderBefore = vault.balanceOf(leader);
+    /// @notice The platform redeems the fee's shares as it does its performance fee shares: the FeeRouter's owner
+    ///         withdraws them from the vault and the USDC lands at the FeeRouter, the fee's worth.
+    function test_feeRouterRedeemsTheFeeShares() public {
+        (uint256 fee, uint256 shares) = _quote(vault, NOTIONAL, FEE_BPS);
         _order(HLConstants.LIMIT_ORDER_TIF_IOC, false, 0);
-        assertEq(vault.netAssets(), navBefore - int256(fee), "off the NAV in the order's block");
-        assertEq(leaderBefore - vault.balanceOf(leader), burnt, "burnt");
-        _nextBlocks(1);
-        vm.clearMockedCalls();
-        assertEq(hyperCore.readSpotBalance(builder, 0).total, builderSpot, "the platform got nothing");
-        assertApproxEqAbs(vault.netAssets(), navBefore, 2, "the fee stayed with the vault");
-        assertGe(vault.sharePrice(), priceBefore, "for every holder");
+        assertEq(vault.balanceOf(address(feeRouter)), shares);
+        _nextBlocks(_creditBlocks() + 1);
+        uint256 usdcBefore = usdc.balanceOf(address(feeRouter));
+        vm.prank(owner);
+        uint256 id = feeRouter.redeemVaultShares(IOpenVaultCore(address(vault)), shares, 0);
+        assertTrue(_processUntilPaid(vault, id, new uint32[](0), 3), "paid once HyperCore's USDC landed");
+        assertEq(vault.balanceOf(address(feeRouter)), 0, "redeemed");
+        assertApproxEqAbs(usdc.balanceOf(address(feeRouter)) - usdcBefore, fee, 1, "the fee, in USDC");
     }
 
     /// @notice The bound (audit H-1): a reduce-only perp order is not sized, so its fee is charged on at most the
@@ -440,23 +420,23 @@ contract PlatformTradeFeeTest is VaultTestBase {
         _openHypeLong(vault, SZ);
         _nextBlocks(1);
         // Under the cap: the order's own notional (4 HYPE at 25 = 100 USD).
-        (uint256 fee, uint256 burnt) = _quote(vault, NOTIONAL, FEE_BPS);
+        (uint256 fee, uint256 shares) = _quote(vault, NOTIONAL, FEE_BPS);
         vm.expectEmit(true, false, false, true, address(vault));
-        emit IOpenVault.PlatformTradeFeePaid(HYPE_PERP, NOTIONAL, fee, builder, burnt);
+        emit IOpenVault.PlatformTradeFeePaid(HYPE_PERP, NOTIONAL, fee, address(feeRouter), shares);
         _order(HLConstants.LIMIT_ORDER_TIF_IOC, true, 0);
-        // Over the cap (ten times the NAV): the cap, of the NAV as it stands after the first fee.
+        // Over the cap (ten times the NAV): the cap (the NAV does not move for a fee).
         uint64 huge = uint64(uint256(vault.netAssets()) * 10 * 1e10 / PX);
         uint256 cap = _cap(vault);
-        (fee, burnt) = _quote(vault, cap, FEE_BPS);
+        (fee, shares) = _quote(vault, cap, FEE_BPS);
         vm.expectEmit(true, false, false, true, address(vault));
-        emit IOpenVault.PlatformTradeFeePaid(HYPE_PERP, cap, fee, builder, burnt);
+        emit IOpenVault.PlatformTradeFeePaid(HYPE_PERP, cap, fee, address(feeRouter), shares);
         vm.prank(leader);
         vault.placeOrder(HYPE_PERP, true, PX, huge, true, HLConstants.LIMIT_ORDER_TIF_IOC, 0);
         // The largest size the field holds: still the cap.
-        cap = _cap(vault);
-        (fee, burnt) = _quote(vault, cap, FEE_BPS);
+        assertEq(_cap(vault), cap, "the cap did not move: nothing left the vault");
+        (fee, shares) = _quote(vault, cap, FEE_BPS);
         vm.expectEmit(true, false, false, true, address(vault));
-        emit IOpenVault.PlatformTradeFeePaid(HYPE_PERP, cap, fee, builder, burnt);
+        emit IOpenVault.PlatformTradeFeePaid(HYPE_PERP, cap, fee, address(feeRouter), shares);
         vm.prank(leader);
         vault.placeOrder(HYPE_PERP, true, PX, type(uint64).max, true, HLConstants.LIMIT_ORDER_TIF_IOC, 0);
     }
@@ -465,9 +445,9 @@ contract PlatformTradeFeeTest is VaultTestBase {
     ///         for it. An order over the cap is refused, not charged.
     function test_sizedOrder_feeOnItsNotional_overTheCapRefused() public {
         uint256 nav = uint256(vault.netAssets());
-        (uint256 fee, uint256 burnt) = _quote(vault, NOTIONAL, FEE_BPS);
+        (uint256 fee, uint256 shares) = _quote(vault, NOTIONAL, FEE_BPS);
         vm.expectEmit(true, false, false, true, address(vault));
-        emit IOpenVault.PlatformTradeFeePaid(HYPE_PERP, NOTIONAL, fee, builder, burnt);
+        emit IOpenVault.PlatformTradeFeePaid(HYPE_PERP, NOTIONAL, fee, address(feeRouter), shares);
         _order(HLConstants.LIMIT_ORDER_TIF_IOC, false, 0);
         uint64 over = uint64((nav * 5000 / 10_000 + 1e6) * 1e10 / PX);
         vm.prank(leader);
@@ -484,31 +464,61 @@ contract PlatformTradeFeeTest is VaultTestBase {
         _deposit(wide, alice, 1000e6);
         _nextBlocks(_creditBlocks() + 1);
         uint256 nav = uint256(wide.netAssets());
-        (uint256 fee, uint256 burnt) = _quote(wide, nav, FEE_BPS);
+        (uint256 fee, uint256 shares) = _quote(wide, nav, FEE_BPS);
+        uint256 leaderBefore = wide.balanceOf(leader);
         vm.expectEmit(true, false, false, true, address(wide));
-        emit IOpenVault.PlatformTradeFeePaid(HYPE_PERP, nav, fee, builder, burnt);
+        emit IOpenVault.PlatformTradeFeePaid(HYPE_PERP, nav, fee, address(feeRouter), shares);
         vm.prank(leader);
         wide.placeOrder(HYPE_PERP, true, PX, type(uint64).max, true, HLConstants.LIMIT_ORDER_TIF_IOC, 0);
-        assertEq(nav - uint256(wide.netAssets()), fee, "the leader's share of the rate on the whole NAV");
+        assertEq(leaderBefore - wide.balanceOf(leader), shares, "the leader's share of the rate on the whole NAV");
+        assertEq(uint256(wide.netAssets()), nav, "nothing off the NAV");
     }
 
     /// @notice A resting reduce-only order of any size pays nothing.
     function test_restingReduceOnlyOrder_paysNothing() public {
-        uint256 nav = uint256(vault.netAssets());
-        uint256 supply = vault.totalSupply();
+        Snap memory s0 = _snap(vault);
         vm.prank(leader);
         vault.placeOrder(HYPE_PERP, true, PX, type(uint64).max, true, HLConstants.LIMIT_ORDER_TIF_GTC, 9);
-        assertEq(uint256(vault.netAssets()), nav, "nothing off the NAV");
-        assertEq(vault.totalSupply(), supply, "nothing burnt");
+        Snap memory s1 = _snap(vault);
+        _assertUnchangedForOthers(s0, s1);
+        assertEq(s1.leader, s0.leader, "nothing moved");
     }
 
-    /// @notice The amounts HyperCore takes are uint64 (spot USDC with 8 decimals): the fee is bounded by the order cap
-    ///         (at most the NAV per order) and the rate cap, so the cast cannot truncate for any vault HyperCore can
-    ///         hold; past the bound the library reverts (SafeCast) instead of sending a wrong amount.
-    function test_feeAmounts_fitUint64() public pure {
-        // A 0.1% fee on an order of 2^64 / 100 USDC units (about 1.8e11 USDC) is the first that would not fit.
-        uint256 maxNotional = (uint256(type(uint64).max) / 100) * 10_000 / 10;
-        assertGt(maxNotional, 1e11 * 1e6, "orders up to 1e11 USDC fit; the simulator's balances are far below");
+    /// @notice While the vault is worth nothing at the leaver's side (deposits and withdrawals revert `VaultInsolvent`
+    ///         too) the fee cannot be priced: an opening order reverts `VaultInsolvent`, a closing one passes and pays
+    ///         nothing. A long of half the vault with the mark three times the oracle: the gap the leaver's side takes
+    ///         off is the whole NAV (the mark precompile is mocked: the simulator's account value does not move).
+    function test_insolventAtTheLeaversSide_openingRefused_closingFree() public {
+        _allowSpot(HYPE_SPOT);
+        uint32[] memory markets = new uint32[](2);
+        (markets[0], markets[1]) = (HYPE_PERP, HYPE_SPOT_ASSET);
+        VaultParams memory params = _params(TradingMode.Strict);
+        params.markets = markets;
+        OpenVault v = _createVault(params);
+        _deposit(v, alice, 1000e6);
+        _nextBlocks(_creditBlocks() + 1);
+        _openHypeLong(v, 40e8);
+        vm.mockCall(HLConstants.MARK_PX_PRECOMPILE_ADDRESS, abi.encode(HYPE_PERP), abi.encode(HYPE_ORACLE_RAW * 3));
+        (uint256 depositQuote, uint256 withdrawalQuote) = v.quotePrices();
+        assertEq(depositQuote, 0);
+        assertEq(withdrawalQuote, 0, "worth nothing at the leaver's side");
+        vm.prank(alice);
+        vm.expectRevert(IOpenVault.VaultInsolvent.selector);
+        v.withdraw(1e18, 0, new uint32[](0));
+
+        // A spot buy may open: refused. A reduce-only perp order and a spot sell close: through, for nothing.
+        vm.prank(leader);
+        vm.expectRevert(IOpenVault.VaultInsolvent.selector);
+        v.placeOrder(HYPE_SPOT_ASSET, true, PX, SZ, false, HLConstants.LIMIT_ORDER_TIF_IOC, 0);
+        uint256 leaderBefore = v.balanceOf(leader);
+        uint256 supply = v.totalSupply();
+        vm.prank(leader);
+        v.placeOrder(HYPE_PERP, true, PX, SZ, true, HLConstants.LIMIT_ORDER_TIF_IOC, 0);
+        vm.prank(leader);
+        v.placeOrder(HYPE_SPOT_ASSET, false, PX, SZ, false, HLConstants.LIMIT_ORDER_TIF_IOC, 0);
+        assertEq(v.balanceOf(leader), leaderBefore, "closing orders: nothing moved");
+        assertEq(v.totalSupply(), supply);
+        vm.clearMockedCalls();
     }
 
     /// @notice An API vault's orders go through the Hyperliquid API, not `placeOrder`: nothing here applies to it.
