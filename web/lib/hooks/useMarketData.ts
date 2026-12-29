@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { getInfoClient, getSubscriptionClient } from '@/lib/hyperliquid/clients';
 
@@ -97,10 +97,18 @@ export function useOrderBook(coin: string | undefined, nSigFigs: 2 | 3 | 4 | 5 |
   return book;
 }
 
-/** Candles for a coin: the last ~300 bars, then live updates of the forming bar. */
+/** Bars a page of history holds: the first load and each older page fetched while the chart is dragged back. */
+const CANDLE_PAGE = 300;
+
+/**
+ * Candles for a coin: the last ~300 bars, then live updates of the forming bar. `loadOlder` fetches the page before
+ * the first bar held (Hyperliquid keeps a limited history; an empty page means there is no more) and prepends it.
+ */
 export function useCandles(coin: string | undefined, interval: CandleInterval) {
   const [candles, setCandles] = useState<Candle[]>([]);
   const [last, setLast] = useState<Candle | null>(null);
+  const loading = useRef(false);
+  const exhausted = useRef(false);
 
   useEffect(() => {
     if (!coin) return;
@@ -108,6 +116,8 @@ export function useCandles(coin: string | undefined, interval: CandleInterval) {
     let unsubscribe: (() => Promise<void>) | undefined;
     setCandles([]);
     setLast(null);
+    loading.current = false;
+    exhausted.current = false;
 
     const toCandle = (c: { t: number; o: string; h: string; l: string; c: string; v: string }): Candle => ({
       time: Math.floor(c.t / 1000),
@@ -118,7 +128,7 @@ export function useCandles(coin: string | undefined, interval: CandleInterval) {
       volume: Number(c.v),
     });
 
-    const startTime = Date.now() - INTERVAL_SECONDS[interval] * 300 * 1000;
+    const startTime = Date.now() - INTERVAL_SECONDS[interval] * CANDLE_PAGE * 1000;
     getInfoClient()
       .candleSnapshot({ coin, interval, startTime })
       .then((data) => !cancelled && setCandles(data.map(toCandle)))
@@ -137,7 +147,35 @@ export function useCandles(coin: string | undefined, interval: CandleInterval) {
     };
   }, [coin, interval]);
 
-  return { candles, last };
+  const first = candles[0]?.time ?? null;
+  const loadOlder = useCallback(() => {
+    if (!coin || first === null || loading.current || exhausted.current) return;
+    loading.current = true;
+    const endTime = first * 1000 - 1;
+    const startTime = Math.max(0, endTime - INTERVAL_SECONDS[interval] * CANDLE_PAGE * 1000);
+    getInfoClient()
+      .candleSnapshot({ coin, interval, startTime, endTime })
+      .then((data) => {
+        const older = data
+          .map((c) => ({
+            time: Math.floor(c.t / 1000),
+            open: Number(c.o),
+            high: Number(c.h),
+            low: Number(c.l),
+            close: Number(c.c),
+            volume: Number(c.v),
+          }))
+          .filter((c) => c.time < first);
+        if (!older.length) exhausted.current = true;
+        else setCandles((now) => (now[0]?.time === first ? [...older, ...now] : now));
+      })
+      .catch(() => undefined)
+      .finally(() => {
+        loading.current = false;
+      });
+  }, [coin, interval, first]);
+
+  return { candles, last, loadOlder };
 }
 
 /**
