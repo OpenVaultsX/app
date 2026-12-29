@@ -1,0 +1,113 @@
+@use '@/styles/variables';
+@use '@/styles/mixins';
+
+// ---------- Answers as cards ----------
+
+.choices {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+
+  @include mixins.mobile {
+    gap: variables.$space2;
+  }
+}
+
+.wide {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+
+  @include mixins.mobile {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.choice {
+  position: relative;
+  display: grid;
+  align-content: start;
+  gap: 3px;
+  padding: variables.$space3 variables.$space3 variables.$space3 15px;
+  border: 1px solid variables.$border;
+  border-radius: variables.$radiusS;
+  background: variables.$surfaceRaised;
+  cursor: pointer;
+
+  // The radio button lies over the whole card, so a finger hits it anywhere and the keyboard moves as usual.
+  input {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    opacity: 0;
+    cursor: inherit;
+  }
+
+  b {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: variables.$space1;
+    font-weight: variables.$weightSemibold;
+  }
+
+  > span {
+    color: variables.$textMuted;
+    font-size: variables.$textSizeXS;
+    line-height: 1.45;
+  }
+
+  small {
+    margin-top: variables.$space1;
+    color: var(--app-faint);
+    font-size: variables.$textSize2XS;
+  }
+
+  &:hover {
+    border-color: color-mix(in srgb, variables.$accent 45%, variables.$border);
+  }
+
+  &:has(input:checked) {
+    border-color: variables.$accent;
+    background: var(--app-accent-wash);
+  }
+
+  &:has(input:focus-visible) {
+    outline: 2px solid variables.$accent;
+    outline-offset: 2px;
+  }
+
+  @include mixins.mobile {
+    padding: 12px 11px;
+  }
+}
+
+.warn {
+  color: variables.$warning;
+}
+
+// ---------- Answers as words in one strip ----------
+
+.rows {
+  @include mixins.segmented(34px, label);
+}
+
+.row {
+  position: relative;
+
+  input {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    opacity: 0;
+    cursor: inherit;
+  }
+
+  &:has(input:focus-visible) {
+    outline: 2px solid variables.$accent;
+    outline-offset: 2px;
+  }
+}

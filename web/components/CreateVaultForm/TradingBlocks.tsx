@@ -25,13 +25,13 @@ import {
   type CreateDraft,
   type MarketList,
 } from '@/lib/types/vault';
+import Choice, { Choices } from '@/ui/Choice/Choice';
 import CoinIcon from '@/ui/CoinIcon/CoinIcon';
 import DotBar from '@/ui/DotBar/DotBar';
 import Input from '@/ui/Input/Input';
 import Range from '@/ui/Range/Range';
 
 import Block from './Block';
-import Choice, { Choices } from './Choice';
 import MarketsDialog from './MarketsDialog';
 import ModeCompare from './ModeCompare';
 import type { BlockState, Part, Picking } from './Settings';

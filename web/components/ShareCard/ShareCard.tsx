@@ -23,6 +23,7 @@ import {
 import { cardPicture } from '@/lib/share/paint';
 import { shortAddress } from '@/lib/utils/format';
 import Button, { buttonClass } from '@/ui/Button/Button';
+import Choice, { Choices } from '@/ui/Choice/Choice';
 
 import styles from './ShareCard.module.scss';
 
@@ -124,23 +125,21 @@ const ShareCard: React.FC<Props> = ({ vault, options = DEFAULT_CARD, children, n
     all: readonly T[],
     set: (v: T) => void,
   ) => (
-    <span
-      className={styles.choice}
-      role="group"
-      aria-label={label}
+    <Choices
+      variant="row"
+      label={label}
     >
       {all.map((option) => (
-        <button
+        <Choice
           key={option}
-          type="button"
-          aria-pressed={value === option}
-          className={clsx(value === option && styles.on)}
-          onClick={() => set(option)}
-        >
-          {t(option as CardFormat | CardTheme)}
-        </button>
+          variant="row"
+          name={label}
+          checked={value === option}
+          onPick={() => set(option)}
+          title={t(option as CardFormat | CardTheme)}
+        />
       ))}
-    </span>
+    </Choices>
   );
 
   return (

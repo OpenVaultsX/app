@@ -66,15 +66,20 @@
 }
 
 /// A segmented switch (chart series, periods, card options): one bordered strip, the chosen segment filled. The same
-/// strip wherever a page offers a few exclusive choices, so no component draws its own.
-@mixin segmented($height: 26px) {
+/// strip wherever a page offers a few exclusive choices, so no component draws its own. `$item` is what a segment
+/// is: a button, or the label of a radio (ui/Choice `row`).
+@mixin segmented($height: 26px, $item: button) {
   display: inline-flex;
   gap: 2px;
   padding: 2px;
   border: 1px solid var(--app-line);
   border-radius: variables.$radiusS;
 
-  button {
+  #{$item} {
+    @if $item != button {
+      display: inline-flex;
+      align-items: center;
+    }
     height: $height;
     padding: 0 10px;
     border: 0;
