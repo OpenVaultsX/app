@@ -8,13 +8,14 @@
  * water keeps moving: two vortices hold a small fixed twist while their centres circle slowly at a steady pace (the
  * flow), so the sheet drifts without stopping or turning back, and never twists further than that.
  */
+import { INK } from '@/lib/design/tokens';
+
 import { clamp, seededRandom } from './vaultArt';
 
 /** Side of the square sheet the art is computed on; the component scales it to cover its box. */
 export const INK_FIELD = 400;
-export const INK_PAPER = '#efe6d1';
-
-export const INK_INDIGO = '#1d2a4a';
+export const INK_PAPER: string = INK.paper;
+export const INK_INDIGO: string = INK.indigo;
 const INDIGO = INK_INDIGO;
 
 /** The two colours a sheet takes from the page's theme when painted: the paper (and the clear water) and the darkest
@@ -22,8 +23,8 @@ const INDIGO = INK_INDIGO;
 export type InkTones = { paper: string; indigo: string };
 export const DEFAULT_TONES: InkTones = { paper: INK_PAPER, indigo: INK_INDIGO };
 const ACCENTS = {
-  gain: ['#2f6b4f', '#c0923a', '#264d70'],
-  loss: ['#b8432c', '#c9823a', '#5b2a2a'],
+  gain: [INK.green, '#c0923a', '#264d70'],
+  loss: [INK.vermilion, '#c9823a', '#5b2a2a'],
   none: ['#56657e', '#2b2f36'],
 } as const;
 

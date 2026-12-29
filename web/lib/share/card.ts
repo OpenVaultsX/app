@@ -1,6 +1,7 @@
 import { getAddress } from 'viem';
 
 import { siteLabel } from '@/lib/config/site';
+import { CARD_THEMES } from '@/lib/design/tokens';
 import { formatBps, formatFraction, formatSignedFraction, shortAddress } from '@/lib/utils/format';
 import { hasMonth } from '@/lib/math/ranking';
 import { MONTH_DAYS } from '@/lib/math/thresholds';
@@ -22,25 +23,8 @@ import { OWN_LETTERS } from './letters';
 export const CARD_SIZES = { wide: [1200, 630], square: [1080, 1080], story: [1080, 1920] } as const;
 export type CardFormat = keyof typeof CARD_SIZES;
 
-/** The card's two looks: the art's own paper, and the app's dark sheet (AppShell's --ink-paper and --ink-indigo). */
-export const CARD_THEMES = {
-  night: {
-    paper: '#1a1d1f',
-    indigo: '#6a82c2',
-    ink: '#e7e9ea',
-    dim: '#a3a9ae',
-    gain: '#6cc396',
-    loss: '#ef7f66',
-  },
-  paper: {
-    paper: '#efe6d1',
-    indigo: '#1d2a4a',
-    ink: '#1d2a4a',
-    dim: '#5a6070',
-    gain: '#2f6b4f',
-    loss: '#b8432c',
-  },
-} as const;
+/** The card's two looks: the app's dark sheet and the art's own paper (lib/design/tokens.ts). */
+export { CARD_THEMES } from '@/lib/design/tokens';
 export type CardTheme = keyof typeof CARD_THEMES;
 
 export type { CardFont } from './faces';

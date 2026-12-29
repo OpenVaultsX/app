@@ -21,12 +21,12 @@
   --color-surface: #0f1112;
   --color-surface-raised: #131617;
   --color-border: #202427;
-  --color-text: #e7e9ea;
-  --color-text-muted: #9ba1a6;
+  --color-text: #{variables.$shellText};
+  --color-text-muted: #{variables.$shellTextMuted};
   --color-accent: #6cc396;
   --color-accent-ink: #08110c;
-  --color-positive: #6cc396;
-  --color-negative: #ef7f66;
+  --color-positive: #{variables.$shellPositive};
+  --color-negative: #{variables.$shellNegative};
   --color-warning: #d6aa5c;
   --color-warning-ink: #1b1508;
   --color-info: #a3adf0;
@@ -41,8 +41,8 @@
   --app-down-wash: #2a1712;
   --app-warn-wash: #261f13;
   --app-info-wash: #1a1e33;
-  --ink-paper: #1a1d1f;
-  --ink-indigo: #6a82c2;
+  --ink-paper: #{variables.$shellInkPaper};
+  --ink-indigo: #{variables.$shellInkIndigo};
   --radius-panel: 10px;
   --radius-control: 6px;
   --radius-chip: 4px;

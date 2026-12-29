@@ -16,6 +16,7 @@
     "e2e:local": "node scripts/e2e-local.mjs",
     "design:check": "node scripts/design-check.mjs",
     "fonts:sync": "node scripts/sync-fonts.mjs",
+    "tokens:sync": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/sync-tokens.mjs",
     "parity:local": "vitest run -c vitest.parity.mts"
   },
   "dependencies": {
