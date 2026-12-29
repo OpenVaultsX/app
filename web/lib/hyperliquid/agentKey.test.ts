@@ -1,11 +1,14 @@
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { privateKeyToAccount } from 'viem/accounts';
 
 import {
   agentAccount,
   agentStorageKey,
+  claimAgentKey,
+  keepMadeKey,
   legacyAgentStorageKey,
   legacyTraderStorageKey,
+  loadAgentKey,
   parseAgentKey,
   readStoredKey,
   saveAgentKey,
@@ -95,6 +98,39 @@ describe('readStoredKey', () => {
     const storage = new FakeStorage();
     expect(readStoredKey(storage, scoped, legacy)).toBeNull();
     expect(readStoredKey(storage, scoped, scoped)).toBeNull();
+  });
+});
+
+describe('a key made for a transaction still without a vault', () => {
+  const key = parseAgentKey(HEX)!;
+  let storage: FakeStorage;
+  beforeEach(() => {
+    storage = new FakeStorage();
+    vi.stubGlobal('localStorage', storage);
+    vi.stubGlobal('window', new EventTarget());
+    return () => vi.unstubAllGlobals();
+  });
+
+  it('goes to the vault that has registered its address, once', () => {
+    keepMadeKey(key);
+    expect(loadAgentKey(VAULT)).toBeNull();
+    expect(claimAgentKey(VAULT, `0x${'22'.repeat(20)}`)).toBe(false);
+    expect(claimAgentKey(VAULT, key.address)).toBe(true);
+    expect(loadAgentKey(VAULT)).toEqual(key);
+    expect(storage.map.size).toBe(1);
+    expect(claimAgentKey(VAULT, key.address)).toBe(false);
+  });
+
+  it('is not lost when the browser refuses to store it under the vault', () => {
+    keepMadeKey(key);
+    const setItem = storage.setItem.bind(storage);
+    storage.setItem = (slot, value) => {
+      if (slot.includes(':agent:')) throw new Error('QuotaExceededError');
+      setItem(slot, value);
+    };
+    expect(claimAgentKey(VAULT, key.address)).toBe(false);
+    storage.setItem = setItem;
+    expect(claimAgentKey(VAULT, key.address)).toBe(true);
   });
 });
 

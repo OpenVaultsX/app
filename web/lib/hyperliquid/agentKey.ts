@@ -21,12 +21,16 @@ type StorageLike = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
 export const storageNamespace = (basePath: string | undefined = process.env.NEXT_PUBLIC_BASE_PATH): string =>
   (basePath ?? '').replace(/^\/+|\/+$/g, '');
 
-const prefixed = (kind: 'agent' | 'trader', namespace: string) =>
+const prefixed = (kind: 'agent' | 'trader' | 'made', namespace: string) =>
   `hypervaults:${kind}:${namespace ? `${namespace}:` : ''}`;
 
 /** `hypervaults:agent:[<namespace>:]<chainId>:<vault>`. */
 export const agentStorageKey = (chainId: number, vault: Address, namespace = storageNamespace()) =>
   `${prefixed('agent', namespace)}${chainId}:${vault.toLowerCase()}`;
+
+/** `hypervaults:made:[<namespace>:]<chainId>:<the key's own address>`: a key no vault is known to have yet. */
+export const madeStorageKey = (chainId: number, agent: Address, namespace = storageNamespace()) =>
+  `${prefixed('made', namespace)}${chainId}:${agent.toLowerCase()}`;
 
 /** Before chain scoping the key was `hypervaults:agent:<vault>`; read once and moved (AGENT_KEY_REVIEW F9). */
 export const legacyAgentStorageKey = (vault: Address) => `hypervaults:agent:${vault.toLowerCase()}`;
@@ -117,4 +121,45 @@ export const AGENT_KEY_EVENT = 'openvaults:agent-key';
 export function saveAgentKey(vault: Address, key: AgentKey): void {
   localStorage.setItem(agentStorageKey(chain.id, vault), key.privateKey);
   window.dispatchEvent(new CustomEvent(AGENT_KEY_EVENT, { detail: vault.toLowerCase() }));
+}
+
+/**
+ * Keeps a key made here before the wallet is asked to register it. The transaction may be mined with this page gone,
+ * and nobody else has the key (AGENT_KEY_REVIEW F8). Its vault gets it by the address it has registered: `claimAgentKey`.
+ */
+export function keepMadeKey(key: AgentKey): void {
+  try {
+    localStorage.setItem(madeStorageKey(chain.id, key.address), key.privateKey);
+  } catch {
+    // This browser keeps nothing, so the vault will be offered another key.
+  }
+}
+
+/** Forgets a key that no vault will have. */
+export function dropMadeKey(agent: Address): void {
+  try {
+    localStorage.removeItem(madeStorageKey(chain.id, agent));
+  } catch {
+    // Nothing was kept.
+  }
+}
+
+/** Gives the vault the key made here under the address it has registered; false when there is none. */
+export function claimAgentKey(vault: Address, agent: Address): boolean {
+  try {
+    const made = madeStorageKey(chain.id, agent);
+    const privateKey = localStorage.getItem(made) as Hex | null;
+    if (!privateKey) return false;
+    // Out of its old place first: storage that is nearly full has no room for both.
+    localStorage.removeItem(made);
+    try {
+      saveAgentKey(vault, { privateKey, address: agent });
+    } catch (cause) {
+      localStorage.setItem(made, privateKey);
+      throw cause;
+    }
+    return true;
+  } catch {
+    return false;
+  }
 }
