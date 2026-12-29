@@ -3,8 +3,9 @@
 import React from 'react';
 import { useTranslations } from 'next-intl';
 
+import Steps from '@/ui/Steps/Steps';
+
 import type { Confirmation } from './useConfirmations';
-import styles from './Review.module.scss';
 
 type Props = {
   steps: readonly Confirmation[];
@@ -17,28 +18,21 @@ type Props = {
   hype: string;
 };
 
-/** What the wallet will ask, in order; the same list shows how far a creation has come. */
+/** What the wallet will ask, in order (ui/Steps); the same list shows how far a creation has come. */
 const Confirmations: React.FC<Props> = ({ steps, done, halted, seed, hype }) => {
   const t = useTranslations('CreateVault.confirm');
   const state = (i: number) =>
     done === undefined || i > done ? undefined : i < done ? 'done' : halted ? 'halted' : 'now';
 
   return (
-    <ol className={styles.steps}>
-      {steps.map((step, i) => (
-        <li
-          key={step}
-          data-state={state(i)}
-          aria-current={state(i) === 'now' ? 'step' : undefined}
-        >
-          <span aria-hidden="true">{state(i) === 'done' ? '✓' : state(i) === 'halted' ? '!' : i + 1}</span>
-          <div>
-            <b>{t(`${step}.title`)}</b>
-            <small>{t(`${step}.note`, { seed, hype })}</small>
-          </div>
-        </li>
-      ))}
-    </ol>
+    <Steps
+      steps={steps.map((step, i) => ({
+        key: step,
+        state: state(i),
+        title: t(`${step}.title`),
+        note: t(`${step}.note`, { seed, hype }),
+      }))}
+    />
   );
 };
 

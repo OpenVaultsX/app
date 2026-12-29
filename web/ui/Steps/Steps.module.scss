@@ -1,0 +1,148 @@
+@use '@/styles/variables';
+
+// ---------- numbered: what a wallet will ask, a number in a ring ----------
+
+.steps {
+  display: grid;
+  gap: variables.$space3;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+
+  li {
+    display: grid;
+    grid-template-columns: 26px minmax(0, 1fr);
+    gap: variables.$space3;
+    line-height: 1.4;
+
+    > span {
+      display: grid;
+      place-items: center;
+      width: 26px;
+      height: 26px;
+      border: 1px solid variables.$border;
+      border-radius: 50%;
+      color: variables.$textMuted;
+      font-family: var(--app-mono);
+      font-size: variables.$textSize2XS;
+    }
+  }
+
+  b {
+    display: block;
+    font-weight: variables.$weightMedium;
+  }
+
+  small {
+    display: block;
+    color: var(--app-faint);
+    font-size: variables.$textSize2XS;
+  }
+
+  [data-state='done'] > span {
+    border-color: variables.$accent;
+    background: variables.$accent;
+    color: variables.$accentInk;
+  }
+
+  [data-state='now'] > span {
+    border-color: variables.$accent;
+    color: variables.$accent;
+  }
+
+  [data-state='halted'] > span {
+    border-color: variables.$warning;
+    color: variables.$warning;
+  }
+}
+
+// ---------- checklist: a vault's setup, a dot that fills ----------
+
+.checklist {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+
+  li {
+    display: flex;
+    align-items: flex-start;
+    gap: variables.$space2;
+  }
+
+  li > .dot {
+    margin-top: 4px;
+  }
+
+  em {
+    font-style: normal;
+    color: variables.$textMuted;
+  }
+}
+
+.dot {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  border: 2px solid variables.$border;
+  transform: translateY(1px);
+}
+
+.done {
+  color: variables.$textMuted;
+
+  .dot {
+    border-color: variables.$positive;
+    background: variables.$positive;
+  }
+}
+
+.now .dot {
+  width: 10px;
+  height: 10px;
+  transform: none;
+  border-color: variables.$accent;
+  border-right-color: transparent;
+}
+
+.later {
+  color: variables.$textMuted;
+}
+
+.body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px variables.$space2;
+}
+
+.num {
+  font-family: var(--app-mono);
+  font-size: variables.$textSizeXS;
+  color: variables.$textMuted;
+}
+
+.state {
+  margin-left: auto;
+  font-size: variables.$textSizeXS;
+}
+
+.now {
+  color: variables.$text;
+
+  .state {
+    color: variables.$text;
+    font-weight: variables.$weightMedium;
+  }
+}
