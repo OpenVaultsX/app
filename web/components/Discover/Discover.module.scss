@@ -61,16 +61,34 @@
   height: 200px;
 }
 
-// Vault of the week + Top this month
+// The ranked list (this week | this month) beside the recent large trades; both panels stretch to one height.
 .dtop {
   display: grid;
-  grid-template-columns: minmax(0, 1.7fr) minmax(300px, 1fr);
+  grid-template-columns: minmax(0, 1.4fr) minmax(400px, 1fr);
   gap: 20px;
   margin-bottom: variables.$space6;
 
   @media (max-width: 1100px) {
     grid-template-columns: 1fr;
   }
+}
+
+// The period toggle beside the list's eyebrow, in the same strip as the "Choose a leader" tabs.
+.phead {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px variables.$space4;
+  align-items: center;
+  padding: 14px 18px 10px;
+
+  .eyebrow {
+    flex: 1;
+    min-width: 0;
+  }
+}
+
+.ptabs {
+  @include mixins.segmented;
 }
 
 .votw {
@@ -154,7 +172,8 @@
     }
   }
 
-  span {
+  // The leader line only, not the spans of a badge beside the name.
+  > span {
     font-size: variables.$textSizeXS;
     color: variables.$textMuted;
   }
@@ -235,94 +254,18 @@
   border-radius: variables.$radius;
 
   header {
-    padding: 18px 18px 10px;
+    padding: 14px 14px 8px;
   }
 }
 
 .topNone {
-  padding: 0 18px variables.$space4;
+  padding: 0 14px variables.$space4;
   color: variables.$textMuted;
-}
-
-.trow {
-  display: grid;
-  grid-template-columns: 16px 28px minmax(0, 1fr) 60px 58px;
-  gap: 10px;
-  align-items: center;
-  padding: 9px 18px;
-  border-top: 1px solid var(--app-line2);
-  color: variables.$text;
-  text-decoration: none;
-
-  &:hover {
-    background: var(--app-panel3);
-  }
-
-  canvas,
-  img {
-    width: 28px;
-    height: 28px;
-  }
-
-  .n {
-    font-size: variables.$textSizeS;
-  }
-
-  @media (max-width: 899px) {
-    grid-template-columns: 16px 28px minmax(0, 1fr) 58px;
-    padding: 9px 14px;
-  }
-}
-
-.rk {
-  font-family: var(--app-mono);
-  font-size: variables.$textSizeXS;
-  color: var(--app-faint);
-
-  .trow:first-of-type & {
-    color: variables.$accent;
-  }
-}
-
-.t {
-  min-width: 0;
-
-  b {
-    display: block;
-    overflow: hidden;
-    font-size: variables.$textSizeS;
-    font-weight: variables.$weightMedium;
-    white-space: nowrap;
-    text-overflow: ellipsis;
-  }
-
-  > span[role='meter'] {
-    max-width: 160px;
-    margin-top: 5px;
-  }
-}
-
-.s {
-  display: block;
-  overflow: hidden;
-  font-size: variables.$textSize2XS;
-  color: var(--app-faint);
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-
-.trowSpark {
-  width: 60px;
-  height: 22px;
-
-  @media (max-width: 899px) {
-    display: none;
-  }
 }
 
 .tfoot {
   margin-top: auto;
-  padding: 10px 18px 14px;
+  padding: 8px 14px 10px;
   border-top: 1px solid var(--app-line2);
   font-size: variables.$textSizeXS;
   color: variables.$textMuted;
@@ -1247,4 +1190,254 @@
     text-overflow: ellipsis;
     white-space: nowrap;
   }
+}
+
+// Recent large trades: the right column of .dtop, in the same frame as the list; its body takes the column's height.
+.trades {
+  min-width: 0;
+}
+
+.tradesBody {
+  // As tall as the ranked list beside it (contain: size keeps the rows out of the row's height), the rest scrolls.
+  flex: 1 1 0;
+  min-height: 0;
+  padding: 0 14px;
+  overflow-y: auto;
+  contain: size;
+
+  @media (max-width: 1100px) {
+    flex: none;
+    max-height: 480px;
+    contain: none;
+  }
+
+  @media (max-width: 899px) {
+    padding: 0 14px;
+  }
+}
+
+.tradesFoot {
+  display: flex;
+  justify-content: space-between;
+  gap: variables.$space3;
+  font-variant-numeric: tabular-nums;
+}
+
+.live {
+  color: variables.$positive;
+}
+
+// The ranked list's rows (DiscoverTop): one line a vault, rank, the leader's mark, the name, then three figures in
+// columns the head row names. `cols*` sets the columns of one concept (`?top=`), on the head row and the rows alike.
+.thead {
+  display: grid;
+  gap: 14px;
+  align-items: end;
+  padding: 0 14px 6px;
+  color: variables.$textMuted;
+  font-size: variables.$textSizeXS;
+  white-space: nowrap;
+
+  @media (max-width: 899px) {
+    padding: 0 14px 8px;
+  }
+}
+
+.trow {
+  display: grid;
+  gap: 14px;
+  align-items: center;
+  min-height: 54px;
+  padding: 0 14px;
+  border-top: 1px solid var(--app-line2);
+  color: variables.$text;
+  font-size: variables.$textSizeS;
+  text-decoration: none;
+
+  &:hover {
+    background: var(--app-panel3);
+  }
+
+  canvas,
+  img {
+    width: 28px;
+    height: 28px;
+  }
+
+  @media (max-width: 899px) {
+    padding: 0 14px;
+  }
+}
+
+.cols {
+  grid-template-columns: 20px 24px minmax(0, 1fr) 96px 84px 150px;
+}
+
+// On a phone the last column goes: three columns of figures do not fit beside a name.
+@media (max-width: 899px) {
+  .cols {
+    grid-template-columns: 20px 28px minmax(0, 1fr) 96px 96px;
+
+    > :last-child {
+      display: none;
+    }
+  }
+}
+
+.rk {
+  font-family: var(--app-mono);
+  font-size: variables.$textSizeXS;
+  color: var(--app-faint);
+
+  .trow:first-of-type & {
+    color: variables.$accent;
+  }
+}
+
+.tname {
+  overflow: hidden;
+  font-size: variables.$textSizeM;
+  font-weight: variables.$weightMedium;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fig {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+// The row's one leading figure: the return, or what the deposit is worth now.
+.lead {
+  font-size: variables.$textSizeM;
+  font-weight: variables.$weightSemibold;
+}
+
+// The frame's top: the vault of the week with its chart, ruled off from the month's list under it.
+.weekPart {
+  padding: 14px 14px 12px;
+  border-bottom: 1px solid var(--app-line2);
+
+  .vwho {
+    margin: 12px 0 10px;
+  }
+
+  @media (max-width: 899px) {
+    padding: variables.$space4 14px;
+  }
+}
+
+.monthHead {
+  padding: 12px 14px 8px;
+
+  @media (max-width: 899px) {
+    padding: variables.$space4 14px 10px;
+  }
+}
+
+// The month's rows sit under the chart a step smaller than a list of their own.
+.toplist .trow {
+  min-height: 44px;
+
+  canvas,
+  img {
+    width: 24px;
+    height: 24px;
+  }
+
+  .tname {
+    font-size: variables.$textSizeS;
+  }
+
+  .lead {
+    font-size: variables.$textSizeS;
+  }
+}
+
+// The head's "Vault" starts at the leader's mark: it labels the mark and the name together.
+.theadVault {
+  grid-column: span 2;
+}
+
+// Text for screen readers only (a rule shown elsewhere as a tooltip).
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+// The leader's own share as the cards draw it: the dot meter, the percentage beside it (the USD in the tooltip).
+.own {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  font-variant-numeric: tabular-nums;
+
+  > :first-child {
+    flex: 1;
+    min-width: 0;
+  }
+
+  > span:last-child {
+    flex: none;
+    width: 36px;
+    text-align: right;
+  }
+}
+
+// The chart, with the card's three figures in a column beside it.
+.weekBody {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 140px;
+  gap: variables.$space5;
+  align-items: start;
+
+  @media (max-width: 899px) {
+    grid-template-columns: 1fr;
+  }
+}
+
+.vside {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+
+  > div {
+    min-width: 0;
+  }
+
+  dt {
+    font-size: variables.$textSize2XS;
+    color: var(--app-faint);
+    white-space: nowrap;
+  }
+
+  dd {
+    margin: 3px 0 0;
+    font-family: var(--app-mono);
+    font-size: variables.$textSizeM;
+    white-space: nowrap;
+
+    > span[role='meter'] {
+      margin-top: 6px;
+    }
+  }
+
+  @media (max-width: 899px) {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+// The risk badge sits on the name's line in the frame's card.
+.vname {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
 }

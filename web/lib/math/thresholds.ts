@@ -43,3 +43,12 @@ export const HOLDING_MIN_SHARES = 1e-9;
 
 /** A sparkline is thinned to at most this many points. */
 export const SERIES_MAX_POINTS = 400;
+
+/** A trade (lib/math/trades.ts) is a burst of one account's fills in one coin, side and class: fills at most this
+ *  many seconds apart belong together, and a burst is closed once it spans more than TRADE_SPAN_MAX_S whatever follows. */
+export const TRADE_GAP_S = 60;
+export const TRADE_SPAN_MAX_S = 600;
+/** A trade is "large" when its notional is at least this many USD and at least this fraction of the vault's TVL at the
+ *  time; a trade that liquidates the vault is always large. */
+export const BIG_TRADE_MIN_USD = 10_000;
+export const BIG_TRADE_MIN_FRACTION = 0.02;

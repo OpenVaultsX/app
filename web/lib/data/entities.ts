@@ -10,7 +10,7 @@ import {
   directVault,
   directVaults,
 } from './direct/sources';
-import { INDEXER_HISTORY_STALE_S, indexerEnabled } from './indexer/client';
+import { INDEXER_HISTORY_STALE_S, INDEXER_STALE_S, indexerEnabled } from './indexer/client';
 import {
   indexerActivity,
   indexerDepositors,
@@ -19,6 +19,7 @@ import {
   indexerPlatform,
   indexerPositions,
   indexerSeries,
+  indexerTrades,
   indexerVault,
   indexerVaults,
 } from './indexer/sources';
@@ -30,6 +31,7 @@ import type {
   PlatformInput,
   PositionsInput,
   SeriesInput,
+  TradesInput,
   VaultInput,
   VaultsInput,
 } from './inputs';
@@ -41,6 +43,7 @@ import type {
   PlatformSummary,
   PositionRow,
   Series,
+  TradeRow,
   VaultRecord,
 } from './model';
 import type { Entity, PagedEntity, SourceId } from './protocol';
@@ -108,6 +111,14 @@ export const platformEntity: Entity<PlatformInput, PlatformSummary> = {
   name: 'platform',
   chain: [indexerPlatform, directPlatform],
   ...RECORD_RULES,
+};
+
+/** Trades are "now" data with one source: the indexer, or nothing (the feed is not shown without it). */
+export const tradesEntity: PagedEntity<TradesInput, TradeRow> = {
+  name: 'trades',
+  chain: [indexerTrades],
+  maxAgeS: INDEXER_STALE_S,
+  timeoutMs: DIRECT_TIMEOUT_MS,
 };
 
 /** The sources this deployment has, in chain order. */

@@ -10,11 +10,12 @@ import HistoryChart from '@/components/Factsheet/HistoryChart';
 import KeyFigure from '@/components/Factsheet/KeyFigure';
 import PositionsTable from '@/components/Factsheet/PositionsTable';
 import { useSyncReport } from '@/components/SyncStatus/SyncStatus';
+import TradesTable, { useTradesClock } from '@/components/Trades/TradesTable';
 import InkDot from '@/components/VaultArt/InkDot';
 import { ModeTag, SaveButton, useDepositReason, useGapHint } from '@/components/VaultBits/VaultBits';
 import WrapperPanel from '@/components/WrapperPanel/WrapperPanel';
 import { hyperliquidAppUrl } from '@/lib/config/network';
-import { useDepositors, useVault, withHlRecord } from '@/lib/data';
+import { useDepositors, useTrades, useVault, withHlRecord } from '@/lib/data';
 import { useCoreAccount } from '@/lib/hooks/useCoreAccount';
 import { useHyperliquidVaultDetail } from '@/lib/hooks/useVaultDetail';
 import { fromQuery, mergeStates } from '@/lib/sync/status';
@@ -37,11 +38,11 @@ import { hyperliquidStats } from '@/lib/vaults/adapters/hyperliquid';
 import { depositorsText } from '@/lib/vaults/discover';
 import { depositStateOfDetails } from '@/lib/vaults/depositGate';
 import { DAY } from '@/lib/vaults/stats';
-import { buttonClass } from '@/ui/Button/Button';
+import Button, { buttonClass } from '@/ui/Button/Button';
 
 import styles from './HyperliquidVaultView.module.scss';
 
-const TABS = ['positions', 'depositors', 'about'] as const;
+const TABS = ['positions', 'trades', 'depositors', 'about'] as const;
 type Tab = (typeof TABS)[number];
 
 /**
@@ -67,6 +68,10 @@ const HyperliquidVaultView: React.FC<{ vault: Address }> = ({ vault }) => {
   const depositReason = useDepositReason();
   const detail = useHyperliquidVaultDetail(vault);
   const [tab, setTab] = useState<Tab>('positions');
+  // The vault's trades (its fills grouped per burst) from the indexer; the tab exists only where it answers.
+  const trades = useTrades({ vault, all: true, limit: 10 });
+  const tradesClock = useTradesClock();
+  const tabs = trades.served ? TABS : TABS.filter((k) => k !== 'trades');
   // The vault's record and its depositors through the data-source protocol (lib/data): every depositor from the
   // vault's ledger on the indexer's node (the API lists at most 100), with put-in, taken-out and the equity read per
   // wallet, a page at a time; else the API's follower list (equity and PnL only). For a child vault the record names
@@ -279,7 +284,7 @@ const HyperliquidVaultView: React.FC<{ vault: Address }> = ({ vault }) => {
             className={fs.tabs}
             role="tablist"
           >
-            {TABS.map((k) => (
+            {tabs.map((k) => (
               <button
                 key={k}
                 type="button"
@@ -304,6 +309,29 @@ const HyperliquidVaultView: React.FC<{ vault: Address }> = ({ vault }) => {
                   <h3>{detail.account === null ? t('loading') : tf('pos.none')}</h3>
                 </div>
               )
+            ) : null}
+            {tab === 'trades' ? (
+              <div className={fs.tw}>
+                <TradesTable
+                  rows={trades.failed ? [] : trades.answered ? trades.rows : null}
+                  limit={5}
+                  showVault={false}
+                  emptyText={trades.failed ? t('tradesUnavailable') : t('tradesNone')}
+                  now={tradesClock}
+                />
+                {trades.hasMore ? (
+                  <p className={fs.note}>
+                    <Button
+                      size="small"
+                      theme="secondary"
+                      loading={trades.loading}
+                      onClick={trades.more}
+                    >
+                      {tf('act.more')}
+                    </Button>
+                  </p>
+                ) : null}
+              </div>
             ) : null}
             {tab === 'depositors' && child ? (
               <div className={fs.empty}>

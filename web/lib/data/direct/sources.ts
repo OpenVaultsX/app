@@ -283,6 +283,7 @@ export const directPlatform: DataSource<PlatformInput, PlatformSummary> = {
         tvl: vaults.reduce((sum, v) => sum + (v.netAssets ?? 0), 0),
         depositors: null,
         flows: null,
+        trades: null,
         gaps: { hyperliquid: 'unavailable', depositors: 'unavailable', flows: 'unavailable' },
       },
       asOf: ctx.now,

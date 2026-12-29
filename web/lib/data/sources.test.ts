@@ -423,6 +423,7 @@ function fakeIndexer(script: Partial<Record<string, unknown | (() => never)>> = 
                 depositors: 9,
                 flows: { hour: flow(0, 0, 0), day: flow(500, 120), week: flow(500, 120) },
                 newVaults: { day: 0, week: 1 },
+                trades: { day: 4 },
               }),
             ),
             { status: 200 },

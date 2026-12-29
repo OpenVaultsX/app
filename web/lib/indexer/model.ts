@@ -459,6 +459,56 @@ export type Position = {
   liquidationPx: number | null;
 };
 
+/* ----------------------------------------------------------------------------------------------- trades */
+
+export type TradeClass = 'open' | 'close' | 'flip' | 'liquidation' | 'adl' | 'settlement';
+
+/**
+ * One trade of a vault: the fills of one coin, side and class that arrived within 60 s of each other (≤ 10 min of
+ * span), grouped by `web/lib/math/trades.ts`. Every trade is stored; `large` says whether it passes the rule
+ * notional ≥ max($10K, 2 % of the vault's TVL at the time), or liquidates the vault (the default feed shows those).
+ */
+export type Trade = {
+  /** `vault:firstTid`; stable across replays. */
+  id: string;
+  vault: string;
+  vaultName: string | null;
+  vaultKind: VaultKind;
+  /** First and last fill. */
+  time: Time;
+  lastTime: Time;
+  /** When the row last changed (new slices folded in); the WebSocket watermark. */
+  updated: Time;
+  coin: string;
+  /** null = the main perp dex, else the HIP-3 dex name (the coin's prefix). */
+  dex: string | null;
+  side: 'B' | 'A';
+  /** Hyperliquid's text of the first fill: "Open Long", "Close Short", "Long > Short", "Auto-Deleveraging", … */
+  dir: string;
+  class: TradeClass;
+  sz: number;
+  notionalUsd: Usd;
+  avgPx: number;
+  fills: number;
+  /** Σ closedPnl of the fills (Hyperliquid's figure, before fees); null for an open. */
+  closedPnl: Usd | null;
+  feeUsd: Usd;
+  /** The vault's TVL when the row was first stored and the trade's share of it; null while the TVL was unread. */
+  tvlUsd: Usd | null;
+  fraction: number | null;
+  /** Passes the "large" rule (`lib/math/trades.ts` isLargeTrade) with the TVL kept on the row. */
+  large: boolean;
+  /** Present when any fill was a liquidation fill: whether the vault was the liquidated side, and Hyperliquid's
+   *  `method` ("market", "backstop"; the set is not documented). The counterparty is never kept. */
+  liquidation: { vaultLiquidated: boolean; method: string | null } | null;
+  twap: boolean;
+  /** The first fill's transaction hash for the explorer link; null for TWAP fills (hash 0). */
+  hash: string | null;
+  /** More slices may still be folded in (the burst is open). */
+  partial: boolean;
+  source: string | null;
+};
+
 export type SeriesPoint = { time: Time; value: number };
 export type SeriesMetric = 'sharePrice' | 'nav' | 'pnl' | 'tvl';
 export type Series = { vault: string; metric: SeriesMetric; cadence: 'raw' | 'hour' | 'day'; points: SeriesPoint[] };
@@ -469,6 +519,8 @@ export type PlatformStats = {
   depositors: number;
   flows: { hour: FlowWindow; day: FlowWindow; week: FlowWindow };
   newVaults: { day: number; week: number };
+  /** Large trades stored in the last 24 h (the Discover feed's footer). */
+  trades: { day: number };
 };
 
 /** Catch-up progress of one of the node's file trees (`evm_block_and_receipts`, `misc_events_by_block`, `node_fills_by_block`). */
@@ -544,6 +596,22 @@ export type InfoRequest =
       from?: number;
       to?: number;
     }
+  /** Trades newest first: by default the large ones of every vault; `vault` narrows to one, `all` includes every
+   *  trade of that vault (not only the large ones). `limit` ≤ 200 (default 50); `cursor` opaque from `next`;
+   *  `minUsd`/`minFraction` tighten the rule further; `includePartial` (default true) keeps bursts still open;
+   *  `perVault` keeps at most that many rows per vault (default unlimited). */
+  | {
+      type: 'trades';
+      limit?: number;
+      cursor?: string;
+      vault?: string;
+      kind?: VaultKind[];
+      all?: boolean;
+      minUsd?: Usd;
+      minFraction?: number;
+      includePartial?: boolean;
+      perVault?: number;
+    }
   | { type: 'platform' }
   | { type: 'rankings' }
   | { type: 'health' };
@@ -557,6 +625,7 @@ export type InfoResponse = {
   funding: Funding[] | FundingDay[];
   positions: Position[];
   series: Series;
+  trades: Trade[];
   platform: PlatformStats;
   rankings: Rankings;
   health: Health;
@@ -569,6 +638,8 @@ export type Subscription =
   | { type: 'vault'; vault: string }
   | { type: 'activity'; vault: string }
   | { type: 'fills'; vault: string }
+  /** The large trades of every vault, or every trade of one vault (`vault` set: `all` as in the request). */
+  | { type: 'trades'; vault?: string; all?: boolean }
   | { type: 'platform' };
 
 export type WsClientMessage =
@@ -582,6 +653,9 @@ export type WsServerMessage =
   | { channel: 'vault'; kind: 'snapshot' | 'update'; data: Vault; asOf: Time }
   | { channel: 'activity'; kind: 'snapshot' | 'update'; vault: string; data: Activity[]; asOf: Time }
   | { channel: 'fills'; kind: 'snapshot' | 'update'; vault: string; data: Fill[]; asOf: Time }
+  /** A snapshot of the last 50 rows, then the rows whose `updated` is newer than the last sent (new trades and
+   *  partial rows that grew: merge by `id`). */
+  | { channel: 'trades'; kind: 'snapshot' | 'update'; vault: string | null; data: Trade[]; asOf: Time }
   | { channel: 'platform'; kind: 'snapshot' | 'update'; data: PlatformStats; asOf: Time }
   | { channel: 'pong' }
   | { channel: 'error'; data: { code: string; message: string } };

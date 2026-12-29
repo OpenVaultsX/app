@@ -612,6 +612,7 @@
       "wayIn": "Ways in",
       "tabs": {
         "positions": "Positions",
+        "trades": "Trades",
         "depositors": "Depositors",
         "about": "About"
       },
@@ -658,7 +659,9 @@
         "fee": "Share of depositors' profit the leader takes, set by Hyperliquid's rules.",
         "lockup": "Hyperliquid locks each deposit for this long; a new deposit restarts the lock."
       },
-      "checking": "Checking deposits"
+      "checking": "Checking deposits",
+      "tradesNone": "No trades on record for this vault yet",
+      "tradesUnavailable": "Trades are unavailable right now"
     },
     "WrapperPanel": {
       "title": "Invest",
@@ -2502,10 +2505,14 @@
         "title": "Top this month",
         "rule": "30-day time-weighted return, {tvl}+ in the vault",
         "none": "No vault has a month of record and {tvl} in it yet.",
-        "sub": "{leader}, {risk}",
-        "barLabel": "30-day return against the best this month",
-        "barText": "{pct} over 30 days",
-        "all": "All vaults"
+        "all": "All vaults",
+        "vault": "Vault",
+        "nowHead": "$1,000 is now",
+        "nowHint": "What $1,000 put in {days} days ago is worth today, by the same time-weighted line as the return.",
+        "lowHead": "Low point",
+        "lowHint": "The least that $1,000 was worth at any point in the period.",
+        "ownHead": "Leader's own",
+        "ownHint": "The leader's own money in the vault, and its share of the vault."
       },
       "curated": {
         "title": "Choose a leader",
@@ -2706,6 +2713,15 @@
         "remove": "Remove",
         "noneSaved": "Swipe right on a card to save it here.",
         "refused": "No deposits"
+      },
+      "trades": {
+        "title": "Recent large trades",
+        "rule": "Trades of at least {pct} of the vault and {usd}, grouped per burst of fills; HLP and its strategies left out",
+        "live": "live",
+        "empty": "No trade above the rule in the last 24 h",
+        "day": "{count, plural, one {# large trade} other {# large trades}} across all vaults in the last 24 h",
+        "asOf": "as of {time} UTC",
+        "unavailable": "Trades are unavailable right now"
       }
     },
     "Ticket": {
@@ -2928,7 +2944,9 @@
           "withdrawal": "withdrew",
           "emergency": "stopped the vault"
         },
-        "more": "Show more"
+        "more": "Show more",
+        "tradesHint": "Fills within 60 s of each other in one coin and direction are one trade",
+        "noTradesIdx": "No trades on record for this vault yet"
       },
       "dep": {
         "loading": "Reading the vault's history…",
@@ -3439,6 +3457,32 @@
       "title": "Under construction",
       "text": "We are preparing a new version of OpenVaults on Hyperliquid. Vault creation and deposits are closed until it is live.",
       "repo": "Follow the work on GitHub"
+    },
+    "Trades": {
+      "time": "Time",
+      "vault": "Vault",
+      "trade": "Trade",
+      "coin": "Coin",
+      "size": "Size",
+      "notional": "Notional",
+      "avgPx": "Avg price",
+      "pnl": "PnL",
+      "share": "% of vault",
+      "label": {
+        "openLong": "Open long",
+        "openShort": "Open short",
+        "closeLong": "Close long",
+        "closeShort": "Close short",
+        "flipLong": "Flip to long",
+        "flipShort": "Flip to short",
+        "liquidated": "Liquidated",
+        "adl": "ADL",
+        "settlement": "Settlement"
+      },
+      "liq": "liq.",
+      "twap": "TWAP",
+      "shareOf": "{share} of the vault",
+      "shareHint": "The trade over the vault’s value: a share below 100 %, a multiple (×) above it"
     }
   }
 }

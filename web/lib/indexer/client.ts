@@ -14,6 +14,7 @@ import type {
   Series,
   SeriesMetric,
   Subscription,
+  Trade,
   Vault,
   VaultKind,
   VaultsSort,
@@ -145,6 +146,24 @@ export class IndexerClient {
 
   platform(signal?: AbortSignal) {
     return this.info<PlatformStats>({ type: 'platform' }, signal);
+  }
+
+  /** Trades newest first: the large ones of every vault, or one vault's (`all` for every trade of it). */
+  trades(
+    params: {
+      limit?: number;
+      cursor?: string;
+      vault?: string;
+      kind?: VaultKind[];
+      all?: boolean;
+      minUsd?: number;
+      minFraction?: number;
+      includePartial?: boolean;
+      perVault?: number;
+    } = {},
+    signal?: AbortSignal,
+  ) {
+    return this.info<Trade[]>({ type: 'trades', ...params }, signal);
   }
 
   /** The ranked panels (vault of the week, Top this month, the "Choose a leader" sets) in one answer. */
