@@ -306,46 +306,13 @@ $bookColumn: 290px;
   overflow: auto;
 }
 
+// The history and balances tables; positions and orders are components/Positions in their terminal variant.
 .table {
-  width: 100%;
-  border-collapse: collapse;
-  @include mixins.mono;
-
-  th {
-    position: sticky;
-    top: 0;
-    padding: 6px variables.$space3;
-    background: variables.$surface;
-    color: variables.$textMuted;
-    font-size: variables.$denseXS;
-    font-weight: variables.$weightRegular;
-    text-align: left;
-  }
-
-  td {
-    padding: 5px variables.$space3;
-    white-space: nowrap;
-  }
-
-  tbody tr:hover {
-    background: color-mix(in srgb, variables.$text 3%, transparent);
-  }
+  @include mixins.terminalTable;
 }
 
 .coin {
-  padding: 0 0 0 6px;
-  border: none;
-  border-left: 2px solid transparent;
-  background: none;
-  color: variables.$text;
-  font: inherit;
-  font-weight: variables.$weightSemibold;
-  cursor: pointer;
-
-  span {
-    color: variables.$textMuted;
-    font-weight: variables.$weightRegular;
-  }
+  @include mixins.terminalCoin;
 }
 
 .longEdge {

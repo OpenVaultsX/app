@@ -199,6 +199,52 @@
   }
 }
 
+/// The terminal's account table (positions, orders, history, balances), as Hyperliquid lays its own out: dense,
+/// every cell left-aligned in tabular numerals, the header stuck to the top of the scrolling panel.
+@mixin terminalTable {
+  width: 100%;
+  border-collapse: collapse;
+  @include mono;
+
+  th {
+    position: sticky;
+    top: 0;
+    padding: 6px variables.$space3;
+    background: variables.$surface;
+    color: variables.$textMuted;
+    font-size: variables.$denseXS;
+    font-weight: variables.$weightRegular;
+    text-align: left;
+  }
+
+  td {
+    padding: 5px variables.$space3;
+    white-space: nowrap;
+  }
+
+  tbody tr:hover {
+    background: color-mix(in srgb, variables.$text 3%, transparent);
+  }
+}
+
+/// The terminal's coin: a button that picks the market, a 2 px edge in its side's colour (the module sets it), the
+/// leverage muted beside the name.
+@mixin terminalCoin {
+  padding: 0 0 0 6px;
+  border: none;
+  border-left: 2px solid transparent;
+  background: none;
+  color: variables.$text;
+  font: inherit;
+  font-weight: variables.$weightSemibold;
+  cursor: pointer;
+
+  span {
+    color: variables.$textMuted;
+    font-weight: variables.$weightRegular;
+  }
+}
+
 /// A sortable header: the label is a plain button; the sorted column reads in the text colour.
 @mixin sortableHead {
   button {

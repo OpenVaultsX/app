@@ -282,7 +282,7 @@ const TerminalAccount: React.FC<Props> = ({
         {section === 'positions' ? (
           <PositionsTable
             positions={account?.positions ?? []}
-            dense
+            variant="terminal"
             onPickCoin={onPickCoin}
             extra={positionColumns}
           />
@@ -290,8 +290,7 @@ const TerminalAccount: React.FC<Props> = ({
         {section === 'orders' ? (
           <OrdersTable
             orders={account?.openOrders ?? []}
-            detail
-            dense
+            variant="terminal"
             onPickCoin={onPickCoin}
             extra={orderColumns}
           />
