@@ -12,6 +12,9 @@ A leader can set a lock-up of up to 7 days when creating the vault (`lockupSecon
 | Withdraw, the USDC is free on Hyperliquid | The withdrawal, and a few seconds later the payout, unless someone else's transaction paid you first |
 | Withdraw more than the free USDC | The withdrawal, and the payout once the closes it started have freed the USDC |
 | Withdraw from a public vault holding more than 8 markets | The withdrawal, then follow-up calls that send its closes, up to 8 per call (anyone can send them; the site asks you) |
+| Withdraw while the vault's Hyperliquid account has no HYPE for the transfer back | The withdrawal; it then waits for gas (the site says so wherever it lists your withdrawals), and "Add HYPE and finish" sends the HYPE and, once confirmed, the payout call: two prompts |
+
+Your amount is fixed in USDC when you withdraw; it no longer moves with the share price while it waits. The site shows each unpaid withdrawal's state (ready to pay, on its way from Hyperliquid, waiting for gas) on the vault page and at the top of your portfolio.
 
 ## Deposit
 

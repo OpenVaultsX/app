@@ -1,25 +1,29 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { parseEventLogs, type Address, type TransactionReceipt } from 'viem';
+import { parseEther, parseEventLogs, type Address, type TransactionReceipt } from 'viem';
 import { useReadContract, useReadContracts } from 'wagmi';
 
-import { chain, usdcAddress } from '@/lib/config/network';
-import { erc20Abi, openVaultAbi } from '@/lib/contracts';
+import { openVaultAbi } from '@/lib/contracts';
 import { vaultConstants } from '@/lib/contracts/generated/constants';
 import { useNow } from '@/lib/hooks/useNow';
 import { useOpenMarkets } from '@/lib/hooks/useOpenMarkets';
+import { usePayState } from '@/lib/hooks/usePayState';
 import { usePlatformTunables } from '@/lib/hooks/usePlatformTunables';
+import { useWithdrawnVaults } from '@/lib/hooks/useStored';
 import { useVaultActions } from '@/lib/hooks/useVaultActions';
 import { useWithdrawals, type WithdrawalRow } from '@/lib/hooks/useWithdrawals';
 import { spotAsset } from '@/lib/types/market';
 import { sameAddress } from '@/lib/utils/address';
-import { payoutCash } from '@/lib/vaults/quotes';
+import { GAS_TOPUP_HYPE } from '@/lib/vaults/leader';
+import { addGasAndFinish, type PayState } from '@/lib/vaults/unpaid';
 import { holdState, nextWithdrawStep, roundCalls, type HoldState, type WithdrawStep } from '@/lib/vaults/withdrawSteps';
 
 export type WithdrawItem = {
   row: WithdrawalRow;
   step: WithdrawStep;
+  /** What its payment waits for (lib/vaults/unpaid): paid, covered by the vault's free USDC, gas, or in transit. */
+  pay: PayState;
   /** The current closing round has gone out in full. */
   roundSent: boolean;
   /** Closes of the current round sent so far and the assets the vault holds (strict vaults; null when unknown). */
@@ -41,12 +45,17 @@ export type WithdrawItem = {
 
 const PER_CALL = Number(vaultConstants.CLOSES_PER_CALL);
 
+/** The gas top-up the finish sends (wei): GAS_TOPUP_HYPE, about 500 transfers. */
+export const GAS_TOPUP_WEI = parseEther(String(GAS_TOPUP_HYPE));
+
 /**
  * The connected wallet's withdrawals from `vault` that are not finished, and the browser-side driver that finishes
  * them: every state is read from the contract (withdrawal, closedInRound, closeCost, measuring, cumPaid, the vault's
  * USDC), so a closed tab
  * finds the same place again and offers Resume. A withdrawal started on this page, or resumed, moves on by itself:
  * the page asks the wallet for each processWithdrawal as it falls due (one prompt per call; no server, no keeper).
+ * A withdrawal waiting for the vault's HyperCore gas is finished in two calls (`finishWithGas`): HYPE in, then the
+ * process call once it is confirmed.
  */
 export function useWithdrawFlow(vault: Address, nextWithdrawalId: bigint | undefined, user: Address | undefined) {
   const actions = useVaultActions(vault);
@@ -57,6 +66,7 @@ export function useWithdrawFlow(vault: Address, nextWithdrawalId: bigint | undef
   const [auto, setAuto] = useState<ReadonlySet<string>>(new Set());
   const lastSent = useRef(new Map<string, number>());
   const asked = useRef(new Set<string>());
+  const [withdrawn, setWithdrawn] = useWithdrawnVaults();
 
   const mine = useMemo(() => rows.filter((row) => sameAddress(row.owner, user)), [rows, user]);
   const rounds = useReadContracts({
@@ -118,20 +128,12 @@ export function useWithdrawFlow(vault: Address, nextWithdrawalId: bigint | undef
     query: { enabled: Boolean(current) && assets.length > 0, refetchInterval: 3_000 },
   });
 
-  const read = { query: { enabled: open.length > 0, refetchInterval: 3_000 }, chainId: chain.id } as const;
-  const balance = useReadContract({
-    address: usdcAddress,
-    abi: erc20Abi,
-    functionName: 'balanceOf',
-    args: [vault],
-    ...read,
-  });
-  const unclaimed = useReadContract({ address: vault, abi: openVaultAbi, functionName: 'totalUnclaimed', ...read });
-  const cumPaid = useReadContract({ address: vault, abi: openVaultAbi, functionName: 'cumPaid', ...read });
+  // The vault's free USDC, its cumPaid, its HyperCore gas and the wallet's HYPE: what each payment waits for.
+  const pay = usePayState(vault, open.length > 0);
+  const { cash, cumPaid, stateOf } = pay;
 
   const items = useMemo<WithdrawItem[]>(() => {
-    if (cumPaid.data === undefined || !tunables) return [];
-    const cash = payoutCash(balance.data ?? 0n, unclaimed.data ?? 0n);
+    if (cumPaid === undefined || !tunables) return [];
     return open
       .slice()
       .reverse()
@@ -146,7 +148,7 @@ export function useWithdrawFlow(vault: Address, nextWithdrawalId: bigint | undef
           withdrawal: progress,
           now,
           cash,
-          cumPaid: cumPaid.data,
+          cumPaid,
           lastSent: lastSent.current.get(key) ?? 0,
           retryDelay: tunables.closeRetryDelay,
           creditBlocks: tunables.coreCreditBlocks,
@@ -159,6 +161,7 @@ export function useWithdrawFlow(vault: Address, nextWithdrawalId: bigint | undef
         return {
           row,
           step,
+          pay: stateOf(row) ?? 'transit',
           roundSent: progress.roundSent,
           sent,
           total: isCurrent ? assets.length : null,
@@ -174,9 +177,9 @@ export function useWithdrawFlow(vault: Address, nextWithdrawalId: bigint | undef
   }, [
     open,
     now,
-    balance.data,
-    unclaimed.data,
-    cumPaid.data,
+    cash,
+    cumPaid,
+    stateOf,
     tunables,
     closed.data,
     assets.length,
@@ -197,14 +200,29 @@ export function useWithdrawFlow(vault: Address, nextWithdrawalId: bigint | undef
     [actions, openMarkets, now],
   );
 
-  // Each due call of an automatic withdrawal is asked for once; a declined prompt leaves the button.
+  // Each due call of an automatic withdrawal is asked for once; a declined prompt leaves the button. One waiting for
+  // gas is not asked for: a process call without HYPE on the account brings nothing (the finish adds it first).
   useEffect(() => {
     if (actions.pending) return;
-    const due = items.find((item) => item.auto && item.step.kind === 'send' && !asked.current.has(item.step.key));
+    const due = items.find(
+      (item) => item.auto && item.pay !== 'gas' && item.step.kind === 'send' && !asked.current.has(item.step.key),
+    );
     if (due) void send(due);
   }, [items, actions.pending, send]);
 
-  /** Follow a withdrawal just made on this page (from its receipt). */
+  /**
+   * The gas case: HYPE to the vault's HyperCore account, then (once confirmed) the process call for this withdrawal.
+   * Two wallet prompts; nothing after a top-up that failed or was refused.
+   */
+  const finishWithGas = useCallback(
+    async (item: WithdrawItem) => {
+      lastSent.current.set(item.row.id.toString(), now);
+      return addGasAndFinish(actions, { id: item.row.id, markets: openMarkets, topUp: GAS_TOPUP_WEI });
+    },
+    [actions, openMarkets, now],
+  );
+
+  /** Follow a withdrawal just made on this page (from its receipt), and remember the vault for the portfolio. */
   const startFrom = useCallback(
     (receipt: TransactionReceipt) => {
       const [made] = parseEventLogs({ abi: openVaultAbi, logs: receipt.logs, eventName: 'Withdrawn' });
@@ -212,8 +230,14 @@ export function useWithdrawFlow(vault: Address, nextWithdrawalId: bigint | undef
       const key = (made.args.id as bigint).toString();
       lastSent.current.set(key, now);
       setAuto((set) => new Set(set).add(key));
+      if (user) {
+        const wallet = user.toLowerCase();
+        const list = withdrawn[wallet] ?? [];
+        if (!list.includes(vault.toLowerCase()))
+          setWithdrawn({ ...withdrawn, [wallet]: [...list, vault.toLowerCase()].slice(-20) });
+      }
     },
-    [now],
+    [now, user, vault, withdrawn, setWithdrawn],
   );
 
   /** Resume a withdrawal found unfinished (the tab was closed): automatic from here, and the due call now. */
@@ -225,5 +249,14 @@ export function useWithdrawFlow(vault: Address, nextWithdrawalId: bigint | undef
     [send],
   );
 
-  return { items, startFrom, resume, send, pending: actions.pending, error: actions.error };
+  return {
+    items,
+    startFrom,
+    resume,
+    send,
+    finishWithGas,
+    walletHype: pay.walletHype,
+    pending: actions.pending,
+    error: actions.error,
+  };
 }

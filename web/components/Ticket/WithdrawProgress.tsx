@@ -11,6 +11,7 @@ import Button from '@/ui/Button/Button';
 import DotBar from '@/ui/DotBar/DotBar';
 import Spinner from '@/ui/Spinner/Spinner';
 
+import FinishWithGas from './FinishWithGas';
 import styles from './Ticket.module.scss';
 
 type Flow = ReturnType<typeof useWithdrawFlow>;
@@ -69,6 +70,15 @@ const Item: React.FC<{ item: WithdrawItem; flow: Flow }> = ({ item, flow }) => {
   // Funds requests wait while another withdrawal's closing cost is measured: say why the USDC is slower.
   const slower = item.measuringOther && !row.paid && item.roundSent && item.held === 0n;
   const amounts = { held: formatUsd(item.held), keep: formatUsd(item.keep), back: formatUsd(item.held - item.keep) };
+  // What the payment waits for, in one line the depositor cannot miss; the gas case gets its own action below.
+  const pay =
+    item.pay === 'paid'
+      ? t('pay.paid')
+      : item.pay === 'covered'
+        ? t('pay.covered')
+        : item.pay === 'gas'
+          ? t('pay.gas')
+          : t('pay.transit');
   return (
     <div className={styles.flowItem}>
       <div className={styles.flowHead}>
@@ -78,6 +88,8 @@ const Item: React.FC<{ item: WithdrawItem; flow: Flow }> = ({ item, flow }) => {
           {row.paid ? t('flow.paid') : t('flow.unpaid')}
         </span>
       </div>
+      <p className={clsx(styles.pay, item.pay === 'gas' && styles.payWarn)}>{pay}</p>
+      {row.paid ? null : <p className={styles.fixed}>{t('pay.fixed', { amount: formatUsd(row.assets) })}</p>}
       <ul className={styles.steps}>
         <li className={styles.done}>
           <i aria-hidden="true" />
@@ -118,7 +130,13 @@ const Item: React.FC<{ item: WithdrawItem; flow: Flow }> = ({ item, flow }) => {
       </ul>
       <p className={styles.why}>{status}</p>
       {slower ? <p className={styles.why}>{t('flow.measuringOther')}</p> : null}
-      {step.kind === 'send' ? (
+      {item.pay === 'gas' ? (
+        <FinishWithGas
+          walletHype={flow.walletHype}
+          pending={flow.pending}
+          onFinish={() => void flow.finishWithGas(item)}
+        />
+      ) : step.kind === 'send' ? (
         item.auto ? (
           <Button
             fullwidth
@@ -140,7 +158,9 @@ const Item: React.FC<{ item: WithdrawItem; flow: Flow }> = ({ item, flow }) => {
           </Button>
         )
       ) : null}
-      {item.auto && step.kind !== 'done' ? <p className={styles.why}>{t('flow.keepOpen')}</p> : null}
+      {item.auto && step.kind !== 'done' && item.pay !== 'gas' ? (
+        <p className={styles.why}>{t('flow.keepOpen')}</p>
+      ) : null}
     </div>
   );
 };

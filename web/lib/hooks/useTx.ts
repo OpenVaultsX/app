@@ -5,9 +5,9 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useTranslations } from 'next-intl';
 import { BaseError, UnauthorizedProviderError, type Hash } from 'viem';
 import { useConfig } from 'wagmi';
-import { connect, getAccount, waitForTransactionReceipt } from 'wagmi/actions';
+import { connect, getAccount, getBlockNumber, waitForTransactionReceipt } from 'wagmi/actions';
 
-import { decodeRevert } from '@/lib/contracts/revert';
+import { decodeRevert, notReadyWait } from '@/lib/contracts/revert';
 import { useTermsAcceptance } from '@/lib/hooks/useTermsAcceptance';
 import { txFlow, txToasts } from '@/lib/txStatus';
 import { formatUsd } from '@/lib/utils/format';
@@ -92,14 +92,23 @@ export function useTx() {
       } catch (cause) {
         setStatus('error');
         txFlow.cancel();
+        // `NotReady(untilBlock)`: an earlier deposit's USDC is still reaching HyperCore (seconds, not a failure).
+        // The gas estimate reverts before the wallet opens, so nothing was signed; the button is live again and
+        // the line says how long to wait when the block is readable.
+        const revert = decodeRevert(cause);
+        let message = describe(cause);
+        if (revert?.name === 'NotReady') {
+          const block = await getBlockNumber(config).catch(() => null);
+          const wait = block === null ? null : notReadyWait(revert, block);
+          message = wait === null ? t('errors.NotReady') : t('errors.NotReadyIn', { secs: wait });
+        }
         setError(
           isUnauthorized(cause)
             ? // Phantom answers 4100 for any network it does not support, custom ones included.
               t('unauthorized', { wallet: getAccount(config).connector?.name ?? t('theWallet') })
-            : describe(cause),
+            : message,
         );
         if (toast) {
-          const message = describe(cause);
           txToasts.update(toast, {
             phase: 'error',
             error: /reject|denied/i.test(message) ? 'rejected' : message,

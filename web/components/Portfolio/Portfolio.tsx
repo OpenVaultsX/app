@@ -15,6 +15,7 @@ import { leaderName, ModeTag } from '@/components/VaultBits/VaultBits';
 import { Link } from '@/i18n/routing';
 import { openVaultAbi } from '@/lib/contracts';
 import { useNow } from '@/lib/hooks/useNow';
+import { useWithdrawnVaults } from '@/lib/hooks/useStored';
 import { useVaultStats } from '@/lib/hooks/useVaultStats';
 import { useWithdrawFlow } from '@/lib/hooks/useWithdrawFlow';
 import {
@@ -35,8 +36,9 @@ import DotBar from '@/ui/DotBar/DotBar';
 import styles from './Portfolio.module.scss';
 
 /**
- * The wallet's money: value and result, holdings with their share of the portfolio and when each can be withdrawn,
- * withdrawals still in progress (finished from here, as on the vault page), and the vaults it leads.
+ * The wallet's money: withdrawals still in progress first (finished from here, as on the vault page: a waiting one
+ * must not be lost on leaving that page), then value and result, holdings with their share of the portfolio and when
+ * each can be withdrawn, and the vaults it leads.
  */
 const Portfolio: React.FC = () => {
   const t = useTranslations('Portfolio');
@@ -59,6 +61,10 @@ const Portfolio: React.FC = () => {
     query: { enabled: Boolean(address) && ours.length > 0, refetchInterval: 30_000 },
   });
   const led = ledBy(stats, address);
+  // Vaults the wallet withdrew from on this site: once the shares are gone they leave the holdings, while the
+  // withdrawal may still wait for its USDC.
+  const [withdrawn] = useWithdrawnVaults();
+  const remembered = (address ? withdrawn[address.toLowerCase()] : undefined) ?? [];
 
   if (!address)
     return (
@@ -102,6 +108,10 @@ const Portfolio: React.FC = () => {
 
   return (
     <div className={styles.page}>
+      <InProgress
+        vaults={[...ours.map((r) => r.vault.address), ...led.map((v) => v.address), ...(remembered as Address[])]}
+        user={address}
+      />
       {!ready ? (
         <dl className={styles.kpis}>
           {(['kpi.value', 'kpi.result', 'kpi.now'] as const).map((key) => (
@@ -176,10 +186,6 @@ const Portfolio: React.FC = () => {
               </div>
             </section>
           ) : null}
-          <InProgress
-            vaults={[...ours.map((r) => r.vault.address), ...led.map((v) => v.address)]}
-            user={address}
-          />
           <section className={styles.card}>
             <header>
               <h3>{t('holdings.title')}</h3>
