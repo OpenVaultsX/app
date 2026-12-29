@@ -104,8 +104,14 @@
   // ellipsis, so the table never grows wider than its block.
   table-layout: fixed;
 
+  // The time column starts where the block's title does.
   th:first-child {
     width: 66px;
+  }
+
+  th:first-child,
+  td:first-child {
+    text-align: left;
   }
 
   th:nth-last-child(-n + 2) {
