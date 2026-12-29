@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React from 'react';
 import clsx from 'clsx';
 import { useTranslations } from 'next-intl';
 import type { Address } from 'viem';
@@ -11,20 +11,14 @@ import { Link } from '@/i18n/routing';
 import { hyperliquidAppUrl } from '@/lib/config/network';
 import type { VaultDetails } from '@/lib/hooks/useVault';
 import { vaultProfilesAddress } from '@/lib/hooks/useVaultProfile';
-import { METRICS, accentOf, avatarSrc, metricsOf, type MetricKey, type ProfileFormValues } from '@/lib/types/profile';
-import {
-  formatBps,
-  formatCompactUsd,
-  formatDuration,
-  formatFraction,
-  formatSignedFraction,
-  formatSignedUsd,
-  shortAddress,
-} from '@/lib/utils/format';
+import { METRICS, accentOf, metricsOf, type ProfileFormValues } from '@/lib/types/profile';
+import { shortAddress } from '@/lib/utils/format';
 import type { ShowcaseNumbers } from '@/lib/vaults/showcase';
 import { buttonClass } from '@/ui/Button/Button';
 import ExternalIcon from '@/ui/ExternalIcon/ExternalIcon';
 
+import { useAvatar } from './useAvatar';
+import { useShowcaseFigure } from './useShowcaseFigure';
 import styles from './VaultShowcase.module.scss';
 
 type Props = {
@@ -45,76 +39,23 @@ const LINKS = ['x', 'telegram', 'discord', 'website'] as const;
 /** "x.com/ann" from "https://x.com/ann/": the address a link really opens, next to its label. */
 const shownUrl = (url: string) => url.replace(/^https:\/\//, '').replace(/\/$/, '');
 
-const tone = (value: number | null) =>
-  value === null || value === 0 ? undefined : value > 0 ? styles.up : styles.down;
-
-/** Whole days as "7 days", anything else as the site's compact duration. */
-const lockupText = (seconds: number, days: (count: number) => string) =>
-  seconds % 86_400 === 0 ? days(seconds / 86_400) : formatDuration(seconds);
-
 /**
  * A vault's showcase: the leader's words on the left, the vault's own figures on the right. The text comes from
  * VaultProfiles; every figure comes from the vault contract and HyperCore, computed as on the vault page.
  */
 const ShowcaseView: React.FC<Props> = ({ vault, details, profile, numbers, updatedAt, depositsClosed, preview }) => {
   const t = useTranslations('Showcase');
-  // An address that failed to load shows the vault's art instead, until the address changes.
-  const [failedSrc, setFailedSrc] = useState<string | null>(null);
+  const figure = useShowcaseFigure(details, numbers);
+  const avatar = useAvatar(profile.avatar);
   const { state } = details;
   const featured = metricsOf(profile.metrics);
   const others = METRICS.filter((key) => !featured.includes(key));
-  const src = avatarSrc(profile.avatar);
-  const avatar = src && src !== failedSrc ? src : null;
   const explorer = (address: Address) => `${hyperliquidAppUrl}/explorer/address/${address}`;
   const paragraphs = profile.pitch
     .split(/\n{2,}/)
     .map((p) => p.trim())
     .filter(Boolean);
   const links = LINKS.filter((key) => profile[key]);
-
-  const figure = (key: MetricKey): { value: string; tone?: string; note?: string } => {
-    const n = numbers;
-    switch (key) {
-      case 'return30d':
-        return {
-          value: formatSignedFraction(n.return30d, 1),
-          tone: tone(n.return30d),
-          note:
-            n.historyDays !== null && n.historyDays < 30
-              ? t('note.young', { days: Math.max(1, Math.round(n.historyDays)) })
-              : undefined,
-        };
-      case 'pnl':
-        return { value: n.pnl === null ? '—' : formatSignedUsd(n.pnl, true), tone: tone(n.pnl) };
-      case 'value':
-        return { value: n.value === null ? '—' : formatCompactUsd(n.value) };
-      case 'depositors':
-        return { value: n.depositors === null ? '—' : String(n.depositors) };
-      case 'leaderStake':
-        return {
-          value: formatFraction(n.leaderStake),
-          note: n.minLeaderShare > 0 ? t('note.minShare', { share: formatFraction(n.minLeaderShare) }) : undefined,
-        };
-      case 'drawdown':
-        return { value: n.drawdown === null ? '—' : `−${formatFraction(n.drawdown)}` };
-      case 'fees':
-        return {
-          value: t('value.performance', { fee: formatBps(details.performanceFeeBps) }),
-          note: t(details.platformEntryFeeBps > 0 ? 'note.feesPlatform' : 'note.fees', {
-            entry: formatBps(details.entryFeeBps),
-            close: formatBps(details.closeFeeBps),
-            platform: formatBps(details.platformEntryFeeBps),
-          }),
-        };
-      case 'lockup':
-        return {
-          value:
-            details.lockupSeconds > 0
-              ? lockupText(details.lockupSeconds, (count) => t('value.days', { count }))
-              : t('value.noLockup'),
-        };
-    }
-  };
 
   return (
     <article
@@ -125,16 +66,16 @@ const ShowcaseView: React.FC<Props> = ({ vault, details, profile, numbers, updat
         <div className={styles.who}>
           <span
             className={styles.avatar}
-            aria-hidden={avatar ? undefined : true}
+            aria-hidden={avatar.src ? undefined : true}
           >
-            {avatar ? (
+            {avatar.src ? (
               // The leader's host (or the IPFS gateway) serves it: no referrer goes with the request.
               <img
-                src={avatar}
+                src={avatar.src}
                 alt={t('avatarAlt', { name: profile.name })}
                 referrerPolicy="no-referrer"
                 loading="lazy"
-                onError={() => setFailedSrc(avatar)}
+                onError={avatar.onError}
               />
             ) : (
               <VaultArt
@@ -222,7 +163,7 @@ const ShowcaseView: React.FC<Props> = ({ vault, details, profile, numbers, updat
                   className={styles.tile}
                 >
                   <dt>{t(`metric.${key}.label`)}</dt>
-                  <dd className={clsx(styles.big, f.tone)}>{f.value}</dd>
+                  <dd className={clsx(styles.big, f.tone && styles[f.tone])}>{f.value}</dd>
                   {f.note ? <dd className={styles.tileNote}>{f.note}</dd> : null}
                   <dd className={styles.source}>{t(`metric.${key}.source`)}</dd>
                 </div>
@@ -243,7 +184,7 @@ const ShowcaseView: React.FC<Props> = ({ vault, details, profile, numbers, updat
                     title={t(`metric.${key}.source`)}
                   >
                     <dt>{t(`metric.${key}.label`)}</dt>
-                    <dd className={f.tone}>
+                    <dd className={f.tone && styles[f.tone]}>
                       {f.value}
                       {f.note ? <span className={styles.rowNote}>{f.note}</span> : null}
                     </dd>

@@ -1,0 +1,72 @@
+'use client';
+
+import { useTranslations } from 'next-intl';
+
+import type { VaultDetails } from '@/lib/hooks/useVault';
+import type { MetricKey } from '@/lib/types/profile';
+import {
+  formatBps,
+  formatCompactUsd,
+  formatDrawdown,
+  formatDuration,
+  formatFraction,
+  formatSignedFraction,
+  formatSignedUsd,
+} from '@/lib/utils/format';
+import type { ShowcaseNumbers } from '@/lib/vaults/showcase';
+
+export type ShowcaseFigure = { value: string; tone?: 'up' | 'down'; note?: string };
+
+const tone = (value: number | null) => (value === null || value === 0 ? undefined : value > 0 ? 'up' : 'down');
+
+/** Whole days as "7 days", anything else as the site's compact duration. */
+const lockupText = (seconds: number, days: (count: number) => string) =>
+  seconds % 86_400 === 0 ? days(seconds / 86_400) : formatDuration(seconds);
+
+/** How a showcase words each of the vault's figures: on the page itself and wherever a leader sees it before saving. */
+export function useShowcaseFigure(details: VaultDetails, numbers: ShowcaseNumbers) {
+  const t = useTranslations('Showcase');
+  return (key: MetricKey): ShowcaseFigure => {
+    const n = numbers;
+    switch (key) {
+      case 'return30d':
+        return {
+          value: formatSignedFraction(n.return30d, 1),
+          tone: tone(n.return30d),
+          note:
+            n.historyDays !== null && n.historyDays < 30
+              ? t('note.young', { days: Math.max(1, Math.round(n.historyDays)) })
+              : undefined,
+        };
+      case 'pnl':
+        return { value: n.pnl === null ? '—' : formatSignedUsd(n.pnl, true), tone: tone(n.pnl) };
+      case 'value':
+        return { value: n.value === null ? '—' : formatCompactUsd(n.value) };
+      case 'depositors':
+        return { value: n.depositors === null ? '—' : String(n.depositors) };
+      case 'leaderStake':
+        return {
+          value: formatFraction(n.leaderStake),
+          note: n.minLeaderShare > 0 ? t('note.minShare', { share: formatFraction(n.minLeaderShare) }) : undefined,
+        };
+      case 'drawdown':
+        return { value: formatDrawdown(n.drawdown) };
+      case 'fees':
+        return {
+          value: t('value.performance', { fee: formatBps(details.performanceFeeBps) }),
+          note: t(details.platformEntryFeeBps > 0 ? 'note.feesPlatform' : 'note.fees', {
+            entry: formatBps(details.entryFeeBps),
+            close: formatBps(details.closeFeeBps),
+            platform: formatBps(details.platformEntryFeeBps),
+          }),
+        };
+      case 'lockup':
+        return {
+          value:
+            details.lockupSeconds > 0
+              ? lockupText(details.lockupSeconds, (count) => t('value.days', { count }))
+              : t('value.noLockup'),
+        };
+    }
+  };
+}

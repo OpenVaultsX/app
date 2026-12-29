@@ -16,6 +16,21 @@
   padding: variables.$space3;
 }
 
+// In a card that has its own frame and title.
+.bare {
+  display: grid;
+  gap: variables.$space3;
+
+  .key {
+    font-size: variables.$textSizeXS;
+    color: variables.$textMuted;
+  }
+
+  .key a {
+    color: variables.$accent;
+  }
+}
+
 .steps {
   display: flex;
   flex-direction: column;

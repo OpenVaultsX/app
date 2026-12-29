@@ -4,6 +4,8 @@ import { siteLabel } from '@/lib/config/site';
 import { formatBps, formatFraction, formatSignedFraction, shortAddress } from '@/lib/utils/format';
 import { hasMonth } from '@/lib/math/ranking';
 import { MONTH_DAYS } from '@/lib/math/thresholds';
+import type { VaultDetails } from '@/lib/hooks/useVault';
+import { kindOfMode } from '@/lib/vaults/kinds';
 import type { VaultStats } from '@/lib/vaults/stats';
 
 import { ADVANCES, MONO_ADVANCE, OWN_LETTERS } from './advances';
@@ -68,6 +70,25 @@ export type CardVault = Pick<
   | 'maxDrawdown'
   | 'ageDays'
 > & { profile?: { name: string; headline: string } | null };
+
+/** The card of a vault the list does not have, created a moment ago: what its own contract says. */
+export const newVaultCard = (
+  address: CardVault['address'],
+  details: Pick<VaultDetails, 'name' | 'state' | 'performanceFeeBps'>,
+  leaderStake: number | null,
+  ageDays: number | null,
+): CardVault => ({
+  address,
+  name: details.name,
+  leader: details.state.leader,
+  mode: kindOfMode(details.state.mode),
+  feeBps: details.performanceFeeBps,
+  leaderStake,
+  month: null,
+  sinceLaunch: null,
+  maxDrawdown: null,
+  ageDays,
+});
 
 export type CardOptions = {
   /** The figure set large. */

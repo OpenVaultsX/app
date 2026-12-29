@@ -3,26 +3,22 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import type { Address } from 'viem';
-import { useReadContract } from 'wagmi';
 
 import BrandMark from '@/components/BrandMark/BrandMark';
 import ConnectButton from '@/components/ConnectButton/ConnectButton';
 import ShowcaseEditor from '@/components/ShowcaseEditor/ShowcaseEditor';
 import SuspicionNotice from '@/components/SuspicionNotice/SuspicionNotice';
 import { Link } from '@/i18n/routing';
-import { openVaultAbi } from '@/lib/contracts';
 import { useOutsideFunds } from '@/lib/hooks/useOutsideFunds';
+import { useShowcaseNumbers } from '@/lib/hooks/useShowcaseNumbers';
 import { useVault } from '@/lib/hooks/useVault';
-import { useVaultHistory } from '@/lib/hooks/useVaultHistory';
 import { useVaultProfile } from '@/lib/hooks/useVaultProfile';
 import { useVaultSuspicion } from '@/lib/hooks/useVaultSuspicion';
 import { useTheme } from '@/lib/theme';
 import { toFormValues } from '@/lib/types/profile';
 import { TradingMode } from '@/lib/types/vault';
-import { isEmptyVault } from '@/lib/vaults/empty';
 import { MIN_USEFUL_DEPOSIT } from '@/lib/vaults/math';
 import { depositCapFor } from '@/lib/vaults/quotes';
-import { showcaseNumbers } from '@/lib/vaults/showcase';
 import Button, { buttonClass } from '@/ui/Button/Button';
 
 import ShowcaseView from './ShowcaseView';
@@ -53,17 +49,9 @@ const VaultShowcase: React.FC<{ vault: Address }> = ({ vault }) => {
   const t = useTranslations('Showcase');
   const { icon } = useTheme();
   const { details, user, isLoading, error } = useVault(vault);
-  const history = useVaultHistory(vault);
+  const { numbers, leaderShares } = useShowcaseNumbers(vault, details);
   const showcase = useVaultProfile(vault);
   const [editing, setEditing] = useEditHash();
-  const leader = details?.state.leader;
-  const leaderShares = useReadContract({
-    address: vault,
-    abi: openVaultAbi,
-    functionName: 'balanceOf',
-    args: leader ? [leader] : undefined,
-    query: { enabled: Boolean(leader), refetchInterval: 15_000 },
-  });
   const outside = useOutsideFunds(vault, details ?? null);
   const suspicion = useVaultSuspicion(vault, {
     hasKey: details?.state.mode === TradingMode.Agent,
@@ -101,7 +89,7 @@ const VaultShowcase: React.FC<{ vault: Address }> = ({ vault }) => {
         <p className={styles.note}>{t('loading')}</p>
       </div>
     );
-  if (error || !details)
+  if (error || !details || !numbers)
     return (
       <div className={styles.screen}>
         {bar}
@@ -110,17 +98,7 @@ const VaultShowcase: React.FC<{ vault: Address }> = ({ vault }) => {
     );
 
   const isLeader = user?.toLowerCase() === details.state.leader.toLowerCase();
-  const empty = isEmptyVault(details.netAssets);
-  const numbers = showcaseNumbers({
-    points: history.data?.points,
-    netAssets: details.netAssets,
-    empty,
-    depositors: history.data?.depositors.length,
-    leaderShares: leaderShares.data,
-    totalSupply: details.state.totalSupply,
-    minLeaderShareBps: details.minLeaderShareBps,
-  });
-  const cap = leaderShares.data === undefined ? null : depositCapFor(details, leaderShares.data, false);
+  const cap = leaderShares === undefined ? null : depositCapFor(details, leaderShares, false);
   const depositsClosed = cap !== null && cap < MIN_USEFUL_DEPOSIT;
   const profile = showcase.profile ?? null;
 

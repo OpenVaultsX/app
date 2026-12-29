@@ -1,0 +1,94 @@
+@use '@/styles/variables';
+@use '@/styles/mixins';
+
+.group {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: none;
+
+  legend {
+    padding: 0;
+    margin-bottom: variables.$space2;
+    @include mixins.label;
+  }
+}
+
+// The inputs lie over what they draw, so a finger hits the whole swatch or chip and the keyboard moves as usual.
+.swatch input,
+.figure input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.swatches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: variables.$space1;
+}
+
+.swatch {
+  --swatch: #{variables.$accent};
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+
+  span {
+    width: 26px;
+    height: 26px;
+    border-radius: 50%;
+    background: var(--swatch);
+  }
+
+  input:checked + span {
+    outline: 2px solid variables.$text;
+    outline-offset: 3px;
+  }
+
+  input:focus-visible + span {
+    outline: 2px solid variables.$accent;
+    outline-offset: 6px;
+  }
+}
+
+@each $name, $colour in variables.$showcaseAccents {
+  .swatch[data-accent='#{$name}'] {
+    --swatch: #{$colour};
+  }
+}
+
+.figures {
+  display: flex;
+  flex-wrap: wrap;
+  gap: variables.$space2;
+}
+
+.figure {
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-height: 38px;
+  padding: 0 variables.$space3;
+  border: 1px solid variables.$border;
+  border-radius: variables.$radiusS;
+  color: variables.$textMuted;
+  font-size: variables.$textSizeXS;
+
+  &:has(input:checked) {
+    border-color: variables.$accent;
+    background: color-mix(in srgb, variables.$accent 12%, transparent);
+    color: variables.$text;
+  }
+
+  &:has(input:focus-visible) {
+    outline: 2px solid variables.$accent;
+    outline-offset: 2px;
+  }
+}

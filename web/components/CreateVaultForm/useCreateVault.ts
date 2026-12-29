@@ -31,7 +31,7 @@ import { coreGasWei, creationGas, SMALL_BLOCK_PERPS, type Step } from './formMat
 let pendingKey: AgentKey | null = null;
 
 /** The create flow: Terms, API key, USDC approval, big blocks when the market list needs them, createVault, then on
- *  to the new vault's page. */
+ *  to the page of the vault just made (VaultCreated). */
 export function useCreateVault(
   setValue: UseFormSetValue<CreateVaultFormValues>,
   creationFee: bigint | undefined,
@@ -163,9 +163,9 @@ export function useCreateVault(
     setStep('created');
 
     // No activation transaction: the vault activates itself on its first deposit, order or withdrawal; in API-key
-    // mode the vault page offers it to trade before that, and applies the referral code once the key is live. The
-    // vault page also offers the switch back to normal blocks while the wallet is on big blocks.
-    router.push(`/vault/${vault}`);
+    // mode the next page offers it to trade before that, and applies the referral code once the key is live. It
+    // also offers the switch back to normal blocks while the wallet is on big blocks.
+    router.push(`/vault/${vault}/created`);
   };
 
   return { step, termsSigned, agentAddress, generateKey, onSubmit, txError: tx.error ?? flowError };

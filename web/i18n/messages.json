@@ -1138,7 +1138,9 @@
     "Readiness": {
       "title": "Getting your vault ready to trade",
       "activate": "Activate vault",
-      "stopped": "This vault is stopped: it cannot trade."
+      "stopped": "This vault is stopped: it cannot trade.",
+      "keyHere": "The API key is in this browser.",
+      "exportKey": "Export it for a bot"
     },
     "Leverage": {
       "title": "Adjust leverage",
@@ -3190,31 +3192,12 @@
       },
       "card": {
         "title": "Share card",
-        "aria": "Share card for {name}",
-        "brand": "OpenVaults, {mode}",
-        "public": "Public vault",
-        "api": "API vault",
-        "by": "by {leader}",
-        "new": "New",
-        "newSub": "under 30 days of record",
         "month": "30-day return",
         "since": "Since launch",
-        "drawdown": "Max DD −{pct}",
-        "stake": "Leader stake {pct}",
-        "fee": "Fee {fee}",
-        "format": "Format",
-        "wide": "Post 1.91:1",
-        "square": "Square",
-        "story": "Story 9:16",
         "headline": "Headline number",
-        "theme": "Theme",
-        "paper": "Paper",
-        "night": "Night",
         "showDrawdown": "Show max drawdown",
-        "showStake": "Show your stake",
-        "screenshot": "Take a screenshot of the card to post it; the link below it opens the vault's page."
+        "showStake": "Show your stake"
       },
-      "copyLink": "Copy link",
       "copy": "Copy",
       "copied": "Copied",
       "profile": {
@@ -3523,7 +3506,58 @@
       "drawdown": "max drawdown −{pct}",
       "stake": "leader stake {pct}",
       "fee": "fee {fee}",
-      "noFee": "no fee"
+      "noFee": "no fee",
+      "aria": "Share card for {name}",
+      "format": "Format",
+      "wide": "Post",
+      "square": "Square",
+      "story": "Story",
+      "look": "Look",
+      "night": "Night",
+      "paper": "Paper",
+      "postOnX": "Post on X",
+      "post": "{name}, a vault on Hyperliquid.",
+      "postHeadline": "{name}. {headline}",
+      "save": "Save picture",
+      "copy": "Copy link",
+      "copied": "Copied"
+    },
+    "VaultCreated": {
+      "loading": "Loading the vault…",
+      "notFound": "This vault could not be read.",
+      "title": "{name} is live",
+      "listed": "It is on Discover and open for deposits.",
+      "open": "It is open for deposits. Discover shows it once its list refreshes.",
+      "left": "{count, plural, one {One signature is} other {# signatures are}} left before you can trade.",
+      "linkNote": "Posting the link? Save your profile first: X shows the name and headline that are saved, and keeps that picture for days.",
+      "signatures": {
+        "title": "Signatures",
+        "checking": "checking",
+        "left": "{left} of {total} left",
+        "signed": "{total} of {total} signed"
+      },
+      "profile": {
+        "title": "Public profile",
+        "empty": "empty",
+        "unsaved": "not saved yet",
+        "saved": "saved",
+        "more": "Pitch, Discord, website",
+        "note": "Saved on HyperEVM together with the look. Anyone can read it, and earlier versions stay in the event log."
+      },
+      "look": {
+        "title": "Look",
+        "art": "{accent}, vault’s art",
+        "picture": "{accent}, your picture",
+        "rest": "Listed below: {list}"
+      },
+      "save": {
+        "dirty": "Not saved yet",
+        "button": "Save, 1 confirmation"
+      },
+      "trade": {
+        "title": "Make the first trade",
+        "note": "On the vault’s trading screen"
+      }
     },
     "Preview": {
       "brand": "OpenVaults",

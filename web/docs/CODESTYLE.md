@@ -15,8 +15,8 @@
 ```
 app/[locale]/            pages: / (landing), /app (Discover), /portfolio, /compare, /create, /test-cases,
                          /vault/[address] (factsheet), /vault/[address]/studio, /vault/[address]/trade,
-                         /vault/[address]/welcome (showcase), /hyperliquid/[address], /admin, /constants,
-                         /how-it-works, /terms, /risks, /docs
+                         /vault/[address]/created (after creation), /vault/[address]/welcome (showcase),
+                         /hyperliquid/[address], /admin, /constants, /how-it-works, /terms, /risks, /docs
 app/og/[file]/           pictures of link previews: /og/site.png, /og/<vault address>.png
 assets/fonts/            the product's faces as TrueType, for those pictures (the pages use next/font)
 components/{Name}/       {Name}.tsx + {Name}.module.scss — features; AppShell/appPaths.ts holds the app's routes
@@ -25,7 +25,8 @@ lib/
   config/                network.ts (chain, USDC, deployment, explorerUrl), constants.ts (site values), wagmi.ts
   contracts/             index.ts + generated/ (from Foundry, do not edit; constants.ts has every contract constant)
   hooks/                 useVault, useVaultStats, useVaultActions, useTx, useCoreAccount, useMarkets, useWithdrawFlow…
-  share/                 the share card: its words and layout, drawn by app/og on the server
+  share/                 the share card: its words and layout, drawn by app/og on the server and by
+                         components/ShareCard in the browser (paint.ts)
   hyperliquid/           SDK clients, API-key storage, order precision
   types/                 zod schemas + domain types (vault.ts with the create limits, market.ts with asset ids)
   utils/                 format.ts (units and display), address.ts, motion.ts

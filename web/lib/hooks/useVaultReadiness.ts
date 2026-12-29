@@ -63,7 +63,8 @@ export function useVaultReadiness(vault: Address, details: VaultDetails | null) 
     hasAgent: agent !== zeroAddress,
     local: isLocal && Boolean(deployment?.localCore),
     referralOn: referralEnabled,
-    leaderHere,
+    // Nobody reads the wallet's block type on the devnet (useBigBlocks), so nothing waits for it there.
+    leaderHere: leaderHere && !isLocal,
     settled: {
       account: settled(core),
       localAgent: settled(localAgent),

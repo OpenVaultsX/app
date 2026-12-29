@@ -39,6 +39,8 @@ You choose which of them are shown large. The others are still listed under them
 
 ## Write or change it
 
+The page that follows a vault's creation has the same fields. Later:
+
 1. Open your vault's page with the leader's wallet and press **Add a showcase** (or **Edit showcase**).
 2. Fill in the form. The preview next to it is the page as visitors will see it.
 3. Press **Save** and confirm one transaction (`VaultProfiles.setProfile`). The whole showcase is replaced each time.
