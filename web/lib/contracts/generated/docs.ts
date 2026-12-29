@@ -5048,11 +5048,11 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "importLegacy",
-        "line": 78,
+        "line": 80,
         "head": "function importLegacy(address legacy, address vault) external",
         "mutability": "nonpayable",
         "access": [],
-        "notice": "Copies `vault`'s profile from the legacy VaultProfiles store `legacy` (one the owner named) into the same keys the site writes: `name`, `headline`, `pitch`, `avatar`, `link.x`, `link.telegram`, `link.discord`, `link.website` (empty fields are skipped), `card.accent` and `card.metrics` as decimal text. Anyone may call it, once per vault: it refuses a vault that already has a key here, so it never overwrites what a leader wrote. The legacy store already checked that the vault is its factory's.",
+        "notice": "Copies `vault`'s profile from the legacy VaultProfiles store `legacy` (one the owner named) into the same keys the site writes: `name`, `headline`, `pitch`, `avatar`, `link.x`, `link.telegram`, `link.discord`, `link.website` (empty fields are skipped), `card.accent` and `card.metrics` as decimal text. Anyone may call it, once per vault: it refuses a vault whose profile was ever written here (a key set, an import, or a `clear`: `updatedAt` is set by each), so it never overwrites what a leader wrote and nobody can bring a cleared profile back. The legacy store already checked that the vault is its factory's.",
         "details": "",
         "params": [
           {
@@ -5070,7 +5070,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "setFactory",
-        "line": 101,
+        "line": 103,
         "head": "function setFactory(address factory, bool allowed) external onlyOwner",
         "mutability": "nonpayable",
         "access": [
@@ -5094,7 +5094,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "setLegacy",
-        "line": 109,
+        "line": 111,
         "head": "function setLegacy(address legacy, bool allowed) external onlyOwner",
         "mutability": "nonpayable",
         "access": [
@@ -5118,7 +5118,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "profile",
-        "line": 119,
+        "line": 121,
         "head": "function profile(address vault) external view returns (ProfileEntry[] memory entries, uint64 changedAt)",
         "mutability": "view",
         "access": [],
@@ -5146,7 +5146,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "get",
-        "line": 129,
+        "line": 131,
         "head": "function get(address vault, bytes32 key) external view returns (bytes memory)",
         "mutability": "view",
         "access": [],
@@ -5174,7 +5174,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "keys",
-        "line": 134,
+        "line": 136,
         "head": "function keys(address vault) external view returns (bytes32[] memory)",
         "mutability": "view",
         "access": [],
@@ -5197,7 +5197,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "hasProfile",
-        "line": 139,
+        "line": 141,
         "head": "function hasProfile(address vault) external view returns (bool)",
         "mutability": "view",
         "access": [],
@@ -5220,7 +5220,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "factories",
-        "line": 144,
+        "line": 146,
         "head": "function factories() external view returns (address[] memory)",
         "mutability": "view",
         "access": [],
@@ -5237,7 +5237,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "factoryOf",
-        "line": 149,
+        "line": 151,
         "head": "function factoryOf(address vault) public view returns (address)",
         "mutability": "view",
         "access": [],
@@ -5928,8 +5928,8 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "closePerp",
-        "line": 89,
-        "head": "function closePerp(uint32 asset, uint256 num, uint256 den, uint256 bandBps, bool atLeastMinimum, bool atMark) external returns (uint256 notional)",
+        "line": 90,
+        "head": "function closePerp(uint32 asset, uint256 num, uint256 den, uint256 bandBps, uint256 need, bool atMark) external returns (uint256 notional)",
         "mutability": "nonpayable",
         "access": [],
         "notice": "Closes `num / den` of the vault's position in perp `asset` with a reduce-only IOC order, at no worse than `bandBps` past both the oracle and the mark price (the NAV values positions at the mark, so the close costs at most `bandBps` of what it was counted at). Returns the notional sent (6 decimals).",
@@ -5939,18 +5939,18 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "closeRound",
-        "line": 111,
+        "line": 114,
         "head": "function closeRound( uint32[] storage perps, TrackedSpot[] storage spots, RoundWalk storage walk, uint256 id, CloseArgs memory c, CloseCost storage hold, bool measured ) external returns (CloseResult memory r)",
         "mutability": "nonpayable",
         "access": [],
-        "notice": "One call of a closing round (Strict mode) of withdrawal `id`: closes `c.num / c.den` of each perp in `perps`, then sells the same fraction of each spot token in `spots`, in list order, from where the round's last call stopped (`walk`; a round's first call starts at the top). It stops after its `c.max`-th order or once it has looked at MARKETS_PER_CALL markets and records where (`walk`, one storage write per call); a market with nothing to send (flat, empty, or a slice under the exchange minimum) costs its reads and no order. The caller keeps one round partly sent at a time and `prune` waits for it, so the lists only grow meanwhile and each market is walked once. For each market it sends an order to it adds what the order adds at this block's prices (`expected`; token sales also to `sold`) and swaps, in `positions`, the hash of what the market holds now for what it holds once the order fills (the vault records the hash of every position and balance at the baseline, so a fill of anything else between the baseline and the walk still shows at the settlement), so a round spread over calls is measured as one: when `measured` (a first round being measured) it adds them to `hold`, counts a call that sent in `hold.closeSends` (OpenVaultBase.closeSends at the baseline plus the round's sending calls, as the vault counts each of them once: any other close since leaves the vault's count ahead) and, once the round is out, records its last block (`sentBlock`; 0 if no call sent anything: nothing to charge).",
+        "notice": "One call of a closing round (Strict mode) of withdrawal `id`: closes `c.num / c.den` of each perp in `perps`, then sells the same fraction of each spot token in `spots`, in list order, from where the round's last call stopped (`walk`; a round's first call starts at the top). It stops after its `c.max`-th order or once it has looked at MARKETS_PER_CALL markets and records where (`walk`, one storage write per call); a market with nothing to send (flat, empty, or a slice under the exchange minimum) costs its reads and no order. A slice under the minimum is grown to it only while the round's orders so far (`walk.sent`, over all its calls) are short of `c.need` (review 6: a retry round for a shortfall of a few USD grows one slice, not one of every asset). The caller keeps one round partly sent at a time and `prune` waits for it, so the lists only grow meanwhile and each market is walked once. For each market it sends an order to it adds what the order adds at this block's prices (`expected`; token sales also to `sold`) and swaps, in `positions`, the hash of what the market holds now for what it holds once the order fills (the vault records the hash of every position and balance at the baseline, so a fill of anything else between the baseline and the walk still shows at the settlement), so a round spread over calls is measured as one: when `measured` (a first round being measured) it adds them to `hold`, counts a call that sent in `hold.closeSends` (OpenVaultBase.closeSends at the baseline plus the round's sending calls, as the vault counts each of them once: any other close since leaves the vault's count ahead) and, once the round is out, records its last block (`sentBlock`; 0 if no call sent anything: nothing to charge).",
         "details": "",
         "params": [],
         "returns": []
       },
       {
         "name": "walked",
-        "line": 196,
+        "line": 218,
         "head": "function walked( uint32[] storage perps, TrackedSpot[] storage spots, RoundWalk storage walk, uint256 id, uint32 asset ) external view returns (bool)",
         "mutability": "view",
         "access": [],
@@ -5961,7 +5961,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "closeDue",
-        "line": 223,
+        "line": 245,
         "head": "function closeDue( uint32[] storage perps, TrackedSpot[] storage spots, mapping(uint32 => uint64) storage closedAt, uint256 delay, CloseArgs memory c ) external returns (uint256 notional, bool stepped)",
         "mutability": "nonpayable",
         "access": [],
@@ -5972,7 +5972,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "positionsHash",
-        "line": 267,
+        "line": 289,
         "head": "function positionsHash(uint32[] storage perps, TrackedSpot[] storage spots) external view returns (bytes32 positions)",
         "mutability": "view",
         "access": [],
@@ -5983,7 +5983,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "exitVaults",
-        "line": 306,
+        "line": 328,
         "head": "function exitVaults(address[] storage vaults, uint256 num, uint256 den) external",
         "mutability": "nonpayable",
         "access": [],
@@ -5994,18 +5994,18 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "closeRest",
-        "line": 368,
-        "head": "function closeRest( TrackedSpot[] storage spots, address[] storage vaults, uint256 num, uint256 den, uint256 bandBps, bool atLeastMinimum ) external returns (uint256 notional)",
+        "line": 390,
+        "head": "function closeRest( TrackedSpot[] storage spots, address[] storage vaults, uint256 num, uint256 den, uint256 bandBps, uint256 need ) external returns (uint256 notional)",
         "mutability": "nonpayable",
         "access": [],
-        "notice": "Sells `num / den` of every tracked spot balance (at no less than `bandBps` below its price; a slice under the exchange minimum grown to it with `atLeastMinimum`, see `_sellSpot`) and withdraws the same fraction of unlocked HyperCore vault equity. Returns the spot notional sent.",
+        "notice": "Sells `num / den` of every tracked spot balance (at no less than `bandBps` below its price; a slice under the exchange minimum grown to it while the sales so far are short of `need`, see `_sellSpot` and `CloseArgs.need`) and withdraws the same fraction of unlocked HyperCore vault equity. Returns the spot notional sent.",
         "details": "",
         "params": [],
         "returns": []
       },
       {
         "name": "roundPrice",
-        "line": 386,
+        "line": 408,
         "head": "function roundPrice(uint256 pxE8, uint8 maxDecimals, bool up) public pure returns (uint64)",
         "mutability": "pure",
         "access": [],
@@ -6038,7 +6038,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "sellOffList",
-        "line": 415,
+        "line": 437,
         "head": "function sellOffList( TrackedSpot[] storage spots, mapping(uint64 => bool) storage isTracked, mapping(uint32 => uint64) storage closedAt, mapping(uint64 => uint256) storage peakPx, uint64 token, uint64 spotIndex, uint256 stoppedAt, uint256 bandBps ) external returns (uint256 sold)",
         "mutability": "nonpayable",
         "access": [],
