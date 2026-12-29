@@ -254,18 +254,18 @@
   border-radius: variables.$radius;
 
   header {
-    padding: 18px 18px 10px;
+    padding: 14px 14px 8px;
   }
 }
 
 .topNone {
-  padding: 0 18px variables.$space4;
+  padding: 0 14px variables.$space4;
   color: variables.$textMuted;
 }
 
 .tfoot {
   margin-top: auto;
-  padding: 10px 18px 14px;
+  padding: 8px 14px 10px;
   border-top: 1px solid var(--app-line2);
   font-size: variables.$textSizeXS;
   color: variables.$textMuted;
@@ -1201,7 +1201,7 @@
   // As tall as the ranked list beside it (contain: size keeps the rows out of the row's height), the rest scrolls.
   flex: 1 1 0;
   min-height: 0;
-  padding: 0 18px;
+  padding: 0 14px;
   overflow-y: auto;
   contain: size;
 
@@ -1233,7 +1233,7 @@
   display: grid;
   gap: 14px;
   align-items: end;
-  padding: 0 20px 8px;
+  padding: 0 14px 6px;
   color: variables.$textMuted;
   font-size: variables.$textSizeXS;
   white-space: nowrap;
@@ -1248,7 +1248,7 @@
   gap: 14px;
   align-items: center;
   min-height: 54px;
-  padding: 0 20px;
+  padding: 0 14px;
   border-top: 1px solid var(--app-line2);
   color: variables.$text;
   font-size: variables.$textSizeS;
@@ -1316,7 +1316,7 @@
 
 // The frame's top: the vault of the week with its chart, ruled off from the month's list under it.
 .weekPart {
-  padding: 18px 20px 14px;
+  padding: 14px 14px 12px;
   border-bottom: 1px solid var(--app-line2);
 
   .vwho {
@@ -1329,7 +1329,7 @@
 }
 
 .monthHead {
-  padding: 14px 20px 10px;
+  padding: 12px 14px 8px;
 
   @media (max-width: 899px) {
     padding: variables.$space4 14px 10px;
