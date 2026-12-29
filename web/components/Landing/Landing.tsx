@@ -304,11 +304,7 @@ const Landing: React.FC<{ fontClassName: string }> = ({ fontClassName }) => {
           aria-labelledby="landing-close"
         >
           <div>
-            <h2 id="landing-close">
-              {t('close.titleTop')}
-              <br />
-              {t('close.titleBottom')}
-            </h2>
+            <h2 id="landing-close">{t('close.title')}</h2>
             <p>{t('close.body')}</p>
           </div>
           <div className={styles.ctas}>

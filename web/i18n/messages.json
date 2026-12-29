@@ -1756,7 +1756,7 @@
       },
       "markets": {
         "kicker": "Markets",
-        "title": "What a public vault may trade is decided once.",
+        "title": "A public vault trades only the markets listed at creation.",
         "body": "In a public vault the contract checks every order and rejects one that breaks a rule. An API vault is the other mode: the leader trades through an API key, the limits are not enforced on-chain, and depositors trust the leader. The app marks those vaults API.",
         "tries": "The leader tries to",
         "rows": {
@@ -1780,7 +1780,7 @@
       },
       "pricing": {
         "kicker": "NAV",
-        "title": "A pushed price can’t buy you cheap shares or pay you extra.",
+        "title": "How the share price is calculated",
         "body": "The share price is read from the vault’s HyperCore account. Allowed spot tokens count at the same coin’s perp oracle, not the order book. In a public vault, when a held perp’s mark drifts from its oracle, a deposit is priced at the side worse for the depositor and a withdrawal at the side worse for the leaver. Nothing pauses.",
         "panel": "Held long: mark against oracle",
         "dia": {
@@ -1830,7 +1830,7 @@
       },
       "params": {
         "kicker": "Parameters",
-        "title": "The leader sets the terms once. You see what they mean.",
+        "title": "What a $10,000 deposit pays out under different terms",
         "body": "These are the settings a leader picks when creating a vault, within the platform’s limits. Move a slider and the right side shows what a $10,000 deposit would pay out. After launch none of them can change.",
         "fine": "Creating a vault takes a seed of at least {seed} USDC and a {fee} HYPE fee. The platform takes {entry} of each deposit and {share} of the leader’s performance fee.",
         "fineSeed": "Creating a vault takes a seed of at least {seed} USDC.",
@@ -1911,7 +1911,7 @@
           },
           "audit": {
             "title": "Security firm audit",
-            "text": "Not done. Size your deposit with that in mind.",
+            "text": "Not done.",
             "link": "Known risks",
             "status": "not audited"
           }
@@ -1923,8 +1923,7 @@
         "body": "The marbling is drawn from the vault’s address and its last 30 days: greens and gold after a gain, vermilion after a loss. Open any row to see its terms."
       },
       "close": {
-        "titleTop": "Pick a vault. Read its terms.",
-        "titleBottom": "Deposit USDC.",
+        "title": "Vaults open for deposits",
         "body": "Shares at the live share price. Withdraw any time, unless the leader set a lock-up.",
         "seeVault": "See the largest vault",
         "create": "Create a vault"
