@@ -91,7 +91,8 @@ export function contentSecurityPolicy(options: CspOptions): string {
     ['script-src', ...script],
     // Server-rendered style attributes (React `style={}`) and next/font's style elements are inline styles.
     ['style-src', "'self'", "'unsafe-inline'"],
-    // Leaders choose their avatar's host (https:// or an IPFS gateway); wallet icons arrive as data: URIs (EIP-6963).
+    // Leaders choose their avatar's host (https:// or an IPFS gateway); wallet icons arrive as data: URIs (EIP-6963);
+    // the pictures of markets come from Hyperliquid's app (lib/hyperliquid/coinIcon.ts).
     ['img-src', "'self'", 'data:', 'https:'],
     ['font-src', "'self'"],
     ['connect-src', ...connectSources(options)],

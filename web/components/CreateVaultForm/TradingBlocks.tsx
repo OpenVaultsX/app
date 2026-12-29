@@ -1,8 +1,9 @@
 'use client';
 
-import React, { useRef } from 'react';
+import React, { useMemo, useRef } from 'react';
 import { useTranslations } from 'next-intl';
 
+import { coinIconNames } from '@/lib/hyperliquid/coinIcon';
 import {
   DRAWDOWN_MIN_PCT,
   DRAWDOWN_PEAK_MAX_PCT,
@@ -11,6 +12,7 @@ import {
   type CreateDraft,
   type MarketList,
 } from '@/lib/types/vault';
+import CoinIcon from '@/ui/CoinIcon/CoinIcon';
 import DotBar from '@/ui/DotBar/DotBar';
 import Input from '@/ui/Input/Input';
 import Range from '@/ui/Range/Range';
@@ -102,6 +104,8 @@ export const MarketsBlock: React.FC<Part & { state: BlockState; lists: MarketLis
   const before = useRef<MarketList>('top');
   const take = (marketList: MarketList) =>
     set({ marketList, markets: (marketList === 'own' ? draft.ownMarkets : lists[marketList]) ?? [] });
+  const { markets, allowedSpots } = picking;
+  const icons = useMemo(() => coinIconNames(markets, allowedSpots), [markets, allowedSpots]);
   const shown = text.tickers.slice(0, 8);
 
   return (
@@ -146,8 +150,11 @@ export const MarketsBlock: React.FC<Part & { state: BlockState; lists: MarketLis
       <p className={styles.tickers}>
         {shown.length ? (
           <>
-            {shown.map((ticker) => (
-              <span key={ticker}>{ticker}</span>
+            {shown.map((ticker, i) => (
+              <span key={ticker}>
+                <CoinIcon names={icons.get(draft.markets[i]) ?? []} />
+                {ticker}
+              </span>
             ))}
             {text.tickers.length > shown.length ? (
               <span>{t('markets.more', { count: text.tickers.length - shown.length })}</span>

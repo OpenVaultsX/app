@@ -111,7 +111,6 @@
         "search": "Search markets",
         "spotNote": "Only spot pairs the platform allows can be picked: each trades within 2% of the perp of the same coin, whose oracle prices it.",
         "spotNone": "No spot pair is allowed on this network. The platform allows only pairs that trade within 2% of the same coin's perp; the demo chain has no spot markets.",
-        "pricedBy": "priced by {perp}",
         "clear": "Clear",
         "addMajors": "Add BTC, ETH, SOL, HYPE",
         "addFill": "Add the top {count} perps by volume",
@@ -123,7 +122,7 @@
         "change": "24h",
         "volume": "Volume",
         "openInterest": "Open interest",
-        "pricing": "Pricing",
+        "pricing": "Priced by",
         "none": "No markets.",
         "noMatch": "No market matches."
       },

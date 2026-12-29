@@ -1,0 +1,25 @@
+@use '@/styles/variables';
+
+.icon {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  object-fit: cover;
+}
+
+.black {
+  padding: 3px;
+  background: variables.$text;
+  object-fit: contain;
+}
+
+.letter {
+  display: grid;
+  place-items: center;
+  border: 1px solid variables.$border;
+  background: variables.$surfaceRaised;
+  color: variables.$textMuted;
+  font-size: variables.$textSize2XS;
+  line-height: 1;
+}

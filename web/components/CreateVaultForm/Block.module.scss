@@ -267,12 +267,18 @@
 .tickers {
   display: flex;
   flex-wrap: wrap;
-  gap: 2px variables.$space3;
+  gap: variables.$space2 variables.$space3;
   color: variables.$textMuted;
   font-family: var(--app-mono);
   font-size: variables.$textSizeXS;
 
-  span:nth-child(-n + 4) {
+  > span {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  > span:nth-child(-n + 4) {
     color: variables.$text;
   }
 }

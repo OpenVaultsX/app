@@ -5,9 +5,12 @@ import clsx from 'clsx';
 import { useTranslations } from 'next-intl';
 
 import type { MarketRowStats } from '@/lib/hooks/useMarketData';
+import { coinIconNames } from '@/lib/hyperliquid/coinIcon';
 import type { MarketKind } from '@/lib/hyperliquid/precision';
 import { hip3DexOf, type Market } from '@/lib/types/market';
 import { formatCompactUsd, formatPct, formatPrice } from '@/lib/utils/format';
+import CheckIcon from '@/ui/CheckIcon/CheckIcon';
+import CoinIcon from '@/ui/CoinIcon/CoinIcon';
 import Input from '@/ui/Input/Input';
 import Tabs from '@/ui/Tabs/Tabs';
 
@@ -21,6 +24,9 @@ type SortKey = 'volume' | 'oi' | 'change' | 'name';
 
 /** A row of the table; `note` says what prices a spot pair or who deployed a HIP-3 perp. */
 type Row = { key: string; label: string; asset: number; stats?: MarketRowStats; note?: string };
+
+/** "xyz:PALLADIUM" and "UPUMP/USDC" may go on in a second line, where a phone has no room for the whole name. */
+const breakable = (label: string) => label.replace(/[:/]/, '$&\u200b');
 
 /**
  * The markets a strict vault may trade, fixed at creation, in the shape of an exchange's market list: price, 24h
@@ -45,6 +51,7 @@ const MarketPicker: React.FC<{
   const [sort, setSort] = useState<SortKey>('volume');
   const [before] = useState(() => new Set(selected));
   const byAsset = useMemo(() => new Map(markets.map((m) => [m.asset, m])), [markets]);
+  const icons = useMemo(() => coinIconNames(markets, allowedSpots), [markets, allowedSpots]);
 
   const perpRows: Row[] = useMemo(
     () =>
@@ -65,11 +72,11 @@ const MarketPicker: React.FC<{
             label: m.label,
             asset: m.asset,
             stats: stats.get(m.coin),
-            note: t('pricedBy', { perp: byAsset.get(oracle)?.label ?? `#${oracle}` }),
+            note: byAsset.get(oracle)?.label ?? `#${oracle}`,
           },
         ];
       }),
-    [markets, allowedSpots, byAsset, stats, t],
+    [markets, allowedSpots, byAsset, stats],
   );
   const hip3Rows: Row[] = useMemo(
     () =>
@@ -209,8 +216,8 @@ const MarketPicker: React.FC<{
         >
           <span />
           {header('name', t('market'))}
-          <span className={styles.num}>{t('price')}</span>
-          <span className={styles.num}>{header('change', t('change'))}</span>
+          <span className={clsx(styles.num, styles.price)}>{t('price')}</span>
+          <span className={clsx(styles.num, styles.change)}>{header('change', t('change'))}</span>
           <span className={styles.num}>{header('volume', t('volume'))}</span>
           <span className={clsx(styles.num, styles.optional)}>
             {kind === 'perp' ? header('oi', t('openInterest')) : kind === 'spot' ? t('pricing') : t('dex')}
@@ -229,10 +236,19 @@ const MarketPicker: React.FC<{
                 aria-pressed={on}
                 onClick={() => toggle(r.asset)}
               >
-                <span className={styles.box}>{on ? '✓' : ''}</span>
-                <span className={styles.label}>{r.label}</span>
-                <span className={styles.num}>{r.stats ? formatPrice(r.stats.markPx) : '—'}</span>
-                <span className={clsx(styles.num, change !== null && (change >= 0 ? styles.up : styles.down))}>
+                <span className={styles.box}>{on ? <CheckIcon /> : null}</span>
+                <span className={styles.label}>
+                  <CoinIcon names={icons.get(r.asset) ?? []} />
+                  <span>{breakable(r.label)}</span>
+                </span>
+                <span className={clsx(styles.num, styles.price)}>{r.stats ? formatPrice(r.stats.markPx) : '—'}</span>
+                <span
+                  className={clsx(
+                    styles.num,
+                    styles.change,
+                    change !== null && (change >= 0 ? styles.up : styles.down),
+                  )}
+                >
                   {change === null ? '—' : formatPct(change)}
                 </span>
                 <span className={styles.num}>{r.stats ? formatCompactUsd(r.stats.dayVolume) : '—'}</span>

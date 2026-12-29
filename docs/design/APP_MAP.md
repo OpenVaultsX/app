@@ -392,21 +392,23 @@ seconds at most; without an answer the vault's address stands for its name. Any 
 ### 1.7 Create `/create` (`components/CreateVaultForm/*`)
 
 Two screens, then the wallet. Settings (`Settings.tsx`): the name and symbol on the vault's own ink (`NameHero`), the
-mode (`KindBlock`), markets and limits (`MarketsBlock` with `MarketsDialog`, `RiskBlock`; public) or the trading key and
-the stop (`KeyBlock`, `StopBlock`; api), the rarer terms (`Customization`: min share, buffer, entry and close fee,
-lock-up, close slippage, each with what it changes in the leader's income), the fee (`FeeBlock`), the seed
-(`SeedBlock`) and the calculator of the leader's income for a year (`Calculator`, worked out in `earnings.ts`; its
-return and amount of depositors' money are an example and no part of the draft). Every value starts at one that works; on a phone each block is a row to open. What the presets mean is in `draft.ts`. The draft is kept in this browser (`useCreateDraft`,
-never a key), and so is every creation the wallet is asked for, for a day (`pendingCreation.ts`; the key made for it
-apart, under its own address). Until the end of one is known, after a reload and in another tab too, the wallet is not
-asked for a second vault. Its vault is found by the receipt, or in the factory's list, read every few seconds
-(`findMade.ts`): the wallet's answer is lost with the page, and a transaction sped up in the wallet has another hash.
-Review (`Review.tsx`, `/create#review`): what is locked, what is not, what it costs, what the wallet lacks and what it
-will ask (`useConfirmations`). Then `MakingScreen` follows the confirmations: Terms, `approve`, big blocks,
-`createVault`, and `activate` for an API vault (`useCreateVault.ts`). Reads: `VaultFactory.limits()`, `minSeed`,
-`creationFee`, `minCoreGas`, `spotMarkets()`, `hip3Dexes()` (`useFactoryReads.ts`), the transaction count of the factory
-for the address the vault will have, which its ink is drawn from (`useNextVault.ts`). Gap: no explanation at creation
-that an API vault will need to "add a dex" before trading HIP-3, or "track" HLP before depositing there (section 3).
+mode (`KindBlock`), markets and limits (`MarketsBlock` with `MarketsDialog`, each market with Hyperliquid's picture of
+it, `ui/CoinIcon`; `RiskBlock`; public) or the trading key and the stop (`KeyBlock`, `StopBlock`; api), the rarer terms
+(`Customization`: min share, buffer, entry and close fee, lock-up, close slippage, each with what it changes in the
+leader's income), the fee (`FeeBlock`), the seed (`SeedBlock`) and the calculator of the leader's income for a year
+(`Calculator`, worked out in `earnings.ts`; its return and amount of depositors' money are an example and no part of the
+draft). Every value starts at one that works; on a phone each block is a row to open. What the presets mean is in
+`draft.ts`. The draft is kept in this browser (`useCreateDraft`, never a key), and so is every creation the wallet is
+asked for, for a day (`pendingCreation.ts`; the key made for it apart, under its own address). Until the end of one is
+known, after a reload and in another tab too, the wallet is not asked for a second vault. Its vault is found by the
+receipt, or in the factory's list, read every few seconds (`findMade.ts`): the wallet's answer is lost with the page,
+and a transaction sped up in the wallet has another hash. Review (`Review.tsx`, `/create#review`): what is locked, what
+is not, what it costs, what the wallet lacks and what it will ask (`useConfirmations`). Then `MakingScreen` follows the
+confirmations: Terms, `approve`, big blocks, `createVault`, and `activate` for an API vault (`useCreateVault.ts`).
+Reads: `VaultFactory.limits()`, `minSeed`, `creationFee`, `minCoreGas`, `spotMarkets()`, `hip3Dexes()`
+(`useFactoryReads.ts`), the transaction count of the factory for the address the vault will have, which its ink is drawn
+from (`useNextVault.ts`). Gap: no explanation at creation that an API vault will need to "add a dex" before trading
+HIP-3, or "track" HLP before depositing there (section 3).
 
 Creation ends on `/vault/<addr>/created` (`components/VaultCreated/*`, for the vault's leader; anyone else lands on the
 vault's page): the share card to post (`ShareCard`, the name and headline as typed), the setup list with the signature
