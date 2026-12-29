@@ -22,7 +22,7 @@ src/
   VaultFactory.sol      creation + platform settings and tunables
   FeeRouter.sol         platform revenue
   ReferralRouter.sol    referral codes, referrers (bindings with a term), referrers' balances
-  VaultAccount(Factory) per-depositor accounts; VaultProfiles leader profiles
+  VaultAccount(Factory) per-depositor accounts; VaultProfileRegistry leader profiles (key–value, every factory); VaultProfiles the legacy per-factory store
   interfaces/           IOpenVault: events, errors, external API
   types/VaultTypes.sol  shared structs and enums
   types/Constants.sol   shared file-level constants

@@ -6,7 +6,7 @@ import { usdcToNumber } from '@/lib/math/units';
 
 /**
  * The figures a vault's showcase can show, computed the way the vault page computes them (VaultHeader, HeroFigures,
- * KeyTerms) from the same reads. Never from VaultProfiles: the leader writes the text, not these. Null: not known
+ * KeyTerms) from the same reads. Never from VaultProfileRegistry: the leader writes the text, not these. Null: not known
  * (still loading, or the vault is too empty for a return to mean anything).
  */
 export type ShowcaseNumbers = {

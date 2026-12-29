@@ -105,14 +105,10 @@ export const vaultAccountConstants = {
   MIN_VAULT_BALANCE: 5000000n,
 } as const;
 
-/** Constants of VaultProfiles (seconds for durations). */
+/** Constants of VaultProfileRegistry (seconds for durations). */
 export const profileConstants = {
-  MAX_NAME: 48n,
-  MAX_HEADLINE: 120n,
-  MAX_PITCH: 2000n,
-  MAX_URL: 160n,
-  ACCENT_COUNT: 6n,
-  METRIC_COUNT: 8n,
+  MAX_VALUE: 2048n,
+  MAX_KEYS: 32n,
 } as const;
 
 /** Constants of ReferralRouter (seconds for durations). */
@@ -223,13 +219,9 @@ export const constantDocs: Record<string, Record<string, string>> = {
     "ACCOUNT_FEE": "HyperCore charges this much USDC from the first credit to create an account.",
     "MIN_VAULT_BALANCE": "HyperCore refuses a vault deposit under $5 and a withdrawal that leaves between nothing and $5 in the vault (\"Vault deposits must be at least $5.\", knowledge V5, V6)."
   },
-  "VaultProfiles": {
-    "MAX_NAME": "Longest display name, in bytes (the factory's limit on a vault name).",
-    "MAX_HEADLINE": "Longest headline, in bytes.",
-    "MAX_PITCH": "Longest pitch, in bytes.",
-    "MAX_URL": "Longest link or avatar URL, in bytes.",
-    "ACCENT_COUNT": "Colours in the site's accent palette; `accent` is an index below it.",
-    "METRIC_COUNT": "Live figures the site can feature; `metrics` bits at or above it are refused."
+  "VaultProfileRegistry": {
+    "MAX_VALUE": "Longest value, in bytes (the pitch of the earlier VaultProfiles held 2,000).",
+    "MAX_KEYS": "Most keys a vault's profile may hold (bounds `clear` and `profile` to one small block)."
   },
   "ReferralRouter": {
     "MIN_CODE_LENGTH": "",

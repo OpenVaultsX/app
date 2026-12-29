@@ -3785,8 +3785,8 @@ export const CONTRACT_DOCS: DocContract[] = [
         "head": "function creditUsdc(address referrer, address vault, address payer, FeeKind kind, uint256 amount) external",
         "mutability": "nonpayable",
         "access": [],
-        "notice": "Credits `amount` USDC to `referrer`: the caller (a vault) has transferred it here in the same transaction. `vault`, `payer` and `kind` only go into the event, for the owner's statement.",
-        "details": "Checks that the contract holds the amount above what it already owes, so a credit never exceeds the USDC that arrived; anyone may call it, since the caller is the one who paid.",
+        "notice": "Credits `amount` USDC to `referrer`: the caller (a registered vault, or an allowed factory) has transferred it here in the same transaction. `vault`, `payer` and `kind` only go into the event.",
+        "details": "Checks that the contract holds the amount above what it already owes, so a credit never exceeds the USDC that arrived.",
         "params": [
           {
             "name": "referrer",
@@ -3818,11 +3818,11 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "creditHype",
-        "line": 135,
+        "line": 137,
         "head": "function creditHype(address referrer, address vault, address payer, FeeKind kind) external payable",
         "mutability": "payable",
         "access": [],
-        "notice": "Credits the HYPE sent with the call to `referrer` (the factory's share of a creation fee).",
+        "notice": "Credits the HYPE sent with the call to `referrer` (an allowed factory's share of a creation fee, or a registered vault's).",
         "details": "",
         "params": [
           {
@@ -3850,7 +3850,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "claim",
-        "line": 143,
+        "line": 146,
         "head": "function claim(address payable to) external nonReentrant returns (uint256 usdcAmount, uint256 hypeAmount)",
         "mutability": "nonpayable",
         "access": [],
@@ -3878,7 +3878,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "setFactory",
-        "line": 167,
+        "line": 170,
         "head": "function setFactory(address factory, bool allowed) external onlyOwner",
         "mutability": "nonpayable",
         "access": [
@@ -3902,7 +3902,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "setReferralTerms",
-        "line": 176,
+        "line": 179,
         "head": "function setReferralTerms(uint32 referralDuration_, uint32 refereeDiscount_) external onlyOwner",
         "mutability": "nonpayable",
         "access": [
@@ -3926,7 +3926,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "registerVault",
-        "line": 190,
+        "line": 193,
         "head": "function registerVault(address vault) external",
         "mutability": "nonpayable",
         "access": [],
@@ -3943,7 +3943,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "referrerOf",
-        "line": 201,
+        "line": 204,
         "head": "function referrerOf(address user) public view returns (address)",
         "mutability": "view",
         "access": [],
@@ -3966,7 +3966,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "referralOf",
-        "line": 207,
+        "line": 210,
         "head": "function referralOf(address user) public view returns (address referrer, uint64 until, uint64 discountUntil)",
         "mutability": "view",
         "access": [],
@@ -3999,7 +3999,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "key",
-        "line": 217,
+        "line": 220,
         "head": "function key(string calldata code) external pure returns (bytes32)",
         "mutability": "pure",
         "access": [],
@@ -4980,23 +4980,23 @@ export const CONTRACT_DOCS: DocContract[] = [
     ]
   },
   {
-    "name": "VaultProfiles",
+    "name": "VaultProfileRegistry",
     "kind": "contract",
-    "file": "src/VaultProfiles.sol",
-    "line": 14,
-    "notice": "Public showcase of the platform's vaults: the leader of a vault the VaultFactory created writes a short profile for it (name, headline, pitch, links, avatar, accent, the live figures to feature) and anyone reads it. It holds text only: every figure the site shows next to it comes from the vault and HyperCore. No owner, no upgrade path, no fee; vaults never read it.",
-    "details": "Text is checked for length and control characters, URLs for their scheme; the site still renders all of it as plain text. A first write with every field at its limit costs ~2.55M gas in all, inside a 3M small block (knowledge W9).",
+    "file": "src/VaultProfileRegistry.sol",
+    "line": 20,
+    "notice": "The public profile of every vault, from every factory the platform has had: a key–value store the vault's leader writes (`name`, `headline`, `pitch`, `avatar`, `link.*`, `card.*`, …) and anyone reads. New fields are new keys: nothing here changes when the site learns one. It holds text only; every figure the site shows next to it comes from the vault and HyperCore. Vaults never read it.",
+    "details": "The owner (the platform Safe) only names the factories whose vaults may have a profile and the earlier VaultProfiles stores `importLegacy` copies from; it can never read, write or remove a value. The contract checks sizes only (MAX_VALUE, MAX_KEYS): what a key means and what its value may look like is the site's rule (web/lib/types/profile.ts), and the site renders every value as plain text. No upgrade path, no fee.",
     "functions": [
       {
-        "name": "setProfile",
-        "line": 53,
-        "head": "function setProfile(address vault, Profile calldata next) external onlyLeader(vault)",
+        "name": "set",
+        "line": 52,
+        "head": "function set(address vault, ProfileEntry[] calldata entries) external onlyLeader(vault)",
         "mutability": "nonpayable",
         "access": [
           "leader only"
         ],
-        "notice": "Sets the whole profile of `vault`, replacing the previous one. Only the vault's current leader.",
-        "details": "`next.updatedAt` is ignored and set to the block timestamp.",
+        "notice": "Sets the given keys of `vault`'s profile and leaves the others as they are; an empty value removes the key. Only the vault's current leader. Each value at most MAX_VALUE bytes, at most MAX_KEYS keys.",
+        "details": "",
         "params": [
           {
             "name": "vault",
@@ -5004,22 +5004,22 @@ export const CONTRACT_DOCS: DocContract[] = [
             "doc": ""
           },
           {
-            "name": "next",
-            "type": "tuple",
+            "name": "entries",
+            "type": "tuple[]",
             "doc": ""
           }
         ],
         "returns": []
       },
       {
-        "name": "clearProfile",
-        "line": 71,
-        "head": "function clearProfile(address vault) external onlyLeader(vault)",
+        "name": "clear",
+        "line": 60,
+        "head": "function clear(address vault) external onlyLeader(vault)",
         "mutability": "nonpayable",
         "access": [
           "leader only"
         ],
-        "notice": "Removes the profile of `vault`. Only the vault's current leader.",
+        "notice": "Removes every key of `vault`'s profile. Only the vault's current leader.",
         "details": "",
         "params": [
           {
@@ -5031,12 +5031,138 @@ export const CONTRACT_DOCS: DocContract[] = [
         "returns": []
       },
       {
+        "name": "importLegacy",
+        "line": 78,
+        "head": "function importLegacy(address legacy, address vault) external",
+        "mutability": "nonpayable",
+        "access": [],
+        "notice": "Copies `vault`'s profile from the legacy VaultProfiles store `legacy` (one the owner named) into the same keys the site writes: `name`, `headline`, `pitch`, `avatar`, `link.x`, `link.telegram`, `link.discord`, `link.website` (empty fields are skipped), `card.accent` and `card.metrics` as decimal text. Anyone may call it, once per vault: it refuses a vault that already has a key here, so it never overwrites what a leader wrote. The legacy store already checked that the vault is its factory's.",
+        "details": "",
+        "params": [
+          {
+            "name": "legacy",
+            "type": "address",
+            "doc": ""
+          },
+          {
+            "name": "vault",
+            "type": "address",
+            "doc": ""
+          }
+        ],
+        "returns": []
+      },
+      {
+        "name": "setFactory",
+        "line": 101,
+        "head": "function setFactory(address factory, bool allowed) external onlyOwner",
+        "mutability": "nonpayable",
+        "access": [
+          "owner only"
+        ],
+        "notice": "Lets the leaders of `factory`'s vaults write profiles, or stops them (what they wrote stays readable).",
+        "details": "",
+        "params": [
+          {
+            "name": "factory",
+            "type": "address",
+            "doc": ""
+          },
+          {
+            "name": "allowed",
+            "type": "bool",
+            "doc": ""
+          }
+        ],
+        "returns": []
+      },
+      {
+        "name": "setLegacy",
+        "line": 109,
+        "head": "function setLegacy(address legacy, bool allowed) external onlyOwner",
+        "mutability": "nonpayable",
+        "access": [
+          "owner only"
+        ],
+        "notice": "Names `legacy` as a VaultProfiles store `importLegacy` may read, or withdraws it.",
+        "details": "",
+        "params": [
+          {
+            "name": "legacy",
+            "type": "address",
+            "doc": ""
+          },
+          {
+            "name": "allowed",
+            "type": "bool",
+            "doc": ""
+          }
+        ],
+        "returns": []
+      },
+      {
         "name": "profile",
-        "line": 80,
-        "head": "function profile(address vault) external view returns (Profile memory)",
+        "line": 119,
+        "head": "function profile(address vault) external view returns (ProfileEntry[] memory entries, uint64 changedAt)",
         "mutability": "view",
         "access": [],
-        "notice": "The profile of `vault`; every field empty (name \"\") when it has none.",
+        "notice": "Every key of `vault`'s profile with its value, and the time of the last change. The order is the one keys were first set in; removing a key moves the last one into its place. Empty when it has none.",
+        "details": "",
+        "params": [
+          {
+            "name": "vault",
+            "type": "address",
+            "doc": ""
+          }
+        ],
+        "returns": [
+          {
+            "name": "entries",
+            "type": "tuple[]",
+            "doc": ""
+          },
+          {
+            "name": "changedAt",
+            "type": "uint64",
+            "doc": ""
+          }
+        ]
+      },
+      {
+        "name": "get",
+        "line": 129,
+        "head": "function get(address vault, bytes32 key) external view returns (bytes memory)",
+        "mutability": "view",
+        "access": [],
+        "notice": "The value of `key` in `vault`'s profile; empty when the key is not set.",
+        "details": "",
+        "params": [
+          {
+            "name": "vault",
+            "type": "address",
+            "doc": ""
+          },
+          {
+            "name": "key",
+            "type": "bytes32",
+            "doc": ""
+          }
+        ],
+        "returns": [
+          {
+            "name": "",
+            "type": "bytes",
+            "doc": ""
+          }
+        ]
+      },
+      {
+        "name": "keys",
+        "line": 134,
+        "head": "function keys(address vault) external view returns (bytes32[] memory)",
+        "mutability": "view",
+        "access": [],
+        "notice": "The keys of `vault`'s profile, in the order `profile` returns them.",
         "details": "",
         "params": [
           {
@@ -5048,18 +5174,18 @@ export const CONTRACT_DOCS: DocContract[] = [
         "returns": [
           {
             "name": "",
-            "type": "tuple",
+            "type": "bytes32[]",
             "doc": ""
           }
         ]
       },
       {
         "name": "hasProfile",
-        "line": 85,
+        "line": 139,
         "head": "function hasProfile(address vault) external view returns (bool)",
         "mutability": "view",
         "access": [],
-        "notice": "Whether `vault` has a profile.",
+        "notice": "Whether `vault` has any key set.",
         "details": "",
         "params": [
           {
@@ -5075,111 +5201,162 @@ export const CONTRACT_DOCS: DocContract[] = [
             "doc": ""
           }
         ]
+      },
+      {
+        "name": "factories",
+        "line": 144,
+        "head": "function factories() external view returns (address[] memory)",
+        "mutability": "view",
+        "access": [],
+        "notice": "Every factory the owner ever allowed (`isFactory` says which still are).",
+        "details": "",
+        "params": [],
+        "returns": [
+          {
+            "name": "",
+            "type": "address[]",
+            "doc": ""
+          }
+        ]
+      },
+      {
+        "name": "factoryOf",
+        "line": 149,
+        "head": "function factoryOf(address vault) public view returns (address)",
+        "mutability": "view",
+        "access": [],
+        "notice": "The allowed factory that created `vault`, or zero when none did.",
+        "details": "",
+        "params": [
+          {
+            "name": "vault",
+            "type": "address",
+            "doc": ""
+          }
+        ],
+        "returns": [
+          {
+            "name": "",
+            "type": "address",
+            "doc": ""
+          }
+        ]
       }
     ],
     "getters": [
       {
-        "name": "MAX_NAME",
-        "line": 16,
-        "head": "uint256 public constant MAX_NAME = 48",
-        "notice": "Longest display name, in bytes (the factory's limit on a vault name).",
-        "details": "",
-        "type": "uint256"
-      },
-      {
-        "name": "MAX_HEADLINE",
-        "line": 18,
-        "head": "uint256 public constant MAX_HEADLINE = 120",
-        "notice": "Longest headline, in bytes.",
-        "details": "",
-        "type": "uint256"
-      },
-      {
-        "name": "MAX_PITCH",
-        "line": 20,
-        "head": "uint256 public constant MAX_PITCH = 2000",
-        "notice": "Longest pitch, in bytes.",
-        "details": "",
-        "type": "uint256"
-      },
-      {
-        "name": "MAX_URL",
-        "line": 22,
-        "head": "uint256 public constant MAX_URL = 160",
-        "notice": "Longest link or avatar URL, in bytes.",
-        "details": "",
-        "type": "uint256"
-      },
-      {
-        "name": "ACCENT_COUNT",
+        "name": "MAX_VALUE",
         "line": 24,
-        "head": "uint8 public constant ACCENT_COUNT = 6",
-        "notice": "Colours in the site's accent palette; `accent` is an index below it.",
+        "head": "uint256 public constant MAX_VALUE = 2048",
+        "notice": "Longest value, in bytes (the pitch of the earlier VaultProfiles held 2,000).",
         "details": "",
-        "type": "uint8"
+        "type": "uint256"
       },
       {
-        "name": "METRIC_COUNT",
+        "name": "MAX_KEYS",
         "line": 26,
-        "head": "uint16 public constant METRIC_COUNT = 8",
-        "notice": "Live figures the site can feature; `metrics` bits at or above it are refused.",
+        "head": "uint256 public constant MAX_KEYS = 32",
+        "notice": "Most keys a vault's profile may hold (bounds `clear` and `profile` to one small block).",
         "details": "",
-        "type": "uint16"
+        "type": "uint256"
       },
       {
-        "name": "factory",
-        "line": 35,
-        "head": "IVaultRegistry public immutable factory",
-        "notice": "The platform's VaultFactory: only its vaults have a profile.",
+        "name": "isFactory",
+        "line": 29,
+        "head": "mapping(address factory => bool) public isFactory",
+        "notice": "Whether the leaders of `factory`'s vaults may write profiles.",
         "details": "",
-        "type": "address"
+        "type": "bool"
+      },
+      {
+        "name": "isLegacy",
+        "line": 33,
+        "head": "mapping(address legacy => bool) public isLegacy",
+        "notice": "Whether `importLegacy` may read the VaultProfiles store `legacy`.",
+        "details": "",
+        "type": "bool"
+      },
+      {
+        "name": "updatedAt",
+        "line": 38,
+        "head": "mapping(address vault => uint64) public updatedAt",
+        "notice": "Block timestamp of the last change to `vault`'s profile (the legacy store's time for an import).",
+        "details": "",
+        "type": "uint64"
       }
     ],
-    "inherited": [],
+    "inherited": [
+      "acceptOwnership",
+      "owner",
+      "pendingOwner",
+      "renounceOwnership",
+      "transferOwnership"
+    ],
     "events": [
       {
-        "name": "ProfileCleared",
-        "signature": "ProfileCleared(address indexed vault, address indexed leader)",
+        "name": "FactorySet",
+        "signature": "FactorySet(address factory, bool allowed)",
         "notice": "",
-        "file": "src/interfaces/IVaultProfiles.sol",
-        "line": 54
+        "file": "src/interfaces/IReferralRouter.sol",
+        "line": 31
+      },
+      {
+        "name": "LegacySet",
+        "signature": "LegacySet(address legacy, bool allowed)",
+        "notice": "",
+        "file": "src/interfaces/IVaultProfileRegistry.sol",
+        "line": 27
+      },
+      {
+        "name": "ProfileCleared",
+        "signature": "ProfileCleared(address indexed vault, address leader)",
+        "notice": "",
+        "file": "src/interfaces/IVaultProfileRegistry.sol",
+        "line": 21
+      },
+      {
+        "name": "ProfileImported",
+        "signature": "ProfileImported(address indexed vault, address indexed legacy, address by)",
+        "notice": "",
+        "file": "src/interfaces/IVaultProfileRegistry.sol",
+        "line": 23
       },
       {
         "name": "ProfileSet",
-        "signature": "ProfileSet(address indexed vault, address indexed leader, tuple profile)",
+        "signature": "ProfileSet(address indexed vault, bytes32 indexed key, address leader, bytes value)",
         "notice": "",
-        "file": "src/interfaces/IVaultProfiles.sol",
-        "line": 52
+        "file": "src/interfaces/IVaultProfileRegistry.sol",
+        "line": 19
       }
     ],
     "errors": [
       {
-        "name": "BadCharacter",
-        "signature": "BadCharacter(uint8 field, uint256 index)",
+        "name": "AlreadyHasProfile",
+        "signature": "AlreadyHasProfile(address vault)",
         "notice": "",
-        "file": "src/interfaces/IVaultProfiles.sol",
-        "line": 65
+        "file": "src/interfaces/IVaultProfileRegistry.sol",
+        "line": 46
       },
       {
-        "name": "BadLink",
-        "signature": "BadLink(uint8 field)",
+        "name": "EmptyKey",
+        "signature": "EmptyKey()",
         "notice": "",
-        "file": "src/interfaces/IVaultProfiles.sol",
-        "line": 67
+        "file": "src/interfaces/IVaultProfileRegistry.sol",
+        "line": 34
       },
       {
-        "name": "EmptyName",
-        "signature": "EmptyName()",
+        "name": "NoLegacyProfile",
+        "signature": "NoLegacyProfile(address vault)",
         "notice": "",
-        "file": "src/interfaces/IVaultProfiles.sol",
-        "line": 63
+        "file": "src/interfaces/IVaultProfileRegistry.sol",
+        "line": 44
       },
       {
         "name": "NoProfile",
         "signature": "NoProfile(address vault)",
         "notice": "",
-        "file": "src/interfaces/IVaultProfiles.sol",
-        "line": 73
+        "file": "src/interfaces/IVaultProfileRegistry.sol",
+        "line": 40
       },
       {
         "name": "NotLeader",
@@ -5189,32 +5366,39 @@ export const CONTRACT_DOCS: DocContract[] = [
         "line": 87
       },
       {
+        "name": "NotLegacy",
+        "signature": "NotLegacy(address legacy)",
+        "notice": "",
+        "file": "src/interfaces/IVaultProfileRegistry.sol",
+        "line": 42
+      },
+      {
         "name": "NotVault",
         "signature": "NotVault(address vault)",
         "notice": "",
-        "file": "src/interfaces/IVaultProfiles.sol",
-        "line": 57
+        "file": "src/interfaces/IVaultProfileRegistry.sol",
+        "line": 30
       },
       {
-        "name": "TooLong",
-        "signature": "TooLong(uint8 field, uint256 length, uint256 max)",
+        "name": "TooManyKeys",
+        "signature": "TooManyKeys(address vault, uint256 max)",
         "notice": "",
-        "file": "src/interfaces/IVaultProfiles.sol",
-        "line": 61
+        "file": "src/interfaces/IVaultProfileRegistry.sol",
+        "line": 38
       },
       {
-        "name": "UnknownAccent",
-        "signature": "UnknownAccent(uint8 accent)",
+        "name": "ValueTooLong",
+        "signature": "ValueTooLong(bytes32 key, uint256 length, uint256 max)",
         "notice": "",
-        "file": "src/interfaces/IVaultProfiles.sol",
-        "line": 69
+        "file": "src/interfaces/IVaultProfileRegistry.sol",
+        "line": 36
       },
       {
-        "name": "UnknownMetrics",
-        "signature": "UnknownMetrics(uint16 metrics)",
+        "name": "ZeroAddress",
+        "signature": "ZeroAddress()",
         "notice": "",
-        "file": "src/interfaces/IVaultProfiles.sol",
-        "line": 71
+        "file": "src/VaultAccountFactory.sol",
+        "line": 52
       }
     ]
   },
@@ -5615,7 +5799,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "checkOrder",
-        "line": 80,
+        "line": 81,
         "head": "function checkOrder( uint32 oracleAsset, uint64 limitPx, uint256 notional, uint256 bandBps, int256 nav, uint256 maxNotionalBps ) external view",
         "mutability": "view",
         "access": [],
@@ -5657,7 +5841,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "requireInHip3Band",
-        "line": 97,
+        "line": 98,
         "head": "function requireInHip3Band(uint32 asset, uint64 limitPx, uint256 bandBps) public view",
         "mutability": "view",
         "access": [],
@@ -5684,7 +5868,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "requireInBand",
-        "line": 115,
+        "line": 116,
         "head": "function requireInBand(uint32 asset, uint64 limitPx, uint256 bandBps) public view",
         "mutability": "view",
         "access": [],
@@ -5711,7 +5895,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "closePerp",
-        "line": 128,
+        "line": 129,
         "head": "function closePerp(uint32 asset, uint256 num, uint256 den, uint256 bandBps, bool atLeastMinimum, bool atMark) external returns (uint256 notional)",
         "mutability": "nonpayable",
         "access": [],
@@ -5722,7 +5906,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "closeRound",
-        "line": 150,
+        "line": 151,
         "head": "function closeRound( uint32[] storage perps, TrackedSpot[] storage spots, RoundWalk storage walk, uint256 id, CloseArgs memory c, CloseCost storage hold, bool measured ) external returns (CloseResult memory r)",
         "mutability": "nonpayable",
         "access": [],
@@ -5733,7 +5917,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "walked",
-        "line": 235,
+        "line": 236,
         "head": "function walked( uint32[] storage perps, TrackedSpot[] storage spots, RoundWalk storage walk, uint256 id, uint32 asset ) external view returns (bool)",
         "mutability": "view",
         "access": [],
@@ -5744,7 +5928,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "closeDue",
-        "line": 262,
+        "line": 263,
         "head": "function closeDue( uint32[] storage perps, TrackedSpot[] storage spots, mapping(uint32 => uint64) storage closedAt, uint256 delay, CloseArgs memory c ) external returns (uint256 notional, bool stepped)",
         "mutability": "nonpayable",
         "access": [],
@@ -5755,7 +5939,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "positionsHash",
-        "line": 306,
+        "line": 307,
         "head": "function positionsHash(uint32[] storage perps, TrackedSpot[] storage spots) external view returns (bytes32 positions)",
         "mutability": "view",
         "access": [],
@@ -5766,7 +5950,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "exitVaults",
-        "line": 345,
+        "line": 346,
         "head": "function exitVaults(address[] storage vaults, uint256 num, uint256 den) external",
         "mutability": "nonpayable",
         "access": [],
@@ -5777,7 +5961,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "closeRest",
-        "line": 406,
+        "line": 407,
         "head": "function closeRest(TrackedSpot[] storage spots, address[] storage vaults, uint256 num, uint256 den, uint256 bandBps) external returns (uint256 notional)",
         "mutability": "nonpayable",
         "access": [],
@@ -5788,7 +5972,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "roundPrice",
-        "line": 419,
+        "line": 420,
         "head": "function roundPrice(uint256 pxE8, uint8 maxDecimals, bool up) public pure returns (uint64)",
         "mutability": "pure",
         "access": [],
@@ -5821,7 +6005,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "sellOffList",
-        "line": 448,
+        "line": 449,
         "head": "function sellOffList( TrackedSpot[] storage spots, mapping(uint64 => bool) storage isTracked, mapping(uint32 => uint64) storage closedAt, mapping(uint64 => uint256) storage peakPx, uint64 token, uint64 spotIndex, uint256 stoppedAt, uint256 bandBps ) external returns (uint256 sold)",
         "mutability": "nonpayable",
         "access": [],

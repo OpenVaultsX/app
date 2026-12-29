@@ -1,3 +1,4 @@
+import { stringToHex } from 'viem';
 import { describe, expect, it } from 'vitest';
 
 import {
@@ -6,19 +7,26 @@ import {
   EMPTY_PROFILE,
   MAX_PITCH,
   METRICS,
+  PROFILE_KEYS,
   avatarSrc,
   badCharacter,
   byteLength,
+  entriesToSave,
   isProfileUrl,
+  keyHex,
+  keyOf,
   maskOf,
   metricsOf,
+  profileFromEntries,
   profileSchema,
-  toProfileArg,
+  splitBySize,
+  textOf,
+  toFormValues,
 } from './profile';
 
 const valid = { ...EMPTY_PROFILE, name: 'Ann Trader', pitch: 'Line one.\n\nLine two.', x: 'https://x.com/ann' };
 
-describe('profile schema (mirrors VaultProfiles._check)', () => {
+describe('profile schema (the site’s rules; the contract checks sizes only)', () => {
   it('accepts a normal profile', () => {
     expect(profileSchema.safeParse(valid).success).toBe(true);
   });
@@ -56,7 +64,7 @@ describe('profile schema (mirrors VaultProfiles._check)', () => {
     expect(profileSchema.safeParse({ ...valid, website: 'ftp://x' }).success).toBe(false);
   });
 
-  it('keeps accent and metrics inside the contract palette and list', () => {
+  it('keeps accent and metrics inside the palette and the list', () => {
     expect(profileSchema.safeParse({ ...valid, accent: ACCENTS.length }).success).toBe(false);
     expect(profileSchema.safeParse({ ...valid, metrics: 2 ** METRICS.length }).success).toBe(false);
     expect(profileSchema.safeParse({ ...valid, metrics: 2 ** METRICS.length - 1 }).success).toBe(true);
@@ -76,10 +84,70 @@ describe('profile helpers', () => {
     expect(avatarSrc('https://a.example/a.png')).toBe('https://a.example/a.png');
     expect(avatarSrc('data:image/png;base64,AA')).toBeNull();
   });
+});
 
-  it('sends the trimmed name and lets the contract set the time', () => {
-    const arg = toProfileArg({ ...valid, name: ' Ann ' });
-    expect(arg.name).toBe('Ann');
-    expect(arg.updatedAt).toBe(0n);
+describe('registry encoding', () => {
+  it('keys are the ASCII name right-padded to 32 bytes, values are UTF-8 text', () => {
+    expect(keyHex('name')).toBe(`0x${Buffer.from('name').toString('hex').padEnd(64, '0')}`);
+    expect(keyOf(keyHex('link.telegram'))).toBe('link.telegram');
+    expect(textOf(stringToHex('Ана'))).toBe('Ана');
+    expect(textOf('0x')).toBe('');
+  });
+
+  it('decodes the entries into a profile, with defaults for missing keys and unknown keys ignored', () => {
+    const entries = [
+      { key: keyHex(PROFILE_KEYS.name), value: stringToHex('Ann') },
+      { key: keyHex(PROFILE_KEYS.accent), value: stringToHex('2') },
+      { key: keyHex('something.new'), value: stringToHex('later') },
+    ];
+    const profile = profileFromEntries(entries, 1234n);
+    expect(profile).toMatchObject({ name: 'Ann', headline: '', accent: 2, metrics: DEFAULT_METRICS, updatedAt: 1234n });
+    expect(profileFromEntries([], 0n)).toBeNull();
+    // A number that is not one falls back to the default.
+    expect(
+      profileFromEntries([{ key: keyHex(PROFILE_KEYS.metrics), value: stringToHex('all of them') }], 1n)?.metrics,
+    ).toBe(DEFAULT_METRICS);
+  });
+
+  it('decodes what importLegacy writes (numbers in decimal, empty fields skipped)', () => {
+    const entries = [
+      { key: keyHex('name'), value: stringToHex('Ann Trader') },
+      { key: keyHex('link.x'), value: stringToHex('https://x.com/ann') },
+      { key: keyHex('card.accent'), value: stringToHex('2') },
+      { key: keyHex('card.metrics'), value: stringToHex('255') },
+    ];
+    expect(profileFromEntries(entries, 5n)).toMatchObject({
+      x: 'https://x.com/ann',
+      discord: '',
+      accent: 2,
+      metrics: 255,
+    });
+  });
+
+  it('a new profile sends the filled fields and the card settings, trimmed name', () => {
+    const entries = entriesToSave({ ...valid, name: ' Ann ' }, null);
+    const keys = entries.map((e) => keyOf(e.key));
+    expect(keys).toEqual(['name', 'pitch', 'link.x', 'card.accent', 'card.metrics']);
+    expect(textOf(entries[0].value)).toBe('Ann');
+    expect(textOf(entries[4].value)).toBe(String(DEFAULT_METRICS));
+  });
+
+  it('an edit sends only the changed fields, an emptied field as a removal', () => {
+    const saved = toFormValues(profileFromEntries(entriesToSave(valid, null), 1n));
+    expect(entriesToSave(saved, saved)).toEqual([]);
+    const entries = entriesToSave({ ...saved, headline: 'Majors only', x: '' }, saved);
+    expect(entries.map((e) => [keyOf(e.key), textOf(e.value)])).toEqual([
+      ['headline', 'Majors only'],
+      ['link.x', ''],
+    ]);
+    expect(entries[1].value).toBe('0x');
+  });
+
+  it('splits a save into the largest value and the rest', () => {
+    const entries = entriesToSave({ ...valid, headline: 'short', pitch: 'p'.repeat(2000) }, null);
+    const [first, rest] = splitBySize(entries);
+    expect(first.map((e) => keyOf(e.key))).toEqual(['pitch']);
+    expect(rest.length).toBe(entries.length - 1);
+    expect(rest.map((e) => keyOf(e.key))).not.toContain('pitch');
   });
 });

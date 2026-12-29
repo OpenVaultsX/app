@@ -13,6 +13,7 @@ import {ReferralRouter} from "../src/ReferralRouter.sol";
 import {VaultAccount} from "../src/VaultAccount.sol";
 import {VaultAccountFactory} from "../src/VaultAccountFactory.sol";
 import {VaultFactory} from "../src/VaultFactory.sol";
+import {VaultProfileRegistry} from "../src/VaultProfileRegistry.sol";
 import {VaultProfiles} from "../src/VaultProfiles.sol";
 import {PlatformTunables, ReferralShares} from "../src/types/VaultTypes.sol";
 
@@ -20,8 +21,8 @@ import {SafeBatchWriter} from "./SafeBatch.s.sol";
 
 /// @notice Deploys the vault system: the libraries CoreValuation, CoreOrders and CoreRecovery (linked by forge, which
 ///         deploys them first), OpenVaultOps, OpenVaultQueue, OpenVaultStop, OpenVaultHolders, the OpenVault
-///         implementation, VaultFactory and VaultProfiles; FeeRouter, ReferralRouter and VaultAccountFactory (with its
-///         VaultAccount implementation) are deployed or reused. Every owned contract is created with OWNER as its owner, so nothing is left to transfer.
+///         implementation, VaultFactory and VaultProfileRegistry; FeeRouter, ReferralRouter and VaultAccountFactory
+///         (with its VaultAccount implementation) are deployed or reused. Every owned contract is created with OWNER as its owner, so nothing is left to transfer.
 ///         Writes `deployments/<chainId>.json` for the web app (the previous file of that chain is kept in
 ///         `deployments/previous/`), the full record in `deployments/detail/<chainId>.json`, and Safe Transaction
 ///         Builder batches in `deployments/safe/`: the allowlist (ALLOWLIST) and owner calls after the deploy, if any.
@@ -46,6 +47,11 @@ import {SafeBatchWriter} from "./SafeBatch.s.sol";
 ///      TUNABLE_CLOSE_SLIPPAGE_CAP_BPS, TUNABLE_CLOSE_RETRY_DELAY, TUNABLE_MAX_TRADER_TTL, TUNABLE_CORE_CREDIT_BLOCKS,
 ///      TUNABLE_PLATFORM_TRADE_FEE_BPS, TUNABLE_CHARGE_LIMIT_ORDERS (setTunables, when any differs from the default), OLD_FACTORY (setCreationPaused(true) on it; several
 ///      separated by commas).
+///      The VaultProfileRegistry is owned by OWNER and starts empty: `setFactory(factory, true)` for the new factory
+///      and every OLD_FACTORY (their vaults keep their profiles), and `setLegacy(store, true)` for every
+///      LEGACY_PROFILES store (the earlier factories' VaultProfiles, separated by commas, each bound to an
+///      OLD_FACTORY) go to the owner-calls batch, or are sent by the script when the broadcaster is OWNER (the
+///      devnet). After the batch, script/ImportProfiles.s.sol copies the existing profiles over.
 ///      DEPLOYMENTS_DIR (default "deployments", must stay under it: foundry.toml fs_permissions).
 ///      Runbook: docs/DEPLOY.md, "New factory on mainnet".
 contract Deploy is SafeBatchWriter {
@@ -78,7 +84,7 @@ contract Deploy is SafeBatchWriter {
         VaultFactory factory;
         address accountImplementation;
         VaultAccountFactory accountFactory;
-        VaultProfiles vaultProfiles;
+        VaultProfileRegistry profileRegistry;
         ReferralRouter referralRouter;
         bool newFeeRouter;
         bool newAccountFactory;
@@ -183,8 +189,8 @@ contract Deploy is SafeBatchWriter {
 
     /// @dev Order kept from the earlier script when the optional contracts are new (the devnet's addresses depend on
     ///      it): FeeRouter, OpenVaultOps, OpenVaultQueue, OpenVaultStop, OpenVaultHolders, ReferralRouter, OpenVault,
-    ///      VaultFactory, VaultAccount, VaultAccountFactory, VaultProfiles. Forge deploys the linked libraries before
-    ///      all of them.
+    ///      VaultFactory, VaultAccount, VaultAccountFactory, VaultProfileRegistry. Forge deploys the linked libraries
+    ///      before all of them.
     function _deploy(Config memory cfg) internal returns (Deployed memory d) {
         d.newFeeRouter = cfg.feeRouter == address(0);
         d.newAccountFactory = cfg.accountFactory == address(0);
@@ -227,12 +233,53 @@ contract Deploy is SafeBatchWriter {
             d.accountFactory = VaultAccountFactory(payable(cfg.accountFactory));
             d.accountImplementation = d.accountFactory.implementation();
         }
-        d.vaultProfiles = new VaultProfiles(address(d.factory));
-        // The router must allow the factory before anyone creates a vault. The broadcaster can do it only when it is
-        // the owner (the devnet); otherwise the Safe does (owner-calls batch).
+        d.profileRegistry = new VaultProfileRegistry(cfg.owner);
+        // The router must allow the factory before anyone creates a vault, and the registry must allow the factories
+        // and name the legacy stores before a leader writes or a profile is imported. The broadcaster can do it only
+        // when it is the owner (the devnet); otherwise the Safe does (owner-calls batch).
         (, address broadcaster,) = vm.readCallers();
-        if (broadcaster == cfg.owner) d.referralRouter.setFactory(address(d.factory), true);
+        if (broadcaster == cfg.owner) {
+            d.referralRouter.setFactory(address(d.factory), true);
+            (address[] memory allowed, address[] memory legacies) = _registryTargets(d);
+            for (uint256 i; i < allowed.length; i++) {
+                d.profileRegistry.setFactory(allowed[i], true);
+            }
+            for (uint256 i; i < legacies.length; i++) {
+                d.profileRegistry.setLegacy(legacies[i], true);
+            }
+        }
         vm.stopBroadcast();
+    }
+
+    /// @dev What the VaultProfileRegistry must allow: the new factory and every OLD_FACTORY (their vaults keep a
+    ///      profile), and the LEGACY_PROFILES stores the import reads, each checked to be bound to one of those
+    ///      factories (so a profile can only come from a store of this platform).
+    function _registryTargets(Deployed memory d)
+        internal
+        view
+        returns (address[] memory allowed, address[] memory legacies)
+    {
+        address[] memory olds = _addresses("OLD_FACTORY");
+        allowed = new address[](olds.length + 1);
+        allowed[0] = address(d.factory);
+        for (uint256 i; i < olds.length; i++) {
+            allowed[i + 1] = olds[i];
+        }
+        legacies = _addresses("LEGACY_PROFILES");
+        for (uint256 i; i < legacies.length; i++) {
+            require(legacies[i].code.length > 0, "LEGACY_PROFILES has no code");
+            address bound = address(VaultProfiles(legacies[i]).factory());
+            bool known;
+            for (uint256 j; j < olds.length; j++) {
+                known = known || olds[j] == bound;
+            }
+            require(known, "LEGACY_PROFILES store is not bound to an OLD_FACTORY");
+        }
+    }
+
+    /// @dev An optional list of addresses in the environment: one, several separated by commas, or none.
+    function _addresses(string memory name) internal view returns (address[] memory) {
+        return vm.envOr(name, ",", new address[](0));
     }
 
     /// @dev Reads back what was wired; a mismatch stops the script before anything is written.
@@ -275,7 +322,10 @@ contract Deploy is SafeBatchWriter {
                 && d.implementation.STOP() == address(d.stop) && d.implementation.HOLDERS() == address(d.holders),
             "implementation modules"
         );
-        require(address(d.vaultProfiles.factory()) == address(f), "VaultProfiles factory");
+        require(
+            d.profileRegistry.owner() == cfg.owner && d.profileRegistry.pendingOwner() == address(0),
+            "VaultProfileRegistry owner"
+        );
         require(d.feeRouter.owner() == cfg.owner, "FeeRouter owner");
         require(d.accountFactory.owner() == cfg.owner, "VaultAccountFactory owner");
     }
@@ -308,7 +358,7 @@ contract Deploy is SafeBatchWriter {
         vm.serializeAddress(key, "feeRouter", address(d.feeRouter));
         vm.serializeAddress(key, "implementation", address(d.implementation));
         vm.serializeAddress(key, "accountFactory", address(d.accountFactory));
-        vm.serializeAddress(key, "vaultProfiles", address(d.vaultProfiles));
+        vm.serializeAddress(key, "profileRegistry", address(d.profileRegistry));
         vm.serializeAddress(key, "referralRouter", address(d.referralRouter));
         string memory json = vm.serializeAddress(key, "factory", address(d.factory));
         vm.writeJson(json, path);
@@ -327,7 +377,7 @@ contract Deploy is SafeBatchWriter {
         vm.serializeAddress(detailKey, "openVaultHolders", address(d.holders));
         vm.serializeAddress(detailKey, "referralRouter", address(d.referralRouter));
         vm.serializeBool(detailKey, "referralRouterReused", !d.newReferralRouter);
-        vm.serializeAddress(detailKey, "vaultProfiles", address(d.vaultProfiles));
+        vm.serializeAddress(detailKey, "profileRegistry", address(d.profileRegistry));
         vm.serializeAddress(detailKey, "feeRouter", address(d.feeRouter));
         vm.serializeBool(detailKey, "feeRouterReused", !d.newFeeRouter);
         vm.serializeAddress(detailKey, "accountFactory", address(d.accountFactory));
@@ -434,6 +484,25 @@ contract Deploy is SafeBatchWriter {
             count++;
         }
 
+        // The registry's factories and legacy stores, those not yet set (the devnet broadcaster set them at deploy).
+        (address[] memory allowed, address[] memory legacies) = _registryTargets(d);
+        for (uint256 i = 0; i < allowed.length; i++) {
+            if (d.profileRegistry.isFactory(allowed[i])) continue;
+            bytes memory call = abi.encodeCall(VaultProfileRegistry.setFactory, (allowed[i], true));
+            _tryAsOwner(cfg.owner, address(d.profileRegistry), call);
+            txs = _append(txs, _rawTx(address(d.profileRegistry), call));
+            what = string.concat(what, "VaultProfileRegistry.setFactory(", vm.toString(allowed[i]), ", true); ");
+            count++;
+        }
+        for (uint256 i = 0; i < legacies.length; i++) {
+            if (d.profileRegistry.isLegacy(legacies[i])) continue;
+            bytes memory call = abi.encodeCall(VaultProfileRegistry.setLegacy, (legacies[i], true));
+            _tryAsOwner(cfg.owner, address(d.profileRegistry), call);
+            txs = _append(txs, _rawTx(address(d.profileRegistry), call));
+            what = string.concat(what, "VaultProfileRegistry.setLegacy(", vm.toString(legacies[i]), ", true); ");
+            count++;
+        }
+
         if (vm.envExists("OLD_FACTORY")) {
             // One address, or several separated by commas: every earlier factory still open gets paused.
             address[] memory olds = vm.envAddress("OLD_FACTORY", ",");
@@ -456,7 +525,9 @@ contract Deploy is SafeBatchWriter {
         }
 
         if (count == 0) {
-            console.log("No owner calls after the deploy (builder set at deploy, default tunables, no OLD_FACTORY).");
+            console.log(
+                "No owner calls after the deploy (builder set at deploy, default tunables, no OLD_FACTORY, the router and the registry set by the broadcaster)."
+            );
             return;
         }
         string memory batch = _batch(block.chainid, cfg.owner, "OpenVaults: owner calls after the deploy", what, txs);
@@ -493,7 +564,7 @@ contract Deploy is SafeBatchWriter {
             console.log("  VaultAccount (impl.) ", d.accountImplementation);
             console.log("  VaultAccountFactory  ", address(d.accountFactory));
         }
-        console.log("  VaultProfiles        ", address(d.vaultProfiles));
+        console.log("  VaultProfileRegistry ", address(d.profileRegistry));
         if (!d.newFeeRouter) console.log("Reused FeeRouter      ", address(d.feeRouter));
         if (!d.newAccountFactory) console.log("Reused AccountFactory ", address(d.accountFactory));
         if (!d.newReferralRouter) console.log("Reused ReferralRouter ", address(d.referralRouter));

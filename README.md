@@ -25,7 +25,7 @@ HyperCore, three demo vaults with a month of history, test money only.
 | The leader's showcase                                                                                                                                                                 |
 | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | ![Showcase: the leader's own text, stored in a contract, next to figures the site reads from the chain and the leader cannot edit](docs/images/showcase.jpg)                          |
-| A full-screen page a leader can share. The text is theirs, kept on-chain in `VaultProfiles`; the figures are read from the vault and Hyperliquid. [More](gitbook/leaders/showcase.md) |
+| A full-screen page a leader can share. The text is theirs, kept on-chain in `VaultProfileRegistry`; the figures are read from the vault and Hyperliquid. [More](gitbook/leaders/showcase.md) |
 
 | Creating a vault                                                                                                                                         |
 | -------------------------------------------------------------------------------------------------------------------------------------------------------- |

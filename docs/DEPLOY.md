@@ -94,8 +94,9 @@ accumulate in `FeeRouter`. The deposit fee is off (0) until the owner calls `fac
 
 This deploy needs a new OpenVault implementation (referral codes on deposits, the platform entry fee in millionths,
 the trading fee on public vaults' market orders), four modules (OpenVaultHolders is new) and relinked libraries, so a
-new VaultFactory (its `implementation` is immutable), the first ReferralRouter and a new
-VaultProfiles (bound to one factory). FeeRouter and VaultAccountFactory have no code change on this branch and are
+new VaultFactory (its `implementation` is immutable), the first ReferralRouter and the first VaultProfileRegistry
+(one profile store for the vaults of every factory, this one and the two earlier ones; it replaces the per-factory
+VaultProfiles, whose profiles are imported in 6.9). FeeRouter and VaultAccountFactory have no code change on this branch and are
 reused from the current platform (deployed 2026-12-26, `contracts/deployments/999.json`): the treasury stays in one
 place and depositors' accounts in Hyperliquid's own vaults stay where they are.
 
@@ -106,7 +107,7 @@ place and depositors' accounts in Hyperliquid's own vaults stay where they are.
 | ReferralRouter                                   | new (`REFERRAL_ROUTER=0x0`, the first one) | Safe    |
 | OpenVault (implementation)                       | new                                   | —            |
 | VaultFactory                                     | new, builder on, referral shares from the env, tunables at defaults | Safe |
-| VaultProfiles                                    | new (bound to the new factory)        | none         |
+| VaultProfileRegistry                             | new (factories and legacy stores set by the Safe batch) | Safe |
 | FeeRouter `0x7b49c12fb4A92ADAB613eF0C7C99345c05606822` | reused (current platform's)     | Safe (checked) |
 | VaultAccountFactory `0x90B9a305c94f06B6FbA9924DD535952ac94886e8` | reused (current platform's) | Safe (checked) |
 | VaultFactory `0xAdE7264De79DB1a2A096A811e9b615A4C4288a65` (current, 2026-12-26) | stays; creation paused by the Safe batch; its vaults stay listed | Safe |
@@ -187,11 +188,11 @@ forge script script/Deploy.s.sol --rpc-url hyperliquid --account hypervaults-dep
 The flags are those of section 2. `--slow` sends one transaction at a time and waits for its receipt; with big blocks
 once a minute the deploy takes about 10 minutes. Order (dry run): CoreRecovery, CoreValuation, CoreOrders,
 OpenVaultOps, OpenVaultQueue, OpenVaultStop, OpenVaultHolders, ReferralRouter, OpenVault, VaultFactory,
-VaultProfiles. If it stops halfway, re-run the
+VaultProfileRegistry. If it stops halfway, re-run the
 same command with `--resume` instead of starting over (a fresh run would deploy a second set).
 
 The script reads every wired value back (owner, no pending owner, implementation and its four modules, FeeRouter,
-ReferralRouter and the referral shares, builder, fees, tunables at defaults, VaultProfiles' factory) and stops
+ReferralRouter and the referral shares, builder, fees, tunables at defaults, the registry's owner) and stops
 before writing files on a mismatch. Then it writes (`docs/PARAMETERS.md` section 1): `deployments/999.json` (the
 current platform's file moves to `deployments/previous/999-54971579.json`, next to the first platform's
 `999-54767458.json`: the site keeps listing both factories' vaults from there), `deployments/detail/999.json`,
@@ -216,7 +217,7 @@ $V $(jq -r .openVaultHolders $J) src/OpenVaultHolders.sol:OpenVaultHolders
 $V $(jq -r .referralRouter $J) src/ReferralRouter.sol:ReferralRouter
 $V $(jq -r .implementation $J) src/OpenVault.sol:OpenVault
 $V $(jq -r .factory $J)        src/VaultFactory.sol:VaultFactory
-$V $(jq -r .vaultProfiles $J)  src/VaultProfiles.sol:VaultProfiles
+$V $(jq -r .profileRegistry $J) src/VaultProfileRegistry.sol:VaultProfileRegistry
 ```
 Each must show "Perfect match" or "Partial match" on `https://repo.sourcify.dev/999/<address>`. FeeRouter,
 VaultAccountFactory and the VaultAccount implementation are already verified (first deploy).
@@ -245,7 +246,7 @@ cast call $F "creationPaused()(bool)" $R                # false
 I=$(jq -r .implementation deployments/999.json)
 cast call $I "OPS()(address)" $R; cast call $I "QUEUE()(address)" $R; cast call $I "STOP()(address)" $R   # == detail
 cast call $I "HOLDERS()(address)" $R                                                                    # == detail
-cast call $(jq -r .vaultProfiles deployments/999.json) "factory()(address)" $R                          # == F
+cast call $(jq -r .profileRegistry deployments/999.json) "owner()(address)" $R                          # == SAFE
 cast call 0x7b49c12fb4A92ADAB613eF0C7C99345c05606822 "owner()(address)" $R                              # == SAFE
 cast call 0x90B9a305c94f06B6FbA9924DD535952ac94886e8 "owner()(address)" $R                              # == SAFE
 ```
@@ -263,6 +264,10 @@ cast call 0x90B9a305c94f06B6FbA9924DD535952ac94886e8 "owner()(address)" $R      
    `deployments/999.json`; `FACTORY=0x…` to name one, `FACTORY=placeholder` for the template).
 2. **Owner calls** (`deployments/safe/999-owner-calls.json`): `ReferralRouter.setFactory(newFactory, true)` (raw
    calldata; without it `createVault` reverts `NotAllowed`, since the factory registers each vault with the router),
+   `VaultProfileRegistry.setFactory(f, true)` for the new factory and each `OLD_FACTORY` (raw calldata; the leaders
+   of those vaults may then write profiles) and `VaultProfileRegistry.setLegacy(store, true)` for each
+   `LEGACY_PROFILES` store (`0xcDe30BcF5B73AF929A0A34a5f897aeC477852CfF` of the first factory,
+   `0xe642F9b4e35c97E032bc0e8d0b7F75777Bc3e0ce` of the current one; the import of 6.9 reads them),
    `setCreationPaused(true)` on each factory of `OLD_FACTORY`; `setTunables` with raw calldata when non-default
    tunables were set (the description field lists the eight values); `setBuilder` when the builder comes after the
    deploy. Each call was tried as the Safe in the script's simulation. Nobody can create a vault on the new factory
@@ -271,7 +276,9 @@ cast call 0x90B9a305c94f06B6FbA9924DD535952ac94886e8 "owner()(address)" $R      
    (`[1, 8, 10]`), `cast call $F "spotOracle(uint64)(uint32)" 107 $R` (160 = HYPE perp 159 + 1),
    `cast call $RR "isFactory(address)(bool)" $F $R` (true),
    `cast call 0xAdE7264De79DB1a2A096A811e9b615A4C4288a65 "creationPaused()(bool)" $R` and the same on
-   `0x0f222435F4e4AC23BeA0e8DCd24d6D41de59f732` (true).
+   `0x0f222435F4e4AC23BeA0e8DCd24d6D41de59f732` (true); with `PR=$(jq -r .profileRegistry deployments/999.json)`:
+   `cast call $PR "factories()(address[])" $R` (the three factories), `cast call $PR "isFactory(address)(bool)" $F $R`
+   (true, and for both old factories), `cast call $PR "isLegacy(address)(bool)" <store> $R` (true for both stores).
 
 ### 6.8 Site switch
 
@@ -280,7 +287,8 @@ deploy script already replaced `999.json` and moved the current platform's file 
 `deployments/previous/999-54971579.json`, next to the first platform's `999-54767458.json`. `npm run contracts:sync`
 reads the top folder and `previous/`, and writes the earlier factories into the deployment's `previous` list: the
 site (`factories` in `web/lib/config/network.ts`) lists the vaults of every factory, opens their pages and reads
-their profiles from their own VaultProfiles; what an earlier vault lacks (referral codes, the leader referrer, the
+every profile from the one VaultProfileRegistry (`profileRegistry`), falling back to an earlier factory's
+VaultProfiles (`previous[].vaultProfiles`) for a vault not imported yet (6.9); what an earlier vault lacks (referral codes, the leader referrer, the
 fee in millionths, the trading fee) it finds out from the vault itself (`web/lib/vaults/features.ts`). No
 placeholder to fill by hand: the script's `999.json` is the config.
 
@@ -294,13 +302,33 @@ Server environment (`web/.env.local` on the host, `deploy/.env` for the hosted b
 Update the addresses in `README.md` ("Deployed on HyperEVM mainnet") and `gitbook/reference/addresses.md`, with the
 library addresses from the broadcast file and the date and block.
 
-### 6.9 Check the live site
+### 6.9 Import the existing profiles
 
-After 6.6 and 6.7 pass: build, then check on the live site that the admin page shows the new factory, builder,
-tunables and 15 + 3 markets, and that creating a vault prices the creation fee + `MIN_CORE_GAS`. Then the mainnet
-test cases (6.10).
+After the owner-calls batch (6.7) has named the two legacy stores, copy every profile they hold into the registry,
+one `importLegacy(store, vault)` per vault with a profile. Anyone may send these (the registry reads the store
+itself, and a vault that already has a key in the registry is refused), so the deployer key does; each costs about
+what the original `setProfile` cost (under 3M gas). Until this is done the site shows those vaults' profiles from
+the legacy stores (`useVaultProfile.ts`, `LEGACY_FALLBACK`).
 
-### 6.10 Mainnet test cases
+```sh
+cd contracts
+DRY_RUN=true forge script script/ImportProfiles.s.sol --rpc-url $R          # lists "would import <vault> <name>"
+forge script script/ImportProfiles.s.sol --rpc-url $R --account <deployer> --broadcast
+cast call $PR "hasProfile(address)(bool)" <vault> $R                        # true for each listed vault
+```
+
+The script takes the stores from `deployments/previous/*.json` (`vaultProfiles`) and the registry from
+`deployments/999.json` (`profileRegistry`); `LEGACY_PROFILES` / `REGISTRY` name them by hand. Re-running it imports
+only what is still missing. Afterwards set `LEGACY_FALLBACK` to false and drop `vaultProfiles` from the deployment
+files in a follow-up: the site then reads the registry only.
+
+### 6.10 Check the live site
+
+After 6.6, 6.7 and 6.9 pass: build, then check on the live site that the admin page shows the new factory, builder,
+tunables and 15 + 3 markets, that creating a vault prices the creation fee + `MIN_CORE_GAS`, and that an imported
+showcase (`/vault/<address>/welcome`) reads as before. Then the mainnet test cases (6.11).
+
+### 6.11 Mainnet test cases
 
 Run `docs/MAINNET_RUN.md` section 9 ("Run on the new factory") against the new factory. Every vault created for it
 goes into `web/lib/config/testCases.ts` (`TEST_CASES`: address, scenario, note, transaction links); the site lists

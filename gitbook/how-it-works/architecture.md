@@ -10,7 +10,7 @@ Everything runs on Hyperliquid: the contracts on HyperEVM, the trading on HyperC
 | [`FeeRouter`](../reference/contracts/FeeRouter.md) | Receives platform fees. Only the platform's multisig withdraws from it. | Reach into a vault. Its vault shares are redeemed through the same withdrawal as anyone else's. |
 | [`ReferralRouter`](../reference/contracts/ReferralRouter.md) | Referral codes anyone registers, each depositor's one-time referrer, and what referrers are owed: vaults and the factory credit it when a platform fee is paid; the code's owner claims. | Take anything from a vault or a depositor: a referrer's part comes out of the platform's fee. Its owner only says which factories' vaults may set a depositor's referrer. |
 | [`VaultAccountFactory`](../reference/contracts/VaultAccountFactory.md), [`VaultAccount`](../reference/contracts/VaultAccount.md) | One personal account per user for depositing into Hyperliquid's own vaults. | Pay anyone but the account's owner. |
-| [`VaultProfiles`](../reference/contracts/VaultProfiles.md) | Keeps each vault's [showcase](../leaders/showcase.md) text, written by the vault's leader. | Hold money, or change anything a vault does or shows in its figures: vaults never read it. |
+| [`VaultProfileRegistry`](../reference/contracts/VaultProfileRegistry.md) | Keeps each vault's [showcase](../leaders/showcase.md) text as key–value entries written by the vault's leader; one store for the vaults of every factory. | Hold money, or change anything a vault does or shows in its figures: vaults never read it. |
 
 ## Where money can move
 

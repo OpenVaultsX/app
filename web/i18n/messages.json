@@ -1020,7 +1020,8 @@
         "note": "Brings the vault's USDC over and pays the next holders their share of it."
       },
       "saveProfile": {
-        "title": "Save the showcase"
+        "title": "Save the showcase",
+        "part": "Save the showcase ({n} of {of})"
       },
       "clearProfile": {
         "title": "Remove the showcase"
@@ -2221,7 +2222,7 @@
       "bar": "Showcase",
       "loading": "Loading the vault…",
       "notFound": "Could not read this vault.",
-      "notDeployed": "Showcases are not available on this network yet: the VaultProfiles contract is not deployed here.",
+      "notDeployed": "Showcases are not available on this network yet: the VaultProfileRegistry contract is not deployed here.",
       "none": "The leader of this vault has not written a showcase.",
       "leaderOnly": "Only the vault's leader can edit its showcase. Connect the leader's wallet to edit it.",
       "leaderHint": "You are this vault's leader.",
@@ -2308,10 +2309,10 @@
       "lead": "A page about you and this vault that you can share. The preview on the right is the page as visitors will see it.",
       "public": {
         "title": "Public and on-chain",
-        "chain": "Everything below is stored on HyperEVM in the VaultProfiles contract. Anyone can read it, with or without this site.",
+        "chain": "Everything below is stored on HyperEVM in the VaultProfileRegistry contract, field by field. Anyone can read it, with or without this site.",
         "history": "Each save is also written to the chain's event log. Changing or removing the showcase later does not erase earlier versions.",
         "figures": "You choose which figures are shown large. You cannot change them, and the others are still listed.",
-        "gas": "Saving is one transaction, paid in HYPE gas. A long pitch costs more to store."
+        "gas": "Saving sends only the fields you changed, in one transaction paid in HYPE gas (two when a long pitch and the rest do not fit one block together)."
       },
       "name": "Name",
       "namePlaceholder": "How depositors know you",

@@ -3,11 +3,12 @@ pragma solidity 0.8.28;
 
 import {IVaultLeader, IVaultProfiles, IVaultRegistry, Profile, ProfileField} from "./interfaces/IVaultProfiles.sol";
 
-/// @title VaultProfiles
-/// @notice Public showcase of the platform's vaults: the leader of a vault the VaultFactory created writes a short
-///         profile for it (name, headline, pitch, links, avatar, accent, the live figures to feature) and anyone
-///         reads it. It holds text only: every figure the site shows next to it comes from the vault and HyperCore.
-///         No owner, no upgrade path, no fee; vaults never read it.
+/// @title VaultProfiles (legacy)
+/// @notice The profile store of the first two platforms, one per factory: the leader of a vault the factory created
+///         wrote one fixed struct (name, headline, pitch, links, avatar, accent, the live figures to feature) and
+///         anyone read it. Not deployed any more: VaultProfileRegistry holds the profiles of every factory's vaults,
+///         and `VaultProfileRegistry.importLegacy` copies a profile out of a store like this one. Kept for that read,
+///         its ABI (the site reads the two mainnet stores until their profiles are imported) and the import tests.
 /// @dev Text is checked for length and control characters, URLs for their scheme; the site still renders all of it
 ///      as plain text. A first write with every field at its limit costs ~2.55M gas in all, inside a 3M small block
 ///      (knowledge W9).

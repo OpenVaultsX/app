@@ -34,7 +34,7 @@
   * [ReferralRouter](reference/contracts/ReferralRouter.md)
   * [VaultAccountFactory](reference/contracts/VaultAccountFactory.md)
   * [VaultAccount](reference/contracts/VaultAccount.md)
-  * [VaultProfiles](reference/contracts/VaultProfiles.md)
+  * [VaultProfileRegistry](reference/contracts/VaultProfileRegistry.md)
   * [CoreValuation](reference/contracts/CoreValuation.md)
   * [CoreOrders](reference/contracts/CoreOrders.md)
   * [CoreRecovery](reference/contracts/CoreRecovery.md)

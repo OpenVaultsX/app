@@ -2,10 +2,13 @@
 
 import type { Address } from 'viem';
 
-/** An earlier platform of the same chain whose vaults the site keeps listing (deployments/previous). */
+/** An earlier platform of the same chain whose vaults the site keeps listing (deployments/previous). `vaultProfiles` is its
+ *  legacy profile store, read for a vault that has nothing in the registry yet (lib/hooks/useVaultProfile). */
 export type PreviousDeployment = { factory: Address; startBlock: number; implementation: Address; feeRouter: Address; vaultProfiles?: Address };
 
-export type Deployment = { chainId: number; startBlock: number; factory: Address; feeRouter: Address; implementation: Address; accountFactory?: Address; vaultProfiles?: Address; referralRouter?: Address; previous?: PreviousDeployment[]; localCore?: Address; localMarkets?: string[]; localSpots?: number[] };
+/** The current platform. `profileRegistry` holds the profiles of every factory's vaults; `vaultProfiles` is only set on a
+ *  deployment from before the registry (its profiles are imported, then it is read no more). */
+export type Deployment = { chainId: number; startBlock: number; factory: Address; feeRouter: Address; implementation: Address; accountFactory?: Address; profileRegistry?: Address; vaultProfiles?: Address; referralRouter?: Address; previous?: PreviousDeployment[]; localCore?: Address; localMarkets?: string[]; localSpots?: number[] };
 
 export const deployments: Record<number, Deployment> = {
   "999": {

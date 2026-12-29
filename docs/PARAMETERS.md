@@ -42,8 +42,12 @@ section 2a; the script tries each owner call on the new factory first and stops 
 The script deploys, in this order: the libraries CoreRecovery, CoreValuation and CoreOrders (forge deploys and links
 them before the script's own transactions; CoreOrders links CoreValuation), FeeRouter if new, OpenVaultOps,
 OpenVaultQueue, OpenVaultStop, OpenVaultHolders, ReferralRouter if new, the OpenVault implementation (pointing at
-all four modules), VaultFactory (tunables at their defaults), the VaultAccount implementation and VaultAccountFactory if new, then VaultProfiles (bound to the new
-factory: only its vaults can have a profile). It reads every wired value back and stops on a mismatch, then writes:
+all four modules), VaultFactory (tunables at their defaults), the VaultAccount implementation and VaultAccountFactory if new, then VaultProfileRegistry (owned by
+`OWNER`; `setFactory(f, true)` for the new factory and each `OLD_FACTORY`, and `setLegacy(store, true)` for each
+`LEGACY_PROFILES` store, go to the owner-calls batch, or are sent by the script when the broadcaster is `OWNER`).
+`LEGACY_PROFILES` (optional): the earlier factories' VaultProfiles stores, separated by commas, each bound to an
+`OLD_FACTORY`; `script/ImportProfiles.s.sol` later copies their profiles into the registry. The registry's own
+limits are constants: `MAX_VALUE` 2048 bytes per value, `MAX_KEYS` 32 keys per vault. It reads every wired value back and stops on a mismatch, then writes:
 
 | File                                                      | Content                                                                                      |
 | --------------------------------------------------------- | -------------------------------------------------------------------------------------------- |

@@ -13,6 +13,8 @@ const artifacts = {
   feeRouterAbi: 'FeeRouter.sol/FeeRouter.json',
   vaultAccountAbi: 'VaultAccount.sol/VaultAccount.json',
   vaultAccountFactoryAbi: 'VaultAccountFactory.sol/VaultAccountFactory.json',
+  vaultProfileRegistryAbi: 'VaultProfileRegistry.sol/VaultProfileRegistry.json',
+  // Legacy: the earlier platforms' profile stores, read until their profiles are imported into the registry.
   vaultProfilesAbi: 'VaultProfiles.sol/VaultProfiles.json',
   referralRouterAbi: 'ReferralRouter.sol/ReferralRouter.json',
 };
@@ -105,7 +107,7 @@ const groups = Object.entries({
   factoryConstants: 'src/VaultFactory.sol',
   accountConstants: 'src/VaultAccountFactory.sol',
   vaultAccountConstants: 'src/VaultAccount.sol',
-  profileConstants: 'src/VaultProfiles.sol',
+  profileConstants: 'src/VaultProfileRegistry.sol',
   referralConstants: 'src/ReferralRouter.sol',
   ordersConstants: 'src/libraries/CoreOrders.sol',
   valuationConstants: 'src/libraries/CoreValuation.sol',
@@ -152,9 +154,12 @@ fs.writeFileSync(
   path.join(outDir, 'deployments.ts'),
   header +
     "import type { Address } from 'viem';\n\n" +
-    '/** An earlier platform of the same chain whose vaults the site keeps listing (deployments/previous). */\n' +
+    '/** An earlier platform of the same chain whose vaults the site keeps listing (deployments/previous). `vaultProfiles` is its\n' +
+    ' *  legacy profile store, read for a vault that has nothing in the registry yet (lib/hooks/useVaultProfile). */\n' +
     'export type PreviousDeployment = { factory: Address; startBlock: number; implementation: Address; feeRouter: Address; vaultProfiles?: Address };\n\n' +
-    'export type Deployment = { chainId: number; startBlock: number; factory: Address; feeRouter: Address; implementation: Address; accountFactory?: Address; vaultProfiles?: Address; referralRouter?: Address; previous?: PreviousDeployment[]; localCore?: Address; localMarkets?: string[]; localSpots?: number[] };\n\n' +
+    "/** The current platform. `profileRegistry` holds the profiles of every factory's vaults; `vaultProfiles` is only set on a\n" +
+    ' *  deployment from before the registry (its profiles are imported, then it is read no more). */\n' +
+    'export type Deployment = { chainId: number; startBlock: number; factory: Address; feeRouter: Address; implementation: Address; accountFactory?: Address; profileRegistry?: Address; vaultProfiles?: Address; referralRouter?: Address; previous?: PreviousDeployment[]; localCore?: Address; localMarkets?: string[]; localSpots?: number[] };\n\n' +
     `export const deployments: Record<number, Deployment> = ${JSON.stringify(deployments, null, 2)};\n`,
 );
 console.log(`Synced ${Object.keys(artifacts).length} ABIs and ${Object.keys(deployments).length} deployments.`);

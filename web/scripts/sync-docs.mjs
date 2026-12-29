@@ -27,7 +27,7 @@ const CONTRACTS = [
   ['ReferralRouter', 'src/ReferralRouter.sol'],
   ['VaultAccountFactory', 'src/VaultAccountFactory.sol'],
   ['VaultAccount', 'src/VaultAccount.sol'],
-  ['VaultProfiles', 'src/VaultProfiles.sol'],
+  ['VaultProfileRegistry', 'src/VaultProfileRegistry.sol'],
   ['CoreValuation', 'src/libraries/CoreValuation.sol'],
   ['CoreOrders', 'src/libraries/CoreOrders.sol'],
   ['CoreRecovery', 'src/libraries/CoreRecovery.sol'],

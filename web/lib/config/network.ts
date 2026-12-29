@@ -66,7 +66,7 @@ export type Factory = {
   /** Block the platform was deployed in: where its event logs start. */
   startBlock: number;
   feeRouter: Address;
-  /** VaultProfiles bound to this factory (a profile lives in the one of the vault's own factory), if deployed. */
+  /** Legacy VaultProfiles store of this factory (earlier platforms only), read for a vault with nothing in the registry yet. */
   vaultProfiles: Address | undefined;
   /** The factory vaults are created on now; the others are paused and only read. */
   current: boolean;

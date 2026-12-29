@@ -46,7 +46,7 @@ function useEditHash(): [boolean, (on: boolean) => void] {
 }
 
 /**
- * The vault's showcase page (/vault/<address>/welcome): the leader's pitch from VaultProfiles beside the vault's own
+ * The vault's showcase page (/vault/<address>/welcome): the leader's pitch from VaultProfileRegistry beside the vault's own
  * figures, full screen. The leader edits it here, with the page itself as the preview.
  */
 const VaultShowcase: React.FC<{ vault: Address }> = ({ vault }) => {
