@@ -27,8 +27,10 @@ contract DeployRehearsal is Deploy {
         // The live Safe and the old factory are contracts; on a fresh chain they get a stand-in byte of code.
         if (owner.code.length == 0) vm.etch(owner, hex"00");
         if (vm.envExists("OLD_FACTORY")) {
-            address old = vm.envAddress("OLD_FACTORY");
-            if (old.code.length == 0) vm.etch(old, hex"00");
+            address[] memory olds = vm.envAddress("OLD_FACTORY", ",");
+            for (uint256 i = 0; i < olds.length; i++) {
+                if (olds[i].code.length == 0) vm.etch(olds[i], hex"00");
+            }
         }
 
         vm.startBroadcast();

@@ -60,7 +60,8 @@ address is predictable, so its HyperCore account may exist already) and while th
 more than MAX_ACTIVATION_CUT (1 USDC, the account fee): the seed is still on its way
   leader's shares cut to what the seed is worth on Core: the share price starts at exactly 1 (HyperCore's account
   fee comes out of the seed; sharePrice() reports that price before activation too)
-  CoreWriter setAbstraction(standard) · approveBuilderFee(platform builder) · addApiWallet(leader key) [Agent mode]
+  CoreWriter setAbstraction(standard) · approveBuilderFee(platform builder) · approveBuilderFee(leader referrer, if any)
+  · addApiWallet(leader key) [Agent mode]
 browser: the new API key signs setReferrer(platform code) on the Hyperliquid API   [Agent mode, best effort]
   (no CoreWriter action sets a referrer; the platform earns 10% of the vault's fees, the vault pays 4% less)
 ```

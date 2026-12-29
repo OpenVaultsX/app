@@ -242,7 +242,8 @@ contract VaultFactory is Ownable2Step, ISpotAllowlist {
         emit TunablesSet(_tunables);
     }
 
-    /// @notice Creates a vault led by the caller. Pulls `seed` USDC from the caller.
+    /// @notice Creates a vault led by the caller. Pulls `seed` USDC from the caller. A referrer the router keeps for
+    ///         the caller becomes the vault's leader referrer (see the overload with a code).
     /// @dev msg.value = creationFee (HYPE, kept in the FeeRouter) + at least `minCoreGas` HYPE for the vault's
     ///      HyperCore gas (Core -> EVM transfers pay gas from it). From the next block the vault activates itself on
     ///      its first call (or anyone calls `activate()`).
@@ -250,11 +251,15 @@ contract VaultFactory is Ownable2Step, ISpotAllowlist {
         return _createVault(params, seed, bytes32(0));
     }
 
-    /// @notice `createVault` with a referral code (its bytes32 key, as `ReferralRouter.key` gives it; 0 for none). The
-    ///         code's owner becomes the vault's leader referrer for good: they get the referrers' share of the creation
-    ///         fee now (`referralShares.creationBps`) and, later, of the platform fees paid by holders who have no
-    ///         referrer of their own, all out of the platform's part. A code nobody owns reverts `UnknownReferralCode`;
-    ///         the leader's own code is ignored.
+    /// @notice `createVault` with a referral code (its bytes32 key, as `ReferralRouter.key` gives it; 0 for none: then
+    ///         the leader's own referrer, if the router keeps one, takes the code owner's place). The code's owner
+    ///         becomes the vault's leader referrer for good: they get the referrers' share of the creation fee now
+    ///         (`referralShares.creationBps`) and, later, of the platform fees paid by holders who have no referrer of
+    ///         their own, all out of the platform's part, and the vault approves them as a second builder next to the
+    ///         platform's (`OpenVault.referrerBuilder`, at the platform's rate of this moment), so the site can send
+    ///         the vault's API orders with their builder code (knowledge V10: an EOA in standard mode with 100 USDC of
+    ///         perp account value; the platform earns no builder fee on those orders). A code nobody owns reverts
+    ///         `UnknownReferralCode`; the leader's own code is ignored.
     function createVault(VaultParams calldata params, uint256 seed, bytes32 referralCode)
         external
         payable
@@ -309,12 +314,16 @@ contract VaultFactory is Ownable2Step, ISpotAllowlist {
         if (referrer != address(0)) emit VaultReferred(vault, referrer, referralCode);
     }
 
-    /// @dev The owner of `referralCode` (0 for no code), or 0 when it is the leader's own (no share for referring
+    /// @dev The owner of `referralCode`, or without a code the leader's own referrer as the router keeps it (set with
+    ///      an earlier deposit or on the router; 0 for none); 0 when that is the leader (no share for referring
     ///      oneself). A code nobody owns reverts.
     function _resolveReferrer(bytes32 referralCode) internal view returns (address referrer) {
-        if (referralCode == bytes32(0)) return address(0);
-        referrer = IReferralRouter(referralRouter).codeOwner(referralCode);
-        if (referrer == address(0)) revert UnknownReferralCode(referralCode);
+        if (referralCode == bytes32(0)) {
+            referrer = IReferralRouter(referralRouter).referrerOf(msg.sender);
+        } else {
+            referrer = IReferralRouter(referralRouter).codeOwner(referralCode);
+            if (referrer == address(0)) revert UnknownReferralCode(referralCode);
+        }
         if (referrer == msg.sender) referrer = address(0);
     }
 

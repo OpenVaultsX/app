@@ -117,7 +117,7 @@ contract OpenVaultHolders is OpenVaultBase {
         if (platformFee > 0) {
             address referrer = _referrerFor(msg.sender);
             uint256 part = _referralPart(referrer, platformFee, referralEntryShareBps);
-            if (part > 0) _creditReferral(referrer, msg.sender, FeeKind.Entry, part);
+            if (part > 0) part = _creditReferral(referrer, msg.sender, FeeKind.Entry, part);
             usdc.safeTransfer(feeRouter, platformFee - part);
         }
         // The price paid per share, fees included: the performance fee counts only gains above it.
@@ -190,7 +190,7 @@ contract OpenVaultHolders is OpenVaultBase {
                 // The holder's referrer (or the leader's) gets their part of the platform's share, in USDC here.
                 address referrer = _referrerFor(holder);
                 uint256 part = _referralPart(referrer, platformFee, referralPerfShareBps);
-                if (part > 0) _creditReferral(referrer, holder, FeeKind.Performance, part);
+                if (part > 0) part = _creditReferral(referrer, holder, FeeKind.Performance, part);
                 _sendOrHold(feeRouter, platformFee - part);
                 _sendOrHold(leader, fee - platformFee);
                 emit PerformanceFeeTaken(holder, fee - platformFee, platformFee - part, index);

@@ -102,6 +102,11 @@ contract OpenVault is OpenVaultBase, IOpenVaultCore {
         leaderReferrer = platform.leaderReferrer;
         referralEntryShareBps = platform.referralEntryShareBps;
         referralPerfShareBps = platform.referralPerfShareBps;
+        // The leader referrer is approved as a second builder at activation, at the platform's rate of this moment
+        // and for good; with a rate of zero an approval would earn nothing, so none is kept.
+        if (platform.leaderReferrer != address(0) && platform.builderMaxFeeRate > 0) {
+            (referrerBuilder, referrerBuilderMaxFeeRate) = (platform.leaderReferrer, platform.builderMaxFeeRate);
+        }
 
         if (params.mode == TradingMode.Strict) {
             for (uint256 i = 0; i < params.markets.length; i++) {
@@ -234,8 +239,8 @@ contract OpenVault is OpenVaultBase, IOpenVaultCore {
     }
 
     /// @notice Finishes setup once the HyperCore account exists (from the block after creation): standard account mode,
-    ///         the platform builder fee and, in Agent mode, the leader's API wallet; the leader's seed pays HyperCore's
-    ///         account fee. The first deposit, order, withdrawal or stop does this by itself, so nobody has to call
+    ///         the platform builder fee (and the leader referrer's, `referrerBuilder`, when the vault has one) and, in
+    ///         Agent mode, the leader's API wallet; the leader's seed pays HyperCore's account fee. The first deposit, order, withdrawal or stop does this by itself, so nobody has to call
     ///         it; in Agent mode the leader calls it to trade with the key before anyone deposits. Anyone can call it.
     function activate() external {
         _delegate(OPS);
@@ -247,8 +252,10 @@ contract OpenVault is OpenVaultBase, IOpenVaultCore {
     ///         Anyone can call it when the factory's builder or rate differs from the vault's (`builder`,
     ///         `builderMaxFeeRate`) and the rate is no higher than the vault's; a higher rate (at most the factory's
     ///         MAX_BUILDER_FEE_RATE) only the leader can accept, and the leader can also resend the same approval (a
-    ///         failed HyperCore action is silent); otherwise it does nothing. Builder fees apply only to orders sent
-    ///         through the HyperCore API (the Agent-mode key); a strict vault's orders carry no builder.
+    ///         failed HyperCore action is silent); otherwise it does nothing. The leader's call also resends the
+    ///         approval of the leader referrer's builder fee (`referrerBuilder`, `referrerBuilderMaxFeeRate`), which
+    ///         nothing changes or removes: the two approvals stand side by side on HyperCore. Builder fees apply only
+    ///         to orders sent through the HyperCore API (the Agent-mode key); a strict vault's orders carry no builder.
     function approveBuilder() external {
         _delegate(STOP);
     }

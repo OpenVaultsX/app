@@ -11,6 +11,10 @@ interface IOpenVault {
     /// @notice `approveBuilder` sent HyperCore an approval of the platform's current builder fee: up to `maxFeeRate`
     ///         (tenths of a basis point) for `builder`.
     event BuilderApproved(address indexed builder, uint64 maxFeeRate);
+    /// @notice The vault sent HyperCore its approval of the leader referrer's builder fee (`referrerBuilder`, up to
+    ///         `maxFeeRate` tenths of a basis point): at activation, and again whenever the leader calls
+    ///         `approveBuilder`. Never a different address or rate.
+    event ReferrerBuilderApproved(address indexed builder, uint64 maxFeeRate);
     /// @notice Shares minted for a deposit (`assets` after the platform fee) at `price`.
     event Deposited(address indexed user, uint256 assets, uint256 shares, uint256 price);
     /// @notice Shares burned for a withdrawal: `assets` owed, `closeNotional` of positions closed for it at a

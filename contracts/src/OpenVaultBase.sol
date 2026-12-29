@@ -341,6 +341,14 @@ abstract contract OpenVaultBase is IOpenVault, ERC20, Initializable, ReentrancyG
     address public leaderReferrer;
     uint16 public referralEntryShareBps;
     uint16 public referralPerfShareBps;
+    /// @dev The leader referrer as a second builder (0: none): approved at activation at the platform's builder fee
+    ///      rate of the vault's creation (`referrerBuilderMaxFeeRate`), next to the platform's builder, and fixed for
+    ///      the vault's life (`approveBuilder` moves the platform's approval only). The site sends API orders with
+    ///      this builder when the referrer can take builder fees (knowledge V10: an EOA in standard mode with 100 USDC
+    ///      of perp account value), else with the platform's. HyperCore keeps one approval per builder address, up to
+    ///      ten per account (V10), so the two stand side by side.
+    address public referrerBuilder;
+    uint64 public referrerBuilderMaxFeeRate;
 
     // The checks live in functions so each modifier use costs a jump, not a copy (the contract is near 24 KB).
     modifier onlyLeader() {
@@ -404,8 +412,15 @@ abstract contract OpenVaultBase is IOpenVault, ERC20, Initializable, ReentrancyG
 
         CoreWriterLib.setAbstraction(address(this), Constants.ABSTRACTION_STANDARD);
         if (builder != address(0)) CoreWriterLib.approveBuilderFee(builderMaxFeeRate, builder);
+        if (referrerBuilder != address(0)) _approveReferrerBuilder();
         if (mode == TradingMode.Agent && agent != address(0)) _registerAgent(agent);
         emit Activated(builder, agent);
+    }
+
+    /// @dev Sends HyperCore the approval of the leader referrer's builder fee, always the same address and rate.
+    function _approveReferrerBuilder() internal {
+        CoreWriterLib.approveBuilderFee(referrerBuilderMaxFeeRate, referrerBuilder);
+        emit ReferrerBuilderApproved(referrerBuilder, referrerBuilderMaxFeeRate);
     }
 
     constructor() ERC20("", "") {
@@ -805,10 +820,14 @@ abstract contract OpenVaultBase is IOpenVault, ERC20, Initializable, ReentrancyG
     }
 
     /// @dev Sends `amount` USDC of a `kind` platform fee that `payer` paid to the ReferralRouter and credits it to
-    ///      `referrer` there.
-    function _creditReferral(address referrer, address payer, FeeKind kind, uint256 amount) internal {
-        usdc.safeTransfer(referralRouter, amount);
+    ///      `referrer` there. Returns what was credited: 0 if the USDC contract refused the transfer to the router (it
+    ///      can blacklist an address), when the whole fee stays the platform's, so a refused router can hold up
+    ///      neither a deposit nor the distribution after a stop.
+    function _creditReferral(address referrer, address payer, FeeKind kind, uint256 amount) internal returns (uint256) {
+        (bool ok, bytes memory data) = address(usdc).call(abi.encodeCall(IERC20.transfer, (referralRouter, amount)));
+        if (!ok || !(data.length == 0 || abi.decode(data, (bool)))) return 0;
         IReferralRouter(referralRouter).creditUsdc(referrer, address(this), payer, kind, amount);
+        return amount;
     }
 
     /// @dev Share price from the NAV now (0 if nothing is left). Before activation it is the price activation will

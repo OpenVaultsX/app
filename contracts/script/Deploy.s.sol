@@ -40,7 +40,8 @@ import {SafeBatchWriter} from "./SafeBatch.s.sol";
 ///      Optional owner calls, written to the owner-calls batch (each checked here against the new factory first):
 ///      POST_BUILDER + POST_BUILDER_MAX_FEE_RATE (setBuilder), TUNABLE_MIN_WITHDRAWAL, TUNABLE_TAKER_FEE_BPS,
 ///      TUNABLE_CLOSE_SLIPPAGE_CAP_BPS, TUNABLE_CLOSE_RETRY_DELAY, TUNABLE_MAX_TRADER_TTL, TUNABLE_CORE_CREDIT_BLOCKS
-///      (setTunables, when any differs from the default), OLD_FACTORY (setCreationPaused(true) on it).
+///      (setTunables, when any differs from the default), OLD_FACTORY (setCreationPaused(true) on it; several
+///      separated by commas).
 ///      DEPLOYMENTS_DIR (default "deployments", must stay under it: foundry.toml fs_permissions).
 ///      Runbook: docs/DEPLOY.md, "New factory on mainnet".
 contract Deploy is SafeBatchWriter {
@@ -399,20 +400,24 @@ contract Deploy is SafeBatchWriter {
         }
 
         if (vm.envExists("OLD_FACTORY")) {
-            address old = vm.envAddress("OLD_FACTORY");
-            require(old != address(d.factory), "OLD_FACTORY is the new factory");
-            if (block.chainid == MAINNET) require(old.code.length > 0, "OLD_FACTORY has no code");
-            txs = _append(
-                txs,
-                _tx(
-                    vm.toString(old),
-                    "setCreationPaused",
-                    '[{"internalType":"bool","name":"paused","type":"bool"}]',
-                    '{"paused":"true"}'
-                )
-            );
-            what = string.concat(what, "old factory ", vm.toString(old), " setCreationPaused(true); ");
-            count++;
+            // One address, or several separated by commas: every earlier factory still open gets paused.
+            address[] memory olds = vm.envAddress("OLD_FACTORY", ",");
+            for (uint256 i = 0; i < olds.length; i++) {
+                address old = olds[i];
+                require(old != address(d.factory), "OLD_FACTORY is the new factory");
+                if (block.chainid == MAINNET) require(old.code.length > 0, "OLD_FACTORY has no code");
+                txs = _append(
+                    txs,
+                    _tx(
+                        vm.toString(old),
+                        "setCreationPaused",
+                        '[{"internalType":"bool","name":"paused","type":"bool"}]',
+                        '{"paused":"true"}'
+                    )
+                );
+                what = string.concat(what, "old factory ", vm.toString(old), " setCreationPaused(true); ");
+                count++;
+            }
         }
 
         if (count == 0) {

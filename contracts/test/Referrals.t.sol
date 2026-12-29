@@ -2,6 +2,7 @@
 pragma solidity 0.8.28;
 
 import {Ownable} from "@openzeppelin/contracts/access/Ownable.sol";
+import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
 
 import {OpenVault} from "../src/OpenVault.sol";
 import {ReferralRouter} from "../src/ReferralRouter.sol";
@@ -337,6 +338,51 @@ contract ReferralsTest is VaultTestBase {
         uint256 part = platform * REFERRAL_PERF_SHARE_BPS / 10_000;
         assertApproxEqAbs(referralRouter.usdcBalance(aliceRef) - refBefore, part, 3, "referrer, in USDC");
         assertApproxEqAbs(usdc.balanceOf(address(feeRouter)) - treasuryBefore, platform - part, 3, "platform");
+    }
+
+    /*//////////////////////////////////////////////////////////////
+                        Router refused by the USDC contract
+    //////////////////////////////////////////////////////////////*/
+
+    /// @notice The USDC contract refuses the transfer to the router (it can blacklist an address): the deposit goes
+    ///         through and the platform keeps the whole fee, so a refused router cannot stop deposits.
+    function test_deposit_routerRefused_platformKeepsTheFee() public {
+        OpenVault vault = _referredVault();
+        vm.mockCallRevert(
+            address(usdc), abi.encodeWithSelector(IERC20.transfer.selector, address(referralRouter)), "blacklisted"
+        );
+        uint256 treasuryBefore = usdc.balanceOf(address(feeRouter));
+        vm.prank(alice);
+        vault.deposit(1000e6, type(uint256).max, DEPOSITOR_CODE);
+        vm.clearMockedCalls();
+        uint256 fee = uint256(1000e6) * ENTRY_FEE_PPM / 1_000_000;
+        assertEq(usdc.balanceOf(address(feeRouter)) - treasuryBefore, fee, "the whole fee is the platform's");
+        assertEq(referralRouter.usdcBalance(aliceRef), 0, "nothing credited");
+        assertEq(referralRouter.referrerOf(alice), aliceRef, "the referrer is still set for later fees");
+    }
+
+    /// @notice The same after a stop: `distribute` pays every holder, the platform keeps the referrer's part.
+    function test_distribute_routerRefused_platformKeepsThePart() public {
+        OpenVault vault = _referredVault();
+        vm.prank(alice);
+        uint256 shares = vault.deposit(1000e6, type(uint256).max, DEPOSITOR_CODE);
+        _nextBlocks(_creditBlocks() + 1);
+        _gain(vault, 5000);
+        _stop(vault);
+        vm.mockCallRevert(
+            address(usdc), abi.encodeWithSelector(IERC20.transfer.selector, address(referralRouter)), "blacklisted"
+        );
+        uint256 treasuryBefore = usdc.balanceOf(address(feeRouter));
+        uint256 aliceBefore = usdc.balanceOf(alice);
+        uint256 refBefore = referralRouter.usdcBalance(aliceRef);
+        _distributeAll(vault, 10);
+        vm.clearMockedCalls();
+        uint256 price = vault.paidPerShare();
+        uint256 fee = shares * ((price - vault.entryPrice(alice)) * 2000) / (1e30 * 10_000);
+        uint256 platform = fee * PLATFORM_FEE_SHARE_BPS / 10_000;
+        assertApproxEqAbs(usdc.balanceOf(alice) - aliceBefore, shares * price / 1e30 - fee, 3, "alice paid in full");
+        assertApproxEqAbs(usdc.balanceOf(address(feeRouter)) - treasuryBefore, platform, 3, "platform keeps all");
+        assertEq(referralRouter.usdcBalance(aliceRef), refBefore, "nothing credited after the stop");
     }
 
     /*//////////////////////////////////////////////////////////////
