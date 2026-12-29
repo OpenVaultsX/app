@@ -7,8 +7,9 @@ import { useAccount, useConfig } from 'wagmi';
 import { readContract } from 'wagmi/actions';
 import { zeroAddress, type Address } from 'viem';
 
-import { builderFee, chain, isLocal } from '@/lib/config/network';
+import { chain, isLocal } from '@/lib/config/network';
 import { openVaultAbi } from '@/lib/contracts';
+import { useBuilderChoice } from '@/lib/hooks/useBuilderChoice';
 import { useLocalAgentOrder } from '@/lib/hooks/useLocalAgentOrder';
 import { useTermsAcceptance } from '@/lib/hooks/useTermsAcceptance';
 import type { VaultDetails } from '@/lib/hooks/useVault';
@@ -127,8 +128,9 @@ export function usePlaceOrder(
   const isLeader = sameAddress(user, details?.state.leader);
   // Strict mode's trading key, set once with Enable trading; orders then go without a wallet prompt.
   const traderKey = useTraderKey(vault, strict && isLeader);
-  const builder = details?.builder ?? zeroAddress;
-  const withBuilder = builder !== zeroAddress && builderFee > 0;
+  // The vault's own approved builder (the leader referrer's when eligible, else the platform's; lib/vaults/builder).
+  const builderChoice = useBuilderChoice(details);
+  const withBuilder = builderChoice !== null;
   const ready = strict || Boolean(exchange) || (isLocal && Boolean(agentAddress));
   const viaDevnet = !strict && isLocal && Boolean(agentAddress);
 
@@ -213,8 +215,8 @@ export function usePlaceOrder(
           sz: toCoreWriterUnits(order.size),
           reduceOnly: order.reduceOnly,
           tif: CORE_WRITER_TIF[order.tif],
-          builder: withBuilder ? builder : zeroAddress,
-          builderFee: withBuilder ? BigInt(builderFee) : 0n,
+          builder: builderChoice?.builder ?? zeroAddress,
+          builderFee: BigInt(builderChoice?.fee ?? 0),
         });
         return { kind: 'sent' };
       }
@@ -222,7 +224,7 @@ export function usePlaceOrder(
       const response = await exchange.order({
         orders: orders.map(toExchangeOrder),
         grouping,
-        ...(withBuilder ? { builder: { b: builder, f: builderFee } } : {}),
+        ...(builderChoice ? { builder: { b: builderChoice.builder, f: builderChoice.fee } } : {}),
       });
       const statuses = response.response.data.statuses as unknown[];
       // Every order of the group is checked: one refused child (a TP on the wrong side) is a refusal.
@@ -233,18 +235,7 @@ export function usePlaceOrder(
       }
       return readOutcome(statuses, (reason) => new Error(t('rejected', { reason })));
     },
-    [
-      strict,
-      viaDevnet,
-      capabilities.reason,
-      placeStrict,
-      localOrder,
-      exchange,
-      withBuilder,
-      builder,
-      t,
-      requireAccepted,
-    ],
+    [strict, viaDevnet, capabilities.reason, placeStrict, localOrder, exchange, builderChoice, t, requireAccepted],
   );
 
   const place = useCallback((order: OrderRequest) => placeGroup([order], 'na'), [placeGroup]);
@@ -280,5 +271,18 @@ export function usePlaceOrder(
     [agentAddress, exchange, localOrder, t, requireAccepted],
   );
 
-  return { place, placeGroup, twap, setLeverage, ready, strict, withBuilder, actions, traderKey, capabilities };
+  return {
+    place,
+    placeGroup,
+    twap,
+    setLeverage,
+    ready,
+    strict,
+    withBuilder,
+    /** The builder fee the orders carry, tenths of a basis point (0: none). */
+    builderFeeRate: builderChoice?.fee ?? 0,
+    actions,
+    traderKey,
+    capabilities,
+  };
 }

@@ -165,7 +165,9 @@ const DepositSide: React.FC<SideProps> = ({ vault, details, position, user, pric
   const referral = useReferralAccount(user === zeroAddress ? undefined : user);
   const [storedCode, setStoredCode] = useStoredReferralCode();
   const codeOwner = useCodeOwner(storedCode);
-  const sendCode = !referral.referrer && codeOwner.owner !== null ? referralKey(storedCode) : undefined;
+  // A vault of an earlier factory has no deposit with a code: none is sent to it and none asked for.
+  const referrals = details.features.referralCodes;
+  const sendCode = referrals && !referral.referrer && codeOwner.owner !== null ? referralKey(storedCode) : undefined;
 
   if (state.emergency) return <p className={styles.locked}>{t('dep.stopped')}</p>;
 
@@ -272,7 +274,7 @@ const DepositSide: React.FC<SideProps> = ({ vault, details, position, user, pric
           </dd>
           <dt>{t('dep.performanceFee')}</dt>
           <dd>{t('dep.performanceValue', { fee: formatBps(details.performanceFeeBps) })}</dd>
-          {referral.referrer ? (
+          {!referrals ? null : referral.referrer ? (
             <>
               <dt title={t('dep.referrerHint')}>{t('dep.referrer')}</dt>
               <dd>{shortAddress(referral.referrer)}</dd>
@@ -284,7 +286,8 @@ const DepositSide: React.FC<SideProps> = ({ vault, details, position, user, pric
             </>
           ) : null}
         </dl>
-        {user !== zeroAddress && referral.ready && !referral.referrer ? (
+        {!referrals ? <p className={styles.msg}>{t('dep.referralEarlier')}</p> : null}
+        {referrals && user !== zeroAddress && referral.ready && !referral.referrer ? (
           <ReferralCodeField
             id="deposit-referral"
             value={storedCode}

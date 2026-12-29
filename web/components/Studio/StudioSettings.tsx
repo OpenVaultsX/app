@@ -191,9 +191,10 @@ const StudioSettings: React.FC<StudioProps> = ({ vault, details, stat }) => {
 const builderRate = (rate: number) => `${rate / 1000}%`;
 
 /**
- * The builder fee the vault's HyperCore account approves (OpenVault.builder, builderMaxFeeRate) against the factory's
- * current one. Anyone can pass on a change that does not raise the rate; a raise needs the leader, so the button is
- * here. The factory caps the rate at MAX_BUILDER_FEE_RATE.
+ * The builder fees the vault's HyperCore account approves: the platform's (OpenVault.builder, builderMaxFeeRate)
+ * against the factory's current one, and the leader referrer's (referrerBuilder, fixed for the vault's life; vaults of
+ * an earlier factory have none). Anyone can pass on a platform change that does not raise the rate; a raise needs the
+ * leader, so the button is here. The factory caps the rate at MAX_BUILDER_FEE_RATE.
  */
 const BuilderCard: React.FC<{ vault: StudioProps['vault']; strict: boolean; stopped: boolean }> = ({
   vault,
@@ -206,6 +207,8 @@ const BuilderCard: React.FC<{ vault: StudioProps['vault']; strict: boolean; stop
     contracts: [
       { address: vault, abi: openVaultAbi, functionName: 'builder' },
       { address: vault, abi: openVaultAbi, functionName: 'builderMaxFeeRate' },
+      { address: vault, abi: openVaultAbi, functionName: 'referrerBuilder' },
+      { address: vault, abi: openVaultAbi, functionName: 'referrerBuilderMaxFeeRate' },
     ],
     query: { refetchInterval: 30_000 },
   });
@@ -224,6 +227,9 @@ const BuilderCard: React.FC<{ vault: StudioProps['vault']; strict: boolean; stop
   });
   const builder = own.data?.[0]?.result;
   const rate = own.data?.[1]?.result;
+  // Absent (the read fails) on a vault of an earlier factory.
+  const referrer = own.data?.[2]?.status === 'success' ? own.data[2].result : undefined;
+  const referrerRate = own.data?.[3]?.status === 'success' ? own.data[3].result : undefined;
   const next = platform.data?.[0]?.result;
   const nextRate = platform.data?.[1]?.result;
   const differs =
@@ -264,8 +270,17 @@ const BuilderCard: React.FC<{ vault: StudioProps['vault']; strict: boolean; stop
                 <td>{t('builder.value', { address: shortAddress(next), rate: builderRate(Number(nextRate)) })}</td>
               </tr>
             ) : null}
+            {referrer && referrer !== zeroAddress && referrerRate !== undefined ? (
+              <tr>
+                <th>{t('builder.referrer')}</th>
+                <td>
+                  {t('builder.value', { address: shortAddress(referrer), rate: builderRate(Number(referrerRate)) })}
+                </td>
+              </tr>
+            ) : null}
           </tbody>
         </table>
+        {referrer && referrer !== zeroAddress ? <p className={styles.note}>{t('builder.referrerNote')}</p> : null}
         {differs && !stopped ? (
           <Button
             size="small"

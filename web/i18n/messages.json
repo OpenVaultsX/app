@@ -2783,7 +2783,8 @@
         "referralHint": "Goes with this deposit: the code’s owner becomes your referrer in every vault and is paid out of the platform’s part of your fees. You pay the same.",
         "referralEmpty": "Optional. The code of whoever sent you here; it costs you nothing.",
         "referrer": "Referrer",
-        "referrerHint": "Set once, for every vault, by your first deposit with a code. Paid out of the platform’s part of your fees; you pay the same."
+        "referrerHint": "Set once, for every vault, by your first deposit with a code. Paid out of the platform’s part of your fees; you pay the same.",
+        "referralEarlier": "Referral codes do not apply here: this vault was created on an earlier factory."
       },
       "wd": {
         "connect": "Your shares in this vault show up here.",
@@ -3321,7 +3322,9 @@
         "capNote": "The factory caps the rate at {cap}; a higher rate than the vault approves takes your call.",
         "approve": "Approve the platform builder",
         "approveRaise": "Approve the higher rate",
-        "about": "What the builder fee is"
+        "about": "What the builder fee is",
+        "referrer": "Leader’s referrer",
+        "referrerNote": "The leader’s referrer is approved as a second builder for the vault’s life. API orders from this site carry their code while that wallet holds at least 100 USDC of perp account value on Hyperliquid; otherwise the platform’s. The platform earns no builder fee on orders sent with the referrer’s code."
       },
       "close": "Close",
       "fresh": {

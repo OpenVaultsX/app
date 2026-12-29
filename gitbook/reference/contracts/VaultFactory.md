@@ -11,8 +11,8 @@ Source: `src/VaultFactory.sol:35`
 
 | Function | Restrictions | What it does |
 |---|---|---|
-| `createVault(tuple, uint256, bytes32)` | takes HYPE | Creates a vault led by the caller. Pulls `seed` USDC from the caller. |
-| `createVault(tuple, uint256)` | takes HYPE | Creates a vault led by the caller. Pulls `seed` USDC from the caller. |
+| `createVault(tuple, uint256, bytes32)` | takes HYPE | Creates a vault led by the caller. Pulls `seed` USDC from the caller. A referrer the router keeps for the caller becomes the vault's leader referrer (see the overload with a code). |
+| `createVault(tuple, uint256)` | takes HYPE | Creates a vault led by the caller. Pulls `seed` USDC from the caller. A referrer the router keeps for the caller becomes the vault's leader referrer (see the overload with a code). |
 | `vaults()` | read-only | — |
 | `vaultCount()` | read-only | — |
 | `limits()` | read-only | — |

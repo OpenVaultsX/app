@@ -74,7 +74,7 @@ const OrderForm: React.FC<Props> = ({
 }) => {
   const t = useTranslations('OrderForm');
   const orders = usePlaceOrder(vault, details, exchange, agentAddress);
-  const { actions, strict, withBuilder, capabilities } = orders;
+  const { actions, strict, withBuilder, builderFeeRate, capabilities } = orders;
   const mid = useSteady(liveMid, STEADY_MS);
   const account = useSteady(liveAccount, STEADY_MS);
   const [side, setSide] = useState<'buy' | 'sell'>('buy');
@@ -418,6 +418,7 @@ const OrderForm: React.FC<Props> = ({
         rungs={rungs}
         twapMinutes={twapOk ? twapMinutes : 0}
         withBuilder={withBuilder && !strict}
+        builderFeeRate={builderFeeRate}
       />
 
       <OrderNotices

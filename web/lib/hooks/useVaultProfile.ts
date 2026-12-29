@@ -10,27 +10,39 @@ import { chain, deployment } from '@/lib/config/network';
 import { vaultProfilesAbi } from '@/lib/contracts';
 import { toProfileArg, type ProfileFormValues, type VaultProfile } from '@/lib/types/profile';
 
+import { useFactoryVault } from './useFactoryVault';
 import { useTx } from './useTx';
 
-/** VaultProfiles of this deployment; undefined where it is not deployed (the showcase is then off). */
+/** VaultProfiles of the current platform; undefined where it is not deployed (the showcase is then off). */
 export const vaultProfilesAddress: Address | undefined = deployment?.vaultProfiles;
 
-/** The showcase text of `vault` from VaultProfiles: null when it has none, undefined while loading. */
+/**
+ * The VaultProfiles that holds `vault`'s profile: each is bound to one factory (`setProfile` checks `isVault` there),
+ * so a vault of an earlier platform keeps its profile in that platform's. Undefined while the factory is unknown, or
+ * when that platform has none.
+ */
+function useProfilesOf(vault: Address): Address | undefined {
+  const { factory } = useFactoryVault(vault);
+  return factory?.vaultProfiles;
+}
+
+/** The showcase text of `vault` from its platform's VaultProfiles: null when it has none, undefined while loading. */
 export function useVaultProfile(vault: Address) {
+  const profiles = useProfilesOf(vault);
   const read = useReadContract({
-    address: vaultProfilesAddress,
+    address: profiles,
     abi: vaultProfilesAbi,
     functionName: 'profile',
     args: [vault],
     chainId: chain.id,
-    query: { enabled: Boolean(vaultProfilesAddress), refetchInterval: 60_000 },
+    query: { enabled: Boolean(profiles), refetchInterval: 60_000 },
   });
   const raw = read.data as VaultProfile | undefined;
   const profile: VaultProfile | null | undefined = raw === undefined ? undefined : raw.name === '' ? null : raw;
   return {
     profile,
-    available: Boolean(vaultProfilesAddress),
-    isLoading: Boolean(vaultProfilesAddress) && read.isLoading,
+    available: Boolean(profiles),
+    isLoading: Boolean(profiles) && read.isLoading,
     error: read.error,
   };
 }
@@ -43,7 +55,7 @@ export function useVaultProfileActions(vault: Address) {
   const config = useConfig();
   const tx = useTx();
   const t = useTranslations('Tx');
-  const base = { address: vaultProfilesAddress as Address, abi: vaultProfilesAbi, chainId: chain.id } as const;
+  const base = { address: useProfilesOf(vault) as Address, abi: vaultProfilesAbi, chainId: chain.id } as const;
 
   /**
    * Sent with the estimate plus 20%, but never more than a small block holds: lib/contracts/write.ts adds 30% for

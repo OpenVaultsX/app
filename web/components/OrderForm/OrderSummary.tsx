@@ -3,7 +3,6 @@
 import React from 'react';
 import { useTranslations } from 'next-intl';
 
-import { builderFee } from '@/lib/config/network';
 import { displayPrice } from '@/lib/hyperliquid/precision';
 import type { Market } from '@/lib/types/market';
 import { formatUsdValue } from '@/lib/utils/format';
@@ -26,8 +25,9 @@ type Props = {
   rungs: { price: string; size: string }[];
   /** TWAP: running time in minutes. */
   twapMinutes: number;
-  /** The builder fee is added to the fee line. */
+  /** The builder fee is added to the fee line, at `builderFeeRate` (tenths of a basis point: the vault's builder). */
   withBuilder: boolean;
+  builderFeeRate: number;
 };
 
 /** The order's liquidation estimate, value, margin, slippage and fees; the trigger, ladder or runtime of a Pro type. */
@@ -43,6 +43,7 @@ const OrderSummary: React.FC<Props> = ({
   rungs,
   twapMinutes,
   withBuilder,
+  builderFeeRate,
 }) => {
   const t = useTranslations('OrderForm');
   const feeLine = `${HL_TAKER_FEE_PCT}% / ${HL_MAKER_FEE_PCT}%`;
@@ -98,7 +99,7 @@ const OrderSummary: React.FC<Props> = ({
       ) : null}
       <div title={t('feesHint')}>
         <dt>{t('fees')}</dt>
-        <dd>{withBuilder ? `${feeLine} + ${builderFee / 1000}%` : feeLine}</dd>
+        <dd>{withBuilder ? `${feeLine} + ${builderFeeRate / 1000}%` : feeLine}</dd>
       </div>
     </dl>
   );

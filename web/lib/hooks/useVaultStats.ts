@@ -5,7 +5,7 @@ import type { Address } from 'viem';
 import { useAccount, useReadContracts } from 'wagmi';
 
 import { SMALL_TVL_USD } from '@/lib/config/constants';
-import { chain } from '@/lib/config/network';
+import { chain, factoryAt } from '@/lib/config/network';
 import { openVaultAbi, vaultProfilesAbi } from '@/lib/contracts';
 import {
   configuredSources,
@@ -114,10 +114,11 @@ export function useVaultStats() {
     ),
     query: { enabled: direct && ourVaults.length > 0, staleTime: 60_000 },
   });
-  // The leader's showcase text for every vault, one multicall (VaultProfiles; absent on deployments without it).
+  // The leader's showcase text for every vault, one multicall, each from its own platform's VaultProfiles (absent on
+  // deployments without one: the read of a vault whose platform has none fails and the vault shows no showcase).
   const profiles = useReadContracts({
     contracts: ourVaults.map((v) => ({
-      address: vaultProfilesAddress,
+      address: factoryAt(v.factory)?.vaultProfiles ?? vaultProfilesAddress,
       abi: vaultProfilesAbi,
       functionName: 'profile' as const,
       args: [v.address] as const,

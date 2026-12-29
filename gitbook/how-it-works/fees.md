@@ -39,9 +39,19 @@ the owner of the leader's code). Each share is at most 100% of the platform's pa
 touched.
 
 A depositor's referrer is set once, for every vault, by their first deposit with a code or on the Referrals page, as
-Hyperliquid's one-time referrer, and cannot be changed afterwards. A code never earns on its owner's own deposits or
-vaults. The USDC and HYPE a referrer earned sit in the router until they claim them; the referrer's part of a
-performance fee taken at a withdrawal is paid as vault shares, which they hold and withdraw as any depositor does.
+Hyperliquid's one-time referrer, and cannot be changed afterwards. A leader who creates a vault without a code but has
+a referrer of their own gives the vault that referrer. A code never earns on its owner's own deposits or vaults. The
+USDC and HYPE a referrer earned sit in the router until they claim them; the referrer's part of a performance fee
+taken at a withdrawal is paid as vault shares, which they hold and withdraw as any depositor does.
+
+The owner of the leader's code is also approved by the vault as a second builder, next to the platform's, at the
+platform's builder fee rate of the vault's creation and for the vault's life (`referrerBuilder`). Orders sent from the
+OpenVaults terminal through the Hyperliquid API carry that wallet's builder code while it can take builder fees on
+Hyperliquid (an EOA in standard account mode with at least 100 USDC of perp account value), otherwise the platform's;
+the platform earns no builder fee on orders sent with the referrer's code.
+
+Vaults created on an earlier factory have none of this: no referral code on their deposits, no leader referrer, no
+referrer builder, and their platform entry fee is kept in basis points. The site hides those controls on them.
 
 ## Outside the contracts
 

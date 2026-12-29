@@ -1,8 +1,9 @@
-import { zeroAddress, type Address } from 'viem';
+import { zeroAddress, type Abi, type Address } from 'viem';
 
 import { openVaultAbi } from '@/lib/contracts';
 import type { VaultDetails } from '@/lib/hooks/useVault';
 import type { VaultStateResult } from '@/lib/hooks/useVaults';
+import { vaultFeatures } from '@/lib/vaults/features';
 
 /** The vault reads behind VaultDetails, in the order `parseVaultDetails` expects. Shared by the page and the tests. */
 export const VAULT_DETAIL_READS = [
@@ -24,17 +25,26 @@ export const VAULT_DETAIL_READS = [
   'platformEntryFeePpm',
   'lockupSeconds',
   'liquidityBufferBps',
+  // Vaults of an earlier platform answer these instead of / in addition to the above (lib/vaults/features).
+  'platformEntryFeeBps',
+  'builderMaxFeeRate',
+  'referrerBuilder',
+  'referrerBuilderMaxFeeRate',
 ] as const;
 
+/** The ABI widened to `Abi`: wagmi's result typing over this many reads is deeper than tsc allows, and
+ *  `parseVaultDetails` reads each result by position anyway. */
 export const vaultDetailContracts = (vault: Address) =>
-  VAULT_DETAIL_READS.map((functionName) => ({ address: vault, abi: openVaultAbi, functionName }) as const);
+  VAULT_DETAIL_READS.map((functionName) => ({ address: vault, abi: openVaultAbi as Abi, functionName }));
 
 type Read = { status: 'success'; result: unknown } | { status: 'failure'; error: unknown };
 
 /** VaultDetails from the results of `vaultDetailContracts`; null until `state` is read. */
 export function parseVaultDetails(data: readonly Read[] | undefined): VaultDetails | null {
   if (!data || data[2]?.status !== 'success') return null;
-  const result = <T>(i: number, fallback: T) => (data[i].status === 'success' ? (data[i].result as T) : fallback);
+  const result = <T>(i: number, fallback: T) => (data[i]?.status === 'success' ? (data[i].result as T) : fallback);
+  // The probe: only the referral platform's vaults keep the platform entry fee in millionths.
+  const referralPlatform = data[15]?.status === 'success';
   return {
     name: result(0, ''),
     symbol: result(1, ''),
@@ -51,8 +61,13 @@ export function parseVaultDetails(data: readonly Read[] | undefined): VaultDetai
     maxOrderNotionalBps: result(12, 0),
     builder: result(13, zeroAddress as Address),
     markets: result<readonly [readonly number[], ...unknown[]] | null>(14, null)?.[0] ?? [],
-    platformEntryFeePpm: result(15, 0),
+    // An earlier vault's fee in basis points, shown in the same unit (1 bp = 100 ppm).
+    platformEntryFeePpm: referralPlatform ? result(15, 0) : result(18, 0) * 100,
     lockupSeconds: result(16, 0),
     liquidityBufferBps: result(17, 0),
+    builderMaxFeeRate: Number(result<bigint | number>(19, 0)),
+    referrerBuilder: result(20, zeroAddress as Address),
+    referrerBuilderMaxFeeRate: Number(result<bigint | number>(21, 0)),
+    features: vaultFeatures(referralPlatform),
   };
 }
