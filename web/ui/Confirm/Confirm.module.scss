@@ -29,7 +29,10 @@
   display: flex;
   flex-direction: column;
   gap: variables.$space3;
+  // The Terms are taller than a phone's screen: the panel scrolls, or the buttons at its end cannot be reached.
+  max-height: calc(100dvh - 48px);
   padding: variables.$space5;
+  overflow: auto;
   border-radius: variables.$radius;
   border: 1px solid variables.$border;
   background: variables.$surface;
@@ -58,7 +61,8 @@
   margin-top: variables.$space2;
 
   button {
-    height: 38px;
+    min-height: 38px;
+    padding: variables.$space1 variables.$space2;
     border-radius: variables.$radiusS;
     font-size: variables.$textSizeS;
     font-weight: variables.$weightSemibold;
