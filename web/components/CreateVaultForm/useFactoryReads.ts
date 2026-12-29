@@ -76,15 +76,17 @@ export function useFactoryReads() {
     [spotList.data, spotOracles.data],
   );
 
+  // Ranges follow what the platform currently allows new vaults (VaultFactory.limits).
+  const limit = useMemo(() => readLimits(limits.data), [limits.data]);
+
   return {
     factory,
     creationFee: creationFee.data,
     minCoreGas: minCoreGas.data,
     platformShare: platformShare.data,
-    // Ranges follow what the platform currently allows new vaults (VaultFactory.limits).
-    limit: readLimits(limits.data),
-    // The leader's minimum share starts at what the platform requires (Platform settings); the leader may raise it.
-    platformFloor: limits.data ? limits.data.minLeaderShareBps / 100 : null,
+    limit,
+    /** `limit` is the platform's own, not the fallback shown until it is read. */
+    limitsRead: limits.data !== undefined,
     allowedHip3,
     allowedSpots,
   };

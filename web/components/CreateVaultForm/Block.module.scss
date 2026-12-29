@@ -1,0 +1,422 @@
+@use '@/styles/variables';
+@use '@/styles/mixins';
+
+// ---------- A question of the form: open under its title, or a row to open ----------
+
+.block {
+  min-width: 0;
+  // Under the page's own header when it is scrolled to.
+  scroll-margin-top: 92px;
+
+  h2 {
+    font-size: variables.$textSizeML;
+    font-weight: variables.$weightSemibold;
+    line-height: 1.3;
+  }
+}
+
+.title {
+  display: block;
+  margin-bottom: variables.$space3;
+}
+
+.row {
+  display: none;
+  align-items: center;
+  gap: variables.$space3;
+  width: 100%;
+  min-height: 62px;
+  padding: variables.$space2 0;
+  border: 0;
+  background: none;
+  color: variables.$text;
+  font: inherit;
+  font-size: variables.$textSizeM;
+  font-weight: variables.$weightMedium;
+  text-align: left;
+  cursor: pointer;
+}
+
+.value {
+  flex: 1;
+  min-width: 0;
+  color: variables.$textMuted;
+  font-size: variables.$textSizeS;
+  font-weight: variables.$weightRegular;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+
+.asks {
+  color: variables.$warning;
+}
+
+.chevron {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  margin: 0 3px;
+  border: solid variables.$textMuted;
+  border-width: 0 1.5px 1.5px 0;
+  transform: translateY(-2px) rotate(45deg);
+
+  .open & {
+    transform: translateY(2px) rotate(225deg);
+  }
+}
+
+.body {
+  display: grid;
+  gap: variables.$space3;
+  justify-items: start;
+
+  > * {
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  > :not(button, dialog) {
+    width: 100%;
+  }
+}
+
+@mixin folded {
+  border-top: 1px solid var(--app-line2);
+
+  &:last-child {
+    border-bottom: 1px solid var(--app-line2);
+  }
+
+  .title {
+    display: none;
+  }
+
+  .row {
+    display: flex;
+  }
+
+  .body {
+    display: none;
+    padding-bottom: variables.$space5;
+  }
+
+  &.open .body {
+    display: grid;
+  }
+}
+
+.folds {
+  @include folded;
+}
+
+.rows {
+  @media (max-width: 899px) {
+    @include folded;
+  }
+}
+
+.block:not(.rows) {
+  @media (max-width: 899px) {
+    margin-bottom: variables.$space5;
+  }
+}
+
+// ---------- Answers as cards ----------
+
+.choices {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+
+  @include mixins.mobile {
+    gap: variables.$space2;
+  }
+}
+
+.wide {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+
+  @include mixins.mobile {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.choice {
+  position: relative;
+  display: grid;
+  align-content: start;
+  gap: 3px;
+  padding: variables.$space3 variables.$space3 variables.$space3 15px;
+  border: 1px solid variables.$border;
+  border-radius: variables.$radiusS;
+  background: variables.$surfaceRaised;
+  cursor: pointer;
+
+  // The radio button lies over the whole card, so a finger hits it anywhere and the keyboard moves as usual.
+  input {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    opacity: 0;
+    cursor: inherit;
+  }
+
+  b {
+    font-weight: variables.$weightSemibold;
+  }
+
+  span {
+    color: variables.$textMuted;
+    font-size: variables.$textSizeXS;
+    line-height: 1.45;
+  }
+
+  small {
+    margin-top: variables.$space1;
+    color: var(--app-faint);
+    font-size: variables.$textSize2XS;
+  }
+
+  &:hover {
+    border-color: color-mix(in srgb, variables.$accent 45%, variables.$border);
+  }
+
+  &:has(input:checked) {
+    border-color: variables.$accent;
+    background: var(--app-accent-wash);
+  }
+
+  &:has(input:focus-visible) {
+    outline: 2px solid variables.$accent;
+    outline-offset: 2px;
+  }
+
+  @include mixins.mobile {
+    padding: 12px 11px;
+  }
+}
+
+.note {
+  color: variables.$textMuted;
+  font-size: variables.$textSizeXS;
+}
+
+.warn {
+  color: variables.$warning;
+}
+
+.tickers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px variables.$space3;
+  color: variables.$textMuted;
+  font-family: var(--app-mono);
+  font-size: variables.$textSizeXS;
+
+  span:nth-child(-n + 4) {
+    color: variables.$text;
+  }
+}
+
+// ---------- Fine-tuning ----------
+
+.fine {
+  > summary {
+    width: fit-content;
+    padding: variables.$space1 0;
+    color: variables.$accent;
+    cursor: pointer;
+  }
+
+  > div {
+    display: grid;
+    gap: variables.$space4;
+    padding-top: variables.$space3;
+  }
+}
+
+.tune {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0 variables.$space3;
+
+  output {
+    font-family: var(--app-mono);
+    font-size: variables.$textSizeXS;
+    text-align: right;
+  }
+
+  > :nth-child(n + 3) {
+    grid-column: 1 / -1;
+  }
+}
+
+// ---------- The fee and who gets what ----------
+
+.fee {
+  color: variables.$textMuted;
+
+  b {
+    margin-right: variables.$space1;
+    color: variables.$text;
+    font-family: var(--app-mono);
+    font-size: variables.$textSizeXL;
+    font-weight: variables.$weightMedium;
+    letter-spacing: -0.04em;
+  }
+}
+
+.split {
+  display: grid;
+  gap: variables.$space2;
+  color: variables.$textMuted;
+  font-size: variables.$textSizeXS;
+
+  > div {
+    display: flex;
+    gap: 2px;
+    height: 8px;
+  }
+
+  i {
+    flex: 0 1 0;
+    border-radius: variables.$radiusTiny;
+  }
+
+  ul {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px variables.$space4;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  li {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+
+    &::before {
+      content: '';
+      width: 8px;
+      height: 8px;
+      border-radius: variables.$radiusTiny;
+    }
+  }
+
+  b {
+    color: variables.$text;
+    font-family: var(--app-mono);
+    font-weight: variables.$weightRegular;
+  }
+
+  @each $part, $colour in ('depositor': var(--app-faint), 'leader': variables.$accent, 'platform': variables.$info) {
+    i[data-part='#{$part}'],
+    li[data-part='#{$part}']::before {
+      background: $colour;
+    }
+  }
+}
+
+// ---------- The deposit ----------
+
+.seed {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: variables.$space2;
+
+  @include mixins.mobile {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.amount {
+  display: flex;
+  align-items: center;
+  gap: variables.$space2;
+  height: 56px;
+  padding: 0 variables.$space4;
+  border: 1px solid variables.$border;
+  border-radius: variables.$radiusS;
+  background: variables.$surfaceRaised;
+  color: variables.$textMuted;
+  cursor: text;
+
+  &:focus-within {
+    border-color: variables.$accent;
+  }
+
+  input {
+    flex: 1;
+    min-width: 0;
+    height: 100%;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: variables.$text;
+    font-family: var(--app-mono);
+    font-size: variables.$textSizeL;
+    letter-spacing: -0.03em;
+
+    &:focus {
+      outline: none;
+    }
+  }
+}
+
+.quick {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+
+  button {
+    flex: 1;
+    height: 40px;
+    padding: 0 variables.$space3;
+    border: 1px solid variables.$border;
+    border-radius: variables.$radiusS;
+    background: none;
+    color: variables.$text;
+    font-family: var(--app-mono);
+    font-size: variables.$textSizeXS;
+    white-space: nowrap;
+    cursor: pointer;
+
+    &:hover {
+      border-color: variables.$accent;
+    }
+  }
+}
+
+// ---------- The other terms ----------
+
+.term {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 132px;
+  align-items: center;
+  gap: variables.$space3;
+
+  small {
+    display: block;
+    color: var(--app-faint);
+    font-size: variables.$textSize2XS;
+  }
+
+  select {
+    width: 100%;
+    height: 44px;
+    padding: 0 variables.$space3;
+    border: 1px solid variables.$border;
+    border-radius: variables.$radiusS;
+    background: variables.$surfaceRaised;
+    color: variables.$text;
+    font: inherit;
+
+    &[data-changed] {
+      border-color: variables.$accent;
+    }
+  }
+}

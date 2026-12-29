@@ -1,0 +1,236 @@
+@use '@/styles/variables';
+@use '@/styles/mixins';
+
+.head {
+  margin-bottom: variables.$space5;
+
+  // Over the one column the page has here (CreateVaultForm .columns).
+  @media (max-width: 1240px) {
+    max-width: 720px;
+    margin-inline: auto;
+  }
+
+  button {
+    margin-bottom: variables.$space2;
+    padding: variables.$space1 0;
+    border: 0;
+    background: none;
+    color: variables.$accent;
+    font: inherit;
+    cursor: pointer;
+
+    &:hover {
+      text-decoration: underline;
+    }
+  }
+}
+
+.title {
+  font-size: variables.$textSizeXL;
+  font-weight: variables.$weightSemibold;
+  letter-spacing: -0.02em;
+  line-height: 1.15;
+
+  // Focused by the page itself, so a screen reader starts here.
+  &:focus {
+    outline: none;
+  }
+
+  @include mixins.mobile {
+    font-size: variables.$textSizeL;
+  }
+}
+
+.lead {
+  margin-top: variables.$space2;
+  color: variables.$textMuted;
+
+  a {
+    color: variables.$accent;
+  }
+}
+
+.name {
+  font-size: variables.$textSizeL;
+  font-weight: variables.$weightSemibold;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+
+// ---------- What is locked, what is not ----------
+
+.locked,
+.free {
+  > h2 {
+    font-size: variables.$textSizeML;
+    font-weight: variables.$weightSemibold;
+  }
+
+  > p {
+    color: variables.$textMuted;
+    font-size: variables.$textSizeXS;
+  }
+
+  @media (max-width: 899px) {
+    margin-top: variables.$space5;
+  }
+}
+
+.locked {
+  dl {
+    margin: variables.$space3 0 0;
+
+    > div {
+      display: grid;
+      grid-template-columns: 132px minmax(0, 1fr) auto;
+      gap: variables.$space1 variables.$space3;
+      padding: variables.$space3 0;
+      border-top: 1px solid var(--app-line2);
+
+      @include mixins.mobile {
+        grid-template-columns: minmax(0, 1fr) auto;
+      }
+    }
+  }
+
+  dt {
+    color: variables.$textMuted;
+
+    @include mixins.mobile {
+      grid-column: 1 / -1;
+      font-size: variables.$textSizeXS;
+    }
+  }
+
+  dd {
+    margin: 0;
+    overflow-wrap: anywhere;
+  }
+
+  small {
+    display: block;
+    color: var(--app-faint);
+    font-size: variables.$textSize2XS;
+  }
+
+  button {
+    align-self: start;
+    // Taller than the word, so a finger finds it.
+    margin: -10px 0;
+    padding: 10px 0 10px variables.$space3;
+    border: 0;
+    background: none;
+    color: variables.$accent;
+    font: inherit;
+    cursor: pointer;
+
+    &:hover {
+      text-decoration: underline;
+    }
+  }
+}
+
+.free ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: variables.$space3 0 0;
+  padding: 0;
+  list-style: none;
+
+  li {
+    padding: variables.$space1 variables.$space2;
+    border: 1px solid var(--app-line2);
+    border-radius: variables.$radiusChip;
+    color: variables.$textMuted;
+    font-size: variables.$textSizeXS;
+  }
+}
+
+.fix {
+  display: grid;
+  justify-items: start;
+  gap: variables.$space2;
+  padding: variables.$space3 variables.$space4;
+  border-radius: variables.$radiusS;
+  background: var(--app-warn-wash);
+  scroll-margin-top: 92px;
+}
+
+// ---------- What the wallet asks ----------
+
+.steps {
+  display: grid;
+  gap: variables.$space3;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+
+  li {
+    display: grid;
+    grid-template-columns: 26px minmax(0, 1fr);
+    gap: variables.$space3;
+    line-height: 1.4;
+
+    > span {
+      display: grid;
+      place-items: center;
+      width: 26px;
+      height: 26px;
+      border: 1px solid variables.$border;
+      border-radius: 50%;
+      color: variables.$textMuted;
+      font-family: var(--app-mono);
+      font-size: variables.$textSize2XS;
+    }
+  }
+
+  b {
+    display: block;
+    font-weight: variables.$weightMedium;
+  }
+
+  small {
+    display: block;
+    color: var(--app-faint);
+    font-size: variables.$textSize2XS;
+  }
+
+  [data-state='done'] > span {
+    border-color: variables.$accent;
+    background: variables.$accent;
+    color: variables.$accentInk;
+  }
+
+  [data-state='now'] > span {
+    border-color: variables.$accent;
+    color: variables.$accent;
+  }
+
+  [data-state='halted'] > span {
+    border-color: variables.$warning;
+    color: variables.$warning;
+  }
+}
+
+.making {
+  display: grid;
+  gap: variables.$space5;
+  max-width: 560px;
+  margin: 0 auto;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: variables.$space2;
+
+  > * {
+    min-height: 50px;
+
+    @include mixins.mobile {
+      flex: 1 1 100%;
+    }
+  }
+}

@@ -391,12 +391,21 @@ seconds at most; without an answer the vault's address stands for its name. Any 
 
 ### 1.7 Create `/create` (`components/CreateVaultForm/*`)
 
-Fields: mode (`ModeChoice`), name, symbol, fees (`FeeBlock`), rules (`RuleRows`: lock-up, min share, buffer, drawdown
-stop off by default), markets + exposure (`MarketsBlock`, `MarketPicker`, `ExposureField`; public only), initial API
-key address generated in the browser (api), seed (`SeedBlock`), gas HYPE. Reads: `VaultFactory.limits()`, `minSeed`,
-`creationFee`, `minCoreGas`, `spotMarkets()`, `hip3Dexes()` (`useFactoryReads.ts`); writes `approve` + `createVault`
-(`useCreateVault.ts:60-93`). Gap: no explanation at creation that an API vault will need to "add a dex" before trading
-HIP-3, or "track" HLP before depositing there (section 3).
+Two screens, then the wallet. Settings (`Settings.tsx`): the name and symbol on the vault's own ink (`NameHero`), the
+mode (`KindBlock`), markets and limits (`MarketsBlock` with `MarketsDialog`, `RiskBlock`; public) or the trading key and
+the stop (`KeyBlock`, `StopBlock`; api), the fee (`FeeBlock`), the seed (`SeedBlock`) and the rest (`TermsBlock`:
+lock-up, entry and close fee, min share, buffer, close slippage). Every value starts at one that works; on a phone each
+block is a row to open. What the presets mean is in `draft.ts`. The draft is kept in this browser (`useCreateDraft`,
+never a key), and so is every creation the wallet is asked for, for a day (`pendingCreation.ts`; the key made for it
+apart, under its own address). Until the end of one is known, after a reload and in another tab too, the wallet is not
+asked for a second vault. Its vault is found by the receipt, or in the factory's list, read every few seconds
+(`findMade.ts`): the wallet's answer is lost with the page, and a transaction sped up in the wallet has another hash.
+Review (`Review.tsx`, `/create#review`): what is locked, what is not, what it costs, what the wallet lacks and what it
+will ask (`useConfirmations`). Then `MakingScreen` follows the confirmations: Terms, `approve`, big blocks,
+`createVault`, and `activate` for an API vault (`useCreateVault.ts`). Reads: `VaultFactory.limits()`, `minSeed`,
+`creationFee`, `minCoreGas`, `spotMarkets()`, `hip3Dexes()` (`useFactoryReads.ts`), the transaction count of the factory
+for the address the vault will have, which its ink is drawn from (`useNextVault.ts`). Gap: no explanation at creation
+that an API vault will need to "add a dex" before trading HIP-3, or "track" HLP before depositing there (section 3).
 
 Creation ends on `/vault/<addr>/created` (`components/VaultCreated/*`, for the vault's leader; anyone else lands on the
 vault's page): the share card to post (`ShareCard`, the name and headline as typed), the setup list with the signature
@@ -465,15 +474,15 @@ docs page as source before building on it. `userRateLimit` concerns the exchange
 | Parameter                                                            | Public | API                                                                                   | In UI                                                       | Understandable | Missing                                                                                                           |
 | -------------------------------------------------------------------- | ------ | ------------------------------------------------------------------------------------- | ----------------------------------------------------------- | -------------- | ----------------------------------------------------------------------------------------------------------------- |
 | `name`, `symbol`                                                     | yes    | yes                                                                                   | Create form; everywhere                                     | yes            | —                                                                                                                 |
-| `mode`                                                               | Strict | Agent                                                                                 | `ModeChoice`, `ModeCompare`                                 | yes            | —                                                                                                                 |
+| `mode`                                                               | Strict | Agent                                                                                 | `KindBlock`, `ModeCompare`                                  | yes            | —                                                                                                                 |
 | `performanceFeeBps`, `entryFeeBps`, `closeFeeBps`                    | yes    | yes                                                                                   | `FeeBlock`; Terms tab; Studio Settings                      | yes            | —                                                                                                                 |
-| `minLeaderShareBps`                                                  | yes    | yes                                                                                   | `RuleRows`; Terms; Studio "Your stake"                      | yes            | —                                                                                                                 |
-| `maxDrawdownBps` (10,000 = off; site default off)                    | yes    | yes                                                                                   | `RuleRows`; Terms "Drawdown stop"                           | yes            | —                                                                                                                 |
+| `minLeaderShareBps`                                                  | yes    | yes                                                                                   | `TermsBlock`; Terms; Studio "Your stake"                    | yes            | —                                                                                                                 |
+| `maxDrawdownBps` (10,000 = off; site default off)                    | yes    | yes                                                                                   | `RiskBlock`, `StopBlock`; Terms "Drawdown stop"             | yes            | —                                                                                                                 |
 | `closeSlippageBps`                                                   | yes    | shown only for Strict in Terms (`FactsheetTabs.tsx:312`) although API vaults store it | Terms (public)                                              | partly         | API vault's value is hidden; harmless (Agent mode charges `closeFeeBps + takerFeeBps`, ARCHITECTURE "Withdrawal") |
-| `priceBandBps`, `maxOrderNotionalBps`, `markets[]`, `maxExposureBps` | yes    | ignored                                                                               | `MarketsBlock`, `ExposureField`; Terms; Studio Trading      | yes            | —                                                                                                                 |
+| `priceBandBps`, `maxOrderNotionalBps`, `markets[]`, `maxExposureBps` | yes    | ignored                                                                               | `MarketsBlock`, `RiskBlock`; Terms; Studio Trading          | yes            | —                                                                                                                 |
 | `initialAgent`                                                       | —      | yes (0 = later)                                                                       | key generated in browser (`CreateVaultForm`), `ApiKeyPanel` | yes            | —                                                                                                                 |
-| `lockupSeconds`, `liquidityBufferBps`                                | yes    | yes                                                                                   | `RuleRows`; Terms                                           | yes            | —                                                                                                                 |
-| seed, gas HYPE (`msg.value − creationFee ≥ minCoreGas`)              | yes    | yes                                                                                   | `SeedBlock`, gas field                                      | yes            | HYPE left on the account is never shown afterwards (section 3.2 `fundCoreGas`)                                    |
+| `lockupSeconds`, `liquidityBufferBps`                                | yes    | yes                                                                                   | `TermsBlock`; Terms                                         | yes            | —                                                                                                                 |
+| seed, gas HYPE (`msg.value − creationFee ≥ minCoreGas`)              | yes    | yes                                                                                   | `SeedBlock`                                                 | yes            | HYPE left on the account is never shown afterwards (section 3.2 `fundCoreGas`)                                    |
 
 ### 3.2 Leader actions after creation (`OpenVaultOps.sol`, stubs with NatSpec in `OpenVault.sol:220-358`)
 

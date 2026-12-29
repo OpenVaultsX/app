@@ -79,13 +79,15 @@ const RelayCard: React.FC<{ href: string; title: string; subtitle: string; prima
 type Props = {
   /** `button`: a full-width secondary button; `link`: an inline text action. */
   variant?: 'button' | 'link';
+  /** What the button or link says where the page knows what is short; "Add from any chain" otherwise. */
+  label?: string;
 };
 
 /**
  * "Add funds to HyperEVM": what HyperEVM is, the wallet's USDC and HYPE there, and Relay opened on HyperEVM with the
  * wallet as recipient. The local devnet gets the faucet instead, testnet a pointer to Hyperliquid's faucet.
  */
-const FundWallet: React.FC<Props> = ({ variant = 'button' }) => {
+const FundWallet: React.FC<Props> = ({ variant = 'button', label }) => {
   const t = useTranslations('Funding');
   const dialog = useRef<HTMLDialogElement>(null);
   const { address, usdc, hype } = useHyperEvmBalances();
@@ -99,7 +101,7 @@ const FundWallet: React.FC<Props> = ({ variant = 'button' }) => {
           className={styles.link}
           onClick={open}
         >
-          {t('openLink')}
+          {label ?? t('openLink')}
         </button>
       ) : (
         <Button
@@ -107,7 +109,7 @@ const FundWallet: React.FC<Props> = ({ variant = 'button' }) => {
           fullwidth
           onClick={open}
         >
-          {t('open')}
+          {label ?? t('open')}
         </Button>
       )}
       <dialog

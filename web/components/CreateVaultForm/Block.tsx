@@ -1,0 +1,53 @@
+'use client';
+
+import React from 'react';
+import clsx from 'clsx';
+
+import type { BlockKey } from './draft';
+import { spotId } from './pointTo';
+import styles from './Block.module.scss';
+
+type Props = {
+  at: BlockKey;
+  title: string;
+  /** On a phone the block is a row until it is opened: what it is and what it is set to. Without them it stays open. */
+  row?: string;
+  value?: string;
+  /** The value is missing. */
+  asks?: boolean;
+  /** A row on a wide screen too. */
+  folds?: boolean;
+  open?: boolean;
+  onOpen?: (open: boolean) => void;
+  children: React.ReactNode;
+};
+
+/** One question of the create form. A wide screen shows it open under its title; a phone shows a row to open. */
+const Block: React.FC<Props> = ({ at, title, row, value, asks, folds, open = false, onOpen, children }) => (
+  <section
+    id={spotId(at)}
+    className={clsx(styles.block, row && styles.rows, folds && styles.folds, open && styles.open)}
+  >
+    <h2>
+      <span className={styles.title}>{title}</span>
+      {row ? (
+        <button
+          type="button"
+          className={styles.row}
+          aria-expanded={open}
+          onClick={() => onOpen?.(!open)}
+        >
+          <span>{row}</span>
+          <span className={clsx(styles.value, asks && styles.asks)}>{value}</span>
+          <span
+            className={styles.chevron}
+            aria-hidden="true"
+          />
+        </button>
+      ) : null}
+    </h2>
+    <div className={styles.body}>{children}</div>
+  </section>
+);
+
+export default Block;

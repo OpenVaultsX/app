@@ -29,8 +29,16 @@ function useWallets(connectors: readonly Connector[]) {
 
 const DISCONNECTED = { address: undefined, chainId: undefined, isConnected: false, status: 'disconnected' } as const;
 
-const ConnectButton: React.FC = () => {
+type Props = {
+  /** As a page's main button: full width, with what it opens under it (`down`) or, from a bar at the bottom of the
+   *  screen, over it (`up`). */
+  main?: 'down' | 'up';
+};
+
+const ConnectButton: React.FC<Props> = ({ main }) => {
   const t = useTranslations('Wallet');
+  const look = main ? ({ size: 'medium', fullwidth: true } as const) : ({ size: 'small' } as const);
+  const rootClass = clsx(styles.root, main && styles.main, main === 'up' && styles.up);
   // While React hydrates, the wallet the server saw (none): wagmi may already have restored it from localStorage.
   const hydrated = useHydrated();
   const account = useAccount();
@@ -89,7 +97,7 @@ const ConnectButton: React.FC = () => {
   if (restoring && patient) {
     return (
       <Button
-        size="small"
+        {...look}
         theme="secondary"
         loading
       >
@@ -107,10 +115,10 @@ const ConnectButton: React.FC = () => {
     return (
       <div
         ref={root}
-        className={styles.root}
+        className={rootClass}
       >
         <Button
-          size="small"
+          {...look}
           loading={isPending}
           aria-haspopup={wallets.length !== 1 ? 'menu' : undefined}
           aria-expanded={wallets.length !== 1 ? open : undefined}
@@ -157,10 +165,10 @@ const ConnectButton: React.FC = () => {
 
   if (chainId !== chain.id) {
     return (
-      <div className={styles.root}>
+      <div className={rootClass}>
         <Button
-          size="small"
-          theme="danger"
+          {...look}
+          theme={main ? 'primary' : 'danger'}
           loading={isSwitching}
           onClick={() => {
             resetSwitch();

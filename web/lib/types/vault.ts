@@ -2,6 +2,7 @@ import { z } from 'zod';
 import type { Address } from 'viem';
 
 import { factoryConstants } from '@/lib/contracts/generated/constants';
+import { byteLength } from '@/lib/types/profile';
 import { usdcToNumber } from '@/lib/utils/format';
 
 /** Which way money goes in a deposit/withdraw form. */
@@ -35,7 +36,11 @@ export const EXPOSURE_NONE_X = Number(factoryConstants.NO_EXPOSURE_CAP_BPS) / BP
 /** Limits mirror VaultFactory validation so the form fails before the transaction does. */
 export const createVaultSchema = z
   .object({
-    name: z.string().trim().min(1).max(NAME_MAX),
+    name: z
+      .string()
+      .trim()
+      .min(1)
+      .refine((name) => byteLength(name) <= NAME_MAX),
     symbol: z
       .string()
       .trim()
@@ -82,6 +87,24 @@ export const createVaultSchema = z
   });
 
 export type CreateVaultFormValues = z.infer<typeof createVaultSchema>;
+
+/** Where a Public vault's market list comes from: the most traded perps today, the majors, or ticked one by one. */
+export const MARKET_LISTS = ['top', 'majors', 'own'] as const;
+export type MarketList = (typeof MARKET_LISTS)[number];
+
+/** The create form's draft: what is sent, and how the leader picked it (kept with the draft, not sent). */
+export const createDraftSchema = createVaultSchema.and(
+  z.object({
+    marketList: z.enum(MARKET_LISTS),
+    /** The list ticked one by one, kept while another one is chosen. */
+    ownMarkets: z.array(z.number().int().min(0)),
+    /** The share symbol was typed, not taken from the name. */
+    ownSymbol: z.boolean(),
+    /** API vault: the leader brings a key (its address is `initialAgent`) instead of one made with the vault. */
+    ownKey: z.boolean(),
+  }),
+);
+export type CreateDraft = z.infer<typeof createDraftSchema>;
 
 /** Argument for VaultFactory.createVault's VaultParams struct. */
 export type VaultParamsArg = {
