@@ -339,17 +339,7 @@ contract OpenVaultQueue is OpenVaultBase {
             (closed, sent) = (r.notional, r.sent);
             withdrawals[id].tried = true;
         } else {
-            for (uint256 i = 0; i < markets.length; i++) {
-                if (_closedInRound[id][markets[i]] == round) continue;
-                _closedInRound[id][markets[i]] = round;
-                closed += CoreOrders.closePerp(markets[i], num, den, band, _left(need, closed), false);
-            }
-            // A round that closes nothing while perp positions are open cannot make the withdrawal overdue.
-            if (closed > 0 || CoreValuation.perpNotional(_perpDexes) == 0) withdrawals[id].tried = true;
-            if (_restClosedInRound[id] != round) {
-                _restClosedInRound[id] = round;
-                closed += CoreOrders.closeRest(_trackedSpots, _coreVaults, num, den, band, _left(need, closed));
-            }
+            closed = _closeListed(id, markets, round, num, den, band, need);
         }
         if (sent) {
             closeSends++;
@@ -359,10 +349,39 @@ contract OpenVaultQueue is OpenVaultBase {
         return true;
     }
 
-    /// @dev What an Agent-mode retry round still has to send after `closed` of its `need` (within one call: its
-    ///      markets come as the caller lists them).
-    function _left(uint256 need, uint256 closed) internal pure returns (uint256) {
-        return need > closed ? need - closed : 0;
+    /// @dev Agent mode: closes `num / den` of the listed markets not yet closed for `id` in `round`, within `band`, and
+    ///      the tracked tokens and HyperCore vaults once per round; returns the notional sent. A slice under the
+    ///      exchange minimum is grown to it only while the round's sends so far are short of `need`: this call's and
+    ///      its earlier calls' (`_roundSent`; review 7: the markets may come over several calls, each listing some, so
+    ///      a per-call bound let every perp's slice grow for a shortfall of a few USD).
+    function _closeListed(
+        uint256 id,
+        uint32[] calldata markets,
+        uint32 round,
+        uint256 num,
+        uint256 den,
+        uint256 band,
+        uint256 need
+    ) internal returns (uint256 closed) {
+        bool first = _restClosedInRound[id] != round;
+        uint256 sent = first ? 0 : _roundSent[id];
+        for (uint256 i = 0; i < markets.length; i++) {
+            if (_closedInRound[id][markets[i]] == round) continue;
+            _closedInRound[id][markets[i]] = round;
+            closed += CoreOrders.closePerp(markets[i], num, den, band, _left(need, sent + closed), false);
+        }
+        // A round that closes nothing while perp positions are open cannot make the withdrawal overdue.
+        if (closed > 0 || CoreValuation.perpNotional(_perpDexes) == 0) withdrawals[id].tried = true;
+        if (first) {
+            _restClosedInRound[id] = round;
+            closed += CoreOrders.closeRest(_trackedSpots, _coreVaults, num, den, band, _left(need, sent + closed));
+        }
+        if (need != 0) _roundSent[id] = uint64(Math.min(sent + closed, type(uint64).max));
+    }
+
+    /// @dev What a retry round still has to send after `sent` of its `need` (0 once covered).
+    function _left(uint256 need, uint256 sent) internal pure returns (uint256) {
+        return need > sent ? need - sent : 0;
     }
 
     /// @dev Strict mode: closes `num / den` of the active markets and tokens not yet walked for `id` in `round`, at

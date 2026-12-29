@@ -347,6 +347,12 @@ abstract contract OpenVaultBase is IOpenVault, ERC20, Initializable, ReentrancyG
     uint16 public referralPerfShareBps;
     uint64 public leaderReferrerUntil;
     uint16 public referralTradeShareBps;
+    /// @dev Agent mode: notional (USDC, 6 decimals) the current retry round's calls have sent so far for the
+    ///      withdrawal, what `CloseArgs.need` is measured against over all of them (as `RoundWalk.sent` is in a strict
+    ///      vault). Read as 0 at a round's first call (the one that sets `_restClosedInRound`), so a new round never
+    ///      sees an old one's sends.
+    mapping(uint256 id => uint64 sent) internal _roundSent;
+
     // The checks live in functions so each modifier use costs a jump, not a copy (the contract is near 24 KB).
     modifier onlyLeader() {
         _onlyLeader();
