@@ -18,3 +18,5 @@ export type FundingInput = { address: Address; fromMs: number };
 export type PositionsInput = { address: Address };
 export type SeriesInput = VaultRef & { metric: SeriesMetric };
 export type PlatformInput = Record<string, never>;
+/** Trades newest first: the large ones of every vault, or one vault's (`all`: every trade of it, not only the large). */
+export type TradesInput = { limit: number; vault?: Address; all?: boolean; perVault?: number };

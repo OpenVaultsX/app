@@ -7,6 +7,7 @@ import {
   isProtocolVault,
   type Rankable,
   topThisMonth as rankTop,
+  topThisWeek as rankTopWeek,
   vaultOfTheWeek as rankVotw,
   votwOf,
 } from '@/lib/math/ranking';
@@ -134,6 +135,10 @@ export const hasMonth = (v: VaultStats) => rankHasMonth({ ageDays: v.ageDays, mo
 /** Top this month: the six best 30-day returns among vaults with a month of record and at least RANKED_MIN_TVL. */
 export const topThisMonth = (vaults: readonly VaultStats[], count = 6) =>
   rankTop(vaults.map(rankable), count).map((r) => r.stats);
+
+/** This week: the six best 7-day returns among vaults with a week of record and at least RANKED_MIN_TVL. */
+export const topThisWeek = (vaults: readonly VaultStats[], count = 6) =>
+  rankTopWeek(vaults.map(rankable), count).map((r) => r.stats);
 
 /** The curated lists: best month; smallest drawdown among vaults of 60+ days not losing this month; highest leader
  *  stake; under 100 days, newest first. */

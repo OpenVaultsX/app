@@ -1,7 +1,14 @@
 'use client';
 
-import { useEffect, useMemo } from 'react';
-import { useInfiniteQuery, useQueries, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
+import { useEffect, useMemo, useState } from 'react';
+import {
+  useInfiniteQuery,
+  useQueries,
+  useQuery,
+  useQueryClient,
+  type InfiniteData,
+  type QueryClient,
+} from '@tanstack/react-query';
 import type { Address, PublicClient } from 'viem';
 import { useConfig, usePublicClient } from 'wagmi';
 import { readContractQueryOptions, readContractsQueryOptions } from 'wagmi/query';
@@ -23,17 +30,20 @@ import { accountKeys, readAccount } from '@/lib/vaults/sources/account';
 
 import {
   activityEntity,
+  configuredSources,
   depositorsEntity,
   fillsEntity,
   fundingEntity,
   platformEntity,
   positionsEntity,
   seriesEntity,
+  tradesEntity,
   vaultEntity,
   vaultsEntity,
 } from './entities';
 import { indexerClient } from './indexer/client';
-import type { VaultsInput } from './inputs';
+import { tradeRow } from './indexer/sources';
+import type { TradesInput, VaultsInput } from './inputs';
 import type {
   ActivityItem,
   DepositorRow,
@@ -43,12 +53,22 @@ import type {
   PositionRow,
   Series,
   SeriesMetric,
+  TradeRow,
   VaultRecord,
   VaultRef,
 } from './model';
-import { PagingLost, type Entity, type PageCursor, type PagedEntity, type ReadEnv, type SourceId } from './protocol';
+import {
+  PagingLost,
+  type Entity,
+  type PageCursor,
+  type PagedEntity,
+  type ReadEnv,
+  type ResolvedPage,
+  type SourceId,
+} from './protocol';
 import type { DirectReads } from './reads';
 import { resolve, resolvePage } from './resolver';
+import { mergeTrades, uniqueById } from './trades';
 
 /**
  * The entity hooks: the only way a component or page hook gets data (APP_MAP "Data sources"). Each is one react-query
@@ -362,6 +382,62 @@ export function useSeries(ref: VaultRef | undefined, metric: SeriesMetric): Enti
 /** The platform's totals. */
 export function usePlatform(): EntityState<PlatformSummary> {
   return useEntity(platformEntity, {}, { refetchInterval: 60_000 });
+}
+
+export type TradesState = PagedState<TradeRow> & {
+  /** This deployment has a source for trades (the indexer); without one the blocks are not rendered. */
+  served: boolean;
+  /** The live channel is open. */
+  live: boolean;
+};
+
+/**
+ * Trades newest first (the Discover feed: the large trades of every vault; a vault page: every trade of one vault),
+ * a page at a time, then live: the indexer's `trades` channel sends new rows and partial rows that grew, merged by
+ * id into the first page (lib/data/trades.ts). The page read refreshes every minute as a safety net.
+ */
+export function useTrades(input: TradesInput, options: { enabled?: boolean } = {}): TradesState {
+  const served = configuredSources.includes('indexer');
+  const enabled = served && (options.enabled ?? true);
+  const key = {
+    vault: input.vault?.toLowerCase() ?? null,
+    all: input.all ?? false,
+    perVault: input.perVault ?? null,
+    limit: input.limit,
+  };
+  const state = usePagedEntity(tradesEntity, input, { enabled, refetchInterval: 60_000, staleTime: 30_000, key });
+  const queryClient = useQueryClient();
+  const [live, setLive] = useState(false);
+  const vault = input.vault?.toLowerCase();
+  const all = input.all ?? false;
+  const queryKey = keyOf(['data', tradesEntity.name, keyOf(key)]);
+  useEffect(() => {
+    if (!enabled || !indexerClient) return;
+    const subscription = vault
+      ? all
+        ? { type: 'trades' as const, vault, all: true }
+        : { type: 'trades' as const, vault }
+      : { type: 'trades' as const };
+    return indexerClient.subscribe(
+      subscription,
+      (message) => {
+        if (message.channel !== 'trades') return;
+        const rows = message.data.map(tradeRow);
+        queryClient.setQueryData<InfiniteData<ResolvedPage<TradeRow>, PageCursor | null>>(
+          JSON.parse(queryKey) as unknown[],
+          (data) => {
+            if (!data || !data.pages.length) return data;
+            const [first, ...rest] = data.pages;
+            return { ...data, pages: [{ ...first, rows: mergeTrades(first.rows, rows) }, ...rest] };
+          },
+        );
+      },
+      setLive,
+    );
+  }, [enabled, vault, all, queryKey, queryClient]);
+  // A live row merged into the first page can come back in a later one ("more"): each trade is listed once.
+  const rows = useMemo(() => uniqueById(state.rows), [state.rows]);
+  return { ...state, rows, served, live };
 }
 
 export type { VaultRecord };

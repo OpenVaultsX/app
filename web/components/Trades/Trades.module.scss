@@ -1,0 +1,305 @@
+@use '@/styles/variables';
+
+// The trades table: the Discover table's geometry and type (components/Discover/Discover.module.scss .tbl), in the
+// app shell's tokens. Gains up, losses and sells down, a liquidation in the warning colour, as the terminal's history.
+
+.up {
+  color: variables.$positive;
+}
+
+.dn {
+  color: variables.$negative;
+}
+
+.warn {
+  color: variables.$warning;
+}
+
+.n {
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  white-space: nowrap;
+}
+
+// A burst still filling: its growing figures in the faint colour until it closes.
+.part {
+  color: var(--app-faint);
+}
+
+.coin {
+  font-family: var(--app-mono);
+  font-size: variables.$textSizeXS;
+  white-space: nowrap;
+}
+
+.lbl {
+  white-space: nowrap;
+}
+
+.mark {
+  margin-left: 6px;
+  font-size: variables.$textSize2XS;
+  color: var(--app-faint);
+}
+
+.tw {
+  overflow-x: auto;
+}
+
+.tbl {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: variables.$textSizeS;
+
+  th {
+    height: 36px;
+    padding: 0 12px;
+    border-bottom: 1px solid var(--app-line);
+    color: var(--app-faint);
+    font-size: variables.$textSize2XS;
+    font-weight: variables.$weightMedium;
+    text-align: left;
+    white-space: nowrap;
+
+    &.n {
+      text-align: right;
+    }
+  }
+
+  td {
+    height: 44px;
+    padding: 4px 12px;
+    border-bottom: 1px solid var(--app-line2);
+    vertical-align: middle;
+
+    &.n {
+      font-size: variables.$textSizeXS;
+    }
+
+    time {
+      font-variant-numeric: tabular-nums;
+      color: var(--app-faint);
+    }
+  }
+
+  th:first-child,
+  td:first-child {
+    padding-left: 0;
+  }
+
+  th:last-child,
+  td:last-child {
+    padding-right: 0;
+  }
+
+  tr:last-child td {
+    border-bottom: 0;
+  }
+}
+
+// The Discover column: denser rows, the size and price columns gone.
+.compact {
+  font-size: variables.$textSizeS;
+  // A narrow column: fixed widths for time, notional and PnL, the vault and the trade share the rest and cut with an
+  // ellipsis, so the table never grows wider than its block.
+  table-layout: fixed;
+
+  th:first-child {
+    width: 66px;
+  }
+
+  th:nth-last-child(-n + 2) {
+    width: 78px;
+  }
+
+  td {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  td {
+    height: 48px;
+    padding: 2px 10px;
+  }
+
+  th {
+    padding: 0 10px;
+    font-size: variables.$textSizeXS;
+  }
+
+  .vn {
+    min-width: 0;
+    gap: variables.$space2;
+
+    canvas,
+    img {
+      width: 24px;
+      height: 24px;
+    }
+
+    b {
+      max-width: 150px;
+      font-size: variables.$textSizeS;
+    }
+  }
+}
+
+.click {
+  cursor: pointer;
+
+  &:hover td {
+    background: color-mix(in srgb, variables.$text 2%, transparent);
+  }
+}
+
+.vn {
+  display: flex;
+  align-items: center;
+  gap: variables.$space3;
+  min-width: 170px;
+
+  canvas,
+  img {
+    width: 24px;
+    height: 24px;
+  }
+
+  a {
+    min-width: 0;
+    text-decoration: none;
+  }
+
+  b {
+    display: block;
+    overflow: hidden;
+    max-width: 220px;
+    font-weight: variables.$weightMedium;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+}
+
+.empty {
+  color: variables.$textMuted;
+}
+
+// Placeholders while the rows load: still blocks, no shimmer (as Discover's .sk).
+.sk {
+  display: block;
+  height: 14px;
+  margin: 10px 0;
+  border-radius: variables.$radiusChip;
+  background: var(--app-line2);
+}
+
+// A row that just arrived: one second of tint, then nothing. Still under reduced motion.
+.fresh td,
+.fresh > a,
+.fresh > .plain {
+  animation: tint 1s ease-out 1;
+
+  @media (prefers-reduced-motion: reduce) {
+    animation: none;
+  }
+}
+
+@keyframes tint {
+  from {
+    background: color-mix(in srgb, variables.$accent 14%, transparent);
+  }
+
+  to {
+    background: transparent;
+  }
+}
+
+/* ---------- Phones: two lines per row ---------- */
+
+.list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+
+  li {
+    border-bottom: 1px solid var(--app-line2);
+
+    &:last-child {
+      border-bottom: 0;
+    }
+  }
+
+  > li > a,
+  .plain {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 4px;
+    height: 52px;
+    color: variables.$text;
+    text-decoration: none;
+  }
+}
+
+.l1 {
+  display: flex;
+  gap: variables.$space3;
+  align-items: baseline;
+  font-size: variables.$textSizeS;
+
+  .lbl {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .n {
+    font-size: variables.$textSizeXS;
+  }
+}
+
+.l2 {
+  display: flex;
+  gap: variables.$space3;
+  font-size: variables.$textSize2XS;
+  color: var(--app-faint);
+
+  .who {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+
+  time {
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+.skRow {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  height: 52px;
+
+  .sk {
+    margin: 4px 0;
+  }
+}
+
+.skShort {
+  width: 60%;
+}
+
+// In the narrow Discover column a long vault name is cut, so the figures keep their room.
+.compact .vn b {
+  display: inline-block;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  vertical-align: bottom;
+}

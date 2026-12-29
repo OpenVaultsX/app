@@ -66,6 +66,15 @@ export function formatSignedFraction(value: number | null, digits = 2): string {
   return value === null ? '—' : `${sign(value)}${Math.abs(value * 100).toFixed(digits)}%`;
 }
 
+/** How long ago, in the shortest unit that reads: "12 s", "4 min", "2 h", "3 d". Negative ages read as "0 s". */
+export function formatAge(seconds: number): string {
+  const s = Math.max(0, Math.floor(seconds));
+  if (s < 60) return `${s} s`;
+  if (s < 3600) return `${Math.floor(s / 60)} min`;
+  if (s < 86_400) return `${Math.floor(s / 3600)} h`;
+  return `${Math.floor(s / 86_400)} d`;
+}
+
 /** A market price as exchanges show it: fewer decimals the larger the number. */
 export function formatPrice(value: number): string {
   return value.toLocaleString(NUMBER_LOCALE, { maximumFractionDigits: value >= 1000 ? 1 : value >= 1 ? 4 : 6 });

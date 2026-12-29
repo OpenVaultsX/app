@@ -16,7 +16,7 @@ import type { DirectReads } from './reads';
 export type SourceId = 'indexer' | 'direct';
 
 export type EntityName =
-  'vaults' | 'vault' | 'depositors' | 'activity' | 'fills' | 'funding' | 'positions' | 'series' | 'platform';
+  'vaults' | 'vault' | 'depositors' | 'activity' | 'fills' | 'funding' | 'positions' | 'series' | 'platform' | 'trades';
 
 /** What a source answers: the domain model and when the data was read (unix seconds; null when the source cannot say). */
 export type Answer<T> = { data: T; asOf: number | null };

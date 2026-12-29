@@ -27,6 +27,8 @@ export type Rankable = {
   depositState?: DepositState;
   tvl: number;
   ageDays: number | null;
+  /** 7-day return (the "This week" list); optional: the older callers rank on the month only. */
+  week?: number | null;
   month: number | null;
   monthDrawdown: number | null;
   maxDrawdown: number | null;
@@ -87,6 +89,20 @@ export function topThisMonth<T extends Rankable>(vaults: readonly T[], count = 6
   return vaults
     .filter(topMonthEligible)
     .sort(withTieBreak((a, b) => (b.month ?? 0) - (a.month ?? 0) || b.tvl - a.tvl))
+    .slice(0, count);
+}
+
+/** Whether a vault has a week of record and a measured 7-day return. */
+export const hasWeek = (v: Pick<Rankable, 'ageDays' | 'week'>): boolean =>
+  hasRecord(v.ageDays, 'week') && v.week !== null && v.week !== undefined;
+
+export const topWeekEligible = (v: Rankable): boolean => competes(v) && hasWeek(v) && v.tvl >= RANKED_MIN_TVL;
+
+/** This week: the best 7-day returns among vaults with a week of record and at least RANKED_MIN_TVL. */
+export function topThisWeek<T extends Rankable>(vaults: readonly T[], count = 6): T[] {
+  return vaults
+    .filter(topWeekEligible)
+    .sort(withTieBreak((a, b) => (b.week ?? 0) - (a.week ?? 0) || b.tvl - a.tvl))
     .slice(0, count);
 }
 

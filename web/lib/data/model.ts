@@ -2,6 +2,7 @@ import type { Address } from 'viem';
 
 import type { Alert, MoneyRow, QueueItem, SuggestedAction } from '@/lib/indexer/model';
 import type { DepositReason, DepositState } from '@/lib/math/deposits';
+import type { TradeClass } from '@/lib/math/trades';
 import type { Series } from '@/lib/math/perfSeries';
 import type { RiskLevel } from '@/lib/math/risk';
 import type { CorePositionView } from '@/lib/types/core';
@@ -177,6 +178,41 @@ export type Fill = {
   hash: string | null;
 };
 
+/**
+ * One trade of a vault (the indexer's `Trade`, `lib/math/trades.ts`): the fills of one coin, side and class within
+ * 60 s of each other. `large`: passes the rule notional ≥ max($10K, 2 % of the vault's TVL at the time), or the vault
+ * was liquidated. Times in unix seconds; `updatedMs` is the live feed's watermark.
+ */
+export type TradeRow = {
+  id: string;
+  vault: Address;
+  vaultName: string | null;
+  vaultKind: VaultKind;
+  time: number;
+  lastTime: number;
+  updatedMs: number;
+  coin: string;
+  dex: string | null;
+  side: 'B' | 'A';
+  dir: string;
+  class: TradeClass;
+  sz: number;
+  notionalUsd: number;
+  avgPx: number;
+  fills: number;
+  /** Realised PnL of the fills, USD before fees; null for an open. */
+  closedPnl: number | null;
+  feeUsd: number;
+  tvlUsd: number | null;
+  fraction: number | null;
+  large: boolean;
+  liquidation: { vaultLiquidated: boolean; method: string | null } | null;
+  twap: boolean;
+  hash: string | null;
+  /** The burst is still open: more slices may fold in. */
+  partial: boolean;
+};
+
 export type FundingRow = {
   /** Milliseconds. */
   time: number;
@@ -201,5 +237,7 @@ export type PlatformSummary = {
   tvl: number;
   depositors: number | null;
   flows: { hour: PlatformFlows; day: PlatformFlows; week: PlatformFlows } | null;
+  /** Large trades in the last 24 h (null from a source without the feed). */
+  trades: { day: number } | null;
   gaps: Partial<Record<'hyperliquid' | 'depositors' | 'flows', GapReason>>;
 };

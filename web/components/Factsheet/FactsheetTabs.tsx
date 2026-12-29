@@ -7,12 +7,21 @@ import type { Address } from 'viem';
 
 import { vaultHref } from '@/components/AppShell/appPaths';
 import InkDot from '@/components/VaultArt/InkDot';
+import TradesTable, { useTradesClock } from '@/components/Trades/TradesTable';
 import { LeaderMark, ModeTag } from '@/components/VaultBits/VaultBits';
 import WithdrawalsPanel from '@/components/WithdrawalsPanel/WithdrawalsPanel';
 import { Link } from '@/i18n/routing';
 import { explorerUrl, feeHolders } from '@/lib/config/network';
 import { factoryConstants as F } from '@/lib/contracts/generated/constants';
-import { holderResultsOf, holderRowsOf, useActivity, useAllDepositors, useFills, type HolderRow } from '@/lib/data';
+import {
+  holderResultsOf,
+  holderRowsOf,
+  useActivity,
+  useAllDepositors,
+  useFills,
+  useTrades,
+  type HolderRow,
+} from '@/lib/data';
 import { useCoreAccount } from '@/lib/hooks/useCoreAccount';
 import { usePlatformTunables } from '@/lib/hooks/usePlatformTunables';
 import type { VaultDetails } from '@/lib/hooks/useVault';
@@ -142,13 +151,43 @@ const Activity: React.FC<Props> = ({ vault, details, user }) => {
   // The account's fills and the vault's own events through the data-source protocol (lib/data): every fill the
   // indexer's node saw and the full event history where it answers, page by page; else the API's latest fills and the
   // event log the page read.
-  const fills = useFills(vault, 10);
   const feed = useActivity(vault, 10);
+  // Trades (fills grouped per burst, every one of this vault's) where the indexer answers; its raw fills otherwise,
+  // read only then.
+  const trades = useTrades({ vault, all: true, limit: 10 });
+  const now = useTradesClock();
+  const viaIndexer = trades.served && !trades.failed;
+  const fills = useFills(viaIndexer ? undefined : vault, 10);
   const recent = fills.rows;
   const flows = feed.rows.filter((a) => a.kind !== 'paid');
   return (
     <>
-      {recent.length ? (
+      {viaIndexer ? (
+        <div
+          className={styles.tw}
+          title={t('act.tradesHint')}
+        >
+          <TradesTable
+            rows={trades.answered ? trades.rows : null}
+            limit={5}
+            showVault={false}
+            emptyText={t('act.noTradesIdx')}
+            now={now}
+          />
+          {trades.hasMore ? (
+            <p className={styles.note}>
+              <Button
+                size="small"
+                theme="secondary"
+                loading={trades.loading}
+                onClick={trades.more}
+              >
+                {t('act.more')}
+              </Button>
+            </p>
+          ) : null}
+        </div>
+      ) : recent.length ? (
         <div className={styles.tw}>
           <table className={styles.tbl}>
             <thead>

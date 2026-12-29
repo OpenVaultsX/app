@@ -151,6 +151,7 @@ export const rankableOf = (v: VaultStats): Rankable => ({
   depositState: v.depositState,
   tvl: v.tvl,
   ageDays: v.ageDays,
+  week: v.week ?? null,
   month: v.month,
   monthDrawdown: v.monthDrawdown ?? null,
   maxDrawdown: v.maxDrawdown,

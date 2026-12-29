@@ -13,6 +13,7 @@ import type {
   PlatformStats,
   Position,
   Series as IndexerSeries,
+  Trade,
   Vault,
 } from '@/lib/indexer/model';
 import type {
@@ -23,6 +24,7 @@ import type {
   PlatformInput,
   PositionsInput,
   SeriesInput,
+  TradesInput,
   VaultInput,
   VaultsInput,
 } from '../inputs';
@@ -34,6 +36,7 @@ import type {
   PlatformSummary,
   PositionRow,
   Series,
+  TradeRow,
   VaultFigures,
   VaultRecord,
 } from '../model';
@@ -305,7 +308,37 @@ export const platformOf = (p: PlatformStats): PlatformSummary => ({
   tvl: p.tvl,
   depositors: p.depositors,
   flows: p.flows,
+  // An indexer from before the trades feed answers without the count.
+  trades: p.trades ?? null,
   gaps: {},
+});
+
+export const tradeRow = (t: Trade): TradeRow => ({
+  id: t.id,
+  vault: t.vault as Address,
+  vaultName: t.vaultName,
+  vaultKind: t.vaultKind,
+  time: Math.floor(t.time.ms / 1000),
+  lastTime: Math.floor(t.lastTime.ms / 1000),
+  updatedMs: t.updated.ms,
+  coin: t.coin,
+  dex: t.dex,
+  side: t.side,
+  dir: t.dir,
+  class: t.class,
+  sz: t.sz,
+  notionalUsd: t.notionalUsd,
+  avgPx: t.avgPx,
+  fills: t.fills,
+  closedPnl: t.closedPnl,
+  feeUsd: t.feeUsd,
+  tvlUsd: t.tvlUsd,
+  fraction: t.fraction,
+  large: t.large,
+  liquidation: t.liquidation,
+  twap: t.twap,
+  hash: t.hash,
+  partial: t.partial,
 });
 
 /* --------------------------------------------------------------------------------------------- sources */
@@ -419,6 +452,27 @@ export const indexerSeries: DataSource<SeriesInput, Series> = {
         throw new SourceMiss(err.code);
       throw err;
     }
+  },
+};
+
+/** Trades newest first; the indexer is the only source (a direct read could not apply the rule: no TVL at the time,
+ *  one `userFills` call per vault per visitor). Without it the entity is unserved and the blocks are not rendered. */
+export const indexerTrades: PagedSource<TradesInput, TradeRow> = {
+  id: 'indexer',
+  timeoutMs: INDEXER_TIMEOUT_MS,
+  serves,
+  async page(input, cursor, ctx) {
+    const res = await client(ctx).trades(
+      {
+        limit: input.limit,
+        vault: input.vault ? key(input.vault) : undefined,
+        all: input.all,
+        perVault: input.perVault,
+        cursor: cursor ?? undefined,
+      },
+      ctx.signal,
+    );
+    return { rows: res.data.map(tradeRow), next: res.next, asOf: freshAt(res, 'core') };
   },
 };
 

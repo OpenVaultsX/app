@@ -15,6 +15,7 @@ export {
   type HolderRow,
 } from './apply';
 export { directPathEnabled } from './gate';
+export { capPerVault } from './trades';
 export { configuredSources } from './entities';
 export {
   DEPOSITOR_PAGE,
@@ -27,10 +28,12 @@ export {
   usePlatform,
   usePositions,
   useSeries,
+  useTrades,
   useVault,
   useVaults,
   type EntityState,
   type PagedState,
+  type TradesState,
 } from './hooks';
 export type {
   ActivityItem,
@@ -43,6 +46,7 @@ export type {
   PositionRow,
   Series,
   SeriesMetric,
+  TradeRow,
   VaultAction,
   VaultAlert,
   VaultFigures,
