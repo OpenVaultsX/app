@@ -5994,18 +5994,18 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "closeRest",
-        "line": 367,
-        "head": "function closeRest(TrackedSpot[] storage spots, address[] storage vaults, uint256 num, uint256 den, uint256 bandBps) external returns (uint256 notional)",
+        "line": 368,
+        "head": "function closeRest( TrackedSpot[] storage spots, address[] storage vaults, uint256 num, uint256 den, uint256 bandBps, bool atLeastMinimum ) external returns (uint256 notional)",
         "mutability": "nonpayable",
         "access": [],
-        "notice": "Sells `num / den` of every tracked spot balance (at no less than `bandBps` below its price) and withdraws the same fraction of unlocked HyperCore vault equity. Returns the spot notional sent.",
+        "notice": "Sells `num / den` of every tracked spot balance (at no less than `bandBps` below its price; a slice under the exchange minimum grown to it with `atLeastMinimum`, see `_sellSpot`) and withdraws the same fraction of unlocked HyperCore vault equity. Returns the spot notional sent.",
         "details": "",
         "params": [],
         "returns": []
       },
       {
         "name": "roundPrice",
-        "line": 380,
+        "line": 386,
         "head": "function roundPrice(uint256 pxE8, uint8 maxDecimals, bool up) public pure returns (uint64)",
         "mutability": "pure",
         "access": [],
@@ -6038,7 +6038,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "sellOffList",
-        "line": 409,
+        "line": 415,
         "head": "function sellOffList( TrackedSpot[] storage spots, mapping(uint64 => bool) storage isTracked, mapping(uint32 => uint64) storage closedAt, mapping(uint64 => uint256) storage peakPx, uint64 token, uint64 spotIndex, uint256 stoppedAt, uint256 bandBps ) external returns (uint256 sold)",
         "mutability": "nonpayable",
         "access": [],

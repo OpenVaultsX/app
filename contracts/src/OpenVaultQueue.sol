@@ -344,7 +344,7 @@ contract OpenVaultQueue is OpenVaultBase {
             if (closed > 0 || CoreValuation.perpNotional(_perpDexes) == 0) withdrawals[id].tried = true;
             if (_restClosedInRound[id] != round) {
                 _restClosedInRound[id] = round;
-                closed += CoreOrders.closeRest(_trackedSpots, _coreVaults, num, den, band);
+                closed += CoreOrders.closeRest(_trackedSpots, _coreVaults, num, den, band, round > 1);
             }
         }
         if (sent) {

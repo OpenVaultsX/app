@@ -210,7 +210,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "_exitVault": {
     "file": "src/libraries/CoreOrders.sol",
-    "line": 502,
+    "line": 543,
     "sig": "function _exitVault(address vault, uint256 num, uint256 den) private"
   },
   "_exitVaults": {
@@ -310,7 +310,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "_oracleLost": {
     "file": "src/libraries/CoreOrders.sol",
-    "line": 438,
+    "line": 444,
     "sig": "function _oracleLost(TrackedSpot[] storage spots, uint64 token) private view returns (bool)"
   },
   "_overdue": {
@@ -420,12 +420,12 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "_sellSpot": {
     "file": "src/libraries/CoreOrders.sol",
-    "line": 470,
-    "sig": "function _sellSpot(TrackedSpot memory spot, uint256 num, uint256 den, uint256 bandBps, uint256 floorPx)"
+    "line": 483,
+    "sig": "function _sellSpot(TrackedSpot memory spot, CloseArgs memory c, uint256 floorPx)"
   },
   "_sellUntracked": {
     "file": "src/libraries/CoreOrders.sol",
-    "line": 449,
+    "line": 455,
     "sig": "function _sellUntracked("
   },
   "_sendClose": {
@@ -445,7 +445,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "_sendSale": {
     "file": "src/libraries/CoreOrders.sol",
-    "line": 489,
+    "line": 530,
     "sig": "function _sendSale(TrackedSpot memory spot, uint256 limit, uint256 part) private"
   },
   "_set": {
@@ -490,7 +490,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "_slice": {
     "file": "src/libraries/CoreOrders.sol",
-    "line": 391,
+    "line": 397,
     "sig": "function _slice(uint256 size, uint256 num, uint256 den, uint256 px, uint256 unit, bool atLeastMinimum)"
   },
   "_slices": {
@@ -502,6 +502,11 @@ export const SOURCES: Record<string, SourceRef> = {
     "file": "src/OpenVaultBase.sol",
     "line": 576,
     "sig": "function _spotFree() internal view returns (uint256)"
+  },
+  "_spotSlice": {
+    "file": "src/libraries/CoreOrders.sol",
+    "line": 512,
+    "sig": "function _spotSlice(TrackedSpot memory spot, uint256 part, uint256 balance, uint256 px, bool atLeastMinimum)"
   },
   "_spotValues": {
     "file": "src/libraries/CoreValuation.sol",
@@ -587,6 +592,11 @@ export const SOURCES: Record<string, SourceRef> = {
     "file": "src/OpenVaultBase.sol",
     "line": 526,
     "sig": "function _whenListsFixed() internal"
+  },
+  "_wholeLots": {
+    "file": "src/libraries/CoreOrders.sol",
+    "line": 503,
+    "sig": "function _wholeLots(TrackedSpot memory spot, uint256 wei_) private pure returns (uint256)"
   },
   "accountCount": {
     "file": "src/VaultAccountFactory.sol",
@@ -1070,8 +1080,8 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "closeRest": {
     "file": "src/libraries/CoreOrders.sol",
-    "line": 367,
-    "sig": "function closeRest(TrackedSpot[] storage spots, address[] storage vaults, uint256 num, uint256 den, uint256 bandBps)"
+    "line": 368,
+    "sig": "function closeRest("
   },
   "CloseResult": {
     "file": "src/types/VaultTypes.sol",
@@ -1180,7 +1190,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "CoreOrders._exitVault": {
     "file": "src/libraries/CoreOrders.sol",
-    "line": 502,
+    "line": 543,
     "sig": "function _exitVault(address vault, uint256 num, uint256 den) private"
   },
   "CoreOrders._exitVaults": {
@@ -1195,7 +1205,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "CoreOrders._oracleLost": {
     "file": "src/libraries/CoreOrders.sol",
-    "line": 438,
+    "line": 444,
     "sig": "function _oracleLost(TrackedSpot[] storage spots, uint64 token) private view returns (bool)"
   },
   "CoreOrders._pause": {
@@ -1210,12 +1220,12 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "CoreOrders._sellSpot": {
     "file": "src/libraries/CoreOrders.sol",
-    "line": 470,
-    "sig": "function _sellSpot(TrackedSpot memory spot, uint256 num, uint256 den, uint256 bandBps, uint256 floorPx)"
+    "line": 483,
+    "sig": "function _sellSpot(TrackedSpot memory spot, CloseArgs memory c, uint256 floorPx)"
   },
   "CoreOrders._sellUntracked": {
     "file": "src/libraries/CoreOrders.sol",
-    "line": 449,
+    "line": 455,
     "sig": "function _sellUntracked("
   },
   "CoreOrders._sendClose": {
@@ -1225,13 +1235,23 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "CoreOrders._sendSale": {
     "file": "src/libraries/CoreOrders.sol",
-    "line": 489,
+    "line": 530,
     "sig": "function _sendSale(TrackedSpot memory spot, uint256 limit, uint256 part) private"
   },
   "CoreOrders._slice": {
     "file": "src/libraries/CoreOrders.sol",
-    "line": 391,
+    "line": 397,
     "sig": "function _slice(uint256 size, uint256 num, uint256 den, uint256 px, uint256 unit, bool atLeastMinimum)"
+  },
+  "CoreOrders._spotSlice": {
+    "file": "src/libraries/CoreOrders.sol",
+    "line": 512,
+    "sig": "function _spotSlice(TrackedSpot memory spot, uint256 part, uint256 balance, uint256 px, bool atLeastMinimum)"
+  },
+  "CoreOrders._wholeLots": {
+    "file": "src/libraries/CoreOrders.sol",
+    "line": 503,
+    "sig": "function _wholeLots(TrackedSpot memory spot, uint256 wei_) private pure returns (uint256)"
   },
   "CoreOrders.checkOrder": {
     "file": "src/libraries/CoreOrders.sol",
@@ -1250,8 +1270,8 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "CoreOrders.closeRest": {
     "file": "src/libraries/CoreOrders.sol",
-    "line": 367,
-    "sig": "function closeRest(TrackedSpot[] storage spots, address[] storage vaults, uint256 num, uint256 den, uint256 bandBps)"
+    "line": 368,
+    "sig": "function closeRest("
   },
   "CoreOrders.closeRound": {
     "file": "src/libraries/CoreOrders.sol",
@@ -1280,12 +1300,12 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "CoreOrders.roundPrice": {
     "file": "src/libraries/CoreOrders.sol",
-    "line": 380,
+    "line": 386,
     "sig": "function roundPrice(uint256 pxE8, uint8 maxDecimals, bool up) public pure returns (uint64)"
   },
   "CoreOrders.sellOffList": {
     "file": "src/libraries/CoreOrders.sol",
-    "line": 409,
+    "line": 415,
     "sig": "function sellOffList("
   },
   "CoreOrders.walked": {
@@ -4553,6 +4573,21 @@ export const SOURCES: Record<string, SourceRef> = {
     "line": 128,
     "sig": "function test_fixed_lateWriter_churnMovesNoPrice_leaderExitsAtTheirSharesWorth() public"
   },
+  "R5_SpotShortfallGrowthTest": {
+    "file": "test/review5/R5_SpotShortfallGrowth.t.sol",
+    "line": 23,
+    "sig": "contract R5_SpotShortfallGrowthTest is VaultTestBase"
+  },
+  "R5_SpotShortfallGrowthTest.test_fixed_agentVault_retryRoundGrowsTheTokenSliceToTheMinimum": {
+    "file": "test/review5/R5_SpotShortfallGrowth.t.sol",
+    "line": 89,
+    "sig": "function test_fixed_agentVault_retryRoundGrowsTheTokenSliceToTheMinimum() public"
+  },
+  "R5_SpotShortfallGrowthTest.test_fixed_strictVault_retryRoundGrowsTheTokenSliceToTheMinimum": {
+    "file": "test/review5/R5_SpotShortfallGrowth.t.sol",
+    "line": 96,
+    "sig": "function test_fixed_strictVault_retryRoundGrowsTheTokenSliceToTheMinimum() public"
+  },
   "rawBase": {
     "file": "src/types/VaultTypes.sol",
     "line": 268,
@@ -5315,7 +5350,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "roundPrice": {
     "file": "src/libraries/CoreOrders.sol",
-    "line": 380,
+    "line": 386,
     "sig": "function roundPrice(uint256 pxE8, uint8 maxDecimals, bool up) public pure returns (uint64)"
   },
   "RoundWalk": {
@@ -5350,7 +5385,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "sellOffList": {
     "file": "src/libraries/CoreOrders.sol",
-    "line": 409,
+    "line": 415,
     "sig": "function sellOffList("
   },
   "sellUntrackedSpot": {
@@ -6563,6 +6598,11 @@ export const SOURCES: Record<string, SourceRef> = {
     "line": 79,
     "sig": "function test_fixed_addPerpDexAfterStopRevertsAndEveryoneIsPaid() public"
   },
+  "test_fixed_agentVault_retryRoundGrowsTheTokenSliceToTheMinimum": {
+    "file": "test/review5/R5_SpotShortfallGrowth.t.sol",
+    "line": 89,
+    "sig": "function test_fixed_agentVault_retryRoundGrowsTheTokenSliceToTheMinimum() public"
+  },
   "test_fixed_buildingFiveTimesNavRefusedAtThirdOrder": {
     "file": "test/audit/H11_MarkPushSharePrice.t.sol",
     "line": 161,
@@ -7207,6 +7247,11 @@ export const SOURCES: Record<string, SourceRef> = {
     "file": "test/review2/R2_Fixes.t.sol",
     "line": 114,
     "sig": "function test_fixed_strictRetryFromProcessWithdrawal_emptyList() public"
+  },
+  "test_fixed_strictVault_retryRoundGrowsTheTokenSliceToTheMinimum": {
+    "file": "test/review5/R5_SpotShortfallGrowth.t.sol",
+    "line": 96,
+    "sig": "function test_fixed_strictVault_retryRoundGrowsTheTokenSliceToTheMinimum() public"
   },
   "test_fixed_strictVaultReportsNoAgent": {
     "file": "test/attack/LeaderStrict.t.sol",

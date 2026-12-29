@@ -163,7 +163,7 @@ library CoreOrders {
             if (left == 0 || looks == 0) return _pause(walk, w, r);
             looks--;
             TrackedSpot memory spot = spots[w.spots];
-            (uint256 part, uint64 balance, uint64 before) = _sellSpot(spot, c.num, c.den, c.bandBps, 0);
+            (uint256 part, uint64 balance, uint64 before) = _sellSpot(spot, c, 0);
             if (part != 0) {
                 left--;
                 r.sent = true;
@@ -248,7 +248,7 @@ library CoreOrders {
             if (!_due(closedAt, asset, delay)) continue;
             if (left == 0 || looks == 0) return (notional, stepped);
             looks--;
-            (uint256 part,,) = _sellSpot(spot, c.num, c.den, c.bandBps, 0);
+            (uint256 part,,) = _sellSpot(spot, c, 0);
             if (part != 0) left--;
             closedAt[asset] = uint64(block.timestamp);
             stepped = true;
@@ -362,14 +362,20 @@ library CoreOrders {
         );
     }
 
-    /// @notice Sells `num / den` of every tracked spot balance (at no less than `bandBps` below its price) and
-    ///         withdraws the same fraction of unlocked HyperCore vault equity. Returns the spot notional sent.
-    function closeRest(TrackedSpot[] storage spots, address[] storage vaults, uint256 num, uint256 den, uint256 bandBps)
-        external
-        returns (uint256 notional)
-    {
+    /// @notice Sells `num / den` of every tracked spot balance (at no less than `bandBps` below its price; a slice
+    ///         under the exchange minimum grown to it with `atLeastMinimum`, see `_sellSpot`) and withdraws the same
+    ///         fraction of unlocked HyperCore vault equity. Returns the spot notional sent.
+    function closeRest(
+        TrackedSpot[] storage spots,
+        address[] storage vaults,
+        uint256 num,
+        uint256 den,
+        uint256 bandBps,
+        bool atLeastMinimum
+    ) external returns (uint256 notional) {
+        CloseArgs memory c = CloseArgs(num, den, bandBps, atLeastMinimum, false, 0);
         for (uint256 i = 0; i < spots.length; i++) {
-            (uint256 part,,) = _sellSpot(spots[i], num, den, bandBps, 0);
+            (uint256 part,,) = _sellSpot(spots[i], c, 0);
             notional += part;
         }
         _exitVaults(vaults, num, den);
@@ -458,31 +464,66 @@ library CoreOrders {
         if (px > peakPx[token]) peakPx[token] = px;
         PrecompileLib.TokenInfo memory info = PrecompileLib.tokenInfo(token);
         (notional,,) = _sellSpot(
-            TrackedSpot(token, spotIndex, 0, info.szDecimals, info.weiDecimals), num, den, bandBps, peakPx[token]
+            TrackedSpot(token, spotIndex, 0, info.szDecimals, info.weiDecimals),
+            CloseArgs(num, den, bandBps, false, false, 0),
+            peakPx[token]
         );
     }
 
-    /// @dev Sells `num / den` of `spot`'s balance in whole lots, skipped under the exchange minimum.
+    /// @dev Sells `c.num / c.den` of `spot`'s balance in whole lots at no less than `c.bandBps` under its price. A
+    ///      slice under the exchange minimum is skipped, or with `c.atLeastMinimum` (a retry round, as `_slice` does
+    ///      for a perp) grown to the minimum in whole lots, at most the balance's whole lots; a balance whose whole lots are worth less than the minimum sends nothing
+    ///      either way (`CoreValuation.unsellable`: no order can take it). Review 4's residual: without the growth a
+    ///      shortfall under 10 USD against a sellable token balance (a first round's IOC sale that did not fill) sent
+    ///      nothing round after round, until the leader's own sale or the overdue stop.
     /// @param floorPx Price (1e8 × USD) the limit is banded under when above the token's price now.
     /// @return notional Notional sent (6 decimals), at the token's price.
     /// @return left The token balance (wei) once the sale fills in full (the balance now if nothing is sent).
     /// @return before The token balance now (wei, as of the block's start).
-    function _sellSpot(TrackedSpot memory spot, uint256 num, uint256 den, uint256 bandBps, uint256 floorPx)
+    function _sellSpot(TrackedSpot memory spot, CloseArgs memory c, uint256 floorPx)
         private
         returns (uint256 notional, uint64 left, uint64 before)
     {
         left = PrecompileLib.spotBalance(address(this), spot.token).total;
         before = left;
         if (left == 0) return (0, 0, 0);
-        uint256 lot = 10 ** (spot.weiDecimals - spot.szDecimals);
-        uint256 part = Math.min(Math.mulDiv(left, num, den), left) / lot * lot;
-        if (part == 0) return (0, left, before);
+        uint256 part = _wholeLots(spot, Math.min(Math.mulDiv(left, c.num, c.den), left));
+        if (part == 0 && !c.atLeastMinimum) return (0, left, before);
 
+        // No price (the oracle cannot be read): nothing is sold, as nothing is valued.
         uint256 px = Math.max(CoreValuation.spotPriceE8(spot), floorPx);
-        notional = Math.mulDiv(part, px, 10 ** (spot.weiDecimals + 2));
-        if (notional < MIN_ORDER_USD) return (0, left, before);
-        _sendSale(spot, px * (BPS - bandBps) / BPS, part);
+        if (px == 0) return (0, left, before);
+        (part, notional) = _spotSlice(spot, part, left, px, c.atLeastMinimum);
+        if (part == 0) return (0, left, before);
+        _sendSale(spot, px * (BPS - c.bandBps) / BPS, part);
         left -= uint64(part);
+    }
+
+    /// @dev `wei_` rounded down to whole lots (10^(weiDecimals - szDecimals) wei) of `spot`'s token.
+    function _wholeLots(TrackedSpot memory spot, uint256 wei_) private pure returns (uint256) {
+        uint256 lot = 10 ** (spot.weiDecimals - spot.szDecimals);
+        return wei_ / lot * lot;
+    }
+
+    /// @dev The `part` (wei, whole lots) of a balance of `balance` wei of `spot`'s token a sale orders at `px`, and its
+    ///      notional (6 decimals): the slice itself when it reaches the exchange minimum, else with `atLeastMinimum`
+    ///      the minimum in whole lots rounded up (at most the whole lots held), else nothing. (0, 0) when nothing
+    ///      reaches the minimum.
+    function _spotSlice(TrackedSpot memory spot, uint256 part, uint256 balance, uint256 px, bool atLeastMinimum)
+        private
+        pure
+        returns (uint256, uint256)
+    {
+        uint256 unit = 10 ** (spot.weiDecimals + 2);
+        uint256 notional = Math.mulDiv(part, px, unit);
+        if (notional >= MIN_ORDER_USD) return (part, notional);
+        if (!atLeastMinimum) return (0, 0);
+        uint256 lot = 10 ** (spot.weiDecimals - spot.szDecimals);
+        part = Math.min(
+            Math.ceilDiv(Math.mulDiv(MIN_ORDER_USD, unit, px, Math.Rounding.Ceil), lot) * lot, _wholeLots(spot, balance)
+        );
+        notional = Math.mulDiv(part, px, unit);
+        return notional >= MIN_ORDER_USD ? (part, notional) : (0, 0);
     }
 
     /// @dev Sends an IOC selling `part` (wei) of `spot`'s token at no less than `limit` (1e8 × price).

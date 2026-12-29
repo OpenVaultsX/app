@@ -136,7 +136,7 @@ contract OpenVaultStop is OpenVaultBase {
                 closed += CoreOrders.closePerp(asset, BPS, BPS, band, true, atMark);
                 stepped = true;
             }
-            if (rest) closed += CoreOrders.closeRest(_trackedSpots, _coreVaults, BPS, BPS, band);
+            if (rest) closed += CoreOrders.closeRest(_trackedSpots, _coreVaults, BPS, BPS, band, true);
         }
         if (rest) {
             lastEmergencyCloseAt = uint64(block.timestamp);
