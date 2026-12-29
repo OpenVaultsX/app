@@ -4,7 +4,7 @@ import React from 'react';
 import clsx from 'clsx';
 import { useTranslations } from 'next-intl';
 
-import { DATE_LOCALE, formatPlainUsd, formatWholeUsd } from '@/lib/utils/format';
+import { DATE_LOCALE, formatUsdValue, formatWholeUsd } from '@/lib/utils/format';
 
 import type { CreateDraft } from '@/lib/types/vault';
 
@@ -40,7 +40,7 @@ const Customization: React.FC<Props> = ({ draft, set, limit, text, state, year, 
   const room = roomForOthers(draft.seedUsdc, draft.minLeaderSharePct);
   const value = (key: TermKey, at: number) =>
     at === 0 ? t('terms.none') : key === 'lockupHours' ? text.time(at) : percent(at);
-  const of1000 = (pct: number) => formatPlainUsd(10 * pct);
+  const of1000 = (pct: number) => formatUsdValue(10 * pct);
 
   const notes: Record<TermKey, string> = {
     minLeaderSharePct: draft.minLeaderSharePct
@@ -70,7 +70,7 @@ const Customization: React.FC<Props> = ({ draft, set, limit, text, state, year, 
       ? t('terms.closeFeePct.on', { fee: of1000(draft.closeFeePct) })
       : t('terms.closeFeePct.off'),
     closeSlippagePct: t('terms.closeSlippagePct.on', {
-      price: formatPlainUsd(100 - draft.closeSlippagePct),
+      price: formatUsdValue(100 - draft.closeSlippagePct),
     }),
   };
 

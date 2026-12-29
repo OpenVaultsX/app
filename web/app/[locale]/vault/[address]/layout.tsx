@@ -3,20 +3,21 @@ import { getTranslations } from 'next-intl/server';
 import { getAddress, isAddress } from 'viem';
 
 import { siteHref } from '@/lib/config/site';
-import { readVaultPreview } from '@/lib/data/preview';
+import { readVaultPreviewWithin } from '@/lib/data/preview';
 import { CARD_SIZES, leaderOf, plain, titleOf } from '@/lib/share/card';
 
 type Props = { children: React.ReactNode; params: Promise<{ locale: string; address: string }> };
 
 /**
  * What a link to any page of a vault shows: its name, its leader's headline (or what kind of vault it is and who runs
- * it) and its picture (app/og). An address that is no vault of ours, or that nobody could read in time, keeps the
- * site's own preview; so does the static export, whose pages are built without an address.
+ * it) and its picture (app/og). An address that is no vault of ours, or that nobody could read within
+ * PREVIEW_BUDGET_MS, keeps the site's own preview; so does the static export, whose pages are built without an
+ * address. The picture route waits the whole read out.
  */
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { locale, address } = await params;
   if (!isAddress(address, { strict: false })) return {};
-  const vault = await readVaultPreview(address).catch(() => null);
+  const vault = await readVaultPreviewWithin(address).catch(() => null);
   if (!vault) return {};
   const t = await getTranslations({ locale, namespace: 'Preview' });
   const title = titleOf(vault);

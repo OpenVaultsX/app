@@ -1,8 +1,15 @@
 import { beforeEach, expect, it, vi } from 'vitest';
 import type { Address } from 'viem';
 
-/** The factory's list, how often it was read, and the other reads; those answer for a vault of one share. */
-const chain = vi.hoisted(() => ({ vaults: [] as string[], lists: 0, others: 0, down: false }));
+/** The factory's list, how often it was read, and the other reads; those answer for a vault of one share, after `wait`
+ *  when the test holds them. */
+const chain = vi.hoisted(() => ({
+  vaults: [] as string[],
+  lists: 0,
+  others: 0,
+  down: false,
+  wait: null as Promise<void> | null,
+}));
 vi.mock('viem', async (original) => ({
   ...(await original<typeof import('viem')>()),
   createPublicClient: () => ({
@@ -11,6 +18,7 @@ vi.mock('viem', async (original) => ({
       if (functionName === 'vaults') chain.lists++;
       else chain.others++;
       if (chain.down) throw new Error('the RPC is down');
+      if (functionName !== 'vaults' && chain.wait) await chain.wait;
       if (functionName === 'vaults') return chain.vaults;
       return { name: 'Basis desk', mode: 1, profile: { name: '', headline: '' } }[functionName] ?? 1n;
     },
@@ -44,7 +52,7 @@ const load = async () => (await import('./preview')).readVaultPreview;
 beforeEach(() => {
   vi.resetModules();
   vi.useFakeTimers({ toFake: ['Date'], now: 1_800_000_000_000 });
-  Object.assign(chain, { vaults: [address(1)], lists: 0, others: 0, down: false });
+  Object.assign(chain, { vaults: [address(1)], lists: 0, others: 0, down: false, wait: null });
   Object.assign(indexer, { vaults: [], foreign: [], lists: 0, others: 0 });
   return () => vi.useRealTimers();
 });
@@ -114,4 +122,22 @@ it('says that nobody could tell, and asks again', async () => {
   chain.down = false;
   vi.setSystemTime(Date.now() + 2_000);
   expect((await readVaultPreview(address(1)))?.name).toBe('Basis desk');
+});
+
+it('gives a page the site’s own preview when the vault’s record is slow, and finishes the read all the same', async () => {
+  const { readVaultPreview, readVaultPreviewWithin } = await import('./preview');
+  let answer!: () => void;
+  chain.wait = new Promise((resolve) => {
+    answer = resolve;
+  });
+  expect(await readVaultPreviewWithin(address(1), 20)).toBeNull();
+  const started = chain.others;
+  // The second page asked meanwhile joins the read under way rather than starting its own.
+  expect(await readVaultPreviewWithin(address(1), 20)).toBeNull();
+  expect(chain.others).toBe(started);
+  answer();
+  expect((await readVaultPreview(address(1)))?.name).toBe('Basis desk');
+  const reads = chain.others;
+  expect((await readVaultPreviewWithin(address(1), 20))?.name).toBe('Basis desk');
+  expect(chain.others).toBe(reads);
 });

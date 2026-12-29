@@ -28,9 +28,9 @@ describe('metaMaskAppLink', () => {
   it('keeps the page, its path and its query', () => {
     expect(metaMaskAppLink('https://openvaults.io/create')).toBe('https://link.metamask.io/dapp/openvaults.io/create');
     expect(
-      metaMaskAppLink('https://openvaults.io/vault/0x8EC398B7B69E7F06C312D218CC4E19891dA0d498/studio?tab=trading'),
+      metaMaskAppLink('https://openvaults.io/vault/0x1111111111111111111111111111111111111111/studio?tab=trading'),
     ).toBe(
-      'https://link.metamask.io/dapp/openvaults.io/vault/0x8EC398B7B69E7F06C312D218CC4E19891dA0d498/studio?tab=trading',
+      'https://link.metamask.io/dapp/openvaults.io/vault/0x1111111111111111111111111111111111111111/studio?tab=trading',
     );
   });
 });

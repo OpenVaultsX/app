@@ -24,9 +24,9 @@ const words: CardWords = (key, values = {}) =>
   messages.en.ShareCard[key].replace(/\{(\w+)\}/g, (_, name: string) => values[name]);
 
 const VAULT: CardVault = {
-  address: '0x8ec398b7b69e7f06c312d218cc4e19891da0d498' as Address,
+  address: '0x1111111111111111111111111111111111111111' as Address,
   name: 'Basis desk',
-  leader: '0x5f1c205ccd596e6257a93fc92a76f8e22bed8f4c' as Address,
+  leader: '0x2222222222222222222222222222222222222222' as Address,
   mode: 'public',
   feeBps: 2000,
   leaderStake: 1,
@@ -42,11 +42,11 @@ describe('what a card says', () => {
     expect(vaultCardTexts(VAULT, words)).toEqual({
       brand: 'OpenVaults, public vault',
       title: 'Basis desk',
-      by: 'by 0x5F1c…8F4C',
+      by: 'by 0x2222…2222',
       line: null,
       figure: { value: 'New', note: 'under 30 days of record', tone: 'ink' },
       facts: 'Leader stake 100%, fee 20%',
-      link: 'openvaults.io/vault/0x8EC3…d498',
+      link: 'openvaults.io/vault/0x1111…1111',
     });
   });
 
@@ -93,7 +93,7 @@ describe('what a card says', () => {
       words,
     );
     expect(texts.title).toBe('Volt');
-    expect(texts.by).toBe('by 0x5F1c…8F4C');
+    expect(texts.by).toBe('by 0x2222…2222');
     expect(texts.line).toBe('Majors only both ways');
     // Text symbols too: next/og would fetch a picture for each. Digits and the marks the fonts have stay.
     const symbols = vaultCardTexts({ ...VAULT, name: 'I ❤ HYPE™ #1️⃣ ↗ 24/7' }, words);
@@ -216,8 +216,8 @@ describe('letters the fonts lack', () => {
     expect(vaultCardTexts(vault, words)).toMatchObject({ ...title, line: 'Երևան, no leverage' });
     expect(vaultCardTexts(writtenIn(SET_LETTERS, vault), words)).toMatchObject({ ...title, line: null });
     expect(vaultCardTexts(writtenIn(OWN_LETTERS, vault), words)).toMatchObject({
-      title: '0x8EC3…d498',
-      by: 'by 0x5F1c…8F4C',
+      title: '0x1111…1111',
+      by: 'by 0x2222…2222',
       line: null,
     });
   });

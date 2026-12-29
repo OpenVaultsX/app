@@ -1,4 +1,5 @@
 @use '@/styles/variables';
+@use '@/styles/mixins';
 
 .page {
   display: grid;
@@ -6,28 +7,18 @@
   min-width: 0;
 }
 
-.up {
-  color: variables.$positive;
-}
-
-.dn {
-  color: variables.$negative;
-}
+@include mixins.tones;
 
 .note {
-  font-size: variables.$textSizeXS;
-  color: var(--app-faint);
+  @include mixins.note;
 }
 
 .num {
-  font-family: var(--app-mono);
+  @include mixins.num;
 }
 
 .n {
-  font-family: var(--app-mono);
-  font-variant-numeric: tabular-nums;
-  text-align: right;
-  white-space: nowrap;
+  @include mixins.numCell;
 }
 
 .gate {
@@ -56,50 +47,12 @@
   margin: 0 auto 14px;
 }
 
+// The three figures (components/KeyFigure KeyStrip), one under the other on phones.
 .kpis {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  margin: 0 0 variables.$space2;
-  border-top: 1px solid var(--app-line);
-  border-bottom: 1px solid var(--app-line2);
-
-  > div {
-    min-width: 0;
-    padding: variables.$space4 20px variables.$space4 0;
-  }
-
-  > div + div {
-    padding-left: 20px;
-  }
-
-  dt {
-    font-size: variables.$textSizeXS;
-    color: var(--app-faint);
-  }
-
-  dd {
-    margin: 4px 0;
-    font-family: var(--app-mono);
-    font-size: variables.$textSizeL;
-    letter-spacing: -0.03em;
-    white-space: nowrap;
-  }
-
-  dd.sub {
-    font-family: inherit;
-    font-size: variables.$textSizeXS;
-    letter-spacing: 0;
-    color: var(--app-faint);
-  }
+  margin-bottom: variables.$space2;
 
   @media (max-width: 899px) {
     grid-template-columns: 1fr;
-
-    > div,
-    > div + div {
-      padding: variables.$space3 0;
-      border-bottom: 1px solid var(--app-line2);
-    }
   }
 }
 
@@ -124,103 +77,21 @@
 }
 
 .tw {
-  overflow-x: auto;
+  @include mixins.tableWrap;
   padding: variables.$space2 20px variables.$space3;
 }
 
+// The holdings have two meters a row: a step taller than the app's other tables.
 .tbl {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: variables.$textSizeS;
-
-  th {
-    height: 36px;
-    padding: 0 12px;
-    border-bottom: 1px solid var(--app-line);
-    color: var(--app-faint);
-    font-size: variables.$textSize2XS;
-    font-weight: variables.$weightMedium;
-    text-align: left;
-    white-space: nowrap;
-
-    &.n {
-      text-align: right;
-    }
-  }
-
-  td {
-    height: 48px;
-    padding: 4px 12px;
-    border-bottom: 1px solid var(--app-line2);
-    vertical-align: middle;
-  }
-
-  th:first-child,
-  td:first-child {
-    padding-left: 0;
-  }
-
-  th:last-child,
-  td:last-child {
-    padding-right: 0;
-  }
-
-  tr:last-child td {
-    border-bottom: 0;
-  }
-}
-
-.vn {
-  display: flex;
-  align-items: center;
-  gap: variables.$space3;
-  min-width: 170px;
-  text-decoration: none;
-
-  canvas {
-    width: 24px;
-    height: 24px;
-  }
-
-  b {
-    display: block;
-    font-weight: variables.$weightMedium;
-  }
-
-  span {
-    font-size: variables.$textSizeXS;
-    color: var(--app-faint);
-  }
+  @include mixins.dataTable($row: 48px);
 }
 
 .dcell {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-width: 132px;
-
-  > span[role='meter'] {
-    flex: 1;
-    min-width: 56px;
-    width: auto;
-  }
-
-  .num {
-    min-width: 46px;
-    font-size: variables.$textSizeXS;
-    color: variables.$textMuted;
-    text-align: right;
-    white-space: nowrap;
-  }
+  @include mixins.meterCell;
 }
 
 .rowActs {
-  white-space: nowrap;
-  text-align: right;
-
-  > * + * {
-    margin-left: 6px;
-  }
+  @include mixins.rowActions;
 }
 
 .dialog {

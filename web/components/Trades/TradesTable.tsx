@@ -5,7 +5,8 @@ import clsx from 'clsx';
 import { useTranslations } from 'next-intl';
 
 import { vaultHref } from '@/components/AppShell/appPaths';
-import { LeaderMark, ModeTag } from '@/components/VaultBits/VaultBits';
+import { ModeTag } from '@/components/VaultBits/VaultBits';
+import VaultName from '@/components/VaultBits/VaultName';
 import { Link, useRouter } from '@/i18n/routing';
 import type { TradeRow } from '@/lib/data';
 import { useNarrow } from '@/lib/hooks/useNarrow';
@@ -111,14 +112,17 @@ const TradesTable: React.FC<Props> = ({ rows, limit, showVault = true, compact, 
       {r.twap ? <small className={styles.mark}>{t('twap')}</small> : null}
     </>
   );
-  const age = (r: TradeRow) => (
-    <time
-      dateTime={new Date(r.time * 1000).toISOString()}
-      title={new Date(r.time * 1000).toISOString()}
-    >
-      {formatAge(now - r.time)}
-    </time>
-  );
+  const age = (r: TradeRow) =>
+    r.time ? (
+      <time
+        dateTime={new Date(r.time * 1000).toISOString()}
+        title={new Date(r.time * 1000).toISOString()}
+      >
+        {formatAge(now - r.time)}
+      </time>
+    ) : (
+      '—'
+    );
   const pnl = (r: TradeRow) =>
     r.closedPnl === null ? '—' : formatSignedUsd(r.closedPnl, Math.abs(r.closedPnl) >= 100_000);
   const vaultOf = (r: TradeRow) => stats?.get(r.vault.toLowerCase());
@@ -254,16 +258,19 @@ const TradesTable: React.FC<Props> = ({ rows, limit, showVault = true, compact, 
                 <td className={styles.n}>{age(r)}</td>
                 {showVault ? (
                   <td>
-                    <div className={styles.vn}>
-                      {v ? <LeaderMark vault={v} /> : null}
-                      <Link
-                        href={hrefOf(r)}
-                        onClick={(event) => event.stopPropagation()}
-                      >
-                        <b>{nameOf(r)}</b>
-                      </Link>
-                      {compact ? null : <ModeTag vault={{ mode: r.vaultKind }} />}
-                    </div>
+                    <VaultName
+                      vault={{
+                        address: r.vault,
+                        name: nameOf(r),
+                        month: v?.month ?? null,
+                        leader: v?.leader,
+                        profile: v?.profile,
+                      }}
+                      href={hrefOf(r)}
+                      mark={v ? 'leader' : 'none'}
+                      beside={compact ? null : <ModeTag vault={{ mode: r.vaultKind }} />}
+                      className={styles.vn}
+                    />
                   </td>
                 ) : null}
                 <td className={styles.lbl}>

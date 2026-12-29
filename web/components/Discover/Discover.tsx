@@ -25,6 +25,7 @@ import {
 } from '@/lib/vaults/discover';
 import Button from '@/ui/Button/Button';
 
+import EmptyState from '@/ui/EmptyState/EmptyState';
 import styles from './Discover.module.scss';
 import DiscoverTop from './DiscoverTop';
 import PhoneDeck from './PhoneDeck';
@@ -56,13 +57,12 @@ const Discover: React.FC = () => {
   );
   const counts = kindCounts(listed, filter);
   const empty = loading ? (
-    <div className={styles.empty}>
+    <EmptyState>
       <span className={styles.sk} />
       <span className={clsx(styles.sk, styles.skTall)} />
-    </div>
+    </EmptyState>
   ) : (
-    <div className={styles.empty}>
-      <h3>{t('empty.title')}</h3>
+    <EmptyState title={t('empty.title')}>
       <p>{t('empty.body')}</p>
       <Button
         theme="secondary"
@@ -70,7 +70,7 @@ const Discover: React.FC = () => {
       >
         {t('filters.reset')}
       </Button>
-    </div>
+    </EmptyState>
   );
 
   if (!isDeployed) return <p className={styles.note}>{t('notDeployed')}</p>;

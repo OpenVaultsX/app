@@ -1,0 +1,51 @@
+@use '@/styles/variables';
+
+// One strip for every page and panel: a hairline under the labels, the chosen one underlined in the accent.
+.bar {
+  display: flex;
+  gap: variables.$space5;
+  overflow-x: auto;
+  border-bottom: 1px solid var(--app-line, #{variables.$border});
+  scrollbar-width: none;
+}
+
+.tab {
+  height: 42px;
+  margin-bottom: -1px;
+  padding: 0;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: none;
+  color: variables.$textMuted;
+  font: inherit;
+  font-size: variables.$textSizeS;
+  font-weight: variables.$weightMedium;
+  white-space: nowrap;
+  cursor: pointer;
+
+  &:hover {
+    color: variables.$text;
+  }
+}
+
+.on {
+  color: variables.$text;
+  border-bottom-color: variables.$accent;
+}
+
+.dense {
+  gap: variables.$space4;
+
+  .tab {
+    height: 34px;
+    font-size: variables.$denseXS;
+  }
+}
+
+.fill .tab {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}

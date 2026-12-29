@@ -6,14 +6,15 @@ import { useTranslations } from 'next-intl';
 import type { Address } from 'viem';
 
 import { vaultHref } from '@/components/AppShell/appPaths';
-import InkDot from '@/components/VaultArt/InkDot';
+import PositionsTable from '@/components/Positions/PositionsTable';
 import TradesTable, { useTradesClock } from '@/components/Trades/TradesTable';
 import { LeaderMark, ModeTag } from '@/components/VaultBits/VaultBits';
+import VaultName from '@/components/VaultBits/VaultName';
 import WithdrawalsPanel from '@/components/WithdrawalsPanel/WithdrawalsPanel';
-import { Link } from '@/i18n/routing';
 import { explorerUrl, feeHolders } from '@/lib/config/network';
 import { factoryConstants as F } from '@/lib/contracts/generated/constants';
 import {
+  fillsToTradeRows,
   holderResultsOf,
   holderRowsOf,
   useActivity,
@@ -28,7 +29,6 @@ import type { VaultDetails } from '@/lib/hooks/useVault';
 import type { VaultHistory } from '@/lib/hooks/useVaultHistory';
 import { TradingMode } from '@/lib/types/vault';
 import {
-  DATE_LOCALE,
   formatBps,
   formatCompactUsd,
   formatDay,
@@ -48,10 +48,11 @@ import { depositorFigures, holderResults, type VaultStats } from '@/lib/vaults/s
 import Button from '@/ui/Button/Button';
 import DotBar from '@/ui/DotBar/DotBar';
 import InfoTip from '@/ui/InfoTip/InfoTip';
+import TabBar from '@/ui/TabBar/TabBar';
 
+import EmptyState from '@/ui/EmptyState/EmptyState';
 import styles from './Factsheet.module.scss';
 import HoldingsTables from './HoldingsTables';
-import PositionsTable from './PositionsTable';
 
 export type FactsheetTab = 'positions' | 'activity' | 'depositors' | 'terms' | 'leader';
 const TABS: FactsheetTab[] = ['positions', 'activity', 'depositors', 'terms', 'leader'];
@@ -72,23 +73,12 @@ const FactsheetTabs: React.FC<Props> = (props) => {
   const { tab, onTab } = props;
   return (
     <>
-      <div
+      <TabBar
         className={styles.tabs}
-        role="tablist"
-      >
-        {TABS.map((key) => (
-          <button
-            key={key}
-            type="button"
-            role="tab"
-            aria-selected={tab === key}
-            className={clsx(tab === key && styles.on)}
-            onClick={() => onTab(key)}
-          >
-            {t(`tabs.${key}`)}
-          </button>
-        ))}
-      </div>
+        value={tab}
+        options={TABS.map((key) => ({ value: key, label: t(`tabs.${key}`) }))}
+        onChange={onTab}
+      />
       <div
         className={styles.tpane}
         role="tabpanel"
@@ -120,10 +110,9 @@ const Positions: React.FC<Props> = ({ vault, details, stat }) => {
   if (!positions.length)
     return (
       <>
-        <div className={styles.empty}>
-          <h3>{t('pos.none')}</h3>
+        <EmptyState title={t('pos.none')}>
           <p>{details.state.emergency ? t('pos.noneStopped') : t('pos.noneFlat')}</p>
-        </div>
+        </EmptyState>
         {holdings}
       </>
     );
@@ -186,26 +175,14 @@ const Activity: React.FC<Props> = ({ vault, details, user }) => {
         </div>
       ) : recent.length ? (
         <div className={styles.tw}>
-          <table className={styles.tbl}>
-            <thead>
-              <tr>
-                <th>{t('act.market')}</th>
-                <th>{t('act.dir')}</th>
-                <th className={styles.n}>{t('act.notional')}</th>
-                <th className={styles.n}>{t('act.when')}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {recent.map((f, i) => (
-                <tr key={`${f.hash ?? i}-${i}`}>
-                  <td>{f.coin}</td>
-                  <td className={f.side === 'B' ? styles.up : styles.dn}>{f.dir}</td>
-                  <td className={styles.n}>{formatUsdValue(f.px * f.sz)}</td>
-                  <td className={styles.n}>{f.time ? new Date(f.time).toLocaleString(DATE_LOCALE) : '—'}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+          {/* The API's raw fills, one row each, in the same table (lib/data/fills: no share of the vault). */}
+          <TradesTable
+            rows={fillsToTradeRows(recent, vault, kindOfMode(details.state.mode))}
+            limit={5}
+            showVault={false}
+            emptyText={t('act.noTrades')}
+            now={now}
+          />
           {fills.hasMore ? (
             <p className={styles.note}>
               <Button
@@ -220,10 +197,9 @@ const Activity: React.FC<Props> = ({ vault, details, user }) => {
           ) : null}
         </div>
       ) : (
-        <div className={styles.empty}>
-          <h3>{t('act.noTrades')}</h3>
+        <EmptyState title={t('act.noTrades')}>
           <p>{t('act.noTradesBody')}</p>
-        </div>
+        </EmptyState>
       )}
       <h4>{t('act.flows')}</h4>
       {flows.length ? (
@@ -293,10 +269,9 @@ const Depositors: React.FC<Props> = ({ vault, details, history, stat }) => {
   if (!history && !rows) return <p className={styles.note}>{t('dep.loading')}</p>;
   if (!results.length)
     return (
-      <div className={styles.empty}>
-        <h3>{t('dep.none')}</h3>
+      <EmptyState title={t('dep.none')}>
         <p>{t('dep.noneBody')}</p>
-      </div>
+      </EmptyState>
     );
   return (
     <>
@@ -549,17 +524,12 @@ const Leader: React.FC<Props> = ({ details, stat, all }) => {
               {others.map((o) => (
                 <tr key={o.address}>
                   <td>
-                    <Link
+                    <VaultName
+                      vault={o}
                       href={vaultHref(o)}
-                      className={styles.vn}
-                    >
-                      <InkDot
-                        seed={o.address}
-                        monthReturn={o.month}
-                      />
-                      <b>{o.name}</b>
-                      <ModeTag vault={o} />
-                    </Link>
+                      cellLink
+                      beside={<ModeTag vault={o} />}
+                    />
                   </td>
                   <td className={clsx(styles.n, o.stopped ? styles.dn : (o.month ?? 0) >= 0 ? styles.up : styles.dn)}>
                     {o.stopped ? t('leader.stopped') : hasMonth(o) ? formatSignedFraction(o.month, 1) : t('leader.new')}

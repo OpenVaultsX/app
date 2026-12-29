@@ -12,6 +12,7 @@ import { exposureCap, riskLevel, RISK_STEPS } from '@/lib/vaults/discover';
 import { gapOf, leaderLabel, type GapField, type VaultStats } from '@/lib/vaults/stats';
 import Button, { buttonClass } from '@/ui/Button/Button';
 import DotBar from '@/ui/DotBar/DotBar';
+import Tag, { type TagTone } from '@/ui/Tag/Tag';
 
 import styles from './VaultBits.module.scss';
 
@@ -24,6 +25,9 @@ export function useGapHint() {
     return reason ? t(`gap.${reason}`) : undefined;
   };
 }
+
+/** The tag tone of each risk level: none on record, low, medium, high, very high (solid). */
+const RISK_TONE: readonly TagTone[] = ['neutral', 'up', 'warn', 'down', 'danger'];
 
 /** The risk level as a badge with a four-step meter. Its tooltip gives the rule (the drawdown steps) and, for our
  *  vaults, what the contract does about exposure. `short`: "Very high" without "risk", where a column or the card
@@ -56,8 +60,9 @@ export const RiskBadge: React.FC<{ vault: VaultStats; short?: boolean }> = ({ va
     .filter(Boolean)
     .join(' ');
   return (
-    <span
-      className={clsx(styles.risk, styles[`r${level}`])}
+    <Tag
+      tone={RISK_TONE[level]}
+      className={styles.risk}
       title={short ? `${label}. ${why}` : why}
     >
       <DotBar
@@ -70,21 +75,21 @@ export const RiskBadge: React.FC<{ vault: VaultStats; short?: boolean }> = ({ va
         text={level ? t('risk.meterText', { label, level }) : t('risk.noRecord')}
       />
       {shown}
-    </span>
+    </Tag>
   );
 };
 
 /** Public, API or Hyperliquid, as a small tag; API in the warning colour (the leader is trusted). */
 export const ModeTag: React.FC<{ vault: Pick<VaultStats, 'mode'>; you?: boolean }> = ({ vault, you }) => {
   const t = useTranslations('VaultBits');
-  if (you) return <span className={clsx(styles.tag, styles.you)}>{t('mode.yours')}</span>;
+  if (you) return <Tag tone="info">{t('mode.yours')}</Tag>;
   return (
-    <span
-      className={clsx(styles.tag, vault.mode === 'api' && styles.api)}
+    <Tag
+      tone={vault.mode === 'api' ? 'warn' : 'neutral'}
       title={vault.mode === 'api' ? t('mode.apiHint') : undefined}
     >
       {t(`mode.${vault.mode}`)}
-    </span>
+    </Tag>
   );
 };
 

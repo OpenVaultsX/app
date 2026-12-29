@@ -4,7 +4,7 @@ import React, { useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { formatUnits } from 'viem';
 
-import { formatPlainUsd, USDC_DECIMALS } from '@/lib/utils/format';
+import { formatUsdValue, USDC_DECIMALS } from '@/lib/utils/format';
 import DotSplit from '@/ui/DotBar/DotSplit';
 import Range from '@/ui/Range/Range';
 
@@ -64,7 +64,7 @@ export const FeeBlock: React.FC<Part & { state: BlockState; platformShare: numbe
               key={part}
               data-part={part}
             >
-              {t(`fee.${part}`)} <b>{formatPlainUsd(split[part])}</b>
+              {t(`fee.${part}`)} <b>{formatUsdValue(split[part])}</b>
             </li>
           ))}
         </ul>

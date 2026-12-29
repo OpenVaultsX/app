@@ -6,7 +6,7 @@ import type { Address } from 'viem';
 
 import { useHiddenMarkets, type HiddenMarketState } from '@/lib/hooks/useHiddenMarkets';
 import { useVaultActions } from '@/lib/hooks/useVaultActions';
-import { DATE_LOCALE, formatCompactUsd, shortAddress } from '@/lib/utils/format';
+import { formatCompactUsd, formatDateTime, shortAddress } from '@/lib/utils/format';
 import type { OutsideItem } from '@/lib/vaults/outside';
 import Button from '@/ui/Button/Button';
 import Confirm from '@/ui/Confirm/Confirm';
@@ -93,7 +93,7 @@ const OutsideFunds: React.FC<Props> = ({ vault, items: all, total }) => {
                 <span className={styles.where}>
                   {t(item.lockedUntil ? 'back.coreVaultLocked' : `back.${item.kind}`, {
                     recoverable: formatCompactUsd(item.recoverableUsd),
-                    until: item.lockedUntil ? new Date(item.lockedUntil).toLocaleString(DATE_LOCALE) : '',
+                    until: item.lockedUntil ? formatDateTime(item.lockedUntil) : '',
                   })}
                 </span>
               </th>

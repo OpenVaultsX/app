@@ -8,38 +8,6 @@
   scroll-margin-top: 72px;
 }
 
-.ttabs {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  border-bottom: 1px solid var(--app-line, #{variables.$border});
-
-  button {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 6px;
-    height: 46px;
-    margin-bottom: -1px;
-    border: 0;
-    border-bottom: 2px solid transparent;
-    background: none;
-    color: variables.$textMuted;
-    font: inherit;
-    font-size: variables.$textSizeS;
-    font-weight: variables.$weightMedium;
-    cursor: pointer;
-
-    &:hover {
-      color: variables.$text;
-    }
-
-    &.on {
-      color: variables.$text;
-      border-bottom-color: variables.$accent;
-    }
-  }
-}
-
 .num {
   font-family: var(--app-mono);
   font-size: variables.$textSize2XS;

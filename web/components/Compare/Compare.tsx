@@ -7,9 +7,9 @@ import { useTranslations } from 'next-intl';
 
 import { vaultHref } from '@/components/AppShell/appPaths';
 import Sparkline from '@/components/Sparkline/Sparkline';
-import InkDot from '@/components/VaultArt/InkDot';
 import { leaderName, ModeTag, RiskBadge, useGapHint } from '@/components/VaultBits/VaultBits';
-import { Link, useRouter } from '@/i18n/routing';
+import VaultName from '@/components/VaultBits/VaultName';
+import { useRouter } from '@/i18n/routing';
 import { useSavedVaults } from '@/lib/hooks/useStored';
 import { useVaultStats } from '@/lib/hooks/useVaultStats';
 import {
@@ -135,19 +135,12 @@ const Compare: React.FC = () => {
                 <th />
                 {vaults.map((v) => (
                   <th key={v.address}>
-                    <Link
+                    <VaultName
+                      vault={v}
                       href={vaultHref(v)}
-                      className={styles.vn}
-                    >
-                      <InkDot
-                        seed={v.address}
-                        monthReturn={v.month}
-                      />
-                      <span>
-                        <b>{v.name}</b>
-                        <small>{leaderName(v)}</small>
-                      </span>
-                    </Link>
+                      cellLink
+                      sub={leaderName(v)}
+                    />
                   </th>
                 ))}
               </tr>

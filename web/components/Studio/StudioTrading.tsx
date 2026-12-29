@@ -6,6 +6,7 @@ import { useTranslations } from 'next-intl';
 import { useReadContracts } from 'wagmi';
 
 import { terminalHref } from '@/components/AppShell/appPaths';
+import PositionsTable from '@/components/Positions/PositionsTable';
 import { Link } from '@/i18n/routing';
 import { openVaultAbi } from '@/lib/contracts';
 import { vaultConstants } from '@/lib/contracts/generated/constants';
@@ -13,20 +14,14 @@ import { useCoreAccount } from '@/lib/hooks/useCoreAccount';
 import { useMarkets } from '@/lib/hooks/useMarkets';
 import { marketLabel } from '@/lib/types/market';
 import { TradingMode } from '@/lib/types/vault';
-import {
-  formatBps,
-  formatFraction,
-  formatMultiple,
-  formatSignedUsd,
-  formatUsdValue,
-  usdcToNumber,
-} from '@/lib/utils/format';
+import { formatBps, formatMultiple, formatUsdValue, usdcToNumber } from '@/lib/utils/format';
 import { exposureCap } from '@/lib/vaults/discover';
 import { exposureNow } from '@/lib/vaults/studio';
 import { buttonClass } from '@/ui/Button/Button';
 import DotBar from '@/ui/DotBar/DotBar';
 
 import type { StudioProps } from './Studio';
+import EmptyState from '@/ui/EmptyState/EmptyState';
 import styles from './Studio.module.scss';
 
 const MAX_ACTIVE = Number(vaultConstants.MAX_ACTIVE);
@@ -144,47 +139,11 @@ const StudioTrading: React.FC<StudioProps> = ({ vault, details, stat }) => {
         </header>
         <div className={clsx(styles.cb, styles.tw)}>
           {positions.length ? (
-            <table className={styles.tbl}>
-              <thead>
-                <tr>
-                  <th>{t('trade.market')}</th>
-                  <th>{t('trade.side')}</th>
-                  <th className={styles.n}>{t('trade.size')}</th>
-                  <th className={styles.n}>{t('trade.value')}</th>
-                  <th>{t('trade.share')}</th>
-                  <th className={styles.n}>{t('trade.pnl')}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {positions.map((p) => (
-                  <tr key={p.coin}>
-                    <td>{p.coin}</td>
-                    <td className={p.size > 0 ? styles.up : styles.dn}>
-                      {p.size > 0 ? t('trade.long') : t('trade.short')}
-                    </td>
-                    <td className={styles.n}>{Math.abs(p.size)}</td>
-                    <td className={styles.n}>{formatUsdValue(p.positionValue)}</td>
-                    <td>
-                      <DotBar
-                        value={p.positionValue}
-                        max={notional || 1}
-                        tone={p.size > 0 ? 'up' : 'down'}
-                        label={t('trade.share')}
-                        text={formatFraction(notional ? p.positionValue / notional : 0, 0)}
-                      />
-                    </td>
-                    <td className={clsx(styles.n, p.unrealizedPnl >= 0 ? styles.up : styles.dn)}>
-                      {formatSignedUsd(p.unrealizedPnl)}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+            <PositionsTable positions={positions} />
           ) : (
-            <div className={styles.empty}>
-              <h3>{account.isLoading ? t('loading') : t('trade.none')}</h3>
+            <EmptyState title={account.isLoading ? t('loading') : t('trade.none')}>
               {account.isLoading ? null : <p>{t('trade.noneBody')}</p>}
-            </div>
+            </EmptyState>
           )}
           {strict && details.markets.length ? (
             <p className={styles.note}>{t('trade.listedAll', { list: details.markets.map(label).join(', ') })}</p>

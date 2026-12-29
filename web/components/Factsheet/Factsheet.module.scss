@@ -7,102 +7,23 @@
   min-width: 0;
 }
 
-.up {
-  color: variables.$positive;
-}
-
-.dn {
-  color: variables.$negative;
-}
-
-// Positions, as on Hyperliquid: a side-coloured bar before the coin and a tinted side tag.
-.coinCell {
-  position: relative;
-
-  // Beats the table's first-column rule (padding-left: 0), so the bar sits apart from the name.
-  &.coinCell:first-child,
-  &.coinCell {
-    padding-left: 10px;
-  }
-  font-weight: variables.$weightMedium;
-
-  &::before {
-    content: '';
-    position: absolute;
-    left: 0;
-    top: 22%;
-    bottom: 22%;
-    width: 2px;
-    border-radius: variables.$radiusTiny;
-  }
-}
-
-.coinLong::before {
-  background: variables.$positive;
-}
-
-.coinShort::before {
-  background: variables.$negative;
-}
-
-// The position's leverage beside its coin, and the quiet half of a figure (margin mode, ROE), as on Hyperliquid.
-.lev {
-  margin-left: 6px;
-  color: variables.$textMuted;
-  font-size: variables.$denseXS;
-}
+@include mixins.tones;
 
 .muted {
   color: variables.$textMuted;
 }
 
-// A figure's second line in a positions row: the margin mode, the ROE.
-.sub {
-  display: block;
-  color: variables.$textMuted;
-  font-size: variables.$denseXS;
-  line-height: 1.2;
-}
-
-// Sortable headers: the label is a plain button; the order shows as a small arrow after it.
-.sortable button {
-  all: unset;
-  cursor: pointer;
-
-  &:focus-visible {
-    outline: 1px solid variables.$accent;
-    outline-offset: 2px;
-  }
-}
-
-.sortable[aria-sort='ascending'] button::after {
-  content: ' \2191';
-}
-
-.sortable[aria-sort='descending'] button::after {
-  content: ' \2193';
-}
-
-.warn {
-  color: variables.$warning;
-}
-
 .note {
-  font-size: variables.$textSizeXS;
-  color: var(--app-faint);
+  @include mixins.note;
 }
 
 .mono,
 .num {
-  font-family: var(--app-mono);
-  font-variant-numeric: tabular-nums;
+  @include mixins.num;
 }
 
 .n {
-  font-family: var(--app-mono);
-  font-variant-numeric: tabular-nums;
-  text-align: right;
-  white-space: nowrap;
+  @include mixins.numCell;
 }
 
 .lnk {
@@ -121,9 +42,7 @@
 }
 
 .hlp {
-  cursor: help;
-  text-decoration: underline dotted var(--app-faint);
-  text-underline-offset: 3px;
+  @include mixins.help;
 }
 
 .strip {
@@ -200,26 +119,6 @@
   }
 }
 
-.pill {
-  display: inline-flex;
-  align-items: center;
-  height: 20px;
-  padding: 0 7px;
-  border-radius: variables.$radiusChip;
-  background: var(--app-accent-wash);
-  color: variables.$accent;
-  font-family: var(--app-mono);
-  font-size: variables.$textSize2XS;
-  font-weight: variables.$weightMedium;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-}
-
-.pillStop {
-  background: var(--app-down-wash);
-  color: variables.$negative;
-}
-
 .ver {
   color: variables.$textMuted;
   font-size: variables.$textSizeS;
@@ -241,61 +140,6 @@
 
     > * {
       flex: 1;
-    }
-  }
-}
-
-.kstrip {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  column-gap: variables.$space5;
-  margin: 0 0 variables.$space6;
-  border-top: 1px solid var(--app-line);
-  border-bottom: 1px solid var(--app-line2);
-
-  > div {
-    min-width: 0;
-    padding: variables.$space4 0;
-
-    > span[role='meter'] {
-      max-width: 120px;
-      margin-top: variables.$space2;
-    }
-  }
-
-  dt {
-    font-size: variables.$textSizeXS;
-    color: var(--app-faint);
-    white-space: nowrap;
-  }
-
-  dd {
-    margin: 6px 0 0;
-    font-family: var(--app-mono);
-    font-size: variables.$textSizeL;
-    letter-spacing: -0.03em;
-    white-space: nowrap;
-    font-variant-numeric: tabular-nums;
-  }
-
-  dd.ks {
-    margin-top: 4px;
-    overflow: hidden;
-    font-family: inherit;
-    font-size: variables.$textSizeXS;
-    letter-spacing: 0;
-    color: var(--app-faint);
-    text-overflow: ellipsis;
-  }
-
-  @media (max-width: 899px) {
-    grid-template-columns: 1fr 1fr;
-    column-gap: variables.$space4;
-    margin-bottom: variables.$space5;
-
-    > div {
-      padding: variables.$space3 0;
-      border-bottom: 1px solid var(--app-line2);
     }
   }
 }
@@ -450,49 +294,9 @@
   @include mixins.segmented;
 }
 
-.empty {
-  padding: 40px 20px;
-  text-align: center;
-  color: variables.$textMuted;
-
-  h3 {
-    margin-bottom: 6px;
-    color: variables.$text;
-    font-size: variables.$textSizeM;
-  }
-}
-
+// The page's section strip (ui/TabBar), a little room under it.
 .tabs {
-  display: flex;
-  gap: variables.$space5;
   margin-bottom: variables.$space2;
-  overflow-x: auto;
-  border-bottom: 1px solid var(--app-line);
-  scrollbar-width: none;
-
-  button {
-    height: 42px;
-    margin-bottom: -1px;
-    padding: 0;
-    border: 0;
-    border-bottom: 2px solid transparent;
-    background: none;
-    color: variables.$textMuted;
-    font: inherit;
-    font-size: variables.$textSizeS;
-    font-weight: variables.$weightMedium;
-    white-space: nowrap;
-    cursor: pointer;
-
-    &:hover {
-      color: variables.$text;
-    }
-
-    &.on {
-      color: variables.$text;
-      border-bottom-color: variables.$text;
-    }
-  }
 }
 
 .tpane {
@@ -516,90 +320,15 @@
 }
 
 .tw {
-  overflow-x: auto;
+  @include mixins.tableWrap;
 }
 
 .tbl {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: variables.$textSizeS;
-
-  th {
-    height: 36px;
-    padding: 0 12px;
-    border-bottom: 1px solid var(--app-line);
-    color: var(--app-faint);
-    font-size: variables.$textSize2XS;
-    font-weight: variables.$weightMedium;
-    text-align: left;
-    white-space: nowrap;
-
-    &.n {
-      text-align: right;
-    }
-  }
-
-  td {
-    height: 44px;
-    padding: 4px 12px;
-    border-bottom: 1px solid var(--app-line2);
-    vertical-align: middle;
-
-    &.n {
-      font-size: variables.$textSizeXS;
-    }
-  }
-
-  th:first-child,
-  td:first-child {
-    padding-left: 0;
-  }
-
-  th:last-child,
-  td:last-child {
-    padding-right: 0;
-  }
-
-  tr:last-child td {
-    border-bottom: 0;
-  }
+  @include mixins.dataTable;
 }
 
 .dcell {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-width: 132px;
-
-  > span[role='meter'] {
-    flex: 1;
-    min-width: 56px;
-    width: auto;
-  }
-
-  .num {
-    min-width: 46px;
-    font-size: variables.$textSizeXS;
-    color: variables.$textMuted;
-    text-align: right;
-    white-space: nowrap;
-  }
-}
-
-// The positions table carries many columns: its share meter is narrower.
-.dcellTight {
-  min-width: 84px;
-  gap: 6px;
-
-  > span[role='meter'] {
-    flex: none;
-    width: 44px;
-    min-width: 0;
-  }
-
-  .num {
-    min-width: 32px;
-  }
+  @include mixins.meterCell;
 }
 
 .kvt {
@@ -716,22 +445,6 @@
   }
 }
 
-.vn {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  text-decoration: none;
-
-  canvas {
-    width: 24px;
-    height: 24px;
-  }
-
-  b {
-    font-weight: variables.$weightMedium;
-  }
-}
-
 // Protected by the contract
 
 // Role-dependent blocks before the wallet has reconnected: the same box, nothing visible in it.
@@ -743,19 +456,4 @@
 .setupPending {
   min-height: 120px;
   margin-bottom: 20px;
-}
-
-// The positions table has ten columns: narrower gaps and figures a step smaller keep it inside the vault page's column
-// (a 22-position book measured 953 px wide at the body size). The table's
-// own first and last cells keep their flush edges (those rules weigh more).
-.ptbl {
-  th,
-  td {
-    padding-left: 8px;
-    padding-right: 8px;
-  }
-
-  td {
-    font-size: variables.$textSizeXS;
-  }
 }

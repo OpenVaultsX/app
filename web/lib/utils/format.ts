@@ -19,6 +19,11 @@ const usdFormatter = new Intl.NumberFormat(NUMBER_LOCALE, {
   maximumFractionDigits: 2,
 });
 const numberFormatter = new Intl.NumberFormat(NUMBER_LOCALE, { maximumFractionDigits: 4 });
+const wholeUsdFormatter = new Intl.NumberFormat(NUMBER_LOCALE, {
+  style: 'currency',
+  currency: 'USD',
+  maximumFractionDigits: 0,
+});
 
 export function formatUsd(value: bigint, decimals = USDC_DECIMALS): string {
   return usdFormatter.format(Number(formatUnits(value, decimals)));
@@ -30,7 +35,17 @@ export function formatShares(value: bigint): string {
 
 /** Share price in USDC per share. */
 export function formatSharePrice(price: bigint): string {
-  return `$${Number(formatUnits(price, PRICE_DECIMALS)).toFixed(4)}`;
+  return formatSharePriceValue(Number(formatUnits(price, PRICE_DECIMALS)));
+}
+
+/** A share price already as a number: "$1.0234", the four decimals the key figures and charts use. */
+export function formatSharePriceValue(value: number): string {
+  return `$${value.toFixed(4)}`;
+}
+
+/** An hourly funding rate (a fraction) as Hyperliquid prints it: 0.0000125 → "0.0013%". */
+export function formatFundingRate(value: number): string {
+  return `${(value * 100).toFixed(4)}%`;
 }
 
 const compactFormatter = new Intl.NumberFormat(NUMBER_LOCALE, {
@@ -50,11 +65,6 @@ export function formatUsdValue(value: number): string {
   return usdFormatter.format(value);
 }
 
-/** The same without cents where there are none, for round examples: "$190", "$2.50". */
-export function formatPlainUsd(value: number): string {
-  return usdFormatter.format(value).replace(/\.00$/, '');
-}
-
 /** The sign of a gain or loss: "+", "−" (a true minus), or nothing for zero. */
 function sign(value: number): string {
   return value > 0 ? '+' : value < 0 ? '−' : '';
@@ -66,10 +76,10 @@ export function formatSignedUsd(value: number, compact = false): string {
   return `${sign(value)}${compact ? formatCompactUsd(abs) : usdFormatter.format(abs)}`;
 }
 
-/** An estimate in whole dollars: "$1,205", or signed as a gain or loss: "+$1,205" / "−$88". */
+/** Whole dollars, "$1,205", where cents would be noise; or signed as a gain or loss: "+$1,205" / "−$88". */
 export function formatWholeUsd(value: number, signed = false): string {
   const whole = Math.round(value);
-  return `${signed ? sign(whole) : ''}$${Math.abs(whole).toLocaleString(NUMBER_LOCALE)}`;
+  return `${signed ? sign(whole) : ''}${wholeUsdFormatter.format(Math.abs(whole))}`;
 }
 
 /** A fraction as a signed percent, for returns: 0.0123 → "+1.23%"; null → "—". */
@@ -84,6 +94,28 @@ export function formatAge(seconds: number): string {
   if (s < 3600) return `${Math.floor(s / 60)} min`;
   if (s < 86_400) return `${Math.floor(s / 3600)} h`;
   return `${Math.floor(s / 86_400)} d`;
+}
+
+/** An amount of a coin (a position's size, an order's size, a balance): up to `digits` decimals, grouped. Hyperliquid
+ *  sizes have at most 6 decimals (spot), so the default shows every size exactly; a USDC balance reads with 2. */
+export function formatCoinAmount(value: number, digits = 6): string {
+  return value.toLocaleString(NUMBER_LOCALE, { maximumFractionDigits: digits });
+}
+
+/** A moment, in ms, as the lists show it: "12 Dec, 14:03:27". */
+export function formatDateTime(ms: number): string {
+  return new Date(ms).toLocaleString(DATE_LOCALE, {
+    day: 'numeric',
+    month: 'short',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+  });
+}
+
+/** A moment, in ms, as a date with its year: "12 Dec 2026" (a key's expiry, the day a vault was created). */
+export function formatDate(ms: number): string {
+  return new Date(ms).toLocaleDateString(DATE_LOCALE, { day: 'numeric', month: 'short', year: 'numeric' });
 }
 
 /** A market price as exchanges show it: fewer decimals the larger the number. */
