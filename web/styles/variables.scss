@@ -56,24 +56,24 @@ $fontDisplay: var(--font-body), system-ui, sans-serif;
 // The italic half of the wordmark only.
 $fontAccent: var(--font-accent), Georgia, serif;
 
-// Type scale. Every font-size in the app is one of these (scripts/design-check.mjs enforces it). Nothing under 12px:
-// UI text and body sit at 14 to 16.
-$textSize2XS: 12px; // table micro-labels, chips in dense rows
-$textSizeXS: 13px; // labels, captions
-$textSizeS: 14px; // UI text, tables
-$textSizeM: 16px; // body
-$textSizeML: 18px; // card titles, lead paragraphs
-$textSizeL: 22px; // panel figures, section titles
-$textSizeXL: 30px; // page titles
-$textSize2XL: 36px; // big figures
-$textSizeHero: 46px;
+// Type scale. Every font-size in the app is one of these (scripts/design-check.mjs enforces it). Nothing under 13px:
+// UI text and body sit at 15 to 18 (raised by about 10% for desktop reading, the spacing with it).
+$textSize2XS: 13px; // table micro-labels, chips in dense rows
+$textSizeXS: 14px; // labels, captions
+$textSizeS: 15px; // UI text, tables
+$textSizeM: 18px; // body
+$textSizeML: 20px; // card titles, lead paragraphs
+$textSizeL: 24px; // panel figures, section titles
+$textSizeXL: 33px; // page titles
+$textSize2XL: 40px; // big figures
+$textSizeHero: 50px;
 $textSizeDisplay: 76px; // the landing page's headline only
 
 // The terminal's own scale (components/TradeTerminal, OrderForm, OrderBook, PriceChart, MarketSelector): as dense as
 // Hyperliquid's book and tables, 12 and 13 for rows and labels, 15 for the few figures that lead a panel.
-$denseXS: 12px;
-$denseS: 13px;
-$denseM: 15px;
+$denseXS: 13px;
+$denseS: 14px;
+$denseM: 16px;
 
 // Text on a filled button or badge (accent, danger), whatever the theme.
 $textOnFill: #fff;
@@ -89,11 +89,11 @@ $weightSemibold: 600;
 $weightBold: 700;
 
 $space1: 4px;
-$space2: 8px;
-$space3: 12px;
-$space4: 16px;
-$space5: 24px;
-$space6: 32px;
+$space2: 9px;
+$space3: 13px;
+$space4: 18px;
+$space5: 26px;
+$space6: 35px;
 
 $containerWidth: 1600px;
 $mobileMax: 640px;
