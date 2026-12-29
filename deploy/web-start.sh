@@ -17,6 +17,8 @@ else
   commit=$(cat .git/HEAD 2>/dev/null || true)
 fi
 export NEXT_PUBLIC_BUILD_COMMIT="${commit:-}"
+# The site's own address: the pictures and links of link previews are absolute.
+export NEXT_PUBLIC_SITE_URL="$PUBLIC_URL"
 cd web
 npm ci --no-audit --no-fund
 # The devnet's addresses and ABIs come from its own build; mainnet and testnet use the generated files committed with

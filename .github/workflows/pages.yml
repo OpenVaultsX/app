@@ -50,7 +50,10 @@ jobs:
           PAGES_RPC_URL: ${{ vars.PAGES_RPC_URL }}
           PAGES_DOMAIN: ${{ vars.PAGES_DOMAIN }}
       # On its own domain the site sits at the root; on <org>.github.io under the repository's name.
-      - run: NEXT_PUBLIC_BASE_PATH=$([ -n "$PAGES_DOMAIN" ] || echo "/${{ github.event.repository.name }}") npm run build:pages
+      - run: >-
+          NEXT_PUBLIC_BASE_PATH=$([ -n "$PAGES_DOMAIN" ] || echo "/${{ github.event.repository.name }}")
+          NEXT_PUBLIC_SITE_URL="https://${PAGES_DOMAIN:-$GITHUB_REPOSITORY_OWNER.github.io}"
+          npm run build:pages
         env:
           PAGES_DOMAIN: ${{ vars.PAGES_DOMAIN }}
           NEXT_PUBLIC_BUILD_COMMIT: ${{ github.sha }}

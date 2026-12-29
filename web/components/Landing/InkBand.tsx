@@ -5,12 +5,11 @@ import React, { useEffect, useRef } from 'react';
 import type { FlowSheet } from '@/lib/art/inkArt';
 import { paintInkSheet } from '@/lib/art/inkPaint';
 import { requestSheet } from '@/lib/art/inkSheets';
+import { HERO_INK } from '@/lib/config/site';
 import { REDUCED_MOTION_QUERY } from '@/lib/utils/motion';
 
-/** The sheet behind the hero: the same marbling as a vault's art (lib/art/inkArt.ts), seeded by a fixed name. */
-const SEED = 'openvaults-hero';
-const SEED_RETURN = 0.2;
-/** The sheet is painted once at this size, then warped per frame into a small canvas the page stretches. */
+/** The sheet behind the hero is the same marbling as a vault's art (lib/art/inkArt.ts), seeded by a fixed name.
+ *  It is painted once at this size, then warped per frame into a small canvas the page stretches. */
 const SOURCE_W = 640;
 const SOURCE_H = 220;
 const OUT_H = 110;
@@ -160,7 +159,7 @@ const InkBand: React.FC<{ className?: string }> = ({ className }) => {
     if (!canvas) return;
     let cancelled = false;
     let stop = () => {};
-    void requestSheet(SEED, SEED_RETURN).then((sheet) => {
+    void requestSheet(HERO_INK.seed, HERO_INK.monthReturn).then((sheet) => {
       if (!cancelled) stop = run(canvas, sheet);
     });
     return () => {

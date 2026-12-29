@@ -3511,6 +3511,27 @@
       "twap": "TWAP",
       "shareOf": "{share} of the vault",
       "shareHint": "The trade over the vault’s value: a share below 100 %, a multiple (×) above it"
+    },
+    "ShareCard": {
+      "public": "OpenVaults, public vault",
+      "api": "OpenVaults, API vault",
+      "by": "by {leader}",
+      "new": "New",
+      "newNote": "under 30 days of record",
+      "monthNote": "30-day return",
+      "sinceNote": "since launch",
+      "drawdown": "max drawdown −{pct}",
+      "stake": "leader stake {pct}",
+      "fee": "fee {fee}",
+      "noFee": "no fee"
+    },
+    "Preview": {
+      "brand": "OpenVaults",
+      "siteTitle": "Managed trading on your terms.",
+      "siteLine": "Trading vaults on Hyperliquid, held by HyperEVM contracts.",
+      "vaultTitle": "{name} | OpenVaults",
+      "public": "Public vault on Hyperliquid, run by {leader}.",
+      "api": "API vault on Hyperliquid, run by {leader}."
     }
   }
 }

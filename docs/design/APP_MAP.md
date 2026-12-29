@@ -381,6 +381,14 @@ Three sections since 2026-12-27 (Overview, Trading, Settings; `tabs.ts`), Share 
 | Share (dialog, `ShareDialog.tsx`) | the vault's link, a share card (format, headline number, theme, max DD and stake on by default), copy showcase link, edit showcase                                                                                                                                                                         | CardSummary, `VaultProfiles`                                                               | was the "Share & grow" tab; `?tab=share` and `?tab=depositors` redirect (`tabs.ts` `resolveStudioTab`) |
 | Settings                          | one ordered list: API key (`ApiKeyPanel`, with `KeyHere` when the key is not in this browser, referral), vault money (`LeaderPanel`: on Hyperliquid / on HyperEVM, Advanced: moves and gas), builder fee, profile on cards, "Fixed in the contract" table (read-only), stop                                | C                                                                                          | see section 3 for what is missing and what is unclear                                                  |
 
+A link to a vault shows its share card on X, Telegram and the rest (`app/og/[file]/route.ts`, the vault layout's
+metadata): the ink, the name, the leader, "New" or the 30-day return, the stake and the fee, read on the server
+(`lib/data/preview.ts`: the indexer's record, else the contracts). What the card says and where it stands is one file,
+`lib/share/card.ts`. For letters `assets/fonts` lacks (a name in Cyrillic) the server asks Google Fonts, for three
+seconds at most; without an answer the vault's address stands for its name. Any other page shows the site's picture
+(`/og/site.png`); the GitHub Pages build has only that one.
+`robots.txt` lets in the robots that fetch shared links and keeps search engines out.
+
 ### 1.7 Create `/create` (`components/CreateVaultForm/*`)
 
 Fields: mode (`ModeChoice`), name, symbol, fees (`FeeBlock`), rules (`RuleRows`: lock-up, min share, buffer, drawdown
