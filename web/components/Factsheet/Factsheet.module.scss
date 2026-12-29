@@ -593,7 +593,7 @@
 
   > span[role='meter'] {
     flex: none;
-    width: 56px;
+    width: 44px;
     min-width: 0;
   }
 
@@ -743,4 +743,19 @@
 .setupPending {
   min-height: 120px;
   margin-bottom: 20px;
+}
+
+// The positions table has ten columns: narrower gaps and figures a step smaller keep it inside the vault page's column
+// (a 22-position book measured 953 px wide at the body size). The table's
+// own first and last cells keep their flush edges (those rules weigh more).
+.ptbl {
+  th,
+  td {
+    padding-left: 8px;
+    padding-right: 8px;
+  }
+
+  td {
+    font-size: variables.$textSizeXS;
+  }
 }
