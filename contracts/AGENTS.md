@@ -7,7 +7,7 @@ Solidity contracts for OpenVaults (Foundry).
 - **`../ARCHITECTURE.md`** — flows and trust model. **`../docs/TESTNET_CHECKLIST.md`** — unverified assumptions.
 
 ## Essentials
-- `forge build`, `forge test`, `FOUNDRY_PROFILE=ci forge test`, `forge fmt`, `forge build src --sizes`.
+- `forge build`, `forge test`, `FOUNDRY_PROFILE=ci forge test`, `forge fmt`, `forge build --skip test --sizes` (production contracts only).
 - All HyperCore interaction through `hyper-evm-lib`; never hand-encode CoreWriter bytes.
 - Vault rules are immutable; there is no upgrade path and no admin on a vault. Keep it that way.
 - Changing an external function or event → `forge build` → `cd ../web && npm run contracts:sync`.

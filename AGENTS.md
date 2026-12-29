@@ -10,7 +10,7 @@ the account but has no way to withdraw it — funds leave HyperCore only through
 
 ```
 hypervaults/
-├── contracts/   # Solidity (Foundry): OpenVault, VaultFactory, FeeRouter, VaultAccount(Factory), VaultProfiles + tests on the
+├── contracts/   # Solidity (Foundry): OpenVault, VaultFactory, FeeRouter, VaultAccount(Factory), VaultProfileRegistry + tests on the
 │                # HyperCore simulator; script/local/ is the devnet's simulated HyperCore (dev only)
 ├── web/         # Next.js app: landing, vault list, create flow, vault page, showcase, trading terminal, /docs
 ├── gitbook/     # Public docs in Markdown, rendered at /docs; reference/ and security/tests.md are generated

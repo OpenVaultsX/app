@@ -46,8 +46,11 @@ interface IVaultLeader {
     function leader() external view returns (address);
 }
 
-/// @notice Events and errors of VaultProfiles.
+/// @notice Events and errors of VaultProfiles, and the read VaultProfileRegistry.importLegacy copies from.
 interface IVaultProfiles {
+    /// @notice The profile of `vault`; every field empty (name "") when it has none.
+    function profile(address vault) external view returns (Profile memory);
+
     /// @notice `leader` set the profile of `vault`; `profile` is the whole new profile.
     event ProfileSet(address indexed vault, address indexed leader, Profile profile);
     /// @notice `leader` removed the profile of `vault`.

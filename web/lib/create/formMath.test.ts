@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { SMALL_BLOCK_GAS } from '@/lib/config/constants';
+import { creationGas as measured } from '@/lib/contracts/generated/constants';
 import { hip3Asset, spotAsset } from '@/lib/types/market';
 
 import { creationGas, exposureLevel, perpRoom, SMALL_BLOCK_PERPS } from './formMath';
@@ -12,8 +13,12 @@ const list = (perps: number, spot = 0, hip3 = 0, dexes = 1) => [
   ...Array.from({ length: hip3 }, (_, i) => hip3Asset(1 + (i % dexes), Math.floor(i / dexes))),
 ];
 
-/** eth_estimateGas of createVault on mainnet, 2026-12-29: perps, spot pairs, HIP-3 perps, gas; then their dexes. */
-const MEASURED = [
+/**
+ * eth_estimateGas of createVault on the factory of 2026-12-26 (mainnet, measured 2026-12-29): perps, spot pairs, HIP-3
+ * perps, gas; then their dexes. Kept for the record: the model is fitted to the simulator's figures for the factory
+ * this build deploys (`measured.samples`), which cost more per vault and less per market than that one.
+ */
+export const MEASURED_EARLIER_FACTORY = [
   [1, 0, 0, 1_029_989],
   [10, 0, 0, 1_420_725],
   [25, 0, 0, 2_045_646],
@@ -31,7 +36,7 @@ const MEASURED = [
 ] as const;
 
 /** The same with a name of 48 bytes and every rule of the vault set. */
-const MEASURED_FULL = [
+export const MEASURED_EARLIER_FACTORY_FULL = [
   [1, 0, 0, 1_076_793],
   [25, 0, 0, 2_092_450],
   [29, 0, 0, 2_247_161],
@@ -40,11 +45,15 @@ const MEASURED_FULL = [
 ] as const;
 
 describe('creation gas', () => {
-  it('stays a little over what the factory was measured to need', () => {
-    for (const [perps, spot, hip3, gas, dexes] of [...MEASURED, ...MEASURED_FULL]) {
-      const estimate = Number(creationGas(list(perps, spot, hip3, dexes)).limit) / 1.3;
-      expect(estimate).toBeGreaterThan(gas);
-      expect(estimate).toBeLessThan(gas * 1.07);
+  it('stays a little over what the simulator measured for every list, a referral code included', () => {
+    expect(measured.samples.length).toBeGreaterThan(10);
+    for (const { perps, spots, hip3, dexes, referral, gas } of measured.samples) {
+      const { limit } = creationGas(list(perps, spots, hip3, dexes || 1), referral);
+      expect(limit).toBeGreaterThanOrEqual((BigInt(gas) * 13n) / 10n);
+      const estimate = Number(limit) / 1.3;
+      // The first creation with a code also writes the leader's referral binding, which later ones have: the model
+      // takes that first cost, so a list with a code may sit further over a later sample.
+      expect(estimate).toBeLessThan(gas * (referral ? 1.12 : 1.07));
     }
   });
 
@@ -58,12 +67,17 @@ describe('creation gas', () => {
 });
 
 describe('room for more perps', () => {
-  it('counts what is listed already, a spot pair as two', () => {
-    expect(perpRoom([])).toBe(29);
-    expect(perpRoom(list(25))).toBe(4);
-    expect(perpRoom(list(10, 5))).toBe(9);
-    expect(perpRoom(list(35))).toBe(0);
-    expect(creationGas([...list(10, 5), ...list(19).slice(10)]).bigBlock).toBe(false);
+  it('counts what is listed already, a spot pair as more than one perp', () => {
+    expect(perpRoom([])).toBe(SMALL_BLOCK_PERPS);
+    expect(perpRoom(list(25))).toBe(SMALL_BLOCK_PERPS - 25);
+    const withSpots = perpRoom(list(10, 5));
+    expect(withSpots).toBeLessThan(perpRoom(list(10)) - 5);
+    expect(withSpots).toBeGreaterThan(perpRoom(list(10)) - 15);
+    expect(perpRoom(list(SMALL_BLOCK_PERPS + 5))).toBe(0);
+    // Filling the room exactly still fits; one more perp does not.
+    const full = [...list(10, 5), ...list(10 + withSpots).slice(10)];
+    expect(creationGas(full).bigBlock).toBe(false);
+    expect(creationGas([...full, 999]).bigBlock).toBe(true);
   });
 });
 

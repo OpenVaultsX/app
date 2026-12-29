@@ -9,7 +9,7 @@ import { vaultFactoryAbi } from '@/lib/contracts';
 import { factoryConstants as F } from '@/lib/contracts/generated/constants';
 import { TradingMode } from '@/lib/types/vault';
 import { sameAddress } from '@/lib/utils/address';
-import { formatBps, shortAddress } from '@/lib/utils/format';
+import { formatBps, formatPpm, shortAddress } from '@/lib/utils/format';
 import Badge from '@/ui/Badge/Badge';
 import Button from '@/ui/Button/Button';
 import Card from '@/ui/Card/Card';
@@ -18,7 +18,7 @@ import AdminRow from './AdminRow';
 import FactoryLimits from './FactoryLimits';
 import OwnerBadge from './OwnerBadge';
 import PauseSwitch from './PauseSwitch';
-import { parseBuilder, parseHype, withBps, type Limits, type Send } from './admin';
+import { parseBuilder, parseHype, withBps, withPpm, type Limits, type Send } from './admin';
 import { useFactorySettings } from './useFactorySettings';
 
 import styles from './AdminPanel.module.scss';
@@ -120,11 +120,11 @@ const FactoryCard: React.FC<{ factory: Address; send: Send; pending: boolean }> 
       />
       <AdminRow
         label={t('entryFee')}
-        hint={t('entryFeeHint', { cap: formatBps(s.caps.platformEntry) })}
-        current={formatBps(s.entryFee)}
+        hint={t('entryFeeHint', { cap: formatPpm(s.caps.platformEntryPpm) })}
+        current={formatPpm(s.entryFeePpm)}
         canEdit={isOwner}
         pending={pending}
-        edit={{ placeholder: '0.3%', save: (i) => withBps(i, (bps) => factoryCall('setPlatformEntryFee', [bps])) }}
+        edit={{ placeholder: '0.01%', save: (i) => withPpm(i, (ppm) => factoryCall('setPlatformEntryFee', [ppm])) }}
       />
       <AdminRow
         label={t('builder')}

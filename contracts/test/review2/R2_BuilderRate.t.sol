@@ -46,7 +46,20 @@ contract R2BuilderRateTest is VaultTestBase {
 
         address impl = factory.implementation();
         vm.expectRevert(abi.encodeWithSelector(VaultFactory.InvalidParams.selector, "builderMaxFeeRate"));
-        new VaultFactory(impl, owner, payable(address(feeRouter)), CREATION_FEE, 0, 0, 0, builder, 101);
+        new VaultFactory(
+            impl,
+            owner,
+            payable(address(feeRouter)),
+            CREATION_FEE,
+            0,
+            0,
+            0,
+            builder,
+            101,
+            address(referralRouter),
+            _referralShares(),
+            0
+        );
     }
 
     /// @notice A raise (50 -> 80, within the cap) reaches an existing vault only through its leader: an outsider's

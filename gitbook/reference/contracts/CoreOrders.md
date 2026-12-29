@@ -9,13 +9,14 @@ Orders the vault sends to HyperCore by itself: closing a fraction of positions (
 
 External library: runs via DELEGATECALL, so CoreWriter actions are sent from the vault's address.
 
-Source: `src/libraries/CoreOrders.sol:28`
+Source: `src/libraries/CoreOrders.sol:37`
 
 ## Functions
 
 | Function | Restrictions | What it does |
 |---|---|---|
-| `checkOrder(uint32, uint64, uint256, uint256, int256, uint256)` | read-only | Strict-mode order check: the limit within `bandBps` of `oracleAsset`'s oracle and, unless the order only reduces (`notional` 0), the notional at most `maxNotionalBps` of the NAV. |
+| `platformTradeFee()` | — | Strict-mode order check: the limit within `bandBps` of `oracleAsset`'s oracle and, unless the order only reduces (`notional` 0), the notional at most `maxNotionalBps` of the NAV. |
+| `checkOrder(uint32, uint64, uint256, uint256, int256, uint256)` | read-only | Returns the cap (`maxNotionalBps` of the NAV), which the trading fee is charged on at most. |
 | `requireInHip3Band(uint32, uint64, uint256)` | read-only | HIP-3 perps: the dex deployer posts the oracle with no per-update limit (knowledge H1), so `limitPx` must be within `bandBps` of the mark (which also follows the book, H2) and the mark within `bandBps` of the oracle. Moving the price then takes both the deployer's oracle and the book. |
 | `requireInBand(uint32, uint64, uint256)` | read-only | Reverts unless `limitPx` is within `bandBps` of the perp's oracle price. |
 | `closePerp()` | — | Closes `num / den` of the vault's position in perp `asset` with a reduce-only IOC order, at no worse than `bandBps` past both the oracle and the mark price (the NAV values positions at the mark, so the close costs at most `bandBps` of what it was counted at). Returns the notional sent (6 decimals). |
@@ -28,10 +29,18 @@ Source: `src/libraries/CoreOrders.sol:28`
 | `roundPrice(uint256, uint8, bool)` | read-only | Rounds a price (1e8 × human) to a valid HyperCore tick: at most 5 significant figures and at most `maxDecimals` decimals. Rounding direction is chosen so the order stays executable. |
 | `sellOffList()` | — | `OpenVault.sellUntrackedSpot`: sells UNTRACKED_STEP_BPS of spot token `token` (market `spotIndex`) on its book, at most once per EMERGENCY_STEP_DELAY per token (`closedAt`, by 10000 + spot index): an untracked token after a stop (`stoppedAt`, 0 while running), a tracked one whose perp oracle cannot be read, or any tracked one a day after the stop. Reverts `NothingToClose` if nothing was offered; returns the notional. |
 
+## Events
+
+| Event |
+|---|
+| `PlatformTradeFeePaid(uint32 indexed asset, uint256 notional, uint256 fee, address to, uint256 sharesBurnt)` |
+| `ReferralTradeFeePaid(address indexed referrer, uint32 indexed asset, uint256 amount)` |
+
 ## Errors
 
 | Error |
 |---|
+| `LeaderStakeTooLow(uint256 sharesNeeded, uint256 sharesFree)` |
 | `MarkOffOracle(uint256 markPx, uint256 oraclePx)` |
 | `NotEmergency()` |
 | `NotReady(uint256 readyAt)` |

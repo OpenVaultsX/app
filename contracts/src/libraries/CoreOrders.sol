@@ -8,16 +8,25 @@ import {CoreWriterLib} from "@hyper-evm-lib/src/CoreWriterLib.sol";
 import {PrecompileLib} from "@hyper-evm-lib/src/PrecompileLib.sol";
 import {HLConstants} from "@hyper-evm-lib/src/common/HLConstants.sol";
 
-import {IOpenVault} from "../interfaces/IOpenVault.sol";
+import {IOpenVault, IPlatformTunables} from "../interfaces/IOpenVault.sol";
 import {
     BPS,
     EMERGENCY_STEP_DELAY,
     HIP3_ASSET_OFFSET,
     MIN_ORDER_USD,
     SPOT_ASSET_OFFSET,
-    UNTRACKED_STEP_BPS
+    UNTRACKED_STEP_BPS,
+    USDC_TOKEN
 } from "../types/Constants.sol";
-import {CloseArgs, CloseCost, CloseResult, RoundWalk, TrackedSpot} from "../types/VaultTypes.sol";
+import {
+    CloseArgs,
+    CloseCost,
+    CloseResult,
+    PlatformTunables,
+    RoundWalk,
+    TrackedSpot,
+    TradeFee
+} from "../types/VaultTypes.sol";
 import {CoreValuation} from "./CoreValuation.sol";
 
 /// @title CoreOrders
@@ -37,6 +46,53 @@ library CoreOrders {
 
     /// @notice Strict-mode order check: the limit within `bandBps` of `oracleAsset`'s oracle and, unless the order
     ///         only reduces (`notional` 0), the notional at most `maxNotionalBps` of the NAV.
+    /// @notice Strict mode: the platform's trading fee on a market order (tif Ioc) the leader or the trading key
+    ///         places, paid by the leader alone. The fee is the order's notional (`f.sz` × `f.limitPx`, 6 decimals;
+    ///         at most `f.maxNotional`, the vault's order cap, so one order is charged on at most
+    ///         `maxOrderNotionalBps` of the NAV whatever its size, audit H-1) × the factory's `platformTradeFeeBps` ×
+    ///         the leader's share of the vault (`f.leaderShares` / `f.supply`), rounded down. The USDC leaves the
+    ///         vault's HyperCore account in this call: from the perp account to spot (action 7) and from spot to
+    ///         `f.to`, the platform's HyperCore account (action 6, knowledge W2; an EOA: only a user-signed action
+    ///         takes money out of a HyperCore account, V10), the order the vault already relies on for its own payouts
+    ///         (`_bridgeUsdcToEvm`); the vault's active leader referrer (`f.referrer`) gets `f.referrerBps` of it the
+    ///         same way, out of the platform's part, but only while their HyperCore account exists: a send to a new
+    ///         account would pay its activation fee (X3a). The caller burns `burnt` of the leader's shares, the fee's
+    ///         worth at the share price `f.nav` / `f.supply` rounded up, so "the fee off the NAV, these off the
+    ///         supply" leaves everyone else's share price where it was or a wei higher: depositors never pay a
+    ///         trading fee, the churn of orders that never fill costs the leader at least 70% of every fee net of a
+    ///         referrer's kickback. A burn past `f.freeShares` (the leader's shares above the vault's minimum leader
+    ///         share) reverts `LeaderStakeTooLow` for an order that may open, and charges nothing for one that only
+    ///         closes (`f.closing`): closing a position is never blocked by the fee. Nothing on a resting order
+    ///         (Gtc, Alo), with a rate of 0, no `f.to`, or a fee of 0. A send HyperCore refuses is silent (W6): the
+    ///         platform (or the referrer) misses that part, the vault keeps it for every holder. Returns the whole
+    ///         fee and the shares to burn (0, 0 when nothing was sent).
+    function platformTradeFee(TradeFee memory f, address factory) external returns (uint256 fee, uint256 burnt) {
+        if (f.tif != HLConstants.LIMIT_ORDER_TIF_IOC || f.to == address(0) || f.nav == 0) return (0, 0);
+        PlatformTunables memory t = IPlatformTunables(factory).tunables();
+        if (t.platformTradeFeeBps == 0) return (0, 0);
+        uint256 notional = Math.min(uint256(f.sz) * f.limitPx / 1e10, f.maxNotional);
+        fee = Math.mulDiv(notional * t.platformTradeFeeBps, f.leaderShares, BPS * f.supply);
+        if (fee == 0) return (0, 0);
+        burnt = Math.mulDiv(fee, f.supply, f.nav, Math.Rounding.Ceil);
+        if (burnt > f.freeShares) {
+            if (f.closing) return (0, 0);
+            revert IOpenVault.LeaderStakeTooLow(burnt, f.freeShares);
+        }
+        uint256 part;
+        if (f.referrer != address(0) && f.referrerBps != 0 && PrecompileLib.coreUserExists(f.referrer)) {
+            part = fee * f.referrerBps / BPS;
+        }
+        // HyperCore amounts are uint64 (spot USDC in 8 decimals): a fee past that reverts rather than truncates.
+        CoreWriterLib.transferUsdClass(SafeCast.toUint64(fee), false);
+        if (part > 0) {
+            CoreWriterLib.spotSend(f.referrer, USDC_TOKEN, SafeCast.toUint64(part * 100));
+            emit IOpenVault.ReferralTradeFeePaid(f.referrer, f.asset, part);
+        }
+        if (fee > part) CoreWriterLib.spotSend(f.to, USDC_TOKEN, SafeCast.toUint64((fee - part) * 100));
+        emit IOpenVault.PlatformTradeFeePaid(f.asset, notional, fee - part, f.to, burnt);
+    }
+
+    ///         Returns the cap (`maxNotionalBps` of the NAV), which the trading fee is charged on at most.
     function checkOrder(
         uint32 oracleAsset,
         uint64 limitPx,
@@ -44,10 +100,10 @@ library CoreOrders {
         uint256 bandBps,
         int256 nav,
         uint256 maxNotionalBps
-    ) external view {
+    ) external view returns (uint256 maxNotional) {
         if (oracleAsset >= HIP3_ASSET_OFFSET) requireInHip3Band(oracleAsset, limitPx, bandBps);
         else requireInBand(oracleAsset, limitPx, bandBps);
-        uint256 maxNotional = nav > 0 ? uint256(nav) * maxNotionalBps / BPS : 0;
+        maxNotional = nav > 0 ? uint256(nav) * maxNotionalBps / BPS : 0;
         if (notional > maxNotional) revert IOpenVault.OrderTooLarge(notional, maxNotional);
     }
 

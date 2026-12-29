@@ -15,7 +15,7 @@ import { useVaultStats } from '@/lib/hooks/useVaultStats';
 import { usePlatformFees } from '@/lib/hooks/usePlatformFees';
 import { useTheme } from '@/lib/theme';
 import { MIN_SEED_USDC } from '@/lib/types/vault';
-import { formatCompactUsd, formatSignedUsd } from '@/lib/utils/format';
+import { formatCompactUsd, formatPpm, formatSignedUsd } from '@/lib/utils/format';
 import { buttonClass } from '@/ui/Button/Button';
 
 import { PricingDiagram, StopDiagram } from './Diagrams';
@@ -259,7 +259,7 @@ const Landing: React.FC<{ fontClassName: string }> = ({ fontClassName }) => {
               ? t('params.fine', {
                   seed: MIN_SEED_USDC,
                   fee: formatEther(fees.creationFee),
-                  entry: `${fees.platformEntryFeeBps / 100}%`,
+                  entry: formatPpm(fees.platformEntryFeePpm),
                   share: `${fees.platformFeeShareBps / 100}%`,
                 })
               : t('params.fineSeed', { seed: MIN_SEED_USDC })

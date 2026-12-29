@@ -2,9 +2,9 @@
 
 import { useMemo } from 'react';
 import { zeroAddress, type Address } from 'viem';
-import { useReadContract, useReadContracts } from 'wagmi';
+import { useReadContracts } from 'wagmi';
 
-import { deployment } from '@/lib/config/network';
+import { factories } from '@/lib/config/network';
 import { fromQuery, mergeStates, type SourceState } from '@/lib/sync/status';
 import { depositCap, MIN_USEFUL_DEPOSIT } from '@/lib/vaults/math';
 import { openVaultAbi, vaultFactoryAbi } from '@/lib/contracts';
@@ -29,6 +29,8 @@ export type VaultStateResult = {
 
 export type VaultSummary = {
   address: Address;
+  /** The VaultFactory that created it (lib/config/network `factories`). */
+  factory: Address;
   name: string;
   state: VaultStateResult;
   netAssets: bigint | null;
@@ -41,18 +43,25 @@ export type VaultSummary = {
 
 const FIELDS = 4;
 
-/** All vaults created by the factory, newest first, with their on-chain summary. `enabled` false (the indexer is
- *  answering the lists) issues no read; what was read before stays. */
+/** All vaults created by every factory the site reads (the current platform's first, each list newest first), with
+ *  their on-chain summary. `enabled` false (the indexer is answering the lists) issues no read; what was read before
+ *  stays. */
 export function useVaultList(enabled = true) {
-  const factory = deployment?.factory;
-  const addresses = useReadContract({
-    address: factory,
-    abi: vaultFactoryAbi,
-    functionName: 'vaults',
-    query: { enabled: enabled && Boolean(factory) },
+  const addresses = useReadContracts({
+    contracts: factories.map((f) => ({ address: f.address, abi: vaultFactoryAbi, functionName: 'vaults' as const })),
+    query: { enabled: enabled && factories.length > 0 },
   });
 
-  const list = useMemo(() => [...(addresses.data ?? [])].reverse(), [addresses.data]);
+  const entries = useMemo(
+    () =>
+      factories.flatMap((f, i) => {
+        const read = addresses.data?.[i];
+        if (read?.status !== 'success') return [];
+        return [...(read.result as readonly Address[])].reverse().map((address) => ({ address, factory: f.address }));
+      }),
+    [addresses.data],
+  );
+  const list = useMemo(() => entries.map((e) => e.address), [entries]);
   const reads = useReadContracts({
     contracts: list.flatMap((address) => [
       { address, abi: openVaultAbi, functionName: 'name' } as const,
@@ -95,7 +104,7 @@ export function useVaultList(enabled = true) {
       minShareBps: Number(minShare),
       price: price ?? 0n,
       entryFeeBps: 0,
-      platformEntryFeeBps: 0,
+      platformEntryFeePpm: 0,
       isLeader: false,
     });
     return cap !== null && cap < MIN_USEFUL_DEPOSIT;
@@ -109,6 +118,7 @@ export function useVaultList(enabled = true) {
       return [
         {
           address,
+          factory: entries[i].factory,
           name: name.status === 'success' ? (name.result as string) : address,
           state: state.result as unknown as VaultStateResult,
           netAssets: netAssets.status === 'success' ? (netAssets.result as bigint) : null,
@@ -118,11 +128,11 @@ export function useVaultList(enabled = true) {
         },
       ];
     });
-  }, [list, reads.data, stakes.data, leaders]);
+  }, [list, entries, reads.data, stakes.data, leaders]);
 
-  // The HyperEVM part of the list for the sync status: the factory's list, then every vault's summary (an empty
-  // factory is answered with its list alone; the leader-stake reads follow the summaries).
-  const sync: SourceState | null = !factory
+  // The HyperEVM part of the list for the sync status: the factories' lists, then every vault's summary (empty
+  // factories are answered with their lists alone; the leader-stake reads follow the summaries).
+  const sync: SourceState | null = !factories.length
     ? null
     : (mergeStates([
         fromQuery(addresses),
@@ -133,7 +143,7 @@ export function useVaultList(enabled = true) {
   return {
     vaults,
     isLoading: addresses.isLoading || reads.isLoading,
-    isDeployed: Boolean(factory),
+    isDeployed: factories.length > 0,
     error: addresses.error ?? reads.error,
     sync,
   };

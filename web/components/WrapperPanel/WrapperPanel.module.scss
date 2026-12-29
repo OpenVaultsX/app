@@ -35,8 +35,9 @@
   white-space: nowrap;
 }
 
-.quote {
-  color: variables.$text !important;
+// `p.quote`, `p.error`, `p.refused`: as specific as `.option p` above, and later, so no !important.
+p.quote {
+  color: variables.$text;
   @include mixins.mono;
 }
 
@@ -68,9 +69,9 @@
   color: variables.$textMuted;
 }
 
-.error {
+p.error {
   font-size: variables.$textSizeS;
-  color: variables.$negative !important;
+  color: variables.$negative;
 }
 
 .tipLine {
@@ -88,9 +89,9 @@
 }
 
 // "This vault does not accept deposits": a plain line where the form would be; the reason in its tooltip.
-.refused {
+p.refused {
   font-size: variables.$textSizeS;
-  color: variables.$text !important;
+  color: variables.$text;
   cursor: help;
 }
 

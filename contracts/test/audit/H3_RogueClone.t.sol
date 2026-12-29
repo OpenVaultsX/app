@@ -30,7 +30,7 @@ contract H3CloneDeployer is ISpotAllowlist {
 
     /// @dev The clone reads its platform parameters from here too; the attacker answers the platform's defaults.
     function tunables() external pure returns (PlatformTunables memory) {
-        return PlatformTunables(10e6, 5, 300, 30 seconds, 180 days, 10);
+        return PlatformTunables(10e6, 5, 300, 30 seconds, 180 days, 10, 0);
     }
 
     function allowSpot(uint64 spotIndex, uint32 oraclePerp) external {
@@ -52,7 +52,7 @@ contract H3CloneDeployer is ISpotAllowlist {
 
 /// @title H-3 regression: what the site relies on to tell a factory vault from a clone
 /// @notice Audit finding H-3 (commit 066aded): anyone can clone the platform's implementation (or deploy
-///         `new OpenVault(OPS, QUEUE, STOP)`, which has the same runtime code), initialize it with their own FeeRouter,
+///         `new OpenVault(OPS, QUEUE, STOP, HOLDERS)`, which has the same runtime code), initialize it with their own FeeRouter,
 ///         allowlist and terms outside the factory's bounds, and send a link `/vault/<clone>`. The site opened any
 ///         address and approved `maxUint256` to it.
 ///
@@ -97,13 +97,19 @@ contract H3RogueCloneTest is VaultTestBase {
         CoreSimulatorLib.setMarkPx(HYPE_PERP, HYPE_ORACLE_RAW);
     }
 
-    function _platform(address feeRouter_, uint16 entryFeeBps) internal pure returns (PlatformParams memory) {
+    function _platform(address feeRouter_, uint32 entryFeePpm) internal view returns (PlatformParams memory) {
         return PlatformParams({
             feeRouter: feeRouter_,
             platformFeeShareBps: 0,
             builder: address(0),
             builderMaxFeeRate: 0,
-            platformEntryFeeBps: entryFeeBps
+            platformEntryFeePpm: entryFeePpm,
+            referralRouter: address(referralRouter),
+            leaderReferrer: address(0),
+            referralEntryShareBps: 0,
+            referralPerfShareBps: 0,
+            leaderReferrerUntil: 0,
+            referralTradeShareBps: 0
         });
     }
 
@@ -194,7 +200,7 @@ contract H3RogueCloneTest is VaultTestBase {
     ///         sends 9,999 of a 10,000 deposit to the attacker: the contracts do not stop it, the `isVault` gate does.
     function test_fixed_entryFeeCloneIsNotVault() public {
         OpenVault clone =
-            _rogueVault(factory.implementation(), _params(TradingMode.Agent), _platform(attacker, 9999), 10e6);
+            _rogueVault(factory.implementation(), _params(TradingMode.Agent), _platform(attacker, 999_900), 10e6);
         assertFalse(factory.isVault(address(clone)), "the site blocks deposits to it");
 
         uint256 attackerBefore = usdc.balanceOf(attacker);
@@ -235,16 +241,16 @@ contract H3RogueCloneTest is VaultTestBase {
         assertEq(_value(clone, victimShares), before, "victim's shares keep their value");
     }
 
-    /// @notice An implementation the attacker deploys himself (`new OpenVault(OPS, QUEUE, STOP)`) has the same
+    /// @notice An implementation the attacker deploys himself (`new OpenVault(OPS, QUEUE, STOP, HOLDERS)`) has the same
     ///         runtime code as the factory's; neither it nor a clone of it is a vault for the site.
     function test_fixed_ownImplementationIsNotVault() public {
         OpenVault official = OpenVault(payable(factory.implementation()));
-        OpenVault own = new OpenVault(official.OPS(), official.QUEUE(), official.STOP());
+        OpenVault own = new OpenVault(official.OPS(), official.QUEUE(), official.STOP(), official.HOLDERS());
         assertTrue(address(own) != address(official));
         assertEq(keccak256(address(own).code), keccak256(address(official).code), "same runtime code");
         assertFalse(factory.isVault(address(own)), "own implementation: not a vault");
 
-        OpenVault clone = _rogueVault(address(own), _params(TradingMode.Agent), _platform(attacker, 9999), 10e6);
+        OpenVault clone = _rogueVault(address(own), _params(TradingMode.Agent), _platform(attacker, 999_900), 10e6);
         assertFalse(factory.isVault(address(clone)), "clone of it: not a vault");
     }
 

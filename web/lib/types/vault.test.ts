@@ -21,6 +21,7 @@ const base = {
   initialAgent: '',
   gasHype: 0.1,
   maxExposureX: 3,
+  referralCode: '',
 };
 
 describe('createVaultSchema', () => {
@@ -81,5 +82,14 @@ describe('toVaultParams', () => {
   it('rejects a lock-up or buffer past the factory caps', () => {
     expect(createVaultSchema.safeParse({ ...base, lockupHours: 24 * 8 }).success).toBe(false);
     expect(createVaultSchema.safeParse({ ...base, liquidityBufferPct: 21 }).success).toBe(false);
+  });
+});
+
+describe('referral code', () => {
+  it('takes a lower-case code of 3 to 32 letters, digits and dashes, or nothing', () => {
+    expect(createVaultSchema.safeParse({ ...base, referralCode: 'my-code-1' }).success).toBe(true);
+    expect(createVaultSchema.safeParse({ ...base, referralCode: '' }).success).toBe(true);
+    expect(createVaultSchema.safeParse({ ...base, referralCode: 'MyCode' }).success).toBe(false);
+    expect(createVaultSchema.safeParse({ ...base, referralCode: 'ab' }).success).toBe(false);
   });
 });

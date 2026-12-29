@@ -54,6 +54,7 @@ import {
   sweepMadeKeys,
 } from '@/lib/hyperliquid/agentKey';
 import { toVaultParams, TradingMode, type CreateVaultFormValues } from '@/lib/types/vault';
+import { referralKey } from '@/lib/referrals/code';
 import { sameAddress } from '@/lib/utils/address';
 import { shortAddress, USDC_DECIMALS } from '@/lib/utils/format';
 
@@ -532,7 +533,8 @@ export function useCreateVault({
       address: factory,
       abi: vaultFactoryAbi,
       functionName: 'createVault',
-      args: [toVaultParams(values), seed],
+      // The third argument is the referral code's key (zero for none): its owner becomes the vault's leader referrer.
+      args: [toVaultParams(values), seed, referralKey(values.referralCode)],
       value: (creationFee ?? 0n) + coreGasWei(values.gasHype, minCoreGas),
       account: from,
       chainId: chain.id,
@@ -566,7 +568,7 @@ export function useCreateVault({
       // In a big block the limit is the one the list was sized by (formMath creationGas); otherwise the usual estimate.
       const hash = await (
         bigBlock
-          ? sendContract(config, { ...call, gas: creationGas(values.markets).limit })
+          ? sendContract(config, { ...call, gas: creationGas(values.markets, Boolean(values.referralCode)).limit })
           : writeContract(config, call)
       )
         .catch((cause: unknown) => {

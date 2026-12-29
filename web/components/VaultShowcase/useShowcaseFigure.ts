@@ -6,6 +6,7 @@ import type { VaultDetails } from '@/lib/hooks/useVault';
 import type { MetricKey } from '@/lib/types/profile';
 import {
   formatBps,
+  formatPpm,
   formatCompactUsd,
   formatDrawdown,
   formatDuration,
@@ -54,10 +55,10 @@ export function useShowcaseFigure(details: VaultDetails, numbers: ShowcaseNumber
       case 'fees':
         return {
           value: t('value.performance', { fee: formatBps(details.performanceFeeBps) }),
-          note: t(details.platformEntryFeeBps > 0 ? 'note.feesPlatform' : 'note.fees', {
+          note: t(details.platformEntryFeePpm > 0 ? 'note.feesPlatform' : 'note.fees', {
             entry: formatBps(details.entryFeeBps),
             close: formatBps(details.closeFeeBps),
-            platform: formatBps(details.platformEntryFeeBps),
+            platform: formatPpm(details.platformEntryFeePpm),
           }),
         };
       case 'lockup':

@@ -111,7 +111,7 @@ def reason(error):
     data = str(error.get("data") or "")
     folder = os.path.join(HERE, "../../../contracts/out")
     names = set()
-    for contract in ("OpenVault", "OpenVaultOps", "OpenVaultQueue", "OpenVaultStop", "VaultFactory", "VaultAccount", "VaultAccountFactory"):
+    for contract in ("OpenVault", "OpenVaultOps", "OpenVaultQueue", "OpenVaultStop", "OpenVaultHolders", "ReferralRouter", "VaultFactory", "VaultAccount", "VaultAccountFactory"):
         path = f"{folder}/{contract}.sol/{contract}.json"
         if len(data) >= 10 and os.path.exists(path):
             for item in json.load(open(path))["abi"]:

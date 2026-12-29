@@ -56,7 +56,7 @@ export function constantGroups(): ConstantGroup[] {
     contract('queue', 'OpenVaultQueue', queueConstants),
     contract('factory', 'VaultFactory', factoryConstants),
     contract('account', 'VaultAccountFactory', accountConstants),
-    contract('profiles', 'VaultProfiles', profileConstants),
+    contract('profiles', 'VaultProfileRegistry', profileConstants),
     contract('orders', 'libraries/CoreOrders', ordersConstants),
     contract('valuation', 'libraries/CoreValuation', valuationConstants),
     {

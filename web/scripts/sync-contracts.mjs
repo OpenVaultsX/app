@@ -13,7 +13,10 @@ const artifacts = {
   feeRouterAbi: 'FeeRouter.sol/FeeRouter.json',
   vaultAccountAbi: 'VaultAccount.sol/VaultAccount.json',
   vaultAccountFactoryAbi: 'VaultAccountFactory.sol/VaultAccountFactory.json',
+  vaultProfileRegistryAbi: 'VaultProfileRegistry.sol/VaultProfileRegistry.json',
+  // Legacy: the earlier platforms' profile stores, read until their profiles are imported into the registry.
   vaultProfilesAbi: 'VaultProfiles.sol/VaultProfiles.json',
+  referralRouterAbi: 'ReferralRouter.sol/ReferralRouter.json',
 };
 
 // Dev only: the simulated HyperCore used by scripts/devnet.sh (compiled from contracts/script/local).
@@ -28,14 +31,33 @@ const abiLines = Object.entries(artifacts).map(([name, file]) => {
 });
 
 const deploymentsDir = path.join(contracts, 'deployments');
-const deployments = Object.fromEntries(
-  fs
-    .readdirSync(deploymentsDir)
-    .filter((file) => file.endsWith('.json'))
-    .map((file) => JSON.parse(fs.readFileSync(path.join(deploymentsDir, file), 'utf8')))
-    .filter((data) => typeof data.chainId === 'number')
-    .map((data) => [data.chainId, data]),
-);
+const readDeployments = (dir) =>
+  fs.existsSync(dir)
+    ? fs
+        .readdirSync(dir)
+        .filter((file) => file.endsWith('.json'))
+        .map((file) => JSON.parse(fs.readFileSync(path.join(dir, file), 'utf8')))
+        .filter((data) => typeof data.chainId === 'number')
+    : [];
+const deployments = Object.fromEntries(readDeployments(deploymentsDir).map((data) => [data.chainId, data]));
+
+// Earlier platforms of a chain (deployments/previous/<chainId>-<startBlock>.json, kept there by Deploy.s.sol when it
+// replaces <chainId>.json): the site lists their vaults next to the current factory's, newest platform first. Only
+// the keys the site reads per factory.
+const previous = readDeployments(path.join(deploymentsDir, 'previous'));
+for (const current of Object.values(deployments)) {
+  const earlier = previous
+    .filter((d) => d.chainId === current.chainId && d.factory !== current.factory)
+    .sort((a, b) => b.startBlock - a.startBlock)
+    .map(({ factory, startBlock, implementation, feeRouter, vaultProfiles }) => ({
+      factory,
+      startBlock,
+      implementation,
+      feeRouter,
+      ...(vaultProfiles ? { vaultProfiles } : {}),
+    }));
+  if (earlier.length) current.previous = earlier;
+}
 
 // Numeric constants straight from the contract sources, so the site never keeps its own copy of a rule.
 const UNITS = { seconds: 1n, minutes: 60n, hours: 3600n, days: 86400n };
@@ -85,7 +107,8 @@ const groups = Object.entries({
   factoryConstants: 'src/VaultFactory.sol',
   accountConstants: 'src/VaultAccountFactory.sol',
   vaultAccountConstants: 'src/VaultAccount.sol',
-  profileConstants: 'src/VaultProfiles.sol',
+  profileConstants: 'src/VaultProfileRegistry.sol',
+  referralConstants: 'src/ReferralRouter.sol',
   ordersConstants: 'src/libraries/CoreOrders.sol',
   valuationConstants: 'src/libraries/CoreValuation.sol',
 }).map(([name, file]) => ({
@@ -117,6 +140,50 @@ const constantDocs = Object.fromEntries(
     ]),
 );
 
+// What creating a vault costs in gas, by kind, fitted to the simulator's samples (contracts/test/gas/CreateGas.t.sol writes
+// contracts/gas/creation.json): least squares over the lists without a referral code for the vault and each market
+// kind, the code's cost as the largest residual of the lists with one (the first creation with a code also writes the
+// leader's referral binding), then the vault raised so the model sits over every sample.
+const gasPath = path.join(contracts, 'gas/creation.json');
+if (!fs.existsSync(gasPath))
+  throw new Error(`${gasPath} missing: run forge test --match-path test/gas/CreateGas.t.sol`);
+const gasFile = JSON.parse(fs.readFileSync(gasPath, 'utf8'));
+const samples = gasFile.sampleGas.map((gas, i) => ({
+  perps: gasFile.samplePerps[i],
+  spots: gasFile.sampleSpots[i],
+  hip3: gasFile.sampleHip3[i],
+  dexes: gasFile.sampleHip3[i] ? gasFile.sampleDexes[i] : 0,
+  referral: gasFile.sampleReferral[i],
+  gas,
+}));
+/** Solves A x = b for square A by Gaussian elimination with partial pivoting. */
+const solve = (A, b) => {
+  const n = b.length;
+  const M = A.map((row, i) => [...row, b[i]]);
+  for (let c = 0; c < n; c++) {
+    let p = c;
+    for (let r = c + 1; r < n; r++) if (Math.abs(M[r][c]) > Math.abs(M[p][c])) p = r;
+    [M[c], M[p]] = [M[p], M[c]];
+    for (let r = 0; r < n; r++) {
+      if (r === c) continue;
+      const f = M[r][c] / M[c][c];
+      for (let k = c; k <= n; k++) M[r][k] -= f * M[c][k];
+    }
+  }
+  return M.map((row, i) => row[n] / row[i]);
+};
+const KINDS = ['perps', 'spots', 'hip3', 'dexes'];
+const rows = samples.filter((s) => !s.referral).map((s) => [1, ...KINDS.map((k) => s[k])]);
+const normal = rows[0].map((_, i) => rows[0].map((_, j) => rows.reduce((sum, r) => sum + r[i] * r[j], 0)));
+const rhs = rows[0].map((_, i) =>
+  rows.reduce((sum, r, k) => sum + r[i] * samples.filter((s) => !s.referral)[k].gas, 0),
+);
+const [vault0, perp, spot, hip3, dex] = solve(normal, rhs).map((v) => Math.ceil(v));
+const without = (s) => vault0 + perp * s.perps + spot * s.spots + hip3 * s.hip3 + dex * s.dexes;
+const referral = Math.max(0, ...samples.filter((s) => s.referral).map((s) => s.gas - without(s)));
+const vault = vault0 + Math.max(0, ...samples.map((s) => s.gas - without(s) - (s.referral ? referral : 0)));
+const creationGas = { vault, perp, spot, hip3, dex, referral, samples };
+
 const header = '// Generated by scripts/sync-contracts.mjs — do not edit.\n\n';
 fs.mkdirSync(outDir, { recursive: true });
 fs.writeFileSync(path.join(outDir, 'abis.ts'), header + abiLines.join('\n'));
@@ -124,6 +191,8 @@ fs.writeFileSync(
   path.join(outDir, 'constants.ts'),
   header +
     constantLines.join('\n') +
+    '\n/** What creating a vault costs in gas, by kind, fitted to the simulator (contracts/gas/creation.json). */\n' +
+    `export const creationGas = {\n  vault: ${creationGas.vault}n,\n  perp: ${creationGas.perp}n,\n  spot: ${creationGas.spot}n,\n  hip3: ${creationGas.hip3}n,\n  dex: ${creationGas.dex}n,\n  referral: ${creationGas.referral}n,\n  /** The lists measured: validator perps, spot pairs, HIP-3 perps and their dexes, with a referral code or not. */\n  samples: ${JSON.stringify(creationGas.samples)},\n} as const;\n` +
     '\n/** The NatSpec comment above each constant, per contract. */\n' +
     `export const constantDocs: Record<string, Record<string, string>> = ${JSON.stringify(constantDocs, null, 2)};\n`,
 );
@@ -131,7 +200,12 @@ fs.writeFileSync(
   path.join(outDir, 'deployments.ts'),
   header +
     "import type { Address } from 'viem';\n\n" +
-    'export type Deployment = { chainId: number; startBlock: number; factory: Address; feeRouter: Address; implementation: Address; accountFactory?: Address; vaultProfiles?: Address; localCore?: Address; localMarkets?: string[]; localSpots?: number[] };\n\n' +
+    '/** An earlier platform of the same chain whose vaults the site keeps listing (deployments/previous). `vaultProfiles` is its\n' +
+    ' *  legacy profile store, read for a vault that has nothing in the registry yet (lib/hooks/useVaultProfile). */\n' +
+    'export type PreviousDeployment = { factory: Address; startBlock: number; implementation: Address; feeRouter: Address; vaultProfiles?: Address };\n\n' +
+    "/** The current platform. `profileRegistry` holds the profiles of every factory's vaults; `vaultProfiles` is only set on a\n" +
+    ' *  deployment from before the registry (its profiles are imported, then it is read no more). */\n' +
+    'export type Deployment = { chainId: number; startBlock: number; factory: Address; feeRouter: Address; implementation: Address; accountFactory?: Address; profileRegistry?: Address; vaultProfiles?: Address; referralRouter?: Address; previous?: PreviousDeployment[]; localCore?: Address; localMarkets?: string[]; localSpots?: number[] };\n\n' +
     `export const deployments: Record<number, Deployment> = ${JSON.stringify(deployments, null, 2)};\n`,
 );
 console.log(`Synced ${Object.keys(artifacts).length} ABIs and ${Object.keys(deployments).length} deployments.`);

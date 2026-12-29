@@ -76,7 +76,7 @@ export type OpenVaultFields = {
   maxDrawdownBps: number | null;
   /** Strict mode: most perp notional of all positions together, in bps of the NAV (≥ 500 000: no cap); null in Agent mode. */
   maxExposureBps: number | null;
-  /** The leader's showcase text from VaultProfiles (their words, never a figure); null when none was written or the
+  /** The leader's showcase text from VaultProfileRegistry (their words, never a figure); null when none was written or the
    *  profiles contract is not configured. */
   profile: { name: string; headline: string; pitch: string; avatar: string; accent: number } | null;
   /** Listed perp markets (asset ids), tracked HIP-3 dexes (0 = main), tracked spot tokens, tracked HyperCore vaults. */

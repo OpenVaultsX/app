@@ -3,15 +3,16 @@
 
 # VaultFactory
 
-Creates OpenVault clones. The creation fee is paid in HYPE and kept in the FeeRouter; the leader's USDC seed becomes the first deposit. Platform settings changed here apply to new vaults only: the owner can pause creation, switch trading modes on and off and tighten parameter limits. The one exception is `tunables` (smallest withdrawal, taker fee, widest closing band, wait between closing rounds, longest trading-key validity, HyperCore credit window), which every vault reads when it uses them, each within hard bounds written here; beyond those the owner has no power over a vault once it exists.
+Creates OpenVault clones. The creation fee is paid in HYPE and kept in the FeeRouter; the leader's USDC seed becomes the first deposit. Platform settings changed here apply to new vaults only: the owner can pause creation, switch trading modes on and off and tighten parameter limits. The one exception is `tunables` (smallest withdrawal, taker fee, widest closing band, wait between closing rounds, longest trading-key validity, HyperCore credit window, the platform's trading fee on strict vaults' market orders and whether resting orders pay it too), which every vault reads when it uses them, each within hard bounds written here; beyond those the owner has no power over a vault once it exists. A leader may create a vault with a referral code (ReferralRouter): its owner becomes the vault's leader referrer and gets the referrers' shares (`referralShares`) of the creation fee and of the platform fees the vault's holders without a referrer of their own pay later, out of the platform's take.
 
-Source: `src/VaultFactory.sol:23`
+Source: `src/VaultFactory.sol:36`
 
 ## Functions
 
 | Function | Restrictions | What it does |
 |---|---|---|
-| `createVault(tuple, uint256)` | takes HYPE | Creates a vault led by the caller. Pulls `seed` USDC from the caller. |
+| `createVault(tuple, uint256, bytes32)` | takes HYPE | Creates a vault led by the caller. Pulls `seed` USDC from the caller. An active referrer the router keeps for the caller becomes the vault's leader referrer (see the overload with a code). |
+| `createVault(tuple, uint256)` | takes HYPE | Creates a vault led by the caller. Pulls `seed` USDC from the caller. An active referrer the router keeps for the caller becomes the vault's leader referrer (see the overload with a code). |
 | `vaults()` | read-only | — |
 | `vaultCount()` | read-only | — |
 | `limits()` | read-only | — |
@@ -22,7 +23,8 @@ Source: `src/VaultFactory.sol:23`
 | `setMinCoreGas(uint256)` | owner only | — |
 | `setFeeRouter(address)` | owner only | — |
 | `setPlatformFeeShare(uint16)` | owner only | — |
-| `setPlatformEntryFee(uint16)` | owner only | Platform fee on each deposit into vaults created from now on. Existing vaults keep theirs. |
+| `setPlatformEntryFee(uint32)` | owner only | Platform fee on each deposit into vaults created from now on, in millionths (100 = 0.01%). Existing vaults keep theirs. |
+| `setReferralShares(tuple)` | owner only | Referrers' shares of the platform's fees for vaults created from now on (each at most MAX_REFERRAL_SHARE_BPS). Existing vaults keep theirs. |
 | `setCreationPaused(bool)` | owner only | Stops (or resumes) vault creation. Existing vaults keep working either way. |
 | `setModeEnabled(uint8, bool)` | owner only | Allows or refuses new vaults of one trading mode. |
 | `setLimits(tuple)` | owner only | Bounds for new vaults' parameters. Each must stay within the hard caps above. |
@@ -39,9 +41,11 @@ Source: `src/VaultFactory.sol:23`
 | `MAX_PLATFORM_FEE_SHARE_BPS` | `uint16` | Highest platform share of the leader's performance fee. |
 | `MAX_ENTRY_FEE_BPS` | `uint16` | Highest leader's entry fee on deposits. |
 | `MAX_CLOSE_FEE_BPS` | `uint16` | Highest leader's fee on withdrawals that close positions. |
-| `MAX_PLATFORM_ENTRY_FEE_BPS` | `uint16` | Highest platform fee on deposits. |
+| `MAX_PLATFORM_ENTRY_FEE_PPM` | `uint32` | Highest platform fee on deposits, in millionths (1%). The unit lets the owner set it below 0.01%. |
+| `MAX_REFERRAL_SHARE_BPS` | `uint16` | Most of the platform's part of a fee a referrer can be given: all of it. A referrer's share is a share of the platform's part only (of the creation fee, the platform entry fee, the platform's part of the performance fee), so no setting here reaches the leader's own fees or what a payer pays. |
 | `MAX_BUILDER_FEE_RATE` | `uint64` | Highest builder fee rate a vault approves, in tenths of a basis point (HyperCore's unit for `approveBuilderFee`, knowledge W2): 100 = 0.1% of each order's notional sent through the API. Every vault can be made to approve the factory's current rate (`OpenVault.approveBuilder`), so this bounds what the owner can ever let the builder take from existing vaults; a vault approves a raise only when its leader calls. Hyperliquid caps builder fees at 0.1% on perps and 1% on spot (knowledge V10). |
 | `MAX_CLOSE_SLIPPAGE_BPS` | `uint16` | Widest price band of the orders that close a withdrawer's share; the withdrawer pays the actual cost. |
+| `MIN_DRAWDOWN_BPS` | `uint16` | Smallest drawdown limit a vault may set (3%): HyperCore keeps 1 USDC of the seed, so a tighter limit could be tripped right after creation. Constants.BPS (100%) turns the drawdown stop off. |
 | `MIN_CLOSE_SLIPPAGE_BPS` | `uint16` | Narrowest such band. A close is a reduce-only IOC priced off the worse of oracle and mark; it must still cross the book after the taker fee (5 bps), the gap between those prices and the best bid or ask, and the price moves of the few seconds a CoreWriter order waits (knowledge W5) while mark and oracle update every ~3 s (M2). A tighter band leaves closes unfilled and withdrawals waiting for retry rounds. The withdrawer pays only the actual cost, so the wider floor costs them nothing when the book is deep. |
 | `MAX_MIN_LEADER_SHARE_BPS` | `uint16` | Highest share of the vault a leader may commit to keep: at 100% no one else could ever deposit, and the dead shares alone would put the leader below it. |
 | `MIN_ORDER_USD` | `uint256` | HyperCore's smallest order (knowledge X9): a strict vault's order cap must allow it at the minimum seed. |
@@ -62,15 +66,18 @@ Source: `src/VaultFactory.sol:23`
 | `MAX_MAX_TRADER_TTL` | `uint32` | — |
 | `MIN_CORE_CREDIT_BLOCKS` | `uint16` | Blocks an action or a USDC credit may take to show on HyperCore: at least 5 (5 s of small blocks, above the 0.35-0.43 s measured for a credit, X2, and "a few seconds" for actions, W5); at most 60 (a minute), since the same window delays every withdrawal after a deposit and every redeploy after a funds request. Default 10. |
 | `MAX_CORE_CREDIT_BLOCKS` | `uint16` | — |
+| `MAX_PLATFORM_TRADE_FEE_BPS` | `uint16` | Strict mode: highest platform fee on a market order's notional (0.1%), on top of Hyperliquid's own fees and in place of the builder fee API vaults pay (knowledge V10: at most 0.1% on perps there too). Default from the deploy (1 = 0.01%). |
 | `implementation` | `address` | — |
 | `usdc` | `address` | — |
+| `referralRouter` | `address` | Resolves referral codes for `createVault` and the vaults, and keeps what referrers are owed. |
 | `feeRouter` | `address` | — |
 | `creationFee` | `uint256` | Creation fee in HYPE (18 decimals), e.g. 10e18. |
 | `minCoreGas` | `uint256` | Least HYPE (18 decimals) a new vault must get for its HyperCore gas, on top of the creation fee. HyperCore takes its new-account fee (about 1 USD) from the first HYPE that arrives (knowledge X3a); the rest pays the gas of payouts to HyperEVM, 200k gas each at the base fee (knowledge W10). Without HYPE the fee is taken in USDC, so a transfer of the whole free USDC (a payout round after a stop) is refused until someone calls `fundCoreGas`. |
 | `platformFeeShareBps` | `uint16` | — |
 | `builder` | `address` | — |
 | `builderMaxFeeRate` | `uint64` | — |
-| `platformEntryFeeBps` | `uint16` | Platform fee on deposits into new vaults, in basis points; 0 until the owner sets it. |
+| `platformEntryFeePpm` | `uint32` | Platform fee on deposits into new vaults, in millionths (1 = 0.0001%); 0 until the owner sets it. |
+| `referralShares` | `uint16, uint16, uint16, uint16` | Referrers' shares of the platform's fees (ReferralShares), for new vaults (the creation share for vaults created from now on); each at most MAX_REFERRAL_SHARE_BPS. Taken out of the platform's part: what leaders and depositors pay is the same with or without a code. |
 | `creationPaused` | `bool` | When true nobody can create a vault. Existing vaults are unaffected. |
 | `modeEnabled` | `bool` | — |
 | `isVault` | `bool` | — |
@@ -90,11 +97,13 @@ Source: `src/VaultFactory.sol:23`
 | `LimitsSet(tuple limits)` |
 | `MinCoreGasSet(uint256 amount)` |
 | `ModeEnabledSet(uint8 mode, bool enabled)` |
-| `PlatformEntryFeeSet(uint16 bps)` |
+| `PlatformEntryFeeSet(uint32 ppm)` |
 | `PlatformFeeShareSet(uint16 bps)` |
+| `ReferralSharesSet(tuple shares)` |
 | `SpotMarketSet(uint64 indexed spotIndex, uint32 oraclePerp, bool allowed)` |
 | `TunablesSet(tuple tunables)` |
 | `VaultCreated(address indexed vault, address indexed leader, string name, uint8 mode, uint256 seed)` |
+| `VaultReferred(address indexed vault, address indexed referrer, bytes32 code)` |
 
 ## Errors
 
@@ -106,6 +115,7 @@ Source: `src/VaultFactory.sol:23`
 | `InvalidParams(string field)` |
 | `ModeDisabled(uint8 mode)` |
 | `TransferFailed()` |
+| `UnknownReferralCode(bytes32 code)` |
 | `ZeroAddress()` |
 
 Inherited from ERC-20: `acceptOwnership`, `owner`, `pendingOwner`, `renounceOwnership`, `transferOwnership`.

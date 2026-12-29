@@ -8,10 +8,15 @@ import { vaultFactoryAbi } from '@/lib/contracts';
 export type PlatformFees = {
   /** HYPE (18 decimals) paid to create a vault. */
   creationFee: bigint;
-  /** Platform fee on deposits into new vaults, in bps. */
-  platformEntryFeeBps: number;
+  /** Platform fee on deposits into new vaults, in millionths (1 = 0.0001%). */
+  platformEntryFeePpm: number;
   /** Platform's part of the leader's performance fee, in bps of that fee. */
   platformFeeShareBps: number;
+  /** Referrers' shares of the platform's part of each fee (VaultFactory.referralShares), in bps of that part. */
+  referralCreationShareBps: number;
+  referralEntryShareBps: number;
+  referralPerfShareBps: number;
+  referralTradeShareBps: number;
 };
 
 /** What the platform currently charges new vaults (VaultFactory): null until read, or with no factory on the network. */
@@ -20,16 +25,29 @@ export function usePlatformFees(): PlatformFees | null {
   const reads = useReadContracts({
     contracts: [
       { address: factory, abi: vaultFactoryAbi, functionName: 'creationFee' },
-      { address: factory, abi: vaultFactoryAbi, functionName: 'platformEntryFeeBps' },
+      { address: factory, abi: vaultFactoryAbi, functionName: 'platformEntryFeePpm' },
       { address: factory, abi: vaultFactoryAbi, functionName: 'platformFeeShareBps' },
+      { address: factory, abi: vaultFactoryAbi, functionName: 'referralShares' },
     ],
     query: { enabled: Boolean(factory) },
   });
-  const [fee, entry, share] = reads.data ?? [];
-  if (fee?.status !== 'success' || entry?.status !== 'success' || share?.status !== 'success') return null;
+  const [fee, entry, share, referral] = reads.data ?? [];
+  if (
+    fee?.status !== 'success' ||
+    entry?.status !== 'success' ||
+    share?.status !== 'success' ||
+    referral?.status !== 'success'
+  ) {
+    return null;
+  }
+  const [creation, entryShare, perf, trade] = referral.result as readonly [number, number, number, number];
   return {
     creationFee: fee.result as bigint,
-    platformEntryFeeBps: Number(entry.result),
+    platformEntryFeePpm: Number(entry.result),
     platformFeeShareBps: Number(share.result),
+    referralCreationShareBps: Number(creation),
+    referralEntryShareBps: Number(entryShare),
+    referralPerfShareBps: Number(perf),
+    referralTradeShareBps: Number(trade),
   };
 }

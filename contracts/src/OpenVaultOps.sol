@@ -8,11 +8,10 @@ import {CoreWriterLib} from "@hyper-evm-lib/src/CoreWriterLib.sol";
 import {PrecompileLib} from "@hyper-evm-lib/src/PrecompileLib.sol";
 import {HLConstants} from "@hyper-evm-lib/src/common/HLConstants.sol";
 
-import {ISpotAllowlist} from "./interfaces/IOpenVault.sol";
 import {CoreOrders} from "./libraries/CoreOrders.sol";
 import {CoreValuation} from "./libraries/CoreValuation.sol";
-import {NO_EXPOSURE_CAP_BPS} from "./types/Constants.sol";
-import {AssetState, CloidPlaced, TradingMode} from "./types/VaultTypes.sol";
+import {BPS, NO_EXPOSURE_CAP_BPS} from "./types/Constants.sol";
+import {AssetState, CloidPlaced, TradeFee, TradingMode} from "./types/VaultTypes.sol";
 
 import {OpenVaultBase} from "./OpenVaultBase.sol";
 
@@ -107,7 +106,7 @@ contract OpenVaultOps is OpenVaultBase {
         if (!isMarket[asset]) revert MarketNotAllowed(asset);
         // Perps (main dex and HIP-3) are banded by their own prices; a spot pair by its coin's perp oracle.
         bool perp = !_isSpotAsset(asset);
-        uint256 notional = _checkOrder(asset, perp, limitPx, sz, reduceOnly, tif);
+        (uint256 notional, uint256 maxNotional, uint256 nav) = _checkOrder(asset, perp, limitPx, sz, reduceOnly, tif);
         // A client id is used once: a cancel by it can never reach another order than the one it was given to.
         if (cloid != 0) {
             if (cloidPlaced[cloid].blockNumber != 0) revert CloidRequired();
@@ -119,24 +118,87 @@ contract OpenVaultOps is OpenVaultBase {
         lastOrderBlock = uint64(block.number);
         CoreWriterLib.placeLimitOrder(asset, isBuy, limitPx, sz, reduceOnly, tif, cloid);
         emit OrderPlaced(asset, isBuy, limitPx, sz, reduceOnly, cloid);
+        // The platform's trading fee on a market order, paid by the leader alone: their share (their shares / supply)
+        // of the rate on at most the order cap of the notional, sent to the platform's HyperCore account (the
+        // builder's) and the leader referrer's part to theirs in this call, off the NAV at once, and the leader's
+        // shares worth it burnt at the share price, so everyone else's price stays (CoreOrders.platformTradeFee; the
+        // vault's own closes pay none). An order that only closes never fails for it; one that may open fails when
+        // the leader's shares above the vault's minimum leader share cannot cover it.
+        _chargeTradeFee(asset, limitPx, sz, tif, perp ? reduceOnly : !isBuy, maxNotional, nav);
+    }
+
+    /// @dev `placeOrder`'s trading fee (see there). `nav` is the NAV the order was sized on, `maxNotional` its cap.
+    function _chargeTradeFee(
+        uint32 asset,
+        uint64 limitPx,
+        uint64 sz,
+        uint8 tif,
+        bool closing,
+        uint256 maxNotional,
+        uint256 nav
+    ) internal {
+        uint256 supply = totalSupply();
+        uint256 held = balanceOf(leader);
+        (uint256 fee, uint256 burnt) = CoreOrders.platformTradeFee(
+            TradeFee({
+                asset: asset,
+                limitPx: limitPx,
+                sz: sz,
+                tif: tif,
+                closing: closing,
+                to: builder,
+                referrer: _activeLeaderReferrer(),
+                referrerBps: referralTradeShareBps,
+                maxNotional: maxNotional,
+                nav: nav,
+                supply: supply,
+                leaderShares: held,
+                freeShares: _leaderFreeShares(held, supply)
+            }),
+            factory
+        );
+        if (fee == 0) return;
+        _noteTradeFeeOut(fee);
+        // Past a lock-up on the leader's shares (their own deposit's): the fee is not the leader cashing out.
+        _feeBurn = true;
+        _burn(leader, burnt);
+        _feeBurn = false;
+    }
+
+    /// @dev The leader's shares a trading fee may burn: those above the vault's minimum leader share, measured on the
+    ///      supply after the burn ((held - b) × BPS >= (supply - b) × minLeaderShareBps). All of them with no minimum.
+    function _leaderFreeShares(uint256 held, uint256 supply) internal view returns (uint256) {
+        uint256 minBps = minLeaderShareBps;
+        if (minBps == 0) return held;
+        uint256 floor = supply * minBps;
+        return held * BPS > floor ? (held * BPS - floor) / (BPS - minBps) : 0;
     }
 
     /// @dev Checks an order against the band and the size cap and, for a perp order that may open, the exposure cap.
-    ///      Returns its notional (0 for a reduce-only perp order, which is not sized against the NAV).
+    ///      Returns its notional (0 for a reduce-only perp order, which is not sized against the NAV: HyperCore clamps
+    ///      it to the position), the size cap (`maxOrderNotionalBps` of the NAV), which bounds the trading fee of
+    ///      every order, the unsized one included (audit H-1: one unsized order must not cost more than a sized one),
+    ///      and the NAV it was sized on (0 when the vault is worth nothing).
     function _checkOrder(uint32 asset, bool perp, uint64 limitPx, uint64 sz, bool reduceOnly, uint8 tif)
         internal
-        returns (uint256 notional)
+        returns (uint256 notional, uint256 maxNotional, uint256 nav)
     {
         bool sized = !(reduceOnly && perp);
         notional = sized ? uint256(sz) * limitPx / 1e10 : 0;
         // A deposit HyperCore shows by now is settled before the NAV sizes the order, so a later loss cannot make the
         // NAV count it again (`_inFlight` needs the value up by all of it until it is settled).
         if (sized) _settleInFlight();
-        int256 nav = sized ? _netAssets() : int256(0);
-        CoreOrders.checkOrder(
-            perp ? asset : _listedSpot[asset].oracle - 1, limitPx, notional, priceBandBps, nav, maxOrderNotionalBps
+        int256 signedNav = _netAssets();
+        maxNotional = CoreOrders.checkOrder(
+            perp ? asset : _listedSpot[asset].oracle - 1,
+            limitPx,
+            notional,
+            priceBandBps,
+            signedNav,
+            maxOrderNotionalBps
         );
-        if (perp && sized) _addExposure(notional, uint256(nav), tif);
+        nav = signedNav > 0 ? uint256(signedNav) : 0;
+        if (perp && sized) _addExposure(notional, nav, tif);
     }
 
     /// @dev Counts an opening perp order towards the vault's `maxExposureBps`: the positions as of the block's start,
@@ -182,11 +244,6 @@ contract OpenVaultOps is OpenVaultBase {
             restingOpenOf[cloid] = notional;
             restingOpen += notional;
         }
-    }
-
-    /// @dev Strict mode: the active set (perps and spot tokens) has room for one more asset.
-    function _requireRoom() internal view {
-        if (_active.length + _trackedSpots.length >= MAX_ACTIVE) revert TooManyOpen(MAX_ACTIVE);
     }
 
     /// @dev See OpenVault.cancelOrder.
@@ -239,68 +296,5 @@ contract OpenVaultOps is OpenVaultBase {
         // Leader activity: a closing cost is not measured across it (the move itself leaves the account's USD alone).
         lastOrderBlock = uint64(block.number);
         CoreWriterLib.transferUsdClass(usd, toPerp);
-    }
-
-    /// @dev See OpenVault.addPerpDex.
-    function addPerpDex(uint32 dex) external onlyLeader notEmergency {
-        // A strict vault uses only the HIP-3 dexes of the markets it listed at creation.
-        if (mode == TradingMode.Strict && dex != 0 && !_listedDex[dex]) revert MarketNotAllowed(dex);
-        _whenListsFixed();
-        _trackPerpDex(dex);
-    }
-
-    /// @dev See OpenVault.removePerpDex.
-    function removePerpDex(uint32 dex) external onlyLeader notEmergency {
-        if (mode != TradingMode.Agent) revert WrongMode();
-        if (!CoreValuation.removeDex(_perpDexes, _isPerpDex, dex, 0)) revert CannotPrune();
-    }
-
-    /// @dev See OpenVault.untrackSpot.
-    function untrackSpot(uint64 token) external onlyLeader notEmergency {
-        if (mode != TradingMode.Agent) revert WrongMode();
-        CoreValuation.untrackSpot(_trackedSpots, _isTrackedSpot, token, 0);
-    }
-
-    /// @dev See OpenVault.untrackCoreVault.
-    function untrackCoreVault(address vault) external onlyLeader notEmergency {
-        CoreValuation.removeVault(_coreVaults, _isCoreVault, vault);
-    }
-
-    /// @dev See OpenVault.trackSpot.
-    function trackSpot(uint64 token, uint64 spotIndex) external onlyLeader notEmergency {
-        if (CoreValuation.spotToken(spotIndex) != token) revert SpotMismatch(token, spotIndex);
-        _whenListsFixed();
-        // Only pairs mapped to a perp oracle: a token the leader can price on a thin book of their own would let them
-        // raise the NAV at will. A strict vault takes only the spot markets it listed at creation, at the oracle it
-        // stored then; an Agent-mode vault only pairs the factory set before the vault was created, so a mapping
-        // the platform changes later never reaches an existing vault.
-        uint32 asset = SPOT_ASSET_OFFSET + uint32(spotIndex);
-        uint32 oracle;
-        if (mode == TradingMode.Strict) {
-            // A strict vault counts a listed token from its first buy by itself; the leader may count it earlier.
-            if (_listedSpot[asset].oracle == 0) revert MarketNotAllowed(asset);
-            AssetState storage state = _assetState[asset];
-            if (state.active) return;
-            _requireRoom();
-            state.active = true;
-            _trackSpot(_listedSpot[asset]);
-            emit MarketActivated(asset);
-            return;
-        } else if (ISpotAllowlist(factory).spotMarketSetAt(spotIndex) < createdBlock) {
-            oracle = ISpotAllowlist(factory).spotOracle(spotIndex);
-        }
-        if (oracle == 0) revert MarketNotAllowed(asset);
-        _trackSpot(CoreValuation.spotOf(spotIndex, oracle));
-    }
-
-    /// @dev See OpenVault.trackCoreVault.
-    function trackCoreVault(address vault) external onlyLeader notEmergency {
-        if (_isCoreVault[vault]) return;
-        _whenListsFixed();
-        if (_coreVaults.length >= MAX_CORE_VAULTS) revert TooMany();
-        PrecompileLib.userVaultEquity(address(this), vault);
-        _isCoreVault[vault] = true;
-        _coreVaults.push(vault);
-        emit CoreVaultTracked(vault);
     }
 }

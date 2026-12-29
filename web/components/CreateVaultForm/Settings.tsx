@@ -16,7 +16,7 @@ import Button from '@/ui/Button/Button';
 
 import Calculator from './Calculator';
 import Customization from './Customization';
-import { FeeBlock, SeedBlock } from './MoneyBlocks';
+import { FeeBlock, ReferralBlock, SeedBlock } from './MoneyBlocks';
 import NameHero from './NameHero';
 import { KeyBlock, KindBlock, MarketsBlock, RiskBlock, StopBlock } from './TradingBlocks';
 import type { MarketLists } from './useCreateDraft';
@@ -59,6 +59,8 @@ type Props = Part & {
   /** The platform's part of the leader's fee, 0 to 1. */
   platformShare: number;
   balance: bigint | undefined;
+  /** The referral code as typed is also kept for this browser (the link's code is let go of when it is cleared). */
+  onCode: (code: string) => void;
   cost: Cost;
   /** The same in HYPE, which is what is sent. */
   hype: string;
@@ -167,6 +169,11 @@ const Settings: React.FC<Props> = (props) => {
             {...part}
             {...block('seed')}
             balance={props.balance}
+          />
+          <ReferralBlock
+            {...part}
+            {...block('referral')}
+            onCode={props.onCode}
           />
           <Calculator
             {...block('income')}

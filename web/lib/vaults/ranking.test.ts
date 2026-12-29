@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
-import { inOrder, RERANK_S, stableRanking, withTieBreak, type Ranking } from './ranking';
+import { withTieBreak } from '@/lib/math/ranking';
+
+import { inOrder, RERANK_S, stableRanking, type Ranking } from './ranking';
 
 type V = { address: string; month: number | null; tvl: number };
 const v = (address: string, month: number | null, tvl = 20_000): V => ({ address, month, tvl });

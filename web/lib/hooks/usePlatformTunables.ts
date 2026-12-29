@@ -16,6 +16,9 @@ export type PlatformTunables = {
   closeRetryDelay: number;
   maxTraderTtl: number;
   coreCreditBlocks: number;
+  /** Public vaults: the platform's fee on a market order's notional (at most the order cap), bps, paid by the leader
+   *  with their own shares and sent to the platform's HyperCore account with the order. */
+  platformTradeFeeBps: number;
 };
 
 /** The platform tunables as the factory holds them now; undefined until read. */
@@ -36,5 +39,6 @@ export function usePlatformTunables(): PlatformTunables | undefined {
     closeRetryDelay: Number(t.closeRetryDelay),
     maxTraderTtl: Number(t.maxTraderTtl),
     coreCreditBlocks: Number(t.coreCreditBlocks),
+    platformTradeFeeBps: Number(t.platformTradeFeeBps),
   };
 }
