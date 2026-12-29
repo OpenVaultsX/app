@@ -5,6 +5,7 @@ import clsx from 'clsx';
 import { useTranslations } from 'next-intl';
 
 import { marketSlippage } from '@/components/OrderForm/orderMath';
+import OrdersTable, { type OrderColumn } from '@/components/Positions/OrdersTable';
 import PositionsTable, { type PositionColumn } from '@/components/Positions/PositionsTable';
 import { hyperliquidAppUrl } from '@/lib/config/network';
 import type { Fill } from '@/lib/hooks/useFills';
@@ -52,10 +53,6 @@ const tpslOf = (orders: CoreOrderView[] | undefined, coin: string) => {
 
 type Section = 'positions' | 'orders' | 'history' | 'balances';
 const SECTIONS: Section[] = ['positions', 'orders', 'history', 'balances'];
-
-/** As Hyperliquid labels a resting order: reduce-only orders close the opposite side. */
-const orderDirection = (o: CoreOrderView) =>
-  o.reduceOnly ? (o.side === 'B' ? 'Close Short' : 'Close Long') : o.side === 'B' ? 'Long' : 'Short';
 
 /** The vault account under the chart: positions (with close), resting orders, trade history and spot balances. */
 const TerminalAccount: React.FC<Props> = ({
@@ -236,6 +233,38 @@ const TerminalAccount: React.FC<Props> = ({
       },
     },
   ];
+  // After the shared order columns: cancel, Cancel all in the header once more than one order can be cancelled.
+  const orderColumns: OrderColumn[] = [
+    {
+      key: 'cancel',
+      head:
+        cancellable.length > 1 ? (
+          <button
+            type="button"
+            className={styles.linkButton}
+            disabled={working.includes('cancel-all')}
+            onClick={() =>
+              void track('cancel-all', async () => {
+                for (const o of cancellable) await onCancel!(o);
+              })
+            }
+          >
+            {working.includes('cancel-all') ? t('cancelling') : t('cancelAll')}
+          </button>
+        ) : null,
+      cell: (o) =>
+        onCancel && (canCancel?.(o) ?? true) ? (
+          <button
+            type="button"
+            className={styles.linkButton}
+            disabled={working.includes(`o${o.oid}`) || working.includes('cancel-all')}
+            onClick={() => void track(`o${o.oid}`, () => onCancel(o))}
+          >
+            {working.includes(`o${o.oid}`) ? t('cancelling') : t('cancel')}
+          </button>
+        ) : null,
+    },
+  ];
 
   return (
     <div className={styles.account}>
@@ -259,74 +288,13 @@ const TerminalAccount: React.FC<Props> = ({
           />
         ) : null}
         {section === 'orders' ? (
-          <table className={styles.table}>
-            <thead>
-              <tr>
-                <th>{t('col.time')}</th>
-                <th>{t('col.type')}</th>
-                <th>{t('col.market')}</th>
-                <th>{t('col.direction')}</th>
-                <th>{t('col.size')}</th>
-                <th>{t('col.origSize')}</th>
-                <th>{t('col.orderValue')}</th>
-                <th>{t('col.price')}</th>
-                <th>{t('col.reduceOnly')}</th>
-                <th>{t('col.trigger')}</th>
-                <th>
-                  {cancellable.length > 1 ? (
-                    <button
-                      type="button"
-                      className={styles.linkButton}
-                      disabled={working.includes('cancel-all')}
-                      onClick={() =>
-                        void track('cancel-all', async () => {
-                          for (const o of cancellable) await onCancel!(o);
-                        })
-                      }
-                    >
-                      {working.includes('cancel-all') ? t('cancelling') : t('cancelAll')}
-                    </button>
-                  ) : null}
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {account?.openOrders.map((o) => (
-                <tr key={o.oid}>
-                  <td className={styles.muted}>{o.timestamp === null ? '—' : formatDateTime(o.timestamp)}</td>
-                  <td>{o.orderType}</td>
-                  <td>
-                    <button
-                      type="button"
-                      className={clsx(styles.coin, o.side === 'B' ? styles.longEdge : styles.shortEdge)}
-                      onClick={() => onPickCoin(o.coin)}
-                    >
-                      {o.coin}
-                    </button>
-                  </td>
-                  <td className={o.side === 'B' ? styles.up : styles.down}>{orderDirection(o)}</td>
-                  <td>{formatCoinAmount(Number(o.sz))}</td>
-                  <td>{formatCoinAmount(Number(o.origSz))}</td>
-                  <td>{formatUsdValue(Number(o.limitPx) * Number(o.sz))}</td>
-                  <td>{formatPrice(Number(o.limitPx))}</td>
-                  <td>{o.reduceOnly ? t('yes') : t('no')}</td>
-                  <td className={styles.muted}>{o.trigger ?? '—'}</td>
-                  <td>
-                    {onCancel && (canCancel?.(o) ?? true) ? (
-                      <button
-                        type="button"
-                        className={styles.linkButton}
-                        disabled={working.includes(`o${o.oid}`) || working.includes('cancel-all')}
-                        onClick={() => void track(`o${o.oid}`, () => onCancel(o))}
-                      >
-                        {working.includes(`o${o.oid}`) ? t('cancelling') : t('cancel')}
-                      </button>
-                    ) : null}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+          <OrdersTable
+            orders={account?.openOrders ?? []}
+            detail
+            dense
+            onPickCoin={onPickCoin}
+            extra={orderColumns}
+          />
         ) : null}
         {section === 'history' ? (
           <table className={styles.table}>

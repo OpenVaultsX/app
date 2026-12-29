@@ -1,8 +1,8 @@
 @use '@/styles/variables';
 @use '@/styles/mixins';
 
-// The positions table (components/Positions/PositionsTable.tsx) on the app's data-table mixins: the same rows on
-// the vault page, the Hyperliquid vault page, the studio and the terminal.
+// The account tables (components/Positions: PositionsTable, OrdersTable) on the app's data-table mixins: the same
+// rows on the vault page, the Hyperliquid vault page, the studio and the terminal.
 
 @include mixins.tones;
 
@@ -102,6 +102,11 @@
   margin-left: 6px;
   color: variables.$textMuted;
   font-size: variables.$denseXS;
+}
+
+// A quiet cell: an order's time, its trigger.
+.muted {
+  color: variables.$textMuted;
 }
 
 // A figure's second line: the margin mode, the ROE.
