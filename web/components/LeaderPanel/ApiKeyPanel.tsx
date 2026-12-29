@@ -16,6 +16,7 @@ import {
   AGENT_KEY_EVENT,
   claimAgentKey,
   createAgentKey,
+  dropMadeKey,
   keepMadeKey,
   loadAgentAddress,
   loadAgentKey,
@@ -83,7 +84,10 @@ const ApiKeyPanel: React.FC<Props> = ({ vault, details }) => {
   const rotateKey = async () => {
     const key = createAgentKey();
     keepMadeKey(key);
-    if (await actions.setAgent(key.address)) claimAgentKey(vault, key.address);
+    if (!(await actions.setAgent(key.address))) return;
+    claimAgentKey(vault, key.address);
+    // One made for the agent this replaces, if the registering page never saw it mined, is of no use now.
+    dropMadeKey(state.agent);
   };
 
   const setReferral = async () => {

@@ -5,7 +5,14 @@ import { useTranslations } from 'next-intl';
 import { zeroAddress, type Address } from 'viem';
 
 import { useVaultActions } from '@/lib/hooks/useVaultActions';
-import { claimAgentKey, createAgentKey, keepMadeKey, parseAgentKey, saveAgentKey } from '@/lib/hyperliquid/agentKey';
+import {
+  claimAgentKey,
+  createAgentKey,
+  dropMadeKey,
+  keepMadeKey,
+  parseAgentKey,
+  saveAgentKey,
+} from '@/lib/hyperliquid/agentKey';
 import Button from '@/ui/Button/Button';
 
 import styles from './KeyHere.module.scss';
@@ -57,6 +64,8 @@ const KeyHere: React.FC<Props> = ({ vault, agent, onReady }) => {
     keepMadeKey(key);
     if (await actions.setAgent(key.address)) {
       claimAgentKey(vault, key.address);
+      // One made for the agent this replaces, if the registering page never saw it mined, is of no use now.
+      if (hasKey) dropMadeKey(agent);
       onReady?.();
     }
   };

@@ -4,12 +4,11 @@ import { useAccount, useReadContract } from 'wagmi';
 import { chain, deployment, isLocal, usdcAddress } from '@/lib/config/network';
 import { TERMS_VERSION } from '@/lib/config/terms';
 import { erc20Abi } from '@/lib/contracts';
+import { creationGas, parseUnitsSafe } from '@/lib/create/formMath';
 import { useBigBlocks } from '@/lib/hooks/useBigBlocks';
 import { loadAcceptance } from '@/lib/terms/acceptance';
 import { TradingMode, type CreateDraft } from '@/lib/types/vault';
 import { setupSteps } from '@/lib/vaults/setupSteps';
-
-import { creationGas, parseUnitsSafe } from '@/lib/create/formMath';
 
 /** What the wallet confirms on the way to a new vault, in order (keys of lib/vaults/setupSteps). */
 export const CONFIRMATIONS = ['terms', 'approve', 'bigBlocks', 'create', 'activate'] as const;

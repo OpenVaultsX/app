@@ -5,6 +5,7 @@ import clsx from 'clsx';
 
 import type { BlockKey } from '@/lib/create/draft';
 import { spotId } from '@/lib/create/pointTo';
+
 import styles from './Block.module.scss';
 
 type Props = {

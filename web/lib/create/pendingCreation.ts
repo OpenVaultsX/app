@@ -2,6 +2,8 @@ import type { Address, Hex } from 'viem';
 import { z } from 'zod';
 
 import { chain } from '@/lib/config/network';
+import { dropMadeKey, loadAgentAddress, MADE_KEEP_MS } from '@/lib/hyperliquid/agentKey';
+import { migrateStored, storageKey } from '@/lib/storage/keys';
 
 /** A 0x value of so many bytes. */
 const hex = (bytes: number) =>
@@ -29,15 +31,17 @@ const pendingSchema = z.object({
 /** A creation the wallet was asked for. */
 export type PendingCreation = z.infer<typeof pendingSchema>;
 
-/** What has not become a vault a day after the wallet was asked will not any more. */
-const KEEP_MS = 24 * 60 * 60_000;
+/** What has not become a vault a day after the wallet was asked will not any more; the key made for it goes with it. */
+const KEEP_MS = MADE_KEEP_MS;
 
 /**
  * This browser keeps a wallet's creations for a day, from before the wallet opens: a page reloaded or left at any moment
  * goes on with them, where the same vault could otherwise be made twice. Each has an entry of its own, so none takes the
  * place of another whose end nobody knows. Only one that will make no vault goes sooner.
  */
-const slot = (from: Address) => `openvaults:creation:${chain.id}:${from.toLowerCase()}`;
+const slot = (from: Address) => storageKey('creation', chain.id, from);
+/** Its name before the namespace: read once and moved. */
+const legacySlot = (from: Address) => `openvaults:creation:${chain.id}:${from.toLowerCase()}`;
 
 /** Where they are in a browser that keeps nothing: known to this page only. */
 const memory = new Map<string, PendingCreation[]>();
@@ -46,7 +50,9 @@ function read(from: Address): PendingCreation[] {
   const held = memory.get(slot(from));
   if (held) return held;
   try {
-    return z.array(pendingSchema).parse(JSON.parse(localStorage.getItem(slot(from)) ?? '[]'));
+    return z
+      .array(pendingSchema)
+      .parse(JSON.parse(migrateStored(localStorage, slot(from), [legacySlot(from)]) ?? '[]'));
   } catch {
     // Storage blocked, or not ours to read.
     return [];
@@ -63,9 +69,22 @@ function write(from: Address, list: PendingCreation[]): void {
   }
 }
 
-/** The wallet's creations, oldest first. */
-export const loadPending = (from: Address): PendingCreation[] =>
-  read(from).filter(({ at }) => Date.now() - at < KEEP_MS);
+/** The wallet's creations, oldest first. Those a day old are let go of, with their keys. */
+export function loadPending(from: Address): PendingCreation[] {
+  const all = read(from);
+  const kept = all.filter(({ at }) => Date.now() - at < KEEP_MS);
+  if (kept.length !== all.length) {
+    all.filter((pending) => !kept.includes(pending)).forEach(({ agent }) => agent && dropMadeKey(agent));
+    write(from, kept);
+  }
+  return kept;
+}
+
+/** The agents of the wallet's creations whose vault is there and has a key in this browser (the one made for it, or
+ *  another registered since): nobody waits for the key made here any more (sweepMadeKeys). One that is over without
+ *  a vault, or whose vault has no key yet, keeps it, in case the vault turns up or the page of it claims the key. */
+export const settledAgents = (from: Address): Address[] =>
+  loadPending(from).flatMap(({ agent, vault }) => (agent && vault && loadAgentAddress(vault) ? [agent] : []));
 
 export function keepPending(from: Address, pending: PendingCreation): void {
   write(from, [...loadPending(from), pending]);

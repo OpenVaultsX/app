@@ -8,15 +8,15 @@ import { useAccount } from 'wagmi';
 import ConnectButton from '@/components/ConnectButton/ConnectButton';
 import FundWallet from '@/components/FundWallet/FundWallet';
 import { chain } from '@/lib/config/network';
+import { TERM_KEYS, type BlockKey, type TermKey } from '@/lib/create/draft';
+import { hypeAmount } from '@/lib/create/formMath';
+import { pointTo, spotId } from '@/lib/create/pointTo';
 import { EXPOSURE_NONE_X, TradingMode } from '@/lib/types/vault';
 import { shortAddress, USDC_DECIMALS } from '@/lib/utils/format';
 import Button from '@/ui/Button/Button';
 
 import Confirmations from './Confirmations';
-import { TERM_KEYS, type BlockKey, type TermKey } from '@/lib/create/draft';
-import { hypeAmount } from '@/lib/create/formMath';
 import Hero from './Hero';
-import { pointTo, spotId } from '@/lib/create/pointTo';
 import type { Cost, Part } from './Settings';
 import type { Confirmation } from './useConfirmations';
 import { percent, usdcAmount } from './useDraftText';

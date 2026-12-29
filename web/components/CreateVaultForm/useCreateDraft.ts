@@ -3,21 +3,23 @@ import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 
 import { chain } from '@/lib/config/network';
+import { EMPTY_DRAFT, isDraft, majorMarkets, outOfRange, topMarkets } from '@/lib/create/draft';
+import type { Limits } from '@/lib/create/formMath';
 import { useHydrated } from '@/lib/hooks/useHydrated';
 import type { MarketRowStats } from '@/lib/hooks/useMarketData';
 import { createStored } from '@/lib/hooks/useStored';
+import { storageKey } from '@/lib/storage/keys';
 import type { Market } from '@/lib/types/market';
 import { createDraftSchema, type CreateDraft } from '@/lib/types/vault';
-
-import { EMPTY_DRAFT, isDraft, majorMarkets, outOfRange, topMarkets } from '@/lib/create/draft';
-import type { Limits } from '@/lib/create/formMath';
 
 /** The draft as this browser keeps it, one per network (market ids and limits differ). Never a key: the one made for
  *  an API vault exists from the creation on, and only its address is ever in the form. */
 const useKeptDraft = createStored<CreateDraft | null>(
-  `openvaults:create-draft:${chain.id}`,
+  storageKey('create-draft', chain.id),
   null,
   (value): value is CreateDraft | null => value === null || isDraft(value),
+  // Its name before the namespace.
+  [`openvaults:create-draft:${chain.id}`],
 );
 
 /**

@@ -4,7 +4,11 @@ import React, { useEffect, useRef, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import type { Address } from 'viem';
 
+import { firstMissing, stopPct, type BlockKey, type Missing } from '@/lib/create/draft';
+import type { Limits } from '@/lib/create/formMath';
+import { pointTo } from '@/lib/create/pointTo';
 import type { MarketRowStats } from '@/lib/hooks/useMarketData';
+import { EXAMPLE, inDollars, leaderYear, type Year } from '@/lib/math/forecast';
 import type { Market } from '@/lib/types/market';
 import { EXPOSURE_NONE_X, TradingMode, type CreateDraft } from '@/lib/types/vault';
 import { formatWholeUsd } from '@/lib/utils/format';
@@ -12,12 +16,8 @@ import Button from '@/ui/Button/Button';
 
 import Calculator from './Calculator';
 import Customization from './Customization';
-import { firstMissing, stopPct, type BlockKey, type Missing } from '@/lib/create/draft';
-import { EXAMPLE, inDollars, leaderYear, type Year } from '@/lib/math/forecast';
-import type { Limits } from '@/lib/create/formMath';
 import { FeeBlock, SeedBlock } from './MoneyBlocks';
 import NameHero from './NameHero';
-import { pointTo } from '@/lib/create/pointTo';
 import { KeyBlock, KindBlock, MarketsBlock, RiskBlock, StopBlock } from './TradingBlocks';
 import type { MarketLists } from './useCreateDraft';
 import { percent, signedPercent, usdcAmount, type DraftText } from './useDraftText';

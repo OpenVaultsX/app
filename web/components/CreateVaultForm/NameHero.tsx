@@ -3,11 +3,11 @@
 import React, { useState } from 'react';
 import { useTranslations } from 'next-intl';
 
+import { clipName, symbolFrom } from '@/lib/create/draft';
+import { spotId } from '@/lib/create/pointTo';
 import { SYMBOL_MAX } from '@/lib/types/vault';
 
-import { clipName, symbolFrom } from '@/lib/create/draft';
 import Hero from './Hero';
-import { spotId } from '@/lib/create/pointTo';
 import type { Part } from './Settings';
 import styles from './Hero.module.scss';
 

@@ -13,7 +13,7 @@ import { useTermsAcceptance } from '@/lib/hooks/useTermsAcceptance';
 import { useVaultActions } from '@/lib/hooks/useVaultActions';
 import {
   createAgentKey,
-  legacyTraderStorageKey,
+  legacyTraderStorageKeys,
   readStoredKey,
   traderStorageKey,
   type AgentKey,
@@ -27,7 +27,7 @@ const storageKey = (vault: Address) => traderStorageKey(chain.id, vault);
 /** The stored key with its hex: read when a transaction is signed, never kept (AGENT_KEY_REVIEW F3). */
 function loadKey(vault: Address): AgentKey | null {
   try {
-    const privateKey = readStoredKey(localStorage, storageKey(vault), legacyTraderStorageKey(chain.id, vault));
+    const privateKey = readStoredKey(localStorage, storageKey(vault), ...legacyTraderStorageKeys(chain.id, vault));
     return privateKey ? { privateKey, address: privateKeyToAccount(privateKey).address } : null;
   } catch {
     return null;

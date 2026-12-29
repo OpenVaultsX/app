@@ -3,6 +3,19 @@
 import React, { useMemo, useRef } from 'react';
 import { useTranslations } from 'next-intl';
 
+import {
+  drawdownPct,
+  EMPTY_DRAFT,
+  MAJORS,
+  perpCount,
+  RISK_KEYS,
+  riskLimits,
+  STOP_MAX_PCT,
+  stopPct,
+  TOP_MARKETS,
+} from '@/lib/create/draft';
+import { exposureLevel, ranges, SMALL_BLOCK_PERPS } from '@/lib/create/formMath';
+import { spotId } from '@/lib/create/pointTo';
 import { coinIconNames } from '@/lib/hyperliquid/coinIcon';
 import {
   DRAWDOWN_MIN_PCT,
@@ -19,21 +32,8 @@ import Range from '@/ui/Range/Range';
 
 import Block from './Block';
 import Choice, { Choices } from './Choice';
-import {
-  drawdownPct,
-  EMPTY_DRAFT,
-  MAJORS,
-  perpCount,
-  RISK_KEYS,
-  riskLimits,
-  STOP_MAX_PCT,
-  stopPct,
-  TOP_MARKETS,
-} from '@/lib/create/draft';
-import { exposureLevel, ranges, SMALL_BLOCK_PERPS } from '@/lib/create/formMath';
 import MarketsDialog from './MarketsDialog';
 import ModeCompare from './ModeCompare';
-import { spotId } from '@/lib/create/pointTo';
 import type { BlockState, Part, Picking } from './Settings';
 import Tune from './Tune';
 import { needsBigBlock } from './useConfirmations';

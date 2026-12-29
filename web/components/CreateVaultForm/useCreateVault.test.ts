@@ -20,11 +20,11 @@ import { createConfig, createConnector, custom } from 'wagmi';
 
 import { chain as network } from '@/lib/config/network';
 import { erc20Abi, openVaultAbi, vaultFactoryAbi } from '@/lib/contracts';
-import { agentStorageKey } from '@/lib/hyperliquid/agentKey';
-import { TradingMode, type CreateVaultFormValues } from '@/lib/types/vault';
-
 import { EMPTY_DRAFT } from '@/lib/create/draft';
 import { keepPending, loadPending, notePending, type PendingCreation } from '@/lib/create/pendingCreation';
+import { agentStorageKey, createAgentKey, MADE_KEEP_MS, madeStorageKey } from '@/lib/hyperliquid/agentKey';
+import { TradingMode, type CreateVaultFormValues } from '@/lib/types/vault';
+
 import { useCreateVault as callHook, type Making } from './useCreateVault';
 
 /**
@@ -260,8 +260,18 @@ const calls = () =>
       return data;
     }
   });
-/** The API keys in this browser: those of a vault, and those made for a transaction still without one. */
-const keys = (kind: 'agent' | 'made') => [...kept].flatMap(([slot, key]) => (slot.includes(`:${kind}:`) ? [key] : []));
+/** The API keys in this browser: those of a vault, and those made for a transaction still without one (kept with
+ *  the time they were made). */
+const keys = (kind: 'agent' | 'made') =>
+  [...kept].flatMap(([slot, value]) =>
+    slot.includes(`:${kind}:`) ? [kind === 'made' ? (JSON.parse(value).key as string) : value] : [],
+  );
+/** A key made for a transaction, as this browser kept it so long ago. */
+const madeAgo = (ms: number) => {
+  const key = createAgentKey();
+  kept.set(madeStorageKey(network.id, key.address), JSON.stringify({ key: key.privateKey, at: Date.now() - ms }));
+  return key;
+};
 const agentOf = (data: Hex) => paramsOf(data).initialAgent;
 const keyAddress = (key: string) => privateKeyToAccount(key as Hex).address;
 
@@ -282,6 +292,10 @@ beforeEach(() => {
     getItem: (key: string) => kept.get(key) ?? null,
     setItem: (key: string, value: string) => void kept.set(key, value),
     removeItem: (key: string) => void kept.delete(key),
+    get length() {
+      return kept.size;
+    },
+    key: (i: number) => [...kept.keys()][i] ?? null,
   });
   vi.stubGlobal('window', { dispatchEvent: () => true });
   return () => {
@@ -473,6 +487,29 @@ describe('a creation the wallet was asked for', () => {
     await until(() => making()?.halt != null);
     await creating;
     expect(making()?.halt).toEqual({ kind: 'declined' });
+    expect([loadPending(ME), keys('made')]).toEqual([[], []]);
+  });
+
+  it('is let go of with its key when the network never heard of it', async () => {
+    const { resume, making } = await askAndReload(TradingMode.Agent);
+    receipt = () => null;
+    requests[0].yes();
+    await until(() => sent.length === 2);
+    known = false;
+    later(11);
+    await resume(ME);
+    expect(making()?.halt).toEqual({ kind: 'failed', reason: 'making.lost' });
+    expect([loadPending(ME).map(({ over }) => over), keys('made')]).toEqual([[true], []]);
+  });
+
+  it('keeps the key of one the wallet answered with an error for as long as the creation, and no longer', async () => {
+    const { create, making } = await open();
+    void create(values(TradingMode.Agent), steps);
+    await until(() => requests.length === 1);
+    requests[0].fail('Request expired.');
+    await until(() => making()?.halt != null);
+    expect([loadPending(ME).map(({ over }) => over), keys('made').length]).toEqual([[true], 1]);
+    later(25 * 60);
     expect([loadPending(ME), keys('made')]).toEqual([[], []]);
   });
 
@@ -676,6 +713,26 @@ describe('a creation the wallet was asked for', () => {
     later(24 * 60);
     expect(await resume(ME)).toBe(false);
     expect(making()).toBeUndefined();
+  });
+});
+
+describe('the keys made here', () => {
+  it('are swept when the page opens: a day old, or of a creation whose vault has its key', async () => {
+    const stale = madeAgo(MADE_KEEP_MS);
+    const fresh = madeAgo(MADE_KEEP_MS - 60_000);
+    const taken = madeAgo(0);
+    const left = madeAgo(0);
+    const asked = { name: 'Desk', before: 1, at: Date.now() - 60_000, over: true };
+    keepPending(ME, { ...asked, agent: taken.address, vault: VAULT });
+    keepPending(ME, { ...asked, agent: left.address, vault: VAULT_2 });
+    kept.set(agentStorageKey(network.id, VAULT), taken.privateKey);
+    vaults.push({ address: VAULT, leader: ME, name: 'Desk', mode: TradingMode.Agent, agent: taken.address });
+    const { resume } = await open();
+    await resume(ME);
+    // The key made for VAULT_2 waits for its page to claim it; the stale one and the taken one are gone.
+    expect(keys('made').sort()).toEqual([fresh.privateKey, left.privateKey].sort());
+    expect(keys('made')).not.toContain(stale.privateKey);
+    expect(keys('agent')).toEqual([taken.privateKey]);
   });
 });
 

@@ -25,6 +25,16 @@ import { chain, deployment, usdcAddress } from '@/lib/config/network';
 import { erc20Abi, openVaultAbi, vaultFactoryAbi } from '@/lib/contracts';
 import { decodeRevert } from '@/lib/contracts/revert';
 import { writeContract } from '@/lib/contracts/write';
+import { findMade } from '@/lib/create/findMade';
+import { coreGasWei, creationGas, SMALL_BLOCK_PERPS } from '@/lib/create/formMath';
+import {
+  dropPending,
+  keepPending,
+  loadPending,
+  notePending,
+  settledAgents,
+  type PendingCreation,
+} from '@/lib/create/pendingCreation';
 import {
   bigBlocksKey,
   isBigBlocksRefused,
@@ -35,14 +45,18 @@ import {
 } from '@/lib/hooks/useBigBlocks';
 import { useTermsAcceptance } from '@/lib/hooks/useTermsAcceptance';
 import { useTx } from '@/lib/hooks/useTx';
-import { claimAgentKey, createAgentKey, dropMadeKey, keepMadeKey, loadAgentAddress } from '@/lib/hyperliquid/agentKey';
+import {
+  claimAgentKey,
+  createAgentKey,
+  dropMadeKey,
+  keepMadeKey,
+  loadAgentAddress,
+  sweepMadeKeys,
+} from '@/lib/hyperliquid/agentKey';
 import { toVaultParams, TradingMode, type CreateVaultFormValues } from '@/lib/types/vault';
 import { sameAddress } from '@/lib/utils/address';
 import { shortAddress, USDC_DECIMALS } from '@/lib/utils/format';
 
-import { findMade } from '@/lib/create/findMade';
-import { coreGasWei, creationGas, SMALL_BLOCK_PERPS } from '@/lib/create/formMath';
-import { dropPending, keepPending, loadPending, notePending, type PendingCreation } from '@/lib/create/pendingCreation';
 import { needsBigBlock, type Confirmation } from './useConfirmations';
 
 /** How long to wait for the deposit to reach the vault's Hyperliquid account; it takes a few seconds. */
@@ -435,6 +449,8 @@ export function useCreateVault({
   const resume = async (wallet: Address, isOn = begin()): Promise<boolean> => {
     // One creation at a time: a wallet switched to while another one's is on its way has its turn after it.
     const from = current.current && !current.current.pending.over ? current.current.from : wallet;
+    // Keys made for creations whose vault has its key, or made a day ago, are not waited for any more.
+    sweepMadeKeys(settledAgents(from));
     void watch(from);
     const isMade = await look(from);
     const open = openOnes(from).findLast(({ pending }) => !pending.over);
@@ -444,6 +460,7 @@ export function useCreateVault({
     if (open && isGone) {
       show(open);
       note(open, { over: true });
+      if (open.pending.agent) dropMadeKey(open.pending.agent);
       fail(t('making.lost'));
     } else if (open) await goOn(open);
     else if (isMade === null) update({ halt: { kind: 'unchecked' } });
@@ -569,7 +586,8 @@ export function useCreateVault({
     if (arrived.current === creation) return;
     if (creation.pending.hash) return finish(creation, receipt);
     if (isDeclined) return end(creation, () => stop(null));
-    // The wallet may have sent it before it failed, so its vault is looked for all the same.
+    // The wallet may have sent it before it failed, so its vault is looked for all the same, with its key kept for it as
+    // long as the creation is.
     note(creation, { over: true });
     if (current.current === creation) update({ halt: { kind: 'error', reason: reason ?? tt('failed') } });
   };

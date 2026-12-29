@@ -4,13 +4,13 @@ import React, { useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { formatUnits } from 'viem';
 
+import { feeSplit, readAmount } from '@/lib/create/draft';
+import { spotId } from '@/lib/create/pointTo';
 import { formatUsdValue, USDC_DECIMALS } from '@/lib/utils/format';
 import DotSplit from '@/ui/DotBar/DotSplit';
 import Range from '@/ui/Range/Range';
 
 import Block from './Block';
-import { feeSplit, readAmount } from '@/lib/create/draft';
-import { spotId } from '@/lib/create/pointTo';
 import type { BlockState, Part } from './Settings';
 import { percent, usdcAmount } from './useDraftText';
 import styles from './Block.module.scss';

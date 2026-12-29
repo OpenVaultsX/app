@@ -4,11 +4,11 @@ import React from 'react';
 import clsx from 'clsx';
 import { useTranslations } from 'next-intl';
 
+import { inDollars, leaderYear, OTHERS, othersAt, RESULT, resultAt, type Year } from '@/lib/math/forecast';
 import { formatAxisUsd } from '@/lib/utils/chartAxis';
 import { formatWholeUsd } from '@/lib/utils/format';
 
 import Block from './Block';
-import { inDollars, leaderYear, OTHERS, othersAt, RESULT, resultAt, type Year } from '@/lib/math/forecast';
 import type { BlockState, Part } from './Settings';
 import Tune from './Tune';
 import { percent, signedPercent } from './useDraftText';

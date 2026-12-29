@@ -4,15 +4,14 @@ import React from 'react';
 import clsx from 'clsx';
 import { useTranslations } from 'next-intl';
 
-import { DATE_LOCALE, formatUsdValue, formatWholeUsd } from '@/lib/utils/format';
-
-import type { CreateDraft } from '@/lib/types/vault';
-
-import Block from './Block';
 import { changedTerms, TERM_KEYS, TERMS, termMarks, usualTerm, type TermKey } from '@/lib/create/draft';
-import { inDollars, leaderYear, roomForOthers, type Year } from '@/lib/math/forecast';
 import { ranges } from '@/lib/create/formMath';
 import { spotId } from '@/lib/create/pointTo';
+import { inDollars, leaderYear, roomForOthers, type Year } from '@/lib/math/forecast';
+import type { CreateDraft } from '@/lib/types/vault';
+import { DATE_LOCALE, formatUsdValue, formatWholeUsd } from '@/lib/utils/format';
+
+import Block from './Block';
 import type { BlockState, Part } from './Settings';
 import Tune from './Tune';
 import { percent, signedPercent } from './useDraftText';

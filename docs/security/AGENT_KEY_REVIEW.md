@@ -35,7 +35,7 @@ Guaranteed by construction (verified in code):
 
 Depends on the integrity of the site and the browser (the real risk):
 
-- The key sits in **plaintext `localStorage`** (`hypervaults:agent:<vault>`). Any JavaScript that runs on the same
+- The key sits in **plaintext `localStorage`** (`openvaults:agent:<chainId>:<vault>`). Any JavaScript that runs on the same
   origin reads it in one line. Today that origin's JavaScript is: our own bundle, and the 18 runtime npm packages
   compiled into it. There is **no Content-Security-Policy** or any other security header on either deployment, so a
   single XSS or a compromised dependency has no second barrier and can exfiltrate to any host.
@@ -93,17 +93,19 @@ the current code.
 
 ### 3.1 Where the key lives in the page
 
-- `localStorage["hypervaults:agent:<vault>"]` as plain hex, written by `saveAgentKey`
-  (`web/lib/hyperliquid/agentKey.ts:42-45`), read by `loadAgentKey` (`:30-37`). The trader key is in
-  `hypervaults:trader:<chainId>:<vault>` (`web/lib/hooks/useTraderKey.ts:19,23,91`).
+- `localStorage["openvaults:agent:<chainId>:<vault>"]` as plain hex, written by `saveAgentKey`, read by
+  `loadAgentKey` (`web/lib/hyperliquid/agentKey.ts`). The trader key is in `openvaults:trader:<chainId>:<vault>`
+  (`web/lib/hooks/useTraderKey.ts`). Every name the site keeps is made by `storageKey` in `web/lib/storage/keys.ts`:
+  one prefix, the kind, the base path as a namespace on a shared origin (F1), then the parts; what was kept under the
+  older names (`hypervaults:…`, and `hypervaults:agent:<vault>` before chain scoping, F9) is moved on the first read.
 - React state and props: `useAgentExchange` keeps `{privateKey, address}` in state (`useAgentExchange.ts:16`),
   `TradeTerminal` passes `agentKey` down (`TradeTerminal.tsx:78,85,396`), `OrderForm` takes it as a prop
   (`web/components/OrderForm/OrderForm.tsx:52,66`), `ApiKeyPanel` holds it (`ApiKeyPanel.tsx:37`). The trader key is
   also in the React Query cache under `['trader-key', chainId, vault]` (`useTraderKey.ts:43-49,92`). All readable from
   React DevTools or any extension with page access.
-- `localStorage["hypervaults:made:<chainId>:<the key's own address>"]`, as plain hex too: a key made here, from before
-  the wallet is asked to register it (a creation, "New key here", a replacement) until a vault that has registered its
-  address takes it (`keepMadeKey` and `claimAgentKey` in `web/lib/hyperliquid/agentKey.ts`).
+- `localStorage["openvaults:made:<chainId>:<the key's own address>"]` as `{"key": <hex>, "at": <ms>}`: a key made
+  here, from before the wallet is asked to register it (a creation, "New key here", a replacement) until a vault that
+  has registered its address takes it (`keepMadeKey` and `claimAgentKey`), or `sweepMadeKeys` lets go of it (F8).
 - The DOM, when revealed: `<code>{agentKey.privateKey}</code>` and a `<pre>` JSON block with the key
   (`ApiKeyPanel.tsx:116,119-123`). No auto-hide, no re-authentication, revealed state persists until toggled or the
   component unmounts (`ApiKeyPanel.tsx:38,106,130`).
@@ -170,7 +172,7 @@ Who can change the JavaScript the leader runs:
 - **GitHub Pages shared origin**: the site lives at `https://openvaultsx.github.io/app/` (`README.md:11`,
   `pages.yml:44`). `localStorage` is keyed by scheme+host+port, not path, so every other Pages site under
   `openvaultsx.github.io/<repo>/` (any repo in the org with Pages enabled, now or later) reads
-  `hypervaults:agent:*`. Today Pages targets the demo chain (`README.md:15`), but `PAGES_NETWORK` accepts `mainnet`
+  `openvaults:agent:*`. Today Pages targets the demo chain (`README.md:15`), but `PAGES_NETWORK` accepts `mainnet`
   (`pages.yml:5`). Never serve mainnet from this origin; put Pages on a custom domain or stop using it for the app.
 - **Demo `/rpc`** is proxied on the same origin (`site.https.conf.template:46-55`); JSON only, no risk to storage.
 
@@ -246,7 +248,7 @@ Overall: the site makes replacement easy (one click plus one wallet confirmation
 | F5  | **Medium**                          | Deployment trust is wide and undocumented for leaders: anyone who can push `main` (Pages) or `demo master` (server hook `post-receive:11-36`), root on the server, or the Cloudflare account can ship JavaScript that reads every leader's key. Actions pinned to mutable tags (`pages.yml:28-29,48,60`; `ci.yml:15-18,30`).                                                                         | Require reviews and signed commits on `main`; restrict who holds the server SSH key; pin Actions to commit SHAs; publish the deploy trust model in `SECURITY.md` so leaders can judge how much to keep in the browser vs a bot. Consider building the static site in CI and serving it from a bucket/CDN with a release checksum shown on the site.                                                                                                                                                                                                                                                                                                                                                                                                                                                      | **open** (SHA pins need a network lookup; comments in place, see Fixes)                                           |
 | F6  | **Medium**                          | `react-markdown` + `rehype-raw` (raw HTML enabled) are in the bundle (`DocsArticle.tsx:3-5,78`). Today they render only repo Markdown read at build time (`book.ts:25,58`), so there is no hole, but the same component applied to any on-chain or user text would be a complete XSS and the key is the prize. No lint rule guards `dangerouslySetInnerHTML` either.                                 | Drop `rehype-raw` unless the docs need raw HTML (GitBook hint blocks are already rewritten in `book.ts:53-58`); add `react/no-danger` and a comment on `DocsArticle` forbidding non-repo input; keep profile rendering as text (as now).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 | **fixed**                                                                                                         |
 | F7  | **Low**                             | The indexer is proxied on the site's own origin (`INDEXER_HOSTING.md:247-248`). It only emits JSON (`api.ts:35-36`), but a same-origin service is one content-type bug away from script execution with storage access.                                                                                                                                                                               | Serve it at `indexer.openvaults.io` (separate origin) or, if kept at `/indexer/`, add `X-Content-Type-Options: nosniff` and a CSP `default-src 'none'` at that nginx location.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           | **fixed** (indexer answers; the `/indexer/` nginx location is documented, not in this branch)                     |
-| F8  | **Low**                             | The key is written to storage only after the transaction receipt (`useCreateVault.ts:146`, `KeyHere.tsx:47-48`, `ApiKeyPanel.tsx:64-65`). Closing the tab between confirmation and receipt leaves a registered agent nobody holds the key for. Availability only; "New key here" recovers.                                                                                                           | Persist the candidate key under a pending slot before sending the transaction and promote it on receipt.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 | **fixed** (kept before the wallet is asked, under its own address; the vault that registered it takes it)         |
+| F8  | **Low**                             | The key is written to storage only after the transaction receipt (`useCreateVault.ts:146`, `KeyHere.tsx:47-48`, `ApiKeyPanel.tsx:64-65`). Closing the tab between confirmation and receipt leaves a registered agent nobody holds the key for. Availability only; "New key here" recovers.                                                                                                           | Persist the candidate key under a pending slot before sending the transaction and promote it on receipt.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 | Done: the key is kept under `openvaults:made:…` with the creation before the wallet opens, moved to the vault that registers it, and swept once nobody waits for it (see F8 under Fixes). |
 | F9  | **Low**                             | `hypervaults:agent:<vault>` is not chain-scoped, unlike the trader key (`agentKey.ts:10` vs `useTraderKey.ts:19`). The same vault address on two chains (deterministic deploys) would load the wrong key; `KeyHere` already checks the address against the registered agent, so this surfaces as "key not in this browser", not as a leak.                                                           | Include `chain.id` in the storage key (migrate the old key on first read).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               | **fixed**                                                                                                         |
 | F10 | **Low**                             | The UI promises "The old key stops working at once" after a replacement (`messages.json`, `LeaderPanel.confirm.rotateKey.points`). This depends on Hyperliquid replacing the same-named API wallet; the knowledge file has no sourced row for it.                                                                                                                                                    | Add a knowledge row with a documented source or a live test; soften the wording until then.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              | **documented** (source found: testnet item 37; copy made conditional)                                             |
 | F11 | **Low**                             | Leader-controlled avatar `<img>` loads from the leader's host (`ShowcaseView.tsx:129-137`). With `referrerPolicy="no-referrer"` no URL leaks, but the host still sees viewers' IPs. Not a key issue.                                                                                                                                                                                                 | Optional: proxy or restrict avatars to an IPFS gateway.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  | **fixed** (already in place for avatars; connector icon added)                                                    |
@@ -313,8 +315,9 @@ src>` carries the request's nonce; no `on*=` handlers; no `eval`/`new Function` 
 
 - `.github/workflows/pages.yml` fails with a message when `PAGES_NETWORK=mainnet` and the `PAGES_DOMAIN` variable is
   empty: mainnet only from a custom domain. local and testnet still build on `<org>.github.io`.
-- Storage keys carry the base path on a shared origin: `hypervaults:agent:app:<chainId>:<vault>` when
-  `NEXT_PUBLIC_BASE_PATH=/app` (`storageNamespace` in `lib/hyperliquid/agentKey.ts`, also for the trader key). This
+- Storage keys carry the base path on a shared origin: `openvaults:agent:app:<chainId>:<vault>` when
+  `NEXT_PUBLIC_BASE_PATH=/app` (`storageNamespace` in `lib/storage/keys.ts`; the trader key, the made keys, a
+  wallet's creations and the create form's draft take the same namespace through `storageKey`). This
   keeps two Pages sites from reading each other's slot by name; it does not stop one from reading the other's key. The
   origin is still shared, which is why mainnet is refused there.
 
@@ -365,11 +368,30 @@ src>` carries the request's nonce; no `on*=` handlers; no `eval`/`new Function` 
 - The indexer is served from an origin of its own (`deploy/nginx/indexer.conf.template`). If it is ever put on a path
   of the site's origin, add `add_header X-Content-Type-Options nosniff always;` there too.
 
+### F8: the key before the wallet opens
+
+- A key made for an API vault is written to `openvaults:made:<chainId>:<its address>` (with the time it was made)
+  before the wallet is asked for anything: `useCreateVault` keeps it with the creation's record
+  (`lib/create/pendingCreation.ts`) right before `createVault` is sent; `KeyHere` and `ApiKeyPanel` do the same before
+  `setAgent`. The vault that has registered the address takes it, under its own name, from whichever page sees the
+  vault first: the create page as it finds the vault on chain, the vault's own page on opening (`claimAgentKey`).
+- When it is let go of: with its creation, when the wallet declines, the transaction reverts, the wallet replaces it
+  with one that makes no vault, or the network has no trace of it ten minutes after it was sent (`end` and the lost
+  case in `useCreateVault`); when its creation is a day old (`loadPending` drops both); and by `sweepMadeKeys`, run
+  every time the create page resumes, which drops every made key older than a day and those of creations whose vault
+  has a key in this browser already. A key the wallet answered with an error for stays as long as its creation does,
+  because the transaction may have been sent all the same and the vault then needs it. "New key here" on a vault also
+  drops the key made for the agent it replaces.
+- Tests: `lib/hyperliquid/agentKey.test.ts` (kept with its time, old names moved, the sweep by age and by vault),
+  `lib/create/pendingCreation.test.ts` (a day-old creation goes with its key, which agents are settled) and
+  `components/CreateVaultForm/useCreateVault.test.ts` (declined, reverted, lost, error, and the sweep on resume).
+
 ### F9: chain-scoped storage
 
-- `hypervaults:agent:<chainId>:<vault>` (with the namespace above when a base path is set). `readStoredKey` moves a
-  key found under the old `hypervaults:agent:<vault>` name to the scoped slot on first read and removes the old one;
-  tests cover the move, the no-op second read, a scoped key on another chain, and empty storage.
+- `openvaults:agent:<chainId>:<vault>` (with the namespace above when a base path is set). `readStoredKey` moves a
+  key found under an older name (`hypervaults:agent:<chainId>:<vault>`, or `hypervaults:agent:<vault>` before chain
+  scoping) to the scoped slot on first read and removes the old one; tests cover the move, the no-op second read, a
+  scoped key on another chain, and empty storage.
 
 ### F10: "the old key stops working at once"
 
