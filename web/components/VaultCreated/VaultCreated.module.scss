@@ -80,16 +80,8 @@
   }
 }
 
+// The card is ui/Card `look` (its --look is the accent); what stands in it.
 .look {
-  --look: #{variables.$accent};
-  display: grid;
-  gap: variables.$space4;
-  padding: variables.$space4;
-  border: 1px solid var(--app-line2);
-  border-top: 3px solid var(--look);
-  border-radius: variables.$radiusS;
-  background: variables.$surface;
-
   dl {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -111,12 +103,6 @@
     margin: 0;
     overflow-wrap: anywhere;
     font-family: var(--app-mono);
-  }
-}
-
-@each $name, $colour in variables.$showcaseAccents {
-  .look[data-accent='#{$name}'] {
-    --look: #{$colour};
   }
 }
 

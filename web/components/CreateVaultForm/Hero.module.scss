@@ -1,42 +1,13 @@
 @use '@/styles/variables';
 @use '@/styles/mixins';
 
-.hero {
-  position: relative;
-  display: grid;
-  align-items: end;
-  min-height: 232px;
-  overflow: hidden;
-  border: 1px solid variables.$border;
-  border-radius: variables.$radius;
-  background: var(--ink-paper, #{variables.$surfaceRaised});
-  isolation: isolate;
-
-  // Dark towards the bottom, so the name and the terms read on any ink.
-  &::before {
-    content: '';
-    position: absolute;
-    inset: 0;
-    z-index: 1;
-    background: linear-gradient(
-      180deg,
-      color-mix(in srgb, variables.$bg 15%, transparent),
-      color-mix(in srgb, variables.$bg 35%, transparent) 34%,
-      color-mix(in srgb, variables.$bg 94%, transparent) 92%
-    );
-  }
-
-  @include mixins.mobile {
-    min-height: 204px;
-  }
-}
-
+// The card is ui/Card `ink`; these set its height for the review and the making screen.
 .small {
-  min-height: 150px;
+  --card-ink-height: 150px;
 }
 
 .tall {
-  min-height: 300px;
+  --card-ink-height: 300px;
 }
 
 .ink {
@@ -49,20 +20,6 @@
 
   &[data-shown] {
     opacity: 1;
-  }
-}
-
-.inner {
-  position: relative;
-  z-index: 2;
-  display: grid;
-  gap: variables.$space3;
-  min-width: 0;
-  padding: variables.$space5;
-  color: variables.$textOnFill;
-
-  @include mixins.mobile {
-    padding: variables.$space4;
   }
 }
 
@@ -156,6 +113,7 @@
   }
 }
 
+// The terms as ui/Tag `term` chips on the ink.
 .chips {
   display: flex;
   flex-wrap: wrap;
@@ -163,14 +121,4 @@
   margin: 0;
   padding: 0;
   list-style: none;
-
-  li {
-    padding: 3px variables.$space2;
-    border: 1px solid color-mix(in srgb, variables.$textOnFill 18%, transparent);
-    border-radius: variables.$radiusChip;
-    background: color-mix(in srgb, variables.$bg 60%, transparent);
-    font-family: var(--app-mono);
-    font-size: variables.$textSize2XS;
-    line-height: 1.4;
-  }
 }

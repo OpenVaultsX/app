@@ -18,25 +18,11 @@
   font-weight: variables.$weightRegular;
 }
 
+// The terms as ui/Tag `term` chips, those set apart lit.
 .tags {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
-
-  span {
-    padding: 3px variables.$space2;
-    border: 1px solid var(--app-line);
-    border-radius: variables.$radiusChip;
-    color: variables.$textMuted;
-    font-size: variables.$textSize2XS;
-    font-weight: variables.$weightRegular;
-    line-height: 1.4;
-  }
-
-  .on {
-    border-color: variables.$accent;
-    color: variables.$text;
-  }
 }
 
 // ---------- The terms ----------

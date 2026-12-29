@@ -10,6 +10,7 @@ import { spotId } from '@/lib/create/pointTo';
 import { inDollars, leaderYear, roomForOthers, type Year } from '@/lib/math/forecast';
 import type { CreateDraft } from '@/lib/types/vault';
 import { DATE_LOCALE, formatUsdValue, formatWholeUsd } from '@/lib/utils/format';
+import Tag from '@/ui/Tag/Tag';
 
 import Block from './Block';
 import type { BlockState, Part } from './Settings';
@@ -115,12 +116,13 @@ const Customization: React.FC<Props> = ({ draft, set, limit, text, state, year, 
           </span>
           <span className={styles.tags}>
             {TERM_KEYS.map((key) => (
-              <span
+              <Tag
                 key={key}
-                className={clsx(changed.includes(key) && styles.on)}
+                variant="term"
+                on={changed.includes(key)}
               >
                 {text.terms[key]}
-              </span>
+              </Tag>
             ))}
           </span>
         </>

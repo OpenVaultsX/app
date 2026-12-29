@@ -109,17 +109,9 @@
   }
 }
 
-// On a wide screen a card that shows what is inside before it is opened.
+// On a wide screen a card (its frame from ui/Card `block`) that shows what is inside before it is opened.
 .card {
   @media (min-width: 900px) {
-    border: 1px solid variables.$border;
-    border-radius: variables.$radius;
-    background: variables.$surface;
-
-    &:hover:not(.open) {
-      border-color: color-mix(in srgb, variables.$accent 45%, variables.$border);
-    }
-
     .title,
     .value {
       display: none;
@@ -163,7 +155,22 @@
 
 .rows {
   @media (max-width: 899px) {
-    @include folded;
+    // Two classes: these rules beat the frame a closed card has from ui/Card.
+    &.block {
+      @include folded;
+    }
+
+    // A closed card is this row too on a phone: the frame it has on a wide screen comes off.
+    &.block.card {
+      border-right: 0;
+      border-left: 0;
+      border-radius: 0;
+      background: none;
+
+      &:not(:last-child) {
+        border-bottom: 0;
+      }
+    }
   }
 }
 

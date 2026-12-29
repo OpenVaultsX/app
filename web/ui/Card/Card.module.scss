@@ -2,12 +2,17 @@
 @use '@/styles/mixins';
 
 .card {
+  min-width: 0;
+}
+
+// ---------- plain: the glass panel of the app's pages ----------
+
+.plain {
   display: flex;
   flex-direction: column;
   gap: variables.$space4;
   padding: variables.$space5;
   @include mixins.glass;
-  min-width: 0;
 
   @include mixins.mobile {
     padding: variables.$space4;
@@ -24,4 +29,82 @@
 .title {
   font-size: variables.$textSizeM;
   font-weight: variables.$weightSemibold;
+}
+
+// ---------- block: a bordered surface that opens (the create form's questions) ----------
+
+.block {
+  border: 1px solid variables.$border;
+  border-radius: variables.$radius;
+  background: variables.$surface;
+
+  &[data-closed]:hover {
+    border-color: color-mix(in srgb, variables.$accent 45%, variables.$border);
+  }
+}
+
+// ---------- look: a leader's accent as a rule along the top ----------
+
+.look {
+  --look: #{variables.$accent};
+  display: grid;
+  gap: variables.$space4;
+  padding: variables.$space4;
+  border: 1px solid var(--app-line2);
+  border-top: 3px solid var(--look);
+  border-radius: variables.$radiusS;
+  background: variables.$surface;
+}
+
+@each $name, $colour in variables.$showcaseAccents {
+  .look[data-accent='#{$name}'] {
+    --look: #{$colour};
+  }
+}
+
+// ---------- ink: a vault's art under its name ----------
+
+// The height is the content's or --card-ink-height, when the composition sets one.
+.ink {
+  position: relative;
+  display: grid;
+  align-items: end;
+  min-height: var(--card-ink-height, 232px);
+  overflow: hidden;
+  border: 1px solid variables.$border;
+  border-radius: variables.$radius;
+  background: var(--ink-paper, #{variables.$surfaceRaised});
+  isolation: isolate;
+
+  // Dark towards the bottom, so the name and the terms read on any ink.
+  &::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    background: linear-gradient(
+      180deg,
+      color-mix(in srgb, variables.$bg 15%, transparent),
+      color-mix(in srgb, variables.$bg 35%, transparent) 34%,
+      color-mix(in srgb, variables.$bg 94%, transparent) 92%
+    );
+  }
+
+  @include mixins.mobile {
+    min-height: var(--card-ink-height, 204px);
+  }
+}
+
+.inkInner {
+  position: relative;
+  z-index: 2;
+  display: grid;
+  gap: variables.$space3;
+  min-width: 0;
+  padding: variables.$space5;
+  color: variables.$textOnFill;
+
+  @include mixins.mobile {
+    padding: variables.$space4;
+  }
 }
