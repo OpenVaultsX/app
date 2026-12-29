@@ -10,14 +10,17 @@ import {NO_EXPOSURE_CAP_BPS} from "../../src/types/Constants.sol";
 import {PlatformTunables, TradingMode, VaultParams} from "../../src/types/VaultTypes.sol";
 import {VaultTestBase} from "../utils/VaultTestBase.sol";
 
-/// @notice Review 6, finding L-1 (low), fixed. The trading fee moves the leader's shares with `ERC20._update`, past
-///         the lock-up and the `depositBlock` wait, to the FeeRouter and the leader referrer. The referrer got no lock
-///         and no `depositBlock`, so the leader referrer could withdraw the shares in the very block they arrived: a
-///         leader whose own shares were locked (their latest deposit within `lockupSeconds`) could turn locked shares
-///         into USDC in an accomplice's hands by spamming market orders that never fill (an IOC 0.5% off the mark
-///         inside the band), `referralTradeShareBps` of every fee at once. Now the shares arrive under the leader's
-///         lock (the referrer's own, if later) and a deposit's wait (OpenVaultOps._moveTradeFee). Every test here
-///         fails on the code before the fix.
+/// @notice Review 6, finding L-1 (low), fixed; the fix reworked in review 7 (R7-1). The trading fee moves the leader's
+///         shares with `ERC20._update`, past the lock-up and the `depositBlock` wait, to the FeeRouter and the leader
+///         referrer. The referrer got no lock and no `depositBlock`, so the leader referrer could withdraw the shares
+///         in the very block they arrived: a leader whose own shares were locked (their latest deposit within
+///         `lockupSeconds`) could turn locked shares into USDC in an accomplice's hands by spamming market orders
+///         that never fill (an IOC 0.5% off the mark inside the band), `referralTradeShareBps` of every fee at once.
+///         Review 6 passed the leader's lock and a deposit's wait on to the referrer; both are per holder, so that
+///         let the leader lock an innocent referrer's own deposit (review 7). Now, while the leader is locked, the
+///         whole fee goes to the FeeRouter and the referrer gets nothing; an unlocked leader's fee pays the referrer
+///         shares with no lock and no wait (OpenVaultOps._moveTradeFee). Every test here fails on the code before
+///         review 6's fix.
 contract R6_ReferrerExitBypassesLeaderLockTest is VaultTestBase {
     OpenVault internal vault;
     address internal referrer = makeAddr("referrer");
@@ -43,10 +46,10 @@ contract R6_ReferrerExitBypassesLeaderLockTest is VaultTestBase {
         _deposit(vault, leader, 1000e6);
     }
 
-    function _feeOrder() internal {
+    function _feeOrder(OpenVault v) internal {
         // A sized opening IOC 0.5% under the mark: inside the 1% band, never crosses, pays the fee on ~2,000 USD.
         vm.prank(leader);
-        vault.placeOrder(HYPE_PERP, true, 24.875e8, 80e8, false, HLConstants.LIMIT_ORDER_TIF_IOC, 0);
+        v.placeOrder(HYPE_PERP, true, 24.875e8, 80e8, false, HLConstants.LIMIT_ORDER_TIF_IOC, 0);
     }
 
     function _withdrawReverts(address who, bytes memory reason) internal {
@@ -55,7 +58,18 @@ contract R6_ReferrerExitBypassesLeaderLockTest is VaultTestBase {
         vault.withdraw(1e18, 0, new uint32[](0));
     }
 
-    function test_fixed_feeSharesReachTheReferrerUnderTheLeadersLockAndADepositsWait() public {
+    function _withdrawAndGetPaid(OpenVault v, address who, uint256 shares) internal returns (uint256 got) {
+        uint256 before = usdc.balanceOf(who);
+        vm.prank(who);
+        uint256 id = v.withdraw(shares, 0, new uint32[](0));
+        _settle(v);
+        vm.prank(keeper);
+        v.processWithdrawal(id, new uint32[](0));
+        assertTrue(_paid(v, id), "paid");
+        got = usdc.balanceOf(who) - before;
+    }
+
+    function test_fixed_lockedLeader_theWholeFeeGoesToThePlatform_theReferrerGetsNothing() public {
         uint256 until = vault.lockedUntil(leader);
         assertGt(until, block.timestamp, "the leader is locked");
         _withdrawReverts(leader, abi.encodeWithSelector(IOpenVault.SharesLocked.selector, until));
@@ -64,40 +78,45 @@ contract R6_ReferrerExitBypassesLeaderLockTest is VaultTestBase {
         (uint256 depositQuote, uint256 withdrawalQuote) = vault.quotePrices();
         uint256 leaderBefore = vault.balanceOf(leader);
         for (uint256 i = 0; i < 30; i++) {
-            _feeOrder();
+            _feeOrder(vault);
         }
         uint256 moved = leaderBefore - vault.balanceOf(leader);
-        uint256 toReferrer = vault.balanceOf(referrer);
-        uint256 toPlatform = vault.balanceOf(address(feeRouter));
-        assertEq(toReferrer + toPlatform, moved, "every fee share went to the referrer or the platform");
-        assertApproxEqAbs(toReferrer * 10_000 / moved, REFERRAL_TRADE_SHARE_BPS, 1, "the referrer's share of it");
-        assertEq(vault.lockedUntil(referrer), until, "the shares arrive under the leader's lock");
-        assertEq(vault.depositBlock(referrer), block.number, "and wait as a deposit's do");
+        assertGt(moved, 0, "the orders paid fees");
+        assertEq(vault.balanceOf(referrer), 0, "nothing of a locked leader's fees reaches the referrer");
+        assertEq(vault.balanceOf(address(feeRouter)), moved, "every fee share went to the platform");
+        assertEq(vault.lockedUntil(referrer), 0, "the referrer's lock is not written");
+        assertEq(vault.depositBlock(referrer), 0, "nor their deposit wait");
         (uint256 depositAfter, uint256 withdrawalAfter) = vault.quotePrices();
         assertEq(depositAfter, depositQuote, "the holders' deposit price did not move");
         assertEq(withdrawalAfter, withdrawalQuote, "nor their withdrawal price");
 
-        // Same block: locked, as the leader is. Past the deposit wait, before the lock ends: still locked.
-        _withdrawReverts(referrer, abi.encodeWithSelector(IOpenVault.SharesLocked.selector, until));
-        _nextBlocks(_creditBlocks() + 1);
-        vm.warp(until - 1);
-        _withdrawReverts(referrer, abi.encodeWithSelector(IOpenVault.SharesLocked.selector, until));
+        // The day before the leader's lock ends: still nothing for the referrer.
+        vm.warp(until - 1 days);
+        _nextBlocks(1);
+        _feeOrder(vault);
+        assertEq(vault.balanceOf(referrer), 0, "still nothing, the day before the lock ends");
 
-        // Once the leader's lock ends the referrer cashes out at the withdrawal price, as any holder.
+        // Once the leader's lock ends the referrer gets their part of every fee and cashes it out at the withdrawal
+        // price, as any holder, with no wait.
         vm.warp(until);
-        uint256 usdcBefore = usdc.balanceOf(referrer);
-        vm.prank(referrer);
-        uint256 id = vault.withdraw(toReferrer, 0, new uint32[](0));
-        _settle(vault);
-        vm.prank(keeper);
-        vault.processWithdrawal(id, new uint32[](0));
-        assertTrue(_paid(vault, id), "paid");
-        uint256 got = usdc.balanceOf(referrer) - usdcBefore;
+        _nextBlocks(1);
+        leaderBefore = vault.balanceOf(leader);
+        uint256 platformBefore = vault.balanceOf(address(feeRouter));
+        _feeOrder(vault);
+        moved = leaderBefore - vault.balanceOf(leader);
+        uint256 toReferrer = vault.balanceOf(referrer);
+        assertGt(toReferrer, 0, "an unlocked leader's fee pays the referrer");
+        assertApproxEqAbs(toReferrer * 10_000 / moved, REFERRAL_TRADE_SHARE_BPS, 1, "the referrer's share of it");
+        assertEq(toReferrer + vault.balanceOf(address(feeRouter)) - platformBefore, moved, "and the platform the rest");
+        (, withdrawalQuote) = vault.quotePrices();
+        uint256 got = _withdrawAndGetPaid(vault, referrer, toReferrer);
         assertApproxEqAbs(got, toReferrer * withdrawalQuote / vault.PRICE_SCALE(), 2, "worth the shares");
-        assertLe(toReferrer, toPlatform, "the platform keeps at least as much as the referrer gets");
+        assertLe(
+            toReferrer, vault.balanceOf(address(feeRouter)) - platformBefore, "the platform keeps at least as much"
+        );
     }
 
-    /// @dev The referrer's own later lock is kept: the fee's shares never shorten it, and never go past it.
+    /// @dev A referrer who deposited themselves: a locked leader's fee leaves their own lock and wait as they are.
     function test_fixed_referrersOwnLaterLockStays() public {
         uint256 leaderUntil = vault.lockedUntil(leader);
         vm.warp(block.timestamp + 1 days);
@@ -107,15 +126,16 @@ contract R6_ReferrerExitBypassesLeaderLockTest is VaultTestBase {
         uint256 own = vault.lockedUntil(referrer);
         assertGt(own, leaderUntil, "the referrer's own lock ends after the leader's");
         uint256 depositedAt = vault.depositBlock(referrer);
+        uint256 held = vault.balanceOf(referrer);
 
-        _feeOrder();
-        assertGt(vault.balanceOf(referrer), 0, "the referrer got fee shares");
-        assertEq(vault.lockedUntil(referrer), own, "their own, later lock stays");
-        assertGt(vault.depositBlock(referrer), depositedAt, "the fee's shares renew the deposit wait");
+        _feeOrder(vault);
+        assertEq(vault.balanceOf(referrer), held, "a locked leader's fee brings the referrer nothing");
+        assertEq(vault.lockedUntil(referrer), own, "their own lock stays");
+        assertEq(vault.depositBlock(referrer), depositedAt, "and their own deposit wait");
     }
 
-    /// @dev The referrer's own earlier lock is raised to the leader's, exactly: not a second longer than the leader's.
-    function test_fixed_referrersEarlierLockIsRaisedToTheLeaders_notBeyond() public {
+    /// @dev The referrer's own earlier lock is not raised to the leader's: they leave when their own lock ends.
+    function test_fixed_referrersOwnEarlierLockIsNotRaisedToTheLeaders() public {
         // A referrer who deposited before the leader's latest deposit: locked, but for less long.
         VaultParams memory params = _params(TradingMode.Strict);
         params.lockupSeconds = 7 days;
@@ -132,32 +152,27 @@ contract R6_ReferrerExitBypassesLeaderLockTest is VaultTestBase {
         uint256 leaderUntil = v.lockedUntil(leader);
         assertGt(leaderUntil, own, "the leader's lock ends after the referrer's");
 
-        vm.prank(leader);
-        v.placeOrder(HYPE_PERP, true, 24.875e8, 80e8, false, HLConstants.LIMIT_ORDER_TIF_IOC, 0);
-        assertEq(v.lockedUntil(referrer), leaderUntil, "raised to the leader's lock, not beyond");
-        _nextBlocks(_creditBlocks() + 1);
-        vm.warp(leaderUntil);
         uint256 held = v.balanceOf(referrer);
-        vm.prank(referrer);
-        v.withdraw(held, 0, new uint32[](0));
+        _feeOrder(v);
+        assertEq(v.balanceOf(referrer), held, "a locked leader's fee brings the referrer nothing");
+        assertEq(v.lockedUntil(referrer), own, "the referrer's own lock is not raised");
+        _nextBlocks(_creditBlocks() + 1);
+        vm.warp(own);
+        assertLt(block.timestamp, leaderUntil, "the leader is still locked");
+        _withdrawAndGetPaid(v, referrer, held);
     }
 
-    /// @dev An unlocked leader's fee shares bring no lock, but the deposit wait still bars a same-block exit.
-    function test_fixed_unlockedLeader_noLockButTheDepositWait() public {
+    /// @dev An unlocked leader's fee shares bring no lock and no deposit wait: the referrer may leave in the same block.
+    function test_fixed_unlockedLeader_feeSharesComeWithNoLockAndNoWait() public {
         vm.warp(vault.lockedUntil(leader));
-        _feeOrder();
+        _nextBlocks(1);
+        _feeOrder(vault);
         uint256 toReferrer = vault.balanceOf(referrer);
         assertGt(toReferrer, 0, "the referrer got fee shares");
-        assertLe(vault.lockedUntil(referrer), block.timestamp, "no lock to inherit");
-        uint256 readyBlock = vault.depositBlock(referrer) + _creditBlocks();
-        assertEq(vault.depositBlock(referrer), block.number, "the deposit wait starts now");
-        _withdrawReverts(referrer, abi.encodeWithSelector(IOpenVault.NotReady.selector, readyBlock + 1));
-        _nextBlocks(_creditBlocks() + 1);
-        vm.prank(referrer);
-        uint256 id = vault.withdraw(toReferrer, 0, new uint32[](0));
-        _settle(vault);
-        vm.prank(keeper);
-        vault.processWithdrawal(id, new uint32[](0));
-        assertTrue(_paid(vault, id), "paid once the wait is over");
+        assertEq(vault.lockedUntil(referrer), 0, "no lock");
+        assertEq(vault.depositBlock(referrer), 0, "no deposit wait");
+        (, uint256 price) = vault.quotePrices();
+        uint256 got = _withdrawAndGetPaid(vault, referrer, toReferrer);
+        assertApproxEqAbs(got, toReferrer * price / vault.PRICE_SCALE(), 2, "worth the shares, in the fee's block");
     }
 }

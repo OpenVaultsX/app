@@ -157,8 +157,8 @@ contract OpenVaultQueue is OpenVaultBase {
         address referrer = _referrerFor(msg.sender);
         uint256 referralShares = _referralPart(referrer, platformShares, referralPerfShareBps);
         // Past the no-transfer rule in _update; the lock was checked by withdraw and the caller is not the leader. The
-        // referrer's shares come with no lock or wait, unlike a trading fee's (OpenVaultOps._moveTradeFee): the
-        // payer's own lock and deposit wait are over (`withdraw` checked both), so there is none to pass on.
+        // referrer's shares come with no lock or wait, as a trading fee's do (OpenVaultOps._moveTradeFee): the payer's
+        // own lock and deposit wait are over (`withdraw` checked both), so there is none to withhold them for.
         if (referralShares > 0) {
             entryPrice[referrer] = _blendedEntry(referrer, referralShares, price);
             ERC20._update(msg.sender, referrer, referralShares);

@@ -141,9 +141,9 @@ contract OpenVaultOps is OpenVaultBase {
     ///      Alo), with a rate of 0 or a fee of 0 (a leader with no shares). The referrer's part (`referralTradeShareBps`
     ///      of the shares, to the vault's active leader referrer) is moved as a performance fee's is
     ///      (OpenVaultQueue._payPerformanceFee): they hold the shares as a depositor who bought them at this price
-    ///      would, under the leader's lock-up and a deposit's wait (`_moveTradeFee`). ERC20._update: past the
-    ///      no-transfer rule and the leader's own lock-up (the fee is not the leader cashing out) and the
-    ///      minimum-share check, which `_leaderFreeShares` has already applied.
+    ///      would, with no lock and no wait of their own; while the leader is locked it goes to the FeeRouter instead
+    ///      (`_moveTradeFee`). ERC20._update: past the no-transfer rule and the leader's own lock-up (the fee is not
+    ///      the leader cashing out) and the minimum-share check, which `_leaderFreeShares` has already applied.
     function _chargeTradeFee(
         uint32 asset,
         uint64 limitPx,
@@ -186,19 +186,20 @@ contract OpenVaultOps is OpenVaultBase {
     }
 
     /// @dev Moves the `shares` of a trading fee of `fee` USDC on an order of `notional` on `asset`, priced at `price`,
-    ///      from the leader to the leader referrer (their part) and the FeeRouter (see `_chargeTradeFee`).
+    ///      from the leader to the leader referrer (their part) and the FeeRouter (see `_chargeTradeFee`). While the
+    ///      leader's own shares are locked (their latest deposit within `lockupSeconds`) the whole fee goes to the
+    ///      FeeRouter: a locked leader could otherwise cash locked shares out through an accomplice referrer at once
+    ///      (review 6). The referrer's own `lockedUntil` and `depositBlock` are never written here (review 7): both
+    ///      are per holder, so passing the leader's lock or a deposit's wait on would lock or hold up the referrer's
+    ///      own deposit, which the leader could renew at will with a tiny deposit and one fee-paying IOC.
     function _moveTradeFee(uint32 asset, uint256 notional, uint256 fee, uint256 shares, uint256 price) internal {
         address referrer = _activeLeaderReferrer();
-        uint256 referralShares = _referralPart(referrer, shares, referralTradeShareBps);
+        uint256 referralShares =
+            block.timestamp < lockedUntil[leader] ? 0 : _referralPart(referrer, shares, referralTradeShareBps);
         if (referralShares > 0) {
             entryPrice[referrer] = _blendedEntry(referrer, referralShares, price);
             ERC20._update(leader, referrer, referralShares);
             _addHolder(referrer);
-            // The shares keep the leader's lock-up (the referrer's own, if later) and wait as a deposit's do (review 6):
-            // a locked leader could otherwise cash locked shares out through an accomplice referrer at once.
-            uint64 leaderLock = lockedUntil[leader];
-            if (leaderLock > lockedUntil[referrer]) lockedUntil[referrer] = leaderLock;
-            depositBlock[referrer] = uint64(block.number);
             emit ReferralSharesPaid(referrer, leader, referralShares, price);
         }
         uint256 platformShares = shares - referralShares;
