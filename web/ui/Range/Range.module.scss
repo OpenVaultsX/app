@@ -136,3 +136,72 @@ $handle: 27px;
     }
   }
 }
+
+.disabled {
+  opacity: 0.45;
+
+  input,
+  .marks button {
+    cursor: not-allowed;
+  }
+}
+
+// ---------- RangeField: the slider in a bordered field, its name and value above it ----------
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  padding: variables.$space3 variables.$space3 variables.$space2;
+  border-radius: variables.$radiusS;
+  border: 1px solid variables.$border;
+}
+
+.top {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: variables.$space3;
+}
+
+.label {
+  font-size: variables.$textSizeXS;
+  color: variables.$textMuted;
+}
+
+.unitWord {
+  margin-left: 0.4ch;
+  font-size: variables.$textSizeS;
+  color: variables.$textMuted;
+}
+
+.value {
+  display: inline-flex;
+  align-items: baseline;
+  font-size: variables.$textSizeML;
+  font-weight: variables.$weightSemibold;
+  color: variables.$text;
+  font-variant-numeric: tabular-nums;
+
+  input {
+    padding: 0;
+    border: none;
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-align: right;
+    appearance: textfield;
+
+    &::-webkit-inner-spin-button,
+    &::-webkit-outer-spin-button {
+      appearance: none;
+      margin: 0;
+    }
+
+    &:focus {
+      outline: none;
+      color: variables.$accent;
+    }
+  }
+}

@@ -21,6 +21,8 @@ type Props = {
   tone?: Tone;
   /** Values named under the bar; a click goes to them. */
   marks?: readonly { value: number; text: string }[];
+  /** Nothing to set (an amount with no room above its minimum): the bar is faded and the marks do nothing. */
+  disabled?: boolean;
   className?: string;
   /** A picture standing on the bar that shares its scale: the handle runs through both. */
   children?: React.ReactNode;
@@ -38,13 +40,14 @@ const Range: React.FC<Props> = ({
   label,
   tone,
   marks,
+  disabled,
   className,
   children,
 }) => {
   const at = (point: number) => (max > min ? Math.min(1, Math.max(0, (point - min) / (max - min))) : 0);
 
   return (
-    <div className={clsx(styles.range, className)}>
+    <div className={clsx(styles.range, disabled && styles.disabled, className)}>
       <div className={clsx(styles.track, children && styles.tall)}>
         {children}
         {/* The slider itself says the value. */}
@@ -68,6 +71,7 @@ const Range: React.FC<Props> = ({
           max={max}
           step={step}
           value={value}
+          disabled={disabled}
           aria-label={label}
           aria-valuetext={text}
           onChange={(event) => onChange(event.target.valueAsNumber)}
@@ -84,6 +88,7 @@ const Range: React.FC<Props> = ({
               key={mark.value}
               type="button"
               tabIndex={-1}
+              disabled={disabled}
               className={clsx(mark.value === value && styles.on)}
               style={{ '--at': at(mark.value) } as React.CSSProperties}
               onClick={() => onChange(mark.value)}
