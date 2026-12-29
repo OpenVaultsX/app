@@ -905,12 +905,11 @@
   transform: translateX(-50%);
 }
 
+// Under the stack, not on the card: in the card's corner it sat over the depositors line.
 .dcount {
-  position: absolute;
-  right: 12px;
-  bottom: 10px;
-  z-index: 2;
+  margin: 0;
   color: var(--app-faint);
+  text-align: center;
   font-family: var(--app-mono);
   font-size: variables.$textSize2XS;
 }
