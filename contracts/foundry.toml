@@ -46,6 +46,11 @@ runs = 128
 depth = 60
 fail_on_revert = false
 
+# The ci campaign's liveness drive (afterInvariant) can also outrun the default per-test gas limit before any contract
+# does: seen 2026-12-29, settleAll at about 1.06e9 gas with a 59-block coreCreditBlocks.
+[profile.ci]
+gas_limit = "18446744073709551615"
+
 # Long campaign for the published test numbers: FOUNDRY_PROFILE=deep forge test
 [profile.deep.fuzz]
 runs = 50000
