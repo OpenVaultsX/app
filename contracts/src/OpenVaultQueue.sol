@@ -319,12 +319,14 @@ contract OpenVaultQueue is OpenVaultBase {
         returns (bool)
     {
         uint256 band = Math.min(uint256(closeSlippageBps) * round, _tunables().closeSlippageCapBps);
+        // A retry round closes `num` USDC of a `den` closable (`_closeFor`): it grows slices under the exchange minimum
+        // only until its orders cover that (`CloseArgs.need`); a first round skips them.
+        uint256 need = round > 1 ? num : 0;
         uint256 closed;
         bool sent = true;
         if (mode == TradingMode.Strict) {
             if (_restClosedInRound[id] == round) return true;
-            CloseResult memory r =
-                _closeOwnMarkets(id, round, CloseArgs(num, den, band, round > 1, false, CLOSES_PER_CALL));
+            CloseResult memory r = _closeOwnMarkets(id, round, CloseArgs(num, den, band, need, false, CLOSES_PER_CALL));
             if (r.notional >= SETTLED) return r.notional == SETTLED;
             if (r.done) {
                 _restClosedInRound[id] = round;
@@ -340,13 +342,13 @@ contract OpenVaultQueue is OpenVaultBase {
             for (uint256 i = 0; i < markets.length; i++) {
                 if (_closedInRound[id][markets[i]] == round) continue;
                 _closedInRound[id][markets[i]] = round;
-                closed += CoreOrders.closePerp(markets[i], num, den, band, round > 1, false);
+                closed += CoreOrders.closePerp(markets[i], num, den, band, _left(need, closed), false);
             }
             // A round that closes nothing while perp positions are open cannot make the withdrawal overdue.
             if (closed > 0 || CoreValuation.perpNotional(_perpDexes) == 0) withdrawals[id].tried = true;
             if (_restClosedInRound[id] != round) {
                 _restClosedInRound[id] = round;
-                closed += CoreOrders.closeRest(_trackedSpots, _coreVaults, num, den, band, round > 1);
+                closed += CoreOrders.closeRest(_trackedSpots, _coreVaults, num, den, band, _left(need, closed));
             }
         }
         if (sent) {
@@ -355,6 +357,12 @@ contract OpenVaultQueue is OpenVaultBase {
         }
         emit PositionsReduced(id, msg.sender, closed, round);
         return true;
+    }
+
+    /// @dev What an Agent-mode retry round still has to send after `closed` of its `need` (within one call: its
+    ///      markets come as the caller lists them).
+    function _left(uint256 need, uint256 closed) internal pure returns (uint256) {
+        return need > closed ? need - closed : 0;
     }
 
     /// @dev Strict mode: closes `num / den` of the active markets and tokens not yet walked for `id` in `round`, at

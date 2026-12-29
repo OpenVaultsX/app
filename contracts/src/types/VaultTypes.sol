@@ -49,14 +49,17 @@ struct CloidPlaced {
 /// @notice How a closing walk (`CoreOrders.closeRound`, `closeDue`) sizes and prices its orders.
 /// @param num Fraction of each position and balance to close: `num / den`.
 /// @param bandBps Price band around oracle and mark (perps) or the oracle (spot).
-/// @param atLeastMinimum Close at least the exchange minimum of a perp instead of skipping a smaller slice.
+/// @param need Notional (USDC, 6 decimals) the round has to send before a slice under the exchange minimum is skipped
+///        rather than grown to it (the minimum, or the whole position if smaller): 0 skips every one (a first round),
+///        type(uint256).max grows every one (the stop); a retry round passes what it is missing, so a shortfall of a
+///        few USD grows one slice, not every asset's (review 6).
 /// @param atMark Price perp closes off the mark alone (a day after a stop).
 /// @param max Most orders the walk sends in this call (it stops at the last; see also CoreOrders.MARKETS_PER_CALL).
 struct CloseArgs {
     uint256 num;
     uint256 den;
     uint256 bandBps;
-    bool atLeastMinimum;
+    uint256 need;
     bool atMark;
     uint256 max;
 }
@@ -67,10 +70,12 @@ struct CloseArgs {
 ///         is out, so the lists only grow meanwhile and each market is walked once in the round.
 /// @param id Withdrawal id + 1 (0: no round partly sent). @param perps Perps of `_active` walked so far.
 /// @param spots Tokens of `_trackedSpots` walked so far.
+/// @param sent Notional the round's calls sent so far (USDC, 6 decimals; what `CloseArgs.need` is measured against).
 struct RoundWalk {
     uint128 id;
     uint32 perps;
     uint32 spots;
+    uint64 sent;
 }
 
 /// @notice What one call of a closing round (`CoreOrders.closeRound`) did.
