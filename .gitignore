@@ -8,6 +8,8 @@ contracts/out/
 contracts/cache/
 contracts/broadcast/*/31337/
 contracts/deployments/31337.json
+# scratch proof-of-concept tests of the AI security review workflow
+contracts/test/scratch/
 
 # web
 web/node_modules/

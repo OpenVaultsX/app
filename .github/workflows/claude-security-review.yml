@@ -1,0 +1,149 @@
+# An adversarial security review of contracts/src by Claude, in public: the run, the prompt
+# (contracts/audit/prompts/security-review.md) and the report are all in this repository; only the API key is a
+# secret, and it is never printed.
+#
+# Triggers: by hand, or a push to main that changes a contract source. Never on pull requests, and never with
+# pull_request_target: a fork must not be able to run this with the secret.
+#
+# What Claude can do here: read the checkout, write under contracts/audit/ and contracts/test/scratch/, run
+# `forge build` and `forge test`. No other commands, no web access, no git writes. The report is attested and comes
+# back as a pull request; nothing is pushed to main.
+name: Claude security review
+
+on:
+  workflow_dispatch:
+    inputs:
+      base_ref:
+        description: "Commit or ref to diff contracts/src against (empty: the audited commit in contracts/audit/factory-v3.json)"
+        default: ""
+        type: string
+      model:
+        description: "Model"
+        default: "claude-fable-5-1"
+        type: string
+      max_turns:
+        description: "Most agent turns before the run stops"
+        default: "120"
+        type: string
+  push:
+    branches: [main]
+    paths:
+      - "contracts/src/**"
+
+permissions: {}
+
+concurrency:
+  group: claude-security-review
+  cancel-in-progress: false
+
+jobs:
+  review:
+    if: github.repository == 'OpenVaultsX/app'
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    permissions:
+      contents: write # the report branch (create-pull-request)
+      pull-requests: write
+      id-token: write # attestation
+      attestations: write
+    env:
+      MODEL: ${{ inputs.model || 'claude-fable-5-1' }}
+      MAX_TURNS: ${{ inputs.max_turns || '120' }}
+      BASE_REF: ${{ inputs.base_ref || '' }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          submodules: recursive
+          fetch-depth: 0 # the diff against the audited commit
+      - uses: foundry-rs/foundry-toolchain@dba66c27052e63476d886f22216e119ba7e615bf # v1.9.2
+
+      - name: Check the inputs
+        # Both go into the CLI arguments below: only plain model ids and whole numbers get through.
+        run: |
+          [[ "$MODEL" =~ ^[a-z0-9.-]+$ ]] || { echo "model: unexpected characters"; exit 1; }
+          [[ "$MAX_TURNS" =~ ^[0-9]+$ ]] || { echo "max_turns: not a number"; exit 1; }
+
+      - name: Fingerprint, base commit and diff
+        id: scope
+        run: |
+          fp=$(contracts/script/audit/fingerprint.sh)
+          short=${fp:0:12}
+          base=${BASE_REF:-$(jq -r .audited.commit contracts/audit/factory-v3.json)}
+          base=$(git rev-parse --verify "${base}^{commit}")
+          mkdir -p contracts/test/scratch
+          git diff --stat "$base" HEAD -- contracts/src > audit-diff-stat.txt || true
+          git diff "$base" HEAD -- contracts/src > audit-diff.patch || true
+          {
+            echo "fingerprint=$fp"
+            echo "short=$short"
+            echo "base=$base"
+            echo "report=contracts/audit/ai-review-$short.md"
+          } >> "$GITHUB_OUTPUT"
+          echo "fingerprint $fp, diff base $base ($(wc -l < audit-diff-stat.txt) changed files)"
+      - name: Build (so the first forge call in the review is fast)
+        working-directory: contracts
+        run: forge build
+
+      - name: Prompt
+        id: prompt
+        env:
+          FINGERPRINT: ${{ steps.scope.outputs.fingerprint }}
+          SHORT: ${{ steps.scope.outputs.short }}
+          BASE: ${{ steps.scope.outputs.base }}
+          REPORT: ${{ steps.scope.outputs.report }}
+        run: |
+          text=$(sed -e "s|{{FINGERPRINT}}|$FINGERPRINT|g" -e "s|{{SHORT}}|$SHORT|g" -e "s|{{BASE}}|$BASE|g" \
+            -e "s|{{HEAD}}|$GITHUB_SHA|g" -e "s|{{REPORT}}|$REPORT|g" -e "s|{{MODEL}}|$MODEL|g" \
+            contracts/audit/prompts/security-review.md)
+          {
+            echo "text<<PROMPT_EOF_$GITHUB_RUN_ID"
+            echo "$text"
+            echo "PROMPT_EOF_$GITHUB_RUN_ID"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Review
+        uses: anthropics/claude-code-action@bbf0250c9672175517039bce8e01e0ec1dfc7b23 # v1.0.298
+        with:
+          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+          github_token: ${{ github.token }} # no Claude GitHub App needed; the token's permissions are the job's
+          prompt: ${{ steps.prompt.outputs.text }}
+          # `default` permission mode: what no rule below allows is denied (the action's auto mode could allow more).
+          claude_args: |
+            --model ${{ env.MODEL }}
+            --max-turns ${{ env.MAX_TURNS }}
+            --permission-mode default
+            --allowedTools "Read,Glob,Grep,LS,Write(contracts/audit/**),Write(contracts/test/scratch/**),Edit(contracts/test/scratch/**),Bash(forge build:*),Bash(forge test:*),Bash(git diff:*),Bash(git log:*),Bash(git show:*)"
+            --disallowedTools "WebFetch,WebSearch,Task,NotebookEdit"
+
+      - name: Check the report
+        id: check
+        env:
+          REPORT: ${{ steps.scope.outputs.report }}
+        run: |
+          rm -rf contracts/test/scratch audit-diff.patch audit-diff-stat.txt
+          git status --short
+          if [ ! -s "$REPORT" ]; then echo "no report written at $REPORT"; exit 1; fi
+          # The review writes only its report; anything else changed in the checkout is thrown away.
+          git diff --quiet -- contracts/src contracts/lib contracts/foundry.toml || { echo "the review changed contract sources; refusing"; git checkout -- contracts; exit 1; }
+          echo "report=$REPORT" >> "$GITHUB_OUTPUT"
+
+      - name: Attest the report
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: ${{ steps.check.outputs.report }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ai-review
+          path: ${{ steps.check.outputs.report }}
+      - name: Open a pull request with the report
+        uses: peter-evans/create-pull-request@e5b5aa8e18f676760a46ca8f5678522165749f77 # v8.1.5
+        with:
+          add-paths: contracts/audit/ai-review-*.md
+          branch: audit/ai-review-${{ steps.scope.outputs.short }}
+          delete-branch: true
+          commit-message: "audit: AI security review at fingerprint ${{ steps.scope.outputs.short }}"
+          title: "audit: AI security review at fingerprint ${{ steps.scope.outputs.short }}"
+          body: |
+            Adversarial review of `contracts/src` at fingerprint `${{ steps.scope.outputs.fingerprint }}` (commit `${{ github.sha }}`), diffed against `${{ steps.scope.outputs.base }}`, by ${{ env.MODEL }} through `anthropics/claude-code-action`. Prompt: `contracts/audit/prompts/security-review.md`. Run: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}.
+
+            The report is attested: `gh attestation verify ${{ steps.check.outputs.report }} -R ${{ github.repository }}`. Findings are claims to check, not verdicts: each has a scenario and, where one could be written, a proof-of-concept test result.
