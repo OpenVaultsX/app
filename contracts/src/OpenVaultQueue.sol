@@ -354,7 +354,9 @@ contract OpenVaultQueue is OpenVaultBase {
     ///      the tracked tokens and HyperCore vaults once per round; returns the notional sent. A slice under the
     ///      exchange minimum is grown to it only while the round's sends so far are short of `need`: this call's and
     ///      its earlier calls' (`_roundSent`; review 7: the markets may come over several calls, each listing some, so
-    ///      a per-call bound let every perp's slice grow for a shortfall of a few USD).
+    ///      a per-call bound let every perp's slice grow for a shortfall of a few USD). The withdrawal's owner's own
+    ///      call ignores other callers' sends (review 9: a griefer who listed an unfillable market first in every
+    ///      round used the bound up, and the owner's own list grew nothing until the overdue stop).
     function _closeListed(
         uint256 id,
         uint32[] calldata markets,
@@ -365,7 +367,7 @@ contract OpenVaultQueue is OpenVaultBase {
         uint256 need
     ) internal returns (uint256 closed) {
         bool first = _restClosedInRound[id] != round;
-        uint256 sent = first ? 0 : _roundSent[id];
+        uint256 sent = (first || msg.sender == withdrawals[id].owner) ? 0 : _roundSent[id];
         for (uint256 i = 0; i < markets.length; i++) {
             if (_closedInRound[id][markets[i]] == round) continue;
             _closedInRound[id][markets[i]] = round;
