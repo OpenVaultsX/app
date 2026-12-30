@@ -1,0 +1,137 @@
+# Verifying the OpenVaults contracts
+
+This folder is the public security record of the contracts deployed on HyperEVM, written so that anyone can check
+every claim in it with free tools, without trusting the people who run the project. It is produced by the GitHub
+Actions workflows in this repository and comes back to the repository as pull requests, never as direct pushes.
+
+| File | What |
+|---|---|
+| [factory-v3.json](factory-v3.json) | The record of the current deployment: audited version, addresses, results of the last check |
+| [factory-v3.md](factory-v3.md) | The same, readable; generated from the JSON |
+| `ai-review-<fingerprint>.md` | Adversarial reviews of the sources by Claude, one per reviewed version |
+| [prompts/security-review.md](prompts/security-review.md) | The prompt those reviews run with |
+
+The checks run from `.github/workflows/contracts-audit.yml` (tests, static analysis, bytecode match, the record)
+and `.github/workflows/claude-security-review.yml` (the AI review). The scripts they call are in
+`contracts/script/audit/` and run on any machine with git, Node 18+ and Foundry.
+
+## 1. What exactly was audited: the fingerprint
+
+The record names one version of the contracts, and nothing else, by a fingerprint. It is the SHA-256 of a short
+listing of git tree hashes:
+
+- `contracts/src`: the sources;
+- `contracts/foundry.toml`: the compiler settings;
+- the pinned commit of each library under `contracts/lib` (the submodules).
+
+Commits to the web app, the docs, the tests or the scripts do not change it; one changed byte in a source, a library
+pin or the compiler settings does. Compute it for any commit:
+
+```sh
+git clone https://github.com/OpenVaultsX/app && cd app
+contracts/script/audit/fingerprint.sh 8811ab04279e05aacb180e669a8ee2d9c500c555          # the audited commit
+contracts/script/audit/fingerprint.sh 8811ab04279e05aacb180e669a8ee2d9c500c555 --list   # what it hashes
+contracts/script/audit/fingerprint.sh main                                              # the repository now
+```
+
+The first must print the `audited.fingerprint` of `factory-v3.json`. If the third prints the same value, the
+repository's contracts are the audited ones; if not, the record's status line says so and the deployed contracts
+are still checked against the audited commit. To do it by hand: `git rev-parse <commit>:contracts/src`,
+`git rev-parse <commit>:contracts/foundry.toml` and `git ls-tree <commit> contracts/lib/` give the listed hashes;
+`--list` shows the exact text that is hashed.
+
+## 2. The deployed code is the audited code: the bytecode match
+
+The chain holds the compiled contracts. `contracts/script/audit/bytecode-match.mjs` compiles the sources with the
+repository's own settings, fetches each deployed contract's code from a public RPC (`eth_getCode`) and compares the
+two byte by byte. Run it at the audited commit:
+
+```sh
+git checkout 8811ab04279e05aacb180e669a8ee2d9c500c555 && git submodule update --init --recursive
+node contracts/script/audit/bytecode-match.mjs                # uses https://rpc.hyperliquid.xyz/evm
+node contracts/script/audit/bytecode-match.mjs --rpc <url>    # any HyperEVM mainnet RPC
+```
+
+It prints one line per contract. `MATCH` is byte-for-byte equality, the compiler's metadata hash included (that hash
+covers the source text and settings, so a match says the sources are the same too, not only the logic). Exactly
+three things differ between a compiled artifact and deployed code, and the script substitutes those and names them
+on each line:
+
+1. **Linked libraries**: the compiler leaves a 20-byte placeholder where a library's address goes; the deployed
+   library addresses (from `contracts/deployments/modules/999.json`) are written in before comparing. The libraries
+   themselves are compared too.
+2. **Immutables**: values a constructor wrote into the code (the implementation's module addresses, the factory's
+   implementation and router, the USDC token). Their positions come from the compiler's `immutableReferences`; the
+   on-chain value is copied in and printed, so you can see that, say, OpenVault's `OPS` is the OpenVaultOps address
+   in the record.
+3. **A library's call-protection address**: a library's first instruction is `PUSH20 <its own address>`, zero in
+   the artifact.
+
+`MATCH (metadata differs)` means the code is identical but the metadata hash is not: same logic, compiled from
+different source text or paths. The record shows it only for contracts reused from an earlier deployment (FeeRouter,
+VaultAccountFactory, VaultAccount), whose sources have had comments or paths changed since; they are informational
+and not part of the verdict. `MISMATCH` is anything else, with the number of differing bytes.
+
+The addresses come from `contracts/deployments/999.json` (factory, implementation, routers, registry) and
+`contracts/deployments/modules/999.json` (libraries and modules), both committed. The same addresses are in the
+record, so a mismatch between the two files would show.
+
+Independent cross-check: every contract is also verified on [Sourcify](https://sourcify.dev); each address in
+`factory-v3.md` links to `https://repo.sourcify.dev/999/<address>`, where Sourcify's own comparison of sources and
+deployed code can be read.
+
+## 3. The record was produced by the workflow: the attestation
+
+`factory-v3.json`, `factory-v3.md` and each `ai-review-*.md` are attested when the workflow writes them
+([artifact attestations](https://docs.github.com/en/actions/security-for-github-actions/using-artifact-attestations)
+through `actions/attest-build-provenance`). The attestation is a signed statement by GitHub that a file with this
+exact hash was produced by a run of this workflow file, at this commit, in this repository. Check it with the
+GitHub CLI:
+
+```sh
+gh attestation verify contracts/audit/factory-v3.json -R OpenVaultsX/app
+gh attestation verify contracts/audit/factory-v3.md -R OpenVaultsX/app
+gh attestation verify contracts/audit/ai-review-<fingerprint>.md -R OpenVaultsX/app
+```
+
+The output names the workflow (`.github/workflows/contracts-audit.yml` or `claude-security-review.yml`), the
+commit it ran at and the run. A file edited by hand after the run fails this check, which is the point: the
+record cannot be improved in an editor. The workflow files themselves are in the repository history, so what a run
+did at a given commit can be read.
+
+What this does not prove: that the checks are the right checks. That is for you to judge from the workflow, the
+scripts and the prompt, all of which are here.
+
+## 4. Sourcify
+
+Sourcify matches submitted sources against deployed bytecode and publishes the result. For each address in the
+record, `https://repo.sourcify.dev/999/<address>` shows a full match (sources and metadata identical) or a partial
+match (same code, different metadata), with the sources it was matched against. It is run by a third party, from
+its own compilation, so it checks step 2 by a different route.
+
+## What the status line means
+
+The first line of `factory-v3.md`:
+
+- **deployed = audited, checked <date>**: on that date the repository's contracts had the audited fingerprint and
+  the deployed code matched the build of that version.
+- **repository contracts differ from the audited version ...; deployed contracts match factory-v3 (fingerprint X)**:
+  the repository has moved on (a new fingerprint); the deployed contracts were compared with the audited commit,
+  not the current one, and matched. A new deployment gets a new record (`factory-v4.json`) and a new fingerprint.
+
+## For maintainers: what the workflows need
+
+- Settings > Actions > General > Workflow permissions: "Allow GitHub Actions to create and approve pull requests",
+  on. Without it `peter-evans/create-pull-request` cannot open the record PR. Pull requests opened with the
+  workflow token do not trigger the CI workflow; a maintainer reviews and merges them (or closes and reopens to run
+  CI).
+- The secret `ANTHROPIC_API_KEY` for the AI review (`gh secret set ANTHROPIC_API_KEY -R OpenVaultsX/app`). It is
+  passed to `anthropics/claude-code-action` and nowhere else; the run's logs show the agent's actions, not the key.
+  The review runs with `github_token: ${{ github.token }}`, so no Claude GitHub App installation is needed.
+- Optional: a branch protection rule on `main` requiring review for `contracts/audit/**`, so a record can only
+  change through a reviewed PR.
+- Every third-party action is pinned to a full commit SHA with the version in a comment. Update the SHA and the
+  comment together.
+- Aderyn was retired by Cyfrin in 2026 and its binary downloads withdrawn; the workflow builds version 0.6.8 from
+  the release's source tarball, checked against the release's published SHA-256, and caches the binary. If the
+  build breaks, the record says Aderyn did not run; nothing else depends on it.

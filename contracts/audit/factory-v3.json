@@ -1,0 +1,340 @@
+{
+  "schema": "openvaults-audit/1",
+  "name": "factory-v3",
+  "title": "Audit record: factory v3 (HyperEVM mainnet)",
+  "chainId": 999,
+  "network": "HyperEVM mainnet",
+  "rpc": "https://rpc.hyperliquid.xyz/evm",
+  "deployedAt": "2026-12-30",
+  "startBlock": 55277990,
+  "audited": {
+    "commit": "8811ab04279e05aacb180e669a8ee2d9c500c555",
+    "fingerprint": "e9d8374f647800311ba63e6fa1da68661a762bfd8dba056dd4ef4882505c4117",
+    "components": {
+      "contracts/src": "41ea66dfb2290e5627e72e993a993428008d37e2",
+      "contracts/foundry.toml": "f7cabbc4887712e2679eedcbc3e32954a22463cb",
+      "contracts/lib/forge-std": "0f3a88a9538104c733032f353a1b29d91efc727d",
+      "contracts/lib/hyper-evm-lib": "e3cc676b9cb4b3b28f4ca02b9ce1ebdbee74f320",
+      "contracts/lib/openzeppelin-contracts": "c64a1edb67b6e3f4a15cca8909c9482ad33a02b0"
+    }
+  },
+  "compiler": {
+    "solc": "0.8.28",
+    "evmVersion": "cancun",
+    "optimizer": true,
+    "runs": 200,
+    "viaIr": false,
+    "bytecodeHash": "ipfs"
+  },
+  "sources": {
+    "deployments": "contracts/deployments/999.json",
+    "modules": "contracts/deployments/modules/999.json"
+  },
+  "contracts": {
+    "VaultFactory": {
+      "address": "0xed4Bb420CD02F9681863203eAf3F6CfB66951e12",
+      "source": "src/VaultFactory.sol:VaultFactory"
+    },
+    "OpenVault": {
+      "address": "0x5aDf10fbaF6ec2b0Cbfd630fc81BE32ab73F5A18",
+      "source": "src/OpenVault.sol:OpenVault",
+      "role": "implementation every vault clones"
+    },
+    "OpenVaultOps": {
+      "address": "0x228588d424cc7Ae897478724CE8C84213f05278a",
+      "source": "src/OpenVaultOps.sol:OpenVaultOps",
+      "role": "module"
+    },
+    "OpenVaultQueue": {
+      "address": "0x8C93fD97CC6A3d86a3475577227F3391A62Cb399",
+      "source": "src/OpenVaultQueue.sol:OpenVaultQueue",
+      "role": "module"
+    },
+    "OpenVaultStop": {
+      "address": "0xfd62B6C8F1bEc69Dc554C2cDf929ba3a6251ee39",
+      "source": "src/OpenVaultStop.sol:OpenVaultStop",
+      "role": "module"
+    },
+    "OpenVaultHolders": {
+      "address": "0x80c34d2C0786ebB640787090F0d18D657Ce246c8",
+      "source": "src/OpenVaultHolders.sol:OpenVaultHolders",
+      "role": "module"
+    },
+    "ReferralRouter": {
+      "address": "0xee17b3C005d02c1D0257BE80794BCed68f93e163",
+      "source": "src/ReferralRouter.sol:ReferralRouter"
+    },
+    "VaultProfileRegistry": {
+      "address": "0x5d6fcD6555e7cee8207fA248B742c0c0Ff2B81e6",
+      "source": "src/VaultProfileRegistry.sol:VaultProfileRegistry"
+    },
+    "CoreOrders": {
+      "address": "0xEB6c71Acdeeb46Bce778affc9423bD8d2Da31359",
+      "source": "src/libraries/CoreOrders.sol:CoreOrders",
+      "role": "library"
+    },
+    "CoreRecovery": {
+      "address": "0xF80bA08Ff71338D8577C5a13E4668Fa825A2272e",
+      "source": "src/libraries/CoreRecovery.sol:CoreRecovery",
+      "role": "library"
+    },
+    "CoreValuation": {
+      "address": "0x1144F80c68353bBa3e5224F921E770242F07Afe6",
+      "source": "src/libraries/CoreValuation.sol:CoreValuation",
+      "role": "library"
+    }
+  },
+  "reused": {
+    "FeeRouter": {
+      "address": "0x7b49c12fb4A92ADAB613eF0C7C99345c05606822",
+      "source": "src/FeeRouter.sol:FeeRouter",
+      "deployedAt": "2026-12-26"
+    },
+    "VaultAccountFactory": {
+      "address": "0x90B9a305c94f06B6FbA9924DD535952ac94886e8",
+      "source": "src/VaultAccountFactory.sol:VaultAccountFactory",
+      "deployedAt": "2026-12-26"
+    },
+    "VaultAccount": {
+      "address": "0x1BAa1F6e91021B26154e97670ad4C6682878587D",
+      "source": "src/VaultAccount.sol:VaultAccount",
+      "deployedAt": "2026-12-26"
+    }
+  },
+  "tools": {
+    "slither": "0.11.6",
+    "aderyn": "0.6.8"
+  },
+  "lastCheck": {
+    "date": "2026-12-30",
+    "run": null,
+    "status": "deployed = audited, checked 2026-12-30",
+    "fingerprintStatus": "same",
+    "repository": {
+      "commit": "8811ab04279e05aacb180e669a8ee2d9c500c555",
+      "fingerprint": "e9d8374f647800311ba63e6fa1da68661a762bfd8dba056dd4ef4882505c4117"
+    },
+    "bytecode": {
+      "verdict": "all-match",
+      "block": "latest",
+      "rpc": "https://rpc.hyperliquid.xyz/evm",
+      "checkedAt": "2026-12-30T11:30:49.420Z",
+      "contracts": {
+        "VaultFactory": {
+          "address": "0xed4Bb420CD02F9681863203eAf3F6CfB66951e12",
+          "scope": "deployment",
+          "status": "match",
+          "masked": {
+            "libraries": [],
+            "immutables": [
+              "0x5adf10fbaf6ec2b0cbfd630fc81be32ab73f5a18 (OpenVault)",
+              "0xb88339cb7199b77e23db6e890353e22632ba630f (USDC)",
+              "0xee17b3c005d02c1d0257be80794bced68f93e163 (ReferralRouter)"
+            ],
+            "callProtection": false,
+            "metadataStripped": false
+          },
+          "notes": []
+        },
+        "OpenVault": {
+          "address": "0x5aDf10fbaF6ec2b0Cbfd630fc81BE32ab73F5A18",
+          "scope": "deployment",
+          "status": "match",
+          "masked": {
+            "libraries": [
+              "CoreOrders",
+              "CoreValuation"
+            ],
+            "immutables": [
+              "0x228588d424cc7ae897478724ce8c84213f05278a (OpenVaultOps)",
+              "0x8c93fd97cc6a3d86a3475577227f3391a62cb399 (OpenVaultQueue)",
+              "0xfd62b6c8f1bec69dc554c2cdf929ba3a6251ee39 (OpenVaultStop)",
+              "0x80c34d2c0786ebb640787090f0d18d657ce246c8 (OpenVaultHolders)"
+            ],
+            "callProtection": false,
+            "metadataStripped": false
+          },
+          "notes": []
+        },
+        "ReferralRouter": {
+          "address": "0xee17b3C005d02c1D0257BE80794BCed68f93e163",
+          "scope": "deployment",
+          "status": "match",
+          "masked": {
+            "libraries": [],
+            "immutables": [
+              "0xb88339cb7199b77e23db6e890353e22632ba630f (USDC)"
+            ],
+            "callProtection": false,
+            "metadataStripped": false
+          },
+          "notes": []
+        },
+        "VaultProfileRegistry": {
+          "address": "0x5d6fcD6555e7cee8207fA248B742c0c0Ff2B81e6",
+          "scope": "deployment",
+          "status": "match",
+          "masked": {
+            "libraries": [],
+            "immutables": [],
+            "callProtection": false,
+            "metadataStripped": false
+          },
+          "notes": []
+        },
+        "FeeRouter": {
+          "address": "0x7b49c12fb4A92ADAB613eF0C7C99345c05606822",
+          "scope": "reused",
+          "status": "match-metadata-differs",
+          "masked": {
+            "libraries": [],
+            "immutables": [],
+            "callProtection": false,
+            "metadataStripped": true
+          },
+          "notes": [
+            "code equal, metadata tail differs (53 bytes)"
+          ]
+        },
+        "VaultAccountFactory": {
+          "address": "0x90B9a305c94f06B6FbA9924DD535952ac94886e8",
+          "scope": "reused",
+          "status": "match-metadata-differs",
+          "masked": {
+            "libraries": [],
+            "immutables": [
+              "0x1baa1f6e91021b26154e97670ad4c6682878587d (VaultAccount)",
+              "0xb88339cb7199b77e23db6e890353e22632ba630f (USDC)"
+            ],
+            "callProtection": false,
+            "metadataStripped": true
+          },
+          "notes": [
+            "code equal, metadata tail differs (53 bytes)"
+          ]
+        },
+        "CoreOrders": {
+          "address": "0xEB6c71Acdeeb46Bce778affc9423bD8d2Da31359",
+          "scope": "deployment",
+          "status": "match",
+          "masked": {
+            "libraries": [
+              "CoreValuation"
+            ],
+            "immutables": [],
+            "callProtection": true,
+            "metadataStripped": false
+          },
+          "notes": []
+        },
+        "CoreRecovery": {
+          "address": "0xF80bA08Ff71338D8577C5a13E4668Fa825A2272e",
+          "scope": "deployment",
+          "status": "match",
+          "masked": {
+            "libraries": [],
+            "immutables": [],
+            "callProtection": true,
+            "metadataStripped": false
+          },
+          "notes": []
+        },
+        "CoreValuation": {
+          "address": "0x1144F80c68353bBa3e5224F921E770242F07Afe6",
+          "scope": "deployment",
+          "status": "match",
+          "masked": {
+            "libraries": [],
+            "immutables": [],
+            "callProtection": true,
+            "metadataStripped": false
+          },
+          "notes": []
+        },
+        "OpenVaultOps": {
+          "address": "0x228588d424cc7Ae897478724CE8C84213f05278a",
+          "scope": "deployment",
+          "status": "match",
+          "masked": {
+            "libraries": [
+              "CoreOrders",
+              "CoreValuation"
+            ],
+            "immutables": [],
+            "callProtection": false,
+            "metadataStripped": false
+          },
+          "notes": []
+        },
+        "OpenVaultQueue": {
+          "address": "0x8C93fD97CC6A3d86a3475577227F3391A62Cb399",
+          "scope": "deployment",
+          "status": "match",
+          "masked": {
+            "libraries": [
+              "CoreOrders",
+              "CoreValuation"
+            ],
+            "immutables": [],
+            "callProtection": false,
+            "metadataStripped": false
+          },
+          "notes": []
+        },
+        "OpenVaultStop": {
+          "address": "0xfd62B6C8F1bEc69Dc554C2cDf929ba3a6251ee39",
+          "scope": "deployment",
+          "status": "match",
+          "masked": {
+            "libraries": [
+              "CoreOrders",
+              "CoreRecovery",
+              "CoreValuation"
+            ],
+            "immutables": [],
+            "callProtection": false,
+            "metadataStripped": false
+          },
+          "notes": []
+        },
+        "OpenVaultHolders": {
+          "address": "0x80c34d2C0786ebB640787090F0d18D657Ce246c8",
+          "scope": "deployment",
+          "status": "match",
+          "masked": {
+            "libraries": [
+              "CoreOrders",
+              "CoreValuation"
+            ],
+            "immutables": [],
+            "callProtection": false,
+            "metadataStripped": false
+          },
+          "notes": []
+        },
+        "VaultAccount": {
+          "address": "0x1baa1f6e91021b26154e97670ad4c6682878587d",
+          "scope": "reused",
+          "status": "match-metadata-differs",
+          "masked": {
+            "libraries": [],
+            "immutables": [],
+            "callProtection": false,
+            "metadataStripped": true
+          },
+          "notes": [
+            "code equal, metadata tail differs (53 bytes)"
+          ]
+        }
+      }
+    },
+    "tests": {
+      "ci": null,
+      "deep": null
+    },
+    "staticAnalysis": {
+      "slither": null,
+      "aderyn": null
+    }
+  }
+}
