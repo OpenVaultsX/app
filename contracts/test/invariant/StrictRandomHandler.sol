@@ -378,28 +378,35 @@ contract StrictRandomHandler is Test {
     function process(uint256 idSeed, uint256 callerSeed) external {
         _begin();
         uint256 id = _pickId(idSeed);
-        uint256 head = vault.payHead();
+        uint256 lowest = _lowestUnresolved();
         (bool ok,) = _call(K_PROCESS, _anyone(callerSeed), abi.encodeCall(vault.processWithdrawal, (id)));
-        if (ok) _checkProcessed(id, head);
+        if (ok) _checkProcessed(id, lowest);
         if (callerSeed % 2 == 0) _advance(1);
         _end();
     }
 
-    /// @dev After a successful `processWithdrawal(id)`: the withdrawal at the head of the queue before the call
-    ///      (`head`), if `id` reaches it, is resolved when its closes landed `coreCreditBlocks` ago or more (one
-    ///      resolution per call reads the positions), and a round not out yet got a chunk (the call decides whose
-    ///      round to send with the head as it finds it; a head it pays or resolves leaves the next one for the next
-    ///      call); after a stop every withdrawal the call walked is cancelled.
-    function _checkProcessed(uint256 id, uint256 head) internal {
-        if (head >= vault.nextWithdrawalId() || id < head) return;
-        Withdrawal memory w = vault.withdrawal(head);
+    /// @dev After a successful `processWithdrawal(id)`: the lowest unresolved withdrawal before the call (`lowest`,
+    ///      the only one whose closes may be out: closes go out in request order, one withdrawal's at a time), if
+    ///      `id` reaches the head, is resolved when its closes landed `coreCreditBlocks` ago or more (one resolution
+    ///      per call reads the positions), and its round, if not out yet, got a chunk (the call decides whose round
+    ///      to send as it finds the queue; one it resolves leaves the next round for the next call); after a stop
+    ///      every withdrawal the call walked is cancelled.
+    function _checkProcessed(uint256 id, uint256 lowest) internal {
+        uint256 head = vault.payHead();
+        if (lowest >= vault.nextWithdrawalId() || id < head) return;
+        Withdrawal memory w = vault.withdrawal(lowest);
         if (w.resolved) return;
         uint256 window = factory.tunables().coreCreditBlocks;
         if (vault.emergency()) {
             _fail("a withdrawal left unresolved by processing after the stop");
         } else if (w.closeDen != 0 && w.sentBlock == 0) {
             if (!c.reduced) _fail("a round not out got no chunk from processing");
-        } else if (w.sentBlock != 0 && block.number > w.sentBlock + window && c.resolvedInCall == 0) {
+        } else if (
+            lowest == head && id >= lowest && w.sentBlock != 0 && block.number > w.sentBlock + window
+                && c.resolvedInCall == 0
+        ) {
+            // (A resolution is read when the payment loop reaches the withdrawal: at the head, and for a call that
+            // names it or a later id; one resolved and unpaid ahead, waiting for USDC, is paid first.)
             _fail("a due withdrawal was not resolved by processing");
         }
     }
@@ -1666,9 +1673,9 @@ contract StrictRandomHandler is Test {
             for (uint256 id = vault.payHead(); id < next && tries < 10; id++) {
                 if (vault.withdrawal(id).paid) continue;
                 tries++;
-                uint256 head = vault.payHead();
+                uint256 lowest = _lowestUnresolved();
                 (bool ok,) = _call(K_PROCESS, outsiders[0], abi.encodeCall(vault.processWithdrawal, (id)));
-                if (ok) _checkProcessed(id, head);
+                if (ok) _checkProcessed(id, lowest);
             }
             _advance(round % 4 == 3 ? factory.tunables().coreCreditBlocks + 2 : 3);
             _end();
@@ -1710,9 +1717,9 @@ contract StrictRandomHandler is Test {
         for (uint256 id = ledgerCursor; id < next && pushed < 10; id++) {
             if (vault.withdrawal(id).resolved) continue;
             pushed++;
-            uint256 head = vault.payHead();
+            uint256 lowest = _lowestUnresolved();
             (bool ok,) = _call(K_PROCESS, outsiders[0], abi.encodeCall(vault.processWithdrawal, (id)));
-            if (ok) _checkProcessed(id, head);
+            if (ok) _checkProcessed(id, lowest);
         }
     }
 
@@ -1867,6 +1874,13 @@ contract StrictRandomHandler is Test {
             if (depositors[i] == a) return true;
         }
         return false;
+    }
+
+    /// @dev The lowest withdrawal not resolved yet (`nextWithdrawalId` when every one is), as the contract's
+    ///      `_nextRound`: the only one whose closing round may be out.
+    function _lowestUnresolved() internal view returns (uint256 id) {
+        uint256 next = vault.nextWithdrawalId();
+        for (id = vault.payHead(); id < next && vault.withdrawal(id).resolved; id++) {}
     }
 
     function _pickId(uint256 seed) internal view returns (uint256) {

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: BUSL-1.1
 pragma solidity 0.8.28;
 
+import {Withdrawal} from "../../src/types/VaultTypes.sol";
 import {VaultInvariantBase} from "./VaultInvariants.t.sol";
 
 /// @notice Sequences the campaign (VaultInvariants.t.sol) failed on while its checks were rewritten for Model A
@@ -193,7 +194,8 @@ contract VaultInvariantRegressionsTest is VaultInvariantBase {
             78_685_276_060_766_461_236_329_203_640_050_259_940_788_113_426_624_487_617_208_953_503_470_582,
             1_372_414_757_545_619_018_805_248_358_319_948_273_406_937_092_089_703_863_531
         );
-        assertGt(handler.partials(), 0, "a resolution kept part of the fee");
+        // (Under closes-in-order the second round waits for the first to resolve; the sequence still exercises the
+        // resolutions' bookkeeping, partly filled or not.)
         _end();
     }
 
@@ -210,6 +212,74 @@ contract VaultInvariantRegressionsTest is VaultInvariantBase {
         handler.moveFunds(634_630);
         handler.withdrawUnfilled(108, 900);
         assertGe(handler.resolutions(), 2, "an earlier withdrawal resolved inside the last call");
+        _end();
+    }
+
+    /// @notice MA-2 (ci seed 0x19fb…dd83, `afterInvariant`: a withdrawal stuck): three withdrawals on one market
+    ///         before the first resolved. Fills are read from the positions (W5), so each later round's fill made the
+    ///         earlier round read as filled in full: the vault paid two leavers for one fill and the third was owed
+    ///         more than the account could free. Now closes go out in request order, one withdrawal's at a time
+    ///         (`OpenVaultQueue._payOrClose`, `_nextRound`): every request is accepted at once, the later rounds wait
+    ///         for the one ahead to resolve, each is paid exactly once and nobody is stuck.
+    function test_closesInOrder_threeLeaversOnOneMarket() public {
+        handler.referral(15_000_000, 13, 2_600_000_000);
+        handler.leaderDeposit(42_720);
+        handler.referral(52, 5963, 999_999);
+        handler.openLong(4_079_066_484_749_811_620_638_544_015_364_272_778_653_607_357_434_119_629_922_848);
+        handler.withdrawPartlyFilled(250_000, 3586);
+        handler.withdrawPartlyFilled(229, 3_481_756_368_251_948);
+        handler.withdraw(999, 10_008);
+        assertEq(handler.idCount(), 3, "three requests accepted back to back");
+        uint256 out;
+        for (uint256 i = 0; i < 3; i++) {
+            Withdrawal memory w = vault.withdrawal(handler.ids(i));
+            if (!w.resolved && w.sentBlock != 0) out++;
+        }
+        assertLe(out, 1, "at most one withdrawal's closes out and unread");
+        _end();
+        for (uint256 i = 0; i < 3; i++) {
+            assertTrue(vault.withdrawal(handler.ids(i)).paid, "each paid once");
+        }
+    }
+
+    /// @notice MA-3 (ci seeds 0x19fb…, 0xdead; `leaderKeepsMinimumShare`): a cancelled part minted the leaver's shares
+    ///         back after the leader's exit or a deposit sized against the lower supply. The minimum-share checks now
+    ///         count the burned shares of unresolved withdrawals on the supply's side (`pendingBurned`).
+    function test_pendingBurnedKeepsTheLeaderShare_leaderExitBehindACancelledPart() public {
+        handler.leaderDeposit(5834);
+        handler.leaderDeposit(1051);
+        handler.openLong(99);
+        handler.leaderDeposit(8);
+        handler.leaderDeposit(9416);
+        handler.deposit(259_200, 242_500);
+        handler.referral(200, 95, 399);
+        handler.deposit(7, 103);
+        handler.withdrawUnfilled(3690, 18_446_744_073_709_551_615);
+        handler.withdraw(95, 100);
+        handler.leaderWithdraw(961);
+        handler.withdrawUnfilled(2500, 2_425_000_000);
+        handler.referral(2_525_000_000, 1, 200);
+        handler.referral(30, 19, 80_000_000);
+        handler.withdrawPartlyFilled(80_000_000, 7);
+        handler.deposit(7592, 8);
+        handler.leaderWithdraw(293_007_887_781_484_215_450_779_856_697_684);
+        _end();
+        if (!vault.emergency()) {
+            assertGe(vault.balanceOf(leader) * 10_000, vault.totalSupply() * vault.minLeaderShareBps(), "leader share");
+        }
+    }
+
+    function test_paymentWaitsForTheUnresolvedOneAhead() public {
+        handler.leaderDeposit(13);
+        handler.openLong(517_440_283);
+        handler.leaderWithdraw(12_658);
+        handler.deposit(80_000_000, 100);
+        handler.referral(2_500_000, 5, 2048);
+        handler.withdraw(16_625, 2048);
+        handler.deposit(12_192, 1831);
+        handler.withdrawUnfilled(399, 4_000_000_000);
+        handler.withdrawUnfilled(100_000_000, 1000);
+        handler.process(1279);
         _end();
     }
 }

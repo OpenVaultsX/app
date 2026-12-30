@@ -108,26 +108,43 @@ contract OpenVaultQueue is OpenVaultBase {
         q.minimum = t.minWithdrawal;
     }
 
-    /// @dev Starts withdrawal `id`'s one closing round (its share of every position and balance, paid or not) when a
-    ///      slice of it reaches the exchange minimum (`closes`), sends it in this call when it fits (an Agent-mode vault's listed markets; a strict
-    ///      vault's active assets when at most CLOSES_PER_CALL, otherwise `processWithdrawal` sends it in chunks),
-    ///      resolves it at once when nothing had to wait for an order, pays withdrawals in request order as far as
-    ///      HyperEVM holds the USDC (at most ON_THE_SIDE, 1 when the round went out here, so a backlog cannot push
-    ///      the call past a small block) and asks HyperCore for the USDC the queue needs.
+    /// @dev Books withdrawal `id`'s one closing round (its share of every position and balance, paid or not) when a
+    ///      slice of it reaches the exchange minimum (`closes`), resolves it at once when nothing has to wait for an
+    ///      order, pays withdrawals in request order as far as HyperEVM holds the USDC (at most ON_THE_SIDE, 1 when
+    ///      the round may go out here, so a backlog cannot push the call past a small block), then sends the round in
+    ///      this call when it fits (an Agent-mode vault's listed markets; a strict vault's active assets when at most
+    ///      CLOSES_PER_CALL, otherwise `processWithdrawal` sends it in chunks) and no earlier withdrawal is unresolved:
+    ///      closes go out in request order, one withdrawal's at a time, since what filled is read from the positions
+    ///      and two rounds out at once would be read as each other's; a waiting round is sent by the next
+    ///      `processWithdrawal` or `withdraw` once the one ahead has resolved. Asks HyperCore for the USDC the queue
+    ///      needs.
     function _payOrClose(uint256 id, uint32[] calldata markets, bool closes, uint256 burned, uint256 supply) internal {
         Withdrawal storage w = withdrawals[id];
         pendingWithdrawals++;
-        bool inCall = closes && (mode == TradingMode.Agent || _active.length + _trackedSpots.length <= CLOSES_PER_CALL);
+        bool fits = mode == TradingMode.Agent || _active.length + _trackedSpots.length <= CLOSES_PER_CALL;
         if (closes) {
             (w.closeNum, w.closeDen) = (SafeCast.toUint128(burned), SafeCast.toUint128(supply));
-            if (inCall) _sendRound(id, markets);
         } else {
             (w.sentBlock, w.tried) = (uint64(block.number), true);
+            _resolve(id);
         }
-        // Nothing sent (nothing to close, or every slice under the exchange minimum): nothing to wait for.
-        if (w.sentBlock != 0 && _slices[id].length == 0) _resolve(id);
-        _payInOrder(id, inCall ? 1 : ON_THE_SIDE);
+        _payInOrder(id, closes && fits ? 1 : ON_THE_SIDE);
+        if (closes && fits && _nextRound() == id) {
+            _sendRound(id, markets);
+            // Every slice under the exchange minimum: nothing sent, nothing to wait for.
+            if (_slices[id].length == 0) _resolve(id);
+        } else if (closes && mode == TradingMode.Agent) {
+            _queuedMarkets[id] = markets;
+        }
         _requestFunds(totalOwed);
+    }
+
+    /// @dev The lowest withdrawal not resolved yet (`nextWithdrawalId` when every one is): the only one whose closing
+    ///      round may be out. Everything before `payHead` is paid, so resolved; resolved ones waiting for USDC ahead
+    ///      of it are skipped.
+    function _nextRound() internal view returns (uint256 id) {
+        uint256 next = nextWithdrawalId;
+        for (id = payHead; id < next && withdrawals[id].resolved; id++) {}
     }
 
     /// @dev Sends withdrawal `id`'s closing round, or (Strict mode) its next chunk: reduce-only IOCs for its share of
@@ -169,14 +186,17 @@ contract OpenVaultQueue is OpenVaultBase {
     /// @dev See OpenVault.processWithdrawal.
     function processWithdrawal(uint256 id) external nonReentrant {
         if (id >= nextWithdrawalId) revert UnknownWithdrawal();
-        // A strict round partly out goes on first, whatever `id` says; then the round of the withdrawal at the head
-        // of the queue while it has not gone out (payment is in request order, so nothing behind it is paid before
-        // it has; anyone's call, so no round waits on a caller who never comes); otherwise this withdrawal's own. A
-        // call that sends a chunk pays fewer, so both fit a small block.
-        uint256 open = _walk.id != 0 ? _walk.id - 1 : _roundWaits(payHead) ? payHead : id;
-        Withdrawal storage w = withdrawals[open];
+        // A strict round partly out goes on first, whatever `id` says; otherwise the round of the lowest unresolved
+        // withdrawal, if it has not gone out (closes go out in request order, one withdrawal's at a time, see
+        // _payOrClose; anyone's call, so no round waits on a caller who never comes). A call that sends a chunk pays
+        // fewer, so both fit a small block.
+        uint256 open = _walk.id != 0 ? _walk.id - 1 : _nextRound();
         bool rounds = !emergency && _roundWaits(open);
-        if (rounds) _sendRound(open, new uint32[](0));
+        if (rounds) {
+            _sendRound(open, _queuedMarkets[open]);
+            delete _queuedMarkets[open];
+            if (_slices[open].length == 0) _resolve(open);
+        }
         // Then pay in request order (resolving what has landed) and ask HyperCore for the free USDC the queue still
         // needs; it lands a block later and any later call pays.
         _payInOrder(id, rounds ? ON_THE_SIDE : MAX_PER_CALL);

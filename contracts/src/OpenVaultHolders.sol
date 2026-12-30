@@ -107,7 +107,8 @@ contract OpenVaultHolders is OpenVaultBase {
         // The smallest deposit is the smallest withdrawal: a holding too small to withdraw lengthens every
         // distribution round for nothing (outside finding #23).
         if (assets < _tunables().minWithdrawal) revert BelowMinimum(_tunables().minWithdrawal);
-        if (msg.sender != leader && balanceOf(leader) * BPS < (a.supply + shares) * minLeaderShareBps) {
+        // (Shares burned by unresolved withdrawals count: a cancelled part brings them back.)
+        if (msg.sender != leader && balanceOf(leader) * BPS < (a.supply + shares + pendingBurned) * minLeaderShareBps) {
             revert LeaderShareTooLow(minLeaderShareBps);
         }
 

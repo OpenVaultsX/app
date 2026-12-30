@@ -487,15 +487,17 @@ contract VaultHandler is Test {
         priceBeforeCall = before;
         uint256 evmBefore = _cash();
         uint256 cumPaidBefore = vault.cumPaid();
+        uint256 unpaidBefore = _unpaidThrough(id);
         (uint256 routerBefore, uint256 leaderBefore) = (vault.balanceOf(feeRouter), vault.balanceOf(leader));
         vm.recordLogs();
         try vault.processWithdrawal(id) {
             _afterQueueCall(before, stayers, vm.getRecordedLogs(), FeeCtx(routerBefore, leaderBefore, address(0)));
             // Paid as soon as HyperEVM held enough for it and every one before it, once it and every one before it
-            // are resolved (payment is in request order; an unresolved one ahead waits for its closes to land).
-            if (_resolvedThrough(id) && !_isPaid(id) && evmBefore >= _cumAssets(id) - cumPaidBefore) {
-                payableButUnpaid = true;
-            }
+            // are resolved (payment is in request order; an unresolved one ahead waits for its closes to land) and
+            // it is within the call's payment limit (3 when the call also sent a closing round).
+            if (
+                _resolvedThrough(id) && !_isPaid(id) && evmBefore >= _cumAssets(id) - cumPaidBefore && unpaidBefore <= 3
+            ) payableButUnpaid = true;
             int256 nav0 = vault.netAssets();
             _nextBlocks(2);
             expectedNav += vault.netAssets() - nav0;
@@ -614,6 +616,13 @@ contract VaultHandler is Test {
             for (uint256 j = 0; j < id; j++) {
                 if (!_isPaid(j)) paidOutOfOrder = true;
             }
+        }
+    }
+
+    /// @dev Unpaid withdrawals up to and including `id` (what a call for `id` has to pay through).
+    function _unpaidThrough(uint256 id) internal view returns (uint256 n) {
+        for (uint256 i = vault.payHead(); i <= id; i++) {
+            if (!vault.withdrawal(i).paid) n++;
         }
     }
 
@@ -1023,7 +1032,9 @@ contract VaultHandler is Test {
     }
 
     function _settleAll() internal {
-        for (uint256 round = 0; round < 8; round++) {
+        // Closes go out in request order, one withdrawal's round per processing once the one ahead resolved: a round
+        // per queued withdrawal, plus the credit window each.
+        for (uint256 round = 0; round < 8 + ids.length && vault.totalOwed() != 0; round++) {
             // The closes' fills move the NAV; payouts do not; a cancellation gives O back (read from the events).
             int256 navBefore = vault.netAssets();
             for (uint256 i = 0; i < ids.length; i++) {

@@ -334,6 +334,13 @@ abstract contract OpenVaultBase is IOpenVault, ERC20, Initializable, ReentrancyG
     uint16 public referralPerfShareBps;
     uint64 public leaderReferrerUntil;
     uint16 public referralTradeShareBps;
+    /// @dev Shares burned by withdrawals not resolved yet. A cancelled part mints them back to their owner, so the
+    ///      minimum-share checks of a deposit and of the leader's exit count them on the supply's side: once they
+    ///      are back the leader is still at or above `minLeaderShareBps`.
+    uint256 public pendingBurned;
+    /// @dev Agent mode: the perp markets an owner listed for a withdrawal whose closing round waits for the one
+    ///      ahead to resolve; the call that sends it reads them (a strict vault closes its own active set).
+    mapping(uint256 id => uint32[]) internal _queuedMarkets;
 
     // The checks live in functions so each modifier use costs a jump, not a copy (the contract is near 24 KB).
     modifier onlyLeader() {
@@ -713,6 +720,7 @@ abstract contract OpenVaultBase is IOpenVault, ERC20, Initializable, ReentrancyG
         withdrawal.price = price;
         withdrawal.assets = assets;
         withdrawal.feeShares = feeShares;
+        pendingBurned += burned;
         totalOwed += assets;
         cumOwed += assets;
         withdrawal.cumAssets = cumOwed;
@@ -751,6 +759,7 @@ abstract contract OpenVaultBase is IOpenVault, ERC20, Initializable, ReentrancyG
     function _finish(uint256 id, VaultMath.Resolution memory r, uint8 reason) internal {
         Withdrawal storage w = withdrawals[id];
         uint256 dropped = w.assets - r.assetsKept;
+        pendingBurned -= w.shares;
         (w.resolved, w.assets, w.shares) = (true, r.assetsKept, r.sharesKept);
         pendingWithdrawals--;
         delete _slices[id];
@@ -908,9 +917,10 @@ abstract contract OpenVaultBase is IOpenVault, ERC20, Initializable, ReentrancyG
         // another holder's gain, or hand shares to the leader (who pays no fee) to skip it.
         if (from != address(0) && to != address(0)) revert SharesNotTransferable();
         super._update(from, to, value);
-        if (from == leader && minLeaderShareBps > 0 && balanceOf(leader) * BPS < totalSupply() * minLeaderShareBps) {
-            revert LeaderShareTooLow(minLeaderShareBps);
-        }
+        if (
+            from == leader && minLeaderShareBps > 0
+                && balanceOf(leader) * BPS < (totalSupply() + pendingBurned) * minLeaderShareBps
+        ) revert LeaderShareTooLow(minLeaderShareBps);
     }
 
     /// @dev Adds `holder` to the list the distribution after a stop pays.

@@ -182,8 +182,11 @@ contract OpenVault is OpenVaultBase, IOpenVaultCore {
     ///         MAX_WITHDRAW_SLIPPAGE_BPS) off the worse of mark and oracle, and pays a fixed closing charge, kept by
     ///         the vault: `maxSlippageBps` + the platform's taker fee + `closeFeeBps` on its whole share of the
     ///         positions (slices under the exchange's 10 USD minimum are not sent and stay with the holders who
-    ///         remain, paid for as if closed). Once the closes have landed (`coreCreditBlocks` after they went out)
-    ///         the next `processWithdrawal` resolves the withdrawal: what filled is paid at the fixed price, the rest
+    ///         remain, paid for as if closed). Closes go out in request order, one withdrawal's at a time: this one's
+    ///         round is sent in this call when no earlier withdrawal is unresolved, else by the next
+    ///         `processWithdrawal` or `withdraw` once the one ahead has resolved (what filled is read from the
+    ///         positions, so two rounds out at once would be read as each other's). Once the closes have landed
+    ///         (`coreCreditBlocks` after they went out) the next `processWithdrawal` resolves the withdrawal: what filled is paid at the fixed price, the rest
     ///         is cancelled, its shares (the fee's too) go back to the caller and nothing is charged on it
     ///         (`WithdrawalResolved`); the caller may then withdraw again, with a wider band. Reverts below the
     ///         platform's `minWithdrawal` (unless it takes all the caller's shares), below `minAssets` (the second
@@ -214,8 +217,8 @@ contract OpenVault is OpenVaultBase, IOpenVaultCore {
 
     /// @notice Finishes withdrawal `id` as far as it can; anyone can call it, no signature of the withdrawer's needed.
     ///         A strict closing round partly out (any withdrawal's) goes on first, at most CLOSES_PER_CALL orders per
-    ///         call; then the round of the withdrawal at the head of the queue while it has not gone out (nothing
-    ///         behind it is paid before it has); otherwise this withdrawal's own. Then it pays withdrawals in
+    ///         call; otherwise the round of the lowest unresolved withdrawal if it has not gone out yet (closes go out
+    ///         in request order, one withdrawal's at a time). Then it pays withdrawals in
     ///         request order up to `id` while HyperEVM holds the USDC (MAX_PER_CALL of them, 3 when the call sent a
     ///         chunk), resolving each one's round once its closes have landed (what filled is paid, the rest cancelled
     ///         and its shares returned, `WithdrawalResolved`), and asks HyperCore for the free USDC the queue still
