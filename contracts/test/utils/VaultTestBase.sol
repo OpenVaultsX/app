@@ -56,6 +56,9 @@ abstract contract VaultTestBase is Test {
     uint32 internal constant REFERRAL_DURATION = 365 days;
     uint32 internal constant REFEREE_DISCOUNT = 0;
     uint64 internal constant BUILDER_MAX_FEE = 50;
+    /// @dev The band the tests' withdrawals choose for their closes (`withdraw`'s `maxSlippageBps`): 2%, the closing
+    ///      band the vaults used before it became the withdrawer's choice.
+    uint16 internal constant WITHDRAW_SLIPPAGE_BPS = 200;
 
     HyperCore internal hyperCore;
     IERC20 internal usdc;
@@ -155,7 +158,6 @@ abstract contract VaultTestBase is Test {
             closeFeeBps: 10,
             minLeaderShareBps: 0,
             maxDrawdownBps: 2000,
-            closeSlippageBps: 200,
             priceBandBps: 100,
             maxOrderNotionalBps: 5000,
             initialAgent: mode == TradingMode.Agent ? address(0xA9E17) : address(0),
@@ -175,11 +177,6 @@ abstract contract VaultTestBase is Test {
     ///      shorter than the vaults' PRUNE_FLOOR_BLOCKS (30).
     function _pruneBlocks() internal view returns (uint256) {
         return Math.max(_creditBlocks(), 30);
-    }
-
-    /// @dev The platform's wait between a withdrawal's closing rounds (seconds).
-    function _retryDelay() internal view returns (uint256) {
-        return factory.tunables().closeRetryDelay;
     }
 
     /// @dev Creates, activates and waits out the creation transfer so the vault is ready to price.
@@ -225,23 +222,34 @@ abstract contract VaultTestBase is Test {
         _nextBlocks(_creditBlocks() + 1);
     }
 
-    /// @dev Withdraws (amount fixed at once), lets USDC asked from HyperCore land, and processes it once.
+    /// @dev Withdraws (amount fixed at once), lets its closes land and the USDC asked from HyperCore arrive, and
+    ///      processes it once (which resolves it and pays it).
     function _withdraw(OpenVault vault, address user, uint256 shares) internal returns (uint256 id) {
         id = _requestWithdrawal(vault, user, shares);
         _settle(vault);
         vm.prank(keeper);
-        vault.processWithdrawal(id, new uint32[](0));
+        vault.processWithdrawal(id);
     }
 
     /// @dev The withdrawal call alone: amount fixed, paid if HyperEVM holds the USDC, otherwise USDC asked for.
     function _requestWithdrawal(OpenVault vault, address user, uint256 shares) internal returns (uint256 id) {
         vm.prank(user);
-        id = vault.withdraw(shares, 0, new uint32[](0));
+        id = vault.withdraw(shares, 0, WITHDRAW_SLIPPAGE_BPS, new uint32[](0));
     }
 
-    /// @dev Two blocks: transfers between HyperEVM and HyperCore land.
+    /// @dev `_requestWithdrawal` with the markets an Agent-mode vault closes (sorted).
+    function _requestWithdrawal(OpenVault vault, address user, uint256 shares, uint32[] memory markets)
+        internal
+        returns (uint256 id)
+    {
+        vm.prank(user);
+        id = vault.withdraw(shares, 0, WITHDRAW_SLIPPAGE_BPS, markets);
+    }
+
+    /// @dev Transfers between HyperEVM and HyperCore land, and a withdrawal's closes can be read back (the platform's
+    ///      credit window and a block).
     function _settle(OpenVault) internal {
-        _nextBlocks(2);
+        _nextBlocks(_creditBlocks() + 2);
     }
 
     /// @dev Leader brings `usd` from the perp account back to HyperEVM (deposits go to the perp account by themselves).
@@ -269,8 +277,13 @@ abstract contract VaultTestBase is Test {
         assets = vault.withdrawal(id).assets;
     }
 
-    function _round(OpenVault vault, uint256 id) internal view returns (uint32 round) {
-        round = vault.withdrawal(id).round;
+    function _resolved(OpenVault vault, uint256 id) internal view returns (bool resolved) {
+        resolved = vault.withdrawal(id).resolved;
+    }
+
+    /// @dev Whether withdrawal `id` closes a share of the positions (a closing round of its own).
+    function _closes(OpenVault vault, uint256 id) internal view returns (bool closes) {
+        closes = vault.withdrawal(id).closeDen != 0;
     }
 
     /// @dev Drives withdrawal `id` the way anyone can: process it (settle, pay, ask HyperCore for USDC) and, while
@@ -283,9 +296,8 @@ abstract contract VaultTestBase is Test {
             if (_paid(vault, id)) return true;
             // The one call the site sends: pay, or close its share and bring the USDC.
             vm.prank(keeper);
-            try vault.processWithdrawal(id, markets) {} catch {}
-            _nextBlocks(2);
-            vm.warp(block.timestamp + _retryDelay());
+            try vault.processWithdrawal(id) {} catch {}
+            _nextBlocks(_creditBlocks() + 2);
         }
         paid = _paid(vault, id);
     }

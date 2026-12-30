@@ -56,11 +56,11 @@ contract RehearsalA is RehearsalBase {
         _step("A3 W2 withdraws 20 from a flat vault");
         s = _sharesFor(v, 20e6);
         vm.prank(w2);
-        id = v.withdraw(s, 0, _none());
+        id = v.withdraw(s, 0, WITHDRAW_SLIPPAGE_BPS, _none());
         _next(1);
         _show(v);
         vm.prank(w1);
-        v.processWithdrawal(id, _none());
+        v.processWithdrawal(id);
         _wd(v, id);
         assertApproxEqAbs(usdc.balanceOf(w2), 30e6, 1, "paid in full by the next block");
         assertEq(core.refused(), 0);
@@ -77,20 +77,20 @@ contract RehearsalA is RehearsalBase {
         int64 size = core.szi(a, HYPE);
         s = _sharesFor(v, 40e6);
         vm.prank(w2);
-        id = v.withdraw(s, 0, _none());
+        id = v.withdraw(s, 0, WITHDRAW_SLIPPAGE_BPS, _none());
         _wd(v, id);
-        console.log("   held back", _u(v.totalHeld()));
         _next(1);
         console.log("   closed (0.01 HYPE)", uint64(core.szi(a, HYPE) - size));
         assertGt(core.szi(a, HYPE), size, "its share was closed");
         vm.prank(w1);
-        v.processWithdrawal(id, _none());
+        v.processWithdrawal(id);
         _wd(v, id);
         _next(1);
         _payAll();
         _show(v);
-        assertEq(v.totalHeld(), 0);
-        assertApproxEqAbs(usdc.balanceOf(w2), 70e6, 0.02e6, "paid less the closing cost only");
+        // Less the fixed closing charge: the 2% band + 5 bps taker + the close fee on its ~24 USD slice of the short.
+        assertApproxEqAbs(usdc.balanceOf(w2), 70e6, 0.4e6, "paid less the fixed closing charge only");
+        assertLt(usdc.balanceOf(w2), 70e6);
         assertEq(core.refused(), 0);
         _next(15);
 
@@ -125,14 +125,13 @@ contract RehearsalA is RehearsalBase {
         _step("A8 W2 withdraws the rest: three markets, two dexes");
         s = v.balanceOf(w2);
         vm.prank(w2);
-        id = v.withdraw(s, 0, _none());
+        id = v.withdraw(s, 0, WITHDRAW_SLIPPAGE_BPS, _none());
         console.log("   CoreWriter actions in the transaction", core.queued());
-        console.log("   held back", _u(v.totalHeld()));
         uint256 calls;
         while (!v.withdrawal(id).paid && calls < 5) {
-            _next(2);
+            _next(11);
             vm.prank(w1);
-            v.processWithdrawal(id, _none());
+            v.processWithdrawal(id);
             calls++;
         }
         console.log("   processWithdrawal calls until paid", calls);
@@ -141,7 +140,8 @@ contract RehearsalA is RehearsalBase {
         assertEq(v.balanceOf(w2), 0);
         // Withdrawals price held perps at the side worse for the leaver, so W2 gets back at least what it put in less
         // fees and spread, and at most that plus its part of the gas HYPE.
-        assertGe(usdc.balanceOf(w2) + 0.15e6, 110e6, "everything back less fees and spread");
+        // (The fixed closing charge: 2.15% of its share of three positions, about 0.5 USD.)
+        assertGe(usdc.balanceOf(w2) + 1e6, 110e6, "everything back less fees, spread and the closing charge");
         assertLe(usdc.balanceOf(w2), 110e6 + gasHypeShare, "no more than its part of the gas HYPE on top");
         assertEq(core.refused(), 1);
         _next(15);
@@ -197,13 +197,14 @@ contract RehearsalA is RehearsalBase {
         _money();
     }
 
-    /// @dev Pays every record left, refunds included: a refund is a withdrawal with its own id.
+    /// @dev Pays every record left: once its closes have landed (the credit window) a call resolves it and pays it.
     function _payAll() internal {
+        _next(11);
         for (uint256 i; i < v.nextWithdrawalId(); i++) {
             Withdrawal memory w = v.withdrawal(i);
             if (w.paid) continue;
             vm.prank(w1);
-            v.processWithdrawal(i, _none());
+            v.processWithdrawal(i);
             _next(1);
         }
         for (uint256 i; i < v.nextWithdrawalId(); i++) {
@@ -289,17 +290,19 @@ contract RehearsalB is RehearsalBase {
         uint256 w1Before = usdc.balanceOf(w1);
         uint256 s = _sharesFor(v, 40e6);
         vm.prank(w1);
-        uint256 id = v.withdraw(s, 0, _list(HYPE));
+        uint256 id = v.withdraw(s, 0, WITHDRAW_SLIPPAGE_BPS, _list(HYPE));
         _wd(v, id);
         uint256 calls;
         while (!v.withdrawal(id).paid && calls < 5) {
-            _next(2);
+            _next(11);
             vm.prank(w2);
-            v.processWithdrawal(id, _list(HYPE));
+            v.processWithdrawal(id);
             calls++;
         }
         console.log("   processWithdrawal calls until paid", calls);
-        assertApproxEqAbs(usdc.balanceOf(w1) - w1Before, 40e6, 0.05e6);
+        // Less the fixed closing charge on its share of the position.
+        assertApproxEqAbs(usdc.balanceOf(w1) - w1Before, 40e6, 1e6);
+        assertLt(usdc.balanceOf(w1) - w1Before, 40e6);
         assertEq(core.refused(), 0);
         _show(v);
 
@@ -459,9 +462,9 @@ contract RehearsalIncidents is RehearsalBase {
         uint256 price = v.sharePrice();
         uint256 s = _sharesFor(v, 20e6);
         vm.prank(w2);
-        uint256 id = v.withdraw(s, 0, _none());
+        uint256 id = v.withdraw(s, 0, WITHDRAW_SLIPPAGE_BPS, _none());
         _next(1);
-        v.processWithdrawal(id, _none());
+        v.processWithdrawal(id);
         assertTrue(v.withdrawal(id).paid);
         console.log("   price before %s, after the first payout %s", _u(price / 1e12), _u(v.sharePrice() / 1e12));
         assertLt(v.sharePrice(), price - 0.005e18, "1 USD of the new-account fee");
@@ -500,16 +503,16 @@ contract RehearsalIncidents is RehearsalBase {
         core.setDepth(HYPE, 10);
         uint256 s = v.balanceOf(w2);
         vm.prank(w2);
-        uint256 id = v.withdraw(s, 0, _none());
+        uint256 id = v.withdraw(s, 0, WITHDRAW_SLIPPAGE_BPS, _none());
         _next(1);
         _show(v);
         core.setDepth(HYPE, type(uint64).max);
         uint256 calls;
         while (!v.withdrawal(id).paid && calls < 6) {
             vm.warp(block.timestamp + 31);
-            v.processWithdrawal(id, _none());
+            v.processWithdrawal(id);
             _next(11);
-            v.processWithdrawal(id, _none());
+            v.processWithdrawal(id);
             calls++;
         }
         _wd(v, id);

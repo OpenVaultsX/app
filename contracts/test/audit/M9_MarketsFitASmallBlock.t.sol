@@ -17,7 +17,7 @@ import {ManyMarketsGasBase} from "../utils/ManyMarketsGasBase.sol";
 ///         variant, 25 and 5), with every held perp's mark 0.4% off its oracle so deposits and withdrawals value them
 ///         at the worse side (`CoreValuation.markSkew`), USDC on all 7 HIP-3 dexes (8 perp dexes in every NAV read,
 ///         review 2) and a queue of 10 withdrawals waiting to be paid when Alice leaves, so the calls that pay on the
-///         side pay as many as they may (review 2). Every call (deposit, withdrawal, `processWithdrawal`, `closeFor`,
+///         side pay as many as they may (review 2). Every call (deposit, withdrawal, `processWithdrawal`,
 ///         the stop, `emergencyClose`) must stay within 2.5M of the 3M block.
 /// @dev Chain gas estimated as in ManyMarketsGasBase.
 contract M9MarketsFitASmallBlockTest is ManyMarketsGasBase {
@@ -34,13 +34,13 @@ contract M9MarketsFitASmallBlockTest is ManyMarketsGasBase {
     }
 
     /// @dev `count` holders deposit 1,000 USDC each and later withdraw about 15 USDC each (slices under the exchange
-    ///      minimum: no close, no hold) while HyperCore has nothing free to send, so they wait; then their USDC is on
-    ///      HyperEVM, unpaid until the next call that pays on the side.
+    ///      minimum: no close sent, resolved at once) while HyperCore has nothing free to send, so they wait; then
+    ///      their USDC is on HyperEVM, unpaid until the next call that pays on the side.
     function _queue(uint256 count) internal {
         _queueWithdrawals(count);
         deal(address(usdc), address(vault), vault.totalOwed());
         assertEq(vault.payHead(), 0, "every queued withdrawal waits");
-        assertEq(vault.totalHeld(), 0, "none closes");
+        assertEq(vault.pendingWithdrawals(), 0, "none waits for a round");
         _nextBlocks(_creditBlocks() + 1);
     }
 
@@ -57,9 +57,9 @@ contract M9MarketsFitASmallBlockTest is ManyMarketsGasBase {
 
     /// @notice Alice's whole exit closes her share of 22 perps and 8 tokens. The withdrawal itself sends none of the
     ///         round (it needs more than one call; this call's NAV and worse-side walks already read all 30) and pays 3
-    ///         queued withdrawals on the side; once its funds request has landed, `closeFor` and `processWithdrawal`
-    ///         send CLOSES_PER_CALL markets each (each call within the budget), no market twice, the whole round
-    ///         measured as one (review 2); the call after it settles the measured cost and she is paid in full.
+    ///         queued withdrawals on the side; `processWithdrawal` calls send CLOSES_PER_CALL markets each (each call
+    ///         within the budget), no market twice; the call after the credit window resolves the round and she is
+    ///         paid in full.
     function test_fixed_chunkedWithdrawalFitsAndIsPaid() public {
         _chunkedWithdrawal(OPEN_PERPS + HELD_SPOTS, vault.balanceOf(alice), 4);
     }
@@ -128,60 +128,60 @@ contract M9MarketsFitASmallBlockTest is ManyMarketsGasBase {
     ///         CLOSES_PER_CALL orders and MARKETS_PER_CALL markets each), each call within the budget.
     function _chunkedWithdrawal(uint256 held, uint256 shares, uint256 expectedCalls) internal {
         uint256 nextId = vault.nextWithdrawalId();
-        bytes memory ret = _call("withdrawal", alice, abi.encodeCall(vault.withdraw, (shares, 0, new uint32[](0))));
+        bytes memory ret = _call(
+            "withdrawal", alice, abi.encodeCall(vault.withdraw, (shares, 0, WITHDRAW_SLIPPAGE_BPS, new uint32[](0)))
+        );
         uint256 id = abi.decode(ret, (uint256));
-        assertEq(_closedCount(id, 1), 0, "the withdrawal sent no close itself");
+        assertEq(_walked(id), 0, "the withdrawal sent no close itself");
         assertEq(vault.nextWithdrawalId(), nextId + 1);
-        assertGt(vault.totalHeld(), 0, "the worst case held until measured");
-        // The round takes the measurement once the withdrawal's own funds request has landed.
-        _nextBlocks(_creditBlocks() + 1);
+        assertEq(vault.pendingWithdrawals(), 1, "its round is to go out");
+        _nextBlocks(1);
         uint256 calls;
         uint32[] memory none = new uint32[](0);
-        // The round, alternating the two entry points anyone can use.
-        while (_closedCount(id, 1) < held) {
-            uint256 before = _closedCount(id, 1);
-            if (calls % 2 == 0) _call("closeFor", keeper, abi.encodeCall(vault.closeFor, (id, none)));
-            else _call("processWithdrawal", keeper, abi.encodeCall(vault.processWithdrawal, (id, none)));
+        while (_walked(id) < held) {
+            uint256 before = _walked(id);
+            _call("processWithdrawal", keeper, abi.encodeCall(vault.processWithdrawal, (id)));
             calls++;
-            assertGt(_closedCount(id, 1), before, "every call walks on");
-            assertLe(_closedCount(id, 1) - before, MARKETS_PER_CALL, "at most MARKETS_PER_CALL per call");
+            assertGt(_walked(id), before, "every call walks on");
+            assertLe(_walked(id) - before, MARKETS_PER_CALL, "at most MARKETS_PER_CALL per call");
             assertLe(calls, 20, "round ends");
         }
         assertEq(calls, expectedCalls, "calls of the round");
-        (, bool roundDone) = vault.closedInRound(id, perps[0]);
-        assertTrue(roundDone, "round gone out in full");
+        assertTrue(vault.withdrawal(id).sentBlock != 0, "round gone out in full");
         assertGe(vault.payHead(), 6, "queued withdrawals paid on the side meanwhile");
 
-        // The next block settles the round's cost, measured over all its calls.
-        _nextBlocks(1);
-        _call("processWithdrawal, settles", keeper, abi.encodeCall(vault.processWithdrawal, (id, none)));
-        assertEq(vault.totalHeld(), 0, "measured and settled");
-        assertEq(vault.nextWithdrawalId(), nextId + 2, "what the closes did not cost is refunded");
+        // Once the orders have landed the next call resolves the round (one read per order it sent).
+        _nextBlocks(_creditBlocks() + 1);
+        _call("processWithdrawal, resolves", keeper, abi.encodeCall(vault.processWithdrawal, (id)));
+        assertTrue(vault.withdrawal(id).resolved, "resolved");
+        assertEq(vault.nextWithdrawalId(), nextId + 1, "no other record");
         assertTrue(_processUntilPaid(vault, id, none, 12), "paid in full");
         emit log_named_uint("worst call, chain gas (estimate)", worst);
     }
 
     /// @notice A vault holding exactly CLOSES_PER_CALL markets (perps and two tokens) of the 67 it lists: the
-    ///         withdrawal sends its whole round in the same call, within the budget, so its closing cost is measured
-    ///         (the hold is settled to the measured cost, the rest refunded).
-    function test_fixed_roundThatFitsOneCallGoesOutWithTheWithdrawalAndIsMeasured() public {
+    ///         withdrawal sends its whole round in the same call, within the budget, and the call after the credit
+    ///         window resolves it.
+    function test_fixed_roundThatFitsOneCallGoesOutWithTheWithdrawalAndResolves() public {
         uint32 n = uint32(vault.CLOSES_PER_CALL());
         OpenVault small = _build(n - 2, 2);
         vault = small;
         _queue(QUEUED);
         uint256 shares = small.balanceOf(alice);
         uint256 nextId = small.nextWithdrawalId();
-        bytes memory ret =
-            _call("withdrawal, one-call round", alice, abi.encodeCall(small.withdraw, (shares, 0, new uint32[](0))));
+        bytes memory ret = _call(
+            "withdrawal, one-call round",
+            alice,
+            abi.encodeCall(small.withdraw, (shares, 0, WITHDRAW_SLIPPAGE_BPS, new uint32[](0)))
+        );
         uint256 id = abi.decode(ret, (uint256));
-        assertEq(_closedCount(id, 1), n, "every held market closed in the withdrawal");
-        (, bool roundDone) = small.closedInRound(id, perps[0]);
-        assertTrue(roundDone, "round done in one call");
-        assertGt(small.totalHeld(), 0, "worst case held until measured");
-        _nextBlocks(2);
-        _call("processWithdrawal, settles", keeper, abi.encodeCall(small.processWithdrawal, (id, new uint32[](0))));
-        assertEq(small.totalHeld(), 0, "measured and settled");
-        assertEq(small.nextWithdrawalId(), nextId + 2, "what the closes did not cost is refunded");
+        assertTrue(small.withdrawal(id).sentBlock != 0, "round done in one call");
+        assertFalse(small.withdrawal(id).resolved, "its closes are to be read");
+        _nextBlocks(_creditBlocks() + 1);
+        _call("processWithdrawal, resolves", keeper, abi.encodeCall(small.processWithdrawal, (id)));
+        assertTrue(small.withdrawal(id).resolved, "resolved");
+        assertEq(small.nextWithdrawalId(), nextId + 1, "no other record");
+        n;
         emit log_named_uint("worst call, chain gas (estimate)", worst);
     }
 
@@ -189,8 +189,8 @@ contract M9MarketsFitASmallBlockTest is ManyMarketsGasBase {
     ///         8 perps hold a position (14 perps active but flat, e.g. kept by resting orders, and 8 tokens): the
     ///         withdrawal (whose own walks read all 30) sends none of it, the first call sends every perp close and
     ///         stops at its 8th order, the next looks at MARKETS_PER_CALL markets (the 14 flat perps, 2 tokens), the
-    ///         last sells the other 6 tokens, and the round is measured as one. Every call within the budget.
-    function test_fixed_flatActivesDoNotPushTheRoundOut_measured() public {
+    ///         last sells the other 6 tokens, and the round resolves as one. Every call within the budget.
+    function test_fixed_flatActivesDoNotPushTheRoundOut() public {
         vault = _build(CLOSES_PER_CALL_, HELD_SPOTS);
         _queue(QUEUED);
         vm.startPrank(leader);
@@ -206,28 +206,25 @@ contract M9MarketsFitASmallBlockTest is ManyMarketsGasBase {
         uint256 shares = vault.balanceOf(alice);
         uint256 nextId = vault.nextWithdrawalId();
         bytes memory ret = _call(
-            "withdrawal, 8 of 22 perps holding", alice, abi.encodeCall(vault.withdraw, (shares, 0, new uint32[](0)))
+            "withdrawal, 8 of 22 perps holding",
+            alice,
+            abi.encodeCall(vault.withdraw, (shares, 0, WITHDRAW_SLIPPAGE_BPS, new uint32[](0)))
         );
         uint256 id = abi.decode(ret, (uint256));
-        assertEq(_closedCount(id, 1), 0, "the withdrawal sent no close itself");
-        assertGt(vault.totalHeld(), 0, "held until measured, not kept");
-        _nextBlocks(_creditBlocks() + 1);
-        uint32[] memory none = new uint32[](0);
-        _call("closeFor, every perp close", keeper, abi.encodeCall(vault.closeFor, (id, none)));
-        assertEq(_closedCount(id, 1), CLOSES_PER_CALL_, "stops at its 8th order");
-        _call("closeFor, the flat perps", keeper, abi.encodeCall(vault.closeFor, (id, none)));
-        assertEq(_closedCount(id, 1), CLOSES_PER_CALL_ + MARKETS_PER_CALL, "looks at MARKETS_PER_CALL markets");
-        for (uint256 i = 0; i < OPEN_PERPS; i++) {
-            (uint32 round,) = vault.closedInRound(id, perps[i]);
-            assertEq(round, 1, "every perp walked");
-        }
-        _call("closeFor, the tokens", keeper, abi.encodeCall(vault.closeFor, (id, none)));
-        (, bool roundDone) = vault.closedInRound(id, perps[0]);
-        assertTrue(roundDone);
+        assertEq(_walked(id), 0, "the withdrawal sent no close itself");
         _nextBlocks(1);
-        _call("processWithdrawal, settles", keeper, abi.encodeCall(vault.processWithdrawal, (id, none)));
-        assertEq(vault.totalHeld(), 0, "measured and settled");
-        assertEq(vault.nextWithdrawalId(), nextId + 2, "measured: a refund record");
+        _call("processWithdrawal, every perp close", keeper, abi.encodeCall(vault.processWithdrawal, (id)));
+        assertEq(_walked(id), CLOSES_PER_CALL_, "stops at its 8th order");
+        _call("processWithdrawal, the flat perps", keeper, abi.encodeCall(vault.processWithdrawal, (id)));
+        assertEq(_walked(id), CLOSES_PER_CALL_ + MARKETS_PER_CALL, "looks at MARKETS_PER_CALL markets");
+        (, uint32 perpsWalked,) = vault.openRound();
+        assertEq(perpsWalked, OPEN_PERPS, "every perp walked");
+        _call("processWithdrawal, the tokens", keeper, abi.encodeCall(vault.processWithdrawal, (id)));
+        assertTrue(vault.withdrawal(id).sentBlock != 0);
+        _nextBlocks(_creditBlocks() + 1);
+        _call("processWithdrawal, resolves", keeper, abi.encodeCall(vault.processWithdrawal, (id)));
+        assertTrue(vault.withdrawal(id).resolved, "resolved");
+        assertEq(vault.nextWithdrawalId(), nextId + 1, "no other record");
         emit log_named_uint("worst call, chain gas (estimate)", worst);
     }
 
@@ -268,12 +265,13 @@ contract M9MarketsFitASmallBlockTest is ManyMarketsGasBase {
                                 Helpers
     //////////////////////////////////////////////////////////////*/
 
-    /// @dev Markets marked closed for withdrawal `id` in `round` (perps by asset id, tokens by 10000 + spot index).
-    function _closedCount(uint256 id, uint32 round) internal view returns (uint256 count) {
-        for (uint256 i = 0; i < listed.length; i++) {
-            (uint32 last,) = vault.closedInRound(id, listed[i]);
-            if (last == round) count++;
-        }
+    /// @dev Markets withdrawal `id`'s round has walked so far (`openRound`), or every active one once it is out.
+    function _walked(uint256 id) internal view returns (uint256) {
+        (uint256 open, uint32 perps_, uint32 spots) = vault.openRound();
+        if (open == id + 1) return perps_ + spots;
+        if (vault.withdrawal(id).sentBlock == 0) return 0;
+        (uint32[] memory active,) = vault.activeMarkets(0);
+        return active.length + _trackedSpots(vault).length;
     }
 
     /// @dev Markets the current stop step has taken (closed within EMERGENCY_STEP_DELAY).

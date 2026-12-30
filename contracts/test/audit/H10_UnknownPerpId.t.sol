@@ -42,7 +42,7 @@ contract H10PerpAssetInfoRefuses {
 /// @notice Finding (commit 066aded): the factory accepted any main-dex perp id below 10000 in a strict vault's market
 ///         list without asking HyperCore whether it exists. Every strict close and every stop reads each listed
 ///         market's position, so if HyperCore refuses that read for the unknown id, closing withdrawals,
-///         `processWithdrawal`, `closeFor`, `triggerEmergency` and `emergencyClose` all revert for good.
+///         `processWithdrawal`, `triggerEmergency` and `emergencyClose` all revert for good.
 ///
 ///         Fix: `OpenVaultBase._addMarket` reads `PrecompileLib.perpAssetInfo(asset)` for every main-dex perp id when
 ///         the vault is created, so an id HyperCore does not know makes `createVault` revert and no vault with it
@@ -196,7 +196,7 @@ contract H10UnknownPerpIdTest is VaultTestBase {
         _leaderOpensLong(vault);
         uint32[] memory markets = _markets(vault);
         vm.prank(alice);
-        vault.withdraw(aliceShares / 2, 0, markets); // closes her share: accepted
+        vault.withdraw(aliceShares / 2, 0, WITHDRAW_SLIPPAGE_BPS, markets); // closes her share: accepted
         _nextBlocks(_creditBlocks() + 1);
         _priceFalls25(vault);
         vm.prank(keeper);
@@ -214,7 +214,7 @@ contract H10UnknownPerpIdTest is VaultTestBase {
         _leaderOpensSmallLong(vault);
         uint32[] memory none = new uint32[](0);
         vm.prank(alice);
-        vault.withdraw(aliceShares, 0, none);
+        vault.withdraw(aliceShares, 0, WITHDRAW_SLIPPAGE_BPS, none);
         _nextBlocks(2);
         vm.prank(leader);
         vault.triggerEmergency(0, none, none, new uint64[](0));

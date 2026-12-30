@@ -47,7 +47,7 @@ contract ReviewFixesTest is VaultTestBase {
         vault.deposit(10e6, type(uint256).max);
         assertGt(vault.pendingToCore(), 0);
         uint256 id = _requestWithdrawal(vault, alice, shares / 10); // ~100 USDC, ~5% of the vault
-        assertEq(_round(vault, id), 1, "closes its share although the in-flight USDC covers it");
+        assertTrue(_closes(vault, id), "closes its share although the in-flight USDC covers it");
     }
 
     /// @dev H2. A tiny withdrawal behind a large shortfall closes only its own part, not the whole shortfall.
@@ -57,11 +57,8 @@ contract ReviewFixesTest is VaultTestBase {
         _openHypeLong(vault, 300e8);
         vm.mockCall(HLConstants.WITHDRAWABLE_PRECOMPILE_ADDRESS, abi.encode(address(vault)), abi.encode(uint64(0)));
         uint256 big = _requestWithdrawal(vault, alice, shares);
-        uint256 tiny = _requestWithdrawal(vault, bob, bobShares / 2);
-        _settle(vault);
-        vault.processWithdrawal(tiny, new uint32[](0));
         int64 before = PrecompileLib.position(address(vault), HYPE_PERP).szi;
-        vault.closeFor(tiny, _hype());
+        _requestWithdrawal(vault, bob, bobShares / 2, _hype());
         _nextBlocks(2);
         int64 cut = before - PrecompileLib.position(address(vault), HYPE_PERP).szi;
         // Its own share of the position (15 of ~1029 USDC left after the big one burned its shares), not the
@@ -99,7 +96,7 @@ contract ReviewFixesTest is VaultTestBase {
         _nextBlocks(1);
         uint256 second = _requestWithdrawal(vault, bob, bobShares / 10);
         _settle(vault);
-        vault.processWithdrawal(second, new uint32[](0));
+        vault.processWithdrawal(second);
         vm.clearMockedCalls();
         assertTrue(_paid(vault, first) && _paid(vault, second), "Bob is not held up by Alice");
         assertEq(vault.unclaimed(alice), _owed(vault, first));
@@ -154,9 +151,9 @@ contract ReviewFixesTest is VaultTestBase {
             ids[i] = _requestWithdrawal(vault, alice, shares * 3 / 100); // 3% of her own position each
         }
         _settle(vault);
-        vault.processWithdrawal(ids[3], new uint32[](0));
+        vault.processWithdrawal(ids[3]);
         for (uint256 i = 0; i < 4; i++) {
-            assertEq(_round(vault, ids[i]), 1, "every piece closes its share");
+            assertTrue(_closes(vault, ids[i]), "every piece closes its share");
             assertGt(vault.withdrawal(ids[i]).closeNum, 0);
         }
     }
@@ -173,10 +170,10 @@ contract ReviewFixesTest is VaultTestBase {
         uint256 n = vault.MAX_PER_CALL();
         assertEq(n, 10);
         for (uint256 i = 1; i <= 3; i++) {
-            vault.processWithdrawal(last, new uint32[](0));
+            vault.processWithdrawal(last);
             assertEq(vault.payHead(), i * n);
         }
-        vault.processWithdrawal(last, new uint32[](0));
+        vault.processWithdrawal(last);
         assertTrue(_paid(vault, last));
     }
 

@@ -335,6 +335,7 @@ contract ReferralsTest is VaultTestBase {
         assertEq(part, platform / 4, "25% of the platform's part");
         uint256 leaderBefore = vault.balanceOf(leader);
 
+        // No position to close: the withdrawal resolves in the call and the fee's shares move at once.
         vm.expectEmit(true, true, false, true, address(vault));
         emit IOpenVault.ReferralSharesPaid(aliceRef, alice, part, price);
         vm.expectEmit(true, false, false, true, address(vault));
@@ -502,7 +503,7 @@ contract ReferralsTest is VaultTestBase {
     function testFuzz_entryFeeSplit(uint32 feePpm, uint16 entryShare, uint96 amount) public {
         feePpm = uint32(bound(feePpm, 0, 10_000));
         entryShare = uint16(bound(entryShare, 0, 10_000));
-        amount = uint96(bound(amount, 1e6, 50_000e6));
+        amount = uint96(bound(amount, 10e6, 50_000e6));
         vm.startPrank(owner);
         factory.setPlatformEntryFee(feePpm);
         factory.setReferralShares(ReferralShares({creationBps: 0, entryBps: entryShare, perfBps: 0, tradeBps: 0}));

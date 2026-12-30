@@ -5,7 +5,7 @@ import {VaultFactory} from "../src/VaultFactory.sol";
 import {FactoryLimits, TradingMode, VaultParams} from "../src/types/VaultTypes.sol";
 import {VaultTestBase} from "./utils/VaultTestBase.sol";
 
-/// @notice Bounds the factory puts on new vaults' closing band, order cap and the leader's minimum share.
+/// @notice Bounds the factory puts on new vaults' order cap and the leader's minimum share.
 contract FactoryBoundsTest is VaultTestBase {
     function _refused(VaultParams memory p, string memory field) internal {
         vm.prank(leader);
@@ -13,22 +13,8 @@ contract FactoryBoundsTest is VaultTestBase {
         factory.createVault{value: CREATION_FEE}(p, SEED);
     }
 
-    function test_closeSlippage_hasAFloor() public {
-        VaultParams memory p = _params(TradingMode.Agent);
-        p.closeSlippageBps = factory.MIN_CLOSE_SLIPPAGE_BPS() - 1;
-        _refused(p, "closeSlippageBps");
-        p.closeSlippageBps = factory.MIN_CLOSE_SLIPPAGE_BPS();
-        _createVault(p);
-    }
-
     function test_setLimits_keepsTheFloors() public {
         FactoryLimits memory limits = factory.limits();
-        limits.maxCloseSlippageBps = factory.MIN_CLOSE_SLIPPAGE_BPS() - 1;
-        vm.prank(owner);
-        vm.expectRevert(abi.encodeWithSelector(VaultFactory.InvalidParams.selector, "maxCloseSlippageBps"));
-        factory.setLimits(limits);
-
-        limits = factory.limits();
         limits.minLeaderShareBps = 5001;
         vm.prank(owner);
         vm.expectRevert(abi.encodeWithSelector(VaultFactory.InvalidParams.selector, "minLeaderShareBps"));

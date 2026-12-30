@@ -273,7 +273,7 @@ contract H11MarkPushSharePriceTest is VaultTestBase {
 
         uint32[] memory markets = _markets(vault);
         vm.prank(second);
-        uint256 id = vault.withdraw(secondShares, 0, markets);
+        uint256 id = vault.withdraw(secondShares, 0, WITHDRAW_SLIPPAGE_BPS, markets);
         Withdrawal memory w = vault.withdrawal(id);
         assertEq(w.price, withdrawalPrice, "priced as quoted");
         assertLe(Math.mulDiv(w.shares, w.price, SCALE), fairSecond, "owed no more than the fair worth");
@@ -333,12 +333,12 @@ contract H11MarkPushSharePriceTest is VaultTestBase {
         assertApproxEqRel(vault.sharePrice(), 1.07e18, 0.001e18);
         uint256 before = usdc.balanceOf(second);
         vm.prank(second);
-        uint256 id = vault.withdraw(secondShares, 0, markets);
+        uint256 id = vault.withdraw(secondShares, 0, WITHDRAW_SLIPPAGE_BPS, markets);
         CoreSimulatorLib.setMarkPx(HYPE_PERP, HYPE_ORACLE_RAW);
         for (uint256 i = 0; i < 3; i++) {
             _nextBlocks(i == 0 ? 2 : _creditBlocks() + 1);
             vm.prank(keeper);
-            vault.processWithdrawal(id, markets);
+            vault.processWithdrawal(id);
         }
         assertTrue(_paid(vault, id));
         uint256 got = usdc.balanceOf(second) - before;
@@ -361,26 +361,32 @@ contract H11MarkPushSharePriceTest is VaultTestBase {
         CoreSimulatorLib.setMarkPx(HYPE_PERP, _markRaw(10_100));
         uint256 before = usdc.balanceOf(second);
         vm.prank(second);
-        uint256 id = vault.withdraw(secondShares, 0, markets);
+        uint256 id = vault.withdraw(secondShares, 0, WITHDRAW_SLIPPAGE_BPS, markets);
 
         // The push holds while HyperCore runs the queued IOC: a fifth of the position is sold at 25.25.
         _nextBlocks(2);
         assertEq(_size(vault), size - size / 5, "a fifth of the position sold at the pushed mark");
         CoreSimulatorLib.setMarkPx(HYPE_PERP, HYPE_ORACLE_RAW);
 
-        // (Since review 2 nothing leaves HyperCore until the closing cost is settled, so the refund record is paid a
-        // call later, by a call naming it, as the site sends for every record it shows.)
+        // Once the close has landed (the credit window) the next call resolves the withdrawal and pays it.
         for (uint256 i = 0; i < 3; i++) {
-            vm.prank(keeper);
-            vault.processWithdrawal(vault.nextWithdrawalId() - 1, markets);
             _nextBlocks(_creditBlocks() + 1);
+            vm.prank(keeper);
+            vault.processWithdrawal(id);
         }
         assertTrue(_paid(vault, id));
         uint256 got = usdc.balanceOf(second) - before;
 
-        // The leaver is paid at the oracle; the sale at 25.25 earned 14 USDC more, which the stayers keep.
-        assertApproxEqRel(got, fairSecond, 0.001e18, "paid at the fair price");
-        assertApproxEqAbs(uint256(vault.netAssets()), nav0 - fairSecond + 14e6, 1e6, "the sale's 14 stays");
+        // The leaver is paid at the oracle less the fixed closing charge (2% band + 5 bps taker + the vault's close
+        // fee, none here, on the fifth closed); the sale at 25.25 earned 14 USDC more, and the charge, both of which
+        // the stayers keep (less the exchange's fee on the sale). (The slice is priced at the close's reference, the
+        // higher of mark and oracle: the pushed mark.)
+        uint256 charge =
+            uint256(uint64(size)) / 5 * _markRaw(10_100) * (WITHDRAW_SLIPPAGE_BPS + 5 + vault.closeFeeBps()) / 10_000;
+        assertApproxEqRel(got + charge, fairSecond, 0.001e18, "paid at the fair price less the charge");
+        assertApproxEqAbs(
+            uint256(vault.netAssets()), nav0 - fairSecond + 14e6 + charge, 1e6, "the sale's 14 and the charge stay"
+        );
         assertGe(_worth(vault, aliceShares), fairAlice, "alice keeps at least her worth");
     }
 }

@@ -6,7 +6,7 @@ import {HLConstants} from "@hyper-evm-lib/src/common/HLConstants.sol";
 import {CoreSimulatorLib} from "@hyper-evm-lib/test/simulation/CoreSimulatorLib.sol";
 
 import {OpenVault} from "../../src/OpenVault.sol";
-import {PlatformTunables, TradingMode, VaultParams} from "../../src/types/VaultTypes.sol";
+import {PlatformTunables, TradingMode, VaultParams, Withdrawal} from "../../src/types/VaultTypes.sol";
 import {SpotHoldPrecompile} from "../mocks/SpotHoldSim.sol";
 import {VaultTestBase} from "../utils/VaultTestBase.sol";
 import {StrictRandomHandler} from "./StrictRandomHandler.sol";
@@ -169,7 +169,7 @@ abstract contract StrictRandomBase is VaultTestBase {
             "deposit",
             "withdraw",
             "processWithdrawal",
-            "closeFor",
+            "(unused)",
             "placeOrder",
             "cancelOrder",
             "prune",
@@ -195,9 +195,12 @@ abstract contract StrictRandomBase is VaultTestBase {
         emit log_named_uint("calls over the 2.5M budget", handler.overBudget());
         emit log_named_uint("most active assets", handler.maxActiveSeen());
         emit log_named_uint("most open perps", handler.maxOpenPerpsSeen());
-        emit log_named_uint("measured closing costs", handler.measuredSettles());
-        emit log_named_uint("fixed estimates kept", handler.unmeasuredSettles());
-        emit log_named_uint("rounds of more than 8 orders measured", handler.chunkedRounds());
+        emit log_named_uint("withdrawals resolved in full", handler.resolvedFull());
+        emit log_named_uint("withdrawals resolved in part", handler.resolvedPartial());
+        emit log_named_uint("withdrawals cancelled (nothing filled)", handler.cancelled());
+        emit log_named_uint("  resolutions confirmed by the simulator's fills", handler.resolutionsConfirmed());
+        emit log_named_uint("  resolutions another order made unattributable", handler.resolutionsUnattributed());
+        emit log_named_uint("closing rounds of more than one call", handler.chunkedRounds());
         emit log_named_uint("hidden positions/tokens seen", handler.hiddenSeen());
         emit log_named_uint("prunes", handler.prunes());
         emit log_named_uint("reactivations", handler.reactivations());
@@ -216,8 +219,8 @@ abstract contract StrictRandomBase is VaultTestBase {
             "distribution checks with a token worth 10 USD but under one sellable minimum", handler.subLotDustSeen()
         );
         emit log_named_uint(
-            "distribute calls with nothing to share but holds or refunds still settling",
-            handler.holdsLeftAfterDistribution()
+            "distribute calls with nothing to share but the queue or cancellations still pending",
+            handler.pendingLeftAfterDistribution()
         );
         emit log_named_uint("opening orders past the cap counting what is really in flight", handler.trueExposureOver());
         emit log_named_uint("  most over, bps of the cap", handler.trueExposureOverMaxBps());
@@ -230,27 +233,29 @@ abstract contract StrictRandomBase is VaultTestBase {
 ///         the HyperCore account, price and mark moves, block and time jumps, platform tunables and builder changes,
 ///         stops of every kind, emergencyClose, distribute) while HyperCore runs orders late, refuses actions and
 ///         ignores cancels. After every call the handler checks (StrictRandomHandler):
-///         - value conservation: within a call the NAV moves only by deposits, what withdrawals are owed (and held),
-///           settled costs and distribution set-asides; across blocks only by price moves on what the vault holds,
-///           donations and its fills;
-///         - no dilution: a deposit gets shares at no less than the mark price, a withdrawal no more than its shares
-///           at the mark, the price for those who stay never falls;
-///         - each withdrawal at its quoted price, charged no more than close fee + worst case on what its closes send;
-///           a measured closing cost equals what its round's orders really cost (slippage against the send block's
-///           mark / oracle plus fees); an unmeasured one keeps exactly the fixed estimate; cost + refund = hold;
-///         - USDC outsiders send inside a measurement window: to a place the round's orders add nothing to (spot USDC
-///           for a perp-only round, the perp account for a sales-only one) it changes nothing; above what the orders
-///           cost where they add, it spoils the window (fixed estimate); below that, it lowers the measured cost by
-///           exactly its amount (indistinguishable from a better fill; the documented residual);
+///         - I1, conservation: within a call the NAV moves only by deposits, what withdrawals are owed, cancelled
+///           amounts and distribution set-asides; across blocks only by price moves on what the vault holds, donations
+///           and its fills; the queue's books (totalOwed, cumOwed, cumPaid, pendingWithdrawals, the fee shares the
+///           vault holds) agree with the records; every share of every holder moves by one of the call's events;
+///         - I2, the leaver's bound: a withdrawal is priced at its quote (the exit side), charged exactly its band +
+///           the taker fee + the close fee on its share of the positions, and gets no more than its shares at the mark;
+///           its resolution keeps exactly the filled part (the simulator's fills confirm the fraction where no other
+///           order touched the market);
+///         - I3, the stayers' bound: a deposit gets shares at no less than the mark price, the price for those who stay
+///           never falls in a call (a resolution may give back what the request had added, no more);
+///         - I7, a cancelled withdrawal leaves its owner's claim unchanged: the unfilled part's shares (burned and fee)
+///           come back, uncharged, exactly once; I8, no withdrawal stays pending past one processing once its closes
+///           landed (the head of the queue is resolved or gets its next chunk);
 ///         - after a stop `distribute` never waits on a balance no order can sell (a token whose whole lots are under
-///           the 10 USD minimum), and `emergencyClose` + `distribute` alone settle every hold and pay every refund;
-///         - totalOwed, totalHeld, cumOwed, cumPaid agree with the records; payment strictly in request order;
+///           the 10 USD minimum), and `emergencyClose` + `distribute` alone cancel every pending withdrawal and pay
+///           everyone (I5);
+///         - payment strictly in request order (I4 with the liveness drive);
 ///         - every perp position and listed token at or above dust is active or reactivatable by anyone; at most
 ///           MAX_ACTIVE active (unless a reactivation took it past); resting counts match the client ids;
 ///         - every accepted opening perp order fits the exposure cap as the contract counts it;
 ///         - outsiders' calls never move anyone's shares; outsiders never trade; client ids are never reused;
-///         - chain-gas estimate (M9 method) of every deposit, withdrawal, processWithdrawal, closeFor, stop,
-///           emergencyClose and distribute under 3M.
+///         - chain-gas estimate (M9 method) of every deposit, withdrawal, processWithdrawal, stop, emergencyClose and
+///           distribute under 3M.
 ///         `afterInvariant` heals HyperCore, pays every withdrawal, stops the vault and distributes to every holder.
 contract StrictRandomInvariantTest is StrictRandomBase {
     function setUp() public override {
@@ -264,8 +269,8 @@ contract StrictRandomInvariantTest is StrictRandomBase {
         selectors[n++] = StrictRandomHandler.withdraw.selector;
         selectors[n++] = StrictRandomHandler.process.selector;
         selectors[n++] = StrictRandomHandler.process.selector;
-        selectors[n++] = StrictRandomHandler.closeFor.selector;
-        selectors[n++] = StrictRandomHandler.closeFor.selector;
+        selectors[n++] = StrictRandomHandler.process.selector;
+        selectors[n++] = StrictRandomHandler.withdraw.selector;
         selectors[n++] = StrictRandomHandler.placeOrder.selector;
         selectors[n++] = StrictRandomHandler.placeOrder.selector;
         selectors[n++] = StrictRandomHandler.placeOrder.selector;
@@ -337,8 +342,7 @@ contract StrictRandomInvariantTest is StrictRandomBase {
         {
             if (a == 0 || a == 1) handler.deposit(x, y, s >> 8);
             else if (a == 2 || a == 3) handler.withdraw(x, y, s >> 8);
-            else if (a == 4 || a == 5) handler.process(x, y);
-            else if (a == 6) handler.closeFor(x, y);
+            else if (a == 4 || a == 5 || a == 6) handler.process(x, y);
             else if (a == 7 || a == 8) handler.placeOrder(x, y, s >> 8);
             else if (a == 9) handler.openMany(x, y);
             else if (a == 10) handler.cancelOrder(x, y);
@@ -358,47 +362,51 @@ contract StrictRandomInvariantTest is StrictRandomBase {
     }
 
     /// @notice The handler reaches the paths the invariants are about: more than CLOSES_PER_CALL markets open, a
-    ///         withdrawal whose round takes several calls, a measured closing cost, a stop and the distribution.
+    ///         withdrawal whose round takes several calls and resolves, a stop and the distribution.
     function test_sanity_manyMarketsChunkedRoundStopAndDistribution() public {
         for (uint256 i = 0; i < 4; i++) {
             handler.openMany(i, 9);
         }
         assertGt(handler.maxOpenPerpsSeen(), 8, "more than 8 perps open");
         handler.advance(40);
-        handler.withdraw(0, 9000, 1);
+        // flags 0x20: 2% band, every other bit 0 (a part of the balance).
+        handler.withdraw(0, 9000, 0x21);
         for (uint256 i = 0; i < 12; i++) {
             handler.process(1, 0);
-            handler.closeFor(1, 1);
         }
         handler.advance(40);
         handler.process(1, 0);
+        assertGt(handler.chunkedRounds(), 0, "a round took several calls");
         handler.settleAll();
         _logStats();
         assertEq(handler.violations(), 0, handler.firstViolation());
         assertTrue(handler.distributionDone(), "distribution done");
-        assertGt(handler.measuredSettles() + handler.unmeasuredSettles(), 0, "a closing cost settled");
+        assertGt(handler.resolvedFull() + handler.resolvedPartial() + handler.cancelled(), 0, "a withdrawal resolved");
     }
 
-    /// @notice The handler checks a measurement that USDC landed in: a perp-only round, an outsider's spot USDC in the
-    ///         next block, the round measured (the gift is not read) and checked against its real cost; then the same
-    ///         with the gift on the perp account (unexplained: the fixed estimate). Under the old single-sum
-    ///         measurement the first case records "usdc gift inside a measurement".
-    function test_sanity_usdcGiftInsideAMeasurementIsChecked() public {
-        for (uint256 k = 0; k < 2; k++) {
-            handler.openMany(k, 2);
-            handler.advance(40);
-            handler.withdraw(k, 9000, 1);
-            assertTrue(vault.measuring() != 0, "the round holds the measurement");
-            // seed % 4: 0 spot USDC, 1 perp USDC.
-            handler.donate(k, 50e6);
-            handler.advance(3);
-            handler.process(1, 0);
-            handler.advance(40);
-            handler.process(1, 0);
-        }
+    /// @notice A withdrawal at the narrowest band while the mark sits off the oracle sends closes that cannot fill:
+    ///         once they have landed the next processing cancels it and the shares come back (I7); one at 2% fills
+    ///         and is paid. Both checked by the handler.
+    function test_sanity_tightBandIsCancelled_wideBandIsPaid() public {
+        handler.openMany(1, 3);
+        handler.advance(40);
+        // Marks 1% above their oracles: a short's close (a buy) at 10 bps over min(mark, oracle) sits under the mark.
+        handler.moveOracle(0, 100);
+        handler.advance(2);
+        uint256 before = vault.balanceOf(alice);
+        handler.withdraw(0, 5000, 0x01);
+        uint256 id = vault.nextWithdrawalId() - 1;
+        handler.advance(_creditBlocks() + 2);
+        handler.process(1, 0);
+        Withdrawal memory w = vault.withdrawal(id);
+        assertTrue(w.resolved, "resolved");
+        handler.withdraw(0, 5000, 0x21);
+        handler.advance(_creditBlocks() + 2);
+        handler.process(1, 0);
+        handler.process(1, 0);
+        _logStats();
         assertEq(handler.violations(), 0, handler.firstViolation());
-        assertEq(handler.usdcGiftCount(), 2);
-        assertGt(handler.measuredSettles(), 0, "the spot gift's round measured");
-        assertGt(handler.unmeasuredSettles(), 0, "the perp gift's round kept the fixed estimate");
+        assertGt(handler.resolvedFull() + handler.cancelled() + handler.resolvedPartial(), 1, "both resolved");
+        before;
     }
 }
