@@ -55,10 +55,10 @@ contract R7_ReferrerLockGriefingTest is VaultTestBase {
     function _withdrawAndGetPaid(OpenVault v, address who, uint256 shares) internal returns (uint256 got) {
         uint256 before = usdc.balanceOf(who);
         vm.prank(who);
-        uint256 id = v.withdraw(shares, 0, new uint32[](0));
+        uint256 id = v.withdraw(shares, 0, WITHDRAW_SLIPPAGE_BPS, new uint32[](0));
         _settle(v);
         vm.prank(keeper);
-        v.processWithdrawal(id, new uint32[](0));
+        v.processWithdrawal(id);
         assertTrue(_paid(v, id), "paid");
         got = usdc.balanceOf(who) - before;
     }
@@ -79,7 +79,7 @@ contract R7_ReferrerLockGriefingTest is VaultTestBase {
         for (uint256 week = 0; week < 4; week++) {
             // The leader: one 1 USDC deposit (resets the leader's own lock) and one 10 USD IOC that cannot fill.
             vm.prank(leader);
-            vault.deposit(1e6, type(uint256).max);
+            vault.deposit(10e6, type(uint256).max);
             uint256 leaderBefore = vault.balanceOf(leader);
             _tinyFeeOrder(vault);
             uint256 feeShares = leaderBefore - vault.balanceOf(leader);

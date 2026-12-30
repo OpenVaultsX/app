@@ -92,7 +92,7 @@ contract VaultAccountFactory is Ownable2Step, ReentrancyGuard {
             // A second deposit before the first is invested must be for the same vault: there is one pending target.
             address pending = VaultAccount(payable(account)).pendingTarget();
             if (pending != address(0) && pending != target) revert InvalidParams("target");
-            VaultAccount(payable(account)).setPending(target);
+            VaultAccount(payable(account)).setPending(target, uint64(net));
         } else {
             VaultAccount(payable(account)).invest(target, net, false);
         }

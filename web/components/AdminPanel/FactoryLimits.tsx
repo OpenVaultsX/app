@@ -49,14 +49,6 @@ const FactoryLimits: React.FC<Props> = ({ limits, caps, canEdit, pending, setLim
         edit={{ placeholder: '0.5%', save: (i) => setLimit('maxCloseFeeBps', toBps(i)) }}
       />
       <AdminRow
-        label={t('maxCloseSlippage')}
-        hint={t('range', { floor: formatBps(Number(F.MIN_CLOSE_SLIPPAGE_BPS)), cap: formatBps(caps.slippage) })}
-        current={formatBps(limits.maxCloseSlippageBps)}
-        canEdit={canEdit}
-        pending={pending}
-        edit={{ placeholder: '5%', save: (i) => setLimit('maxCloseSlippageBps', toBps(i)) }}
-      />
-      <AdminRow
         label={t('maxPriceBand')}
         hint={t('cap', { cap: formatBps(caps.band) })}
         current={formatBps(limits.maxPriceBandBps)}

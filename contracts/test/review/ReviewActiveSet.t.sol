@@ -128,7 +128,7 @@ contract ReviewActiveSetTest is VaultTestBase {
         // A withdrawal closes its share of it.
         uint256 quarter = vault.balanceOf(alice) / 4;
         vm.prank(alice);
-        vault.withdraw(quarter, 0, new uint32[](0));
+        vault.withdraw(quarter, 0, WITHDRAW_SLIPPAGE_BPS, new uint32[](0));
         _nextBlocks(2);
         assertLt(PrecompileLib.position(address(vault), OTHER_PERP).szi, held, "its share closed");
 
@@ -202,7 +202,7 @@ contract ReviewActiveSetTest is VaultTestBase {
         _nextBlocks(1);
         uint256 quarter = vault.balanceOf(alice) / 4;
         vm.prank(alice);
-        vault.withdraw(quarter, 0, new uint32[](0));
+        vault.withdraw(quarter, 0, WITHDRAW_SLIPPAGE_BPS, new uint32[](0));
         _nextBlocks(2);
         assertLt(PrecompileLib.position(address(vault), OTHER_PERP).szi, hidden, "its share closed");
     }

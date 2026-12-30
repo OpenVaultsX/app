@@ -8,7 +8,8 @@ import { chain } from '@/lib/config/network';
 import { openVaultAbi } from '@/lib/contracts';
 
 export type WithdrawPreview =
-  /** `paidNow`: HyperEVM holds the USDC, so the withdrawal pays itself in its own transaction. */
+  /** `closeFee`: the fixed closing charge; `paidNow`: HyperEVM holds the USDC, so the withdrawal pays itself in its
+   *  own transaction. */
   | { ok: true; assets: bigint; closedNotional: bigint; closeFee: bigint; paidNow: boolean }
   | { ok: false; error: string; args: readonly unknown[] }
   /** The node cannot simulate (no eth_simulateV1): the caller falls back to its own estimate. */
@@ -17,19 +18,30 @@ export type WithdrawPreview =
 type SimulatedCall = { status: Hex; logs: { topics: Hex[]; data: Hex }[]; error?: { data?: Hex; message?: string } };
 
 /**
- * Runs withdraw(shares) as the user against the latest chain state without sending anything (eth_simulateV1).
- * Returns what the contract would fix as the payout (the close fee included), or the error it would revert with.
+ * Runs withdraw(shares, 0, maxSlippageBps, markets) as the user against the latest chain state without sending
+ * anything (eth_simulateV1). Returns what the contract would fix as the payout (the closing charge taken off), or
+ * the error it would revert with.
  */
 export function useWithdrawPreview(
   vault: Address,
   user: Address | undefined,
   shares: bigint,
+  maxSlippageBps: number,
+  markets: readonly number[],
   nextWithdrawalId: bigint | undefined,
 ) {
   const client = usePublicClient({ chainId: chain.id });
 
   return useQuery({
-    queryKey: ['withdraw-preview', vault, user, shares.toString(), String(nextWithdrawalId)],
+    queryKey: [
+      'withdraw-preview',
+      vault,
+      user,
+      shares.toString(),
+      maxSlippageBps,
+      markets.join(','),
+      String(nextWithdrawalId),
+    ],
     enabled: Boolean(client && user && shares > 0n && nextWithdrawalId !== undefined),
     staleTime: 5_000,
     refetchInterval: 10_000,
@@ -50,7 +62,7 @@ export function useWithdrawPreview(
                       data: encodeFunctionData({
                         abi: openVaultAbi,
                         functionName: 'withdraw',
-                        args: [shares, 0n, []],
+                        args: [shares, 0n, maxSlippageBps, markets],
                       }),
                     },
                   ],

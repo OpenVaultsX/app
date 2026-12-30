@@ -19,7 +19,6 @@ contract FormDefaultsTest is VaultTestBase {
         params.performanceFeeBps = 2000;
         params.entryFeeBps = 0;
         params.closeFeeBps = 0;
-        params.closeSlippageBps = 100;
         params.minLeaderShareBps = 0;
         params.maxDrawdownBps = 10_000;
         params.priceBandBps = 100;

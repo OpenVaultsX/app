@@ -13,12 +13,13 @@
 src/
   OpenVault.sol         one vault (clone): views, creation, forwarding stubs
   OpenVaultBase.sol     storage, constants and helpers every module inherits (append-only storage)
-  OpenVaultQueue.sol    withdrawals, closing rounds and costs                            (DELEGATECALL module)
+  OpenVaultQueue.sol    withdrawals: the exit quote, the one closing round, resolution  (DELEGATECALL module)
   OpenVaultOps.sol      leader and trading functions (orders pay the platform's trading fee) (DELEGATECALL module)
   OpenVaultStop.sol     stop, recovery, prune/reactivate, approveBuilder, the NAV lists  (DELEGATECALL module)
   OpenVaultHolders.sol  deposits (referral codes), distribution after a stop, claimHeld  (DELEGATECALL module)
-  libraries/            CoreValuation (NAV, lists, measurement), CoreOrders (closes, stop steps, price band),
-                        CoreRecovery — external, linked at deploy, keep the vault and its modules under 24 KB
+  libraries/            VaultMath (every formula, pure; golden vectors in ../vectors), CoreValuation (one walk of
+                        the account, lists), CoreOrders (closes, stop steps, price band, what filled), CoreRecovery —
+                        external, linked at deploy, keep the vault and its modules under 24 KB
   VaultFactory.sol      creation + platform settings and tunables
   FeeRouter.sol         platform revenue
   ReferralRouter.sol    referral codes, referrers (bindings with a term), referrers' balances
@@ -37,8 +38,11 @@ script/Deploy.s.sol         writes deployments/<chainId>.json
 - **HyperCore access only via `hyper-evm-lib`** (`CoreWriterLib.*`, `PrecompileLib.*`, `HLConstants.*`).
 - **Events and errors live in the interface**, so the web ABI and tests share one definition. A library that emits
   or reverts on the vault's behalf uses the interface's (`emit IOpenVault.SpotTracked(...)`), never its own copy.
-- **Storage is declared only in `OpenVaultBase`** and only appended to: OpenVault and the three modules must keep one
-  layout (`forge inspect <C> storageLayout`, identical but for the contract name). A variable no longer used stays.
+- **Storage is declared only in `OpenVaultBase`** and only appended to once an implementation is deployed: OpenVault
+  and the four modules must keep one layout (`forge inspect <C> storageLayout`, identical but for the contract name).
+  A variable no longer used stays.
+- **No arithmetic in the modules**: every formula is a `VaultMath` function (pure); the modules read, compare, write
+  and send. A new formula goes there with a case in `test/vectors/VaultMathVectors.t.sol`.
 - **Shared values live once**, as file-level constants in `types/Constants.sol`, imported by contracts and libraries;
   a public getter is `= Constants.X`. No copies in libraries, no bare `10_000` / `100_000` asset offsets.
 - **Units:** USDC and USD amounts 6 decimals; CoreWriter prices and sizes and `*E8` prices 1e8 × human; spot token

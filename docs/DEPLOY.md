@@ -97,9 +97,11 @@ This deploy needs a new OpenVault implementation (referral codes on deposits, th
 the trading fee on public vaults' market orders), four modules (OpenVaultHolders is new) and relinked libraries, so a
 new VaultFactory (its `implementation` is immutable), the first ReferralRouter and the first VaultProfileRegistry
 (one profile store for the vaults of every factory, this one and the two earlier ones; it replaces the per-factory
-VaultProfiles, whose profiles are imported in 6.9). FeeRouter and VaultAccountFactory have no code change on this branch and are
-reused from the current platform (deployed 2026-12-26, `contracts/deployments/999.json`): the treasury stays in one
-place and depositors' accounts in Hyperliquid's own vaults stay where they are.
+VaultProfiles, whose profiles are imported in 6.9). FeeRouter is reused from the current platform (deployed 2026-12-26, `contracts/deployments/999.json`): the treasury
+stays in one place. Model A changes both `FeeRouter.redeemVaultShares` (a `maxSlippageBps` argument) and `VaultAccount`
+(R10-14: `withdraw` and `collect` clear `pendingTarget`), so the next deploy needs a new FeeRouter and a new
+VaultAccountFactory (its implementation is immutable); depositors' accounts in Hyperliquid's own vaults made through the
+old factory stay where they are and keep working, new ones go through the new factory.
 
 | Contract                                         | Action                                | Owner        |
 | ------------------------------------------------ | ------------------------------------- | ------------ |
@@ -287,7 +289,7 @@ cast call 0x90B9a305c94f06B6FbA9924DD535952ac94886e8 "owner()(address)" $R   # =
    (`0xcDe30BcF5B73AF929A0A34a5f897aeC477852CfF` of the first factory, `0xe642F9b4e35c97E032bc0e8d0b7F75777Bc3e0ce`
    of the current one; the import of 6.9 reads them), `setCreationPaused(true)` on each factory of `OLD_FACTORY`
    that `OWNER` owns; `setTunables` with raw calldata when non-default tunables were set (the description field
-   lists the seven values); `setBuilder` when the builder comes after the deploy. Each call was tried as its owner
+   lists the five values); `setBuilder` when the builder comes after the deploy. Each call was tried as its owner
    in the script's simulation. Nobody can create a vault on the new factory before this batch runs, so execute it
    right after the allowlist. `deployments/safe/999-owner-calls-<owner>.json`, one per other owner: the
    `setCreationPaused(true)` of an `OLD_FACTORY` that another Safe owns (the first mainnet factory), loaded in that

@@ -26,7 +26,6 @@ export type VaultDetails = {
   closeFeeBps: number;
   minLeaderShareBps: number;
   maxDrawdownBps: number;
-  closeSlippageBps: number;
   priceBandBps: number;
   maxOrderNotionalBps: number;
   builder: Address;

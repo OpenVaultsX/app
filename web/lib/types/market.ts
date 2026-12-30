@@ -17,6 +17,8 @@ export const isMainPerpAsset = (asset: number) => asset < SPOT_OFFSET;
 export const isHip3Asset = (asset: number) => asset >= HIP3_OFFSET;
 /** The HIP-3 dex index of a HIP-3 perp's asset id. */
 export const hip3DexOf = (asset: number) => Math.floor((asset - HIP3_OFFSET) / SPOT_OFFSET);
+/** The perp's index within its HIP-3 dex. */
+export const hip3IndexOf = (asset: number) => (asset - HIP3_OFFSET) % SPOT_OFFSET;
 /** The asset id of perp `index` on HIP-3 dex `dex`. */
 export const hip3Asset = (dex: number, index: number) => HIP3_OFFSET + dex * SPOT_OFFSET + index;
 

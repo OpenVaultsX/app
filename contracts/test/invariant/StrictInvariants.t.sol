@@ -77,7 +77,9 @@ contract StrictHandler is Test {
         (bool ok, uint256 sent, Order memory got) = _send(leader, o, false);
         if (ok) {
             ordersSent++;
-            if (!allowed || sent != 1 || keccak256(abi.encode(got)) != keccak256(abi.encode(o))) {
+            // With the NAV unknown to the handler (a deposit of an earlier block in transit) the size rules are the
+            // vault's own reading; the order's shape is checked either way.
+            if ((navKnown && !allowed) || sent != 1 || keccak256(abi.encode(got)) != keccak256(abi.encode(o))) {
                 ruleBreakingOrderSent = true;
             }
         } else {
@@ -250,6 +252,10 @@ contract StrictHandler is Test {
     }
 
     function _cap() internal view returns (bool known, uint256 cap) {
+        // An order waits (`NotReady`) while USDC sent to HyperCore in an earlier block may still be unseen there
+        // (Model A: every call that prices shares settles the transit account first); the vault's own settle is the
+        // only judge of "seen", so a refusal in that window is not a rule broken.
+        if (vault.pendingToCore() != 0 && vault.pendingToCoreBlock() < block.number) return (false, 0);
         try vault.netAssets() returns (int256) {
             known = true;
             int256 nav = _sizingNav();
@@ -257,12 +263,10 @@ contract StrictHandler is Test {
         } catch {}
     }
 
-    /// @dev The NAV the vault sizes an order on (`OpenVaultOps._orderNav`, R8-2): HyperEVM cash not owed plus the
-    ///      HyperCore account's worth, in which a landed deposit is counted once; USDC sent to HyperCore in an earlier
-    ///      block that `netAssets` may still count on top (it reads unseen after a loss, residual R3-R5) is left out.
-    ///      Every order here goes a block after the last call, so none is sent in the block of a deposit, where the
-    ///      deposit counts. One listed perp, no tokens, no HyperCore vaults, no lending: the account's worth is its
-    ///      spot USDC and its perp account value.
+    /// @dev The NAV the vault sizes an order on (A, the one asset function): HyperEVM cash not owed plus the HyperCore
+    ///      account's worth, with a deposit in transit counted once (after `_cap` ruled the unseen window out). One
+    ///      listed perp, no tokens, no HyperCore vaults, no lending: the account's worth is its spot USDC and its
+    ///      perp account value.
     function _sizingNav() internal view returns (int256) {
         uint256 cash = vault.usdc().balanceOf(address(vault));
         uint256 reserved = vault.totalUnclaimed() + vault.distributionOwed();

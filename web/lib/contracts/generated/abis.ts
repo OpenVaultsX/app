@@ -85,19 +85,6 @@ export const openVaultAbi = [
   },
   {
     "type": "function",
-    "name": "CLOSE_RETRY_BUFFER_BPS",
-    "inputs": [],
-    "outputs": [
-      {
-        "name": "",
-        "type": "uint256",
-        "internalType": "uint256"
-      }
-    ],
-    "stateMutability": "view"
-  },
-  {
-    "type": "function",
     "name": "DEAD_ADDRESS",
     "inputs": [],
     "outputs": [
@@ -112,6 +99,19 @@ export const openVaultAbi = [
   {
     "type": "function",
     "name": "DEAD_SHARES",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "DRAWDOWN_PEAK_CAP_BPS",
     "inputs": [],
     "outputs": [
       {
@@ -397,6 +397,58 @@ export const openVaultAbi = [
   },
   {
     "type": "function",
+    "name": "MAX_WITHDRAW_MARKETS",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "MAX_WITHDRAW_SLIPPAGE_BPS",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint16",
+        "internalType": "uint16"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "MIN_DEPOSIT_PRICE",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "MIN_WITHDRAW_SLIPPAGE_BPS",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint16",
+        "internalType": "uint16"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
     "name": "OPS",
     "inputs": [],
     "outputs": [
@@ -469,6 +521,32 @@ export const openVaultAbi = [
         "name": "",
         "type": "address",
         "internalType": "address"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "RESOLVED_STOPPED",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint8",
+        "internalType": "uint8"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "RESOLVED_UNFILLED",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint8",
+        "internalType": "uint8"
       }
     ],
     "stateMutability": "view"
@@ -815,92 +893,6 @@ export const openVaultAbi = [
   },
   {
     "type": "function",
-    "name": "closeCost",
-    "inputs": [
-      {
-        "name": "id",
-        "type": "uint256",
-        "internalType": "uint256"
-      }
-    ],
-    "outputs": [
-      {
-        "name": "",
-        "type": "tuple",
-        "internalType": "struct CloseCost",
-        "components": [
-          {
-            "name": "held",
-            "type": "uint128",
-            "internalType": "uint128"
-          },
-          {
-            "name": "sentBlock",
-            "type": "uint64",
-            "internalType": "uint64"
-          },
-          {
-            "name": "sentAt",
-            "type": "uint64",
-            "internalType": "uint64"
-          },
-          {
-            "name": "rawBase",
-            "type": "int128",
-            "internalType": "int128"
-          },
-          {
-            "name": "expected",
-            "type": "int128",
-            "internalType": "int128"
-          },
-          {
-            "name": "positions",
-            "type": "bytes32",
-            "internalType": "bytes32"
-          },
-          {
-            "name": "closeSends",
-            "type": "uint64",
-            "internalType": "uint64"
-          },
-          {
-            "name": "baseBlock",
-            "type": "uint64",
-            "internalType": "uint64"
-          },
-          {
-            "name": "keep",
-            "type": "uint120",
-            "internalType": "uint120"
-          },
-          {
-            "name": "sent",
-            "type": "bool",
-            "internalType": "bool"
-          },
-          {
-            "name": "spotBase",
-            "type": "uint128",
-            "internalType": "uint128"
-          },
-          {
-            "name": "sold",
-            "type": "uint120",
-            "internalType": "uint120"
-          },
-          {
-            "name": "perpSent",
-            "type": "bool",
-            "internalType": "bool"
-          }
-        ]
-      }
-    ],
-    "stateMutability": "view"
-  },
-  {
-    "type": "function",
     "name": "closeFeeBps",
     "inputs": [],
     "outputs": [
@@ -908,79 +900,6 @@ export const openVaultAbi = [
         "name": "",
         "type": "uint16",
         "internalType": "uint16"
-      }
-    ],
-    "stateMutability": "view"
-  },
-  {
-    "type": "function",
-    "name": "closeFor",
-    "inputs": [
-      {
-        "name": "",
-        "type": "uint256",
-        "internalType": "uint256"
-      },
-      {
-        "name": "",
-        "type": "uint32[]",
-        "internalType": "uint32[]"
-      }
-    ],
-    "outputs": [],
-    "stateMutability": "nonpayable"
-  },
-  {
-    "type": "function",
-    "name": "closeSends",
-    "inputs": [],
-    "outputs": [
-      {
-        "name": "",
-        "type": "uint64",
-        "internalType": "uint64"
-      }
-    ],
-    "stateMutability": "view"
-  },
-  {
-    "type": "function",
-    "name": "closeSlippageBps",
-    "inputs": [],
-    "outputs": [
-      {
-        "name": "",
-        "type": "uint16",
-        "internalType": "uint16"
-      }
-    ],
-    "stateMutability": "view"
-  },
-  {
-    "type": "function",
-    "name": "closedInRound",
-    "inputs": [
-      {
-        "name": "id",
-        "type": "uint256",
-        "internalType": "uint256"
-      },
-      {
-        "name": "asset",
-        "type": "uint32",
-        "internalType": "uint32"
-      }
-    ],
-    "outputs": [
-      {
-        "name": "",
-        "type": "uint32",
-        "internalType": "uint32"
-      },
-      {
-        "name": "",
-        "type": "bool",
-        "internalType": "bool"
       }
     ],
     "stateMutability": "view"
@@ -1529,11 +1448,6 @@ export const openVaultAbi = [
             "internalType": "uint16"
           },
           {
-            "name": "closeSlippageBps",
-            "type": "uint16",
-            "internalType": "uint16"
-          },
-          {
             "name": "priceBandBps",
             "type": "uint16",
             "internalType": "uint16"
@@ -1667,7 +1581,7 @@ export const openVaultAbi = [
   },
   {
     "type": "function",
-    "name": "lastCloseBlock",
+    "name": "lastEmergencyCloseAt",
     "inputs": [],
     "outputs": [
       {
@@ -1680,13 +1594,13 @@ export const openVaultAbi = [
   },
   {
     "type": "function",
-    "name": "lastEmergencyCloseAt",
+    "name": "lastFundsRequestAmount",
     "inputs": [],
     "outputs": [
       {
         "name": "",
-        "type": "uint64",
-        "internalType": "uint64"
+        "type": "uint256",
+        "internalType": "uint256"
       }
     ],
     "stateMutability": "view"
@@ -1707,19 +1621,6 @@ export const openVaultAbi = [
   {
     "type": "function",
     "name": "lastFundsRequestBlock",
-    "inputs": [],
-    "outputs": [
-      {
-        "name": "",
-        "type": "uint64",
-        "internalType": "uint64"
-      }
-    ],
-    "stateMutability": "view"
-  },
-  {
-    "type": "function",
-    "name": "lastOrderBlock",
     "inputs": [],
     "outputs": [
       {
@@ -1910,19 +1811,6 @@ export const openVaultAbi = [
   },
   {
     "type": "function",
-    "name": "measuring",
-    "inputs": [],
-    "outputs": [
-      {
-        "name": "",
-        "type": "uint256",
-        "internalType": "uint256"
-      }
-    ],
-    "stateMutability": "view"
-  },
-  {
-    "type": "function",
     "name": "minLeaderShareBps",
     "inputs": [],
     "outputs": [
@@ -2029,6 +1917,55 @@ export const openVaultAbi = [
   },
   {
     "type": "function",
+    "name": "openMarginBlock",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint64",
+        "internalType": "uint64"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "openMarginInBlock",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "openRound",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "id",
+        "type": "uint256",
+        "internalType": "uint256"
+      },
+      {
+        "name": "perpsWalked",
+        "type": "uint32",
+        "internalType": "uint32"
+      },
+      {
+        "name": "spotsWalked",
+        "type": "uint32",
+        "internalType": "uint32"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
     "name": "paidPerShare",
     "inputs": [],
     "outputs": [
@@ -2056,6 +1993,19 @@ export const openVaultAbi = [
   {
     "type": "function",
     "name": "peakPrice",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "pendingBurned",
     "inputs": [],
     "outputs": [
       {
@@ -2114,6 +2064,19 @@ export const openVaultAbi = [
         "name": "",
         "type": "uint64",
         "internalType": "uint64"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "pendingWithdrawals",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint256",
+        "internalType": "uint256"
       }
     ],
     "stateMutability": "view"
@@ -2221,11 +2184,6 @@ export const openVaultAbi = [
         "name": "",
         "type": "uint256",
         "internalType": "uint256"
-      },
-      {
-        "name": "",
-        "type": "uint32[]",
-        "internalType": "uint32[]"
       }
     ],
     "outputs": [],
@@ -2601,19 +2559,6 @@ export const openVaultAbi = [
   },
   {
     "type": "function",
-    "name": "totalHeld",
-    "inputs": [],
-    "outputs": [
-      {
-        "name": "",
-        "type": "uint256",
-        "internalType": "uint256"
-      }
-    ],
-    "stateMutability": "view"
-  },
-  {
-    "type": "function",
     "name": "totalOwed",
     "inputs": [],
     "outputs": [
@@ -2901,6 +2846,11 @@ export const openVaultAbi = [
       },
       {
         "name": "",
+        "type": "uint16",
+        "internalType": "uint16"
+      },
+      {
+        "name": "",
         "type": "uint32[]",
         "internalType": "uint32[]"
       }
@@ -2959,9 +2909,24 @@ export const openVaultAbi = [
             "internalType": "bool"
           },
           {
+            "name": "resolved",
+            "type": "bool",
+            "internalType": "bool"
+          },
+          {
             "name": "tried",
             "type": "bool",
             "internalType": "bool"
+          },
+          {
+            "name": "maxSlippageBps",
+            "type": "uint16",
+            "internalType": "uint16"
+          },
+          {
+            "name": "sentBlock",
+            "type": "uint64",
+            "internalType": "uint64"
           },
           {
             "name": "shares",
@@ -2984,6 +2949,11 @@ export const openVaultAbi = [
             "internalType": "uint256"
           },
           {
+            "name": "feeShares",
+            "type": "uint256",
+            "internalType": "uint256"
+          },
+          {
             "name": "closeNum",
             "type": "uint128",
             "internalType": "uint128"
@@ -2992,92 +2962,8 @@ export const openVaultAbi = [
             "name": "closeDen",
             "type": "uint128",
             "internalType": "uint128"
-          },
-          {
-            "name": "roundAt",
-            "type": "uint64",
-            "internalType": "uint64"
-          },
-          {
-            "name": "round",
-            "type": "uint32",
-            "internalType": "uint32"
           }
         ]
-      }
-    ],
-    "stateMutability": "view"
-  },
-  {
-    "type": "function",
-    "name": "withdrawals",
-    "inputs": [
-      {
-        "name": "id",
-        "type": "uint256",
-        "internalType": "uint256"
-      }
-    ],
-    "outputs": [
-      {
-        "name": "owner",
-        "type": "address",
-        "internalType": "address"
-      },
-      {
-        "name": "requestedAt",
-        "type": "uint64",
-        "internalType": "uint64"
-      },
-      {
-        "name": "paid",
-        "type": "bool",
-        "internalType": "bool"
-      },
-      {
-        "name": "tried",
-        "type": "bool",
-        "internalType": "bool"
-      },
-      {
-        "name": "shares",
-        "type": "uint256",
-        "internalType": "uint256"
-      },
-      {
-        "name": "price",
-        "type": "uint256",
-        "internalType": "uint256"
-      },
-      {
-        "name": "assets",
-        "type": "uint256",
-        "internalType": "uint256"
-      },
-      {
-        "name": "cumAssets",
-        "type": "uint256",
-        "internalType": "uint256"
-      },
-      {
-        "name": "closeNum",
-        "type": "uint128",
-        "internalType": "uint128"
-      },
-      {
-        "name": "closeDen",
-        "type": "uint128",
-        "internalType": "uint128"
-      },
-      {
-        "name": "roundAt",
-        "type": "uint64",
-        "internalType": "uint64"
-      },
-      {
-        "name": "round",
-        "type": "uint32",
-        "internalType": "uint32"
       }
     ],
     "stateMutability": "view"
@@ -3164,37 +3050,6 @@ export const openVaultAbi = [
     "inputs": [
       {
         "name": "price",
-        "type": "uint256",
-        "indexed": false,
-        "internalType": "uint256"
-      }
-    ],
-    "anonymous": false
-  },
-  {
-    "type": "event",
-    "name": "CloseCostSettled",
-    "inputs": [
-      {
-        "name": "id",
-        "type": "uint256",
-        "indexed": true,
-        "internalType": "uint256"
-      },
-      {
-        "name": "cost",
-        "type": "uint256",
-        "indexed": false,
-        "internalType": "uint256"
-      },
-      {
-        "name": "refund",
-        "type": "uint256",
-        "indexed": false,
-        "internalType": "uint256"
-      },
-      {
-        "name": "refundId",
         "type": "uint256",
         "indexed": false,
         "internalType": "uint256"
@@ -3347,6 +3202,31 @@ export const openVaultAbi = [
       },
       {
         "name": "assets",
+        "type": "uint256",
+        "indexed": false,
+        "internalType": "uint256"
+      }
+    ],
+    "anonymous": false
+  },
+  {
+    "type": "event",
+    "name": "DistributionFeePaid",
+    "inputs": [
+      {
+        "name": "holder",
+        "type": "address",
+        "indexed": true,
+        "internalType": "address"
+      },
+      {
+        "name": "leaderAssets",
+        "type": "uint256",
+        "indexed": false,
+        "internalType": "uint256"
+      },
+      {
+        "name": "platformAssets",
         "type": "uint256",
         "indexed": false,
         "internalType": "uint256"
@@ -3705,10 +3585,10 @@ export const openVaultAbi = [
         "internalType": "uint256"
       },
       {
-        "name": "round",
-        "type": "uint32",
+        "name": "done",
+        "type": "bool",
         "indexed": false,
-        "internalType": "uint32"
+        "internalType": "bool"
       }
     ],
     "anonymous": false
@@ -3866,6 +3746,49 @@ export const openVaultAbi = [
         "type": "uint256",
         "indexed": false,
         "internalType": "uint256"
+      }
+    ],
+    "anonymous": false
+  },
+  {
+    "type": "event",
+    "name": "WithdrawalResolved",
+    "inputs": [
+      {
+        "name": "id",
+        "type": "uint256",
+        "indexed": true,
+        "internalType": "uint256"
+      },
+      {
+        "name": "owner",
+        "type": "address",
+        "indexed": true,
+        "internalType": "address"
+      },
+      {
+        "name": "filledBps",
+        "type": "uint256",
+        "indexed": false,
+        "internalType": "uint256"
+      },
+      {
+        "name": "assets",
+        "type": "uint256",
+        "indexed": false,
+        "internalType": "uint256"
+      },
+      {
+        "name": "sharesReturned",
+        "type": "uint256",
+        "indexed": false,
+        "internalType": "uint256"
+      },
+      {
+        "name": "reason",
+        "type": "uint8",
+        "indexed": false,
+        "internalType": "uint8"
       }
     ],
     "anonymous": false
@@ -4145,6 +4068,17 @@ export const openVaultAbi = [
   },
   {
     "type": "error",
+    "name": "MarketBusy",
+    "inputs": [
+      {
+        "name": "asset",
+        "type": "uint32",
+        "internalType": "uint32"
+      }
+    ]
+  },
+  {
+    "type": "error",
     "name": "MarketNotAllowed",
     "inputs": [
       {
@@ -4249,6 +4183,17 @@ export const openVaultAbi = [
   },
   {
     "type": "error",
+    "name": "QueueOwed",
+    "inputs": [
+      {
+        "name": "missing",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ]
+  },
+  {
+    "type": "error",
     "name": "ReentrancyGuardReentrantCall",
     "inputs": []
   },
@@ -4308,6 +4253,17 @@ export const openVaultAbi = [
         "name": "minimum",
         "type": "uint256",
         "internalType": "uint256"
+      }
+    ]
+  },
+  {
+    "type": "error",
+    "name": "SlippageOutOfBounds",
+    "inputs": [
+      {
+        "name": "maxSlippageBps",
+        "type": "uint16",
+        "internalType": "uint16"
       }
     ]
   },
@@ -4491,45 +4447,6 @@ export const vaultFactoryAbi = [
   {
     "type": "function",
     "name": "MAX_CLOSE_FEE_BPS",
-    "inputs": [],
-    "outputs": [
-      {
-        "name": "",
-        "type": "uint16",
-        "internalType": "uint16"
-      }
-    ],
-    "stateMutability": "view"
-  },
-  {
-    "type": "function",
-    "name": "MAX_CLOSE_RETRY_DELAY",
-    "inputs": [],
-    "outputs": [
-      {
-        "name": "",
-        "type": "uint32",
-        "internalType": "uint32"
-      }
-    ],
-    "stateMutability": "view"
-  },
-  {
-    "type": "function",
-    "name": "MAX_CLOSE_SLIPPAGE_BPS",
-    "inputs": [],
-    "outputs": [
-      {
-        "name": "",
-        "type": "uint16",
-        "internalType": "uint16"
-      }
-    ],
-    "stateMutability": "view"
-  },
-  {
-    "type": "function",
-    "name": "MAX_CLOSE_SLIPPAGE_CAP_BPS",
     "inputs": [],
     "outputs": [
       {
@@ -4737,45 +4654,6 @@ export const vaultFactoryAbi = [
   },
   {
     "type": "function",
-    "name": "MIN_CLOSE_RETRY_DELAY",
-    "inputs": [],
-    "outputs": [
-      {
-        "name": "",
-        "type": "uint32",
-        "internalType": "uint32"
-      }
-    ],
-    "stateMutability": "view"
-  },
-  {
-    "type": "function",
-    "name": "MIN_CLOSE_SLIPPAGE_BPS",
-    "inputs": [],
-    "outputs": [
-      {
-        "name": "",
-        "type": "uint16",
-        "internalType": "uint16"
-      }
-    ],
-    "stateMutability": "view"
-  },
-  {
-    "type": "function",
-    "name": "MIN_CLOSE_SLIPPAGE_CAP_BPS",
-    "inputs": [],
-    "outputs": [
-      {
-        "name": "",
-        "type": "uint16",
-        "internalType": "uint16"
-      }
-    ],
-    "stateMutability": "view"
-  },
-  {
-    "type": "function",
     "name": "MIN_CORE_CREDIT_BLOCKS",
     "inputs": [],
     "outputs": [
@@ -4961,11 +4839,6 @@ export const vaultFactoryAbi = [
             "internalType": "uint16"
           },
           {
-            "name": "closeSlippageBps",
-            "type": "uint16",
-            "internalType": "uint16"
-          },
-          {
             "name": "priceBandBps",
             "type": "uint16",
             "internalType": "uint16"
@@ -5006,11 +4879,6 @@ export const vaultFactoryAbi = [
         "name": "seed",
         "type": "uint256",
         "internalType": "uint256"
-      },
-      {
-        "name": "referralCode",
-        "type": "bytes32",
-        "internalType": "bytes32"
       }
     ],
     "outputs": [
@@ -5072,11 +4940,6 @@ export const vaultFactoryAbi = [
             "internalType": "uint16"
           },
           {
-            "name": "closeSlippageBps",
-            "type": "uint16",
-            "internalType": "uint16"
-          },
-          {
             "name": "priceBandBps",
             "type": "uint16",
             "internalType": "uint16"
@@ -5117,6 +4980,11 @@ export const vaultFactoryAbi = [
         "name": "seed",
         "type": "uint256",
         "internalType": "uint256"
+      },
+      {
+        "name": "referralCode",
+        "type": "bytes32",
+        "internalType": "bytes32"
       }
     ],
     "outputs": [
@@ -5253,11 +5121,6 @@ export const vaultFactoryAbi = [
           },
           {
             "name": "maxCloseFeeBps",
-            "type": "uint16",
-            "internalType": "uint16"
-          },
-          {
-            "name": "maxCloseSlippageBps",
             "type": "uint16",
             "internalType": "uint16"
           },
@@ -5513,11 +5376,6 @@ export const vaultFactoryAbi = [
             "internalType": "uint16"
           },
           {
-            "name": "maxCloseSlippageBps",
-            "type": "uint16",
-            "internalType": "uint16"
-          },
-          {
             "name": "maxPriceBandBps",
             "type": "uint16",
             "internalType": "uint16"
@@ -5673,16 +5531,6 @@ export const vaultFactoryAbi = [
             "internalType": "uint16"
           },
           {
-            "name": "closeSlippageCapBps",
-            "type": "uint16",
-            "internalType": "uint16"
-          },
-          {
-            "name": "closeRetryDelay",
-            "type": "uint32",
-            "internalType": "uint32"
-          },
-          {
             "name": "maxTraderTtl",
             "type": "uint32",
             "internalType": "uint32"
@@ -5786,16 +5634,6 @@ export const vaultFactoryAbi = [
             "name": "takerFeeBps",
             "type": "uint16",
             "internalType": "uint16"
-          },
-          {
-            "name": "closeSlippageCapBps",
-            "type": "uint16",
-            "internalType": "uint16"
-          },
-          {
-            "name": "closeRetryDelay",
-            "type": "uint32",
-            "internalType": "uint32"
           },
           {
             "name": "maxTraderTtl",
@@ -5955,11 +5793,6 @@ export const vaultFactoryAbi = [
           },
           {
             "name": "maxCloseFeeBps",
-            "type": "uint16",
-            "internalType": "uint16"
-          },
-          {
-            "name": "maxCloseSlippageBps",
             "type": "uint16",
             "internalType": "uint16"
           },
@@ -6158,16 +5991,6 @@ export const vaultFactoryAbi = [
             "name": "takerFeeBps",
             "type": "uint16",
             "internalType": "uint16"
-          },
-          {
-            "name": "closeSlippageCapBps",
-            "type": "uint16",
-            "internalType": "uint16"
-          },
-          {
-            "name": "closeRetryDelay",
-            "type": "uint32",
-            "internalType": "uint32"
           },
           {
             "name": "maxTraderTtl",
@@ -6459,6 +6282,16 @@ export const feeRouterAbi = [
         "name": "minAssets",
         "type": "uint256",
         "internalType": "uint256"
+      },
+      {
+        "name": "maxSlippageBps",
+        "type": "uint16",
+        "internalType": "uint16"
+      },
+      {
+        "name": "markets",
+        "type": "uint32[]",
+        "internalType": "uint32[]"
       }
     ],
     "outputs": [
@@ -6723,6 +6556,13 @@ export const vaultAccountAbi = [
   },
   {
     "type": "function",
+    "name": "cancelPending",
+    "inputs": [],
+    "outputs": [],
+    "stateMutability": "nonpayable"
+  },
+  {
+    "type": "function",
     "name": "claim",
     "inputs": [],
     "outputs": [
@@ -6819,6 +6659,19 @@ export const vaultAccountAbi = [
   },
   {
     "type": "function",
+    "name": "pendingAmount",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint64",
+        "internalType": "uint64"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
     "name": "pendingTarget",
     "inputs": [],
     "outputs": [
@@ -6872,6 +6725,11 @@ export const vaultAccountAbi = [
         "name": "target",
         "type": "address",
         "internalType": "address"
+      },
+      {
+        "name": "usd",
+        "type": "uint64",
+        "internalType": "uint64"
       }
     ],
     "outputs": [],
@@ -6956,6 +6814,12 @@ export const vaultAccountAbi = [
         "type": "address",
         "indexed": true,
         "internalType": "address"
+      },
+      {
+        "name": "usd",
+        "type": "uint64",
+        "indexed": false,
+        "internalType": "uint64"
       }
     ],
     "anonymous": false
@@ -6963,6 +6827,25 @@ export const vaultAccountAbi = [
   {
     "type": "event",
     "name": "Invested",
+    "inputs": [
+      {
+        "name": "target",
+        "type": "address",
+        "indexed": true,
+        "internalType": "address"
+      },
+      {
+        "name": "usd",
+        "type": "uint64",
+        "indexed": false,
+        "internalType": "uint64"
+      }
+    ],
+    "anonymous": false
+  },
+  {
+    "type": "event",
+    "name": "PendingCancelled",
     "inputs": [
       {
         "name": "target",

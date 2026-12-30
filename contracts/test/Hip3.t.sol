@@ -144,7 +144,7 @@ contract Hip3Test is VaultTestBase {
         _mockDex(1000e6, 0);
         vm.recordLogs();
         vm.prank(alice);
-        vault.withdraw(shares, 0, new uint32[](0));
+        vault.withdraw(shares, 0, WITHDRAW_SLIPPAGE_BPS, new uint32[](0));
         Vm.Log[] memory logs = vm.getRecordedLogs();
         bool swept;
         for (uint256 i = 0; i < logs.length; i++) {

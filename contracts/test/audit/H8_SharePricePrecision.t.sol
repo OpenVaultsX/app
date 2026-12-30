@@ -19,7 +19,7 @@ import {VaultTestBase} from "../utils/VaultTestBase.sol";
 ///
 ///         Fix: deposits revert `VaultInsolvent` while the share price is below MIN_DEPOSIT_PRICE = 1e12 (1e-6 USDC
 ///         per share); the stored close fraction goes through SafeCast; deposit shares are
-///         `(net - entryFee) * supply / (nav + totalHeld + entryFee)`; the final price (and its 1-wei floor) is gone
+///         `(net - entryFee) * supply / (entryAssets + entryFee)`; the final price (and its 1-wei floor) is gone
 ///         with the distribution rounds.
 ///
 ///         The auditor's preparation now stops at its second loss: the leader's own redeposit is refused. From the
@@ -63,7 +63,6 @@ contract H8SharePricePrecisionTest is VaultTestBase {
         p.performanceFeeBps = 2000;
         p.entryFeeBps = 0;
         p.closeFeeBps = 0;
-        p.closeSlippageBps = 100;
         p.minLeaderShareBps = 0;
         p.maxDrawdownBps = 10_000;
         p.priceBandBps = 100;
@@ -90,7 +89,7 @@ contract H8SharePricePrecisionTest is VaultTestBase {
         uint256 before = usdc.balanceOf(who);
         uint256 all = vault.balanceOf(who);
         vm.prank(who);
-        uint256 id = vault.withdraw(all, 0, new uint32[](0));
+        uint256 id = vault.withdraw(all, 0, WITHDRAW_SLIPPAGE_BPS, new uint32[](0));
         assertTrue(_processUntilPaid(vault, id, new uint32[](0), 8), "paid");
         got = usdc.balanceOf(who) - before;
     }
@@ -225,7 +224,6 @@ contract H8SharePricePrecisionTest is VaultTestBase {
         p.closeFeeBps = 0;
         p.minLeaderShareBps = 0;
         p.lockupSeconds = 0;
-        p.closeSlippageBps = 100;
         p.maxDrawdownBps = 10_000;
         OpenVault agentVault = _createVault(p);
         _approveVault(agentVault, carol);
@@ -254,19 +252,15 @@ contract H8SharePricePrecisionTest is VaultTestBase {
         assertEq(sziBefore, 180_000e2);
 
         uint256 shares = agentVault.balanceOf(carol) * 3 / 10;
-        vm.prank(carol);
-        uint256 id = agentVault.withdraw(shares, 0, new uint32[](0));
-        Withdrawal memory w = agentVault.withdrawal(id);
-        assertFalse(w.paid);
-        assertEq(w.round, 1);
-        assertEq(uint256(w.closeNum), shares, "numerator stored whole");
-        assertEq(uint256(w.closeDen), supply, "denominator stored whole");
-
-        _nextBlocks(2);
         uint32[] memory markets = new uint32[](1);
         markets[0] = HYPE_PERP;
-        vm.prank(keeper);
-        agentVault.closeFor(id, markets);
+        vm.prank(carol);
+        uint256 id = agentVault.withdraw(shares, 0, WITHDRAW_SLIPPAGE_BPS, markets);
+        Withdrawal memory w = agentVault.withdrawal(id);
+        assertFalse(w.paid);
+        assertTrue(_closes(agentVault, id));
+        assertEq(uint256(w.closeNum), shares, "numerator stored whole");
+        assertEq(uint256(w.closeDen), supply, "denominator stored whole");
         _nextBlocks(2);
         int64 sziAfter = PrecompileLib.position(address(agentVault), HYPE_PERP).szi;
         uint256 closedBps = uint256(uint64(sziBefore - sziAfter)) * BPS / uint256(uint64(sziBefore));

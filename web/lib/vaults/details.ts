@@ -17,7 +17,6 @@ export const VAULT_DETAIL_READS = [
   'closeFeeBps',
   'minLeaderShareBps',
   'maxDrawdownBps',
-  'closeSlippageBps',
   'priceBandBps',
   'maxOrderNotionalBps',
   'builder',
@@ -50,7 +49,7 @@ export function parseVaultDetails(data: readonly Read[] | undefined): VaultDetai
   if (!data || data[2]?.status !== 'success') return null;
   const result = <T>(i: number, fallback: T) => (data[i]?.status === 'success' ? (data[i].result as T) : fallback);
   // The probe: only the referral platform's vaults keep the platform entry fee in millionths.
-  const referralPlatform = data[15]?.status === 'success';
+  const referralPlatform = data[14]?.status === 'success';
   return {
     name: result(0, ''),
     symbol: result(1, ''),
@@ -62,15 +61,14 @@ export function parseVaultDetails(data: readonly Read[] | undefined): VaultDetai
     closeFeeBps: result(7, 0),
     minLeaderShareBps: result(8, 0),
     maxDrawdownBps: result(9, 0),
-    closeSlippageBps: result(10, 0),
-    priceBandBps: result(11, 0),
-    maxOrderNotionalBps: result(12, 0),
-    builder: result(13, zeroAddress as Address),
-    markets: result<readonly [readonly number[], ...unknown[]] | null>(14, null)?.[0] ?? [],
+    priceBandBps: result(10, 0),
+    maxOrderNotionalBps: result(11, 0),
+    builder: result(12, zeroAddress as Address),
+    markets: result<readonly [readonly number[], ...unknown[]] | null>(13, null)?.[0] ?? [],
     // An earlier vault's fee in basis points, shown in the same unit (1 bp = 100 ppm).
-    platformEntryFeePpm: referralPlatform ? result(15, 0) : result(18, 0) * 100,
-    lockupSeconds: result(16, 0),
-    liquidityBufferBps: result(17, 0),
+    platformEntryFeePpm: referralPlatform ? result(14, 0) : result(17, 0) * 100,
+    lockupSeconds: result(15, 0),
+    liquidityBufferBps: result(16, 0),
     features: vaultFeatures(referralPlatform),
   };
 }

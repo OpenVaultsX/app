@@ -49,7 +49,7 @@ import {SafeBatchWriter} from "./SafeBatch.s.sol";
 ///      OWNER: the script prints its owner, and the deploy needs no call on FeeRouter or VaultAccountFactory.
 ///      Optional owner calls, written to the owner-calls batch (each checked here against the new factory first):
 ///      POST_BUILDER + POST_BUILDER_MAX_FEE_RATE (setBuilder), TUNABLE_MIN_WITHDRAWAL, TUNABLE_TAKER_FEE_BPS,
-///      TUNABLE_CLOSE_SLIPPAGE_CAP_BPS, TUNABLE_CLOSE_RETRY_DELAY, TUNABLE_MAX_TRADER_TTL, TUNABLE_CORE_CREDIT_BLOCKS,
+///      TUNABLE_MAX_TRADER_TTL, TUNABLE_CORE_CREDIT_BLOCKS,
 ///      TUNABLE_PLATFORM_TRADE_FEE_BPS (setTunables, when any differs from the default), OLD_FACTORY
 ///      (setCreationPaused(true) on it, in the batch of that factory's own owner, read on-chain; one already paused
 ///      is skipped; several separated by commas).
@@ -352,8 +352,7 @@ contract Deploy is SafeBatchWriter {
         require(!f.creationPaused(), "factory paused");
         PlatformTunables memory t = f.tunables();
         require(
-            t.minWithdrawal == 10e6 && t.takerFeeBps == 5 && t.closeSlippageCapBps == 300 && t.closeRetryDelay == 30
-                && t.maxTraderTtl == 180 days && t.coreCreditBlocks == 10
+            t.minWithdrawal == 10e6 && t.takerFeeBps == 5 && t.maxTraderTtl == 180 days && t.coreCreditBlocks == 10
                 && t.platformTradeFeeBps == cfg.platformTradeFeeBps,
             "factory tunables are not the defaults"
         );
@@ -480,13 +479,6 @@ contract Deploy is SafeBatchWriter {
                 vm.envOr("TUNABLE_MIN_WITHDRAWAL", uint256(current.minWithdrawal)), "TUNABLE_MIN_WITHDRAWAL"
             ),
             takerFeeBps: _u16(vm.envOr("TUNABLE_TAKER_FEE_BPS", uint256(current.takerFeeBps)), "TUNABLE_TAKER_FEE_BPS"),
-            closeSlippageCapBps: _u16(
-                vm.envOr("TUNABLE_CLOSE_SLIPPAGE_CAP_BPS", uint256(current.closeSlippageCapBps)),
-                "TUNABLE_CLOSE_SLIPPAGE_CAP_BPS"
-            ),
-            closeRetryDelay: _u32(
-                vm.envOr("TUNABLE_CLOSE_RETRY_DELAY", uint256(current.closeRetryDelay)), "TUNABLE_CLOSE_RETRY_DELAY"
-            ),
             maxTraderTtl: _u32(
                 vm.envOr("TUNABLE_MAX_TRADER_TTL", uint256(current.maxTraderTtl)), "TUNABLE_MAX_TRADER_TTL"
             ),
@@ -507,7 +499,6 @@ contract Deploy is SafeBatchWriter {
                 string.concat(
                     "setTunables(",
                     string.concat(vm.toString(t.minWithdrawal), ", ", vm.toString(t.takerFeeBps), ", "),
-                    string.concat(vm.toString(t.closeSlippageCapBps), ", ", vm.toString(t.closeRetryDelay), ", "),
                     string.concat(vm.toString(t.maxTraderTtl), ", ", vm.toString(t.coreCreditBlocks), ", "),
                     string.concat(vm.toString(t.platformTradeFeeBps), "); ")
                 )

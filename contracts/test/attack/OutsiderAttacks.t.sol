@@ -129,8 +129,8 @@ contract OutsiderAttacksTest is VaultTestBase {
 
         uint256 shares = vault.balanceOf(attacker);
         vm.prank(attacker);
-        uint256 id = vault.withdraw(shares, 0, new uint32[](0));
-        assertGt(vault.withdrawal(id).round, 0, "it had to close");
+        uint256 id = vault.withdraw(shares, 0, WITHDRAW_SLIPPAGE_BPS, new uint32[](0));
+        assertTrue(_closes(vault, id), "it had to close");
         // (Since review 2 its round waits for the leader's order just before to land, then goes out.)
         assertTrue(_processUntilPaid(vault, id, new uint32[](0), 12), "anyone gets it paid without a market list");
         assertTrue(vault.withdrawal(id).tried, "and it closed the vault's own market");
@@ -145,35 +145,20 @@ contract OutsiderAttacksTest is VaultTestBase {
     /// Agent mode keeps the caller's list (markets are open), but a request whose own round closed nothing while
     /// positions were open cannot stop the vault as overdue.
     function test_fixed_withdrawWithNoMarkets_agentCannotStopTheVault() public {
-        VaultParams memory p = _params(TradingMode.Agent);
-        p.maxDrawdownBps = 10_000;
-        OpenVault vault = _createVault(p);
-        _user(vault, attacker, 100e6);
-        _deposit(vault, attacker, 100e6);
-        _openHypeLong(vault, 216e8);
-
-        uint256 shares = vault.balanceOf(attacker);
-        vm.prank(attacker);
-        uint256 id = vault.withdraw(shares, 0, new uint32[](0));
-        assertGt(vault.withdrawal(id).round, 0, "it had to close");
-        assertFalse(vault.withdrawal(id).tried, "but listed no market");
-        _nextBlocks(2);
-        vault.processWithdrawal(id, new uint32[](0));
-        _nextBlocks(2);
-        assertFalse(_paid(vault, id));
-
-        vm.warp(block.timestamp + vault.WITHDRAWAL_GRACE());
-        vm.prank(attacker);
-        vm.expectRevert(IOpenVault.EmergencyConditionNotMet.selector);
-        vault.triggerEmergency(id, new uint32[](0), new uint32[](0), new uint64[](0));
-
-        // Anyone who lists the market gets it closed and paid.
+        OpenVault vault = _createVault(_params(TradingMode.Agent));
+        _deposit(vault, alice, 1000e6);
+        _openHypeLong(vault, 40e8);
+        uint256 shares = vault.balanceOf(alice) / 2;
+        // Review 11 (info ii): an Agent-mode request whose list closes nothing of the open positions is refused at
+        // the request. Before, it resolved in full at once with `tried` false, paid from free USDC only, and could
+        // never reach the overdue stop (nor, by the same flag, stop a healthy vault).
+        vm.prank(alice);
+        vm.expectRevert(IOpenVault.NothingToClose.selector);
+        vault.withdraw(shares, 0, WITHDRAW_SLIPPAGE_BPS, new uint32[](0));
+        uint256 id = _requestWithdrawal(vault, alice, shares, _hype());
+        assertTrue(vault.withdrawal(id).tried, "listed and closed");
         assertTrue(_processUntilPaid(vault, id, _hype(), 6));
     }
-
-    /*//////////////////////////////////////////////////////////////
-        4. Front-running the unclosed-withdrawal window
-    //////////////////////////////////////////////////////////////*/
 
     /// Was: the 10%/day "closes nothing" allowance was each holder's own, so a front-running withdrawal used up only
     /// the attacker's and the victim still closed nothing. Rule changed 2026-12-25 (no unclosed allowance): every
@@ -190,23 +175,23 @@ contract OutsiderAttacksTest is VaultTestBase {
         uint256 victimShares = 900e6 * 1e30 / vault.sharePrice();
         uint256 snap = vm.snapshotState();
         vm.prank(alice);
-        uint256 idA = vault.withdraw(victimShares, 0, _hype());
+        uint256 idA = vault.withdraw(victimShares, 0, WITHDRAW_SLIPPAGE_BPS, _hype());
         uint256 owedAlone = _owed(vault, idA);
-        assertEq(vault.withdrawal(idA).round, 1, "alone, the victim closes her share");
+        assertTrue(_closes(vault, idA), "alone, the victim closes her share");
         vm.revertToState(snap);
 
         // Front-run: ~1,000 USDC (10% of the attacker's own position); it closes the attacker's own share.
         uint256 frontShares = 1000e6 * 1e30 / vault.sharePrice();
         vm.prank(attacker);
-        uint256 idF = vault.withdraw(frontShares, 0, _hype());
-        assertEq(vault.withdrawal(idF).round, 1, "the front-runner closes its own share");
+        uint256 idF = vault.withdraw(frontShares, 0, WITHDRAW_SLIPPAGE_BPS, _hype());
+        assertTrue(_closes(vault, idF), "the front-runner closes its own share");
         vm.prank(alice);
-        uint256 idB = vault.withdraw(victimShares, 0, _hype());
+        uint256 idB = vault.withdraw(victimShares, 0, WITHDRAW_SLIPPAGE_BPS, _hype());
         uint256 owedAfter = _owed(vault, idB);
         emit log_named_uint("victim owed, alone", owedAlone);
         emit log_named_uint("victim owed, front-run", owedAfter);
         assertApproxEqRel(owedAfter, owedAlone, 0.0005e18, "the front-run barely moves the victim's charge");
-        assertEq(vault.withdrawal(idB).round, 1, "and she closes her own share as before");
+        assertTrue(_closes(vault, idB), "and she closes her own share as before");
     }
 
     /*//////////////////////////////////////////////////////////////
@@ -299,7 +284,7 @@ contract OutsiderAttacksTest is VaultTestBase {
         vault.checkpoint();
 
         vm.prank(alice);
-        uint256 id = vault.withdraw(shares / 20, 0, new uint32[](0));
+        uint256 id = vault.withdraw(shares / 20, 0, WITHDRAW_SLIPPAGE_BPS, new uint32[](0));
         assertTrue(_processUntilPaid(vault, id, new uint32[](0), 4), "withdrawals go on");
 
         vm.prank(leader);

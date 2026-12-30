@@ -5,7 +5,7 @@ import clsx from 'clsx';
 import { useTranslations } from 'next-intl';
 
 import { explorerUrl } from '@/lib/config/network';
-import { factoryConstants as F } from '@/lib/contracts/generated/constants';
+import { factoryConstants as F, vaultConstants as V } from '@/lib/contracts/generated/constants';
 
 import { usePlatformTunables } from '@/lib/hooks/usePlatformTunables';
 
@@ -87,7 +87,6 @@ const Terms: React.FC<Props> = ({ vault, details, stat }) => {
               )
             : null}
           {row(t('terms.close'), formatBps(details.closeFeeBps), t('terms.closeHelp'))}
-          {strict ? row(t('terms.slippage'), formatBps(details.closeSlippageBps), t('terms.slippageHelp')) : null}
           {row(
             t('terms.lockup'),
             details.lockupSeconds ? formatDuration(details.lockupSeconds) : t('terms.none'),
@@ -106,7 +105,7 @@ const Terms: React.FC<Props> = ({ vault, details, stat }) => {
                 t('terms.exposureHelp'),
               )
             : null}
-          {strict ? row(t('terms.band'), formatBps(details.priceBandBps), t('terms.bandHelp')) : null}
+          {strict ? row(t('terms.priceBand'), formatBps(details.priceBandBps), t('terms.priceBandHelp')) : null}
           {strict ? row(t('terms.order'), formatBps(details.maxOrderNotionalBps), t('terms.orderHelp')) : null}
           {strict ? row(t('terms.markets'), stat?.markets?.join(', ') || '—') : null}
           {row(t('terms.buffer'), formatBps(details.liquidityBufferBps), t('terms.bufferHelp'))}
@@ -144,23 +143,13 @@ const Terms: React.FC<Props> = ({ vault, details, stat }) => {
             tunables ? formatBps(tunables.takerFeeBps) : '—',
             t('terms.takerHelp', { min: formatBps(0), max: formatBps(Number(F.MAX_TAKER_FEE_BPS)) }),
           )}
-          {strict
-            ? row(
-                t('terms.slippageCap'),
-                tunables ? formatBps(tunables.closeSlippageCapBps) : '—',
-                t('terms.slippageCapHelp', {
-                  min: formatBps(Number(F.MIN_CLOSE_SLIPPAGE_CAP_BPS)),
-                  max: formatBps(Number(F.MAX_CLOSE_SLIPPAGE_CAP_BPS)),
-                }),
-              )
-            : null}
           {row(
-            t('terms.retry'),
-            tunables ? formatDuration(tunables.closeRetryDelay) : '—',
-            t('terms.retryHelp', {
-              min: formatDuration(Number(F.MIN_CLOSE_RETRY_DELAY)),
-              max: formatDuration(Number(F.MAX_CLOSE_RETRY_DELAY)),
+            t('terms.band'),
+            t('terms.bandValue', {
+              min: formatBps(Number(V.MIN_WITHDRAW_SLIPPAGE_BPS)),
+              max: formatBps(Number(V.MAX_WITHDRAW_SLIPPAGE_BPS)),
             }),
+            t('terms.bandHelp'),
           )}
           {row(
             t('terms.credit'),

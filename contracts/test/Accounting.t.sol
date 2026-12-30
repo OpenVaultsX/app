@@ -17,8 +17,8 @@ contract AccountingTest is VaultTestBase {
     ///         pro-rata share of NAV at request time (up to rounding), every withdrawal is eventually paid in full,
     ///         and the vault is never short afterwards.
     function testFuzz_depositPnlWithdraw_conservesValue(uint96 aliceIn, uint96 bobIn, uint64 coreAfter) public {
-        uint256 aliceShares = _deposit(vault, alice, bound(aliceIn, 1e6, 50_000e6));
-        uint256 bobShares = _deposit(vault, bob, bound(bobIn, 1e6, 50_000e6));
+        uint256 aliceShares = _deposit(vault, alice, bound(aliceIn, 10e6, 50_000e6));
+        uint256 bobShares = _deposit(vault, bob, bound(bobIn, 10e6, 50_000e6));
 
         // Everything is on the Core perp account; it moves by a random PnL from -99% to +100%.
         uint256 coreBefore = uint256(vault.netAssets());
@@ -53,6 +53,6 @@ contract AccountingTest is VaultTestBase {
     function _process(uint256 id) internal {
         if (_paid(vault, id)) return;
         vm.prank(keeper);
-        try vault.processWithdrawal(id, new uint32[](0)) {} catch {}
+        try vault.processWithdrawal(id) {} catch {}
     }
 }

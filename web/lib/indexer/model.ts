@@ -180,7 +180,6 @@ export type MoneyRow = {
 export type SuggestedAction = {
   kind:
     | 'processWithdrawal'
-    | 'closeFor'
     | 'recover'
     | 'reactivate'
     | 'prune'

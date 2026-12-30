@@ -90,6 +90,48 @@
   }
 }
 
+.band {
+  grid-template-columns: repeat(4, 1fr) 1.4fr;
+
+  button.on {
+    color: variables.$text;
+    border-color: variables.$textMuted;
+  }
+}
+
+.bandIn {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 28px;
+  padding: 0 8px;
+  border: 1px solid var(--app-line, #{variables.$border});
+  border-radius: variables.$radiusS;
+  background: variables.$surface;
+
+  &:focus-within {
+    border-color: variables.$textMuted;
+  }
+
+  input {
+    flex: 1;
+    min-width: 0;
+    width: 100%;
+    border: 0;
+    outline: 0;
+    background: none;
+    color: variables.$text;
+    font-family: var(--app-mono);
+    font-size: variables.$textSizeXS;
+    text-align: right;
+  }
+
+  span {
+    font-size: variables.$textSizeXS;
+    color: variables.$textMuted;
+  }
+}
+
 .msg {
   margin-top: variables.$space2;
   font-size: variables.$textSizeXS;
@@ -337,6 +379,14 @@
     border-color: variables.$accent;
     color: variables.$accent;
   }
+}
+
+.flowActions {
+  display: flex;
+  gap: variables.$space2;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: variables.$space2;
 }
 
 .flowBar {

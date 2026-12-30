@@ -15,8 +15,9 @@ Source: `src/VaultAccount.sol:21`
 |---|---|---|
 | `initialize(address)` | once, at creation, takes HYPE | — |
 | `invest(address, uint256, bool)` | — | Called by the factory in the same transaction that bridged `bridged` USDC to this account's perp balance. EVM->Core transfers land before CoreWriter actions of the same block, so the money goes into the vault right away (less HyperCore's account fee the first time). |
-| `setPending(address)` | — | First deposit: the factory bridged USDC that creates this account on HyperCore; it is put into `target` by `investPending` from the next block. |
-| `investPending()` | — | Puts the first deposit into the vault it was made for. Anyone can call it: the vault was chosen by the owner, and the money stays in the owner's account. |
+| `setPending(address, uint64)` | — | First deposit: the factory bridged USDC that creates this account on HyperCore; it is put into `target` by `investPending` from the next block.<br>`usd`: What this deposit brings (6 decimals, as bridged). |
+| `investPending()` | — | Puts the first deposit into the vault it was made for: at most what was queued (`pendingAmount`), as far as it is free. Anyone can call it: the vault was chosen by the owner, the amount by their deposit, and the money stays in the owner's account. USDC that reached the account otherwise is not touched. |
+| `cancelPending()` | — | The owner drops a first deposit's queued investment: the USDC stays free in the account for `collect`. |
 | `withdraw(address, uint64)` | — | Takes `fromVault` USD (6 decimals; 0 = everything) out of `target` into this account's perp balance. HyperCore runs a vault transfer a few seconds after the block, behind the block's other actions, so nothing here can move that money on: once it shows in `position`, `collect` sends it to HyperEVM. Reverts while Hyperliquid still locks the deposit, and for a part that would leave less than $5 in the vault, which HyperCore refuses (`most` is the largest part it takes). Everything (0) is asked as the equity of this block, and HyperCore takes only the exact equity of the moment it runs the transfer: while the vault holds positions that rarely matches and the transfer is dropped, with nothing lost (knowledge V7, risk R20). The owner then takes a part and the rest later. |
 | `collect()` | — | Sends this account's free USDC on HyperCore to this contract on HyperEVM; a block later `claim` pays it to the owner. Only the owner: a deposit on its way into a vault is free USDC too until its vault transfer runs, and anyone else could send it back. |
 | `claim()` | — | Pays every USDC this contract holds on HyperEVM to the owner. Anyone can call it; the money can only go to the owner. |
@@ -34,6 +35,7 @@ Source: `src/VaultAccount.sol:21`
 | `factory` | `address` | — |
 | `owner` | `address` | The depositor. The only address that can withdraw, and the only one money is ever sent to. |
 | `pendingTarget` | `address` | Hyperliquid vault the first deposit is for. HyperCore refuses actions from an account created in the same block, so that deposit only arrives; `investPending` puts it in from the next block. |
+| `pendingAmount` | `uint64` | What the first deposit(s) queued for `pendingTarget` (USD, 6 decimals, as bridged): `investPending` puts in at most this, so USDC that reaches the account later is the owner's to collect (issue #71; HyperCore's account fee comes off the credit, so at most that 1 USDC of later USDC can go in with it). |
 
 ## Events
 
@@ -41,8 +43,9 @@ Source: `src/VaultAccount.sol:21`
 |---|
 | `Claimed(uint256 amount)` |
 | `Collected(uint64 usd)` |
-| `InvestPending(address indexed target)` |
+| `InvestPending(address indexed target, uint64 usd)` |
 | `Invested(address indexed target, uint64 usd)` |
+| `PendingCancelled(address indexed target, uint64 usd)` |
 | `WithdrawalStarted(address indexed target, uint64 fromVault)` |
 
 ## Errors

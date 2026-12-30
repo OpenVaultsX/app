@@ -49,12 +49,12 @@ export type GasFinish = 'stopped' | 'funded' | 'done';
 export async function addGasAndFinish(
   calls: {
     fundCoreGas: (value: bigint) => Promise<unknown | null>;
-    processWithdrawal: (id: bigint, markets: readonly number[]) => Promise<unknown | null>;
+    processWithdrawal: (id: bigint) => Promise<unknown | null>;
   },
-  input: { id: bigint; markets: readonly number[]; topUp: bigint },
+  input: { id: bigint; topUp: bigint },
 ): Promise<GasFinish> {
   const funded = await calls.fundCoreGas(input.topUp);
   if (!funded) return 'stopped';
-  const processed = await calls.processWithdrawal(input.id, input.markets);
+  const processed = await calls.processWithdrawal(input.id);
   return processed ? 'done' : 'funded';
 }

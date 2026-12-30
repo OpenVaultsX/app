@@ -10,7 +10,7 @@ import {CoreSimulatorLib} from "@hyper-evm-lib/test/simulation/CoreSimulatorLib.
 
 import {OpenVault} from "../src/OpenVault.sol";
 import {IOpenVault} from "../src/interfaces/IOpenVault.sol";
-import {TradingMode, VaultParams} from "../src/types/VaultTypes.sol";
+import {TradingMode, VaultParams, Withdrawal} from "../src/types/VaultTypes.sol";
 import {VaultTestBase} from "./utils/VaultTestBase.sol";
 
 /// @notice The emergency stop closes everything at once, and `distribute` pays every holder at one final price.
@@ -191,32 +191,32 @@ contract EmergencyDistributionTest is VaultTestBase {
         _deposit(vault, alice, 1000e6);
         _openHypeLong(vault, 60e8);
         vm.prank(bob);
-        uint256 id = vault.withdraw(bobShares / 20, 0, new uint32[](0));
-        uint256 owed = vault.withdrawal(id).assets;
-        // Its worst-case closing cost: the leader's stop spoils the measurement (here its round still waits for the
-        // leader's order to land). Was: it came back to Bob in full; since review 2 an unmeasured round keeps the
-        // fixed estimate from everyone (`keep`) and the rest comes back (a refund record, paid first like a
-        // withdrawal; the distribution settles it before asking HyperCore for USDC).
-        uint256 held = vault.totalHeld() - vault.closeCost(id).keep;
+        uint256 id = vault.withdraw(bobShares / 20, 0, WITHDRAW_SLIPPAGE_BPS, new uint32[](0));
         assertFalse(vault.withdrawal(id).paid, "waits for its USDC");
-        // Since 2026-12-25 Bob's withdrawal closes its share: let that close land before the stop (the simulator does
-        // not hold a reduce-only close to what is left, as HyperCore does).
+        assertFalse(vault.withdrawal(id).resolved, "its closes have not been read yet");
+        uint256 bobShares20 = bobShares / 20;
+        // Bob's withdrawal closes its share; let that close land, then the leader stops the vault before the
+        // withdrawal resolved: the stop cancels it (the stop's closes take over) and Bob is paid with everyone.
         _nextBlocks(2);
         _stop(vault);
 
         vm.prank(alice);
         vm.expectRevert(IOpenVault.EmergencyActive.selector);
-        vault.withdraw(1, 0, new uint32[](0));
+        vault.withdraw(1, 0, WITHDRAW_SLIPPAGE_BPS, new uint32[](0));
 
         uint256 bobBefore = usdc.balanceOf(bob);
         _distributeAll(vault, 10);
-        assertTrue(vault.withdrawal(id).paid, "paid first");
+        Withdrawal memory w = vault.withdrawal(id);
+        assertTrue(w.resolved && w.paid && w.assets == 0, "cancelled by the stop");
+        assertEq(vault.balanceOf(bob), bobShares, "his shares are back");
+        assertEq(vault.pendingWithdrawals(), 0);
         assertApproxEqAbs(
             usdc.balanceOf(bob) - bobBefore,
-            owed + held + vault.balanceOf(bob) * vault.paidPerShare() / 1e30,
+            bobShares * vault.paidPerShare() / 1e30,
             3,
-            "its fixed amount and its hold, then its remaining shares' part of each round"
+            "all his shares' part of each round, like everyone's"
         );
+        bobShares20;
     }
 
     function test_distribute_crystallisesThePerformanceFee() public {

@@ -100,9 +100,8 @@ const Review: React.FC<Props> = (props) => {
   const lacks = usdcAmount(Math.ceil((draft.seedUsdc - (wallet.usdc ?? 0)) * 100) / 100);
   const instead = Math.floor(wallet.usdc ?? 0);
 
-  // The minimum share and the cash are said only when there are any; the price limit has a line of its own.
-  const said = (key: TermKey) =>
-    key === 'minLeaderSharePct' || key === 'liquidityBufferPct' ? draft[key] > 0 : key !== 'closeSlippagePct';
+  // The minimum share and the cash are said only when there are any.
+  const said = (key: TermKey) => (key === 'minLeaderSharePct' || key === 'liquidityBufferPct' ? draft[key] > 0 : true);
   const terms = TERM_KEYS.filter(said)
     .map((key) => text.terms[key])
     .join(', ');
@@ -220,7 +219,7 @@ const Review: React.FC<Props> = (props) => {
                 block="terms"
                 name={t('terms.title')}
                 value={capital(terms)}
-                note={t('review.closes', { slippage: percent(draft.closeSlippagePct) })}
+                note={t('review.closes')}
               />
               {strict && tunables && tunables.platformTradeFeeBps > 0 ? (
                 <div>

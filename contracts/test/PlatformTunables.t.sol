@@ -48,8 +48,6 @@ contract PlatformTunablesTest is VaultTestBase {
     function test_tunables_defaultsAreTheFormerConstants() public view {
         assertEq(defaults.minWithdrawal, 10e6);
         assertEq(defaults.takerFeeBps, 5);
-        assertEq(defaults.closeSlippageCapBps, 300);
-        assertEq(defaults.closeRetryDelay, 30 seconds);
         assertEq(defaults.maxTraderTtl, 180 days);
         assertEq(defaults.coreCreditBlocks, 10);
     }
@@ -77,18 +75,12 @@ contract PlatformTunablesTest is VaultTestBase {
     function test_tunables_eachWithinItsHardBounds() public {
         _bounds(0, factory.MIN_MIN_WITHDRAWAL(), factory.MAX_MIN_WITHDRAWAL(), "minWithdrawal");
         _bounds(1, 0, factory.MAX_TAKER_FEE_BPS(), "takerFeeBps");
-        _bounds(2, factory.MIN_CLOSE_SLIPPAGE_CAP_BPS(), factory.MAX_CLOSE_SLIPPAGE_CAP_BPS(), "closeSlippageCapBps");
-        _bounds(3, factory.MIN_CLOSE_RETRY_DELAY(), factory.MAX_CLOSE_RETRY_DELAY(), "closeRetryDelay");
         _bounds(4, factory.MIN_MAX_TRADER_TTL(), factory.MAX_MAX_TRADER_TTL(), "maxTraderTtl");
         _bounds(5, factory.MIN_CORE_CREDIT_BLOCKS(), factory.MAX_CORE_CREDIT_BLOCKS(), "coreCreditBlocks");
         // The bounds the design asked for.
         assertEq(factory.MIN_MIN_WITHDRAWAL(), 1e6);
         assertEq(factory.MAX_MIN_WITHDRAWAL(), 100e6);
         assertEq(factory.MAX_TAKER_FEE_BPS(), 20);
-        assertEq(factory.MIN_CLOSE_SLIPPAGE_CAP_BPS(), 100);
-        assertEq(factory.MAX_CLOSE_SLIPPAGE_CAP_BPS(), 500);
-        assertEq(factory.MIN_CLOSE_RETRY_DELAY(), 10 seconds);
-        assertEq(factory.MAX_CLOSE_RETRY_DELAY(), 10 minutes);
         assertEq(factory.MIN_MAX_TRADER_TTL(), 1 days);
         assertEq(factory.MAX_MAX_TRADER_TTL(), 180 days);
         assertEq(factory.MIN_CORE_CREDIT_BLOCKS(), 5);
@@ -99,8 +91,6 @@ contract PlatformTunablesTest is VaultTestBase {
         t = defaults;
         if (field == 0) t.minWithdrawal = uint32(v);
         else if (field == 1) t.takerFeeBps = uint16(v);
-        else if (field == 2) t.closeSlippageCapBps = uint16(v);
-        else if (field == 3) t.closeRetryDelay = uint32(v);
         else if (field == 4) t.maxTraderTtl = uint32(v);
         else t.coreCreditBlocks = uint16(v);
     }
@@ -109,8 +99,6 @@ contract PlatformTunablesTest is VaultTestBase {
         PlatformTunables memory t = factory.tunables();
         if (field == 0) return t.minWithdrawal;
         if (field == 1) return t.takerFeeBps;
-        if (field == 2) return t.closeSlippageCapBps;
-        if (field == 3) return t.closeRetryDelay;
         if (field == 4) return t.maxTraderTtl;
         return t.coreCreditBlocks;
     }
@@ -149,10 +137,10 @@ contract PlatformTunablesTest is VaultTestBase {
         _nextBlocks(11);
         vm.prank(alice);
         vm.expectRevert(abi.encodeWithSelector(IOpenVault.NotReady.selector, depositBlock + 30 + 1));
-        vault.withdraw(shares, 0, new uint32[](0));
+        vault.withdraw(shares, 0, WITHDRAW_SLIPPAGE_BPS, new uint32[](0));
         _nextBlocks(20);
         vm.prank(alice);
-        vault.withdraw(shares, 0, new uint32[](0));
+        vault.withdraw(shares, 0, WITHDRAW_SLIPPAGE_BPS, new uint32[](0));
     }
 
     /// @notice `minWithdrawal`: raised to 50 USDC, a 20 USDC withdrawal from an existing vault is refused; lowered to
@@ -163,10 +151,10 @@ contract PlatformTunablesTest is VaultTestBase {
         _set(_with(0, 50e6));
         vm.prank(alice);
         vm.expectRevert(abi.encodeWithSelector(IOpenVault.BelowMinimum.selector, 50e6));
-        vault.withdraw(shares / 50, 0, new uint32[](0));
+        vault.withdraw(shares / 50, 0, WITHDRAW_SLIPPAGE_BPS, new uint32[](0));
         _set(_with(0, 1e6));
         vm.prank(alice);
-        uint256 id = vault.withdraw(shares / 200, 0, new uint32[](0));
+        uint256 id = vault.withdraw(shares / 200, 0, WITHDRAW_SLIPPAGE_BPS, new uint32[](0));
         assertGt(vault.withdrawal(id).assets, 4e6);
     }
 
@@ -181,71 +169,10 @@ contract PlatformTunablesTest is VaultTestBase {
         uint256 price = vault.sharePrice();
         uint32[] memory hype = _hype();
         vm.prank(alice);
-        uint256 id = vault.withdraw(shares, 0, hype);
-        // 500 USD of HYPE: the 10 bps close fee and the 20 bps taker fee on her share of it.
-        uint256 fee = 500e6 * shares / supply * (10 + 20) / 10_000;
+        uint256 id = vault.withdraw(shares, 0, WITHDRAW_SLIPPAGE_BPS, hype);
+        // 500 USD of HYPE: her 2% band, the 10 bps close fee and the 20 bps taker fee on her share of it.
+        uint256 fee = 500e6 * shares / supply * (WITHDRAW_SLIPPAGE_BPS + 10 + 20) / 10_000;
         assertApproxEqAbs(vault.withdrawal(id).assets, shares * price / 1e30 - fee, 2);
-    }
-
-    /// @notice `closeSlippageCapBps`: a strict withdrawal's close is priced no further than the cap from the oracle:
-    ///         at the default 3% cap its 2% band applies (24.50); with the cap lowered to 1% the close goes at 24.75.
-    function test_existingVault_readsCloseSlippageCap() public {
-        OpenVault vault = _createVault(TradingMode.Strict);
-        _deposit(vault, alice, 1000e6);
-        _open(vault, HYPE_PERP, HYPE_ORACLE_RAW, 26e8, 40e8, true);
-        _nextBlocks(_creditBlocks() + 1);
-        uint256 shares = vault.balanceOf(alice) / 2;
-
-        uint256 snap = vm.snapshotState();
-        assertEq(_closeLimit(vault, shares), 24.5e8, "default cap: the vault's 2% band");
-        vm.revertToState(snap);
-        _set(_with(2, 100));
-        assertEq(_closeLimit(vault, shares), 24.75e8, "cap lowered to 1%");
-    }
-
-    /// @dev Alice withdraws `shares` (the round goes out in the call) and returns the limit of the close it sent.
-    function _closeLimit(OpenVault vault, uint256 shares) internal returns (uint64 limitPx) {
-        vm.recordLogs();
-        vm.prank(alice);
-        vault.withdraw(shares, 0, new uint32[](0));
-        Vm.Log[] memory logs = vm.getRecordedLogs();
-        for (uint256 i = 0; i < logs.length; i++) {
-            if (logs[i].emitter != CORE_WRITER || logs[i].topics[0] != RAW_ACTION) continue;
-            bytes memory data = abi.decode(logs[i].data, (bytes));
-            uint24 kind = uint24(uint8(data[1])) << 16 | uint24(uint8(data[2])) << 8 | uint24(uint8(data[3]));
-            if (kind != HLConstants.LIMIT_ORDER_ACTION) continue;
-            bytes memory args = new bytes(data.length - 4);
-            for (uint256 j = 0; j < args.length; j++) {
-                args[j] = data[j + 4];
-            }
-            (,, limitPx,,,,) = abi.decode(args, (uint32, bool, uint64, uint64, bool, uint8, uint128));
-        }
-        require(limitPx != 0, "no close sent");
-    }
-
-    /// @notice `closeRetryDelay`: raised to 10 minutes, a withdrawal's next closing round waits 10 minutes.
-    function test_existingVault_readsCloseRetryDelay() public {
-        OpenVault vault = _createVault(TradingMode.Agent);
-        uint256 shares = _deposit(vault, alice, 1000e6);
-        // 300 HYPE at 25 at 5x: most margin in use; an oracle at 30 keeps the closing sell above the book.
-        _open(vault, HYPE_PERP, HYPE_ORACLE_RAW, 26e8, 300e8, true);
-        _mockOraclePx(HYPE_PERP, 300_000);
-        uint32[] memory hype = _hype();
-        vm.prank(alice);
-        uint256 id = vault.withdraw(shares, 0, hype);
-        _settle(vault);
-        vault.processWithdrawal(id, new uint32[](0));
-        uint256 roundAt = vault.withdrawal(id).roundAt;
-        _set(_with(3, 10 minutes));
-
-        // (Since review 2 a retry also waits `coreCreditBlocks` after the last close: free USDC may not show it yet.)
-        _nextBlocks(_creditBlocks() + 1);
-        vm.warp(roundAt + 30 seconds);
-        vm.expectRevert(abi.encodeWithSelector(IOpenVault.NotReady.selector, roundAt + 10 minutes));
-        vault.closeFor(id, hype);
-        vm.warp(roundAt + 10 minutes);
-        vault.closeFor(id, hype);
-        assertEq(vault.withdrawal(id).round, 2, "the retry round once the new delay passed");
     }
 
     /// @notice `maxTraderTtl`: lowered to a day, an existing vault's leader cannot give a trading key two days.
@@ -324,8 +251,9 @@ contract PlatformTunablesTest is VaultTestBase {
     //////////////////////////////////////////////////////////////*/
 
     /// @notice A strict withdrawal of 5% of Alice's shares (about 50 USDC, far inside the free margin) closes its
-    ///         share of the position in the call, pays the close fee, holds back the worst case and gets back what the
-    ///         closes did not cost once measured. (Before 2026-12-25 it closed nothing and paid nothing.)
+    ///         share of the position in the call and pays the fixed closing charge: its band, the taker fee and the
+    ///         close fee on that share; once the close has landed the next call resolves it in full and pays it.
+    ///         (Before 2026-12-25 it closed nothing and paid nothing.)
     function test_smallStrictWithdrawal_closesItsShareAndPays() public {
         OpenVault vault = _createVault(TradingMode.Strict);
         _deposit(vault, alice, 1000e6);
@@ -340,27 +268,26 @@ contract PlatformTunablesTest is VaultTestBase {
         uint256 next = vault.nextWithdrawalId();
 
         vm.prank(alice);
-        uint256 id = vault.withdraw(shares, 0, new uint32[](0));
+        uint256 id = vault.withdraw(shares, 0, WITHDRAW_SLIPPAGE_BPS, new uint32[](0));
         Withdrawal memory w = vault.withdrawal(id);
-        assertEq(w.round, 1, "its share is closed");
-        // Close fee 10 bps kept; worst case 200 bps + 5 bps taker held back.
-        assertApproxEqAbs(w.assets, gross - notional * 10 / 10_000 - notional * 205 / 10_000, 2);
-        assertApproxEqAbs(vault.totalHeld(), notional * 205 / 10_000, 2);
-        _nextBlocks(2);
+        assertTrue(_closes(vault, id), "its share is closed");
+        // The charge: 200 bps band + 5 bps taker + 10 bps close fee on the slice, kept by the vault.
+        assertApproxEqAbs(w.assets, gross - notional * 215 / 10_000, 2);
+        _nextBlocks(_creditBlocks() + 1);
         assertEq(
             PrecompileLib.position(address(vault), HYPE_PERP).szi,
             before - int64(int256(uint256(uint64(before)) * shares / supply)),
             "its share sold"
         );
-        vault.processWithdrawal(id, new uint32[](0));
-        assertEq(vault.totalHeld(), 0, "measured");
-        assertEq(vault.nextWithdrawalId(), next + 2, "what the closes did not cost comes back");
+        vault.processWithdrawal(id);
+        assertTrue(_resolved(vault, id) && _paid(vault, id), "resolved in full and paid");
+        assertEq(vault.nextWithdrawalId(), next + 1, "no other record");
     }
 
-    /// @notice A withdrawal whose slice is under the exchange's 10 USD minimum sends no close: the position stays.
-    ///         Was: the close fee was still charged on that slice and the worst case held back until measured. Since
-    ///         the review fixes of 2026-12-25 (Info: no fee on notional no close touches) it pays neither: its amount
-    ///         is its gross worth and it starts no closing round.
+    /// @notice A withdrawal whose slice is under the exchange's 10 USD minimum sends no close: the position stays with
+    ///         the holders who remain, and the withdrawer pays the closing charge on the slice as if it were closed
+    ///         (outside finding #11: leaving in small parts costs the same as leaving at once); with nothing sent the
+    ///         withdrawal resolves in the call.
     function test_smallStrictWithdrawal_subTenDollarSliceSkipped() public {
         OpenVault vault = _createVault(TradingMode.Strict);
         _deposit(vault, alice, 1000e6);
@@ -370,20 +297,21 @@ contract PlatformTunablesTest is VaultTestBase {
         // About 15 USDC of a ~2,000 USDC vault: a 7.5 USD slice of the 1,000 USD position.
         uint256 shares = 15e6 * 1e30 / vault.sharePrice();
         uint256 gross = shares * vault.sharePrice() / 1e30;
+        uint256 slice = uint256(uint64(before)) * shares / vault.totalSupply() * HYPE_ORACLE_RAW;
+        assertLt(slice, 10e6, "under the minimum");
 
         vm.recordLogs();
         vm.prank(alice);
-        uint256 id = vault.withdraw(shares, 0, new uint32[](0));
-        assertEq(vault.totalHeld(), 0, "nothing held back");
-        assertEq(vault.withdrawal(id).assets, gross, "no close fee either");
-        assertEq(vault.withdrawal(id).round, 0, "no closing round");
+        uint256 id = vault.withdraw(shares, 0, WITHDRAW_SLIPPAGE_BPS, new uint32[](0));
+        assertApproxEqAbs(vault.withdrawal(id).assets, gross - slice * 215 / 10_000, 2, "charged as if closed");
+        assertTrue(_resolved(vault, id), "nothing to wait for");
         Vm.Log[] memory logs = vm.getRecordedLogs();
         for (uint256 i = 0; i < logs.length; i++) {
             if (logs[i].topics[0] != IOpenVault.Withdrawn.selector) continue;
             (,, uint256 closeNotional, uint256 closeFee,) =
                 abi.decode(logs[i].data, (uint256, uint256, uint256, uint256, uint256));
-            assertEq(closeNotional, 0);
-            assertEq(closeFee, 0);
+            assertEq(closeNotional, slice);
+            assertEq(closeFee, slice * 215 / 10_000);
         }
         _nextBlocks(2);
         assertEq(PrecompileLib.position(address(vault), HYPE_PERP).szi, before, "no close sent");

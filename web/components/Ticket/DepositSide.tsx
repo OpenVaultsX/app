@@ -12,6 +12,7 @@ import { DEPOSIT_PRICE_ROOM_BPS } from '@/lib/config/constants';
 import { openVaultAbi } from '@/lib/contracts';
 
 import { useNow } from '@/lib/hooks/useNow';
+import { usePlatformTunables } from '@/lib/hooks/usePlatformTunables';
 
 import { useStoredReferralCode } from '@/lib/hooks/useReferralCode';
 import { useCodeOwner, useReferralAccount } from '@/lib/hooks/useReferrals';
@@ -53,7 +54,16 @@ const DepositSide: React.FC<SideProps> = ({ vault, details, position, user, pric
     args: [state.leader],
     query: { refetchInterval: 15_000 },
   });
+  // Shares burned by withdrawals not resolved yet: the contract counts them with the supply (a cancelled part
+  // brings them back), so the cap does too.
+  const pendingBurned = useReadContract({
+    address: vault,
+    abi: openVaultAbi,
+    functionName: 'pendingBurned',
+    query: { refetchInterval: 15_000 },
+  });
   const now = useNow(60_000);
+  const tunables = usePlatformTunables();
   // The referral code the visitor arrived with goes with their first deposit (it sets their referrer for every
   // vault); once they have a referrer the deposit carries no code.
   const referral = useReferralAccount(user === zeroAddress ? undefined : user);
@@ -67,7 +77,10 @@ const DepositSide: React.FC<SideProps> = ({ vault, details, position, user, pric
 
   const value = parseAmount(amount, USDC_DECIMALS);
   const isLeader = sameAddress(user, state.leader);
-  const cap = leaderShares.data === undefined ? null : depositCapFor(details, leaderShares.data, isLeader);
+  const cap =
+    leaderShares.data === undefined
+      ? null
+      : depositCapFor(details, leaderShares.data, isLeader, pendingBurned.data ?? 0n);
   const closed = cap !== null && cap < MIN_USEFUL_DEPOSIT;
   const balance = position?.usdcBalance ?? 0n;
   const max = cap !== null && cap < balance ? cap : balance;
@@ -76,17 +89,22 @@ const DepositSide: React.FC<SideProps> = ({ vault, details, position, user, pric
   const quote = depositQuote({
     assets: value,
     price,
+    supply: state.totalSupply,
     entryFeeBps: details.entryFeeBps,
     platformEntryFeePpm: discounted ? 0 : details.platformEntryFeePpm,
   });
   const needsApproval = position ? value > position.usdcAllowance : true;
+  // The platform's minimum applies to deposits as to withdrawals (VaultFactory.tunables().minWithdrawal).
+  const belowMin = tunables !== undefined && value > 0n && value < tunables.minWithdrawal;
   const error = closed
     ? t('dep.closed', { pct: details.minLeaderShareBps / 100 })
     : cap !== null && value > cap && value <= balance
       ? t('dep.cap', { max: formatUsd(cap), pct: details.minLeaderShareBps / 100 })
       : user && value > balance
         ? t('dep.tooMuch', { balance: formatUsd(balance) })
-        : null;
+        : belowMin
+          ? t('dep.belowMin', { min: formatUsd(tunables.minWithdrawal) })
+          : null;
   const unlocks = details.lockupSeconds ? formatDay(now + details.lockupSeconds) : null;
 
   const submit = async () => {
@@ -199,7 +217,7 @@ const DepositSide: React.FC<SideProps> = ({ vault, details, position, user, pric
       <Button
         fullwidth
         className={styles.cta}
-        disabled={!user || value === 0n || value > max || closed || price === 0n}
+        disabled={!user || value === 0n || value > max || closed || belowMin || !tunables || price === 0n}
         loading={actions.pending}
         onClick={submit}
       >
