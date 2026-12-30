@@ -436,7 +436,7 @@ least; B has no floor and a 90-second lock-up.
 | createB       | W1 creates B without a code: lock-up 90 s                                                                             | `leaderReferrer` is still R (W1's binding on the router); the rest as createA                                                                                                                                                                                       |
 | depositsB     | D1 deposits 100, D2 30; D2 withdraws 10 after the lock-up                                                             | `SharesLocked` within the lock-up, also after `coreCreditBlocks`; D2 still referred by R without a code; 10 USDC paid                                                                                                                                                |
 | position      | W1 shorts 80 USD of the HYPE perp                                                                                     | filled whole; the fee as above                                                                                                                                                                                                                                       |
-| withdrawClose | D1 withdraws 40                                                                                                       | its share of the short is closed; every record paid, about 40 USDC received; the rounds and the measured cost are recorded (locally the model fills 10 lots per order, so a retry round is forced and checked)                                                      |
+| withdrawClose | D1 withdraws 40                                                                                                       | its share of the short is closed; every record paid, about 40 USDC received; the closing rounds and the measured cost are recorded. Retry rounds come only when free USDC is short of the payout, which a 3x-capped vault of this size never is; locally the model fills 10 of the 22 lots and the payout still does not wait |
 | fullExit      | D1 withdraws everything                                                                                               | no shares left, paid within 0.5% of the quote, the short reduced                                                                                                                                                                                                    |
 | marketsB      | every perp (12 USD, open and close) and the rest of the spot pairs                                                    | as marketsA                                                                                                                                                                                                                                                          |
 | stopB         | BTC, ETH and SOL longs next to the HYPE short, a resting buy; stop, rounds, `distribute`                             | as stopA                                                                                                                                                                                                                                                             |
@@ -479,7 +479,7 @@ cd web/scripts/mainnet-run
 python3 run_v3.py markets                           # refresh markets_v3.json from the public API (optional)
 python3 run_v3.py setup --leader <keystore>      # D1, D2, R in ~/.openvaults-run-v3; the budget; prints W1
 # send W1 the USDC and HYPE it printed, on HyperEVM
-python3 run_v3.py run --leader <keystore>        # about 90 minutes; asks the keystore password once
+python3 run_v3.py run --leader <keystore>        # about an hour; asks the keystore password once
 python3 run_v3.py export                            # docs/mainnet-runs/<date>.md
 ```
 
@@ -487,8 +487,9 @@ python3 run_v3.py export                            # docs/mainnet-runs/<date>.m
 from the first step that did not pass; a step that failed is run again only with `--retry`, once `run_v3.log` has
 been read, since some of its transactions may have gone through. `step NAME` runs one step; `status` lists them.
 
-The same run without money, about 60 minutes, on the local chain with the HyperCore model (prices from
-`markets_v3.json`):
+The same run without money, about 20 minutes, on the local chain with the HyperCore model (prices from
+`markets_v3.json`). It passed end to end on 2026-12-30; the model cannot show fill prices or price moves, so the
+market table's slippage column fills only on mainnet:
 
 ```sh
 python3 local.py                                    # first terminal, wait for "ready"
@@ -511,3 +512,4 @@ Look at `run_v3.log` and the run file first; the money can be taken out at any t
 | `STOPPED: … NotReady`                                            | a closing round's wait outlasted the 40 s the script gives it             | run the step again with `--retry`: `processWithdrawal` goes on where it was                                       |
 | `no positions and no saleable token balance left` fails          | the stop's closes did not fill in 8 rounds                                | `emergencyClose` by hand once a minute (the band widens hourly), then `step stopA`/`stopB` with `--retry`         |
 | `every holder was paid the same per share` fails                 | `distribute` paid someone differently                                     | a contract finding unless a holder had a gain (the performance fee); compare `Distributed` events                 |
+| `NOTE … the order activated the pair and the vault's own … joined the NAV` | the first buy on HYPE/USDC makes the vault's gas HYPE a tracked token; the fee's shares for that one order are priced on the NAV before it joined, less its unsellable part (about 1.5% more shares from W1) | expected once per vault; nobody else's price moves. Worth a line in the next review |
