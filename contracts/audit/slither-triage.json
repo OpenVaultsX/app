@@ -1,0 +1,1420 @@
+{
+  "schema": "openvaults-slither-triage/1",
+  "slither": "0.11.6",
+  "run": {
+    "commit": "bf2dc98b11b8ab22ff3011a959166c318a7fe5c7",
+    "fingerprint": "e9d8374f647800311ba63e6fa1da68661a762bfd8dba056dd4ef4882505c4117",
+    "record": "factory-v3",
+    "date": "2026-12-30",
+    "total": 312
+  },
+  "triagedAt": "2026-12-30",
+  "ids": "`<detector>:<Contract>.<member>:<hash>`, the hash being the first 12 hex digits of the SHA-256 of the detector, the impact and Slither's description with every line number removed (so an edit above a finding does not change its id; a change to the finding's own code does, and it shows as open). `contracts/script/audit/slither-triage.mjs ids <slither.json>` prints them for a run.",
+  "verdicts": {
+    "false-positive": "the pattern the detector looks for is not present, or cannot have the effect it warns of, here; the reason says why",
+    "accepted": "the pattern is real and intended; the reason gives the bound or the design reason",
+    "fixed": "the finding was real and the code changed; the reason names the change and the test",
+    "open": "found by a later run, not judged yet"
+  },
+  "detectors": {
+    "uninitialized-state": {
+      "impact": "High",
+      "triage": "each",
+      "summary": "Slither analyses each deployed contract on its own. OpenVaultBase holds the storage; OpenVault writes it in `initialize`, and OpenVaultQueue, OpenVaultOps, OpenVaultStop and OpenVaultHolders run on the same storage by delegatecall and have no initializer, so from each module's point of view a variable it only reads is never written. Every one of the 63 was checked for a write: 29 distinct variables are set in `OpenVault.initialize` (the factory calls it on the clone in the creation transaction), the other 13 are written on a path in a module or a linked library and their zero is the meaning the code starts from (no key, no lock, no round sent). None is never written. The same variable appears several times because the detector reports it once per module that reads it.",
+      "count": 63
+    },
+    "arbitrary-send-eth": {
+      "impact": "High",
+      "triage": "each",
+      "summary": "One finding, on the creation fee the factory forwards.",
+      "count": 1
+    },
+    "weak-prng": {
+      "impact": "High",
+      "triage": "each",
+      "summary": "One finding, on a modulo of the block time that is a position in the hour, not a random number.",
+      "count": 1
+    },
+    "incorrect-equality": {
+      "impact": "Medium",
+      "triage": "each",
+      "summary": "The detector looks for `balance == x` checks that a token sent in can break. None of the 25 compares a balance with a non-zero quantity: they are zero checks, block-number equalities (this block), sentinel return codes and counters only the contract writes. Where a balance is involved (`_payInOrder` after a stop, `_deployIdle`, `VaultAccount.claim`) a token sent in moves it off zero and down the path that pays or deploys more, which is what that path is for.",
+      "count": 25
+    },
+    "unused-return": {
+      "impact": "Medium",
+      "triage": "each",
+      "summary": "Seven of the twelve drop a tuple member the function has no use for. Four call a precompile for the revert alone: `PrecompileLib` reverts when the precompile's staticcall fails, so an unknown perp id, dex or vault stops the call there, and the values are not needed. One ignores `EnumerableSet.remove` on keys read from the same set in the same call. No failed call is silently ignored: the token transfers whose outcome matters (`_sendOrHold`, `_creditReferral`) read it, and a precompile failure reverts.",
+      "count": 12
+    },
+    "reentrancy-no-eth": {
+      "impact": "Medium",
+      "triage": "each",
+      "summary": "Every external call in the eight functions goes to one of: Circle's USDC (fixed at creation from `HLConstants.usdc()`, a plain ERC-20 without hooks, so a transfer to an attacker-chosen owner is still a call to the token, not to the owner); the ReferralRouter (fixed per vault at creation; `creditUsdc` credits a balance and calls nobody); CoreWriter (the HyperCore system contract, which queues an action and calls nobody back); the read precompiles (static); the vault's own `activate()`; and the linked libraries CoreOrders and CoreValuation (delegatecall into the vault's own code and storage, which Slither lists as external calls). None can be made to call back into the vault. Besides, every entry point that reaches these functions carries `nonReentrant`: the deposit variants, `withdraw`, `processWithdrawal`, `closeFor`, `distribute`, `deployToCore`, `triggerEmergency`, `emergencyClose`. The guard is OpenVaultBase's, so one guard covers all modules through delegatecall.",
+      "count": 8
+    },
+    "divide-before-multiply": {
+      "impact": "Medium",
+      "triage": "each",
+      "summary": "Three findings are on byte-mask constants whose division is exact (no precision lost). Four are deliberate floors: a price to a HyperCore tick, a token balance or an order size to whole lots. The magnitudes: prices are 1e8 x USD, token balances 10^weiDecimals wei per token, a lot is 10^(weiDecimals - szDecimals) wei, so the part a lot floor drops is under one lot, worth under price x 10^-szDecimals USD per token (a token priced 100,000 USD with szDecimals 5: under 1 USD). A tick floor drops under one tick, at most 1 bp of the price with 5 significant figures. Who bears it: the sub-lot rest is valued as `stuck`/`unsellable` and taken off the leaver's quote and the deposit solvency check, so a leaver forgoes at most their share of under one lot per token, which stays with the holders who remain; the holders who stay never pay out something the vault cannot sell. The tick rounding is in the direction that lets the order execute, inside the caller's band. None of this is a bug to fix: HyperCore refuses sizes and prices finer than these.",
+      "count": 7
+    },
+    "uninitialized-local": {
+      "impact": "Medium",
+      "triage": "each",
+      "summary": "Solidity zero-initialises locals. Each of the six is an accumulator or a value whose zero is the meaning the code relies on (no refund, no oracle, nothing recovered, nothing pruned); none is read on a path where zero would be a mistake.",
+      "count": 6
+    },
+    "timestamp": {
+      "impact": "Low",
+      "triage": "detector",
+      "verdict": "accepted",
+      "summary": "Lock-ups, delays, referral terms and the funding hour are measured in block time by design; the windows are tens of seconds to days, beyond what a validator can shift.",
+      "count": 27
+    },
+    "calls-loop": {
+      "impact": "Low",
+      "triage": "detector",
+      "verdict": "accepted",
+      "summary": "The calls in loops go to the precompiles, the factory, the router and USDC (platform or system contracts); every loop is bounded by a constant (MAX_ACTIVE, MAX_PER_CALL, ON_THE_SIDE, CLOSES_PER_CALL), which is how the walks fit a small block.",
+      "count": 21
+    },
+    "reentrancy-events": {
+      "impact": "Low",
+      "triage": "detector",
+      "verdict": "false-positive",
+      "summary": "Same callees as reentrancy-no-eth (USDC, the routers, CoreWriter, precompiles, linked libraries), none of which calls back; the entries are nonReentrant. An event after such a call misleads nobody.",
+      "count": 12
+    },
+    "reentrancy-benign": {
+      "impact": "Low",
+      "triage": "detector",
+      "verdict": "false-positive",
+      "summary": "Same callees as reentrancy-no-eth, none of which calls back; the entries are nonReentrant.",
+      "count": 9
+    },
+    "missing-zero-check": {
+      "impact": "Low",
+      "triage": "detector",
+      "verdict": "accepted",
+      "summary": "Owner-only setters and payout destinations the payee names. A zero builder means no builder (checked where it is used); a zero `to` on a payout would burn the payee's own money; the leader is the factory's caller and the account owner the factory's parameter, never zero. Zero is refused where a platform address matters (the routers in the factory's constructor and setFeeRouter).",
+      "count": 8
+    },
+    "shadowing-local": {
+      "impact": "Low",
+      "triage": "detector",
+      "verdict": "false-positive",
+      "summary": "The parameter `key` of four IReferralRouter functions shadows the interface's `key(string)` function: naming in an interface, no effect.",
+      "count": 4
+    },
+    "unused-state": {
+      "impact": "Informational",
+      "triage": "detector",
+      "verdict": "false-positive",
+      "summary": "Per-contract analysis again: OpenVaultBase constants and storage used by another module (ON_THE_SIDE in OpenVaultHolders, _walk and _roundSent in OpenVaultQueue, _dexMovedBlock in OpenVaultStop and so on) look unused from a module that does not read them. Each of the nine names is used.",
+      "count": 31
+    },
+    "low-level-calls": {
+      "impact": "Informational",
+      "triage": "detector",
+      "verdict": "accepted",
+      "summary": "Deliberate: USDC transfers whose refusal must not revert (`_sendOrHold`, `_creditReferral`), HYPE payouts, precompile reads that may fail (oracle, lending), and the delegatecall forwarder.",
+      "count": 10
+    },
+    "unindexed-event-address": {
+      "impact": "Informational",
+      "triage": "detector",
+      "verdict": "accepted",
+      "summary": "Owner-setting events on the factory and the registry; nothing filters them by address.",
+      "count": 5
+    },
+    "cyclomatic-complexity": {
+      "impact": "Informational",
+      "triage": "detector",
+      "verdict": "accepted",
+      "summary": "`recover`, `prune`, `_validate` and `_closeFor` branch over kinds and cases; each branch is short and covered by the suite.",
+      "count": 4
+    },
+    "naming-convention": {
+      "impact": "Informational",
+      "triage": "detector",
+      "verdict": "accepted",
+      "summary": "OPS, QUEUE, STOP and HOLDERS are immutables named like constants.",
+      "count": 4
+    },
+    "assembly": {
+      "impact": "Informational",
+      "triage": "detector",
+      "verdict": "accepted",
+      "summary": "`_delegate` is the usual delegatecall forwarder (memory-safe); `_scan` is a byte scan over a short string.",
+      "count": 2
+    },
+    "costly-loop": {
+      "impact": "Informational",
+      "triage": "detector",
+      "verdict": "accepted",
+      "summary": "A storage write per paid withdrawal or holder; the loops are bounded (MAX_PER_CALL, maxHolders).",
+      "count": 2
+    },
+    "missing-inheritance": {
+      "impact": "Informational",
+      "triage": "detector",
+      "verdict": "accepted",
+      "summary": "VaultFactory and VaultProfileRegistry implement the functions of interfaces the vaults and the site call through without declaring them; declaring them would change nothing deployed.",
+      "count": 2
+    },
+    "redundant-statements": {
+      "impact": "Informational",
+      "triage": "detector",
+      "verdict": "false-positive",
+      "summary": "`isBuy` at OpenVaultOps.sol:118 is an operand of a ternary (`perp ? !reduceOnly : isBuy`), which Slither's rewriting of ternaries reports as a bare statement.",
+      "count": 1
+    },
+    "constable-states": {
+      "impact": "Optimization",
+      "triage": "detector",
+      "verdict": "false-positive",
+      "summary": "The per-contract view once more: storage written in `OpenVault.initialize` or in another module looks constant from a module that only reads it. All 45 are written (checked variable by variable; the 29 from `initialize` are the same as in uninitialized-state).",
+      "count": 45
+    },
+    "cache-array-length": {
+      "impact": "Optimization",
+      "triage": "detector",
+      "verdict": "accepted",
+      "summary": "`_factories` in the registry is a list of a few entries; the saving is a few hundred gas per call.",
+      "count": 2
+    }
+  },
+  "findings": {
+    "arbitrary-send-eth:VaultFactory._createVault:ff6e4a987ef3": {
+      "detector": "arbitrary-send-eth",
+      "impact": "High",
+      "confidence": "Medium",
+      "contract": "VaultFactory",
+      "member": "_createVault",
+      "location": "src/VaultFactory.sol:309",
+      "verdict": "false-positive",
+      "reason": "Both destinations are the platform's: referralRouter is an immutable set in the constructor (VaultFactory.sol:133, 230; zero refused) and feeRouter is set by the owner only (setFeeRouter; zero refused). What is sent is the creation fee the caller paid in msg.value; the caller chooses only whether to create a vault. A referrer's part reaches the referrer only as a balance in ReferralRouter.creditHype, claimed by them later."
+    },
+    "weak-prng:OpenVaultQueue._baseline:c8c3c36c48f4": {
+      "detector": "weak-prng",
+      "impact": "High",
+      "confidence": "Medium",
+      "contract": "OpenVaultQueue",
+      "member": "_baseline",
+      "location": "src/OpenVaultQueue.sol:432",
+      "verdict": "false-positive",
+      "reason": "block.timestamp % 1 hours is the position in the funding hour, not a random draw: a closing-cost baseline is refused in the last 2 x coreCreditBlocks seconds of the hour, so a measured round cannot straddle the funding payment. A validator shifting the timestamp can only send the round out unmeasured, which keeps the fixed estimate (the conservative side)."
+    },
+    "uninitialized-state:OpenVaultBase.createdBlock:dabbeb713dac": {
+      "detector": "uninitialized-state",
+      "impact": "High",
+      "confidence": "High",
+      "contract": "OpenVaultBase",
+      "member": "createdBlock",
+      "location": "src/OpenVaultBase.sol:278",
+      "verdict": "false-positive",
+      "reason": "Set in OpenVault.initialize (OpenVault.sol:94), which the factory calls on the clone in the creation transaction; the modules run on that storage by delegatecall and have no initializer of their own, which is what the detector reads as never written."
+    },
+    "uninitialized-state:OpenVaultBase.maxOrderNotionalBps:ebbea6c8b388": {
+      "detector": "uninitialized-state",
+      "impact": "High",
+      "confidence": "High",
+      "contract": "OpenVaultBase",
+      "member": "maxOrderNotionalBps",
+      "location": "src/OpenVaultBase.sol:171",
+      "verdict": "false-positive",
+      "reason": "Set in OpenVault.initialize (OpenVault.sol:88), which the factory calls on the clone in the creation transaction; the modules run on that storage by delegatecall and have no initializer of their own, which is what the detector reads as never written."
+    },
+    "uninitialized-state:OpenVaultBase.leaderReferrerUntil:662ab7dc08b8": {
+      "detector": "uninitialized-state",
+      "impact": "High",
+      "confidence": "High",
+      "contract": "OpenVaultBase",
+      "member": "leaderReferrerUntil",
+      "location": "src/OpenVaultBase.sol:348",
+      "verdict": "false-positive",
+      "reason": "Set in OpenVault.initialize (OpenVault.sol:103), which the factory calls on the clone in the creation transaction; the modules run on that storage by delegatecall and have no initializer of their own, which is what the detector reads as never written."
+    },
+    "uninitialized-state:OpenVaultBase.mode:c1c9f6ed1850": {
+      "detector": "uninitialized-state",
+      "impact": "High",
+      "confidence": "High",
+      "contract": "OpenVaultBase",
+      "member": "mode",
+      "location": "src/OpenVaultBase.sol:163",
+      "verdict": "false-positive",
+      "reason": "Set in OpenVault.initialize (OpenVault.sol:80), which the factory calls on the clone in the creation transaction; the modules run on that storage by delegatecall and have no initializer of their own, which is what the detector reads as never written."
+    },
+    "uninitialized-state:OpenVaultBase.trader:94bf5806a3aa": {
+      "detector": "uninitialized-state",
+      "impact": "High",
+      "confidence": "High",
+      "contract": "OpenVaultBase",
+      "member": "trader",
+      "location": "src/OpenVaultBase.sol:185",
+      "verdict": "false-positive",
+      "reason": "Written by OpenVaultOps.setTrader (OpenVaultOps.sol:89); zero means no trading key, and _onlyTrader then admits the leader alone."
+    },
+    "uninitialized-state:OpenVaultBase.mode:317696304930": {
+      "detector": "uninitialized-state",
+      "impact": "High",
+      "confidence": "High",
+      "contract": "OpenVaultBase",
+      "member": "mode",
+      "location": "src/OpenVaultBase.sol:163",
+      "verdict": "false-positive",
+      "reason": "Set in OpenVault.initialize (OpenVault.sol:80), which the factory calls on the clone in the creation transaction; the modules run on that storage by delegatecall and have no initializer of their own, which is what the detector reads as never written."
+    },
+    "uninitialized-state:OpenVaultBase.lockupSeconds:070a2f3f07dc": {
+      "detector": "uninitialized-state",
+      "impact": "High",
+      "confidence": "High",
+      "contract": "OpenVaultBase",
+      "member": "lockupSeconds",
+      "location": "src/OpenVaultBase.sol:231",
+      "verdict": "false-positive",
+      "reason": "Set in OpenVault.initialize (OpenVault.sol:89), which the factory calls on the clone in the creation transaction; the modules run on that storage by delegatecall and have no initializer of their own, which is what the detector reads as never written."
+    },
+    "uninitialized-state:OpenVaultBase.traderExpiry:dfbf1f3b077f": {
+      "detector": "uninitialized-state",
+      "impact": "High",
+      "confidence": "High",
+      "contract": "OpenVaultBase",
+      "member": "traderExpiry",
+      "location": "src/OpenVaultBase.sol:186",
+      "verdict": "false-positive",
+      "reason": "Written by OpenVaultOps.setTrader (OpenVaultOps.sol:89) with the key; zero means no key."
+    },
+    "uninitialized-state:OpenVaultBase.usdc:a7f1ec6d3d49": {
+      "detector": "uninitialized-state",
+      "impact": "High",
+      "confidence": "High",
+      "contract": "OpenVaultBase",
+      "member": "usdc",
+      "location": "src/OpenVaultBase.sol:156",
+      "verdict": "false-positive",
+      "reason": "Set in OpenVault.initialize (OpenVault.sol:76), which the factory calls on the clone in the creation transaction; the modules run on that storage by delegatecall and have no initializer of their own, which is what the detector reads as never written."
+    },
+    "uninitialized-state:OpenVaultBase.leaderReferrer:a9ad6756be0f": {
+      "detector": "uninitialized-state",
+      "impact": "High",
+      "confidence": "High",
+      "contract": "OpenVaultBase",
+      "member": "leaderReferrer",
+      "location": "src/OpenVaultBase.sol:345",
+      "verdict": "false-positive",
+      "reason": "Set in OpenVault.initialize (OpenVault.sol:102), which the factory calls on the clone in the creation transaction; the modules run on that storage by delegatecall and have no initializer of their own, which is what the detector reads as never written."
+    },
+    "uninitialized-state:OpenVaultBase.drawdownLastSeenAt:3dbfa3b1292e": {
+      "detector": "uninitialized-state",
+      "impact": "High",
+      "confidence": "High",
+      "contract": "OpenVaultBase",
+      "member": "drawdownLastSeenAt",
+      "location": "src/OpenVaultBase.sol:263",
+      "verdict": "false-positive",
+      "reason": "Written by OpenVaultStop._drawdownConfirmed (OpenVaultStop.sol:80); read only once drawdownSeenAt is set."
+    },
+    "uninitialized-state:OpenVaultBase.lockedUntil:dcdc7c27da67": {
+      "detector": "uninitialized-state",
+      "impact": "High",
+      "confidence": "High",
+      "contract": "OpenVaultBase",
+      "member": "lockedUntil",
+      "location": "src/OpenVaultBase.sol:237",
+      "verdict": "false-positive",
+      "reason": "Written per holder by OpenVaultHolders._deposit (OpenVaultHolders.sol:143); zero means no lock."
+    },
+    "uninitialized-state:OpenVaultBase.minLeaderShareBps:7b56eb422a1f": {
+      "detector": "uninitialized-state",
+      "impact": "High",
+      "confidence": "High",
+      "contract": "OpenVaultBase",
+      "member": "minLeaderShareBps",
+      "location": "src/OpenVaultBase.sol:167",
+      "verdict": "false-positive",
+      "reason": "Set in OpenVault.initialize (OpenVault.sol:84), which the factory calls on the clone in the creation transaction; the modules run on that storage by delegatecall and have no initializer of their own, which is what the detector reads as never written."
+    },
+    "uninitialized-state:OpenVaultBase.feeRouter:95d602408726": {
+      "detector": "uninitialized-state",
+      "impact": "High",
+      "confidence": "High",
+      "contract": "OpenVaultBase",
+      "member": "feeRouter",
+      "location": "src/OpenVaultBase.sol:173",
+      "verdict": "false-positive",
+      "reason": "Set in OpenVault.initialize (OpenVault.sol:96), which the factory calls on the clone in the creation transaction; the modules run on that storage by delegatecall and have no initializer of their own, which is what the detector reads as never written."
+    },
+    "uninitialized-state:OpenVaultBase._restClosedInRound:f7b965de1c87": {
+      "detector": "uninitialized-state",
+      "impact": "High",
+      "confidence": "High",
+      "contract": "OpenVaultBase",
+      "member": "_restClosedInRound",
+      "location": "src/OpenVaultBase.sol:228",
+      "verdict": "false-positive",
+      "reason": "Written by OpenVaultQueue._sendCloses and _closeListed (OpenVaultQueue.sol:333, 379); zero means no round sent for the id."
+    },
+    "uninitialized-state:OpenVaultBase.platformFeeShareBps:54c4ff8a9d18": {
+      "detector": "uninitialized-state",
+      "impact": "High",
+      "confidence": "High",
+      "contract": "OpenVaultBase",
+      "member": "platformFeeShareBps",
+      "location": "src/OpenVaultBase.sol:174",
+      "verdict": "false-positive",
+      "reason": "Set in OpenVault.initialize (OpenVault.sol:97), which the factory calls on the clone in the creation transaction; the modules run on that storage by delegatecall and have no initializer of their own, which is what the detector reads as never written."
+    },
+    "uninitialized-state:OpenVaultBase.closeSlippageBps:9ac3e1cbef21": {
+      "detector": "uninitialized-state",
+      "impact": "High",
+      "confidence": "High",
+      "contract": "OpenVaultBase",
+      "member": "closeSlippageBps",
+      "location": "src/OpenVaultBase.sol:169",
+      "verdict": "false-positive",
+      "reason": "Set in OpenVault.initialize (OpenVault.sol:86), which the factory calls on the clone in the creation transaction; the modules run on that storage by delegatecall and have no initializer of their own, which is what the detector reads as never written."
+    },
+    "uninitialized-state:OpenVaultBase._vaultName:fd5a4c4dbeef": {
+      "detector": "uninitialized-state",
+      "impact": "High",
+      "confidence": "High",
+      "contract": "OpenVaultBase",
+      "member": "_vaultName",
+      "location": "src/OpenVaultBase.sol:160",
+      "verdict": "false-positive",
+      "reason": "Set in OpenVault.initialize (OpenVault.sol:78), which the factory calls on the clone in the creation transaction; the modules run on that storage by delegatecall and have no initializer of their own, which is what the detector reads as never written."
+    },
+    "uninitialized-state:OpenVaultBase.leader:d1fc27fd3b08": {
+      "detector": "uninitialized-state",
+      "impact": "High",
+      "confidence": "High",
+      "contract": "OpenVaultBase",
+      "member": "leader",
+      "location": "src/OpenVaultBase.sol:158",
+      "verdict": "false-positive",
+      "reason": "Set in OpenVault.initialize (OpenVault.sol:77), which the factory calls on the clone in the creation transaction; the modules run on that storage by delegatecall and have no initializer of their own, which is what the detector reads as never written."
+    },
+    "uninitialized-state:OpenVaultBase.leader:279ee8573abe": {
+      "detector": "uninitialized-state",
+      "impact": "High",
+      "confidence": "High",
+      "contract": "OpenVaultBase",
+      "member": "leader",
+      "location": "src/OpenVaultBase.sol:158",
+      "verdict": "false-positive",
+      "reason": "Set in OpenVault.initialize (OpenVault.sol:77), which the factory calls on the clone in the creation transaction; the modules run on that storage by delegatecall and have no initializer of their own, which is what the detector reads as never written."
+    },
+    "uninitialized-state:OpenVaultBase.depositBlock:4fe073cdfac9": {
+      "detector": "uninitialized-state",
+      "impact": "High",
+      "confidence": "High",
+      "contract": "OpenVaultBase",
+      "member": "depositBlock",
+      "location": "src/OpenVaultBase.sol:240",
+      "verdict": "false-positive",
+      "reason": "Written per holder by OpenVaultHolders._deposit (OpenVaultHolders.sol:144); zero means no deposit to wait for."
+    },
+    "uninitialized-state:OpenVaultBase.platformEntryFeePpm:b01fc608ee87": {
+      "detector": "uninitialized-state",
+      "impact": "High",
+      "confidence": "High",
+      "contract": "OpenVaultBase",
+      "member": "platformEntryFeePpm",
+      "location": "src/OpenVaultBase.sol:177",
+      "verdict": "false-positive",
+      "reason": "Set in OpenVault.initialize (OpenVault.sol:100), which the factory calls on the clone in the creation transaction; the modules run on that storage by delegatecall and have no initializer of their own, which is what the detector reads as never written."
+    },
+    "uninitialized-state:OpenVaultBase.feeRouter:254bc2bd052e": {
+      "detector": "uninitialized-state",
+      "impact": "High",
+      "confidence": "High",
+      "contract": "OpenVaultBase",
+      "member": "feeRouter",
+      "location": "src/OpenVaultBase.sol:173",
+      "verdict": "false-positive",
+      "reason": "Set in OpenVault.initialize (OpenVault.sol:96), which the factory calls on the clone in the creation transaction; the modules run on that storage by delegatecall and have no initializer of their own, which is what the detector reads as never written."
+    },
+    "uninitialized-state:OpenVaultBase.referralEntryShareBps:b19e721249a4": {
+      "detector": "uninitialized-state",
+      "impact": "High",
+      "confidence": "High",
+      "contract": "OpenVaultBase",
+      "member": "referralEntryShareBps",
+      "location": "src/OpenVaultBase.sol:346",
+      "verdict": "false-positive",
+      "reason": "Set in OpenVault.initialize (OpenVault.sol:104), which the factory calls on the clone in the creation transaction; the modules run on that storage by delegatecall and have no initializer of their own, which is what the detector reads as never written."
+    },
+    "uninitialized-state:OpenVaultBase.referralPerfShareBps:9b7221842bd1": {
+      "detector": "uninitialized-state",
+      "impact": "High",
+      "confidence": "High",
+      "contract": "OpenVaultBase",
+      "member": "referralPerfShareBps",
+      "location": "src/OpenVaultBase.sol:347",
+      "verdict": "false-positive",
+      "reason": "Set in OpenVault.initialize (OpenVault.sol:105), which the factory calls on the clone in the creation transaction; the modules run on that storage by delegatecall and have no initializer of their own, which is what the detector reads as never written."
+    },
+    "uninitialized-state:OpenVaultBase.usdc:edf13236a03c": {
+      "detector": "uninitialized-state",
+      "impact": "High",
+      "confidence": "High",
+      "contract": "OpenVaultBase",
+      "member": "usdc",
+      "location": "src/OpenVaultBase.sol:156",
+      "verdict": "false-positive",
+      "reason": "Set in OpenVault.initialize (OpenVault.sol:76), which the factory calls on the clone in the creation transaction; the modules run on that storage by delegatecall and have no initializer of their own, which is what the detector reads as never written."
+    },
+    "uninitialized-state:OpenVaultBase.factory:896ee8431111": {
+      "detector": "uninitialized-state",
+      "impact": "High",
+      "confidence": "High",
+      "contract": "OpenVaultBase",
+      "member": "factory",
+      "location": "src/OpenVaultBase.sol:157",
+      "verdict": "false-positive",
+      "reason": "Set in OpenVault.initialize (OpenVault.sol:75), which the factory calls on the clone in the creation transaction; the modules run on that storage by delegatecall and have no initializer of their own, which is what the detector reads as never written."
+    },
+    "uninitialized-state:OpenVaultBase.priceBandBps:c12df8d7fa4e": {
+      "detector": "uninitialized-state",
+      "impact": "High",
+      "confidence": "High",
+      "contract": "OpenVaultBase",
+      "member": "priceBandBps",
+      "location": "src/OpenVaultBase.sol:170",
+      "verdict": "false-positive",
+      "reason": "Set in OpenVault.initialize (OpenVault.sol:87), which the factory calls on the clone in the creation transaction; the modules run on that storage by delegatecall and have no initializer of their own, which is what the detector reads as never written."
+    },
+    "uninitialized-state:OpenVaultBase.mode:cd554e6104ea": {
+      "detector": "uninitialized-state",
+      "impact": "High",
+      "confidence": "High",
+      "contract": "OpenVaultBase",
+      "member": "mode",
+      "location": "src/OpenVaultBase.sol:163",
+      "verdict": "false-positive",
+      "reason": "Set in OpenVault.initialize (OpenVault.sol:80), which the factory calls on the clone in the creation transaction; the modules run on that storage by delegatecall and have no initializer of their own, which is what the detector reads as never written."
+    },
+    "uninitialized-state:OpenVaultBase.leader:169634c0e490": {
+      "detector": "uninitialized-state",
+      "impact": "High",
+      "confidence": "High",
+      "contract": "OpenVaultBase",
+      "member": "leader",
+      "location": "src/OpenVaultBase.sol:158",
+      "verdict": "false-positive",
+      "reason": "Set in OpenVault.initialize (OpenVault.sol:77), which the factory calls on the clone in the creation transaction; the modules run on that storage by delegatecall and have no initializer of their own, which is what the detector reads as never written."
+    },
+    "uninitialized-state:OpenVaultBase._walk:f717333d6066": {
+      "detector": "uninitialized-state",
+      "impact": "High",
+      "confidence": "High",
+      "contract": "OpenVaultBase",
+      "member": "_walk",
+      "location": "src/OpenVaultBase.sol:334",
+      "verdict": "false-positive",
+      "reason": "Written through its storage reference by CoreOrders._record (CoreOrders.sol:210) from closeRound; id zero means no round partly sent."
+    },
+    "uninitialized-state:OpenVaultBase.liquidityBufferBps:6d7a5a124655": {
+      "detector": "uninitialized-state",
+      "impact": "High",
+      "confidence": "High",
+      "contract": "OpenVaultBase",
+      "member": "liquidityBufferBps",
+      "location": "src/OpenVaultBase.sol:232",
+      "verdict": "false-positive",
+      "reason": "Set in OpenVault.initialize (OpenVault.sol:90), which the factory calls on the clone in the creation transaction; the modules run on that storage by delegatecall and have no initializer of their own, which is what the detector reads as never written."
+    },
+    "uninitialized-state:OpenVaultBase.feeRouter:6b0f12515ce8": {
+      "detector": "uninitialized-state",
+      "impact": "High",
+      "confidence": "High",
+      "contract": "OpenVaultBase",
+      "member": "feeRouter",
+      "location": "src/OpenVaultBase.sol:173",
+      "verdict": "false-positive",
+      "reason": "Set in OpenVault.initialize (OpenVault.sol:96), which the factory calls on the clone in the creation transaction; the modules run on that storage by delegatecall and have no initializer of their own, which is what the detector reads as never written."
+    },
+    "uninitialized-state:OpenVaultBase.referralRouter:4b445c44f74d": {
+      "detector": "uninitialized-state",
+      "impact": "High",
+      "confidence": "High",
+      "contract": "OpenVaultBase",
+      "member": "referralRouter",
+      "location": "src/OpenVaultBase.sol:344",
+      "verdict": "false-positive",
+      "reason": "Set in OpenVault.initialize (OpenVault.sol:101), which the factory calls on the clone in the creation transaction; the modules run on that storage by delegatecall and have no initializer of their own, which is what the detector reads as never written."
+    },
+    "uninitialized-state:OpenVaultBase.feeRouter:5feb4f2ccd5e": {
+      "detector": "uninitialized-state",
+      "impact": "High",
+      "confidence": "High",
+      "contract": "OpenVaultBase",
+      "member": "feeRouter",
+      "location": "src/OpenVaultBase.sol:173",
+      "verdict": "false-positive",
+      "reason": "Set in OpenVault.initialize (OpenVault.sol:96), which the factory calls on the clone in the creation transaction; the modules run on that storage by delegatecall and have no initializer of their own, which is what the detector reads as never written."
+    },
+    "uninitialized-state:OpenVaultBase.builder:26e5119da0d7": {
+      "detector": "uninitialized-state",
+      "impact": "High",
+      "confidence": "High",
+      "contract": "OpenVaultBase",
+      "member": "builder",
+      "location": "src/OpenVaultBase.sol:175",
+      "verdict": "false-positive",
+      "reason": "Set in OpenVault.initialize (OpenVault.sol:98), which the factory calls on the clone in the creation transaction; the modules run on that storage by delegatecall and have no initializer of their own, which is what the detector reads as never written."
+    },
+    "uninitialized-state:OpenVaultBase.entryPrice:864799c2f3af": {
+      "detector": "uninitialized-state",
+      "impact": "High",
+      "confidence": "High",
+      "contract": "OpenVaultBase",
+      "member": "entryPrice",
+      "location": "src/OpenVaultBase.sol:190",
+      "verdict": "false-positive",
+      "reason": "Written per holder at every deposit and share fee (OpenVaultHolders.sol:140, OpenVaultQueue.sol:163, OpenVaultOps.sol:200); a holder without one holds no shares."
+    },
+    "uninitialized-state:OpenVaultBase.maxExposureBps:08871eec8864": {
+      "detector": "uninitialized-state",
+      "impact": "High",
+      "confidence": "High",
+      "contract": "OpenVaultBase",
+      "member": "maxExposureBps",
+      "location": "src/OpenVaultBase.sol:235",
+      "verdict": "false-positive",
+      "reason": "Set in OpenVault.initialize (OpenVault.sol:91), which the factory calls on the clone in the creation transaction; the modules run on that storage by delegatecall and have no initializer of their own, which is what the detector reads as never written."
+    },
+    "uninitialized-state:OpenVaultBase.platformFeeShareBps:ff6c827f5b35": {
+      "detector": "uninitialized-state",
+      "impact": "High",
+      "confidence": "High",
+      "contract": "OpenVaultBase",
+      "member": "platformFeeShareBps",
+      "location": "src/OpenVaultBase.sol:174",
+      "verdict": "false-positive",
+      "reason": "Set in OpenVault.initialize (OpenVault.sol:97), which the factory calls on the clone in the creation transaction; the modules run on that storage by delegatecall and have no initializer of their own, which is what the detector reads as never written."
+    },
+    "uninitialized-state:OpenVaultBase.performanceFeeBps:a5cb8d15da28": {
+      "detector": "uninitialized-state",
+      "impact": "High",
+      "confidence": "High",
+      "contract": "OpenVaultBase",
+      "member": "performanceFeeBps",
+      "location": "src/OpenVaultBase.sol:164",
+      "verdict": "false-positive",
+      "reason": "Set in OpenVault.initialize (OpenVault.sol:81), which the factory calls on the clone in the creation transaction; the modules run on that storage by delegatecall and have no initializer of their own, which is what the detector reads as never written."
+    },
+    "uninitialized-state:OpenVaultBase._restClosedInRound:fe7158d6b150": {
+      "detector": "uninitialized-state",
+      "impact": "High",
+      "confidence": "High",
+      "contract": "OpenVaultBase",
+      "member": "_restClosedInRound",
+      "location": "src/OpenVaultBase.sol:228",
+      "verdict": "false-positive",
+      "reason": "Written by OpenVaultQueue._sendCloses and _closeListed (OpenVaultQueue.sol:333, 379); zero means no round sent for the id."
+    },
+    "uninitialized-state:OpenVaultBase._closedInRound:8918b288a125": {
+      "detector": "uninitialized-state",
+      "impact": "High",
+      "confidence": "High",
+      "contract": "OpenVaultBase",
+      "member": "_closedInRound",
+      "location": "src/OpenVaultBase.sol:227",
+      "verdict": "false-positive",
+      "reason": "Written by OpenVaultQueue._closeListed (OpenVaultQueue.sol:373); zero means not closed in any round."
+    },
+    "uninitialized-state:OpenVaultBase.createdBlock:0e9869a3bf27": {
+      "detector": "uninitialized-state",
+      "impact": "High",
+      "confidence": "High",
+      "contract": "OpenVaultBase",
+      "member": "createdBlock",
+      "location": "src/OpenVaultBase.sol:278",
+      "verdict": "false-positive",
+      "reason": "Set in OpenVault.initialize (OpenVault.sol:94), which the factory calls on the clone in the creation transaction; the modules run on that storage by delegatecall and have no initializer of their own, which is what the detector reads as never written."
+    },
+    "uninitialized-state:OpenVaultBase.entryFeeBps:eba14f92d3aa": {
+      "detector": "uninitialized-state",
+      "impact": "High",
+      "confidence": "High",
+      "contract": "OpenVaultBase",
+      "member": "entryFeeBps",
+      "location": "src/OpenVaultBase.sol:165",
+      "verdict": "false-positive",
+      "reason": "Set in OpenVault.initialize (OpenVault.sol:82), which the factory calls on the clone in the creation transaction; the modules run on that storage by delegatecall and have no initializer of their own, which is what the detector reads as never written."
+    },
+    "uninitialized-state:OpenVaultBase.maxDrawdownBps:c0c14033597f": {
+      "detector": "uninitialized-state",
+      "impact": "High",
+      "confidence": "High",
+      "contract": "OpenVaultBase",
+      "member": "maxDrawdownBps",
+      "location": "src/OpenVaultBase.sol:168",
+      "verdict": "false-positive",
+      "reason": "Set in OpenVault.initialize (OpenVault.sol:85), which the factory calls on the clone in the creation transaction; the modules run on that storage by delegatecall and have no initializer of their own, which is what the detector reads as never written."
+    },
+    "uninitialized-state:OpenVaultBase.performanceFeeBps:e8292b91017a": {
+      "detector": "uninitialized-state",
+      "impact": "High",
+      "confidence": "High",
+      "contract": "OpenVaultBase",
+      "member": "performanceFeeBps",
+      "location": "src/OpenVaultBase.sol:164",
+      "verdict": "false-positive",
+      "reason": "Set in OpenVault.initialize (OpenVault.sol:81), which the factory calls on the clone in the creation transaction; the modules run on that storage by delegatecall and have no initializer of their own, which is what the detector reads as never written."
+    },
+    "uninitialized-state:OpenVaultBase.builderMaxFeeRate:3d882e03b7c9": {
+      "detector": "uninitialized-state",
+      "impact": "High",
+      "confidence": "High",
+      "contract": "OpenVaultBase",
+      "member": "builderMaxFeeRate",
+      "location": "src/OpenVaultBase.sol:176",
+      "verdict": "false-positive",
+      "reason": "Set in OpenVault.initialize (OpenVault.sol:99), which the factory calls on the clone in the creation transaction; the modules run on that storage by delegatecall and have no initializer of their own, which is what the detector reads as never written."
+    },
+    "uninitialized-state:OpenVaultBase.minLeaderShareBps:7dc3b001b3d3": {
+      "detector": "uninitialized-state",
+      "impact": "High",
+      "confidence": "High",
+      "contract": "OpenVaultBase",
+      "member": "minLeaderShareBps",
+      "location": "src/OpenVaultBase.sol:167",
+      "verdict": "false-positive",
+      "reason": "Set in OpenVault.initialize (OpenVault.sol:84), which the factory calls on the clone in the creation transaction; the modules run on that storage by delegatecall and have no initializer of their own, which is what the detector reads as never written."
+    },
+    "uninitialized-state:OpenVaultBase.factory:a597889499d8": {
+      "detector": "uninitialized-state",
+      "impact": "High",
+      "confidence": "High",
+      "contract": "OpenVaultBase",
+      "member": "factory",
+      "location": "src/OpenVaultBase.sol:157",
+      "verdict": "false-positive",
+      "reason": "Set in OpenVault.initialize (OpenVault.sol:75), which the factory calls on the clone in the creation transaction; the modules run on that storage by delegatecall and have no initializer of their own, which is what the detector reads as never written."
+    },
+    "uninitialized-state:OpenVaultBase.referralPerfShareBps:97c7d94a6dcc": {
+      "detector": "uninitialized-state",
+      "impact": "High",
+      "confidence": "High",
+      "contract": "OpenVaultBase",
+      "member": "referralPerfShareBps",
+      "location": "src/OpenVaultBase.sol:347",
+      "verdict": "false-positive",
+      "reason": "Set in OpenVault.initialize (OpenVault.sol:105), which the factory calls on the clone in the creation transaction; the modules run on that storage by delegatecall and have no initializer of their own, which is what the detector reads as never written."
+    },
+    "uninitialized-state:OpenVaultBase.lockedUntil:d6712d8e9db0": {
+      "detector": "uninitialized-state",
+      "impact": "High",
+      "confidence": "High",
+      "contract": "OpenVaultBase",
+      "member": "lockedUntil",
+      "location": "src/OpenVaultBase.sol:237",
+      "verdict": "false-positive",
+      "reason": "Written per holder by OpenVaultHolders._deposit (OpenVaultHolders.sol:143); zero means no lock."
+    },
+    "uninitialized-state:OpenVaultBase.referralRouter:dc93ba0158ff": {
+      "detector": "uninitialized-state",
+      "impact": "High",
+      "confidence": "High",
+      "contract": "OpenVaultBase",
+      "member": "referralRouter",
+      "location": "src/OpenVaultBase.sol:344",
+      "verdict": "false-positive",
+      "reason": "Set in OpenVault.initialize (OpenVault.sol:101), which the factory calls on the clone in the creation transaction; the modules run on that storage by delegatecall and have no initializer of their own, which is what the detector reads as never written."
+    },
+    "uninitialized-state:OpenVaultBase.mode:fa76db4a49b1": {
+      "detector": "uninitialized-state",
+      "impact": "High",
+      "confidence": "High",
+      "contract": "OpenVaultBase",
+      "member": "mode",
+      "location": "src/OpenVaultBase.sol:163",
+      "verdict": "false-positive",
+      "reason": "Set in OpenVault.initialize (OpenVault.sol:80), which the factory calls on the clone in the creation transaction; the modules run on that storage by delegatecall and have no initializer of their own, which is what the detector reads as never written."
+    },
+    "uninitialized-state:OpenVaultBase.distributionOwed:15bd9950ef85": {
+      "detector": "uninitialized-state",
+      "impact": "High",
+      "confidence": "High",
+      "contract": "OpenVaultBase",
+      "member": "distributionOwed",
+      "location": "src/OpenVaultBase.sol:303",
+      "verdict": "false-positive",
+      "reason": "Written by OpenVaultHolders._newRound and distribute (OpenVaultHolders.sol:260, 201); zero before the first distribution round."
+    },
+    "uninitialized-state:OpenVaultBase.lockedUntil:ce25439e5f2c": {
+      "detector": "uninitialized-state",
+      "impact": "High",
+      "confidence": "High",
+      "contract": "OpenVaultBase",
+      "member": "lockedUntil",
+      "location": "src/OpenVaultBase.sol:237",
+      "verdict": "false-positive",
+      "reason": "Written per holder by OpenVaultHolders._deposit (OpenVaultHolders.sol:143); zero means no lock."
+    },
+    "uninitialized-state:OpenVaultBase.closeSends:f696e9dc0528": {
+      "detector": "uninitialized-state",
+      "impact": "High",
+      "confidence": "High",
+      "contract": "OpenVaultBase",
+      "member": "closeSends",
+      "location": "src/OpenVaultBase.sol:285",
+      "verdict": "false-positive",
+      "reason": "A counter, incremented by OpenVaultQueue._sendCloses and OpenVaultStop._closeStep (OpenVaultQueue.sol:346, OpenVaultStop.sol:145)."
+    },
+    "uninitialized-state:OpenVaultBase.referralTradeShareBps:0e2127b0ce6f": {
+      "detector": "uninitialized-state",
+      "impact": "High",
+      "confidence": "High",
+      "contract": "OpenVaultBase",
+      "member": "referralTradeShareBps",
+      "location": "src/OpenVaultBase.sol:349",
+      "verdict": "false-positive",
+      "reason": "Set in OpenVault.initialize (OpenVault.sol:106), which the factory calls on the clone in the creation transaction; the modules run on that storage by delegatecall and have no initializer of their own, which is what the detector reads as never written."
+    },
+    "uninitialized-state:OpenVaultBase.minLeaderShareBps:b9f258115ceb": {
+      "detector": "uninitialized-state",
+      "impact": "High",
+      "confidence": "High",
+      "contract": "OpenVaultBase",
+      "member": "minLeaderShareBps",
+      "location": "src/OpenVaultBase.sol:167",
+      "verdict": "false-positive",
+      "reason": "Set in OpenVault.initialize (OpenVault.sol:84), which the factory calls on the clone in the creation transaction; the modules run on that storage by delegatecall and have no initializer of their own, which is what the detector reads as never written."
+    },
+    "uninitialized-state:OpenVaultBase._dexMovedBlock:d5493cc506a3": {
+      "detector": "uninitialized-state",
+      "impact": "High",
+      "confidence": "High",
+      "contract": "OpenVaultBase",
+      "member": "_dexMovedBlock",
+      "location": "src/OpenVaultBase.sol:316",
+      "verdict": "false-positive",
+      "reason": "Written by OpenVaultOps.moveDexUsdc (OpenVaultOps.sol:340); zero means no move, which prune reads as such."
+    },
+    "uninitialized-state:OpenVaultBase.closeFeeBps:146302f2998c": {
+      "detector": "uninitialized-state",
+      "impact": "High",
+      "confidence": "High",
+      "contract": "OpenVaultBase",
+      "member": "closeFeeBps",
+      "location": "src/OpenVaultBase.sol:166",
+      "verdict": "false-positive",
+      "reason": "Set in OpenVault.initialize (OpenVault.sol:83), which the factory calls on the clone in the creation transaction; the modules run on that storage by delegatecall and have no initializer of their own, which is what the detector reads as never written."
+    },
+    "uninitialized-state:OpenVaultBase.leader:3e3e24404301": {
+      "detector": "uninitialized-state",
+      "impact": "High",
+      "confidence": "High",
+      "contract": "OpenVaultBase",
+      "member": "leader",
+      "location": "src/OpenVaultBase.sol:158",
+      "verdict": "false-positive",
+      "reason": "Set in OpenVault.initialize (OpenVault.sol:77), which the factory calls on the clone in the creation transaction; the modules run on that storage by delegatecall and have no initializer of their own, which is what the detector reads as never written."
+    },
+    "uninitialized-state:OpenVaultBase._vaultSymbol:643378bba6ad": {
+      "detector": "uninitialized-state",
+      "impact": "High",
+      "confidence": "High",
+      "contract": "OpenVaultBase",
+      "member": "_vaultSymbol",
+      "location": "src/OpenVaultBase.sol:161",
+      "verdict": "false-positive",
+      "reason": "Set in OpenVault.initialize (OpenVault.sol:79), which the factory calls on the clone in the creation transaction; the modules run on that storage by delegatecall and have no initializer of their own, which is what the detector reads as never written."
+    },
+    "uninitialized-state:OpenVaultBase.drawdownSeenAt:e611e63e7c27": {
+      "detector": "uninitialized-state",
+      "impact": "High",
+      "confidence": "High",
+      "contract": "OpenVaultBase",
+      "member": "drawdownSeenAt",
+      "location": "src/OpenVaultBase.sol:196",
+      "verdict": "false-positive",
+      "reason": "Written by OpenVaultStop._drawdownConfirmed (OpenVaultStop.sol:71, 78); zero is the starting state, no drawdown seen."
+    },
+    "divide-before-multiply:VaultProfiles.slitherConstructorConstantVariables:26502cc191cd": {
+      "detector": "divide-before-multiply",
+      "impact": "Medium",
+      "confidence": "Medium",
+      "contract": "VaultProfiles",
+      "member": "slitherConstructorConstantVariables",
+      "location": "src/VaultProfiles.sol:30",
+      "verdict": "false-positive",
+      "reason": "type(uint256).max / 0xff is exact: 2^256 - 1 is a multiple of 255 (8 divides 256), so ONES is 0x0101...01 without remainder and the product is an exact byte mask."
+    },
+    "divide-before-multiply:CoreOrders.roundPrice:66c5190c4c65": {
+      "detector": "divide-before-multiply",
+      "impact": "Medium",
+      "confidence": "Medium",
+      "contract": "CoreOrders",
+      "member": "roundPrice",
+      "location": "src/libraries/CoreOrders.sol:426",
+      "verdict": "accepted",
+      "reason": "The division then multiplication is the rounding of a price to a tick HyperCore accepts (5 significant figures, at most maxDecimals decimals). The part dropped is under one tick, which with 5 significant figures is at most 1 bp of the price; `up` picks the side on which the order still executes. The order as a whole stays inside the caller's band (closeSlippageBps or priceBandBps), so the tick cannot widen it."
+    },
+    "divide-before-multiply:CoreValuation._spotValues:93f9e5cf3d03": {
+      "detector": "divide-before-multiply",
+      "impact": "Medium",
+      "confidence": "Medium",
+      "contract": "CoreValuation",
+      "member": "_spotValues",
+      "location": "src/libraries/CoreValuation.sol:282",
+      "verdict": "accepted",
+      "reason": "balance / lot * lot is the balance in whole lots (a lot is 10^(weiDecimals - szDecimals) wei, the smallest size HyperCore takes). What it drops is under one lot, worth under price x 10^-szDecimals USD, and is not lost: total is computed from the full balance and the difference is `stuck`, taken off a leaver's price and off the deposit solvency check. Rounding is against the leaver, never against the holders who stay."
+    },
+    "divide-before-multiply:CoreValuation.sellable:9c26b8c8b7f7": {
+      "detector": "divide-before-multiply",
+      "impact": "Medium",
+      "confidence": "Medium",
+      "contract": "CoreValuation",
+      "member": "sellable",
+      "location": "src/libraries/CoreValuation.sol:292",
+      "verdict": "accepted",
+      "reason": "The same whole-lot floor: what a sale of everything can order. The sub-lot rest is counted by `unsellable`, so nobody is paid for it; a leaver bears their share of under one lot per token, which stays in the vault."
+    },
+    "divide-before-multiply:CoreOrders._wholeLots:30f5a868c0a1": {
+      "detector": "divide-before-multiply",
+      "impact": "Medium",
+      "confidence": "Medium",
+      "contract": "CoreOrders",
+      "member": "_wholeLots",
+      "location": "src/libraries/CoreOrders.sol:543",
+      "verdict": "accepted",
+      "reason": "The same whole-lot floor on the size an order sends: HyperCore refuses a size that is not a multiple of the lot, so the floor is a condition of the order going through, not a precision choice. The rest stays in the balance and is valued as stuck."
+    },
+    "divide-before-multiply:VaultProfiles.slitherConstructorConstantVariables:625e2b28d45c": {
+      "detector": "divide-before-multiply",
+      "impact": "Medium",
+      "confidence": "Medium",
+      "contract": "VaultProfiles",
+      "member": "slitherConstructorConstantVariables",
+      "location": "src/VaultProfiles.sol:30",
+      "verdict": "false-positive",
+      "reason": "Same exact division: ONES has no remainder, the product is an exact byte mask."
+    },
+    "divide-before-multiply:VaultProfiles.slitherConstructorConstantVariables:b18624e6a28d": {
+      "detector": "divide-before-multiply",
+      "impact": "Medium",
+      "confidence": "Medium",
+      "contract": "VaultProfiles",
+      "member": "slitherConstructorConstantVariables",
+      "location": "src/VaultProfiles.sol:30",
+      "verdict": "false-positive",
+      "reason": "Same exact division: ONES has no remainder, the product is an exact byte mask."
+    },
+    "incorrect-equality:OpenVaultBase._freeCash:c0820c804046": {
+      "detector": "incorrect-equality",
+      "impact": "Medium",
+      "confidence": "High",
+      "contract": "OpenVaultBase",
+      "member": "_freeCash",
+      "location": "src/OpenVaultBase.sol:443",
+      "verdict": "false-positive",
+      "reason": "Block-number equality: USDC sent to HyperCore this block counts here only in its own block. Not a balance."
+    },
+    "incorrect-equality:OpenVaultHolders.distribute:b39d69fbbbe4": {
+      "detector": "incorrect-equality",
+      "impact": "Medium",
+      "confidence": "High",
+      "contract": "OpenVaultHolders",
+      "member": "distribute",
+      "location": "src/OpenVaultHolders.sol:195",
+      "verdict": "false-positive",
+      "reason": "shares == 0 skips holders without shares; last == index skips holders already paid this round (an index that only grows)."
+    },
+    "incorrect-equality:OpenVaultBase._settleCost:905183739e42": {
+      "detector": "incorrect-equality",
+      "impact": "Medium",
+      "confidence": "High",
+      "contract": "OpenVaultBase",
+      "member": "_settleCost",
+      "location": "src/OpenVaultBase.sol:943",
+      "verdict": "false-positive",
+      "reason": "Block-number equality: a round settles no earlier than the block after it was sent."
+    },
+    "incorrect-equality:VaultAccount.claim:c44f655bdae0": {
+      "detector": "incorrect-equality",
+      "impact": "Medium",
+      "confidence": "High",
+      "contract": "VaultAccount",
+      "member": "claim",
+      "location": "src/VaultAccount.sol:133",
+      "verdict": "false-positive",
+      "reason": "Zero check on the account's own USDC balance before paying all of it to the owner; a token sent in only makes it non-zero and goes to the owner too."
+    },
+    "incorrect-equality:OpenVaultBase._sweepDexes:638357bf053b": {
+      "detector": "incorrect-equality",
+      "impact": "Medium",
+      "confidence": "High",
+      "contract": "OpenVaultBase",
+      "member": "_sweepDexes",
+      "location": "src/OpenVaultBase.sol:719",
+      "verdict": "false-positive",
+      "reason": "Zero check: skips a dex with nothing free to move."
+    },
+    "incorrect-equality:OpenVaultQueue._payPerformanceFee:9eb86f2aacfc": {
+      "detector": "incorrect-equality",
+      "impact": "Medium",
+      "confidence": "High",
+      "contract": "OpenVaultQueue",
+      "member": "_payPerformanceFee",
+      "location": "src/OpenVaultQueue.sol:155",
+      "verdict": "false-positive",
+      "reason": "Zero check: no fee, nothing to move."
+    },
+    "incorrect-equality:OpenVaultQueue._sendCloses:da80e7773ccf": {
+      "detector": "incorrect-equality",
+      "impact": "Medium",
+      "confidence": "High",
+      "contract": "OpenVaultQueue",
+      "member": "_sendCloses",
+      "location": "src/OpenVaultQueue.sol:331",
+      "verdict": "false-positive",
+      "reason": "Comparison with the SETTLED sentinel, a return code of _closeOwnMarkets, not a quantity."
+    },
+    "incorrect-equality:OpenVaultBase._inFlight:35efad19374f": {
+      "detector": "incorrect-equality",
+      "impact": "Medium",
+      "confidence": "High",
+      "contract": "OpenVaultBase",
+      "member": "_inFlight",
+      "location": "src/OpenVaultBase.sol:515",
+      "verdict": "false-positive",
+      "reason": "Block-number equality and a zero check on pendingToCore, a counter the contract alone writes."
+    },
+    "incorrect-equality:OpenVaultBase._payInOrder:9ad64098d0e0": {
+      "detector": "incorrect-equality",
+      "impact": "Medium",
+      "confidence": "High",
+      "contract": "OpenVaultBase",
+      "member": "_payInOrder",
+      "location": "src/OpenVaultBase.sol:605",
+      "verdict": "false-positive",
+      "reason": "balance is the vault's cash less what it holds for others; after a stop the loop pays what there is and stops at zero. USDC sent in only lets it pay more."
+    },
+    "incorrect-equality:OpenVaultBase._settleInFlightAt:62e1919a202d": {
+      "detector": "incorrect-equality",
+      "impact": "Medium",
+      "confidence": "High",
+      "contract": "OpenVaultBase",
+      "member": "_settleInFlightAt",
+      "location": "src/OpenVaultBase.sol:497",
+      "verdict": "false-positive",
+      "reason": "Zero check on pendingToCore, a counter the contract alone writes."
+    },
+    "incorrect-equality:OpenVaultBase._deployIdle:7bf446dc6906": {
+      "detector": "incorrect-equality",
+      "impact": "Medium",
+      "confidence": "High",
+      "contract": "OpenVaultBase",
+      "member": "_deployIdle",
+      "location": "src/OpenVaultBase.sol:756",
+      "verdict": "false-positive",
+      "reason": "Zero check: nothing idle to send. idle derives from the vault's cash; a donation raises it and more is deployed, which is the path's purpose."
+    },
+    "incorrect-equality:OpenVaultBase._creditReferral:e689f10a67d3": {
+      "detector": "incorrect-equality",
+      "impact": "Medium",
+      "confidence": "High",
+      "contract": "OpenVaultBase",
+      "member": "_creditReferral",
+      "location": "src/OpenVaultBase.sol:842",
+      "verdict": "false-positive",
+      "reason": "data.length == 0 is the usual return-data check of a token transfer (no return value, or true)."
+    },
+    "incorrect-equality:OpenVaultOps._chargeTradeFee:e19e7a3d0feb": {
+      "detector": "incorrect-equality",
+      "impact": "Medium",
+      "confidence": "High",
+      "contract": "OpenVaultOps",
+      "member": "_chargeTradeFee",
+      "location": "src/OpenVaultOps.sol:161",
+      "verdict": "false-positive",
+      "reason": "Zero check: no fee, nothing to charge."
+    },
+    "incorrect-equality:OpenVaultBase._sendOrHold:a63caf04282e": {
+      "detector": "incorrect-equality",
+      "impact": "Medium",
+      "confidence": "High",
+      "contract": "OpenVaultBase",
+      "member": "_sendOrHold",
+      "location": "src/OpenVaultBase.sol:449",
+      "verdict": "false-positive",
+      "reason": "data.length == 0 is the usual return-data check of a token transfer (no return value, or true)."
+    },
+    "incorrect-equality:OpenVaultBase._settleInFlight:325ffadeeb27": {
+      "detector": "incorrect-equality",
+      "impact": "Medium",
+      "confidence": "High",
+      "contract": "OpenVaultBase",
+      "member": "_settleInFlight",
+      "location": "src/OpenVaultBase.sol:491",
+      "verdict": "false-positive",
+      "reason": "Zero check on pendingToCore, a counter the contract alone writes."
+    },
+    "incorrect-equality:OpenVaultQueue._closeCharge:601a2b70a068": {
+      "detector": "incorrect-equality",
+      "impact": "Medium",
+      "confidence": "High",
+      "contract": "OpenVaultQueue",
+      "member": "_closeCharge",
+      "location": "src/OpenVaultQueue.sol:143",
+      "verdict": "false-positive",
+      "reason": "Zero check: no notional to close, no charge."
+    },
+    "incorrect-equality:OpenVault.closedInRound:eaaaa36f8356": {
+      "detector": "incorrect-equality",
+      "impact": "Medium",
+      "confidence": "High",
+      "contract": "OpenVault",
+      "member": "closedInRound",
+      "location": "src/OpenVault.sol:563",
+      "verdict": "false-positive",
+      "reason": "round == 0: no round yet, in a view."
+    },
+    "incorrect-equality:OpenVaultBase._settleCost:4633cc092d73": {
+      "detector": "incorrect-equality",
+      "impact": "Medium",
+      "confidence": "High",
+      "contract": "OpenVaultBase",
+      "member": "_settleCost",
+      "location": "src/OpenVaultBase.sol:947",
+      "verdict": "false-positive",
+      "reason": "closeSends == hold.closeSends: the count of sending calls must be exactly what the baseline saw plus the round's own; any other send spoils the window, which is the purpose. The hour comparison keeps the round inside one funding hour."
+    },
+    "incorrect-equality:OpenVaultBase._requestFunds:54c1a0a20ce8": {
+      "detector": "incorrect-equality",
+      "impact": "Medium",
+      "confidence": "High",
+      "contract": "OpenVaultBase",
+      "member": "_requestFunds",
+      "location": "src/OpenVaultBase.sol:631",
+      "verdict": "false-positive",
+      "reason": "Block-number equality: one funds request per block."
+    },
+    "incorrect-equality:OpenVaultHolders._newRound:3f6c17b2c1f0": {
+      "detector": "incorrect-equality",
+      "impact": "Medium",
+      "confidence": "High",
+      "contract": "OpenVaultHolders",
+      "member": "_newRound",
+      "location": "src/OpenVaultHolders.sol:246",
+      "verdict": "false-positive",
+      "reason": "paidPerShare == 0 marks the first distribution round; the index leaves zero only when a round sets something aside."
+    },
+    "incorrect-equality:OpenVaultOps.deployToCore:4ec7785602db": {
+      "detector": "incorrect-equality",
+      "impact": "Medium",
+      "confidence": "High",
+      "contract": "OpenVaultOps",
+      "member": "deployToCore",
+      "location": "src/OpenVaultOps.sol:44",
+      "verdict": "false-positive",
+      "reason": "Zero check on the amount sent; reverts ZeroAmount."
+    },
+    "incorrect-equality:OpenVaultOps._chargeTradeFee:1744b161a25a": {
+      "detector": "incorrect-equality",
+      "impact": "Medium",
+      "confidence": "High",
+      "contract": "OpenVaultOps",
+      "member": "_chargeTradeFee",
+      "location": "src/OpenVaultOps.sol:156",
+      "verdict": "false-positive",
+      "reason": "nav == 0: no fee on a NAV of zero; the other operand is a constant order type."
+    },
+    "incorrect-equality:OpenVault.closedInRound:00854729273b": {
+      "detector": "incorrect-equality",
+      "impact": "Medium",
+      "confidence": "High",
+      "contract": "OpenVault",
+      "member": "closedInRound",
+      "location": "src/OpenVault.sol:560",
+      "verdict": "false-positive",
+      "reason": "The round last marked out against the current round: a counter comparison, in a view."
+    },
+    "incorrect-equality:OpenVaultBase._deployIdle:9b79046dce14": {
+      "detector": "incorrect-equality",
+      "impact": "Medium",
+      "confidence": "High",
+      "contract": "OpenVaultBase",
+      "member": "_deployIdle",
+      "location": "src/OpenVaultBase.sol:746",
+      "verdict": "false-positive",
+      "reason": "Block-number equality: sends in the same block add up against one baseline."
+    },
+    "incorrect-equality:OpenVaultHolders._newRound:596eb6648f73": {
+      "detector": "incorrect-equality",
+      "impact": "Medium",
+      "confidence": "High",
+      "contract": "OpenVaultHolders",
+      "member": "_newRound",
+      "location": "src/OpenVaultHolders.sol:257",
+      "verdict": "false-positive",
+      "reason": "add == 0: nothing to set aside this round; the other term is an inequality."
+    },
+    "reentrancy-no-eth:OpenVaultHolders._deposit:bf1789ad7a68": {
+      "detector": "reentrancy-no-eth",
+      "impact": "Medium",
+      "confidence": "Medium",
+      "contract": "OpenVaultHolders",
+      "member": "_deposit",
+      "location": "src/OpenVaultHolders.sol:94",
+      "verdict": "false-positive",
+      "reason": "Calls: the vault's own activate(), USDC transfers, ReferralRouter.creditUsdc. Entries deposit and depositWithPermit are nonReentrant."
+    },
+    "reentrancy-no-eth:OpenVaultQueue._payOrClose:45ffb0a28b4b": {
+      "detector": "reentrancy-no-eth",
+      "impact": "Medium",
+      "confidence": "Medium",
+      "contract": "OpenVaultQueue",
+      "member": "_payOrClose",
+      "location": "src/OpenVaultQueue.sol:188",
+      "verdict": "false-positive",
+      "reason": "Call: a USDC transfer in _payInOrder. Entries withdraw, processWithdrawal and closeFor are nonReentrant."
+    },
+    "reentrancy-no-eth:OpenVaultBase._deployIdle:fd5366e3dd6c": {
+      "detector": "reentrancy-no-eth",
+      "impact": "Medium",
+      "confidence": "Medium",
+      "contract": "OpenVaultBase",
+      "member": "_deployIdle",
+      "location": "src/OpenVaultBase.sol:757",
+      "verdict": "false-positive",
+      "reason": "Call: CoreWriter.bridgeUsdcToCoreFor, the system contract, which queues the action and calls nobody. Entries deposit and deployToCore are nonReentrant."
+    },
+    "reentrancy-no-eth:OpenVaultStop._closeStep:074a48cf0b4a": {
+      "detector": "reentrancy-no-eth",
+      "impact": "Medium",
+      "confidence": "Medium",
+      "contract": "OpenVaultStop",
+      "member": "_closeStep",
+      "location": "src/OpenVaultStop.sol:136",
+      "verdict": "false-positive",
+      "reason": "Calls: CoreOrders (a linked library, delegatecall into the vault's own storage) sending CoreWriter orders. Entries triggerEmergency and emergencyClose are nonReentrant."
+    },
+    "reentrancy-no-eth:OpenVaultStop._closeStep:69336a671a12": {
+      "detector": "reentrancy-no-eth",
+      "impact": "Medium",
+      "confidence": "Medium",
+      "contract": "OpenVaultStop",
+      "member": "_closeStep",
+      "location": "src/OpenVaultStop.sol:120",
+      "verdict": "false-positive",
+      "reason": "Calls: CoreOrders.closeDue, exitVaults, closePerp, closeRest (linked library) sending CoreWriter orders. Entries triggerEmergency and emergencyClose are nonReentrant."
+    },
+    "reentrancy-no-eth:OpenVaultHolders.distribute:b576aecaee52": {
+      "detector": "reentrancy-no-eth",
+      "impact": "Medium",
+      "confidence": "Medium",
+      "contract": "OpenVaultHolders",
+      "member": "distribute",
+      "location": "src/OpenVaultHolders.sol:181",
+      "verdict": "false-positive",
+      "reason": "Calls: USDC transfers, ReferralRouter.creditUsdc. distribute is nonReentrant itself."
+    },
+    "reentrancy-no-eth:OpenVaultBase._payInOrder:523a32c95159": {
+      "detector": "reentrancy-no-eth",
+      "impact": "Medium",
+      "confidence": "Medium",
+      "contract": "OpenVaultBase",
+      "member": "_payInOrder",
+      "location": "src/OpenVaultBase.sol:614",
+      "verdict": "false-positive",
+      "reason": "Call: a USDC transfer to the withdrawal's owner; the call goes to the token, which has no hooks, not to the owner. Entries deposit, distribute, withdraw, processWithdrawal and closeFor are nonReentrant."
+    },
+    "reentrancy-no-eth:OpenVaultQueue._closeListed:20cd16855a4d": {
+      "detector": "reentrancy-no-eth",
+      "impact": "Medium",
+      "confidence": "Medium",
+      "contract": "OpenVaultQueue",
+      "member": "_closeListed",
+      "location": "src/OpenVaultQueue.sol:374",
+      "verdict": "false-positive",
+      "reason": "Call: CoreOrders.closePerp (linked library) sending CoreWriter orders. Entries withdraw, processWithdrawal and closeFor are nonReentrant."
+    },
+    "uninitialized-local:OpenVaultBase._settleCost.refundId:e22598ceccfb": {
+      "detector": "uninitialized-local",
+      "impact": "Medium",
+      "confidence": "Medium",
+      "contract": "OpenVaultBase",
+      "member": "_settleCost.refundId",
+      "location": "src/OpenVaultBase.sol:968",
+      "verdict": "false-positive",
+      "reason": "Zero when there is no refund. A refund record is always made after the withdrawal it refunds, so no refund has id 0, and the event carries a refund of 0 beside it."
+    },
+    "uninitialized-local:OpenVaultStop.trackSpot.oracle:07ba3d777a4b": {
+      "detector": "uninitialized-local",
+      "impact": "Medium",
+      "confidence": "Medium",
+      "contract": "OpenVaultStop",
+      "member": "trackSpot.oracle",
+      "location": "src/OpenVaultStop.sol:284",
+      "verdict": "false-positive",
+      "reason": "Zero until the Agent-mode branch sets it; zero then reverts MarketNotAllowed, the intended refusal of a pair the factory did not map before the vault was created."
+    },
+    "uninitialized-local:OpenVaultStop._closeStep.closed:421f519164bc": {
+      "detector": "uninitialized-local",
+      "impact": "Medium",
+      "confidence": "Medium",
+      "contract": "OpenVaultStop",
+      "member": "_closeStep.closed",
+      "location": "src/OpenVaultStop.sol:113",
+      "verdict": "false-positive",
+      "reason": "An accumulator of the notional the step sends, summed with +=."
+    },
+    "uninitialized-local:CoreRecovery.recover.amount:c81e0d1c9146": {
+      "detector": "uninitialized-local",
+      "impact": "Medium",
+      "confidence": "Medium",
+      "contract": "CoreRecovery",
+      "member": "recover.amount",
+      "location": "src/libraries/CoreRecovery.sol:50",
+      "verdict": "false-positive",
+      "reason": "Set in every branch (ACCOUNT_MODE sets 1; LEND leaves zero when the precompile has nothing); zero reverts NothingToRecover, as intended."
+    },
+    "uninitialized-local:OpenVaultStop.prune.pruned:fe8d1b687123": {
+      "detector": "uninitialized-local",
+      "impact": "Medium",
+      "confidence": "Medium",
+      "contract": "OpenVaultStop",
+      "member": "prune.pruned",
+      "location": "src/OpenVaultStop.sol:195",
+      "verdict": "false-positive",
+      "reason": "Set true on the paths that prune a market or a dex; false otherwise, which reverts CannotPrune."
+    },
+    "uninitialized-local:CoreOrders.positionsHash.sum:56d660a710e3": {
+      "detector": "uninitialized-local",
+      "impact": "Medium",
+      "confidence": "Medium",
+      "contract": "CoreOrders",
+      "member": "positionsHash.sum",
+      "location": "src/libraries/CoreOrders.sol:308",
+      "verdict": "false-positive",
+      "reason": "An accumulator of position hashes, summed with += in an unchecked block."
+    },
+    "unused-return:OpenVaultBase._trackPerpDex:8c6bbddbbf98": {
+      "detector": "unused-return",
+      "impact": "Medium",
+      "confidence": "Medium",
+      "contract": "OpenVaultBase",
+      "member": "_trackPerpDex",
+      "location": "src/OpenVaultBase.sol:704",
+      "verdict": "false-positive",
+      "reason": "PrecompileLib.accountMarginSummary is called for its revert: PrecompileLib reverts when the precompile's staticcall fails, which it does for a dex that does not exist. The values are not needed."
+    },
+    "unused-return:VaultProfileRegistry.clear:651522269062": {
+      "detector": "unused-return",
+      "impact": "Medium",
+      "confidence": "Medium",
+      "contract": "VaultProfileRegistry",
+      "member": "clear",
+      "location": "src/VaultProfileRegistry.sol:65",
+      "verdict": "false-positive",
+      "reason": "EnumerableSet.remove returns false only for a key not in the set; the keys come from the same set's values() in the same call."
+    },
+    "unused-return:VaultFactory.setHip3Dex:c0cdbe4efeec": {
+      "detector": "unused-return",
+      "impact": "Medium",
+      "confidence": "Medium",
+      "contract": "VaultFactory",
+      "member": "setHip3Dex",
+      "location": "src/VaultFactory.sol:493",
+      "verdict": "false-positive",
+      "reason": "PrecompileLib.accountMarginSummary is called for its revert on a dex that does not exist (PrecompileLib reverts on a failed staticcall); the values are not needed."
+    },
+    "unused-return:OpenVaultBase._referralOf:0b94148e233d": {
+      "detector": "unused-return",
+      "impact": "Medium",
+      "confidence": "Medium",
+      "contract": "OpenVaultBase",
+      "member": "_referralOf",
+      "location": "src/OpenVaultBase.sol:816",
+      "verdict": "false-positive",
+      "reason": "The second value (when the referral binding ends) is not needed here; the referrer and the discount end are used."
+    },
+    "unused-return:OpenVaultHolders._deposit:aa46362f1daf": {
+      "detector": "unused-return",
+      "impact": "Medium",
+      "confidence": "Medium",
+      "contract": "OpenVaultHolders",
+      "member": "_deposit",
+      "location": "src/OpenVaultHolders.sol:114",
+      "verdict": "false-positive",
+      "reason": "The per-position closes array sizes a withdrawal's orders; a deposit uses the two skew totals."
+    },
+    "unused-return:OpenVaultBase._addMarket:867991dc60b8": {
+      "detector": "unused-return",
+      "impact": "Medium",
+      "confidence": "Medium",
+      "contract": "OpenVaultBase",
+      "member": "_addMarket",
+      "location": "src/OpenVaultBase.sol:670",
+      "verdict": "false-positive",
+      "reason": "PrecompileLib.perpAssetInfo is called for its revert on a perp id HyperCore does not know (the comment on the line); the info is not needed."
+    },
+    "unused-return:OpenVaultQueue._exitQuote:390542157f30": {
+      "detector": "unused-return",
+      "impact": "Medium",
+      "confidence": "Medium",
+      "contract": "OpenVaultQueue",
+      "member": "_exitQuote",
+      "location": "src/OpenVaultQueue.sol:114",
+      "verdict": "false-positive",
+      "reason": "The up skew does not price a leaver; down and the closes are used."
+    },
+    "unused-return:VaultFactory.setSpotMarket:7342b6fa390e": {
+      "detector": "unused-return",
+      "impact": "Medium",
+      "confidence": "Medium",
+      "contract": "VaultFactory",
+      "member": "setSpotMarket",
+      "location": "src/VaultFactory.sol:477",
+      "verdict": "false-positive",
+      "reason": "PrecompileLib.perpAssetInfo is called for its revert on an unknown perp id; the info is not needed."
+    },
+    "unused-return:OpenVaultOps._tradeFeeShares:ef83f282c35e": {
+      "detector": "unused-return",
+      "impact": "Medium",
+      "confidence": "Medium",
+      "contract": "OpenVaultOps",
+      "member": "_tradeFeeShares",
+      "location": "src/OpenVaultOps.sol:173",
+      "verdict": "false-positive",
+      "reason": "Only the down skew prices the trading fee; up is not needed."
+    },
+    "unused-return:OpenVaultHolders._deposit:3e53ff4fde15": {
+      "detector": "unused-return",
+      "impact": "Medium",
+      "confidence": "Medium",
+      "contract": "OpenVaultHolders",
+      "member": "_deposit",
+      "location": "src/OpenVaultHolders.sol:99",
+      "verdict": "false-positive",
+      "reason": "The perp notional and the spot values size a withdrawal's closes; a deposit uses the value and the stuck part."
+    },
+    "unused-return:VaultFactory._resolveReferrer:29e55a6582dc": {
+      "detector": "unused-return",
+      "impact": "Medium",
+      "confidence": "Medium",
+      "contract": "VaultFactory",
+      "member": "_resolveReferrer",
+      "location": "src/VaultFactory.sol:342",
+      "verdict": "false-positive",
+      "reason": "The discount end is a depositor's matter; the factory needs the referrer and the binding's end."
+    },
+    "unused-return:OpenVaultStop.trackCoreVault:aa5d44483083": {
+      "detector": "unused-return",
+      "impact": "Medium",
+      "confidence": "Medium",
+      "contract": "OpenVaultStop",
+      "member": "trackCoreVault",
+      "location": "src/OpenVaultStop.sol:307",
+      "verdict": "false-positive",
+      "reason": "PrecompileLib.userVaultEquity is called for its revert when the precompile fails; the equity itself is read by the NAV later. Were the precompile to answer zeros for an address that is no vault, the leader would have spent one of their own four slots on an entry worth zero, nothing more."
+    }
+  }
+}

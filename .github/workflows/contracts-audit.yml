@@ -149,17 +149,18 @@ jobs:
             forge-test-deep.log
 
   static:
-    # Reports, not gates: findings never fail the job; the raw output is kept as an artifact and counted in the record.
+    # Reports, not gates: findings never fail the job; the raw output is kept as an artifact and counted in the record,
+    # raw and against the triage in contracts/audit/slither-triage.json. Slither only: Aderyn was retired by Cyfrin
+    # (binaries withdrawn, the source build failed here) and was dropped on 2026-12-30; see contracts/audit/README.md.
     if: github.repository == 'OpenVaultsX/app'
     runs-on: ubuntu-latest
     timeout-minutes: 40
     permissions:
       contents: read
     env:
+      # Pinned: the triage in contracts/audit/slither-triage.json was made on this version (see its `slither` field).
+      # Bump both together: new or renamed detectors show in the record as open until they are triaged.
       SLITHER_VERSION: "0.11.6"
-      ADERYN_VERSION: "0.6.8"
-      # sha256 of https://github.com/Cyfrin/aderyn/releases/download/aderyn-v0.6.8/source.tar.gz (its .sha256 asset)
-      ADERYN_SOURCE_SHA256: "2d4afdb52bae30f8488e5d9470a281d284c0b286455b61b474e6c2e7dafe343a"
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -179,32 +180,10 @@ jobs:
           slither . --checklist --filter-paths "lib/|test/|script/" > ../static/slither.md 2>/dev/null || true
           test -s ../static/slither.json || echo '{"error":"slither produced no output; see slither.txt"}' > ../static/slither.json
           tail -5 ../static/slither.txt
-      - name: Cache the Aderyn binary
-        id: aderyn-cache
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/.cargo/bin/aderyn
-          key: aderyn-${{ env.ADERYN_VERSION }}-${{ runner.os }}-${{ runner.arch }}
-      - name: Build Aderyn from the pinned release source
-        # Aderyn was retired by Cyfrin in 2026 and its binary downloads withdrawn; the release's source tarball
-        # is still published, so it is built here from that tarball, checked against the release's own sha256.
-        if: steps.aderyn-cache.outputs.cache-hit != 'true'
+      - name: Findings the triage does not know
+        # Informational here (the record lists them as open); exit code 1 means there are some.
         continue-on-error: true
-        run: |
-          curl -sSL -o aderyn-src.tar.gz "https://github.com/Cyfrin/aderyn/releases/download/aderyn-v${ADERYN_VERSION}/source.tar.gz"
-          echo "${ADERYN_SOURCE_SHA256}  aderyn-src.tar.gz" | sha256sum -c -
-          mkdir -p aderyn-src && tar xzf aderyn-src.tar.gz -C aderyn-src --strip-components=1
-          cargo install --locked --path aderyn-src/aderyn --root ~/.cargo
-          aderyn --version
-      - name: Aderyn
-        continue-on-error: true
-        working-directory: contracts
-        run: |
-          if command -v aderyn >/dev/null; then
-            aderyn . -o ../static/aderyn.json --skip-update-check || true
-            aderyn . -o ../static/aderyn.md --skip-update-check || true
-          fi
-          test -s ../static/aderyn.json || echo '{"error":"aderyn did not run (build failed or retired tool unavailable)"}' > ../static/aderyn.json
+        run: node contracts/script/audit/slither-triage.mjs open static/slither.json contracts/audit/slither-triage.json
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
@@ -263,8 +242,8 @@ jobs:
           cp artifacts/tests-ci/tests-ci.json audit-results/ 2>/dev/null || true
           cp artifacts/tests-deep/tests-deep.json audit-results/ 2>/dev/null || true
           cp artifacts/static-analysis/slither.json audit-results/ 2>/dev/null || true
-          cp artifacts/static-analysis/aderyn.json audit-results/ 2>/dev/null || true
           ls -l audit-results
+          # Slither's findings are read against contracts/audit/slither-triage.json (in the checkout).
           node contracts/script/audit/report.mjs --record "$RECORD" --results audit-results \
             --run-url "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}" | tee status.txt
           echo "STATUS=$(cat status.txt)" >> "$GITHUB_ENV"
