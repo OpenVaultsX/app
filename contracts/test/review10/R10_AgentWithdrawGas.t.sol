@@ -6,6 +6,7 @@ import {HLConstants} from "@hyper-evm-lib/src/common/HLConstants.sol";
 import {CoreSimulatorLib} from "@hyper-evm-lib/test/simulation/CoreSimulatorLib.sol";
 
 import {OpenVault} from "../../src/OpenVault.sol";
+import {IOpenVault} from "../../src/interfaces/IOpenVault.sol";
 import {TradingMode, VaultParams} from "../../src/types/VaultTypes.sol";
 import {ManyMarketsGasBase} from "../utils/ManyMarketsGasBase.sol";
 import {VaultTestBase} from "../utils/VaultTestBase.sol";
@@ -67,11 +68,22 @@ contract R10_AgentWithdrawGasTest is ManyMarketsGasBase {
         assertLe(_withdrawListing(10), CHAIN_BUDGET, "within the 2.5M budget");
     }
 
-    function test_finding19_withdrawListingTwentyMarkets() public {
-        _withdrawListing(20);
+    /// @notice The contract's cap (MAX_WITHDRAW_MARKETS, 12) fits the budget.
+    function test_finding19_withdrawListingTwelveMarkets_theCap() public {
+        assertEq(vault.MAX_WITHDRAW_MARKETS(), 12);
+        assertLe(_withdrawListing(12), CHAIN_BUDGET, "within the 2.5M budget");
     }
 
-    function test_finding19_withdrawListingThirtyMarkets() public {
-        _withdrawListing(30);
+    /// @notice Past the cap the request is refused (review 11, R11-1), so no list can outgrow a block.
+    function test_finding19_withdrawListingPastTheCap_refused() public {
+        uint32 count = uint32(vault.MAX_WITHDRAW_MARKETS()) + 1;
+        uint32[] memory list = new uint32[](count);
+        for (uint32 i = 0; i < count; i++) {
+            list[i] = perps[i];
+        }
+        uint256 shares = vault.balanceOf(alice) / 4;
+        vm.prank(alice);
+        vm.expectRevert(IOpenVault.TooMany.selector);
+        vault.withdraw(shares, 0, WITHDRAW_SLIPPAGE_BPS, list);
     }
 }

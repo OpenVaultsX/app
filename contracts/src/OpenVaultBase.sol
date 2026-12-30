@@ -77,6 +77,7 @@ abstract contract OpenVaultBase is IOpenVault, ERC20, Initializable, ReentrancyG
     uint256 public constant DUST_USD = Constants.MIN_ORDER_USD;
     /// @dev Bounds of the band a withdrawer chooses for the closes of their share (`withdraw`'s `maxSlippageBps`).
     uint16 public constant MIN_WITHDRAW_SLIPPAGE_BPS = Constants.MIN_WITHDRAW_SLIPPAGE_BPS;
+    uint256 public constant MAX_WITHDRAW_MARKETS = Constants.MAX_WITHDRAW_MARKETS;
     uint16 public constant MAX_WITHDRAW_SLIPPAGE_BPS = uint16(Constants.EMERGENCY_PRICE_BAND_BPS);
     /// @dev During a stop, anyone's `withdrawFromCore` may run at most this often.
     uint256 public constant FUNDS_REQUEST_DELAY = 10 seconds;

@@ -4,6 +4,8 @@ pragma solidity 0.8.28;
 import {ERC20} from "@openzeppelin/contracts/token/ERC20/ERC20.sol";
 import {SafeCast} from "@openzeppelin/contracts/utils/math/SafeCast.sol";
 
+import {PrecompileLib} from "@hyper-evm-lib/src/PrecompileLib.sol";
+
 import {CoreOrders} from "./libraries/CoreOrders.sol";
 import {CoreValuation} from "./libraries/CoreValuation.sol";
 import {VaultMath} from "./libraries/VaultMath.sol";
@@ -46,6 +48,7 @@ contract OpenVaultQueue is OpenVaultBase {
             revert SlippageOutOfBounds(maxSlippageBps);
         }
         if (block.timestamp < lockedUntil[msg.sender]) revert SharesLocked(lockedUntil[msg.sender]);
+        if (mode == TradingMode.Agent) _checkMarkets(markets);
         {
             // Not while the holder's own deposit may still be on its way to HyperCore.
             uint256 readyBlock = depositBlock[msg.sender] + _creditBlocks();
@@ -139,6 +142,20 @@ contract OpenVaultQueue is OpenVaultBase {
         _requestFunds(totalOwed);
     }
 
+    /// @dev An Agent-mode request's perp list, checked at the request so the round it may be kept for can always be
+    ///      sent (review 11, R11-1): at most MAX_WITHDRAW_MARKETS (what fits a small block), strictly sorted (no
+    ///      market twice), each a perp HyperCore knows and no spot pair (the round reads each one's position).
+    function _checkMarkets(uint32[] calldata markets) internal view {
+        if (markets.length > MAX_WITHDRAW_MARKETS) revert TooMany();
+        for (uint256 i = 0; i < markets.length; i++) {
+            if (i > 0 && markets[i] <= markets[i - 1]) revert MarketsNotSorted();
+            if (
+                _isSpotAsset(markets[i])
+                    || bytes(PrecompileLib.perpAssetInfo(CoreValuation.perpIndex(markets[i])).coin).length == 0
+            ) revert MarketNotAllowed(markets[i]);
+        }
+    }
+
     /// @dev The lowest withdrawal not resolved yet (`nextWithdrawalId` when every one is): the only one whose closing
     ///      round may be out. Everything before `payHead` is paid, so resolved; resolved ones waiting for USDC ahead
     ///      of it are skipped.
@@ -163,9 +180,8 @@ contract OpenVaultQueue is OpenVaultBase {
             (closed, done) = (r.notional, r.done);
             if (done) CoreOrders.exitVaults(_coreVaults, c.num, c.den);
         } else {
+            // (Checked at the request, `_checkMarkets`: a kept list never stops the round.)
             for (uint256 i = 0; i < markets.length; i++) {
-                if (i > 0 && markets[i] <= markets[i - 1]) revert MarketsNotSorted();
-                if (_isSpotAsset(markets[i])) continue;
                 closed += CoreOrders.closePerp(markets[i], c, sent);
             }
             closed += CoreOrders.closeRest(_trackedSpots, _coreVaults, c, sent);
