@@ -295,9 +295,30 @@ describe('liquidation estimate', () => {
     expect(quote({ account }).liquidation).toBe(80);
   });
 
-  it('estimates the price after the order at the maintenance margin', () => {
+  it('estimates the price after the order by Hyperliquid’s formula', () => {
+    // liq = price − side × (account value − maintenance) / size / (1 − l × side), l = 1 / (2 × 50).
     const q = quote({ type: 'limit', price: '100', size: '100' });
-    expect(q.liquidation).toBeCloseTo(100 - (1000 - 4.5 - 0.01 * 10_000) / 100, 9);
+    expect(q.liquidation).toBeCloseTo(100 - (1000 - 4.5 - 0.01 * 10_000) / 100 / (1 - 0.01), 9);
+  });
+
+  it('keeps the other positions at their own maintenance, so a tiny order barely moves the estimate', () => {
+    // A 3x market (l = 1/6) next to $20,000 of 40x positions whose maintenance Hyperliquid reports as $250: the other
+    // positions' notional must not be charged this market's 16.7% (that made the estimate jump with the size).
+    const others = [position('BTC', 100, { positionValue: 20_000, leverage: 40 })];
+    const account = { accountValue: 1000, marginUsed: 500, withdrawable: 0, positions: others, maintenanceMargin: 250 };
+    const market = { coin: 'DAO', kind: 'perp' as const, szDecimals: 1, maxLeverage: 3 };
+    const at = (size: string) => quote({ type: 'limit', price: '100', size, market, account }).liquidation!;
+    const l = 1 / 6;
+    const expected = (s: number) => 100 - (1000 - s * 100 * 0.00045 - 250 - l * s * 100) / s / (1 - l);
+    expect(at('0.2')).toBeNull(); // the account carries it far below zero
+    expect(at('20')).toBeCloseTo(expected(20), 9);
+    expect(at('21')).toBeCloseTo(expected(21), 9);
+    expect(Math.abs(at('21') - at('20'))).toBeLessThan(3);
+  });
+
+  it('counts a market order at the mid it fills around, not at its slippage limit', () => {
+    const limit = quote({ type: 'limit', price: '100', size: '100' }).liquidation!;
+    expect(quote({ type: 'market', size: '100' }).liquidation).toBeCloseTo(limit, 9);
   });
 
   it('has none once the order closes the position', () => {
