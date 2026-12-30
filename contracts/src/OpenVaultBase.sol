@@ -807,12 +807,14 @@ abstract contract OpenVaultBase is IOpenVault, ERC20, Initializable, ReentrancyG
     }
 
     /// @dev Whom a platform fee paid by `payer` is shared with: their own active referrer (the router's binding, for
-    ///      every vault), else the vault's leader referrer while that binding lasts; nobody when that would be the
-    ///      payer (a referral of oneself earns nothing). Also until when `payer` pays no platform entry fee
-    ///      (`discountUntil`, 0: no discount), from the router.
+    ///      every vault); the leader without one, the vault's leader referrer while that binding lasts. So the leader
+    ///      referrer earns from the fees the leader pays alone (the creation fee, the trading fee, the leader's own
+    ///      entry fee) and a depositor without a referrer of their own shares with nobody: the platform keeps the
+    ///      whole fee. Nobody when that would be the payer (a referral of oneself earns nothing). Also until when
+    ///      `payer` pays no platform entry fee (`discountUntil`, 0: no discount), from the router.
     function _referralOf(address payer) internal view returns (address referrer, uint64 discountUntil) {
         (referrer,, discountUntil) = IReferralRouter(referralRouter).referralOf(payer);
-        if (referrer == address(0)) referrer = _activeLeaderReferrer();
+        if (referrer == address(0) && payer == leader) referrer = _activeLeaderReferrer();
         if (referrer == payer) referrer = address(0);
     }
 

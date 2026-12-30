@@ -233,11 +233,13 @@ contract VaultHandler is Test {
         }
     }
 
-    /// @dev Whom a fee `payer` pays now is shared with, as the vault resolves it: their active binding, else the
-    ///      leader referrer while the leader's binding lasts.
+    /// @dev Whom a fee `payer` pays now is shared with, as the vault resolves it: their active binding; the leader
+    ///      without one, the leader referrer while the leader's binding lasts; a depositor without one, nobody.
     function _referrerFor(address payer) internal view returns (address referrer) {
         referrer = referralRouter.referrerOf(payer);
-        if (referrer == address(0) && block.timestamp < vault.leaderReferrerUntil()) referrer = vault.leaderReferrer();
+        if (referrer == address(0) && payer == vault.leader() && block.timestamp < vault.leaderReferrerUntil()) {
+            referrer = vault.leaderReferrer();
+        }
         if (referrer == payer) referrer = address(0);
     }
 

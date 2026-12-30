@@ -1112,3 +1112,50 @@ directions). The same pass carries an owner decision on the referral rule (below
 Mainnet: the deployed implementation (`deployments/999.json`) predates R7-2's `_roundSent`, so R9-1 does not exist
 there (its Agent-mode growth is bounded per call, R7-2's state). Vaults are immutable; the fix applies to vaults
 created from the next factory.
+
+#### Owner decision (2026-12-30): the leader's referrer earns from the fees the leader pays
+
+Until now `OpenVaultBase._referralOf` fell back to the vault's leader referrer for any payer without a referrer of
+their own, so the leader's referrer got `referralEntryShareBps` of every depositor's platform entry fee and
+`referralPerfShareBps` of every depositor's performance fee. The owner's rule from this pass:
+
+- the leader's referrer gets a share only of the platform fees the leader pays: the creation fee (`VaultFactory`), the
+  trading fee (`OpenVaultOps._moveTradeFee`, leader-only already) and the leader's own entry fee (the leader pays no
+  performance fee on their own shares);
+- a depositor with a referrer of their own (bound through the router by a code) keeps that referrer's share of their
+  own entry and performance fees, unchanged;
+- a depositor without one shares with nobody: the platform keeps the whole fee.
+
+`_referralOf(payer)` returns the payer's own router referrer, or `_activeLeaderReferrer()` only when `payer == leader`;
+a referral of oneself still earns nothing. Call sites (`OpenVaultHolders._deposit`, `distribute`,
+`OpenVaultQueue._payPerformanceFee`) are unchanged; the referee discount (`discountUntil`) comes from the payer's own
+binding as before. The default referral shares are 25% (`2500` bps) of the platform's part for all four fee kinds
+(`deploy/*.env.example`, `docs/PARAMETERS.md`, `docs/DEPLOY.md`; the test base uses the same); the factory caps stay
+(10000, the trading fee's 5000).
+
+Tests changed, each saying so: `Referrals.test_deposit_leaderReferrerGetsTheEntryShareWhenTheDepositorHasNone` is
+now `test_deposit_depositorWithoutAReferrer_platformKeepsAll_leaderReferrerGetsNothing`;
+`test_withdraw_leaderReferrerWhenTheHolderHasNone` is `test_withdraw_holderWithoutAReferrer_platformKeepsItsWholePart`
+(the platform's whole part as shares, `PerformanceFeeTaken` with no referral part);
+`test_deposit_selfReferralEarnsNothing` (a depositor passing their own code: the platform keeps all, the leader referrer
+gets nothing); `test_deposit_depositorCodeWinsOverTheLeaderReferrer` is
+`test_deposit_depositorsOwnReferrerGetsTheShare_notTheLeaderReferrer` (asserts the 25%);
+`ReferralTerms.test_leaderReferrer_followsTheLeadersBinding` (the leader's own deposits share with the leader referrer
+until the binding's end, a depositor's never). New: `Referrals.test_deposit_leadersOwnEntryFee_leaderReferrerGetsTheShare`
+(25% of the leader's own entry fee, from the router's binding and, once the router's terms ran that binding out while
+`leaderReferrerUntil` stands, from the vault's leader referrer; a depositor's fee right after: nothing),
+`test_distribute_holderWithoutAReferrer_platformKeepsItsWholePart` (after a stop, in USDC: nothing reaches the
+router). `test_createVault_leaderCodeSplitsTheCreationFee` and `ReferralTerms.test_tradeFee_referrerShareAsShares_whileTheBindingLasts`
+assert the 25% of the creation fee and of the trading fee's shares. `invariant/VaultInvariants._referrerFor` (the
+campaign's model of whom a fee is shared with) applies the leader-only fallback; `attack/TradeFeeDrain` reads the
+trading fee's share from the test base (25%, was a hard-coded 30%). All six changed or new assertions on the rule fail
+on the code before it.
+
+Interface changes: none (`npm run contracts:sync` run twice, identical; natspec regenerated). Storage: unchanged.
+Sizes: OpenVault 24,206 B (370 B left, unchanged), OpenVaultQueue 24,193 B (was 24,134: R9-1's owner check and the
+leader check in `_referrerFor`; 383 B left, was 442), OpenVaultHolders 21,506 B (was 21,479: the same check), the
+others unchanged.
+
+Checks: `forge fmt --check`; the default and `FOUNDRY_PROFILE=ci` suites (578 tests each); the ci
+`StrictRandomInvariantTest` campaign on the seeds 0x1, 0xdead and 0x19fb1edc…dd83; web `tsc --noEmit`, `vitest run`,
+`eslint`, `prettier --check` on the changed files and `design:check` clean.

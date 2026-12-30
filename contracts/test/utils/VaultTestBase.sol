@@ -47,10 +47,10 @@ abstract contract VaultTestBase is Test {
     uint256 internal constant CREATION_FEE = 10e18;
     uint256 internal constant SEED = 1000e6;
     uint16 internal constant PLATFORM_FEE_SHARE_BPS = 2000;
-    uint16 internal constant REFERRAL_CREATION_SHARE_BPS = 3000;
-    uint16 internal constant REFERRAL_ENTRY_SHARE_BPS = 3000;
-    uint16 internal constant REFERRAL_PERF_SHARE_BPS = 3000;
-    uint16 internal constant REFERRAL_TRADE_SHARE_BPS = 3000;
+    uint16 internal constant REFERRAL_CREATION_SHARE_BPS = 2500;
+    uint16 internal constant REFERRAL_ENTRY_SHARE_BPS = 2500;
+    uint16 internal constant REFERRAL_PERF_SHARE_BPS = 2500;
+    uint16 internal constant REFERRAL_TRADE_SHARE_BPS = 2500;
     /// @dev The router's terms in these tests: a binding lasts a year; the referee's discount is off unless a test
     ///      turns it on (`setReferralTerms`), so fee splits can be checked on a referred deposit.
     uint32 internal constant REFERRAL_DURATION = 365 days;

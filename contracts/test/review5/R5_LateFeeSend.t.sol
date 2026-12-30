@@ -48,7 +48,7 @@ contract R5_LateFeeSendTest is VaultTestBase {
         t.platformTradeFeeBps = FEE_BPS;
         vm.prank(owner);
         factory.setTunables(t);
-        // The leader's referrer is an alt of the leader: 30% of every trading fee comes back to them, as shares.
+        // The leader's referrer is an alt of the leader: 25% of every trading fee comes back to them, as shares.
         vm.prank(leaderRef);
         bytes32 code = referralRouter.register("alt");
         VaultParams memory params = _params(TradingMode.Strict);

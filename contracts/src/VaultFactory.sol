@@ -31,8 +31,9 @@ import {
 ///         and whether resting orders pay it too), which every vault reads when it uses them, each within
 ///         hard bounds written here; beyond those the owner has no power over a vault once it exists. A leader may
 ///         create a vault with a referral code (ReferralRouter): its owner becomes the vault's leader referrer and gets
-///         the referrers' shares (`referralShares`) of the creation fee and of the platform fees the vault's holders
-///         without a referrer of their own pay later, out of the platform's take.
+///         the referrers' shares (`referralShares`) of the platform fees the leader pays: the creation fee now, the
+///         trading fee and the leader's own entry fee later, out of the platform's take. A depositor's fees are shared
+///         with the depositor's own referrer alone.
 contract VaultFactory is Ownable2Step, ISpotAllowlist {
     using SafeERC20 for IERC20;
 
@@ -271,9 +272,10 @@ contract VaultFactory is Ownable2Step, ISpotAllowlist {
     ///         code binds the leader on the router as a deposit with it would (for the router's `referralDuration`,
     ///         unless an active binding stands), and the leader's active referrer becomes the vault's leader referrer
     ///         until that binding runs out (`leaderReferrerUntil`): they get the referrers' share of the creation fee
-    ///         now (`referralShares.creationBps`) and, meanwhile, of the platform fees paid by holders who have no
-    ///         active referrer of their own and of the platform's trading fee on a strict vault's orders, all out of
-    ///         the platform's part. A code nobody owns reverts `UnknownReferralCode`; the leader's own code is ignored.
+    ///         now (`referralShares.creationBps`) and, meanwhile, of the platform fees the leader pays: the platform's
+    ///         trading fee on a strict vault's orders and the platform entry fee on the leader's own deposits, all out
+    ///         of the platform's part; a depositor's fees are shared with the depositor's own referrer alone. A code
+    ///         nobody owns reverts `UnknownReferralCode`; the leader's own code is ignored.
     function createVault(VaultParams calldata params, uint256 seed, bytes32 referralCode)
         external
         payable

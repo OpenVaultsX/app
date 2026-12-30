@@ -15,7 +15,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "_activeLeaderReferrer": {
     "file": "src/OpenVaultBase.sol",
-    "line": 825,
+    "line": 827,
     "sig": "function _activeLeaderReferrer() internal view returns (address)"
   },
   "_add": {
@@ -45,7 +45,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "_baseline": {
     "file": "src/OpenVaultQueue.sol",
-    "line": 425,
+    "line": 427,
     "sig": "function _baseline(uint256 id, CloseCost storage hold) internal returns (bool)"
   },
   "_belowDrawdown": {
@@ -95,12 +95,12 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "_checkReferralShares": {
     "file": "src/VaultFactory.sol",
-    "line": 514,
+    "line": 516,
     "sig": "function _checkReferralShares(ReferralShares memory shares) internal pure"
   },
   "_cleanBaseline": {
     "file": "src/OpenVaultQueue.sol",
-    "line": 449,
+    "line": 451,
     "sig": "function _cleanBaseline(uint256 window) internal returns (bool)"
   },
   "_closable": {
@@ -120,12 +120,12 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "_closeListed": {
     "file": "src/OpenVaultQueue.sol",
-    "line": 358,
+    "line": 360,
     "sig": "function _closeListed("
   },
   "_closeOwnMarkets": {
     "file": "src/OpenVaultQueue.sol",
-    "line": 397,
+    "line": 399,
     "sig": "function _closeOwnMarkets(uint256 id, uint32 round, CloseArgs memory args) internal returns (CloseResult memory r)"
   },
   "_closePerp": {
@@ -160,7 +160,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "_createVault": {
     "file": "src/VaultFactory.sol",
-    "line": 285,
+    "line": 287,
     "sig": "function _createVault(VaultParams calldata params, uint256 seed, bytes32 referralCode)"
   },
   "_creditBlocks": {
@@ -170,7 +170,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "_creditReferral": {
     "file": "src/OpenVaultBase.sol",
-    "line": 838,
+    "line": 840,
     "sig": "function _creditReferral(address referrer, address payer, FeeKind kind, uint256 amount) internal returns (uint256)"
   },
   "_delegate": {
@@ -205,12 +205,12 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "_emergencyBand": {
     "file": "src/OpenVaultBase.sol",
-    "line": 857,
+    "line": 859,
     "sig": "function _emergencyBand() internal view returns (uint256)"
   },
   "_enterEmergency": {
     "file": "src/OpenVaultBase.sol",
-    "line": 865,
+    "line": 867,
     "sig": "function _enterEmergency(uint8 reason) internal"
   },
   "_exitQuote": {
@@ -240,7 +240,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "_gainFee": {
     "file": "src/OpenVaultHolders.sol",
-    "line": 267,
+    "line": 268,
     "sig": "function _gainFee(address holder, uint256 shares, uint256 price) internal view returns (uint256)"
   },
   "_growFrom": {
@@ -275,7 +275,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "_livePrice": {
     "file": "src/OpenVaultBase.sol",
-    "line": 848,
+    "line": 850,
     "sig": "function _livePrice() internal view returns (uint256)"
   },
   "_lower": {
@@ -305,7 +305,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "_newRound": {
     "file": "src/OpenVaultHolders.sol",
-    "line": 244,
+    "line": 245,
     "sig": "function _newRound(bool progressed) internal returns (bool)"
   },
   "_notEmergency": {
@@ -390,17 +390,17 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "_referralOf": {
     "file": "src/OpenVaultBase.sol",
-    "line": 813,
+    "line": 815,
     "sig": "function _referralOf(address payer) internal view returns (address referrer, uint64 discountUntil)"
   },
   "_referralPart": {
     "file": "src/OpenVaultBase.sol",
-    "line": 830,
+    "line": 832,
     "sig": "function _referralPart(address referrer, uint256 fee, uint256 shareBps) internal pure returns (uint256)"
   },
   "_referrerFor": {
     "file": "src/OpenVaultBase.sol",
-    "line": 820,
+    "line": 822,
     "sig": "function _referrerFor(address payer) internal view returns (address referrer)"
   },
   "_registerAgent": {
@@ -420,12 +420,12 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "_resolveReferrer": {
     "file": "src/VaultFactory.sol",
-    "line": 337,
+    "line": 339,
     "sig": "function _resolveReferrer(bytes32 referralCode) internal returns (address referrer, uint64 until)"
   },
   "_revokeAgent": {
     "file": "src/OpenVaultBase.sol",
-    "line": 878,
+    "line": 880,
     "sig": "function _revokeAgent() internal"
   },
   "_scan": {
@@ -475,12 +475,12 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "_settleCost": {
     "file": "src/OpenVaultBase.sol",
-    "line": 932,
+    "line": 934,
     "sig": "function _settleCost(uint256 id) internal returns (bool)"
   },
   "_settleHolds": {
     "file": "src/OpenVaultHolders.sol",
-    "line": 226,
+    "line": 227,
     "sig": "function _settleHolds() internal"
   },
   "_settleInFlight": {
@@ -495,7 +495,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "_settleOpen": {
     "file": "src/OpenVaultBase.sol",
-    "line": 909,
+    "line": 911,
     "sig": "function _settleOpen() internal"
   },
   "_skewOf": {
@@ -595,7 +595,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "_validate": {
     "file": "src/VaultFactory.sol",
-    "line": 521,
+    "line": 523,
     "sig": "function _validate(VaultParams calldata params, uint256 seed) internal view"
   },
   "_valueAndClosable": {
@@ -635,7 +635,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "activated": {
     "file": "src/types/VaultTypes.sol",
-    "line": 293,
+    "line": 294,
     "sig": "bool activated;"
   },
   "active": {
@@ -710,12 +710,12 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "agent": {
     "file": "src/types/VaultTypes.sol",
-    "line": 295,
+    "line": 296,
     "sig": "address agent;"
   },
   "assets": {
     "file": "src/types/VaultTypes.sol",
-    "line": 248,
+    "line": 249,
     "sig": "uint256 assets;"
   },
   "AssetState": {
@@ -750,7 +750,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "baseBlock": {
     "file": "src/types/VaultTypes.sol",
-    "line": 281,
+    "line": 282,
     "sig": "uint64 baseBlock;"
   },
   "BetweenStepsTest": {
@@ -915,12 +915,12 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "checkpointAt": {
     "file": "src/types/VaultTypes.sol",
-    "line": 298,
+    "line": 299,
     "sig": "uint256 checkpointAt;"
   },
   "checkpointPrice": {
     "file": "src/types/VaultTypes.sol",
-    "line": 297,
+    "line": 298,
     "sig": "uint256 checkpointPrice;"
   },
   "clear": {
@@ -995,77 +995,77 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "CloseCost": {
     "file": "src/types/VaultTypes.sol",
-    "line": 273,
+    "line": 274,
     "sig": "struct CloseCost"
   },
   "CloseCost.baseBlock": {
     "file": "src/types/VaultTypes.sol",
-    "line": 281,
+    "line": 282,
     "sig": "uint64 baseBlock;"
   },
   "CloseCost.closeSends": {
     "file": "src/types/VaultTypes.sol",
-    "line": 280,
+    "line": 281,
     "sig": "uint64 closeSends;"
   },
   "CloseCost.expected": {
     "file": "src/types/VaultTypes.sol",
-    "line": 278,
+    "line": 279,
     "sig": "int128 expected;"
   },
   "CloseCost.held": {
     "file": "src/types/VaultTypes.sol",
-    "line": 274,
+    "line": 275,
     "sig": "uint128 held;"
   },
   "CloseCost.keep": {
     "file": "src/types/VaultTypes.sol",
-    "line": 282,
+    "line": 283,
     "sig": "uint120 keep;"
   },
   "CloseCost.perpSent": {
     "file": "src/types/VaultTypes.sol",
-    "line": 286,
+    "line": 287,
     "sig": "bool perpSent;"
   },
   "CloseCost.positions": {
     "file": "src/types/VaultTypes.sol",
-    "line": 279,
+    "line": 280,
     "sig": "bytes32 positions;"
   },
   "CloseCost.rawBase": {
     "file": "src/types/VaultTypes.sol",
-    "line": 277,
+    "line": 278,
     "sig": "int128 rawBase;"
   },
   "CloseCost.sent": {
     "file": "src/types/VaultTypes.sol",
-    "line": 283,
+    "line": 284,
     "sig": "bool sent;"
   },
   "CloseCost.sentAt": {
     "file": "src/types/VaultTypes.sol",
-    "line": 276,
+    "line": 277,
     "sig": "uint64 sentAt;"
   },
   "CloseCost.sentBlock": {
     "file": "src/types/VaultTypes.sol",
-    "line": 275,
+    "line": 276,
     "sig": "uint64 sentBlock;"
   },
   "CloseCost.sold": {
     "file": "src/types/VaultTypes.sol",
-    "line": 285,
+    "line": 286,
     "sig": "uint120 sold;"
   },
   "CloseCost.spotBase": {
     "file": "src/types/VaultTypes.sol",
-    "line": 284,
+    "line": 285,
     "sig": "uint128 spotBase;"
   },
   "closeDen": {
     "file": "src/types/VaultTypes.sol",
-    "line": 253,
+    "line": 254,
     "sig": "uint128 closeDen;"
   },
   "closedInRound": {
@@ -1085,7 +1085,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "closeNum": {
     "file": "src/types/VaultTypes.sol",
-    "line": 252,
+    "line": 253,
     "sig": "uint128 closeNum;"
   },
   "closePerp": {
@@ -1150,7 +1150,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "closeSends": {
     "file": "src/types/VaultTypes.sol",
-    "line": 280,
+    "line": 281,
     "sig": "uint64 closeSends;"
   },
   "closeSlippageBps": {
@@ -1550,7 +1550,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "creationBps": {
     "file": "src/types/VaultTypes.sol",
-    "line": 213,
+    "line": 214,
     "sig": "uint16 creationBps;"
   },
   "creditHype": {
@@ -1565,7 +1565,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "cumAssets": {
     "file": "src/types/VaultTypes.sol",
-    "line": 250,
+    "line": 251,
     "sig": "uint256 cumAssets;"
   },
   "den": {
@@ -1595,12 +1595,12 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "emergency": {
     "file": "src/types/VaultTypes.sol",
-    "line": 294,
+    "line": 295,
     "sig": "bool emergency;"
   },
   "emergencyAt": {
     "file": "src/types/VaultTypes.sol",
-    "line": 303,
+    "line": 304,
     "sig": "uint64 emergencyAt;"
   },
   "EmergencyDistributionTest": {
@@ -1725,7 +1725,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "entryBps": {
     "file": "src/types/VaultTypes.sol",
-    "line": 215,
+    "line": 216,
     "sig": "uint16 entryBps;"
   },
   "entryFeeBps": {
@@ -2365,12 +2365,12 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "held": {
     "file": "src/types/VaultTypes.sol",
-    "line": 274,
+    "line": 275,
     "sig": "uint128 held;"
   },
   "hip3Dexes": {
     "file": "src/VaultFactory.sol",
-    "line": 366,
+    "line": 368,
     "sig": "function hip3Dexes() external view returns (uint32[] memory)"
   },
   "Hip3Test": {
@@ -2440,42 +2440,42 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "invariant_apiKeysNeverReused": {
     "file": "test/invariant/VaultInvariants.t.sol",
-    "line": 1302,
+    "line": 1304,
     "sig": "function invariant_apiKeysNeverReused() public view"
   },
   "invariant_deadSharesLocked": {
     "file": "test/invariant/VaultInvariants.t.sol",
-    "line": 1307,
+    "line": 1309,
     "sig": "function invariant_deadSharesLocked() public view"
   },
   "invariant_emergencyIsFinal": {
     "file": "test/invariant/VaultInvariants.t.sol",
-    "line": 1273,
+    "line": 1275,
     "sig": "function invariant_emergencyIsFinal() public view"
   },
   "invariant_emergencyOnlyWithCause": {
     "file": "test/invariant/VaultInvariants.t.sol",
-    "line": 1286,
+    "line": 1288,
     "sig": "function invariant_emergencyOnlyWithCause() public view"
   },
   "invariant_emergencyOrdersReduceOnlyNearOracle": {
     "file": "test/invariant/StrictInvariants.t.sol",
-    "line": 376,
+    "line": 392,
     "sig": "function invariant_emergencyOrdersReduceOnlyNearOracle() public view"
   },
   "invariant_entryAndExitKeepSharePrice": {
     "file": "test/invariant/VaultInvariants.t.sol",
-    "line": 1192,
+    "line": 1194,
     "sig": "function invariant_entryAndExitKeepSharePrice() public view"
   },
   "invariant_feeRouterOnlyGains": {
     "file": "test/invariant/VaultInvariants.t.sol",
-    "line": 1235,
+    "line": 1237,
     "sig": "function invariant_feeRouterOnlyGains() public view"
   },
   "invariant_leaderKeepsMinimumShare": {
     "file": "test/invariant/VaultInvariants.t.sol",
-    "line": 1198,
+    "line": 1200,
     "sig": "function invariant_leaderKeepsMinimumShare() public view"
   },
   "invariant_lockIsRespected": {
@@ -2485,12 +2485,12 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "invariant_navIsConserved": {
     "file": "test/invariant/VaultInvariants.t.sol",
-    "line": 1177,
+    "line": 1179,
     "sig": "function invariant_navIsConserved() public view"
   },
   "invariant_noDilutionNoOverpayment": {
     "file": "test/invariant/VaultInvariants.t.sol",
-    "line": 1168,
+    "line": 1170,
     "sig": "function invariant_noDilutionNoOverpayment() public view"
   },
   "invariant_onlyOwnerGetsPaid": {
@@ -2500,32 +2500,32 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "invariant_outsidersChangeNothing": {
     "file": "test/invariant/VaultInvariants.t.sol",
-    "line": 1293,
+    "line": 1295,
     "sig": "function invariant_outsidersChangeNothing() public view"
   },
   "invariant_owedUsdcIsPaidNotRedeployed": {
     "file": "test/invariant/VaultInvariants.t.sol",
-    "line": 1227,
+    "line": 1229,
     "sig": "function invariant_owedUsdcIsPaidNotRedeployed() public view"
   },
   "invariant_performanceFeeOnlyOnNewProfit": {
     "file": "test/invariant/VaultInvariants.t.sol",
-    "line": 1267,
+    "line": 1269,
     "sig": "function invariant_performanceFeeOnlyOnNewProfit() public view"
   },
   "invariant_referralLedger": {
     "file": "test/invariant/VaultInvariants.t.sol",
-    "line": 1244,
+    "line": 1246,
     "sig": "function invariant_referralLedger() public view"
   },
   "invariant_sharesNeverTransfer": {
     "file": "test/invariant/VaultInvariants.t.sol",
-    "line": 1261,
+    "line": 1263,
     "sig": "function invariant_sharesNeverTransfer() public view"
   },
   "invariant_strictOrdersFollowTheRules": {
     "file": "test/invariant/StrictInvariants.t.sol",
-    "line": 366,
+    "line": 382,
     "sig": "function invariant_strictOrdersFollowTheRules() public view"
   },
   "invariant_strictRandom": {
@@ -2535,22 +2535,22 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "invariant_supplyIsAccountedFor": {
     "file": "test/invariant/VaultInvariants.t.sol",
-    "line": 1151,
+    "line": 1153,
     "sig": "function invariant_supplyIsAccountedFor() public view"
   },
   "invariant_totalOwedMatchesUnpaid": {
     "file": "test/invariant/VaultInvariants.t.sol",
-    "line": 1140,
+    "line": 1142,
     "sig": "function invariant_totalOwedMatchesUnpaid() public view"
   },
   "invariant_validStrictOrdersGoThrough": {
     "file": "test/invariant/StrictInvariants.t.sol",
-    "line": 371,
+    "line": 387,
     "sig": "function invariant_validStrictOrdersGoThrough() public view"
   },
   "invariant_withdrawalsPaidExactlyAsSettled": {
     "file": "test/invariant/VaultInvariants.t.sol",
-    "line": 1208,
+    "line": 1210,
     "sig": "function invariant_withdrawalsPaidExactlyAsSettled() public view"
   },
   "invest": {
@@ -2565,7 +2565,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "keep": {
     "file": "src/types/VaultTypes.sol",
-    "line": 282,
+    "line": 283,
     "sig": "uint120 keep;"
   },
   "key": {
@@ -2590,7 +2590,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "leader": {
     "file": "src/types/VaultTypes.sol",
-    "line": 291,
+    "line": 292,
     "sig": "address leader;"
   },
   "LeaderLivenessTest": {
@@ -2615,12 +2615,12 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "leaderReferrer": {
     "file": "src/types/VaultTypes.sol",
-    "line": 198,
+    "line": 199,
     "sig": "address leaderReferrer;"
   },
   "leaderReferrerUntil": {
     "file": "src/types/VaultTypes.sol",
-    "line": 199,
+    "line": 200,
     "sig": "uint64 leaderReferrerUntil;"
   },
   "LeaderStrictAttackTest": {
@@ -2665,7 +2665,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "limits": {
     "file": "src/VaultFactory.sol",
-    "line": 351,
+    "line": 353,
     "sig": "function limits() external view returns (FactoryLimits memory)"
   },
   "liquidityBufferBps": {
@@ -2855,7 +2855,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "nextWithdrawalId": {
     "file": "src/types/VaultTypes.sol",
-    "line": 301,
+    "line": 302,
     "sig": "uint256 nextWithdrawalId;"
   },
   "NoLendingPrecompile": {
@@ -3125,7 +3125,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "OpenVaultBase._activeLeaderReferrer": {
     "file": "src/OpenVaultBase.sol",
-    "line": 825,
+    "line": 827,
     "sig": "function _activeLeaderReferrer() internal view returns (address)"
   },
   "OpenVaultBase._addHolder": {
@@ -3180,7 +3180,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "OpenVaultBase._creditReferral": {
     "file": "src/OpenVaultBase.sol",
-    "line": 838,
+    "line": 840,
     "sig": "function _creditReferral(address referrer, address payer, FeeKind kind, uint256 amount) internal returns (uint256)"
   },
   "OpenVaultBase._deployIdle": {
@@ -3195,12 +3195,12 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "OpenVaultBase._emergencyBand": {
     "file": "src/OpenVaultBase.sol",
-    "line": 857,
+    "line": 859,
     "sig": "function _emergencyBand() internal view returns (uint256)"
   },
   "OpenVaultBase._enterEmergency": {
     "file": "src/OpenVaultBase.sol",
-    "line": 865,
+    "line": 867,
     "sig": "function _enterEmergency(uint8 reason) internal"
   },
   "OpenVaultBase._freeCash": {
@@ -3220,7 +3220,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "OpenVaultBase._livePrice": {
     "file": "src/OpenVaultBase.sol",
-    "line": 848,
+    "line": 850,
     "sig": "function _livePrice() internal view returns (uint256)"
   },
   "OpenVaultBase._netAssets": {
@@ -3265,22 +3265,22 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "OpenVaultBase._record": {
     "file": "src/OpenVaultBase.sol",
-    "line": 892,
+    "line": 894,
     "sig": "function _record(address owner, uint256 shares, uint256 price, uint256 assets) internal returns (uint256 id)"
   },
   "OpenVaultBase._referralOf": {
     "file": "src/OpenVaultBase.sol",
-    "line": 813,
+    "line": 815,
     "sig": "function _referralOf(address payer) internal view returns (address referrer, uint64 discountUntil)"
   },
   "OpenVaultBase._referralPart": {
     "file": "src/OpenVaultBase.sol",
-    "line": 830,
+    "line": 832,
     "sig": "function _referralPart(address referrer, uint256 fee, uint256 shareBps) internal pure returns (uint256)"
   },
   "OpenVaultBase._referrerFor": {
     "file": "src/OpenVaultBase.sol",
-    "line": 820,
+    "line": 822,
     "sig": "function _referrerFor(address payer) internal view returns (address referrer)"
   },
   "OpenVaultBase._registerAgent": {
@@ -3300,7 +3300,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "OpenVaultBase._revokeAgent": {
     "file": "src/OpenVaultBase.sol",
-    "line": 878,
+    "line": 880,
     "sig": "function _revokeAgent() internal"
   },
   "OpenVaultBase._sendOrHold": {
@@ -3310,7 +3310,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "OpenVaultBase._settleCost": {
     "file": "src/OpenVaultBase.sol",
-    "line": 932,
+    "line": 934,
     "sig": "function _settleCost(uint256 id) internal returns (bool)"
   },
   "OpenVaultBase._settleInFlight": {
@@ -3325,7 +3325,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "OpenVaultBase._settleOpen": {
     "file": "src/OpenVaultBase.sol",
-    "line": 909,
+    "line": 911,
     "sig": "function _settleOpen() internal"
   },
   "OpenVaultBase._spotFree": {
@@ -3410,12 +3410,12 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "OpenVaultHolders._gainFee": {
     "file": "src/OpenVaultHolders.sol",
-    "line": 267,
+    "line": 268,
     "sig": "function _gainFee(address holder, uint256 shares, uint256 price) internal view returns (uint256)"
   },
   "OpenVaultHolders._newRound": {
     "file": "src/OpenVaultHolders.sol",
-    "line": 244,
+    "line": 245,
     "sig": "function _newRound(bool progressed) internal returns (bool)"
   },
   "OpenVaultHolders._permit": {
@@ -3435,22 +3435,22 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "OpenVaultHolders._settleHolds": {
     "file": "src/OpenVaultHolders.sol",
-    "line": 226,
+    "line": 227,
     "sig": "function _settleHolds() internal"
   },
   "OpenVaultHolders.checkpoint": {
     "file": "src/OpenVaultHolders.sol",
-    "line": 165,
+    "line": 166,
     "sig": "function checkpoint() external nonReentrant"
   },
   "OpenVaultHolders.claimHeld": {
     "file": "src/OpenVaultHolders.sol",
-    "line": 155,
+    "line": 156,
     "sig": "function claimHeld(address to) external nonReentrant"
   },
   "OpenVaultHolders.distribute": {
     "file": "src/OpenVaultHolders.sol",
-    "line": 174,
+    "line": 175,
     "sig": "function distribute(uint256 maxHolders) external nonReentrant returns (uint256 paid)"
   },
   "OpenVaultOps": {
@@ -3560,7 +3560,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "OpenVaultQueue._baseline": {
     "file": "src/OpenVaultQueue.sol",
-    "line": 425,
+    "line": 427,
     "sig": "function _baseline(uint256 id, CloseCost storage hold) internal returns (bool)"
   },
   "OpenVaultQueue._busy": {
@@ -3570,7 +3570,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "OpenVaultQueue._cleanBaseline": {
     "file": "src/OpenVaultQueue.sol",
-    "line": 449,
+    "line": 451,
     "sig": "function _cleanBaseline(uint256 window) internal returns (bool)"
   },
   "OpenVaultQueue._closable": {
@@ -3590,12 +3590,12 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "OpenVaultQueue._closeListed": {
     "file": "src/OpenVaultQueue.sol",
-    "line": 358,
+    "line": 360,
     "sig": "function _closeListed("
   },
   "OpenVaultQueue._closeOwnMarkets": {
     "file": "src/OpenVaultQueue.sol",
-    "line": 397,
+    "line": 399,
     "sig": "function _closeOwnMarkets(uint256 id, uint32 round, CloseArgs memory args) internal returns (CloseResult memory r)"
   },
   "OpenVaultQueue._exitQuote": {
@@ -3605,7 +3605,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "OpenVaultQueue._left": {
     "file": "src/OpenVaultQueue.sol",
-    "line": 384,
+    "line": 386,
     "sig": "function _left(uint256 need, uint256 sent) internal pure returns (uint256)"
   },
   "OpenVaultQueue._payOrClose": {
@@ -3945,7 +3945,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "owner": {
     "file": "src/types/VaultTypes.sol",
-    "line": 238,
+    "line": 239,
     "sig": "address owner;"
   },
   "OwnerPowersAttackTest": {
@@ -3965,12 +3965,12 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "paid": {
     "file": "src/types/VaultTypes.sol",
-    "line": 240,
+    "line": 241,
     "sig": "bool paid;"
   },
   "perfBps": {
     "file": "src/types/VaultTypes.sol",
-    "line": 217,
+    "line": 218,
     "sig": "uint16 perfBps;"
   },
   "performanceFeeBps": {
@@ -4015,12 +4015,12 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "PlatformParams.leaderReferrer": {
     "file": "src/types/VaultTypes.sol",
-    "line": 198,
+    "line": 199,
     "sig": "address leaderReferrer;"
   },
   "PlatformParams.leaderReferrerUntil": {
     "file": "src/types/VaultTypes.sol",
-    "line": 199,
+    "line": 200,
     "sig": "uint64 leaderReferrerUntil;"
   },
   "PlatformParams.platformEntryFeePpm": {
@@ -4035,12 +4035,12 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "PlatformParams.referralEntryShareBps": {
     "file": "src/types/VaultTypes.sol",
-    "line": 203,
+    "line": 204,
     "sig": "uint16 referralEntryShareBps;"
   },
   "PlatformParams.referralPerfShareBps": {
     "file": "src/types/VaultTypes.sol",
-    "line": 204,
+    "line": 205,
     "sig": "uint16 referralPerfShareBps;"
   },
   "PlatformParams.referralRouter": {
@@ -4050,7 +4050,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "PlatformParams.referralTradeShareBps": {
     "file": "src/types/VaultTypes.sol",
-    "line": 205,
+    "line": 206,
     "sig": "uint16 referralTradeShareBps;"
   },
   "platformTradeFeeBps": {
@@ -4798,9 +4798,74 @@ export const SOURCES: Record<string, SourceRef> = {
     "line": 129,
     "sig": "function test_sendBlock_orderSizedWithTheDeposit() public"
   },
+  "R9_AgentGrowthPreemptedTest": {
+    "file": "test/review9/R9_AgentGrowthPreempted.t.sol",
+    "line": 24,
+    "sig": "contract R9_AgentGrowthPreemptedTest is VaultTestBase"
+  },
+  "R9_AgentGrowthPreemptedTest.test_control_withdrawerListsFirst_paidInAFewRounds": {
+    "file": "test/review9/R9_AgentGrowthPreempted.t.sol",
+    "line": 106,
+    "sig": "function test_control_withdrawerListsFirst_paidInAFewRounds() public"
+  },
+  "R9_AgentGrowthPreemptedTest.test_fixed_R9_1_grieferListsAnUnfillableMarketFirst_theOwnersOwnCallStillGrowsAndPays": {
+    "file": "test/review9/R9_AgentGrowthPreempted.t.sol",
+    "line": 114,
+    "sig": "function test_fixed_R9_1_grieferListsAnUnfillableMarketFirst_theOwnersOwnCallStillGrowsAndPays() public"
+  },
+  "R9_AgentGrowthPreemptedTest.test_strangerListsAfterTheGriefer_isStillBoundByTheGriefersSend": {
+    "file": "test/review9/R9_AgentGrowthPreempted.t.sol",
+    "line": 130,
+    "sig": "function test_strangerListsAfterTheGriefer_isStillBoundByTheGriefersSend() public"
+  },
+  "R9_AgentRoundSentTest": {
+    "file": "test/review9/R9_AgentRoundSent.t.sol",
+    "line": 17,
+    "sig": "contract R9_AgentRoundSentTest is VaultTestBase"
+  },
+  "R9_AgentRoundSentTest.test_nextRound_doesNotInheritTheEarlierRoundsSends": {
+    "file": "test/review9/R9_AgentRoundSent.t.sol",
+    "line": 105,
+    "sig": "function test_nextRound_doesNotInheritTheEarlierRoundsSends() public"
+  },
+  "R9_AgentRoundSentTest.test_splitRound_boundHoldsAcrossCalls_andGrieferCallsDoNotResetIt": {
+    "file": "test/review9/R9_AgentRoundSent.t.sol",
+    "line": 95,
+    "sig": "function test_splitRound_boundHoldsAcrossCalls_andGrieferCallsDoNotResetIt() public"
+  },
+  "R9_OrderNavLateCreditTest": {
+    "file": "test/review9/R9_OrderNavLateCredit.t.sol",
+    "line": 16,
+    "sig": "contract R9_OrderNavLateCreditTest is StrictRandomBase"
+  },
+  "R9_OrderNavLateCreditTest.test_lateCredit_feeSharesDearerForTheLeader_notCheaper": {
+    "file": "test/review9/R9_OrderNavLateCredit.t.sol",
+    "line": 93,
+    "sig": "function test_lateCredit_feeSharesDearerForTheLeader_notCheaper() public"
+  },
+  "R9_OrderNavLateCreditTest.test_lateCredit_reduceOnlyPerpClose_goesThrough": {
+    "file": "test/review9/R9_OrderNavLateCredit.t.sol",
+    "line": 45,
+    "sig": "function test_lateCredit_reduceOnlyPerpClose_goesThrough() public"
+  },
+  "R9_OrderNavLateCreditTest.test_lateCredit_spotSell_cappedAtThePreDepositCap_notBlocked": {
+    "file": "test/review9/R9_OrderNavLateCredit.t.sol",
+    "line": 61,
+    "sig": "function test_lateCredit_spotSell_cappedAtThePreDepositCap_notBlocked() public"
+  },
+  "R9_RotationMirrorTest": {
+    "file": "test/review9/R9_RotationMirror.t.sol",
+    "line": 19,
+    "sig": "contract R9_RotationMirrorTest is VaultTestBase"
+  },
+  "R9_RotationMirrorTest.test_fillableFirstAsset_unfillableBehind_paidAfterTheRotationComesRound": {
+    "file": "test/review9/R9_RotationMirror.t.sol",
+    "line": 73,
+    "sig": "function test_fillableFirstAsset_unfillableBehind_paidAfterTheRotationComesRound() public"
+  },
   "rawBase": {
     "file": "src/types/VaultTypes.sol",
-    "line": 277,
+    "line": 278,
     "sig": "int128 rawBase;"
   },
   "recordBase": {
@@ -4910,7 +4975,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "referralEntryShareBps": {
     "file": "src/types/VaultTypes.sol",
-    "line": 203,
+    "line": 204,
     "sig": "uint16 referralEntryShareBps;"
   },
   "referralOf": {
@@ -4920,7 +4985,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "referralPerfShareBps": {
     "file": "src/types/VaultTypes.sol",
-    "line": 204,
+    "line": 205,
     "sig": "uint16 referralPerfShareBps;"
   },
   "referralRouter": {
@@ -5010,27 +5075,27 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "ReferralShares": {
     "file": "src/types/VaultTypes.sol",
-    "line": 211,
+    "line": 212,
     "sig": "struct ReferralShares"
   },
   "ReferralShares.creationBps": {
     "file": "src/types/VaultTypes.sol",
-    "line": 213,
+    "line": 214,
     "sig": "uint16 creationBps;"
   },
   "ReferralShares.entryBps": {
     "file": "src/types/VaultTypes.sol",
-    "line": 215,
+    "line": 216,
     "sig": "uint16 entryBps;"
   },
   "ReferralShares.perfBps": {
     "file": "src/types/VaultTypes.sol",
-    "line": 217,
+    "line": 218,
     "sig": "uint16 perfBps;"
   },
   "ReferralShares.tradeBps": {
     "file": "src/types/VaultTypes.sol",
-    "line": 220,
+    "line": 221,
     "sig": "uint16 tradeBps;"
   },
   "ReferralsTest": {
@@ -5045,12 +5110,12 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "ReferralsTest.test_createVault_noCodeOrOwnCodeSharesNothing": {
     "file": "test/Referrals.t.sol",
-    "line": 150,
+    "line": 151,
     "sig": "function test_createVault_noCodeOrOwnCodeSharesNothing() public"
   },
   "ReferralsTest.test_createVault_unknownCodeReverts": {
     "file": "test/Referrals.t.sol",
-    "line": 168,
+    "line": 169,
     "sig": "function test_createVault_unknownCodeReverts() public"
   },
   "ReferralsTest.test_credit_needsTheMoney": {
@@ -5058,49 +5123,59 @@ export const SOURCES: Record<string, SourceRef> = {
     "line": 98,
     "sig": "function test_credit_needsTheMoney() public"
   },
-  "ReferralsTest.test_deposit_depositorCodeWinsOverTheLeaderReferrer": {
+  "ReferralsTest.test_deposit_depositorsOwnReferrerGetsTheShare_notTheLeaderReferrer": {
     "file": "test/Referrals.t.sol",
-    "line": 207,
-    "sig": "function test_deposit_depositorCodeWinsOverTheLeaderReferrer() public"
+    "line": 245,
+    "sig": "function test_deposit_depositorsOwnReferrerGetsTheShare_notTheLeaderReferrer() public"
   },
-  "ReferralsTest.test_deposit_leaderReferrerGetsTheEntryShareWhenTheDepositorHasNone": {
+  "ReferralsTest.test_deposit_depositorWithoutAReferrer_platformKeepsAll_leaderReferrerGetsNothing": {
     "file": "test/Referrals.t.sol",
-    "line": 197,
-    "sig": "function test_deposit_leaderReferrerGetsTheEntryShareWhenTheDepositorHasNone() public"
+    "line": 201,
+    "sig": "function test_deposit_depositorWithoutAReferrer_platformKeepsAll_leaderReferrerGetsNothing() public"
+  },
+  "ReferralsTest.test_deposit_leadersOwnEntryFee_leaderReferrerGetsTheShare": {
+    "file": "test/Referrals.t.sol",
+    "line": 215,
+    "sig": "function test_deposit_leadersOwnEntryFee_leaderReferrerGetsTheShare() public"
   },
   "ReferralsTest.test_deposit_noReferrerAnywhere_feeGoesToThePlatform": {
     "file": "test/Referrals.t.sol",
-    "line": 189,
+    "line": 190,
     "sig": "function test_deposit_noReferrerAnywhere_feeGoesToThePlatform() public"
   },
   "ReferralsTest.test_deposit_routerRefused_platformKeepsTheFee": {
     "file": "test/Referrals.t.sol",
-    "line": 359,
+    "line": 431,
     "sig": "function test_deposit_routerRefused_platformKeepsTheFee() public"
   },
   "ReferralsTest.test_deposit_secondCodeKeepsTheFirstReferrer": {
     "file": "test/Referrals.t.sol",
-    "line": 235,
+    "line": 274,
     "sig": "function test_deposit_secondCodeKeepsTheFirstReferrer() public"
   },
   "ReferralsTest.test_deposit_selfReferralEarnsNothing": {
     "file": "test/Referrals.t.sol",
-    "line": 252,
+    "line": 291,
     "sig": "function test_deposit_selfReferralEarnsNothing() public"
   },
   "ReferralsTest.test_deposit_unknownCodeReverts": {
     "file": "test/Referrals.t.sol",
-    "line": 245,
+    "line": 284,
     "sig": "function test_deposit_unknownCodeReverts() public"
+  },
+  "ReferralsTest.test_distribute_holderWithoutAReferrer_platformKeepsItsWholePart": {
+    "file": "test/Referrals.t.sol",
+    "line": 379,
+    "sig": "function test_distribute_holderWithoutAReferrer_platformKeepsItsWholePart() public"
   },
   "ReferralsTest.test_distribute_referrerPartInUsdc": {
     "file": "test/Referrals.t.sol",
-    "line": 335,
+    "line": 407,
     "sig": "function test_distribute_referrerPartInUsdc() public"
   },
   "ReferralsTest.test_distribute_routerRefused_platformKeepsThePart": {
     "file": "test/Referrals.t.sol",
-    "line": 375,
+    "line": 447,
     "sig": "function test_distribute_routerRefused_platformKeepsThePart() public"
   },
   "ReferralsTest.test_onlyVaultsAndFactoriesBindOthers": {
@@ -5120,7 +5195,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "ReferralsTest.test_setReferralShares_capsAndOwnerOnly": {
     "file": "test/Referrals.t.sol",
-    "line": 402,
+    "line": 474,
     "sig": "function test_setReferralShares_capsAndOwnerOnly() public"
   },
   "ReferralsTest.test_setReferrer_firstOneStaysAndSelfIsIgnored": {
@@ -5128,29 +5203,29 @@ export const SOURCES: Record<string, SourceRef> = {
     "line": 67,
     "sig": "function test_setReferrer_firstOneStaysAndSelfIsIgnored() public"
   },
-  "ReferralsTest.test_withdraw_leaderReferrerWhenTheHolderHasNone": {
+  "ReferralsTest.test_withdraw_holderWithoutAReferrer_platformKeepsItsWholePart": {
     "file": "test/Referrals.t.sol",
-    "line": 314,
-    "sig": "function test_withdraw_leaderReferrerWhenTheHolderHasNone() public"
+    "line": 359,
+    "sig": "function test_withdraw_holderWithoutAReferrer_platformKeepsItsWholePart() public"
   },
   "ReferralsTest.test_withdraw_referrerGetsSharesOutOfThePlatformsPart": {
     "file": "test/Referrals.t.sol",
-    "line": 282,
+    "line": 324,
     "sig": "function test_withdraw_referrerGetsSharesOutOfThePlatformsPart() public"
   },
   "ReferralsTest.test_withdraw_zeroShareLeavesEverythingAsBefore": {
     "file": "test/Referrals.t.sol",
-    "line": 323,
+    "line": 395,
     "sig": "function test_withdraw_zeroShareLeavesEverythingAsBefore() public"
   },
   "ReferralsTest.testFuzz_entryFeeSplit": {
     "file": "test/Referrals.t.sol",
-    "line": 430,
+    "line": 502,
     "sig": "function testFuzz_entryFeeSplit(uint32 feePpm, uint16 entryShare, uint96 amount) public"
   },
   "ReferralsTest.testFuzz_performanceFeeSplit": {
     "file": "test/Referrals.t.sol",
-    "line": 455,
+    "line": 527,
     "sig": "function testFuzz_performanceFeeSplit(uint16 perfShare, uint16 gainBps) public"
   },
   "ReferralTermsTest": {
@@ -5165,22 +5240,22 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "ReferralTermsTest.test_discount_noPlatformFeeInsideTheWindow_normalAfter_leaderFeeUnchanged": {
     "file": "test/ReferralTerms.t.sol",
-    "line": 196,
+    "line": 206,
     "sig": "function test_discount_noPlatformFeeInsideTheWindow_normalAfter_leaderFeeUnchanged() public"
   },
   "ReferralTermsTest.test_discount_onlyForTheReferee_andOffAtOnce": {
     "file": "test/ReferralTerms.t.sol",
-    "line": 242,
+    "line": 252,
     "sig": "function test_discount_onlyForTheReferee_andOffAtOnce() public"
   },
   "ReferralTermsTest.test_leaderReferrer_followsTheLeadersBinding": {
     "file": "test/ReferralTerms.t.sol",
-    "line": 161,
+    "line": 162,
     "sig": "function test_leaderReferrer_followsTheLeadersBinding() public"
   },
   "ReferralTermsTest.test_shares_fourKinds_cappedAndSnapshotted": {
     "file": "test/ReferralTerms.t.sol",
-    "line": 351,
+    "line": 362,
     "sig": "function test_shares_fourKinds_cappedAndSnapshotted() public"
   },
   "ReferralTermsTest.test_terms_boundsAndOwnerOnly": {
@@ -5195,12 +5270,12 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "ReferralTermsTest.test_tradeFee_referrerShareAsShares_whileTheBindingLasts": {
     "file": "test/ReferralTerms.t.sol",
-    "line": 293,
+    "line": 303,
     "sig": "function test_tradeFee_referrerShareAsShares_whileTheBindingLasts() public"
   },
   "referralTradeShareBps": {
     "file": "src/types/VaultTypes.sol",
-    "line": 205,
+    "line": 206,
     "sig": "uint16 referralTradeShareBps;"
   },
   "referrerOf": {
@@ -5315,7 +5390,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "requestedAt": {
     "file": "src/types/VaultTypes.sol",
-    "line": 239,
+    "line": 240,
     "sig": "uint64 requestedAt;"
   },
   "requireInBand": {
@@ -5545,7 +5620,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "roundAt": {
     "file": "src/types/VaultTypes.sol",
-    "line": 256,
+    "line": 257,
     "sig": "uint64 roundAt;"
   },
   "roundCost": {
@@ -5605,12 +5680,12 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "sentAt": {
     "file": "src/types/VaultTypes.sol",
-    "line": 276,
+    "line": 277,
     "sig": "uint64 sentAt;"
   },
   "sentBlock": {
     "file": "src/types/VaultTypes.sol",
-    "line": 275,
+    "line": 276,
     "sig": "uint64 sentBlock;"
   },
   "set": {
@@ -5620,17 +5695,17 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "setBuilder": {
     "file": "src/VaultFactory.sol",
-    "line": 503,
+    "line": 505,
     "sig": "function setBuilder(address builder_, uint64 maxFeeRate) external onlyOwner"
   },
   "setCreationFee": {
     "file": "src/VaultFactory.sol",
-    "line": 374,
+    "line": 376,
     "sig": "function setCreationFee(uint256 fee) external onlyOwner"
   },
   "setCreationPaused": {
     "file": "src/VaultFactory.sol",
-    "line": 413,
+    "line": 415,
     "sig": "function setCreationPaused(bool paused) external onlyOwner"
   },
   "setDepositsPaused": {
@@ -5645,7 +5720,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "setHip3Dex": {
     "file": "src/VaultFactory.sol",
-    "line": 488,
+    "line": 490,
     "sig": "function setHip3Dex(uint32 dex, bool allowed) external onlyOwner"
   },
   "setLegacy": {
@@ -5655,17 +5730,17 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "setLimits": {
     "file": "src/VaultFactory.sol",
-    "line": 425,
+    "line": 427,
     "sig": "function setLimits(FactoryLimits calldata limits_) external onlyOwner"
   },
   "setMinCoreGas": {
     "file": "src/VaultFactory.sol",
-    "line": 379,
+    "line": 381,
     "sig": "function setMinCoreGas(uint256 amount) external onlyOwner"
   },
   "setModeEnabled": {
     "file": "src/VaultFactory.sol",
-    "line": 419,
+    "line": 421,
     "sig": "function setModeEnabled(TradingMode mode, bool enabled) external onlyOwner"
   },
   "setPending": {
@@ -5675,7 +5750,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "setPlatformFeeShare": {
     "file": "src/VaultFactory.sol",
-    "line": 390,
+    "line": 392,
     "sig": "function setPlatformFeeShare(uint16 bps) external onlyOwner"
   },
   "setProfile": {
@@ -5685,7 +5760,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "setReferralShares": {
     "file": "src/VaultFactory.sol",
-    "line": 406,
+    "line": 408,
     "sig": "function setReferralShares(ReferralShares calldata shares) external onlyOwner"
   },
   "setReferralTerms": {
@@ -5705,7 +5780,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "setSpotMarket": {
     "file": "src/VaultFactory.sol",
-    "line": 471,
+    "line": 473,
     "sig": "function setSpotMarket(uint64 spotIndex, uint32 oraclePerp, bool allowed) external onlyOwner"
   },
   "setTargetPaused": {
@@ -5715,7 +5790,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "setTunables": {
     "file": "src/VaultFactory.sol",
-    "line": 445,
+    "line": 447,
     "sig": "function setTunables(PlatformTunables calldata t) external onlyOwner"
   },
   "sharePrice": {
@@ -5725,7 +5800,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "shares": {
     "file": "src/types/VaultTypes.sol",
-    "line": 244,
+    "line": 245,
     "sig": "uint256 shares;"
   },
   "SimHyperCore": {
@@ -5735,7 +5810,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "spotBase": {
     "file": "src/types/VaultTypes.sol",
-    "line": 284,
+    "line": 285,
     "sig": "uint128 spotBase;"
   },
   "spotIndex": {
@@ -5745,7 +5820,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "spotMarkets": {
     "file": "src/VaultFactory.sol",
-    "line": 361,
+    "line": 363,
     "sig": "function spotMarkets() external view returns (uint64[] memory)"
   },
   "SpotMarketsTest": {
@@ -5925,37 +6000,37 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "StrictInvariantTest": {
     "file": "test/invariant/StrictInvariants.t.sol",
-    "line": 277,
+    "line": 293,
     "sig": "contract StrictInvariantTest is VaultTestBase"
   },
   "StrictInvariantTest.invariant_emergencyOrdersReduceOnlyNearOracle": {
     "file": "test/invariant/StrictInvariants.t.sol",
-    "line": 376,
+    "line": 392,
     "sig": "function invariant_emergencyOrdersReduceOnlyNearOracle() public view"
   },
   "StrictInvariantTest.invariant_strictOrdersFollowTheRules": {
     "file": "test/invariant/StrictInvariants.t.sol",
-    "line": 366,
+    "line": 382,
     "sig": "function invariant_strictOrdersFollowTheRules() public view"
   },
   "StrictInvariantTest.invariant_validStrictOrdersGoThrough": {
     "file": "test/invariant/StrictInvariants.t.sol",
-    "line": 371,
+    "line": 387,
     "sig": "function invariant_validStrictOrdersGoThrough() public view"
   },
   "StrictInvariantTest.test_handlerReachesEmergencyCloses": {
     "file": "test/invariant/StrictInvariants.t.sol",
-    "line": 313,
+    "line": 329,
     "sig": "function test_handlerReachesEmergencyCloses() public"
   },
   "StrictInvariantTest.test_handlerSendsAndRefusesOrders": {
     "file": "test/invariant/StrictInvariants.t.sol",
-    "line": 302,
+    "line": 318,
     "sig": "function test_handlerSendsAndRefusesOrders() public"
   },
   "StrictInvariantTest.test_regression_orderSizedByTheNavOfItsOwnBlock": {
     "file": "test/invariant/StrictInvariants.t.sol",
-    "line": 330,
+    "line": 346,
     "sig": "function test_regression_orderSizedByTheNavOfItsOwnBlock() public"
   },
   "StrictModeTest": {
@@ -6338,10 +6413,10 @@ export const SOURCES: Record<string, SourceRef> = {
     "line": 350,
     "sig": "function test_checkpoint_rollsOncePerWindow() public"
   },
-  "test_churn_leaderLosesAtLeast70PercentNet_depositorsNothing": {
+  "test_churn_leaderLosesAtLeast75PercentNet_depositorsNothing": {
     "file": "test/attack/TradeFeeDrain.t.sol",
-    "line": 195,
-    "sig": "function test_churn_leaderLosesAtLeast70PercentNet_depositorsNothing() public"
+    "line": 197,
+    "sig": "function test_churn_leaderLosesAtLeast75PercentNet_depositorsNothing() public"
   },
   "test_clear_removesEveryKey_andEmits": {
     "file": "test/VaultProfileRegistry.t.sol",
@@ -6380,7 +6455,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "test_closingARealPosition_leaderPaysTheirShareOfTheCap": {
     "file": "test/attack/TradeFeeDrain.t.sol",
-    "line": 173,
+    "line": 175,
     "sig": "function test_closingARealPosition_leaderPaysTheirShareOfTheCap() public"
   },
   "test_constructorGuards": {
@@ -6428,6 +6503,11 @@ export const SOURCES: Record<string, SourceRef> = {
     "line": 44,
     "sig": "function test_control_trackedTokenWithOracleNotSoldBeforeAStop() public"
   },
+  "test_control_withdrawerListsFirst_paidInAFewRounds": {
+    "file": "test/review9/R9_AgentGrowthPreempted.t.sol",
+    "line": 106,
+    "sig": "function test_control_withdrawerListsFirst_paidInAFewRounds() public"
+  },
   "test_control_withdrawerPaysForOwnCloses": {
     "file": "test/audit/H7_CloseCostVoided.t.sol",
     "line": 175,
@@ -6470,7 +6550,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "test_createVault_noCodeOrOwnCodeSharesNothing": {
     "file": "test/Referrals.t.sol",
-    "line": 150,
+    "line": 151,
     "sig": "function test_createVault_noCodeOrOwnCodeSharesNothing() public"
   },
   "test_createVault_rejectsBadParams": {
@@ -6495,7 +6575,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "test_createVault_unknownCodeReverts": {
     "file": "test/Referrals.t.sol",
-    "line": 168,
+    "line": 169,
     "sig": "function test_createVault_unknownCodeReverts() public"
   },
   "test_credit_needsTheMoney": {
@@ -6513,10 +6593,15 @@ export const SOURCES: Record<string, SourceRef> = {
     "line": 27,
     "sig": "function test_deposit_atLiveSharePrice() public"
   },
-  "test_deposit_depositorCodeWinsOverTheLeaderReferrer": {
+  "test_deposit_depositorsOwnReferrerGetsTheShare_notTheLeaderReferrer": {
     "file": "test/Referrals.t.sol",
-    "line": 207,
-    "sig": "function test_deposit_depositorCodeWinsOverTheLeaderReferrer() public"
+    "line": 245,
+    "sig": "function test_deposit_depositorsOwnReferrerGetsTheShare_notTheLeaderReferrer() public"
+  },
+  "test_deposit_depositorWithoutAReferrer_platformKeepsAll_leaderReferrerGetsNothing": {
+    "file": "test/Referrals.t.sol",
+    "line": 201,
+    "sig": "function test_deposit_depositorWithoutAReferrer_platformKeepsAll_leaderReferrerGetsNothing() public"
   },
   "test_deposit_entryFeeStaysInVault": {
     "file": "test/OpenVault.t.sol",
@@ -6528,10 +6613,10 @@ export const SOURCES: Record<string, SourceRef> = {
     "line": 62,
     "sig": "function test_deposit_goesToCoreCountedInFlight() public"
   },
-  "test_deposit_leaderReferrerGetsTheEntryShareWhenTheDepositorHasNone": {
+  "test_deposit_leadersOwnEntryFee_leaderReferrerGetsTheShare": {
     "file": "test/Referrals.t.sol",
-    "line": 197,
-    "sig": "function test_deposit_leaderReferrerGetsTheEntryShareWhenTheDepositorHasNone() public"
+    "line": 215,
+    "sig": "function test_deposit_leadersOwnEntryFee_leaderReferrerGetsTheShare() public"
   },
   "test_deposit_mintsAtTheLivePriceAtOnce": {
     "file": "test/OpenVault.t.sol",
@@ -6540,7 +6625,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "test_deposit_noReferrerAnywhere_feeGoesToThePlatform": {
     "file": "test/Referrals.t.sol",
-    "line": 189,
+    "line": 190,
     "sig": "function test_deposit_noReferrerAnywhere_feeGoesToThePlatform() public"
   },
   "test_deposit_paysWaitingWithdrawalsFirst": {
@@ -6565,22 +6650,22 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "test_deposit_routerRefused_platformKeepsTheFee": {
     "file": "test/Referrals.t.sol",
-    "line": 359,
+    "line": 431,
     "sig": "function test_deposit_routerRefused_platformKeepsTheFee() public"
   },
   "test_deposit_secondCodeKeepsTheFirstReferrer": {
     "file": "test/Referrals.t.sol",
-    "line": 235,
+    "line": 274,
     "sig": "function test_deposit_secondCodeKeepsTheFirstReferrer() public"
   },
   "test_deposit_selfReferralEarnsNothing": {
     "file": "test/Referrals.t.sol",
-    "line": 252,
+    "line": 291,
     "sig": "function test_deposit_selfReferralEarnsNothing() public"
   },
   "test_deposit_unknownCodeReverts": {
     "file": "test/Referrals.t.sol",
-    "line": 245,
+    "line": 284,
     "sig": "function test_deposit_unknownCodeReverts() public"
   },
   "test_deposit_unreadableCoreRevertsInsteadOfZero": {
@@ -6620,12 +6705,12 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "test_discount_noPlatformFeeInsideTheWindow_normalAfter_leaderFeeUnchanged": {
     "file": "test/ReferralTerms.t.sol",
-    "line": 196,
+    "line": 206,
     "sig": "function test_discount_noPlatformFeeInsideTheWindow_normalAfter_leaderFeeUnchanged() public"
   },
   "test_discount_onlyForTheReferee_andOffAtOnce": {
     "file": "test/ReferralTerms.t.sol",
-    "line": 242,
+    "line": 252,
     "sig": "function test_discount_onlyForTheReferee_andOffAtOnce() public"
   },
   "test_distribute_batchesPayEveryHolderProRata": {
@@ -6653,6 +6738,11 @@ export const SOURCES: Record<string, SourceRef> = {
     "line": 243,
     "sig": "function test_distribute_gasPerBatch() public"
   },
+  "test_distribute_holderWithoutAReferrer_platformKeepsItsWholePart": {
+    "file": "test/Referrals.t.sol",
+    "line": 379,
+    "sig": "function test_distribute_holderWithoutAReferrer_platformKeepsItsWholePart() public"
+  },
   "test_distribute_honoursWithdrawalsRequestedBeforeTheStop": {
     "file": "test/EmergencyDistribution.t.sol",
     "line": 189,
@@ -6665,7 +6755,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "test_distribute_referrerPartInUsdc": {
     "file": "test/Referrals.t.sol",
-    "line": 335,
+    "line": 407,
     "sig": "function test_distribute_referrerPartInUsdc() public"
   },
   "test_distribute_refusedWhilePositionsOpen": {
@@ -6675,7 +6765,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "test_distribute_routerRefused_platformKeepsThePart": {
     "file": "test/Referrals.t.sol",
-    "line": 375,
+    "line": 447,
     "sig": "function test_distribute_routerRefused_platformKeepsThePart() public"
   },
   "test_drawdownForgottenAfterRecovery": {
@@ -6802,6 +6892,11 @@ export const SOURCES: Record<string, SourceRef> = {
     "file": "test/review6/R6_TradeFeeSoundness.t.sol",
     "line": 51,
     "sig": "function test_feeStopsAtTheMinimumShare_closingStaysFree_quotesUnmoved() public"
+  },
+  "test_fillableFirstAsset_unfillableBehind_paidAfterTheRotationComesRound": {
+    "file": "test/review9/R9_RotationMirror.t.sol",
+    "line": 73,
+    "sig": "function test_fillableFirstAsset_unfillableBehind_paidAfterTheRotationComesRound() public"
   },
   "test_firstDeposit_arrivesThenGoesIntoTheVaultFromTheNextBlock": {
     "file": "test/VaultAccount.t.sol",
@@ -7388,6 +7483,11 @@ export const SOURCES: Record<string, SourceRef> = {
     "line": 58,
     "sig": "function test_fixed_R8_2_orderNotSizedOnADepositThatReadsUnseenAfterALoss() public"
   },
+  "test_fixed_R9_1_grieferListsAnUnfillableMarketFirst_theOwnersOwnCallStillGrowsAndPays": {
+    "file": "test/review9/R9_AgentGrowthPreempted.t.sol",
+    "line": 114,
+    "sig": "function test_fixed_R9_1_grieferListsAnUnfillableMarketFirst_theOwnersOwnCallStillGrowsAndPays() public"
+  },
   "test_fixed_reactivateSpot_anyone_aboveDustOnly": {
     "file": "test/review2/R2_Fixes.t.sol",
     "line": 209,
@@ -7705,17 +7805,17 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "test_handlerReachesAClosingWithdrawal": {
     "file": "test/invariant/VaultInvariants.t.sol",
-    "line": 1091,
+    "line": 1093,
     "sig": "function test_handlerReachesAClosingWithdrawal() public"
   },
   "test_handlerReachesEmergencyCloses": {
     "file": "test/invariant/StrictInvariants.t.sol",
-    "line": 313,
+    "line": 329,
     "sig": "function test_handlerReachesEmergencyCloses() public"
   },
   "test_handlerReachesTheEmergencyPath": {
     "file": "test/invariant/VaultInvariants.t.sol",
-    "line": 1113,
+    "line": 1115,
     "sig": "function test_handlerReachesTheEmergencyPath() public"
   },
   "test_handlerRoundTrip": {
@@ -7725,7 +7825,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "test_handlerSendsAndRefusesOrders": {
     "file": "test/invariant/StrictInvariants.t.sol",
-    "line": 302,
+    "line": 318,
     "sig": "function test_handlerSendsAndRefusesOrders() public"
   },
   "test_hip3_countedInNavAndClosedInChunks": {
@@ -7793,6 +7893,21 @@ export const SOURCES: Record<string, SourceRef> = {
     "line": 255,
     "sig": "function test_known_vaultAccountFactory_gasBudget_ownerLowersGasPerAccount() public"
   },
+  "test_lateCredit_feeSharesDearerForTheLeader_notCheaper": {
+    "file": "test/review9/R9_OrderNavLateCredit.t.sol",
+    "line": 93,
+    "sig": "function test_lateCredit_feeSharesDearerForTheLeader_notCheaper() public"
+  },
+  "test_lateCredit_reduceOnlyPerpClose_goesThrough": {
+    "file": "test/review9/R9_OrderNavLateCredit.t.sol",
+    "line": 45,
+    "sig": "function test_lateCredit_reduceOnlyPerpClose_goesThrough() public"
+  },
+  "test_lateCredit_spotSell_cappedAtThePreDepositCap_notBlocked": {
+    "file": "test/review9/R9_OrderNavLateCredit.t.sol",
+    "line": 61,
+    "sig": "function test_lateCredit_spotSell_cappedAtThePreDepositCap_notBlocked() public"
+  },
   "test_laterDeposit_under5Usd_refused": {
     "file": "test/VaultAccount.t.sol",
     "line": 221,
@@ -7820,7 +7935,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "test_leaderReferrer_followsTheLeadersBinding": {
     "file": "test/ReferralTerms.t.sol",
-    "line": 161,
+    "line": 162,
     "sig": "function test_leaderReferrer_followsTheLeadersBinding() public"
   },
   "test_leaderSetsKeys_andAnyoneReadsThem": {
@@ -7982,6 +8097,11 @@ export const SOURCES: Record<string, SourceRef> = {
     "file": "test/review7/R7_AgentSplitGrowth.t.sol",
     "line": 117,
     "sig": "function test_naturalSlicesOverTheMinimum_everyCallClosesItsOwn() public"
+  },
+  "test_nextRound_doesNotInheritTheEarlierRoundsSends": {
+    "file": "test/review9/R9_AgentRoundSent.t.sol",
+    "line": 105,
+    "sig": "function test_nextRound_doesNotInheritTheEarlierRoundsSends() public"
   },
   "test_noHypeOnCore_payoutWaitsForFundCoreGas": {
     "file": "test/mainnet-run/Rehearsal.t.sol",
@@ -8245,7 +8365,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "test_reduceOnlyRestingOrder_paysNothing": {
     "file": "test/attack/TradeFeeDrain.t.sol",
-    "line": 160,
+    "line": 162,
     "sig": "function test_reduceOnlyRestingOrder_paysNothing() public"
   },
   "test_refusedPayoutIsHeld_queueContinues": {
@@ -8275,7 +8395,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "test_regression_orderSizedByTheNavOfItsOwnBlock": {
     "file": "test/invariant/StrictInvariants.t.sol",
-    "line": 330,
+    "line": 346,
     "sig": "function test_regression_orderSizedByTheNavOfItsOwnBlock() public"
   },
   "test_rejectsEveryBadParam": {
@@ -8415,7 +8535,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "test_setReferralShares_capsAndOwnerOnly": {
     "file": "test/Referrals.t.sol",
-    "line": 402,
+    "line": 474,
     "sig": "function test_setReferralShares_capsAndOwnerOnly() public"
   },
   "test_setReferrer_firstOneStaysAndSelfIsIgnored": {
@@ -8435,7 +8555,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "test_shares_fourKinds_cappedAndSnapshotted": {
     "file": "test/ReferralTerms.t.sol",
-    "line": 351,
+    "line": 362,
     "sig": "function test_shares_fourKinds_cappedAndSnapshotted() public"
   },
   "test_shortIsClosedByBuying": {
@@ -8455,7 +8575,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "test_sizedOrders_overTheCapAreRefusedNotCharged": {
     "file": "test/attack/TradeFeeDrain.t.sol",
-    "line": 249,
+    "line": 263,
     "sig": "function test_sizedOrders_overTheCapAreRefusedNotCharged() public"
   },
   "test_slicesBelowTenDollarsAreLeftOpen": {
@@ -8472,6 +8592,11 @@ export const SOURCES: Record<string, SourceRef> = {
     "file": "test/PlatformTunables.t.sol",
     "line": 364,
     "sig": "function test_smallStrictWithdrawal_subTenDollarSliceSkipped() public"
+  },
+  "test_splitRound_boundHoldsAcrossCalls_andGrieferCallsDoNotResetIt": {
+    "file": "test/review9/R9_AgentRoundSent.t.sol",
+    "line": 95,
+    "sig": "function test_splitRound_boundHoldsAcrossCalls_andGrieferCallsDoNotResetIt() public"
   },
   "test_splitWithdrawalsStillClose": {
     "file": "test/ReviewFixes.t.sol",
@@ -8522,6 +8647,11 @@ export const SOURCES: Record<string, SourceRef> = {
     "file": "test/StrictEdgeCases.t.sol",
     "line": 109,
     "sig": "function test_stoppedVaultTakesNoOrdersButCanCancel() public"
+  },
+  "test_strangerListsAfterTheGriefer_isStillBoundByTheGriefersSend": {
+    "file": "test/review9/R9_AgentGrowthPreempted.t.sol",
+    "line": 130,
+    "sig": "function test_strangerListsAfterTheGriefer_isStillBoundByTheGriefersSend() public"
   },
   "test_strictMarketLimit": {
     "file": "test/EdgeCases.t.sol",
@@ -8600,7 +8730,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "test_tradeFee_referrerShareAsShares_whileTheBindingLasts": {
     "file": "test/ReferralTerms.t.sol",
-    "line": 293,
+    "line": 303,
     "sig": "function test_tradeFee_referrerShareAsShares_whileTheBindingLasts() public"
   },
   "test_traderKey_onlyLeaderStrictAndBoundedExpiry": {
@@ -8728,6 +8858,11 @@ export const SOURCES: Record<string, SourceRef> = {
     "line": 129,
     "sig": "function test_withdraw_fixesTheAmountAtTheLivePrice() public"
   },
+  "test_withdraw_holderWithoutAReferrer_platformKeepsItsWholePart": {
+    "file": "test/Referrals.t.sol",
+    "line": 359,
+    "sig": "function test_withdraw_holderWithoutAReferrer_platformKeepsItsWholePart() public"
+  },
   "test_withdraw_largeOneClosesItsShareAndPaysTheWorstCaseOnce": {
     "file": "test/OpenVault.t.sol",
     "line": 169,
@@ -8737,11 +8872,6 @@ export const SOURCES: Record<string, SourceRef> = {
     "file": "test/BetweenSteps.t.sol",
     "line": 132,
     "sig": "function test_withdraw_leaderCannotRedeployOwedUsdc() public"
-  },
-  "test_withdraw_leaderReferrerWhenTheHolderHasNone": {
-    "file": "test/Referrals.t.sol",
-    "line": 314,
-    "sig": "function test_withdraw_leaderReferrerWhenTheHolderHasNone() public"
   },
   "test_withdraw_marginUsedMeanwhile_closesAndPays": {
     "file": "test/BetweenSteps.t.sol",
@@ -8790,7 +8920,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "test_withdraw_referrerGetsSharesOutOfThePlatformsPart": {
     "file": "test/Referrals.t.sol",
-    "line": 282,
+    "line": 324,
     "sig": "function test_withdraw_referrerGetsSharesOutOfThePlatformsPart() public"
   },
   "test_withdraw_sameBlock_allPaid": {
@@ -8820,12 +8950,12 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "test_withdraw_zeroShareLeavesEverythingAsBefore": {
     "file": "test/Referrals.t.sol",
-    "line": 323,
+    "line": 395,
     "sig": "function test_withdraw_zeroShareLeavesEverythingAsBefore() public"
   },
   "test_withdrawalAfterAFee_pricedExactlyAsBefore": {
     "file": "test/attack/TradeFeeDrain.t.sol",
-    "line": 262,
+    "line": 276,
     "sig": "function test_withdrawalAfterAFee_pricedExactlyAsBefore() public"
   },
   "test_withdrawFromCore_onlyLeaderOutsideEmergency": {
@@ -8860,7 +8990,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "testFuzz_entryFeeSplit": {
     "file": "test/Referrals.t.sol",
-    "line": 430,
+    "line": 502,
     "sig": "function testFuzz_entryFeeSplit(uint32 feePpm, uint16 entryShare, uint96 amount) public"
   },
   "testFuzz_keyLimit": {
@@ -8880,7 +9010,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "testFuzz_performanceFeeSplit": {
     "file": "test/Referrals.t.sol",
-    "line": 455,
+    "line": 527,
     "sig": "function testFuzz_performanceFeeSplit(uint16 perfShare, uint16 gainBps) public"
   },
   "testFuzz_scanMatchesByteByByte": {
@@ -8905,12 +9035,12 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "totalOwed": {
     "file": "src/types/VaultTypes.sol",
-    "line": 299,
+    "line": 300,
     "sig": "uint256 totalOwed;"
   },
   "totalSupply": {
     "file": "src/types/VaultTypes.sol",
-    "line": 296,
+    "line": 297,
     "sig": "uint256 totalSupply;"
   },
   "TrackedSpot": {
@@ -8945,7 +9075,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "tradeBps": {
     "file": "src/types/VaultTypes.sol",
-    "line": 220,
+    "line": 221,
     "sig": "uint16 tradeBps;"
   },
   "TradeFeeDrainTest": {
@@ -8953,14 +9083,14 @@ export const SOURCES: Record<string, SourceRef> = {
     "line": 32,
     "sig": "contract TradeFeeDrainTest is VaultTestBase"
   },
-  "TradeFeeDrainTest.test_churn_leaderLosesAtLeast70PercentNet_depositorsNothing": {
+  "TradeFeeDrainTest.test_churn_leaderLosesAtLeast75PercentNet_depositorsNothing": {
     "file": "test/attack/TradeFeeDrain.t.sol",
-    "line": 195,
-    "sig": "function test_churn_leaderLosesAtLeast70PercentNet_depositorsNothing() public"
+    "line": 197,
+    "sig": "function test_churn_leaderLosesAtLeast75PercentNet_depositorsNothing() public"
   },
   "TradeFeeDrainTest.test_closingARealPosition_leaderPaysTheirShareOfTheCap": {
     "file": "test/attack/TradeFeeDrain.t.sol",
-    "line": 173,
+    "line": 175,
     "sig": "function test_closingARealPosition_leaderPaysTheirShareOfTheCap() public"
   },
   "TradeFeeDrainTest.test_oneReduceOnlyOrder_depositorsLoseNothing_leaderPaysTheirShare": {
@@ -8970,22 +9100,22 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "TradeFeeDrainTest.test_reduceOnlyRestingOrder_paysNothing": {
     "file": "test/attack/TradeFeeDrain.t.sol",
-    "line": 160,
+    "line": 162,
     "sig": "function test_reduceOnlyRestingOrder_paysNothing() public"
   },
   "TradeFeeDrainTest.test_sizedOrders_overTheCapAreRefusedNotCharged": {
     "file": "test/attack/TradeFeeDrain.t.sol",
-    "line": 249,
+    "line": 263,
     "sig": "function test_sizedOrders_overTheCapAreRefusedNotCharged() public"
   },
   "TradeFeeDrainTest.test_withdrawalAfterAFee_pricedExactlyAsBefore": {
     "file": "test/attack/TradeFeeDrain.t.sol",
-    "line": 262,
+    "line": 276,
     "sig": "function test_withdrawalAfterAFee_pricedExactlyAsBefore() public"
   },
   "tried": {
     "file": "src/types/VaultTypes.sol",
-    "line": 243,
+    "line": 244,
     "sig": "bool tried;"
   },
   "tryOracleE8": {
@@ -8995,7 +9125,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "tunables": {
     "file": "src/VaultFactory.sol",
-    "line": 356,
+    "line": 358,
     "sig": "function tunables() external view returns (PlatformTunables memory)"
   },
   "unsellable": {
@@ -9275,7 +9405,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "vaultCount": {
     "file": "src/VaultFactory.sol",
-    "line": 347,
+    "line": 349,
     "sig": "function vaultCount() external view returns (uint256)"
   },
   "VaultEdgeCasesTest": {
@@ -9335,122 +9465,122 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "VaultFactory": {
     "file": "src/VaultFactory.sol",
-    "line": 36,
+    "line": 37,
     "sig": "contract VaultFactory is Ownable2Step, ISpotAllowlist"
   },
   "VaultFactory._checkReferralShares": {
     "file": "src/VaultFactory.sol",
-    "line": 514,
+    "line": 516,
     "sig": "function _checkReferralShares(ReferralShares memory shares) internal pure"
   },
   "VaultFactory._createVault": {
     "file": "src/VaultFactory.sol",
-    "line": 285,
+    "line": 287,
     "sig": "function _createVault(VaultParams calldata params, uint256 seed, bytes32 referralCode)"
   },
   "VaultFactory._resolveReferrer": {
     "file": "src/VaultFactory.sol",
-    "line": 337,
+    "line": 339,
     "sig": "function _resolveReferrer(bytes32 referralCode) internal returns (address referrer, uint64 until)"
   },
   "VaultFactory._validate": {
     "file": "src/VaultFactory.sol",
-    "line": 521,
+    "line": 523,
     "sig": "function _validate(VaultParams calldata params, uint256 seed) internal view"
   },
   "VaultFactory.hip3Dexes": {
     "file": "src/VaultFactory.sol",
-    "line": 366,
+    "line": 368,
     "sig": "function hip3Dexes() external view returns (uint32[] memory)"
   },
   "VaultFactory.limits": {
     "file": "src/VaultFactory.sol",
-    "line": 351,
+    "line": 353,
     "sig": "function limits() external view returns (FactoryLimits memory)"
   },
   "VaultFactory.setBuilder": {
     "file": "src/VaultFactory.sol",
-    "line": 503,
+    "line": 505,
     "sig": "function setBuilder(address builder_, uint64 maxFeeRate) external onlyOwner"
   },
   "VaultFactory.setCreationFee": {
     "file": "src/VaultFactory.sol",
-    "line": 374,
+    "line": 376,
     "sig": "function setCreationFee(uint256 fee) external onlyOwner"
   },
   "VaultFactory.setCreationPaused": {
     "file": "src/VaultFactory.sol",
-    "line": 413,
+    "line": 415,
     "sig": "function setCreationPaused(bool paused) external onlyOwner"
   },
   "VaultFactory.setFeeRouter": {
     "file": "src/VaultFactory.sol",
-    "line": 384,
+    "line": 386,
     "sig": "function setFeeRouter(address payable feeRouter_) external onlyOwner"
   },
   "VaultFactory.setHip3Dex": {
     "file": "src/VaultFactory.sol",
-    "line": 488,
+    "line": 490,
     "sig": "function setHip3Dex(uint32 dex, bool allowed) external onlyOwner"
   },
   "VaultFactory.setLimits": {
     "file": "src/VaultFactory.sol",
-    "line": 425,
+    "line": 427,
     "sig": "function setLimits(FactoryLimits calldata limits_) external onlyOwner"
   },
   "VaultFactory.setMinCoreGas": {
     "file": "src/VaultFactory.sol",
-    "line": 379,
+    "line": 381,
     "sig": "function setMinCoreGas(uint256 amount) external onlyOwner"
   },
   "VaultFactory.setModeEnabled": {
     "file": "src/VaultFactory.sol",
-    "line": 419,
+    "line": 421,
     "sig": "function setModeEnabled(TradingMode mode, bool enabled) external onlyOwner"
   },
   "VaultFactory.setPlatformEntryFee": {
     "file": "src/VaultFactory.sol",
-    "line": 398,
+    "line": 400,
     "sig": "function setPlatformEntryFee(uint32 ppm) external onlyOwner"
   },
   "VaultFactory.setPlatformFeeShare": {
     "file": "src/VaultFactory.sol",
-    "line": 390,
+    "line": 392,
     "sig": "function setPlatformFeeShare(uint16 bps) external onlyOwner"
   },
   "VaultFactory.setReferralShares": {
     "file": "src/VaultFactory.sol",
-    "line": 406,
+    "line": 408,
     "sig": "function setReferralShares(ReferralShares calldata shares) external onlyOwner"
   },
   "VaultFactory.setSpotMarket": {
     "file": "src/VaultFactory.sol",
-    "line": 471,
+    "line": 473,
     "sig": "function setSpotMarket(uint64 spotIndex, uint32 oraclePerp, bool allowed) external onlyOwner"
   },
   "VaultFactory.setTunables": {
     "file": "src/VaultFactory.sol",
-    "line": 445,
+    "line": 447,
     "sig": "function setTunables(PlatformTunables calldata t) external onlyOwner"
   },
   "VaultFactory.spotMarkets": {
     "file": "src/VaultFactory.sol",
-    "line": 361,
+    "line": 363,
     "sig": "function spotMarkets() external view returns (uint64[] memory)"
   },
   "VaultFactory.tunables": {
     "file": "src/VaultFactory.sol",
-    "line": 356,
+    "line": 358,
     "sig": "function tunables() external view returns (PlatformTunables memory)"
   },
   "VaultFactory.vaultCount": {
     "file": "src/VaultFactory.sol",
-    "line": 347,
+    "line": 349,
     "sig": "function vaultCount() external view returns (uint256)"
   },
   "VaultFactory.vaults": {
     "file": "src/VaultFactory.sol",
-    "line": 343,
+    "line": 345,
     "sig": "function vaults() external view returns (address[] memory)"
   },
   "VaultFactoryTest": {
@@ -9510,102 +9640,102 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "VaultInvariantTest": {
     "file": "test/invariant/VaultInvariants.t.sol",
-    "line": 1022,
+    "line": 1024,
     "sig": "contract VaultInvariantTest is VaultTestBase"
   },
   "VaultInvariantTest.invariant_apiKeysNeverReused": {
     "file": "test/invariant/VaultInvariants.t.sol",
-    "line": 1302,
+    "line": 1304,
     "sig": "function invariant_apiKeysNeverReused() public view"
   },
   "VaultInvariantTest.invariant_deadSharesLocked": {
     "file": "test/invariant/VaultInvariants.t.sol",
-    "line": 1307,
+    "line": 1309,
     "sig": "function invariant_deadSharesLocked() public view"
   },
   "VaultInvariantTest.invariant_emergencyIsFinal": {
     "file": "test/invariant/VaultInvariants.t.sol",
-    "line": 1273,
+    "line": 1275,
     "sig": "function invariant_emergencyIsFinal() public view"
   },
   "VaultInvariantTest.invariant_emergencyOnlyWithCause": {
     "file": "test/invariant/VaultInvariants.t.sol",
-    "line": 1286,
+    "line": 1288,
     "sig": "function invariant_emergencyOnlyWithCause() public view"
   },
   "VaultInvariantTest.invariant_entryAndExitKeepSharePrice": {
     "file": "test/invariant/VaultInvariants.t.sol",
-    "line": 1192,
+    "line": 1194,
     "sig": "function invariant_entryAndExitKeepSharePrice() public view"
   },
   "VaultInvariantTest.invariant_feeRouterOnlyGains": {
     "file": "test/invariant/VaultInvariants.t.sol",
-    "line": 1235,
+    "line": 1237,
     "sig": "function invariant_feeRouterOnlyGains() public view"
   },
   "VaultInvariantTest.invariant_leaderKeepsMinimumShare": {
     "file": "test/invariant/VaultInvariants.t.sol",
-    "line": 1198,
+    "line": 1200,
     "sig": "function invariant_leaderKeepsMinimumShare() public view"
   },
   "VaultInvariantTest.invariant_navIsConserved": {
     "file": "test/invariant/VaultInvariants.t.sol",
-    "line": 1177,
+    "line": 1179,
     "sig": "function invariant_navIsConserved() public view"
   },
   "VaultInvariantTest.invariant_noDilutionNoOverpayment": {
     "file": "test/invariant/VaultInvariants.t.sol",
-    "line": 1168,
+    "line": 1170,
     "sig": "function invariant_noDilutionNoOverpayment() public view"
   },
   "VaultInvariantTest.invariant_outsidersChangeNothing": {
     "file": "test/invariant/VaultInvariants.t.sol",
-    "line": 1293,
+    "line": 1295,
     "sig": "function invariant_outsidersChangeNothing() public view"
   },
   "VaultInvariantTest.invariant_owedUsdcIsPaidNotRedeployed": {
     "file": "test/invariant/VaultInvariants.t.sol",
-    "line": 1227,
+    "line": 1229,
     "sig": "function invariant_owedUsdcIsPaidNotRedeployed() public view"
   },
   "VaultInvariantTest.invariant_performanceFeeOnlyOnNewProfit": {
     "file": "test/invariant/VaultInvariants.t.sol",
-    "line": 1267,
+    "line": 1269,
     "sig": "function invariant_performanceFeeOnlyOnNewProfit() public view"
   },
   "VaultInvariantTest.invariant_referralLedger": {
     "file": "test/invariant/VaultInvariants.t.sol",
-    "line": 1244,
+    "line": 1246,
     "sig": "function invariant_referralLedger() public view"
   },
   "VaultInvariantTest.invariant_sharesNeverTransfer": {
     "file": "test/invariant/VaultInvariants.t.sol",
-    "line": 1261,
+    "line": 1263,
     "sig": "function invariant_sharesNeverTransfer() public view"
   },
   "VaultInvariantTest.invariant_supplyIsAccountedFor": {
     "file": "test/invariant/VaultInvariants.t.sol",
-    "line": 1151,
+    "line": 1153,
     "sig": "function invariant_supplyIsAccountedFor() public view"
   },
   "VaultInvariantTest.invariant_totalOwedMatchesUnpaid": {
     "file": "test/invariant/VaultInvariants.t.sol",
-    "line": 1140,
+    "line": 1142,
     "sig": "function invariant_totalOwedMatchesUnpaid() public view"
   },
   "VaultInvariantTest.invariant_withdrawalsPaidExactlyAsSettled": {
     "file": "test/invariant/VaultInvariants.t.sol",
-    "line": 1208,
+    "line": 1210,
     "sig": "function invariant_withdrawalsPaidExactlyAsSettled() public view"
   },
   "VaultInvariantTest.test_handlerReachesAClosingWithdrawal": {
     "file": "test/invariant/VaultInvariants.t.sol",
-    "line": 1091,
+    "line": 1093,
     "sig": "function test_handlerReachesAClosingWithdrawal() public"
   },
   "VaultInvariantTest.test_handlerReachesTheEmergencyPath": {
     "file": "test/invariant/VaultInvariants.t.sol",
-    "line": 1113,
+    "line": 1115,
     "sig": "function test_handlerReachesTheEmergencyPath() public"
   },
   "VaultParams": {
@@ -10070,72 +10200,72 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "vaults": {
     "file": "src/VaultFactory.sol",
-    "line": 343,
+    "line": 345,
     "sig": "function vaults() external view returns (address[] memory)"
   },
   "VaultState": {
     "file": "src/types/VaultTypes.sol",
-    "line": 290,
+    "line": 291,
     "sig": "struct VaultState"
   },
   "VaultState.activated": {
     "file": "src/types/VaultTypes.sol",
-    "line": 293,
+    "line": 294,
     "sig": "bool activated;"
   },
   "VaultState.agent": {
     "file": "src/types/VaultTypes.sol",
-    "line": 295,
+    "line": 296,
     "sig": "address agent;"
   },
   "VaultState.checkpointAt": {
     "file": "src/types/VaultTypes.sol",
-    "line": 298,
+    "line": 299,
     "sig": "uint256 checkpointAt;"
   },
   "VaultState.checkpointPrice": {
     "file": "src/types/VaultTypes.sol",
-    "line": 297,
+    "line": 298,
     "sig": "uint256 checkpointPrice;"
   },
   "VaultState.emergency": {
     "file": "src/types/VaultTypes.sol",
-    "line": 294,
+    "line": 295,
     "sig": "bool emergency;"
   },
   "VaultState.emergencyAt": {
     "file": "src/types/VaultTypes.sol",
-    "line": 303,
+    "line": 304,
     "sig": "uint64 emergencyAt;"
   },
   "VaultState.idleAssets": {
     "file": "src/types/VaultTypes.sol",
-    "line": 300,
+    "line": 301,
     "sig": "uint256 idleAssets;"
   },
   "VaultState.leader": {
     "file": "src/types/VaultTypes.sol",
-    "line": 291,
+    "line": 292,
     "sig": "address leader;"
   },
   "VaultState.mode": {
     "file": "src/types/VaultTypes.sol",
-    "line": 292,
+    "line": 293,
     "sig": "TradingMode mode;"
   },
   "VaultState.nextWithdrawalId": {
     "file": "src/types/VaultTypes.sol",
-    "line": 301,
+    "line": 302,
     "sig": "uint256 nextWithdrawalId;"
   },
   "VaultState.totalOwed": {
     "file": "src/types/VaultTypes.sol",
-    "line": 299,
+    "line": 300,
     "sig": "uint256 totalOwed;"
   },
   "VaultState.totalSupply": {
     "file": "src/types/VaultTypes.sol",
-    "line": 296,
+    "line": 297,
     "sig": "uint256 totalSupply;"
   },
   "walked": {
@@ -10155,67 +10285,67 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "Withdrawal": {
     "file": "src/types/VaultTypes.sol",
-    "line": 237,
+    "line": 238,
     "sig": "struct Withdrawal"
   },
   "Withdrawal.assets": {
     "file": "src/types/VaultTypes.sol",
-    "line": 248,
+    "line": 249,
     "sig": "uint256 assets;"
   },
   "Withdrawal.closeDen": {
     "file": "src/types/VaultTypes.sol",
-    "line": 253,
+    "line": 254,
     "sig": "uint128 closeDen;"
   },
   "Withdrawal.closeNum": {
     "file": "src/types/VaultTypes.sol",
-    "line": 252,
+    "line": 253,
     "sig": "uint128 closeNum;"
   },
   "Withdrawal.cumAssets": {
     "file": "src/types/VaultTypes.sol",
-    "line": 250,
+    "line": 251,
     "sig": "uint256 cumAssets;"
   },
   "Withdrawal.owner": {
     "file": "src/types/VaultTypes.sol",
-    "line": 238,
+    "line": 239,
     "sig": "address owner;"
   },
   "Withdrawal.paid": {
     "file": "src/types/VaultTypes.sol",
-    "line": 240,
+    "line": 241,
     "sig": "bool paid;"
   },
   "Withdrawal.price": {
     "file": "src/types/VaultTypes.sol",
-    "line": 246,
+    "line": 247,
     "sig": "uint256 price;"
   },
   "Withdrawal.requestedAt": {
     "file": "src/types/VaultTypes.sol",
-    "line": 239,
+    "line": 240,
     "sig": "uint64 requestedAt;"
   },
   "Withdrawal.round": {
     "file": "src/types/VaultTypes.sol",
-    "line": 257,
+    "line": 258,
     "sig": "uint32 round;"
   },
   "Withdrawal.roundAt": {
     "file": "src/types/VaultTypes.sol",
-    "line": 256,
+    "line": 257,
     "sig": "uint64 roundAt;"
   },
   "Withdrawal.shares": {
     "file": "src/types/VaultTypes.sol",
-    "line": 244,
+    "line": 245,
     "sig": "uint256 shares;"
   },
   "Withdrawal.tried": {
     "file": "src/types/VaultTypes.sol",
-    "line": 243,
+    "line": 244,
     "sig": "bool tried;"
   },
   "WithdrawalClosingTest": {

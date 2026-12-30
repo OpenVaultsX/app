@@ -20,7 +20,7 @@ On the site it takes two screens. The first has every setting, each already at a
 | Lock-up | How long a depositor's shares stay locked after their latest deposit: they cannot be withdrawn until it ends. 0 to 7 days, set in hours. |
 | Liquidity buffer | Share of the vault's value that deposits leave as USDC on HyperEVM instead of sending it to the trading account, so withdrawals are paid in the same transaction. 0 to 20%. |
 | Seed | Your first deposit, at least 100 USDC. |
-| Referral code | Optional: the code of whoever sent you here (a link with `?ref=CODE` fills it in). Its owner is paid out of the platform's share of the vault's fees; you pay the same with or without one. Written into the vault for good. |
+| Referral code | Optional: the code of whoever sent you here (a link with `?ref=CODE` fills it in). Its owner earns 25% of the platform fees you pay, the creation fee and the trading fee, out of the platform's part; you pay the same with or without one. Your depositors' fees are not shared with them. Written into the vault for good. |
 
 Every setting must stay within limits the factory enforces. The limits apply to new vaults only.
 

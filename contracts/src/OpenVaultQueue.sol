@@ -148,8 +148,8 @@ contract OpenVaultQueue is OpenVaultBase {
     }
 
     /// @dev Moves the performance fee on the caller's gain, as shares, to the leader and the platform; returns it. The
-    ///      caller's referrer (or the leader's) gets their part of the platform's shares, which they hold as a
-    ///      depositor who bought them at this price would (no exemption: they pay the fee on gains above it).
+    ///      caller's own referrer, if any, gets their part of the platform's shares, which they hold as a depositor
+    ///      who bought them at this price would (no exemption: they pay the fee on gains above it).
     function _payPerformanceFee(uint256 shares, uint256 price) internal returns (uint256 fee) {
         fee = _performanceFeeShares(msg.sender, shares, price);
         if (fee == 0) return 0;

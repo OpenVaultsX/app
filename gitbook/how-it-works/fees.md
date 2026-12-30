@@ -24,7 +24,7 @@ Every withdrawal closes its share of the positions and pays the leader's close f
 | Platform fee on deposits | Optional, on deposits; set in millionths of the deposit (100 = 0.01%), at most 1% | `VaultFactory.setPlatformEntryFee`, `VaultAccountFactory.setPlatformEntryFee` (that one in basis points) |
 | Share of performance fees | As vault shares to FeeRouter | `VaultFactory.setPlatformFeeShare` |
 | Trading fee on public vaults | On each market order (tif Ioc) a public vault's leader or trading key places, in basis points of the order's notional up to the vault's order cap (at most 0.1%; 0.01% at launch). The leader pays it alone, in their own vault shares: shares worth the fee at the withdrawal price move from the leader to the platform (and the leader's referrer, their part) in the same transaction. Nothing leaves the vault and no shares are burnt, so the vault's value, the share supply and the other holders' share price do not move. Not on resting orders (Gtc, Alo), nor on the vault's own closes for withdrawals or a stop; an order that only closes never pays. A public vault's orders carry no builder fee, so this takes its place; API vaults pay the builder fee instead | `VaultFactory.setTunables` (`platformTradeFeeBps`) |
-| Referrers' shares | Out of each platform fee above (creation, deposits, performance share, trading fee), to the referrer; nothing added | `VaultFactory.setReferralShares`, `ReferralRouter.setReferralTerms` |
+| Referrers' shares | Out of each platform fee above (creation, deposits, performance share, trading fee), to the payer's referrer; nothing added. A leader's referrer earns 25% of the platform fees the leader pays: the creation fee and the trading fee. A depositor's referrer earns 25% of the platform fees that depositor pays. A depositor without a referrer shares with nobody; the platform keeps the whole fee | `VaultFactory.setReferralShares`, `ReferralRouter.setReferralTerms` |
 
 Changes to a vault's platform fees apply only to vaults created afterwards. The platform entry fee on deposits into Hyperliquid's own vaults through a personal account (`VaultAccountFactory`, at most 1%) is different: a change applies to every such deposit from then on. The taker fee charged on a withdrawal's closes and the trading fee on public vaults' market orders are two of the seven operational parameters every vault reads live from the factory (`setTunables`); the platform can set the taker fee from 0% to 0.2% (0.05% by default) and the trading fee from 0% to 0.1% (0.01% at launch), and a change reaches existing vaults of that factory. See [Guarantees](../security/guarantees.md).
 
@@ -33,6 +33,9 @@ Changes to a vault's platform fees apply only to vaults created afterwards. The 
 Anyone can register a referral code on the `ReferralRouter` (3 to 32 characters: letters, digits and dashes; one per
 address, kept for good) and share it as a link. The code changes nothing in what the person who uses it pays to the
 vault; the platform's own fees may be shared with the code's owner, or waived for the referred user, for a time. The
+owner of a code earns only from the fees the people who used it pay: a leader's referrer earns 25% of the platform fees
+the leader pays (the creation fee and the trading fee), and a depositor's referrer earns 25% of the platform fees that
+depositor pays (the platform entry fee and the platform's part of the performance fee). The
 shares, the term and the waiver are parameters of the factory and the router, readable from the contracts
 (`VaultFactory.referralShares`, `ReferralRouter.referralDuration`, `ReferralRouter.refereeDiscount`); the Referrals
 page of the site shows the live values. Vaults created on an earlier factory take no referral code.

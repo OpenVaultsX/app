@@ -143,6 +143,7 @@ contract ReferralsTest is VaultTestBase {
         assertEq(vault.leaderReferrer(), leaderRef, "snapshotted into the vault");
         assertEq(referralRouter.hypeBalance(leaderRef), part, "the referrer's part");
         assertEq(address(feeRouter).balance - treasuryBefore, CREATION_FEE - part, "the platform keeps the rest");
+        assertEq(part, CREATION_FEE / 4, "25% of the creation fee");
         assertEq(vault.referralEntryShareBps(), REFERRAL_ENTRY_SHARE_BPS);
         assertEq(vault.referralPerfShareBps(), REFERRAL_PERF_SHARE_BPS);
     }
@@ -194,17 +195,54 @@ contract ReferralsTest is VaultTestBase {
         assertEq(referralRouter.totalUsdc(), 0);
     }
 
-    function test_deposit_leaderReferrerGetsTheEntryShareWhenTheDepositorHasNone() public {
+    /// @notice A depositor without a referrer of their own in a vault with a leader referrer: the platform keeps the
+    ///         whole entry fee; the leader referrer earns from the leader's fees alone (changed from the leader
+    ///         referrer's share of every such deposit; owner decision, see docs/SECURITY_REVIEW.md, ninth pass).
+    function test_deposit_depositorWithoutAReferrer_platformKeepsAll_leaderReferrerGetsNothing() public {
         OpenVault vault = _referredVault();
         uint256 before = usdc.balanceOf(address(feeRouter));
+        uint256 refBefore = referralRouter.usdcBalance(leaderRef);
         _deposit(vault, alice, 1000e6);
         uint256 fee = uint256(1000e6) * ENTRY_FEE_PPM / 1_000_000;
-        uint256 part = fee * REFERRAL_ENTRY_SHARE_BPS / 10_000;
-        assertEq(referralRouter.usdcBalance(leaderRef), part, "leader referrer's part");
-        assertEq(usdc.balanceOf(address(feeRouter)) - before, fee - part, "platform's part");
+        assertGt(fee, 0);
+        assertEq(referralRouter.usdcBalance(leaderRef), refBefore, "the leader referrer gets nothing");
+        assertEq(usdc.balanceOf(address(feeRouter)) - before, fee, "the whole fee is the platform's");
     }
 
-    function test_deposit_depositorCodeWinsOverTheLeaderReferrer() public {
+    /// @notice The leader's own deposits pay the platform entry fee too, and the leader referrer gets their 25% of
+    ///         it: from the leader's own binding on the router, or, when that is gone while the vault's
+    ///         `leaderReferrerUntil` stands (the router's terms were shortened), from the vault's leader referrer.
+    function test_deposit_leadersOwnEntryFee_leaderReferrerGetsTheShare() public {
+        OpenVault vault = _referredVault();
+        _approveVault(vault, leader);
+        uint256 fee = uint256(1000e6) * ENTRY_FEE_PPM / 1_000_000;
+        uint256 part = fee * REFERRAL_ENTRY_SHARE_BPS / 10_000;
+        assertEq(part, fee / 4, "25%");
+        uint256 before = usdc.balanceOf(address(feeRouter));
+        uint256 refBefore = referralRouter.usdcBalance(leaderRef);
+        _deposit(vault, leader, 1000e6);
+        assertEq(referralRouter.usdcBalance(leaderRef) - refBefore, part, "the leader referrer's part");
+        assertEq(usdc.balanceOf(address(feeRouter)) - before, fee - part, "the platform's part");
+
+        // The router's binding ran out under a shorter duration, the vault's leader referrer still stands.
+        vm.warp(block.timestamp + 2 days);
+        vm.prank(owner);
+        referralRouter.setReferralTerms(1 days, 0);
+        assertEq(referralRouter.referrerOf(leader), address(0), "no binding on the router");
+        assertLt(block.timestamp, vault.leaderReferrerUntil(), "the vault's leader referrer still stands");
+        before = usdc.balanceOf(address(feeRouter));
+        refBefore = referralRouter.usdcBalance(leaderRef);
+        _deposit(vault, leader, 1000e6);
+        assertEq(referralRouter.usdcBalance(leaderRef) - refBefore, part, "the vault's leader referrer's part");
+        assertEq(usdc.balanceOf(address(feeRouter)) - before, fee - part);
+        // A depositor has no such fallback: the platform keeps all.
+        before = usdc.balanceOf(address(feeRouter));
+        _deposit(vault, alice, 1000e6);
+        assertEq(referralRouter.usdcBalance(leaderRef) - refBefore, part, "nothing more");
+        assertEq(usdc.balanceOf(address(feeRouter)) - before, fee);
+    }
+
+    function test_deposit_depositorsOwnReferrerGetsTheShare_notTheLeaderReferrer() public {
         OpenVault vault = _referredVault();
         uint256 before = usdc.balanceOf(address(feeRouter));
         vm.expectEmit(true, true, false, true, address(referralRouter));
@@ -215,6 +253,7 @@ contract ReferralsTest is VaultTestBase {
         uint256 shares = vault.deposit(1000e6, type(uint256).max, DEPOSITOR_CODE);
         uint256 fee = uint256(1000e6) * ENTRY_FEE_PPM / 1_000_000;
         uint256 part = fee * REFERRAL_ENTRY_SHARE_BPS / 10_000;
+        assertEq(part, fee / 4, "25%");
         assertEq(referralRouter.referrerOf(alice), aliceRef, "set for every vault");
         assertEq(referralRouter.usdcBalance(aliceRef), part);
         assertEq(referralRouter.usdcBalance(leaderRef), 0, "one referrer per fee");
@@ -260,14 +299,17 @@ contract ReferralsTest is VaultTestBase {
         uint256 fee = uint256(1000e6) * ENTRY_FEE_PPM / 1_000_000;
         assertEq(usdc.balanceOf(address(feeRouter)) - before, fee, "the whole fee to the platform");
         assertEq(referralRouter.usdcBalance(leaderRef), routerBefore);
-        // A depositor passing their own code: no referrer set, the leader's referrer applies.
+        // A depositor passing their own code: no referrer set, and no leader referrer for a depositor's fee either.
         vm.prank(aliceRef);
         referralRouter.setReferrer(DEPOSITOR_CODE);
         _fund(aliceRef, 10_000e6);
         _approveVault(vault, aliceRef);
+        before = usdc.balanceOf(address(feeRouter));
         _deposit(vault, aliceRef, 1000e6);
         assertEq(referralRouter.referrerOf(aliceRef), address(0));
-        assertEq(referralRouter.usdcBalance(leaderRef), routerBefore + fee * REFERRAL_ENTRY_SHARE_BPS / 10_000);
+        assertEq(referralRouter.usdcBalance(leaderRef), routerBefore, "the leader referrer gets nothing");
+        assertEq(referralRouter.usdcBalance(aliceRef), 0);
+        assertEq(usdc.balanceOf(address(feeRouter)) - before, fee, "the whole fee to the platform");
     }
 
     /*//////////////////////////////////////////////////////////////
@@ -290,6 +332,7 @@ contract ReferralsTest is VaultTestBase {
         uint256 fee = shares * ((price - entry) * 2000) / (price * 10_000);
         uint256 platform = fee * PLATFORM_FEE_SHARE_BPS / 10_000;
         uint256 part = platform * REFERRAL_PERF_SHARE_BPS / 10_000;
+        assertEq(part, platform / 4, "25% of the platform's part");
         uint256 leaderBefore = vault.balanceOf(leader);
 
         vm.expectEmit(true, true, false, true, address(vault));
@@ -311,13 +354,42 @@ contract ReferralsTest is VaultTestBase {
         assertApproxEqAbs(usdc.balanceOf(aliceRef) - before, part * price / 1e30, 2);
     }
 
-    function test_withdraw_leaderReferrerWhenTheHolderHasNone() public {
+    /// @notice A holder without a referrer of their own pays the performance fee: the platform's shares are all the
+    ///         platform's, the leader referrer gets none (changed, see the deposit test above).
+    function test_withdraw_holderWithoutAReferrer_platformKeepsItsWholePart() public {
+        OpenVault vault = _referredVault();
+        uint256 shares = _deposit(vault, alice, 1000e6);
+        uint256 entry = vault.entryPrice(alice);
+        _gain(vault, 5000);
+        uint256 price = vault.sharePrice();
+        uint256 fee = shares * ((price - entry) * 2000) / (price * 10_000);
+        uint256 platform = fee * PLATFORM_FEE_SHARE_BPS / 10_000;
+        assertGt(platform, 0);
+        uint256 leaderBefore = vault.balanceOf(leader);
+        vm.expectEmit(true, false, false, true, address(vault));
+        emit IOpenVault.PerformanceFeeTaken(alice, fee - platform, platform, price);
+        _withdraw(vault, alice, shares);
+        assertEq(vault.balanceOf(leaderRef), 0, "the leader referrer gets nothing");
+        assertEq(vault.balanceOf(aliceRef), 0);
+        assertEq(vault.balanceOf(address(feeRouter)), platform, "the platform's whole part");
+        assertEq(vault.balanceOf(leader) - leaderBefore, fee - platform, "the leader's part");
+    }
+
+    /// @notice The same after a stop: `distribute` sends the platform its whole part in USDC, nothing to the router.
+    function test_distribute_holderWithoutAReferrer_platformKeepsItsWholePart() public {
         OpenVault vault = _referredVault();
         uint256 shares = _deposit(vault, alice, 1000e6);
         _gain(vault, 5000);
-        _withdraw(vault, alice, shares);
-        assertGt(vault.balanceOf(leaderRef), 0, "the leader's referrer takes the share");
-        assertEq(vault.balanceOf(aliceRef), 0);
+        _stop(vault);
+        uint256 treasuryBefore = usdc.balanceOf(address(feeRouter));
+        uint256 routerBefore = usdc.balanceOf(address(referralRouter));
+        _distributeAll(vault, 10);
+        uint256 price = vault.paidPerShare();
+        uint256 fee = shares * ((price - vault.entryPrice(alice)) * 2000) / (1e30 * 10_000);
+        uint256 platform = fee * PLATFORM_FEE_SHARE_BPS / 10_000;
+        assertGt(platform, 0);
+        assertApproxEqAbs(usdc.balanceOf(address(feeRouter)) - treasuryBefore, platform, 3, "platform keeps all");
+        assertEq(usdc.balanceOf(address(referralRouter)), routerBefore, "nothing to the router");
     }
 
     function test_withdraw_zeroShareLeavesEverythingAsBefore() public {

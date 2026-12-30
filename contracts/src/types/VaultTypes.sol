@@ -193,8 +193,9 @@ struct PlatformParams {
     /// @dev ReferralRouter that keeps each depositor's referrer and what referrers are owed.
     address referralRouter;
     /// @dev The leader's referrer at creation (0: none), the router's binding for the leader (from the code given at
-    ///      creation when the leader had none active). Fees of holders without an active referrer of their own are
-    ///      shared with this address until `leaderReferrerUntil`, when that binding ran out.
+    ///      creation when the leader had none active). The platform fees the leader pays (the trading fee, the
+    ///      leader's own entry fee) are shared with this address until `leaderReferrerUntil`, when that binding ran
+    ///      out; a depositor's fees are shared with the depositor's own referrer alone.
     address leaderReferrer;
     uint64 leaderReferrerUntil;
     /// @dev Referrer's share of the platform entry fee on a deposit, of the platform's part of a performance fee and

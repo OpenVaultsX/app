@@ -74,10 +74,10 @@ contract DeployScriptTest is Test {
         vm.setEnv("PLATFORM_FEE_SHARE_BPS", "500");
         vm.setEnv("PLATFORM_ENTRY_FEE_PPM", "100");
         vm.setEnv("PLATFORM_TRADE_FEE_BPS", "1");
-        vm.setEnv("REFERRAL_CREATION_SHARE_BPS", "3000");
-        vm.setEnv("REFERRAL_ENTRY_SHARE_BPS", "3000");
-        vm.setEnv("REFERRAL_PERF_SHARE_BPS", "3000");
-        vm.setEnv("REFERRAL_TRADE_SHARE_BPS", "3000");
+        vm.setEnv("REFERRAL_CREATION_SHARE_BPS", "2500");
+        vm.setEnv("REFERRAL_ENTRY_SHARE_BPS", "2500");
+        vm.setEnv("REFERRAL_PERF_SHARE_BPS", "2500");
+        vm.setEnv("REFERRAL_TRADE_SHARE_BPS", "2500");
         vm.setEnv("REFERRAL_DURATION_DAYS", "365");
         vm.setEnv("REFEREE_DISCOUNT_DAYS", "30");
         vm.setEnv("BUILDER", vm.toString(BUILDER));

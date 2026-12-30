@@ -157,22 +157,32 @@ contract ReferralTermsTest is VaultTestBase {
     }
 
     /// @notice The vault's leader referrer is the leader's active binding at creation and lasts as long as it does:
-    ///         a holder without a referrer of their own shares nothing with them after that.
+    ///         the leader's own deposits share their platform entry fee with them until then, and a depositor without
+    ///         a referrer of their own never does (changed: the leader referrer earns from the leader's fees alone).
     function test_leaderReferrer_followsTheLeadersBinding() public {
         OpenVault vault = _referredVault(TradingMode.Agent);
+        _approveVault(vault, leader);
         assertEq(vault.leaderReferrer(), leaderRef);
         (, uint64 until,) = referralRouter.referralOf(leader);
         assertEq(vault.leaderReferrerUntil(), until, "the leader's binding, set by the code at creation");
         assertEq(referralRouter.hypeBalance(leaderRef), CREATION_FEE * REFERRAL_CREATION_SHARE_BPS / 10_000);
 
         uint256 refBefore = referralRouter.usdcBalance(leaderRef);
+        uint256 treasuryBefore = usdc.balanceOf(address(feeRouter));
         _deposit(vault, alice, 1000e6);
-        assertEq(referralRouter.usdcBalance(leaderRef) - refBefore, _fee(1000e6) * REFERRAL_ENTRY_SHARE_BPS / 10_000);
+        assertEq(referralRouter.usdcBalance(leaderRef), refBefore, "a depositor's fee: nothing to the leader referrer");
+        assertEq(usdc.balanceOf(address(feeRouter)) - treasuryBefore, _fee(1000e6));
+        _deposit(vault, leader, 1000e6);
+        assertEq(
+            referralRouter.usdcBalance(leaderRef) - refBefore,
+            _fee(1000e6) * REFERRAL_ENTRY_SHARE_BPS / 10_000,
+            "the leader's own fee: the leader referrer's part"
+        );
         vm.warp(until);
         _nextBlocks(_creditBlocks() + 1);
         refBefore = referralRouter.usdcBalance(leaderRef);
-        uint256 treasuryBefore = usdc.balanceOf(address(feeRouter));
-        _deposit(vault, alice, 1000e6);
+        treasuryBefore = usdc.balanceOf(address(feeRouter));
+        _deposit(vault, leader, 1000e6);
         assertEq(referralRouter.usdcBalance(leaderRef), refBefore, "the leader referrer's time is up");
         assertEq(usdc.balanceOf(address(feeRouter)) - treasuryBefore, _fee(1000e6));
 
@@ -298,12 +308,13 @@ contract ReferralTermsTest is VaultTestBase {
         _deposit(vault, alice, 1000e6);
         _nextBlocks(_creditBlocks() + 1);
         // 4 HYPE at 25 USD = 100 USD; 10 bps = 0.10 USDC, of which the leader pays their share of the vault (about
-        // half here) in their own shares at the withdrawal price; the referrer's 30% of those shares.
+        // half here) in their own shares at the withdrawal price; the referrer's 25% of those shares.
         uint256 fee = _leaderFee(vault, 100e6, 10);
         assertApproxEqRel(fee, 0.05e6, 0.01e18, "about half of 0.10 USDC");
         (uint256 shares, uint256 part) = _feeShares(vault, fee);
         (, uint256 price) = vault.quotePrices();
         assertGt(part, 0);
+        assertEq(part, shares / 4, "25% of the fee's shares");
         uint256 leaderBefore = vault.balanceOf(leader);
         uint256 routerBefore = vault.balanceOf(address(feeRouter));
         uint256 supply = vault.totalSupply();

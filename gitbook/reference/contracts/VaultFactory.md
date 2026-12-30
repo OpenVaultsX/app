@@ -3,9 +3,9 @@
 
 # VaultFactory
 
-Creates OpenVault clones. The creation fee is paid in HYPE and kept in the FeeRouter; the leader's USDC seed becomes the first deposit. Platform settings changed here apply to new vaults only: the owner can pause creation, switch trading modes on and off and tighten parameter limits. The one exception is `tunables` (smallest withdrawal, taker fee, widest closing band, wait between closing rounds, longest trading-key validity, HyperCore credit window, the platform's trading fee on strict vaults' market orders and whether resting orders pay it too), which every vault reads when it uses them, each within hard bounds written here; beyond those the owner has no power over a vault once it exists. A leader may create a vault with a referral code (ReferralRouter): its owner becomes the vault's leader referrer and gets the referrers' shares (`referralShares`) of the creation fee and of the platform fees the vault's holders without a referrer of their own pay later, out of the platform's take.
+Creates OpenVault clones. The creation fee is paid in HYPE and kept in the FeeRouter; the leader's USDC seed becomes the first deposit. Platform settings changed here apply to new vaults only: the owner can pause creation, switch trading modes on and off and tighten parameter limits. The one exception is `tunables` (smallest withdrawal, taker fee, widest closing band, wait between closing rounds, longest trading-key validity, HyperCore credit window, the platform's trading fee on strict vaults' market orders and whether resting orders pay it too), which every vault reads when it uses them, each within hard bounds written here; beyond those the owner has no power over a vault once it exists. A leader may create a vault with a referral code (ReferralRouter): its owner becomes the vault's leader referrer and gets the referrers' shares (`referralShares`) of the platform fees the leader pays: the creation fee now, the trading fee and the leader's own entry fee later, out of the platform's take. A depositor's fees are shared with the depositor's own referrer alone.
 
-Source: `src/VaultFactory.sol:36`
+Source: `src/VaultFactory.sol:37`
 
 ## Functions
 

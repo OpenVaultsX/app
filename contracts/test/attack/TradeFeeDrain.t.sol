@@ -26,9 +26,9 @@ import {VaultTestBase} from "../utils/VaultTestBase.sol";
 ///         Now the leader pays the fee alone and in their own shares: their share of the vault (their shares /
 ///         supply) of the rate on at most the order cap, as shares at the withdrawal price, moved to the FeeRouter and
 ///         the leader referrer in the order's call. Nothing leaves the vault and nothing is burnt: the NAV, the
-///         supply and the depositors' price are the same to the unit; the leader's second wallet gets at most 30% of
-///         the shares the leader paid (the factory caps the trading fee's referral share at 50%), so every churned
-///         order costs the leader at least 70% of its fee net.
+///         supply and the depositors' price are the same to the unit; the leader's second wallet gets at most 25% of
+///         the shares the leader paid (the test base's share; the factory caps the trading fee's referral share at
+///         50%), so every churned order costs the leader at least 75% of its fee net.
 contract TradeFeeDrainTest is VaultTestBase {
     /// @dev The fee at its cap.
     uint16 internal constant FEE_BPS = 10;
@@ -130,7 +130,7 @@ contract TradeFeeDrainTest is VaultTestBase {
     ///         first fee was 95% of the NAV. Before any fix: 76,949 of the 80,999 USDC left the vault in that call,
     ///         53,865 to the platform and 23,085 to the leader's second wallet; Alice's 50,000 became 2,500. With the
     ///         cap alone: 40.50 USDC from everyone, 20.50 of it Alice's. Now: the leader, 1.23% of the vault, pays
-    ///         about 0.50 USDC in their own shares; Alice and Bob lose nothing; the second wallet gets 30% of those
+    ///         about 0.50 USDC in their own shares; Alice and Bob lose nothing; the second wallet gets 25% of those
     ///         shares; nothing leaves the vault.
     function test_oneReduceOnlyOrder_depositorsLoseNothing_leaderPaysTheirShare() public {
         Snap memory s0 = _snap(vault);
@@ -149,7 +149,9 @@ contract TradeFeeDrainTest is VaultTestBase {
         uint256 moved = s0.leaderShares - s1.leaderShares;
         assertEq(moved, shares, "the leader's shares worth the capped fee moved, no more");
         assertEq(s1.routerShares - s0.routerShares + s1.altShares - s0.altShares, moved, "to the platform and the alt");
-        assertEq(s1.altShares - s0.altShares, moved * 3000 / 10_000, "the second wallet got 30% of them");
+        assertEq(
+            s1.altShares - s0.altShares, moved * REFERRAL_TRADE_SHARE_BPS / 10_000, "the second wallet got 25% of them"
+        );
         assertGe(s0.leader - s1.leader + 1, bound, "the leader paid all of it");
         assertLe(s0.leader - s1.leader, bound + 2, "and no more than the rounding");
         _nextBlocks(2);
@@ -188,11 +190,11 @@ contract TradeFeeDrainTest is VaultTestBase {
 
     /// @notice The slow path, a loss for the leader: a leader who owns the leader referrer's wallet churns
     ///         non-filling opening IOCs at the order cap. Each costs the leader their share of the fee in their own
-    ///         shares and hands 30% of those to their second wallet: a net loss of at least 70% of every fee, 9.5% of
+    ///         shares and hands 25% of those to their second wallet: a net loss of at least 75% of every fee, 9.5% of
     ///         their stake over 100 orders at the caps (10 bps, 100%), while Alice loses nothing and the vault keeps
     ///         everything. The vault's orders are public and every fee is an event, so a depositor sees the churn
     ///         anyway.
-    function test_churn_leaderLosesAtLeast70PercentNet_depositorsNothing() public {
+    function test_churn_leaderLosesAtLeast75PercentNet_depositorsNothing() public {
         VaultParams memory params = _params(TradingMode.Strict);
         params.maxOrderNotionalBps = 10_000;
         params.maxExposureBps = 500_000; // no exposure cap: the worst case
@@ -208,10 +210,18 @@ contract TradeFeeDrainTest is VaultTestBase {
         Snap memory s1 = _snap(v);
         _assertUnchangedForOthers(s0, s1);
         uint256 kickback = _value(v, leaderAlt) - s0.altShares * s0.price / v.PRICE_SCALE();
-        assertLe(kickback, paid * 3000 / 10_000, "the second wallet got at most 30% of what the leader paid");
-        assertGe(kickback + 100, paid * 3000 / 10_000, "30% of each fee, each rounded down");
+        assertLe(
+            kickback,
+            paid * REFERRAL_TRADE_SHARE_BPS / 10_000,
+            "the second wallet got at most 25% of what the leader paid"
+        );
+        assertGe(kickback + 100, paid * REFERRAL_TRADE_SHARE_BPS / 10_000, "25% of each fee, each rounded down");
         assertGe(s0.leader - s1.leader + 100, paid, "the leader paid it all");
-        assertGe(s0.leader - s1.leader - kickback, paid * 7000 / 10_000, "net loss: at least 70% of the fees");
+        assertGe(
+            s0.leader - s1.leader - kickback,
+            paid * (10_000 - REFERRAL_TRADE_SHARE_BPS) / 10_000,
+            "net loss: at least 75% of the fees"
+        );
         assertApproxEqAbs(
             (s1.routerShares - s0.routerShares) * s0.price / v.PRICE_SCALE(),
             paid - kickback,
@@ -224,7 +234,7 @@ contract TradeFeeDrainTest is VaultTestBase {
     }
 
     /// @dev One churned order on `v`: an opening buy under the mark at the cap, which never fills. Returns the fee it
-    ///      charged. The leader's value is down by it; the kickback is 30% of it: a net loss of at least 70% per
+    ///      charged. The leader's value is down by it; the kickback is 25% of it: a net loss of at least 75% per
     ///      order; the price for everyone else is the same to the wei.
     function _churnOnce(OpenVault v, uint256 price0) internal returns (uint256 fee) {
         uint256 nav = uint256(v.netAssets());
@@ -240,7 +250,11 @@ contract TradeFeeDrainTest is VaultTestBase {
         assertEq(leaderShares - v.balanceOf(leader), shares, "the leader's shares worth the fee moved");
         uint256 lost = leaderBefore - _value(v, leader);
         assertGe(lost + 1, fee, "the leader paid the fee");
-        assertGe(lost + 1 - fee * 3000 / 10_000, fee * 7000 / 10_000, "at least 70% of it net of the kickback");
+        assertGe(
+            lost + 1 - fee * REFERRAL_TRADE_SHARE_BPS / 10_000,
+            fee * (10_000 - REFERRAL_TRADE_SHARE_BPS) / 10_000,
+            "at least 75% of it net of the kickback"
+        );
         assertEq(v.sharePrice(), price0, "the price for everyone else is the same to the wei");
     }
 

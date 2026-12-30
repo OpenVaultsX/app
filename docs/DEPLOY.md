@@ -133,7 +133,7 @@ with another owner (an old factory's pause, a reused router's `setFactory`) go i
 | Safe signers               | Enough signers of `OWNER` (the Safe that will own the new factory) available for two batches (allowlist; owner calls), and HYPE on the signer that executes. For each `OLD_FACTORY` owned by another Safe, signers of that Safe for its pause batch, or drop it from `OLD_FACTORY` and pause it by hand later. |
 | Owners of reused contracts | `cast call <address> "owner()(address)" --rpc-url hyperliquid` on `FEE_ROUTER`, `ACCOUNT_FACTORY` and each `OLD_FACTORY` (an existing `REFERRAL_ROUTER` too) tells who holds them; the script reads the same and prints it. They need not equal `OWNER`. Write them down for 6.6 and 6.7. |
 | Code                       | `feat/referral-codes` merged and the full test suite green (`forge test`); deploy from that commit and write it down. `forge build` must compile, tests included, before `forge verify-contract` runs.                       |
-| Fee settings               | `REFERRAL_CREATION_SHARE_BPS`, `REFERRAL_ENTRY_SHARE_BPS`, `REFERRAL_PERF_SHARE_BPS` (bps, each ≤ 10000), `REFERRAL_TRADE_SHARE_BPS` (bps, ≤ 5000), `REFERRAL_DURATION_DAYS`, `REFEREE_DISCOUNT_DAYS` (a new router's terms, days), `PLATFORM_ENTRY_FEE_PPM` (millionths) and `PLATFORM_TRADE_FEE_BPS` (bps, ≤ 10) in the env file, confirmed by the owner. |
+| Fee settings               | `REFERRAL_CREATION_SHARE_BPS`, `REFERRAL_ENTRY_SHARE_BPS`, `REFERRAL_PERF_SHARE_BPS` (bps, each ≤ 10000), `REFERRAL_TRADE_SHARE_BPS` (bps, ≤ 5000; the example sets all four to 2500 = 25%), `REFERRAL_DURATION_DAYS`, `REFEREE_DISCOUNT_DAYS` (a new router's terms, days), `PLATFORM_ENTRY_FEE_PPM` (millionths) and `PLATFORM_TRADE_FEE_BPS` (bps, ≤ 10) in the env file, confirmed by the owner. |
 | Earlier factories          | `OLD_FACTORY` lists the factories to pause (comma-separated); `LEGACY_PROFILES` their VaultProfiles stores (6.7, 6.9). `cast call <factory> "creationPaused()(bool)"` tells whether one is paused already (the script skips a paused one by itself). |
 | Allowlist                  | `contracts/script/allowlist/mainnet.json` reviewed: 15 spot pairs (incl. the reviewed aliases HSEI, HTAO, ONEAR, XMR2, HXMR) and 3 HIP-3 dexes (xyz 1, para 8, io 10). Re-run `python3 -I scripts/allowlist.py mainnet` and diff if it is days old. |
 
@@ -151,7 +151,7 @@ takes its own from the example file. Values to fill or confirm (all in the examp
 `docs/PARAMETERS.md` section 1): `OWNER` (the Safe that will own the new factory; a placeholder in the example, on
 which the script stops), `CREATION_FEE`, `MIN_CORE_GAS`, `PLATFORM_FEE_SHARE_BPS`,
 `PLATFORM_ENTRY_FEE_PPM` (millionths), `PLATFORM_TRADE_FEE_BPS` (bps, ≤ 10), `REFERRAL_CREATION_SHARE_BPS`,
-`REFERRAL_ENTRY_SHARE_BPS`, `REFERRAL_PERF_SHARE_BPS` (bps), `REFERRAL_TRADE_SHARE_BPS` (bps, ≤ 5000), `REFERRAL_DURATION_DAYS`,
+`REFERRAL_ENTRY_SHARE_BPS`, `REFERRAL_PERF_SHARE_BPS` (bps), `REFERRAL_TRADE_SHARE_BPS` (bps, ≤ 5000; 2500 = 25% each in the example), `REFERRAL_DURATION_DAYS`,
 `REFEREE_DISCOUNT_DAYS` (days, a new router's), **`BUILDER`** (an EOA),
 `BUILDER_MAX_FEE_RATE`, `FEE_ROUTER`, `ACCOUNT_FACTORY`, `REFERRAL_ROUTER` (`0x0…0` deploys the first one),
 `ALLOWLIST`, `OLD_FACTORY` (the earlier factories to pause, comma-separated; delete the line to leave them open),
