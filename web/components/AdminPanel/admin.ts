@@ -7,7 +7,6 @@ export type Limits = {
   maxPerformanceFeeBps: number;
   maxEntryFeeBps: number;
   maxCloseFeeBps: number;
-  maxCloseSlippageBps: number;
   maxPriceBandBps: number;
   minLeaderShareBps: number;
   minSeed: bigint;

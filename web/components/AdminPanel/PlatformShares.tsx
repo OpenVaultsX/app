@@ -7,6 +7,7 @@ import type { Address } from 'viem';
 
 import { chain, deployment } from '@/lib/config/network';
 import { feeRouterAbi, openVaultAbi } from '@/lib/contracts';
+import { vaultConstants } from '@/lib/contracts/generated/constants';
 import { writeContract } from '@/lib/contracts/write';
 import { useTx } from '@/lib/hooks/useTx';
 import { useVaultList } from '@/lib/hooks/useVaults';
@@ -49,7 +50,8 @@ const Row: React.FC<{ vault: Address; name: string; shares: bigint; price: bigin
                   address: router,
                   abi: feeRouterAbi,
                   functionName: 'redeemVaultShares',
-                  args: [vault, shares, 0n],
+                  // The platform's shares go at the widest band the contract takes: a treasury redemption waits for no one.
+                  args: [vault, shares, 0n, Number(vaultConstants.MAX_WITHDRAW_SLIPPAGE_BPS)],
                   chainId: chain.id,
                 }),
               { title: t('redeemTitle', { name }) },

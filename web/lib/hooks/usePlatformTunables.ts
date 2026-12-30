@@ -8,12 +8,10 @@ import { vaultFactoryAbi } from '@/lib/contracts';
 /** VaultFactory.PlatformTunables: values every vault reads live, which the platform (a Safe) may change within the
  *  bounds written in VaultFactory (docs/PARAMETERS.md section 2a). */
 export type PlatformTunables = {
-  /** USDC, 6 decimals. */
+  /** Smallest deposit or withdrawal (USDC, 6 decimals), unless the withdrawal takes all of the holder's shares. */
   minWithdrawal: bigint;
   takerFeeBps: number;
-  closeSlippageCapBps: number;
   /** Seconds. */
-  closeRetryDelay: number;
   maxTraderTtl: number;
   coreCreditBlocks: number;
   /** Public vaults: the platform's fee on a market order's notional (at most the order cap), bps, paid by the leader
@@ -35,8 +33,6 @@ export function usePlatformTunables(): PlatformTunables | undefined {
   return {
     minWithdrawal: BigInt(t.minWithdrawal),
     takerFeeBps: Number(t.takerFeeBps),
-    closeSlippageCapBps: Number(t.closeSlippageCapBps),
-    closeRetryDelay: Number(t.closeRetryDelay),
     maxTraderTtl: Number(t.maxTraderTtl),
     coreCreditBlocks: Number(t.coreCreditBlocks),
     platformTradeFeeBps: Number(t.platformTradeFeeBps),

@@ -56,10 +56,6 @@ export const createVaultSchema = z
     performanceFeePct: z.number().min(0).max(pct(factoryConstants.MAX_PERFORMANCE_FEE_BPS)),
     entryFeePct: z.number().min(0).max(pct(factoryConstants.MAX_ENTRY_FEE_BPS)),
     closeFeePct: z.number().min(0).max(pct(factoryConstants.MAX_CLOSE_FEE_BPS)),
-    closeSlippagePct: z
-      .number()
-      .min(pct(factoryConstants.MIN_CLOSE_SLIPPAGE_BPS))
-      .max(pct(factoryConstants.MAX_CLOSE_SLIPPAGE_BPS)),
     minLeaderSharePct: z.number().min(0).max(pct(factoryConstants.MAX_MIN_LEADER_SHARE_BPS)),
     maxDrawdownPct: z.number().min(DRAWDOWN_MIN_PCT).max(100),
     priceBandPct: z.number().min(0).max(pct(factoryConstants.MAX_PRICE_BAND_BPS)),
@@ -122,7 +118,6 @@ export type VaultParamsArg = {
   closeFeeBps: number;
   minLeaderShareBps: number;
   maxDrawdownBps: number;
-  closeSlippageBps: number;
   priceBandBps: number;
   maxOrderNotionalBps: number;
   initialAgent: Address;
@@ -147,7 +142,6 @@ export function toVaultParams(values: CreateVaultFormValues): VaultParamsArg {
     closeFeeBps: pctToBps(values.closeFeePct),
     minLeaderShareBps: pctToBps(values.minLeaderSharePct),
     maxDrawdownBps: pctToBps(values.maxDrawdownPct),
-    closeSlippageBps: pctToBps(values.closeSlippagePct),
     priceBandBps: pctToBps(values.priceBandPct),
     maxOrderNotionalBps: pctToBps(values.maxOrderNotionalPct),
     initialAgent: (values.initialAgent || '0x0000000000000000000000000000000000000000') as Address,

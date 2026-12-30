@@ -11,8 +11,8 @@ Source: `src/VaultFactory.sol:37`
 
 | Function | Restrictions | What it does |
 |---|---|---|
-| `createVault(tuple, uint256, bytes32)` | takes HYPE | Creates a vault led by the caller. Pulls `seed` USDC from the caller. An active referrer the router keeps for the caller becomes the vault's leader referrer (see the overload with a code). |
 | `createVault(tuple, uint256)` | takes HYPE | Creates a vault led by the caller. Pulls `seed` USDC from the caller. An active referrer the router keeps for the caller becomes the vault's leader referrer (see the overload with a code). |
+| `createVault(tuple, uint256, bytes32)` | takes HYPE | Creates a vault led by the caller. Pulls `seed` USDC from the caller. An active referrer the router keeps for the caller becomes the vault's leader referrer (see the overload with a code). |
 | `vaults()` | read-only | — |
 | `vaultCount()` | read-only | — |
 | `limits()` | read-only | — |
@@ -45,9 +45,7 @@ Source: `src/VaultFactory.sol:37`
 | `MAX_REFERRAL_SHARE_BPS` | `uint16` | Most of the platform's part of a fee a referrer can be given: all of it. A referrer's share is a share of the platform's part only (of the creation fee, the platform entry fee, the platform's part of the performance fee), so no setting here reaches the leader's own fees or what a payer pays. |
 | `MAX_REFERRAL_TRADE_SHARE_BPS` | `uint16` | Most of the platform's trading fee on a strict vault's orders a referrer can be given: half. The fee is paid in the leader's shares and the leader referrer gets their part as shares, so a leader whose referrer is an accomplice gets at most half of every fee back. |
 | `MAX_BUILDER_FEE_RATE` | `uint64` | Highest builder fee rate a vault approves, in tenths of a basis point (HyperCore's unit for `approveBuilderFee`, knowledge W2): 100 = 0.1% of each order's notional sent through the API. Every vault can be made to approve the factory's current rate (`OpenVault.approveBuilder`), so this bounds what the owner can ever let the builder take from existing vaults; a vault approves a raise only when its leader calls. Hyperliquid caps builder fees at 0.1% on perps and 1% on spot (knowledge V10). |
-| `MAX_CLOSE_SLIPPAGE_BPS` | `uint16` | Widest price band of the orders that close a withdrawer's share; the withdrawer pays the actual cost. |
 | `MIN_DRAWDOWN_BPS` | `uint16` | Smallest drawdown limit a vault may set (3%): HyperCore keeps 1 USDC of the seed, so a tighter limit could be tripped right after creation. Constants.BPS (100%) turns the drawdown stop off. |
-| `MIN_CLOSE_SLIPPAGE_BPS` | `uint16` | Narrowest such band. A close is a reduce-only IOC priced off the worse of oracle and mark; it must still cross the book after the taker fee (5 bps), the gap between those prices and the best bid or ask, and the price moves of the few seconds a CoreWriter order waits (knowledge W5) while mark and oracle update every ~3 s (M2). A tighter band leaves closes unfilled and withdrawals waiting for retry rounds. The withdrawer pays only the actual cost, so the wider floor costs them nothing when the book is deep. |
 | `MAX_MIN_LEADER_SHARE_BPS` | `uint16` | Highest share of the vault a leader may commit to keep: at 100% no one else could ever deposit, and the dead shares alone would put the leader below it. |
 | `MIN_ORDER_USD` | `uint256` | HyperCore's smallest order (knowledge X9): a strict vault's order cap must allow it at the minimum seed. |
 | `MAX_PRICE_BAND_BPS` | `uint16` | Strict mode: a wider band would let a leader trade a listed market against their own account at a loss. |
@@ -56,13 +54,9 @@ Source: `src/VaultFactory.sol:37`
 | `MAX_LIQUIDITY_BUFFER_BPS` | `uint16` | Most of the NAV a leader may keep as USDC on HyperEVM for instant withdrawals. |
 | `MIN_EXPOSURE_BPS` | `uint32` | Strict mode: lowest exposure cap a leader may set (1x the NAV): one order may be the whole NAV (`maxOrderNotionalBps` up to 10_000), so a lower cap would refuse orders the order cap allows. |
 | `NO_EXPOSURE_CAP_BPS` | `uint32` | Strict mode: an exposure cap of this (50x) means no cap; nothing higher is accepted. Hyperliquid's margin tables go up to 50x (knowledge H3), so a cap at 50x could never bind anyway. |
-| `MIN_MIN_WITHDRAWAL` | `uint32` | Smallest withdrawal: at least 1 USDC so a withdrawal is never dust for the queue; at most 100 USDC so a small holder can always leave in a few steps (a full exit is never refused). Default 10 USDC. |
+| `MIN_MIN_WITHDRAWAL` | `uint32` | Smallest deposit or withdrawal: at least 1 USDC so a withdrawal is never dust for the queue (and a holding never too small to withdraw); at most 100 USDC so a small holder can always leave in a few steps (a full exit is never refused). Default 10 USDC. |
 | `MAX_MIN_WITHDRAWAL` | `uint32` | — |
-| `MAX_TAKER_FEE_BPS` | `uint16` | Taker fee a withdrawer pays on its closes: Hyperliquid's base taker fee is 4.5 bps (rounded to 5); 0 allows a fee-free promotion; 20 bps covers a fee schedule raised four times over. Default 5. |
-| `MIN_CLOSE_SLIPPAGE_CAP_BPS` | `uint16` | Widest band a withdrawal's retry rounds may reach: at least 1% so a retry can cross a book that moved during the few seconds a CoreWriter order waits (knowledge W5); at most 5%, the widest emergency band, so a withdrawal's closes never sell worse than the stop's. Default 3% (MAX_CLOSE_SLIPPAGE_BPS). |
-| `MAX_CLOSE_SLIPPAGE_CAP_BPS` | `uint16` | — |
-| `MIN_CLOSE_RETRY_DELAY` | `uint32` | Wait between a withdrawal's closing rounds: at least 10 s so the orders of the last round have landed (up to a few seconds, W5) and been read back; at most 10 minutes so a withdrawal is never held for long. Default 30 s. |
-| `MAX_CLOSE_RETRY_DELAY` | `uint32` | — |
+| `MAX_TAKER_FEE_BPS` | `uint16` | Taker fee a withdrawer pays on its closes (part of the fixed closing charge): Hyperliquid's base taker fee is 4.5 bps (rounded to 5); 0 allows a fee-free promotion; 20 bps covers a fee schedule raised four times over. Default 5. |
 | `MIN_MAX_TRADER_TTL` | `uint32` | Longest validity of a strict-mode trading key: at least a day so the site's key is usable; at most 180 days, Hyperliquid's own API-wallet limit (knowledge X14). Default 180 days. |
 | `MAX_MAX_TRADER_TTL` | `uint32` | — |
 | `MIN_CORE_CREDIT_BLOCKS` | `uint16` | Blocks an action or a USDC credit may take to show on HyperCore: at least 5 (5 s of small blocks, above the 0.35-0.43 s measured for a credit, X2, and "a few seconds" for actions, W5); at most 60 (a minute), since the same window delays every withdrawal after a deposit and every redeploy after a funds request. Default 10. |

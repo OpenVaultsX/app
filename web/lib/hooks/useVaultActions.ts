@@ -111,20 +111,24 @@ export function useVaultActions(vault: Address) {
       }),
     claimHeld: (to: Address) =>
       run('claimHeld', () => writeContract(config, { ...base, functionName: 'claimHeld', args: [to] })),
-    /** Burns `shares` at the live price (reverts under `minAssets`); paid at once when HyperEVM holds the USDC. */
-    withdraw: (shares: bigint, minAssets: bigint, markets: readonly number[]) =>
+    /** Burns `shares` at the exit price (reverts under `minAssets`) and closes their share of the positions within
+     *  `maxSlippageBps` (an API vault: of `markets`); paid at once when HyperEVM holds the USDC. */
+    withdraw: (shares: bigint, minAssets: bigint, maxSlippageBps: number, markets: readonly number[]) =>
       run('withdraw', () =>
-        writeContract(config, { ...base, functionName: 'withdraw', args: [shares, minAssets, markets] }),
+        writeContract(config, {
+          ...base,
+          functionName: 'withdraw',
+          args: [shares, minAssets, maxSlippageBps, markets],
+        }),
       ),
     sellUntrackedSpot: (token: bigint, spotIndex: bigint) =>
       run('sellUntrackedSpot', () =>
         writeContract(config, { ...base, functionName: 'sellUntrackedSpot', args: [token, spotIndex] }),
       ),
-    /** Settles, pays, or closes the withdrawal's share of `markets` and brings its USDC: whatever is due. */
-    processWithdrawal: (id: bigint, markets: readonly number[]) =>
-      run('processWithdrawal', () =>
-        writeContract(config, { ...base, functionName: 'processWithdrawal', args: [id, markets] }),
-      ),
+    /** Sends the next chunk of a closing round, resolves a round that has landed, pays what it can in request order
+     *  and asks HyperCore for the USDC still missing: whatever is due for withdrawal `id`. Anyone may call it. */
+    processWithdrawal: (id: bigint) =>
+      run('processWithdrawal', () => writeContract(config, { ...base, functionName: 'processWithdrawal', args: [id] })),
     checkpoint: () => run('checkpoint', () => writeContract(config, { ...base, functionName: 'checkpoint' })),
     activate: () => run('activate', () => writeContract(config, { ...base, functionName: 'activate' })),
     deployToCore: () => run('deployToCore', () => writeContract(config, { ...base, functionName: 'deployToCore' })),
@@ -191,7 +195,7 @@ export function useVaultActions(vault: Address) {
     approveBuilder: () =>
       run('approveBuilder', () => writeContract(config, { ...base, functionName: 'approveBuilder' })),
     /** Strict mode: puts listed market `asset` (spot tokens as 10000 + spot index) the walks stopped reading back in the
-     *  active set; anyone. Reverts NotReady while a closing-cost measurement runs. */
+     *  active set; anyone. */
     reactivate: (asset: number) =>
       run('reactivate', () => writeContract(config, { ...base, functionName: 'reactivate', args: [asset] })),
     recover: (kind: number, args: `0x${string}`) =>

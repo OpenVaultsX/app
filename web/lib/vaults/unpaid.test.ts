@@ -32,20 +32,20 @@ describe('walletCoversTopUp', () => {
 });
 
 describe('addGasAndFinish', () => {
-  const input = { id: 7n, markets: [0, 3], topUp: 10n ** 16n };
+  const input = { id: 7n, topUp: 10n ** 16n };
 
-  it('processes the withdrawal only after the top-up is confirmed, with the markets it was given', async () => {
+  it('processes the withdrawal only after the top-up is confirmed', async () => {
     const order: string[] = [];
     const fundCoreGas = vi.fn(async (value: bigint) => {
       order.push(`fund:${value}`);
       return { status: 'success' };
     });
-    const processWithdrawal = vi.fn(async (id: bigint, markets: readonly number[]) => {
-      order.push(`process:${id}:${markets.join(',')}`);
+    const processWithdrawal = vi.fn(async (id: bigint) => {
+      order.push(`process:${id}`);
       return { status: 'success' };
     });
     await expect(addGasAndFinish({ fundCoreGas, processWithdrawal }, input)).resolves.toBe('done');
-    expect(order).toEqual(['fund:10000000000000000', 'process:7:0,3']);
+    expect(order).toEqual(['fund:10000000000000000', 'process:7']);
   });
 
   it('stops when the top-up fails or the wallet refuses it (a null receipt): nothing else is sent', async () => {

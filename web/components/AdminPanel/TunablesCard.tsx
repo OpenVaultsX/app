@@ -79,20 +79,6 @@ const TunablesCard: React.FC<{ factory: Address; send: Send; pending: boolean }>
         (input) => inRange(toBps(input), 0, Number(F.MAX_TAKER_FEE_BPS)),
       )}
       {row(
-        'closeSlippageCapBps',
-        tunables && formatBps(tunables.closeSlippageCapBps),
-        [formatBps(Number(F.MIN_CLOSE_SLIPPAGE_CAP_BPS)), formatBps(Number(F.MAX_CLOSE_SLIPPAGE_CAP_BPS))],
-        '3%',
-        (input) => inRange(toBps(input), Number(F.MIN_CLOSE_SLIPPAGE_CAP_BPS), Number(F.MAX_CLOSE_SLIPPAGE_CAP_BPS)),
-      )}
-      {row(
-        'closeRetryDelay',
-        tunables && formatDuration(tunables.closeRetryDelay),
-        [formatDuration(Number(F.MIN_CLOSE_RETRY_DELAY)), formatDuration(Number(F.MAX_CLOSE_RETRY_DELAY))],
-        '30',
-        (input) => inRange(toWhole(input), Number(F.MIN_CLOSE_RETRY_DELAY), Number(F.MAX_CLOSE_RETRY_DELAY)),
-      )}
-      {row(
         'maxTraderTtl',
         tunables && formatDuration(tunables.maxTraderTtl),
         [formatDuration(Number(F.MIN_MAX_TRADER_TTL)), formatDuration(Number(F.MAX_MAX_TRADER_TTL))],

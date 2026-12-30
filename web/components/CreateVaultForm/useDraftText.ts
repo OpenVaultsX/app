@@ -81,7 +81,6 @@ export function useDraftText(draft: CreateDraft, limit: Limits, markets: readonl
       ? t('terms.said.close', { fee: percent(draft.closeFeePct) })
       : t('terms.said.noClose'),
     lockupHours: lockup ?? t('chips.noLockup'),
-    closeSlippagePct: t('terms.said.limit', { slippage: percent(draft.closeSlippagePct) }),
   };
 
   return {

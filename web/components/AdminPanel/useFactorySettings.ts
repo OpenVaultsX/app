@@ -27,7 +27,6 @@ export const useFactorySettings = (factory: Address | undefined) => {
       { ...f, functionName: 'MAX_PERFORMANCE_FEE_BPS' },
       { ...f, functionName: 'MAX_ENTRY_FEE_BPS' },
       { ...f, functionName: 'MAX_CLOSE_FEE_BPS' },
-      { ...f, functionName: 'MAX_CLOSE_SLIPPAGE_BPS' },
       { ...f, functionName: 'MAX_PRICE_BAND_BPS' },
       { ...f, functionName: 'MAX_PLATFORM_FEE_SHARE_BPS' },
       { ...f, functionName: 'MAX_PLATFORM_ENTRY_FEE_PPM' },
@@ -59,14 +58,13 @@ export const useFactorySettings = (factory: Address | undefined) => {
       performance: v(13, 0),
       entry: v(14, 0),
       close: v(15, 0),
-      slippage: v(16, 0),
-      band: v(17, 0),
-      feeShare: v(18, 0),
+      band: v(16, 0),
+      feeShare: v(17, 0),
       /** Millionths. */
-      platformEntryPpm: v(19, 0),
-      seed: v(20, 0n),
+      platformEntryPpm: v(18, 0),
+      seed: v(19, 0n),
     },
-    minCoreGas: v(21, 0n),
+    minCoreGas: v(20, 0n),
   };
 };
 

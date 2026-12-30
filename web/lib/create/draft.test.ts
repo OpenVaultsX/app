@@ -27,7 +27,6 @@ const limit = readLimits({
   maxPerformanceFeeBps: 5000,
   maxEntryFeeBps: 100,
   maxCloseFeeBps: 100,
-  maxCloseSlippageBps: 300,
   maxPriceBandBps: 200,
   minLeaderShareBps: 0,
   minSeed: 100_000_000n,

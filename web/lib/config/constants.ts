@@ -21,6 +21,13 @@ export const HL_SPOT_TAKER_FEE_PCT = 0.07;
 export const DEPOSIT_PRICE_ROOM_BPS = 100n;
 /** A withdrawal reverts if it would pay more than this below the quote (minAssets), in bps. */
 export const WITHDRAW_SLIPPAGE_BPS = 50n;
+/** The price band of a withdrawal's closes the ticket starts at (withdraw's maxSlippageBps), in bps, and the bands
+ *  it offers as presets; the contract's bounds are MIN_WITHDRAW_SLIPPAGE_BPS and MAX_WITHDRAW_SLIPPAGE_BPS. */
+export const WITHDRAW_BAND_DEFAULT_BPS = 50;
+export const WITHDRAW_BAND_PRESETS_BPS = [10, 50, 100, 200] as const;
+/** Most perp markets an API vault's withdrawal lists for its closes: past about ten the call outgrows a small block
+ *  (finding #19). The largest positions go first; the rest stays with the vault, charged as if closed. */
+export const AGENT_WITHDRAW_MARKETS = 10;
 /** How long a deposit permit signature stays valid, in seconds. */
 export const PERMIT_TTL_S = 30n * 60n;
 

@@ -39,7 +39,6 @@ export const EMPTY_DRAFT: CreateDraft = {
   // Nothing is charged on the way in or out unless the leader chooses to.
   entryFeePct: 0,
   closeFeePct: 0,
-  closeSlippagePct: 1,
   // Raised to the platform's floor (VaultFactory.limits().minLeaderShareBps) once it is read.
   minLeaderSharePct: 0,
   liquidityBufferPct: 0,
@@ -187,7 +186,6 @@ export const TERMS = {
   entryFeePct: { step: 0.05, marks: [0, 0.25, 0.5, 1] },
   closeFeePct: { step: 0.05, marks: [0, 0.25, 0.5, 1] },
   lockupHours: { step: 24, marks: [0, 24, 72, 168] },
-  closeSlippagePct: { step: 0.1, marks: [0.5, 1, 2, 3] },
 } as const;
 export type TermKey = keyof typeof TERMS;
 export const TERM_KEYS = Object.keys(TERMS) as TermKey[];

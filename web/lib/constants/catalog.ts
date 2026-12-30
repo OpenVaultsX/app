@@ -84,6 +84,16 @@ export function constantGroups(): ConstantGroup[] {
           meaning: 'A withdrawal reverts if it would pay more than this below the quote.',
         },
         {
+          name: 'WITHDRAW_BAND_DEFAULT_BPS',
+          value: bps(BigInt(site.WITHDRAW_BAND_DEFAULT_BPS)),
+          meaning: "The price band of a withdrawal's closes the ticket starts at; the withdrawer can change it.",
+        },
+        {
+          name: 'AGENT_WITHDRAW_MARKETS',
+          value: String(site.AGENT_WITHDRAW_MARKETS),
+          meaning: "Most perp markets an API vault's withdrawal closes in one call, the largest positions first.",
+        },
+        {
           name: 'PERMIT_TTL_S',
           value: duration(Number(site.PERMIT_TTL_S)),
           meaning: 'How long a deposit permit signature stays valid.',

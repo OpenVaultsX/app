@@ -69,9 +69,6 @@ const Customization: React.FC<Props> = ({ draft, set, limit, text, state, year, 
     closeFeePct: draft.closeFeePct
       ? t('terms.closeFeePct.on', { fee: of1000(draft.closeFeePct) })
       : t('terms.closeFeePct.off'),
-    closeSlippagePct: t('terms.closeSlippagePct.on', {
-      price: formatUsdValue(100 - draft.closeSlippagePct),
-    }),
   };
 
   /** What one term takes from the leader's year or adds to it, next to its usual value. */

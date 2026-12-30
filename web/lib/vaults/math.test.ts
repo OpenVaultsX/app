@@ -19,11 +19,12 @@ const base = {
   isLeader: false,
   performanceFeeBps: 2000,
   closeFeeBps: 5,
-  closeSlippageBps: 100,
+  maxSlippageBps: 50,
   takerFeeBps: 5,
   supply: 10_000n * e18,
   strict: true,
-  notionals: [] as bigint[],
+  perps: [] as bigint[],
+  spots: [] as bigint[],
 };
 
 describe('withdrawQuote', () => {
@@ -31,6 +32,7 @@ describe('withdrawQuote', () => {
     const q = withdrawQuote(base);
     expect(q.assets).toBe(usd(1000));
     expect(q.closes).toBe(false);
+    expect(q.closeCharge).toBe(0n);
     expect(q.performanceFee).toBe(0n);
   });
 
@@ -50,56 +52,58 @@ describe('withdrawQuote', () => {
     expect(leader.assets).toBe(usd(1100));
   });
 
-  it('every withdrawal closes its share: close fee kept, worst case held back (Public vault)', () => {
-    // 1000 of 10000 shares → 10% of $20,000 = $2,000 closed: 0.05% close fee kept, 1% + 0.05% taker held back.
-    const q = withdrawQuote({ ...base, notionals: [usd(20_000)] });
+  it('charges band + taker fee + close fee on its share of every position, kept by the vault', () => {
+    // 1000 of 10000 shares → 10% of $20,000 = $2,000 closed: 0.5% + 0.05% + 0.05% of it is $12.
+    const q = withdrawQuote({ ...base, perps: [usd(20_000)] });
     expect(q.closes).toBe(true);
     expect(q.closedNotional).toBe(usd(2000));
-    expect(q.closeFee).toBe(usd(22));
-    expect(q.heldBack).toBe(usd(21));
-    expect(q.unmeasuredKeep).toBe(usd(10.5));
-    expect(q.assets).toBe(usd(978));
-    // An API vault: close fee and the taker fee, nothing held back.
-    const api = withdrawQuote({ ...base, notionals: [usd(50_000)], strict: false });
-    expect(api.closeFee).toBe(usd(5));
-    expect(api.heldBack).toBe(0n);
+    expect(q.sendable).toBe(usd(2000));
+    expect(q.closeCharge).toBe(usd(12));
+    expect(q.assets).toBe(usd(988));
+    // An API vault: the same charge on the same share.
+    const api = withdrawQuote({ ...base, perps: [usd(20_000)], strict: false });
+    expect(api.closeCharge).toBe(usd(12));
+    expect(api.assets).toBe(usd(988));
   });
 
-  it('skips slices under the exchange’s 10 USD minimum in a Public vault', () => {
-    // 10% of $99 is $9.90: not sent, not charged. 10% of $100 is sent.
-    expect(withdrawQuote({ ...base, notionals: [usd(99)] }).closes).toBe(false);
-    expect(withdrawQuote({ ...base, notionals: [usd(99), usd(100)] }).closedNotional).toBe(usd(10));
-    expect(withdrawQuote({ ...base, notionals: [usd(99)], strict: false }).closes).toBe(true);
+  it('charges a slice under the exchange’s 10 USD minimum but does not send it (public vault)', () => {
+    // 10% of $99 is $9.90: charged, not sent. 10% of $100 is sent.
+    const small = withdrawQuote({ ...base, perps: [usd(99)] });
+    expect(small.closes).toBe(false);
+    expect(small.closedNotional).toBe(usd(9.9));
+    expect(small.closeCharge).toBe(usd(0.0594));
+    const two = withdrawQuote({ ...base, perps: [usd(99), usd(100)] });
+    expect(two.closedNotional).toBe(usd(19.9));
+    expect(two.sendable).toBe(usd(10));
+    expect(two.sliceCount).toBe(1);
+    // An API vault sends its whole share of the perps; a held token's slice follows the minimum.
+    expect(withdrawQuote({ ...base, perps: [usd(99)], strict: false }).closes).toBe(true);
+    expect(withdrawQuote({ ...base, spots: [usd(99)], strict: false }).closes).toBe(false);
   });
 
-  it('holds back the whole worst case; an unmeasured round keeps half of it, at most 5% of the withdrawal', () => {
-    // 10x exposure: $10,000 closed for a $1,000 withdrawal; 1.05% of it is $105, all held back (no cap).
-    const q = withdrawQuote({ ...base, notionals: [usd(100_000)] });
-    expect(q.heldBack).toBe(usd(105));
-    expect(q.assets).toBe(usd(1000 - 5 - 105));
-    // Unmeasured: half the hold is $52.50, above 5% of $1,000.
-    expect(q.unmeasuredKeep).toBe(usd(50));
-    // At 1x the half is below the 5% bound.
-    expect(withdrawQuote({ ...base, notionals: [usd(20_000)] }).unmeasuredKeep).toBe(usd(10.5));
+  it('the band is the withdrawer’s choice', () => {
+    const q = withdrawQuote({ ...base, perps: [usd(20_000)], maxSlippageBps: 200 });
+    expect(q.closeCharge).toBe(usd(42));
+    expect(q.assets).toBe(usd(958));
   });
 
-  it('never holds back more than what is left of the withdrawal after the close fee', () => {
-    const q = withdrawQuote({ ...base, closeSlippageBps: 300, notionals: [usd(10_000_000)] });
-    expect(q.closeFee).toBe(q.gross);
+  it('never charges more than the withdrawal is worth', () => {
+    const q = withdrawQuote({ ...base, maxSlippageBps: 500, perps: [usd(10_000_000)] });
+    expect(q.closeCharge).toBe(q.gross);
     expect(q.assets).toBe(0n);
   });
 
   it('sizes the slices on the shares burned, after the performance fee', () => {
     // Price 1.25: a $250 gain on 1000 shares, $50 fee = 40 shares; 960 of 10,000 shares burned close 9.6% of $20,000.
-    const q = withdrawQuote({ ...base, price: (125n * e18) / 100n, notionals: [usd(20_000)] });
+    const q = withdrawQuote({ ...base, price: (125n * e18) / 100n, perps: [usd(20_000)] });
     expect(q.feeShares).toBe(40n * e18);
     expect(q.closedNotional).toBe(usd(1920));
-    expect(q.heldBack).toBe(usd(20.16));
+    expect(q.closeCharge).toBe(usd(11.52));
   });
 
   it('uses the platform’s taker fee as set', () => {
-    const q = withdrawQuote({ ...base, notionals: [usd(20_000)], takerFeeBps: 0 });
-    expect(q.heldBack).toBe(usd(20));
+    const q = withdrawQuote({ ...base, perps: [usd(20_000)], takerFeeBps: 0 });
+    expect(q.closeCharge).toBe(usd(11));
   });
 });
 
@@ -183,8 +187,8 @@ describe('depositCap', () => {
 
 describe('rules shared with the contract', () => {
   it('the deposit cap counts both fees: the contract checks the shares the deposit mints', () => {
-    // Leader 10 of 100 shares at 5%: 100 more shares at price 1. With 1% platform and 1% entry fee the deposit can
-    // be 100 / 0.99 / 0.99.
+    // Leader 10 of 100 shares at 5%: 100 more shares at price 1. With 1% platform and 1% entry fee the deposit is
+    // priced with its own entry fee in the vault: 103.07 USDC mints exactly 100 shares.
     const cap = depositCap({
       leaderShares: 10n * e18,
       supply: 100n * e18,
@@ -194,15 +198,35 @@ describe('rules shared with the contract', () => {
       platformEntryFeePpm: 10_000,
       isLeader: false,
     });
-    expect(cap).toBe(102030405n);
+    expect(cap).toBe(103071531n);
+    expect(
+      depositQuote({ assets: cap!, price: e18, supply: 100n * e18, entryFeeBps: 100, platformEntryFeePpm: 10_000 })
+        .shares,
+    ).toBe(100n * e18);
   });
 
-  it('takes the platform fee first, then the entry fee on the rest', () => {
-    // 1000 USDC, 1% platform, 1% entry: 990 after the platform fee, 980.1 after the entry fee.
-    const q = depositQuote({ assets: usd(1000), price: e18, entryFeeBps: 100, platformEntryFeePpm: 10_000 });
+  it('takes the platform fee first, then the entry fee on the rest, and prices the shares with the entry fee in', () => {
+    // 1000 USDC into 10,000 shares worth 10,000: 990 after the platform fee, 980.1 after the entry fee, which stays
+    // in the vault, so the shares cost 10,009.9 / 10,000 each: 979.13 shares.
+    const q = depositQuote({
+      assets: usd(1000),
+      price: e18,
+      supply: 10_000n * e18,
+      entryFeeBps: 100,
+      platformEntryFeePpm: 10_000,
+    });
     expect(q.platformFee).toBe(usd(10));
     expect(q.entryFee).toBe(usd(9.9));
-    expect(q.shares).toBe(9801n * 10n ** 17n);
+    expect(q.shares).toBe(979130660645960499105n);
+    // Without an entry fee the shares are the deposit at the price.
+    const plain = depositQuote({
+      assets: usd(1000),
+      price: e18,
+      supply: 10_000n * e18,
+      entryFeeBps: 0,
+      platformEntryFeePpm: 0,
+    });
+    expect(plain.shares).toBe(1000n * e18);
   });
 
   it('is past the drawdown limit from the checkpoint, or at twice the limit from the peak', () => {
