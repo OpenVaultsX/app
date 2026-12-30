@@ -711,6 +711,9 @@ def price_unchanged(vault, block, before, label):
 
 def approve_and_deposit(who, part, amount, code=None, max_price=None):
     vault = V(part)
+    # Vault A paid the depositors back a little less than they put in (fees, the dust left out): W1 tops them up.
+    if (short := amount - usdc(ENV.addr[who])) > 0:
+        send("W1", USDC, "transfer(address,uint256)", ENV.addr[who], short)
     send(who, USDC, "approve(address,uint256)", vault, amount)
     most = max_price or get(vault, "sharePrice()") * 101 // 100
     if code:
