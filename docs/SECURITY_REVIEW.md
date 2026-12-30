@@ -1203,9 +1203,10 @@ longer written: `closeSlippageBps`, `lastOrderBlock`, `lastCloseBlock`, `closeSe
 | distribution | round `idle / S`; payout `shares · (pps − last)`; fee `feeBps · shares · (pps − max(last, entry))`, at most the payout | `distributionRound` 296–303, `distributionPayout` 308–320 |
 | drawdown | checkpoint at P_out, sighting at P_in; `belowDrawdown` 329–333 | `OpenVaultStop`, `OpenVaultBase._sync` |
 
-Three one-line rules: `withdraw` waits (`NotReady`) while a strict round is partly out (`_walk.id != 0`);
-`_deployIdle` sends at most once per credit window and nothing under 10 USDC; the distribution's fee is one formula
-on the payout, never above it. Also carried: the drawdown checkpoint at the exit side with sightings at the entry
+Four one-line rules: `withdraw` waits (`NotReady`) while a strict round is partly out (`_walk.id != 0`); closes go
+out in request order, one withdrawal's at a time (a request is accepted at once, its round waits for the one ahead
+to resolve, MA-2); `_deployIdle` sends at most once per credit window and nothing under 10 USDC; the distribution's
+fee is one formula on the payout, never above it. Also carried: the drawdown checkpoint at the exit side with sightings at the entry
 side (#15), `quotePrices` before activation (#21), the minimum deposit = `minWithdrawal` (#23), R10-2, R10-12b,
 R10-14. Interface: `withdraw(shares, minAssets, maxSlippageBps, markets)` (band 10–500 bps, `SlippageOutOfBounds`),
 `processWithdrawal(id)`, `Withdrawn(id, user, shares, assets, closeNotional, closeFee = charge, price)`,
@@ -1258,8 +1259,8 @@ mark (no dilution) and the stayers gain less than the fee, which no check bounds
 | # | Finding | Status |
 |---|---|---|
 | MA-1 | `processWithdrawal(id)` sent only `id`'s own round or the one partly out: a strict vault past 8 assets with two withdrawals waiting could leave the head's round unsent while nothing behind it is paid (I4) | fixed, `f659975`: any call sends the round partly out, else the head's waiting round, else the named one's |
-| MA-2 | Fills are read from the positions (W5): with two or more withdrawals' rounds out on one market before the first resolves, each later round's fill makes the earlier one read as filled in full; the vault paid two leavers for one fill and the third was owed more than the account could free (I2, I4; ci seed 0x19fb…, `VaultInvariants`, three leavers on HYPE) | **open, owner decision**: (a) `withdraw` waits (`NotReady`) while an earlier withdrawal's closes are out and not read yet, resolving the head's once landed (one line in `OpenVaultQueue.withdraw`; tried here: it serialises leavers at `coreCreditBlocks` intervals and failed 8 tests that request withdrawals back to back, so it is not in); (b) a per-market baseline chained from the previous round's reading; (c) accept and bound by the overdue stop. Until decided, the ci campaign fails on this seed |
-| MA-3 | A cancelled part mints the leaver's shares back; a deposit sized against the lower supply in between, or the leader's own exit, then leaves the leader under `minLeaderShareBps` (bounded by the cancelled shares; the deposit check `L·BPS ≥ (S + minted)·m` cannot see them) | **open**: count the burned shares of unresolved withdrawals on the supply side of the deposit and leader-exit checks (`pendingBurned`, one slot); or accept |
+| MA-2 | Fills are read from the positions (W5): with two or more withdrawals' rounds out on one market before the first resolves, each later round's fill makes the earlier one read as filled in full; the vault paid two leavers for one fill and the third was owed more than the account could free (I2, I4; ci seed 0x19fb…, `VaultInvariants`, three leavers on HYPE) | **fixed (owner decision: requests at once, closes in order)**: `withdraw` still accepts every request at once (shares burned, charge fixed), but a withdrawal's closing round goes out only when no earlier withdrawal is unresolved (`OpenVaultQueue._payOrClose`: `_payInOrder` first, then `_sendRound` if `_nextRound() == id`; `_nextRound` is the lowest unresolved id from `payHead`); a waiting round is sent by the next `processWithdrawal` or `withdraw` once the one ahead has resolved (`processWithdrawal`: `open = _walk.id != 0 ? _walk.id − 1 : _nextRound()`); an Agent-mode request's market list is kept for that call (`_queuedMarkets`). One withdrawal's closes out and unread at a time, so fills are never read across rounds. No timers, no retry rounds. `VaultInvariantRegressions.test_closesInOrder_threeLeaversOnOneMarket` (three requests accepted back to back, at most one round out, each paid once) |
+| MA-3 | A cancelled part mints the leaver's shares back; a deposit sized against the lower supply in between, or the leader's own exit, then leaves the leader under `minLeaderShareBps` (bounded by the cancelled shares; the deposit check `L·BPS ≥ (S + minted)·m` cannot see them) | **fixed**: `pendingBurned` (one slot, `OpenVaultBase`; += in `_record`, −= in `_finish`) counts the burned shares of unresolved withdrawals on the supply's side of the deposit check (`OpenVaultHolders._deposit`: `L·BPS ≥ (S + minted + pendingBurned)·m`) and of the leader's exit (`OpenVaultBase._update`: `L·BPS ≥ (S + pendingBurned)·m`); the site's `depositCap` / `leaderWithdrawCap` mirror it. `test_pendingBurnedKeepsTheLeaderShare_leaderExitBehindACancelledPart` |
 
 **Outside findings 1–23 under Model A** (the tenth pass's table has the PoCs; `test/review10/R10_ModelA.t.sol` holds the
 Model A versions):
@@ -1303,13 +1304,17 @@ seed 0x19fb…dd83 was still shrinking a failure after 80 minutes and was cut. O
 processing call by the head of the queue after it (a head the call paid left the next one's round for the next call):
 judged by the head before the call now.
 
-Checks: `forge fmt --check`; `forge build --sizes` (above); the default suite (535 tests); the ci campaigns on the six
-seeds 0x1, 0x3, 0x77, 0xdead, 0xbeef and 0x19fb…dd83: `StrictRandomInvariantTest` passes on all six,
-`VaultInvariantTest` fails on five of them on MA-2 ("a withdrawal is stuck", seeds 0x1, 0x3, 0xbeef) and MA-3 ("an
-action left the leader below the minimum share", 0x19fb…, 0xdead), both open above, and passes on 0x77; web `tsc`,
-`eslint`, `prettier --check`, `design:check`, `next build --webpack` clean; `vitest` 740 of 758 (18 cases of
-`components/CreateVaultForm/useCreateVault.test.ts` fail on this branch: the create hook halts on viem's "An unknown
-RPC error occurred" where the test expects the decoded `CreationPaused`; they pass on `main`, fail the same with
-`main`'s generated ABIs, and the hook, the decoder and the test are unchanged, so the cause is in the site's changed
-create or vault types; open); `npm run contracts:sync` twice, identical; the slop checker on the changed copy (hits:
-"leverage", a domain word, kept).
+Checks, after MA-2 and MA-3: `forge fmt --check`; `forge build --sizes` (OpenVault 23,810 B, OpenVaultQueue 21,536,
+OpenVaultHolders 22,880, OpenVaultOps 23,754, OpenVaultStop 22,273, the libraries as above; all under 24,576); the
+default suite (538 tests); the ci campaigns on the six seeds 0x1, 0x3, 0x77, 0xdead, 0xbeef and 0x19fb…dd83:
+`StrictRandomInvariantTest` passes on all six; `VaultInvariantTest` passes on all six in the final run. Before that
+run, one run of seed 0xbeef on the same code failed its liveness drive with 54,072 USDC still owed after 60 runs; four
+re-runs of the same seed then passed, each with 128 runs and 49 reverts. That failure is not explained and is left
+open as a possible non-deterministic path; CI keeps the failure file if it recurs. Mutation check for MA-2: with the
+ordering undone (`_payOrClose` sending every round at once) the regression
+`test_closesInOrder_threeLeaversOnOneMarket` fails ("at most one withdrawal's closes out and unread: 3 > 1") and the
+ci vault campaign fails on seed 0x1 ("a withdrawal is stuck", run 116). Web `tsc`, `eslint`, `prettier --check`,
+`design:check`, `next build --webpack` clean; `vitest` 758 of 758 (the 18 cases of
+`components/CreateVaultForm/useCreateVault.test.ts` picked the `createVault` overload by name and got the
+two-argument one once solc listed it first; they pick the three-argument one the hook calls); `npm run
+contracts:sync` twice, identical; the slop checker on the changed copy (hits: "leverage", a domain word, kept).

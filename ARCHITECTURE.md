@@ -128,13 +128,16 @@ withdraw(shares, minAssets, maxSlippageBps, markets)
   its one closing round: reduce-only IOCs for b/S of every position at `maxSlippageBps` off the worse of mark and
   oracle (CoreOrders.closeRound; strict: the active set, 8 per call, in this call when it holds at most 8 assets;
   Agent: the sorted `markets`, in this call), token sales and HyperCore vault exits with the last chunk; every order
-  sent is recorded as a Slice (key, size before, part, notional) · nothing to send → resolved at once
+  sent is recorded as a Slice (key, size before, part, notional) · nothing to send → resolved at once · closes go
+  out in request order, one withdrawal's at a time: the round waits while an earlier withdrawal is unresolved (its
+  fills are read from the positions) and the next processWithdrawal or withdraw sends it once that one resolved
+  (an Agent request's market list is kept for it)
   pay withdrawals strictly in order (payHead, cumPaid) while HyperEVM cash covers them, at most ON_THE_SIDE (3)
   queued ones before its own (1 when it sends its whole round in this call) · ask Core for the free USDC the queue
   needs (spot minus holds + withdrawable), once per block
 processWithdrawal(id)  — anyone, a block later
-  sends the next chunk of a strict round partly out (any withdrawal's), else the head's round while it has
-  not gone out (nothing behind it is paid before it has), else this one's first · pays in order: a
+  sends the next chunk of a strict round partly out (any withdrawal's), else the round of the lowest unresolved
+  withdrawal if it has not gone out yet · pays in order: a
   withdrawal at the head whose closes went out `coreCreditBlocks` blocks ago or more is resolved first (one with
   orders to read per call) · asks Core again for the free USDC the queue needs; a later call pays
 resolution (_resolve, VaultMath.resolve)  — once its closes have landed
