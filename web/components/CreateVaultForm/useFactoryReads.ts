@@ -22,6 +22,14 @@ export function useFactoryReads() {
     query: { enabled: Boolean(factory) },
   });
 
+  // The owner can pause creation (VaultFactory.setCreationPaused); the form then says so instead of a reverting send.
+  const creationPaused = useReadContract({
+    address: factory,
+    abi: vaultFactoryAbi,
+    functionName: 'creationPaused',
+    query: { enabled: Boolean(factory) },
+  });
+
   const platformShare = useReadContract({
     address: factory,
     abi: vaultFactoryAbi,
@@ -83,6 +91,7 @@ export function useFactoryReads() {
     creationFee: creationFee.data,
     minCoreGas: minCoreGas.data,
     platformShare: platformShare.data,
+    paused: creationPaused.data === true,
     limit,
     /** `limit` is the platform's own, not the fallback shown until it is read. */
     limitsRead: limits.data !== undefined,

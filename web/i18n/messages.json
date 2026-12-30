@@ -20,6 +20,7 @@
     },
     "CreateVault": {
       "notDeployed": "Contracts are not deployed on this network yet.",
+      "paused": "Vault creation is paused for now. Existing vaults work as before.",
       "lead": "Only the name is up to you. The rest is already set to values that work: change what you like.",
       "phone": "This browser has no wallet. Open the page in your wallet’s app before you fill it in: what you type here stays here.",
       "name": {

@@ -126,6 +126,7 @@ const CreateVaultForm: React.FC = () => {
     <div className={styles.page}>
       {/* Kept while the review is open, so what was unfolded and typed is there on the way back. */}
       <div hidden={screen !== 'settings'}>
+        {reads.paused ? <p className={styles.paused}>{t('paused')}</p> : null}
         <PhoneNote />
         <Settings
           {...part}
@@ -164,7 +165,9 @@ const CreateVaultForm: React.FC = () => {
           creationFee={creationFee}
           cost={cost}
           steps={steps}
-          ready={reads.creationFee !== undefined && reads.minCoreGas !== undefined && !referral.unknown}
+          ready={
+            !reads.paused && reads.creationFee !== undefined && reads.minCoreGas !== undefined && !referral.unknown
+          }
           onBack={review.close}
           onChange={(to) => {
             back.current.to = to;

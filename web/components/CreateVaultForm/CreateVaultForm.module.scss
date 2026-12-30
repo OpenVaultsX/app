@@ -205,3 +205,9 @@ button.todo {
     font-size: variables.$textSize2XS;
   }
 }
+
+// Creation paused by the platform (VaultFactory.creationPaused): one line above the form, the review cannot create.
+.paused {
+  margin: 0 0 variables.$space4;
+  color: var(--app-text-muted);
+}
