@@ -1,246 +1,246 @@
 {
- "takenAt": "2026-12-30 12:42 UTC",
- "hypeUsd": 65.3665,
- "perps": {
-  "BTC": {
-   "asset": 0,
-   "szDecimals": 5,
-   "mid": 48720.5
+  "takenAt": "2026-12-30 12:42 UTC",
+  "hypeUsd": 65.3665,
+  "perps": {
+    "BTC": {
+      "asset": 0,
+      "szDecimals": 5,
+      "mid": 48720.5
+    },
+    "ETH": {
+      "asset": 1,
+      "szDecimals": 4,
+      "mid": 1579.15
+    },
+    "SOL": {
+      "asset": 5,
+      "szDecimals": 2,
+      "mid": 60.3895
+    },
+    "HYPE": {
+      "asset": 159,
+      "szDecimals": 2,
+      "mid": 65.3665
+    }
   },
-  "ETH": {
-   "asset": 1,
-   "szDecimals": 4,
-   "mid": 1579.15
-  },
-  "SOL": {
-   "asset": 5,
-   "szDecimals": 2,
-   "mid": 60.3895
-  },
-  "HYPE": {
-   "asset": 159,
-   "szDecimals": 2,
-   "mid": 65.3665
-  }
- },
- "spots": [
-  {
-   "pair": "PURR/USDC",
-   "spotIndex": 0,
-   "token": 1,
-   "szDecimals": 0,
-   "weiDecimals": 5,
-   "oraclePerp": 152,
-   "oracleName": "PURR",
-   "oracleSzDecimals": 0,
-   "mid": 0.0716985,
-   "oracleMid": 0.072024
-  },
-  {
-   "pair": "HYPE/USDC",
-   "spotIndex": 107,
-   "token": 150,
-   "szDecimals": 2,
-   "weiDecimals": 8,
-   "oraclePerp": 159,
-   "oracleName": "HYPE",
-   "oracleSzDecimals": 2,
-   "mid": 65.3615,
-   "oracleMid": 65.3665
-  },
-  {
-   "pair": "UBTC/USDC",
-   "spotIndex": 142,
-   "token": 197,
-   "szDecimals": 5,
-   "weiDecimals": 10,
-   "oraclePerp": 0,
-   "oracleName": "BTC",
-   "oracleSzDecimals": 5,
-   "mid": 48691.5,
-   "oracleMid": 48720.5
-  },
-  {
-   "pair": "UETH/USDC",
-   "spotIndex": 151,
-   "token": 221,
-   "szDecimals": 4,
-   "weiDecimals": 9,
-   "oraclePerp": 1,
-   "oracleName": "ETH",
-   "oracleSzDecimals": 4,
-   "mid": 1578.65,
-   "oracleMid": 1579.15
-  },
-  {
-   "pair": "USOL/USDC",
-   "spotIndex": 156,
-   "token": 254,
-   "szDecimals": 3,
-   "weiDecimals": 8,
-   "oraclePerp": 5,
-   "oracleName": "SOL",
-   "oracleSzDecimals": 2,
-   "mid": 60.345,
-   "oracleMid": 60.3895
-  },
-  {
-   "pair": "UPUMP/USDC",
-   "spotIndex": 188,
-   "token": 299,
-   "szDecimals": 0,
-   "weiDecimals": 6,
-   "oraclePerp": 200,
-   "oracleName": "PUMP",
-   "oracleSzDecimals": 0,
-   "mid": 0.00354845,
-   "oracleMid": 0.003553
-  },
-  {
-   "pair": "UENA/USDC",
-   "spotIndex": 206,
-   "token": 338,
-   "szDecimals": 1,
-   "weiDecimals": 6,
-   "oraclePerp": 122,
-   "oracleName": "ENA",
-   "oracleSzDecimals": 0,
-   "mid": 0.1256,
-   "oracleMid": 0.125565
-  },
-  {
-   "pair": "UXPL/USDC",
-   "spotIndex": 210,
-   "token": 343,
-   "szDecimals": 1,
-   "weiDecimals": 6,
-   "oraclePerp": 203,
-   "oracleName": "XPL",
-   "oracleSzDecimals": 0,
-   "mid": 0.0253025,
-   "oracleMid": 0.025337
-  },
-  {
-   "pair": "UMON/USDC",
-   "spotIndex": 243,
-   "token": 383,
-   "szDecimals": 1,
-   "weiDecimals": 6,
-   "oraclePerp": 215,
-   "oracleName": "MON",
-   "oracleSzDecimals": 0,
-   "mid": 0.0093788,
-   "oracleMid": 0.009373
-  },
-  {
-   "pair": "UZEC/USDC",
-   "spotIndex": 272,
-   "token": 419,
-   "szDecimals": 4,
-   "weiDecimals": 9,
-   "oraclePerp": 214,
-   "oracleName": "ZEC",
-   "oracleSzDecimals": 2,
-   "mid": 955.235,
-   "oracleMid": 956.245
-  },
-  {
-   "pair": "HSEI/USDC",
-   "spotIndex": 286,
-   "token": 437,
-   "szDecimals": 2,
-   "weiDecimals": 8,
-   "oraclePerp": 40,
-   "oracleName": "SEI",
-   "oracleSzDecimals": 0,
-   "mid": 0.029889,
-   "oracleMid": 0.029914
-  },
-  {
-   "pair": "HTAO/USDC",
-   "spotIndex": 307,
-   "token": 452,
-   "szDecimals": 2,
-   "weiDecimals": 8,
-   "oraclePerp": 116,
-   "oracleName": "TAO",
-   "oracleSzDecimals": 3,
-   "mid": 156.705,
-   "oracleMid": 156.91
-  },
-  {
-   "pair": "ONEAR/USDC",
-   "spotIndex": 496,
-   "token": 513,
-   "szDecimals": 2,
-   "weiDecimals": 8,
-   "oraclePerp": 74,
-   "oracleName": "NEAR",
-   "oracleSzDecimals": 1,
-   "mid": 2.4781,
-   "oracleMid": 2.4783
-  },
-  {
-   "pair": "XMR2/USDC",
-   "spotIndex": 1189,
-   "token": 1333,
-   "szDecimals": 2,
-   "weiDecimals": 8,
-   "oraclePerp": 224,
-   "oracleName": "XMR",
-   "oracleSzDecimals": 3,
-   "mid": 404.605,
-   "oracleMid": 403.595
-  },
-  {
-   "pair": "HXMR/USDC",
-   "spotIndex": 1193,
-   "token": 1339,
-   "szDecimals": 5,
-   "weiDecimals": 10,
-   "oraclePerp": 224,
-   "oracleName": "XMR",
-   "oracleSzDecimals": 3,
-   "mid": 403.83,
-   "oracleMid": 403.595
-  }
- ],
- "hip3": [
-  {
-   "dex": 1,
-   "name": "xyz",
-   "index": 138,
-   "asset": 110138,
-   "coin": "xyz:ANT",
-   "szDecimals": 2,
-   "maxLeverage": 10,
-   "mid": 153.23,
-   "oracle": 153.27,
-   "dayVolumeUsd": 292138592
-  },
-  {
-   "dex": 8,
-   "name": "para",
-   "index": 19,
-   "asset": 180019,
-   "coin": "para:UNITREE",
-   "szDecimals": 2,
-   "maxLeverage": 10,
-   "mid": 99.957,
-   "oracle": 99.9423,
-   "dayVolumeUsd": 1526717
-  },
-  {
-   "dex": 10,
-   "name": "io",
-   "index": 14,
-   "asset": 200014,
-   "coin": "io:NVDA",
-   "szDecimals": 3,
-   "maxLeverage": 25,
-   "mid": 140.7,
-   "oracle": 140.7,
-   "dayVolumeUsd": 10472182
-  }
- ]
+  "spots": [
+    {
+      "pair": "PURR/USDC",
+      "spotIndex": 0,
+      "token": 1,
+      "szDecimals": 0,
+      "weiDecimals": 5,
+      "oraclePerp": 152,
+      "oracleName": "PURR",
+      "oracleSzDecimals": 0,
+      "mid": 0.0716985,
+      "oracleMid": 0.072024
+    },
+    {
+      "pair": "HYPE/USDC",
+      "spotIndex": 107,
+      "token": 150,
+      "szDecimals": 2,
+      "weiDecimals": 8,
+      "oraclePerp": 159,
+      "oracleName": "HYPE",
+      "oracleSzDecimals": 2,
+      "mid": 65.3615,
+      "oracleMid": 65.3665
+    },
+    {
+      "pair": "UBTC/USDC",
+      "spotIndex": 142,
+      "token": 197,
+      "szDecimals": 5,
+      "weiDecimals": 10,
+      "oraclePerp": 0,
+      "oracleName": "BTC",
+      "oracleSzDecimals": 5,
+      "mid": 48691.5,
+      "oracleMid": 48720.5
+    },
+    {
+      "pair": "UETH/USDC",
+      "spotIndex": 151,
+      "token": 221,
+      "szDecimals": 4,
+      "weiDecimals": 9,
+      "oraclePerp": 1,
+      "oracleName": "ETH",
+      "oracleSzDecimals": 4,
+      "mid": 1578.65,
+      "oracleMid": 1579.15
+    },
+    {
+      "pair": "USOL/USDC",
+      "spotIndex": 156,
+      "token": 254,
+      "szDecimals": 3,
+      "weiDecimals": 8,
+      "oraclePerp": 5,
+      "oracleName": "SOL",
+      "oracleSzDecimals": 2,
+      "mid": 60.345,
+      "oracleMid": 60.3895
+    },
+    {
+      "pair": "UPUMP/USDC",
+      "spotIndex": 188,
+      "token": 299,
+      "szDecimals": 0,
+      "weiDecimals": 6,
+      "oraclePerp": 200,
+      "oracleName": "PUMP",
+      "oracleSzDecimals": 0,
+      "mid": 0.00354845,
+      "oracleMid": 0.003553
+    },
+    {
+      "pair": "UENA/USDC",
+      "spotIndex": 206,
+      "token": 338,
+      "szDecimals": 1,
+      "weiDecimals": 6,
+      "oraclePerp": 122,
+      "oracleName": "ENA",
+      "oracleSzDecimals": 0,
+      "mid": 0.1256,
+      "oracleMid": 0.125565
+    },
+    {
+      "pair": "UXPL/USDC",
+      "spotIndex": 210,
+      "token": 343,
+      "szDecimals": 1,
+      "weiDecimals": 6,
+      "oraclePerp": 203,
+      "oracleName": "XPL",
+      "oracleSzDecimals": 0,
+      "mid": 0.0253025,
+      "oracleMid": 0.025337
+    },
+    {
+      "pair": "UMON/USDC",
+      "spotIndex": 243,
+      "token": 383,
+      "szDecimals": 1,
+      "weiDecimals": 6,
+      "oraclePerp": 215,
+      "oracleName": "MON",
+      "oracleSzDecimals": 0,
+      "mid": 0.0093788,
+      "oracleMid": 0.009373
+    },
+    {
+      "pair": "UZEC/USDC",
+      "spotIndex": 272,
+      "token": 419,
+      "szDecimals": 4,
+      "weiDecimals": 9,
+      "oraclePerp": 214,
+      "oracleName": "ZEC",
+      "oracleSzDecimals": 2,
+      "mid": 955.235,
+      "oracleMid": 956.245
+    },
+    {
+      "pair": "HSEI/USDC",
+      "spotIndex": 286,
+      "token": 437,
+      "szDecimals": 2,
+      "weiDecimals": 8,
+      "oraclePerp": 40,
+      "oracleName": "SEI",
+      "oracleSzDecimals": 0,
+      "mid": 0.029889,
+      "oracleMid": 0.029914
+    },
+    {
+      "pair": "HTAO/USDC",
+      "spotIndex": 307,
+      "token": 452,
+      "szDecimals": 2,
+      "weiDecimals": 8,
+      "oraclePerp": 116,
+      "oracleName": "TAO",
+      "oracleSzDecimals": 3,
+      "mid": 156.705,
+      "oracleMid": 156.91
+    },
+    {
+      "pair": "ONEAR/USDC",
+      "spotIndex": 496,
+      "token": 513,
+      "szDecimals": 2,
+      "weiDecimals": 8,
+      "oraclePerp": 74,
+      "oracleName": "NEAR",
+      "oracleSzDecimals": 1,
+      "mid": 2.4781,
+      "oracleMid": 2.4783
+    },
+    {
+      "pair": "XMR2/USDC",
+      "spotIndex": 1189,
+      "token": 1333,
+      "szDecimals": 2,
+      "weiDecimals": 8,
+      "oraclePerp": 224,
+      "oracleName": "XMR",
+      "oracleSzDecimals": 3,
+      "mid": 404.605,
+      "oracleMid": 403.595
+    },
+    {
+      "pair": "HXMR/USDC",
+      "spotIndex": 1193,
+      "token": 1339,
+      "szDecimals": 5,
+      "weiDecimals": 10,
+      "oraclePerp": 224,
+      "oracleName": "XMR",
+      "oracleSzDecimals": 3,
+      "mid": 403.83,
+      "oracleMid": 403.595
+    }
+  ],
+  "hip3": [
+    {
+      "dex": 1,
+      "name": "xyz",
+      "index": 138,
+      "asset": 110138,
+      "coin": "xyz:ANT",
+      "szDecimals": 2,
+      "maxLeverage": 10,
+      "mid": 153.23,
+      "oracle": 153.27,
+      "dayVolumeUsd": 292138592
+    },
+    {
+      "dex": 8,
+      "name": "para",
+      "index": 19,
+      "asset": 180019,
+      "coin": "para:UNITREE",
+      "szDecimals": 2,
+      "maxLeverage": 10,
+      "mid": 99.957,
+      "oracle": 99.9423,
+      "dayVolumeUsd": 1526717
+    },
+    {
+      "dex": 10,
+      "name": "io",
+      "index": 14,
+      "asset": 200014,
+      "coin": "io:NVDA",
+      "szDecimals": 3,
+      "maxLeverage": 25,
+      "mid": 140.7,
+      "oracle": 140.7,
+      "dayVolumeUsd": 10472182
+    }
+  ]
 }
