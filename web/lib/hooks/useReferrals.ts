@@ -1,14 +1,17 @@
 'use client';
 
 import { useTranslations } from 'next-intl';
-import { zeroAddress, type Address, type Hex } from 'viem';
+import { formatEther, zeroAddress, type Address, type Hex } from 'viem';
 import { useConfig, useReadContract, useReadContracts } from 'wagmi';
 
 import { chain, deployment } from '@/lib/config/network';
 import { referralRouterAbi } from '@/lib/contracts';
 import { writeContract } from '@/lib/contracts/write';
+import { usePlatformFees } from '@/lib/hooks/usePlatformFees';
+import { usePlatformTunables } from '@/lib/hooks/usePlatformTunables';
 import { useTx } from '@/lib/hooks/useTx';
 import { codeFromKey, isReferralCode, referralKey, ZERO_KEY } from '@/lib/referrals/code';
+import type { ReferralTerms } from '@/lib/referrals/earnings';
 
 export const referralRouter: Address | undefined = deployment?.referralRouter;
 
@@ -80,6 +83,29 @@ export function useReferralTerms() {
   const [duration, discount] = reads.data ?? [];
   if (duration?.status !== 'success' || discount?.status !== 'success') return null;
   return { duration: Number(duration.result), discount: Number(discount.result) };
+}
+
+/**
+ * Everything a referrer's income is counted from (lib/referrals/earnings), as the factory and the router hold it now:
+ * null until all of it is read.
+ */
+export function useReferralEarningTerms(): ReferralTerms | null {
+  const fees = usePlatformFees();
+  const tunables = usePlatformTunables();
+  const terms = useReferralTerms();
+  if (!fees || !tunables || !terms) return null;
+  return {
+    creationShareBps: fees.referralCreationShareBps,
+    entryShareBps: fees.referralEntryShareBps,
+    perfShareBps: fees.referralPerfShareBps,
+    tradeShareBps: fees.referralTradeShareBps,
+    platformEntryFeePpm: fees.platformEntryFeePpm,
+    platformFeeShareBps: fees.platformFeeShareBps,
+    platformTradeFeeBps: tunables.platformTradeFeeBps,
+    creationFeeHype: Number(formatEther(fees.creationFee)),
+    durationSeconds: terms.duration,
+    discountSeconds: terms.discount,
+  };
 }
 
 /** The router's writes, each through the Terms gate (useTx). */

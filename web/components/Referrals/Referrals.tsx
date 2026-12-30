@@ -11,26 +11,27 @@ import {
   useReferralAccount,
   useReferralActions,
   useCodeOwner,
-  useReferralTerms,
+  useReferralEarningTerms,
   referralRouter,
 } from '@/lib/hooks/useReferrals';
 import { useReferralCredits, type CreditKind, type ReferralCredit } from '@/lib/hooks/useReferralCredits';
 import { useStoredReferralCode } from '@/lib/hooks/useReferralCode';
 import { useNow } from '@/lib/hooks/useNow';
-import { usePlatformFees } from '@/lib/hooks/usePlatformFees';
 import { isReferralCode, normalizeReferralCode, referralLink } from '@/lib/referrals/code';
 import {
-  formatBps,
   formatCoinAmount,
   formatDay,
   formatDuration,
+  formatPpm,
   formatShares,
   formatUsd,
   shortAddress,
 } from '@/lib/utils/format';
 import Button from '@/ui/Button/Button';
+import Card from '@/ui/Card/Card';
 import Input from '@/ui/Input/Input';
 
+import EarningsCalculator from './EarningsCalculator';
 import ReferralCodeField from './ReferralCodeField';
 import styles from './Referrals.module.scss';
 
@@ -49,7 +50,8 @@ const amountOf = (row: ReferralCredit) =>
       : formatShares(row.amount);
 
 /**
- * Referral codes (ReferralRouter): register a code and share its link, set one's own referrer, see what each vault
+ * Referral codes (ReferralRouter): what a code brings its owner, worked out live (EarningsCalculator), what it gives
+ * whoever uses it; then one's own: register a code and share its link, set one's own referrer, see what each vault
  * credited per fee kind, and claim the USDC and HYPE the router holds. Vault shares paid at withdrawals are redeemed
  * on the vault's page, as any holder's.
  */
@@ -59,8 +61,7 @@ const Referrals: React.FC = () => {
   const account = useReferralAccount(address);
   const actions = useReferralActions();
   const credits = useReferralCredits(address);
-  const fees = usePlatformFees();
-  const terms = useReferralTerms();
+  const terms = useReferralEarningTerms();
   const now = useNow(60_000);
   const [stored, setStored] = useStoredReferralCode();
   const [draft, setDraft] = useState('');
@@ -102,137 +103,153 @@ const Referrals: React.FC = () => {
   return (
     <div className={styles.page}>
       <p className={styles.lead}>
-        {fees && terms
-          ? t('lead', {
-              entry: formatBps(fees.referralEntryShareBps),
-              perf: formatBps(fees.referralPerfShareBps),
-              creation: formatBps(fees.referralCreationShareBps),
-              trade: formatBps(fees.referralTradeShareBps),
-              duration: formatDuration(terms.duration),
-            })
-          : t('leadNoFees')}
+        {terms ? t('lead', { duration: formatDuration(terms.durationSeconds) }) : t('leadNoTerms')}
       </p>
-      {terms && terms.discount > 0 ? (
-        <p className={styles.lead}>{t('offer', { duration: formatDuration(terms.discount) })}</p>
-      ) : null}
-      {!address ? <p className={styles.note}>{t('connect')}</p> : null}
 
-      <section className={styles.card}>
-        <header>
-          <h3>{t('code.title')}</h3>
-        </header>
-        <div className={styles.body}>
-          {!address ? null : !account.ready ? (
-            <p className={styles.note}>{t('reading')}</p>
-          ) : account.code ? (
-            <table className={styles.kv}>
-              <tbody>
-                <tr>
-                  <th>{t('code.yours')}</th>
-                  <td className={styles.mono}>{account.code}</td>
-                </tr>
-                <tr>
-                  <th>{t('code.link')}</th>
-                  <td>
-                    <div className={styles.linkRow}>
-                      <input
-                        className={styles.linkInput}
-                        readOnly
-                        value={link}
-                        onFocus={(event) => event.target.select()}
-                        aria-label={t('code.link')}
-                      />
-                      <Button
-                        size="small"
-                        theme="secondary"
-                        onClick={copy}
-                      >
-                        {copied ? t('code.copied') : t('code.copy')}
-                      </Button>
-                    </div>
-                  </td>
-                </tr>
-              </tbody>
-            </table>
-          ) : (
-            <div className={styles.form}>
-              <Input
-                id="referral-register"
-                label={t('code.new')}
-                placeholder={t('field.placeholder')}
-                autoComplete="off"
-                spellCheck={false}
-                value={draft}
-                onChange={(event) => setDraft(normalizeReferralCode(event.target.value))}
-                error={
-                  draft && !isReferralCode(draft) ? t('field.invalid') : draftOwner.owner ? t('code.taken') : undefined
-                }
-                hint={t('code.rules')}
-              />
-              <Button
-                onClick={register}
-                loading={actions.pending}
-                disabled={!isReferralCode(draft) || Boolean(draftOwner.owner) || draftOwner.loading}
-              >
-                {t('code.register')}
-              </Button>
-            </div>
-          )}
-          <p className={styles.note}>{t('code.how')}</p>
-        </div>
-      </section>
+      <Card
+        variant="block"
+        title={t('calc.title')}
+        className={styles.card}
+      >
+        <EarningsCalculator terms={terms} />
+      </Card>
 
-      <section className={styles.card}>
-        <header>
-          <h3>{t('referrer.title')}</h3>
-        </header>
-        <div className={styles.body}>
-          {!address ? null : account.referrer ? (
-            <p className={styles.note}>
-              {t('referrer.set', { referrer: shortAddress(account.referrer), until: formatDay(account.until) })}
-              {account.discountUntil > now
-                ? ` ${t('referrer.discount', { date: formatDay(account.discountUntil) })}`
-                : ''}
-            </p>
-          ) : (
-            <div className={styles.form}>
-              <ReferralCodeField
-                id="referral-own"
-                value={stored}
-                onChange={setStored}
-                emptyHint={t('referrer.none')}
-              />
-              <Button
-                theme="secondary"
-                onClick={setReferrer}
-                loading={actions.pending}
-                disabled={!isReferralCode(stored)}
-              >
-                {t('referrer.save')}
-              </Button>
-            </div>
-          )}
-          <p className={styles.note}>{t('referrer.how')}</p>
-        </div>
-      </section>
+      <Card
+        variant="block"
+        title={t('invitee.title')}
+        className={styles.card}
+      >
+        <p className={styles.plain}>
+          {!terms
+            ? t('invitee.reading')
+            : terms.discountSeconds > 0
+              ? t('invitee.line', {
+                  fee: formatPpm(terms.platformEntryFeePpm),
+                  duration: formatDuration(terms.discountSeconds),
+                })
+              : t('invitee.none')}
+        </p>
+      </Card>
 
-      <section className={styles.card}>
-        <header>
-          <h3>{t('balances.title')}</h3>
-        </header>
-        <div className={styles.body}>
+      <Card
+        variant="block"
+        title={t('code.title')}
+        className={styles.card}
+      >
+        {!address ? (
+          <p className={styles.plain}>{t('connect')}</p>
+        ) : !account.ready ? (
+          <p className={styles.plain}>{t('reading')}</p>
+        ) : account.code ? (
           <table className={styles.kv}>
             <tbody>
               <tr>
-                <th>USDC</th>
-                <td className={styles.num}>{formatUsd(account.usdc)}</td>
+                <th>{t('code.yours')}</th>
+                <td className={styles.mono}>{account.code}</td>
               </tr>
               <tr>
-                <th>HYPE</th>
-                <td className={styles.num}>{formatCoinAmount(Number(formatEther(account.hype)), 4)}</td>
+                <th>{t('code.link')}</th>
+                <td>
+                  <div className={styles.linkRow}>
+                    <input
+                      className={styles.linkInput}
+                      readOnly
+                      value={link}
+                      onFocus={(event) => event.target.select()}
+                      aria-label={t('code.link')}
+                    />
+                    <Button
+                      size="small"
+                      theme="secondary"
+                      onClick={copy}
+                    >
+                      {copied ? t('code.copied') : t('code.copy')}
+                    </Button>
+                  </div>
+                </td>
               </tr>
             </tbody>
           </table>
+        ) : (
+          <div className={styles.form}>
+            <Input
+              id="referral-register"
+              label={t('code.new')}
+              placeholder={t('field.placeholder')}
+              autoComplete="off"
+              spellCheck={false}
+              value={draft}
+              onChange={(event) => setDraft(normalizeReferralCode(event.target.value))}
+              error={
+                draft && !isReferralCode(draft) ? t('field.invalid') : draftOwner.owner ? t('code.taken') : undefined
+              }
+              hint={t('code.rules')}
+            />
+            <Button
+              onClick={register}
+              loading={actions.pending}
+              disabled={!isReferralCode(draft) || Boolean(draftOwner.owner) || draftOwner.loading}
+            >
+              {t('code.register')}
+            </Button>
+          </div>
+        )}
+        <p className={styles.note}>{t('code.how')}</p>
+      </Card>
+
+      <Card
+        variant="block"
+        title={t('referrer.title')}
+        className={styles.card}
+      >
+        {!address ? (
+          <p className={styles.plain}>{t('connect')}</p>
+        ) : account.referrer ? (
+          <p className={styles.plain}>
+            {t('referrer.set', { referrer: shortAddress(account.referrer), until: formatDay(account.until) })}
+            {account.discountUntil > now
+              ? ` ${t('referrer.discount', { date: formatDay(account.discountUntil) })}`
+              : ''}
+          </p>
+        ) : (
+          <div className={styles.form}>
+            <ReferralCodeField
+              id="referral-own"
+              value={stored}
+              onChange={setStored}
+              emptyHint={t('referrer.none')}
+            />
+            <Button
+              theme="secondary"
+              onClick={setReferrer}
+              loading={actions.pending}
+              disabled={!isReferralCode(stored)}
+            >
+              {t('referrer.save')}
+            </Button>
+          </div>
+        )}
+        <p className={styles.note}>{t('referrer.how')}</p>
+      </Card>
+
+      <Card
+        variant="block"
+        title={t('balances.title')}
+        className={styles.card}
+      >
+        <table className={styles.kv}>
+          <tbody>
+            <tr>
+              <th>USDC</th>
+              <td className={styles.num}>{formatUsd(account.usdc)}</td>
+            </tr>
+            <tr>
+              <th>HYPE</th>
+              <td className={styles.num}>{formatCoinAmount(Number(formatEther(account.hype)), 4)}</td>
+            </tr>
+          </tbody>
+        </table>
+        <div>
           <Button
             onClick={claim}
             loading={actions.pending}
@@ -240,22 +257,25 @@ const Referrals: React.FC = () => {
           >
             {t('balances.claim')}
           </Button>
-          {actions.error ? <p className={styles.err}>{actions.error}</p> : null}
-          <p className={styles.note}>{t('balances.how')}</p>
         </div>
-      </section>
+        {actions.error ? <p className={styles.err}>{actions.error}</p> : null}
+        <p className={styles.note}>{t('balances.how')}</p>
+      </Card>
 
-      <section className={styles.card}>
-        <header>
-          <h3>{t('credits.title')}</h3>
-        </header>
+      <Card
+        variant="block"
+        title={t('credits.title')}
+        className={styles.card}
+      >
         <div className={styles.tw}>
-          {!address ? null : credits.isLoading ? (
-            <p className={styles.note}>{t('reading')}</p>
+          {!address ? (
+            <p className={styles.plain}>{t('connect')}</p>
+          ) : credits.isLoading ? (
+            <p className={styles.plain}>{t('reading')}</p>
           ) : credits.isError ? (
-            <p className={styles.note}>{t('credits.unavailable')}</p>
+            <p className={styles.plain}>{t('credits.unavailable')}</p>
           ) : rows.length === 0 ? (
-            <p className={styles.note}>{t('credits.empty')}</p>
+            <p className={styles.plain}>{t('credits.empty')}</p>
           ) : (
             <table className={styles.tbl}>
               <thead>
@@ -280,9 +300,9 @@ const Referrals: React.FC = () => {
               </tbody>
             </table>
           )}
-          <p className={styles.note}>{t('credits.how')}</p>
         </div>
-      </section>
+        <p className={styles.note}>{t('credits.how')}</p>
+      </Card>
     </div>
   );
 };

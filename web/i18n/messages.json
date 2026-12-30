@@ -3845,11 +3845,59 @@
       "api": "API vault on Hyperliquid, run by {leader}."
     },
     "Referrals": {
+      "lead": "Register a code and share its link: for {duration} after someone first uses it, part of the platform fees they pay goes to you. They pay the same as without it.",
+      "leadNoTerms": "Register a code and share its link: for a time after someone first uses it, part of the platform fees they pay goes to you. They pay the same as without it.",
+      "calc": {
+        "title": "What a code brings you",
+        "reading": "Reading the platform's terms…",
+        "depositors": "Depositors you bring",
+        "leaders": "Leaders you bring (public vaults)",
+        "count": "Depositors",
+        "deposit": "Each one deposits",
+        "return": "Their vaults make, a year",
+        "fee": "Those vaults' performance fee",
+        "leaderCount": "Leaders",
+        "volume": "Each vault's market orders, a month",
+        "leaderShare": "The leader's own part of the vault",
+        "hype": "HYPE price",
+        "hypeReading": "Reading the HYPE price…",
+        "colFee": "Fee",
+        "colOver": "Over {duration}",
+        "kind": {
+          "performance": "Performance fee",
+          "trading": "Trading fee",
+          "creation": "Creation fee",
+          "entry": "Platform entry fee"
+        },
+        "paid": {
+          "shares": "vault shares",
+          "hype": "HYPE",
+          "usdc": "USDC"
+        },
+        "performanceHow": "{share} of the platform's {platform} of the {fee} fee on {profit} of profit, paid when they withdraw",
+        "performanceLoss": "No fee on a loss, so nothing to share",
+        "tradingHow": "{share} of the {rate} fee on {volume} of orders a month, the leader's {part} of it, for {duration}",
+        "creationHow": "{share} of {fee} HYPE per vault, at {price}",
+        "creationHowNoPrice": "{share} of {fee} HYPE per vault",
+        "inHype": "{amount} HYPE",
+        "entryHoliday": "First deposits fall in the {holiday} holiday: no fee on them. Each later {deposit} deposit brings you {part}.",
+        "entryHow": "{share} of the {rate} fee on {money} of deposits",
+        "total": "Over {duration}",
+        "totalNote": "Then the binding ends and the code earns nothing more from them.",
+        "chartStart": "Day 1",
+        "chartEnd": "Binding ends, {duration}",
+        "params": "Read from the contracts now: your share is {creation} of the creation fee, {entry} of the platform entry fee, {perf} of the platform's part of a performance fee and {trade} of the trading fee. Platform entry fee {entryFee} of a deposit; platform part of a performance fee {platformShare}; platform trading fee {tradeFee} of a market order; creation fee {creationFee} HYPE; binding {duration}; entry-fee holiday {holiday}.",
+        "how": "Counted as if everyone came on the binding's first day, depositors withdraw before it ends and the leaders' own shares are not locked. An order above a vault's order cap is charged up to the cap. Performance and trading fees reach you as vault shares, redeemable like any deposit; the creation fee in HYPE and entry fees in USDC are claimed here."
+      },
+      "invitee": {
+        "title": "What whoever uses your code gets",
+        "reading": "Reading the router's terms…",
+        "line": "No platform entry fee ({fee} of each deposit) for {duration} after their first deposit with it. Everything else costs the same as without a code.",
+        "none": "Nothing changes for them: they pay the same as without a code."
+      },
       "notDeployed": "No ReferralRouter on this network.",
       "connect": "Connect a wallet to register a code or see what it earned.",
       "reading": "Reading the router…",
-      "lead": "Anyone can register a code. Whoever creates a vault or deposits with it pays the same as without; for {duration} from then on, part of the platform fees they pay goes to you instead. A leader who used your code: {creation} of the creation fee and {trade} of the trading fee on their public vault’s orders. A depositor who used it: {entry} of the platform entry fee and {perf} of the platform’s part of the performance fee on their deposits, in any vault. Vaults credit the router at the moment a fee is paid; you claim whenever you like.",
-      "leadNoFees": "Anyone can register a code. Whoever creates a vault or deposits with it pays the same as without; a part of the platform fees they pay goes to you instead for a time, credited when each fee is paid.",
       "field": {
         "label": "Referral code",
         "placeholder": "my-code",
@@ -3898,8 +3946,7 @@
         "empty": "Nothing credited yet.",
         "unavailable": "The RPC did not return the event log. Balances above are read from the router itself.",
         "how": "Read from the chain’s events: the router’s credits and the vaults’ share payments to this wallet."
-      },
-      "offer": "Whoever uses your code pays no platform entry fee for {duration} after their first deposit with it."
+      }
     }
   }
 }
