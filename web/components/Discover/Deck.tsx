@@ -186,7 +186,6 @@ const Deck: React.FC<Props> = ({ cards, period, isOwn, onMove, onUndo, empty }) 
                     >
                       {own ? t('deck.studio') : t('deck.back')}
                     </span>
-                    <span className={styles.dcount}>{t('deck.count', { n: 1, total: cards.length })}</span>
                   </>
                 ) : null}
                 {top && flipped ? (
@@ -203,6 +202,7 @@ const Deck: React.FC<Props> = ({ cards, period, isOwn, onMove, onUndo, empty }) 
             );
           })}
       </div>
+      {cards.length ? <p className={styles.dcount}>{t('deck.count', { n: 1, total: cards.length })}</p> : null}
       <div className={styles.dacts}>
         <Button
           theme="secondary"
