@@ -10,12 +10,12 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "_activatePerp": {
     "file": "src/OpenVaultBase.sol",
-    "line": 857,
+    "line": 863,
     "sig": "function _activatePerp(uint32 asset) internal"
   },
   "_activeLeaderReferrer": {
     "file": "src/OpenVaultBase.sol",
-    "line": 972,
+    "line": 978,
     "sig": "function _activeLeaderReferrer() internal view returns (address)"
   },
   "_addExposure": {
@@ -25,12 +25,12 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "_addHolder": {
     "file": "src/OpenVaultBase.sol",
-    "line": 943,
+    "line": 949,
     "sig": "function _addHolder(address holder) internal"
   },
   "_addMarket": {
     "file": "src/OpenVaultBase.sol",
-    "line": 835,
+    "line": 841,
     "sig": "function _addMarket(uint32 asset) internal"
   },
   "_assetsOf": {
@@ -40,12 +40,12 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "_blendedEntry": {
     "file": "src/OpenVaultBase.sol",
-    "line": 950,
+    "line": 956,
     "sig": "function _blendedEntry(address holder, uint256 shares, uint256 price) internal view returns (uint256)"
   },
   "_bridgeHypeForGas": {
     "file": "src/OpenVaultBase.sol",
-    "line": 915,
+    "line": 921,
     "sig": "function _bridgeHypeForGas(uint256 amount) internal"
   },
   "_bridgeUsdcToEvm": {
@@ -125,7 +125,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "_creditReferral": {
     "file": "src/OpenVaultBase.sol",
-    "line": 980,
+    "line": 986,
     "sig": "function _creditReferral(address referrer, address payer, FeeKind kind, uint256 amount) internal returns (uint256)"
   },
   "_delegate": {
@@ -135,7 +135,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "_deployIdle": {
     "file": "src/OpenVaultBase.sol",
-    "line": 650,
+    "line": 656,
     "sig": "function _deployIdle(int256 core) internal returns (uint256 idle)"
   },
   "_deposit": {
@@ -145,7 +145,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "_dexOf": {
     "file": "src/OpenVaultBase.sol",
-    "line": 869,
+    "line": 875,
     "sig": "function _dexOf(uint32 asset) internal pure returns (uint32)"
   },
   "_drawdownConfirmed": {
@@ -160,12 +160,12 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "_emergencyBand": {
     "file": "src/OpenVaultBase.sol",
-    "line": 992,
+    "line": 998,
     "sig": "function _emergencyBand() internal view returns (uint256)"
   },
   "_enterEmergency": {
     "file": "src/OpenVaultBase.sol",
-    "line": 997,
+    "line": 1003,
     "sig": "function _enterEmergency(uint8 reason) internal"
   },
   "_exitVault": {
@@ -180,7 +180,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "_finish": {
     "file": "src/OpenVaultBase.sol",
-    "line": 775,
+    "line": 781,
     "sig": "function _finish(uint256 id, VaultMath.Resolution memory r, uint8 reason) internal"
   },
   "_free": {
@@ -210,7 +210,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "_isSpotAsset": {
     "file": "src/OpenVaultBase.sol",
-    "line": 874,
+    "line": 880,
     "sig": "function _isSpotAsset(uint32 asset) internal pure returns (bool)"
   },
   "_known": {
@@ -250,7 +250,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "_nextRound": {
     "file": "src/OpenVaultBase.sol",
-    "line": 714,
+    "line": 720,
     "sig": "function _nextRound() internal view returns (uint256 id)"
   },
   "_notEmergency": {
@@ -290,7 +290,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "_payInOrder": {
     "file": "src/OpenVaultBase.sol",
-    "line": 680,
+    "line": 686,
     "sig": "function _payInOrder(uint256 id, uint256 limit) internal"
   },
   "_payOrClose": {
@@ -300,7 +300,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "_payPerformanceFee": {
     "file": "src/OpenVaultBase.sol",
-    "line": 801,
+    "line": 807,
     "sig": "function _payPerformanceFee(address holder, uint256 fee, uint256 price) internal"
   },
   "_permit": {
@@ -330,23 +330,18 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "_referralOf": {
     "file": "src/OpenVaultBase.sol",
-    "line": 960,
+    "line": 966,
     "sig": "function _referralOf(address payer) internal view returns (address referrer, uint64 discountUntil)"
   },
   "_referrerFor": {
     "file": "src/OpenVaultBase.sol",
-    "line": 967,
+    "line": 973,
     "sig": "function _referrerFor(address payer) internal view returns (address referrer)"
   },
   "_registerAgent": {
     "file": "src/OpenVaultBase.sol",
-    "line": 823,
+    "line": 829,
     "sig": "function _registerAgent(address newAgent) internal"
-  },
-  "_requestFunds": {
-    "file": "src/OpenVaultBase.sol",
-    "line": 627,
-    "sig": "function _requestFunds(uint256 target) internal returns (uint256)"
   },
   "_requireMarketFree": {
     "file": "src/OpenVaultOps.sol",
@@ -360,12 +355,12 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "_requireRoom": {
     "file": "src/OpenVaultBase.sol",
-    "line": 904,
+    "line": 910,
     "sig": "function _requireRoom() internal view"
   },
   "_resolve": {
     "file": "src/OpenVaultBase.sol",
-    "line": 753,
+    "line": 759,
     "sig": "function _resolve(uint256 id) internal returns (bool)"
   },
   "_resolveReferrer": {
@@ -375,7 +370,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "_revokeAgent": {
     "file": "src/OpenVaultBase.sol",
-    "line": 1008,
+    "line": 1014,
     "sig": "function _revokeAgent() internal"
   },
   "_roundWaits": {
@@ -405,7 +400,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "_sendOrHold": {
     "file": "src/OpenVaultBase.sol",
-    "line": 668,
+    "line": 674,
     "sig": "function _sendOrHold(address to, uint256 amount) internal"
   },
   "_sendRound": {
@@ -475,7 +470,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "_sweepDexes": {
     "file": "src/OpenVaultBase.sol",
-    "line": 890,
+    "line": 896,
     "sig": "function _sweepDexes(uint256 need) internal returns (uint256 sent)"
   },
   "_sync": {
@@ -490,17 +485,17 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "_through": {
     "file": "src/OpenVaultBase.sol",
-    "line": 720,
+    "line": 726,
     "sig": "function _through(uint256 id, uint256 next) internal pure returns (uint256)"
   },
   "_trackPerpDex": {
     "file": "src/OpenVaultBase.sol",
-    "line": 879,
+    "line": 885,
     "sig": "function _trackPerpDex(uint32 dex) internal"
   },
   "_trackSpot": {
     "file": "src/OpenVaultBase.sol",
-    "line": 909,
+    "line": 915,
     "sig": "function _trackSpot(TrackedSpot memory spot) internal"
   },
   "_tryOracleRaw": {
@@ -515,7 +510,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "_update": {
     "file": "src/OpenVaultBase.sol",
-    "line": 930,
+    "line": 936,
     "sig": "function _update(address from, address to, uint256 value) internal override"
   },
   "_url": {
@@ -2770,22 +2765,22 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "OpenVaultBase._activatePerp": {
     "file": "src/OpenVaultBase.sol",
-    "line": 857,
+    "line": 863,
     "sig": "function _activatePerp(uint32 asset) internal"
   },
   "OpenVaultBase._activeLeaderReferrer": {
     "file": "src/OpenVaultBase.sol",
-    "line": 972,
+    "line": 978,
     "sig": "function _activeLeaderReferrer() internal view returns (address)"
   },
   "OpenVaultBase._addHolder": {
     "file": "src/OpenVaultBase.sol",
-    "line": 943,
+    "line": 949,
     "sig": "function _addHolder(address holder) internal"
   },
   "OpenVaultBase._addMarket": {
     "file": "src/OpenVaultBase.sol",
-    "line": 835,
+    "line": 841,
     "sig": "function _addMarket(uint32 asset) internal"
   },
   "OpenVaultBase._assetsOf": {
@@ -2795,12 +2790,12 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "OpenVaultBase._blendedEntry": {
     "file": "src/OpenVaultBase.sol",
-    "line": 950,
+    "line": 956,
     "sig": "function _blendedEntry(address holder, uint256 shares, uint256 price) internal view returns (uint256)"
   },
   "OpenVaultBase._bridgeHypeForGas": {
     "file": "src/OpenVaultBase.sol",
-    "line": 915,
+    "line": 921,
     "sig": "function _bridgeHypeForGas(uint256 amount) internal"
   },
   "OpenVaultBase._bridgeUsdcToEvm": {
@@ -2830,32 +2825,32 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "OpenVaultBase._creditReferral": {
     "file": "src/OpenVaultBase.sol",
-    "line": 980,
+    "line": 986,
     "sig": "function _creditReferral(address referrer, address payer, FeeKind kind, uint256 amount) internal returns (uint256)"
   },
   "OpenVaultBase._deployIdle": {
     "file": "src/OpenVaultBase.sol",
-    "line": 650,
+    "line": 656,
     "sig": "function _deployIdle(int256 core) internal returns (uint256 idle)"
   },
   "OpenVaultBase._dexOf": {
     "file": "src/OpenVaultBase.sol",
-    "line": 869,
+    "line": 875,
     "sig": "function _dexOf(uint32 asset) internal pure returns (uint32)"
   },
   "OpenVaultBase._emergencyBand": {
     "file": "src/OpenVaultBase.sol",
-    "line": 992,
+    "line": 998,
     "sig": "function _emergencyBand() internal view returns (uint256)"
   },
   "OpenVaultBase._enterEmergency": {
     "file": "src/OpenVaultBase.sol",
-    "line": 997,
+    "line": 1003,
     "sig": "function _enterEmergency(uint8 reason) internal"
   },
   "OpenVaultBase._finish": {
     "file": "src/OpenVaultBase.sol",
-    "line": 775,
+    "line": 781,
     "sig": "function _finish(uint256 id, VaultMath.Resolution memory r, uint8 reason) internal"
   },
   "OpenVaultBase._freeCash": {
@@ -2870,7 +2865,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "OpenVaultBase._isSpotAsset": {
     "file": "src/OpenVaultBase.sol",
-    "line": 874,
+    "line": 880,
     "sig": "function _isSpotAsset(uint32 asset) internal pure returns (bool)"
   },
   "OpenVaultBase._livePrice": {
@@ -2885,7 +2880,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "OpenVaultBase._nextRound": {
     "file": "src/OpenVaultBase.sol",
-    "line": 714,
+    "line": 720,
     "sig": "function _nextRound() internal view returns (uint256 id)"
   },
   "OpenVaultBase._notEmergency": {
@@ -2905,12 +2900,12 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "OpenVaultBase._payInOrder": {
     "file": "src/OpenVaultBase.sol",
-    "line": 680,
+    "line": 686,
     "sig": "function _payInOrder(uint256 id, uint256 limit) internal"
   },
   "OpenVaultBase._payPerformanceFee": {
     "file": "src/OpenVaultBase.sol",
-    "line": 801,
+    "line": 807,
     "sig": "function _payPerformanceFee(address holder, uint256 fee, uint256 price) internal"
   },
   "OpenVaultBase._perpValue": {
@@ -2930,47 +2925,42 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "OpenVaultBase._record": {
     "file": "src/OpenVaultBase.sol",
-    "line": 726,
+    "line": 732,
     "sig": "function _record(uint256 burned, uint256 price, uint256 assets, uint256 feeShares, uint16 maxSlippageBps)"
   },
   "OpenVaultBase._referralOf": {
     "file": "src/OpenVaultBase.sol",
-    "line": 960,
+    "line": 966,
     "sig": "function _referralOf(address payer) internal view returns (address referrer, uint64 discountUntil)"
   },
   "OpenVaultBase._referrerFor": {
     "file": "src/OpenVaultBase.sol",
-    "line": 967,
+    "line": 973,
     "sig": "function _referrerFor(address payer) internal view returns (address referrer)"
   },
   "OpenVaultBase._registerAgent": {
     "file": "src/OpenVaultBase.sol",
-    "line": 823,
+    "line": 829,
     "sig": "function _registerAgent(address newAgent) internal"
-  },
-  "OpenVaultBase._requestFunds": {
-    "file": "src/OpenVaultBase.sol",
-    "line": 627,
-    "sig": "function _requestFunds(uint256 target) internal returns (uint256)"
   },
   "OpenVaultBase._requireRoom": {
     "file": "src/OpenVaultBase.sol",
-    "line": 904,
+    "line": 910,
     "sig": "function _requireRoom() internal view"
   },
   "OpenVaultBase._resolve": {
     "file": "src/OpenVaultBase.sol",
-    "line": 753,
+    "line": 759,
     "sig": "function _resolve(uint256 id) internal returns (bool)"
   },
   "OpenVaultBase._revokeAgent": {
     "file": "src/OpenVaultBase.sol",
-    "line": 1008,
+    "line": 1014,
     "sig": "function _revokeAgent() internal"
   },
   "OpenVaultBase._sendOrHold": {
     "file": "src/OpenVaultBase.sol",
-    "line": 668,
+    "line": 674,
     "sig": "function _sendOrHold(address to, uint256 amount) internal"
   },
   "OpenVaultBase._settle": {
@@ -2995,7 +2985,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "OpenVaultBase._sweepDexes": {
     "file": "src/OpenVaultBase.sol",
-    "line": 890,
+    "line": 896,
     "sig": "function _sweepDexes(uint256 need) internal returns (uint256 sent)"
   },
   "OpenVaultBase._sync": {
@@ -3005,17 +2995,17 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "OpenVaultBase._through": {
     "file": "src/OpenVaultBase.sol",
-    "line": 720,
+    "line": 726,
     "sig": "function _through(uint256 id, uint256 next) internal pure returns (uint256)"
   },
   "OpenVaultBase._trackPerpDex": {
     "file": "src/OpenVaultBase.sol",
-    "line": 879,
+    "line": 885,
     "sig": "function _trackPerpDex(uint32 dex) internal"
   },
   "OpenVaultBase._trackSpot": {
     "file": "src/OpenVaultBase.sol",
-    "line": 909,
+    "line": 915,
     "sig": "function _trackSpot(TrackedSpot memory spot) internal"
   },
   "OpenVaultBase._tunables": {
@@ -3025,7 +3015,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "OpenVaultBase._update": {
     "file": "src/OpenVaultBase.sol",
-    "line": 930,
+    "line": 936,
     "sig": "function _update(address from, address to, uint256 value) internal override"
   },
   "OpenVaultBase._valueAt": {

@@ -132,7 +132,7 @@ contract OpenVaultHolders is OpenVaultBase {
         // (a resolved withdrawal's closes freed it there; asked now, before anyone trades it away), and the rest
         // becomes margin (nothing goes over in the block USDC was asked back).
         _payInOrder(type(uint256).max, ON_THE_SIDE);
-        _requestFunds(totalOwed);
+        _requestFunds(totalOwed, false);
         _deployIdle(r.core);
     }
 

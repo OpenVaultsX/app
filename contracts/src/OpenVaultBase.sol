@@ -625,6 +625,12 @@ abstract contract OpenVaultBase is IOpenVault, ERC20, Initializable, ReentrancyG
     ///      count it twice), and returns what it asked for. The USDC lands in the next block; a later call pays with
     ///      it.
     function _requestFunds(uint256 target) internal returns (uint256) {
+        return _requestFunds(target, true);
+    }
+
+    /// @dev `_requestFunds`; without `sweep` the HIP-3 dexes are left alone (a deposit's request: the main account's
+    ///      free USDC, within a small block's gas; `processWithdrawal` sweeps).
+    function _requestFunds(uint256 target, bool sweep) internal returns (uint256) {
         if (lastFundsRequestBlock == block.number) return 0;
         uint256 balance = _cash();
         if (target <= balance || _settle()) return 0;
@@ -635,7 +641,7 @@ abstract contract OpenVaultBase is IOpenVault, ERC20, Initializable, ReentrancyG
         emit CoreFundsRequested(msg.sender, uint64(amount));
         // Still short: free USDC on HIP-3 dexes goes to the main perp dex, for the next request a block later. Not
         // counted as asked for: HyperCore moves nothing out of a dex whose collateral is not USDC.
-        if (amount < target - balance) _sweepDexes(target - balance - amount);
+        if (sweep && amount < target - balance) _sweepDexes(target - balance - amount);
         return amount;
     }
 
