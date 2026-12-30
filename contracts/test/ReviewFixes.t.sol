@@ -57,12 +57,20 @@ contract ReviewFixesTest is VaultTestBase {
         _openHypeLong(vault, 300e8);
         vm.mockCall(HLConstants.WITHDRAWABLE_PRECOMPILE_ADDRESS, abi.encode(address(vault)), abi.encode(uint64(0)));
         uint256 big = _requestWithdrawal(vault, alice, shares);
+        // Closes go out in request order: Bob's round waits for Alice's to be read, then goes out with the next
+        // processing and cuts his own share of what is left, not the shortfall of the big one in front of him.
+        uint256 small = _requestWithdrawal(vault, bob, bobShares / 2, _hype());
+        _nextBlocks(_creditBlocks() + 1);
+        vm.prank(keeper);
+        vault.processWithdrawal(big);
+        assertTrue(vault.withdrawal(big).resolved, "Alice's round read");
         int64 before = PrecompileLib.position(address(vault), HYPE_PERP).szi;
-        _requestWithdrawal(vault, bob, bobShares / 2, _hype());
+        vm.prank(keeper);
+        vault.processWithdrawal(small);
+        assertTrue(vault.withdrawal(small).sentBlock != 0, "Bob's round out");
         _nextBlocks(2);
         int64 cut = before - PrecompileLib.position(address(vault), HYPE_PERP).szi;
-        // Its own share of the position (15 of ~1029 USDC left after the big one burned its shares), not the
-        // shortfall of the big one in front of it.
+        assertGt(uint64(cut), 0, "his own share");
         assertLt(uint64(cut), uint64(before) * 2 / 100, "its own share, not the whole shortfall");
         assertGt(_owed(vault, big), 0);
     }

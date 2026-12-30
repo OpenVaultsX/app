@@ -322,11 +322,12 @@ contract VaultMathVectorsTest is Test {
         uint256 exitAssets,
         uint16 minShareBps
     ) internal {
+        uint256 pendingBurned = supply / 7;
         (uint256 fee, uint256 shares, uint256 free, uint256 price) =
-            VaultMath.tradeFee(notional, cap, rate, leaderShares, supply, exitAssets, minShareBps);
-        string[] memory inputs = new string[](7);
+            VaultMath.tradeFee(notional, cap, rate, leaderShares, supply, pendingBurned, exitAssets, minShareBps);
+        string[] memory inputs = new string[](8);
         (inputs[0], inputs[1], inputs[2], inputs[3]) = (_u(notional), _u(cap), _u(rate), _u(leaderShares));
-        (inputs[4], inputs[5], inputs[6]) = (_u(supply), _u(exitAssets), _u(minShareBps));
+        (inputs[4], inputs[5], inputs[6], inputs[7]) = (_u(supply), _u(pendingBurned), _u(exitAssets), _u(minShareBps));
         string[] memory outputs = new string[](4);
         (outputs[0], outputs[1], outputs[2], outputs[3]) = (_u(fee), _u(shares), _u(free), _u(price));
         _add("tradeFee", inputs, outputs);

@@ -514,10 +514,10 @@ contract FactoryEdgeCasesTest is VaultTestBase {
 
         vm.prank(alice);
         vm.expectRevert();
-        feeRouter.redeemVaultShares(vault, platformShares, 0, WITHDRAW_SLIPPAGE_BPS);
+        feeRouter.redeemVaultShares(vault, platformShares, 0, WITHDRAW_SLIPPAGE_BPS, new uint32[](0));
 
         vm.prank(owner);
-        uint256 id = feeRouter.redeemVaultShares(vault, platformShares, 0, WITHDRAW_SLIPPAGE_BPS);
+        uint256 id = feeRouter.redeemVaultShares(vault, platformShares, 0, WITHDRAW_SLIPPAGE_BPS, new uint32[](0));
         assertTrue(_processUntilPaid(vault, id, new uint32[](0), 3), "free margin on Core covers it");
         assertEq(vault.withdrawal(id).owner, address(feeRouter));
         assertEq(usdc.balanceOf(address(feeRouter)), _owed(vault, id));

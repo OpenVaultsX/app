@@ -243,13 +243,15 @@ library VaultMath {
     ///         it times the leader's share of the vault (`leaderShares / supply`), as `fee` USDC; the leader's
     ///         `shares` worth it at the exit price (`exitAssets` over `supply`, rounded up against the leader; 0 while
     ///         the vault is worth nothing at that side); the leader's `free` shares above the vault's minimum share
-    ///         (`minShareBps` of the supply, which the move leaves as it is); and that `price_`.
+    ///         (`minShareBps` of the supply plus `pendingBurned`, the shares of unresolved withdrawals that may come
+    ///         back, which the move leaves as they are); and that `price_`.
     function tradeFee(
         uint256 notional,
         uint256 cap,
         uint16 rateBps,
         uint256 leaderShares,
         uint256 supply,
+        uint256 pendingBurned,
         uint256 exitAssets,
         uint16 minShareBps
     ) external pure returns (uint256 fee, uint256 shares, uint256 free, uint256 price_) {
@@ -258,7 +260,7 @@ library VaultMath {
             shares = Math.mulDiv(fee, supply, exitAssets, Math.Rounding.Ceil);
             price_ = price(exitAssets, supply);
         }
-        uint256 floor = Math.ceilDiv(supply * minShareBps, BPS);
+        uint256 floor = Math.ceilDiv((supply + pendingBurned) * minShareBps, BPS);
         free = minShareBps == 0 ? leaderShares : (leaderShares > floor ? leaderShares - floor : 0);
     }
 

@@ -44,12 +44,15 @@ uint256 constant INITIAL_PRICE = 1e18;
 uint256 constant MIN_DEPOSIT_PRICE = 1e12;
 /// @dev `Slice.key` of a token sale: this bit set, the token index in the rest (a perp's key is its order asset id).
 uint64 constant SPOT_KEY = 1 << 63;
+/// @dev Slice key flag: the close is a buy (a short's). The reference its band was taken from is kept in `ref`.
+uint64 constant CLOSE_BUY_KEY = 1 << 62;
 /// @dev Narrowest band a withdrawer may choose for the closes of their share (`withdraw`'s `maxSlippageBps`); the
 ///      widest is EMERGENCY_PRICE_BAND_BPS. The band is the slippage part of their fixed closing charge.
 uint16 constant MIN_WITHDRAW_SLIPPAGE_BPS = 10;
-/// @dev Most perp markets an Agent-mode withdrawal may list for its closes: 12 fit a small block's 2.5M gas budget
-///      (review 10 finding 19: 10 markets 1.82M, 12 2.06M, 16 2.52M), and the list is kept for a round that waits.
-uint256 constant MAX_WITHDRAW_MARKETS = 12;
+/// @dev Most perp markets an Agent-mode withdrawal may list for its closes: what fits a small block's 2.5M gas budget
+///      with each slice's record and the list's check (review 10 finding 19, `R10_AgentWithdrawGas`), and the list
+///      is kept for a round that waits (review 11, R11-1).
+uint256 constant MAX_WITHDRAW_MARKETS = 10;
 /// @dev Furthest below the highest daily checkpoint a slow fall may go before the stop can be called: twice the
 ///      vault's daily limit, at most this (90%), so a wide limit still stops short of the whole peak.
 uint256 constant DRAWDOWN_PEAK_CAP_BPS = 9000;

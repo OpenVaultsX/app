@@ -68,10 +68,9 @@ contract R10_AgentWithdrawGasTest is ManyMarketsGasBase {
         assertLe(_withdrawListing(10), CHAIN_BUDGET, "within the 2.5M budget");
     }
 
-    /// @notice The contract's cap (MAX_WITHDRAW_MARKETS, 12) fits the budget.
-    function test_finding19_withdrawListingTwelveMarkets_theCap() public {
-        assertEq(vault.MAX_WITHDRAW_MARKETS(), 12);
-        assertLe(_withdrawListing(12), CHAIN_BUDGET, "within the 2.5M budget");
+    /// @notice The contract's cap (MAX_WITHDRAW_MARKETS) fits the budget.
+    function test_finding19_withdrawListingTheCap_fitsTheBudget() public {
+        assertLe(_withdrawListing(uint32(vault.MAX_WITHDRAW_MARKETS())), CHAIN_BUDGET, "within the 2.5M budget");
     }
 
     /// @notice Past the cap the request is refused (review 11, R11-1), so no list can outgrow a block.

@@ -145,37 +145,20 @@ contract OutsiderAttacksTest is VaultTestBase {
     /// Agent mode keeps the caller's list (markets are open), but a request whose own round closed nothing while
     /// positions were open cannot stop the vault as overdue.
     function test_fixed_withdrawWithNoMarkets_agentCannotStopTheVault() public {
-        VaultParams memory p = _params(TradingMode.Agent);
-        p.maxDrawdownBps = 10_000;
-        OpenVault vault = _createVault(p);
-        _user(vault, attacker, 100e6);
-        _deposit(vault, attacker, 100e6);
-        _openHypeLong(vault, 216e8);
-
-        uint256 shares = vault.balanceOf(attacker);
-        vm.prank(attacker);
-        uint256 id = vault.withdraw(shares, 0, WITHDRAW_SLIPPAGE_BPS, new uint32[](0));
-        assertTrue(_closes(vault, id), "it had to close");
-        assertFalse(vault.withdrawal(id).tried, "but listed no market");
-        assertTrue(vault.withdrawal(id).resolved, "nothing sent: resolved at once, charged in full");
-        _nextBlocks(2);
-        vault.processWithdrawal(id);
-        _nextBlocks(2);
-        assertFalse(_paid(vault, id));
-
-        vm.warp(block.timestamp + vault.WITHDRAWAL_GRACE());
-        vm.prank(attacker);
-        vm.expectRevert(IOpenVault.EmergencyConditionNotMet.selector);
-        vault.triggerEmergency(id, new uint32[](0), new uint32[](0), new uint64[](0));
-
-        // It waits for free USDC: the leader closes some of the position, and anyone's call pays it.
-        _open(vault, HYPE_PERP, HYPE_ORACLE_RAW, 24e8, 100e8, false);
+        OpenVault vault = _createVault(_params(TradingMode.Agent));
+        _deposit(vault, alice, 1000e6);
+        _openHypeLong(vault, 40e8);
+        uint256 shares = vault.balanceOf(alice) / 2;
+        // Review 11 (info ii): an Agent-mode request whose list closes nothing of the open positions is refused at
+        // the request. Before, it resolved in full at once with `tried` false, paid from free USDC only, and could
+        // never reach the overdue stop (nor, by the same flag, stop a healthy vault).
+        vm.prank(alice);
+        vm.expectRevert(IOpenVault.NothingToClose.selector);
+        vault.withdraw(shares, 0, WITHDRAW_SLIPPAGE_BPS, new uint32[](0));
+        uint256 id = _requestWithdrawal(vault, alice, shares, _hype());
+        assertTrue(vault.withdrawal(id).tried, "listed and closed");
         assertTrue(_processUntilPaid(vault, id, _hype(), 6));
     }
-
-    /*//////////////////////////////////////////////////////////////
-        4. Front-running the unclosed-withdrawal window
-    //////////////////////////////////////////////////////////////*/
 
     /// Was: the 10%/day "closes nothing" allowance was each holder's own, so a front-running withdrawal used up only
     /// the attacker's and the victim still closed nothing. Rule changed 2026-12-25 (no unclosed allowance): every

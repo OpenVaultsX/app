@@ -46,11 +46,13 @@ contract FeeRouter is Ownable2Step {
     ///         `processWithdrawal`).
     /// @param maxSlippageBps The band of the closes the withdrawal sends for its share, and the slippage part of its
     ///        fixed closing charge (see OpenVault.withdraw).
-    function redeemVaultShares(IOpenVaultCore vault, uint256 shares, uint256 minAssets, uint16 maxSlippageBps)
-        external
-        onlyOwner
-        returns (uint256 id)
-    {
-        return vault.withdraw(shares, minAssets, maxSlippageBps, new uint32[](0));
+    function redeemVaultShares(
+        IOpenVaultCore vault,
+        uint256 shares,
+        uint256 minAssets,
+        uint16 maxSlippageBps,
+        uint32[] calldata markets
+    ) external onlyOwner returns (uint256 id) {
+        return vault.withdraw(shares, minAssets, maxSlippageBps, markets);
     }
 }

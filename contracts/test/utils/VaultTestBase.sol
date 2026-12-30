@@ -233,8 +233,15 @@ abstract contract VaultTestBase is Test {
 
     /// @dev The withdrawal call alone: amount fixed, paid if HyperEVM holds the USDC, otherwise USDC asked for.
     function _requestWithdrawal(OpenVault vault, address user, uint256 shares) internal returns (uint256 id) {
+        // An Agent-mode request lists the perps to close (one that would close nothing while perps are open is
+        // refused, NothingToClose): the HYPE position the tests open, when there is one.
+        uint32[] memory markets;
+        if (vault.mode() == TradingMode.Agent && PrecompileLib.position(address(vault), HYPE_PERP).szi != 0) {
+            markets = new uint32[](1);
+            markets[0] = HYPE_PERP;
+        }
         vm.prank(user);
-        id = vault.withdraw(shares, 0, WITHDRAW_SLIPPAGE_BPS, new uint32[](0));
+        id = vault.withdraw(shares, 0, WITHDRAW_SLIPPAGE_BPS, markets);
     }
 
     /// @dev `_requestWithdrawal` with the markets an Agent-mode vault closes (sorted).

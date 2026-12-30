@@ -263,6 +263,7 @@ export function tradeFee(
   rateBps: bigint,
   leaderShares: bigint,
   supply: bigint,
+  pendingBurned: bigint,
   exitAssets: bigint,
   minShareBps: bigint,
 ): readonly [fee: bigint, shares: bigint, free: bigint, price: bigint] {
@@ -273,7 +274,8 @@ export function tradeFee(
     shares = mulDivCeil(fee, supply, exitAssets);
     price_ = price(exitAssets, supply);
   }
-  const floor = ceilDiv(supply * minShareBps, BPS);
+  // The leader's floor counts the shares of unresolved withdrawals, which may come back (pendingBurned).
+  const floor = ceilDiv((supply + pendingBurned) * minShareBps, BPS);
   const free = minShareBps === 0n ? leaderShares : leaderShares > floor ? leaderShares - floor : 0n;
   return [fee, shares, free, price_];
 }

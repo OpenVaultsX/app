@@ -232,12 +232,17 @@ contract WithdrawalClosingTest is VaultTestBase {
 
         vm.prank(alice);
         vm.expectRevert();
-        vault.withdraw(aliceShares, gross - fee + 3, WITHDRAW_SLIPPAGE_BPS, new uint32[](0));
+        vault.withdraw(aliceShares, gross - fee + 3, WITHDRAW_SLIPPAGE_BPS, _hypeList());
         assertEq(vault.balanceOf(alice), aliceShares, "reverted, shares stay");
 
         vm.prank(alice);
-        uint256 id = vault.withdraw(aliceShares, gross - fee - 3, WITHDRAW_SLIPPAGE_BPS, new uint32[](0));
+        uint256 id = vault.withdraw(aliceShares, gross - fee - 3, WITHDRAW_SLIPPAGE_BPS, _hypeList());
         assertApproxEqAbs(_owed(vault, id), gross - fee, 3);
+    }
+
+    function _hypeList() internal pure returns (uint32[] memory m) {
+        m = new uint32[](1);
+        m[0] = HYPE_PERP;
     }
 
     function _registerSpotToken() internal {

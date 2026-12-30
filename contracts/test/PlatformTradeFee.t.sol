@@ -407,7 +407,9 @@ contract PlatformTradeFeeTest is VaultTestBase {
         _nextBlocks(_creditBlocks() + 1);
         uint256 usdcBefore = usdc.balanceOf(address(feeRouter));
         vm.prank(owner);
-        uint256 id = feeRouter.redeemVaultShares(IOpenVaultCore(address(vault)), shares, 0, WITHDRAW_SLIPPAGE_BPS);
+        uint256 id = feeRouter.redeemVaultShares(
+            IOpenVaultCore(address(vault)), shares, 0, WITHDRAW_SLIPPAGE_BPS, new uint32[](0)
+        );
         assertTrue(_processUntilPaid(vault, id, new uint32[](0), 3), "paid once HyperCore's USDC landed");
         assertEq(vault.balanceOf(address(feeRouter)), 0, "redeemed");
         assertApproxEqAbs(usdc.balanceOf(address(feeRouter)) - usdcBefore, fee, 1, "the fee, in USDC");
