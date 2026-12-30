@@ -1,0 +1,294 @@
+# Public, verifiable security report of the contracts: contracts/audit/README.md explains how anyone checks it.
+#
+# Runs on every push to main that touches contracts/, weekly, and by hand. It never pushes to main: the updated
+# record in contracts/audit/ comes back as a pull request (needs "Allow GitHub Actions to create and approve pull
+# requests" in Settings > Actions > General), and the record files are attested (actions/attest-build-provenance),
+# so `gh attestation verify` ties each one to a run of this file at a commit.
+#
+# Status logic (report job): the repository's contracts fingerprint equals the audited one recorded in
+# factory-v3.json -> "deployed = audited, checked <date>"; it differs -> the deployed contracts are checked against
+# the audited commit, and the record says the repository has moved on, without failing that check.
+name: Contracts audit
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "contracts/**"
+      - ".github/workflows/contracts-audit.yml"
+  schedule:
+    - cron: "17 6 * * 1" # Mondays 06:17 UTC
+  workflow_dispatch:
+    inputs:
+      deep_runs:
+        description: "Bounded deep run: invariant runs per campaign"
+        default: "500"
+        type: string
+      deep_depth:
+        description: "Bounded deep run: calls per run"
+        default: "100"
+        type: string
+
+permissions: {}
+
+concurrency:
+  group: contracts-audit
+  cancel-in-progress: false
+
+env:
+  FOUNDRY_PROFILE: ci
+  RECORD: contracts/audit/factory-v3.json
+
+jobs:
+  fingerprint:
+    if: github.repository == 'OpenVaultsX/app'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      fingerprint: ${{ steps.fp.outputs.fingerprint }}
+      same: ${{ steps.fp.outputs.same }}
+      audited_commit: ${{ steps.fp.outputs.audited_commit }}
+      audited_fingerprint: ${{ steps.fp.outputs.audited_fingerprint }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - id: fp
+        run: |
+          mkdir -p audit-results
+          contracts/script/audit/fingerprint.sh --json | tee audit-results/fingerprint.json
+          fp=$(jq -r .fingerprint audit-results/fingerprint.json)
+          audited=$(jq -r .audited.fingerprint "$RECORD")
+          commit=$(jq -r .audited.commit "$RECORD")
+          {
+            echo "fingerprint=$fp"
+            echo "audited_fingerprint=$audited"
+            echo "audited_commit=$commit"
+            if [ "$fp" = "$audited" ]; then echo "same=true"; else echo "same=false"; fi
+          } >> "$GITHUB_OUTPUT"
+          echo "repository fingerprint $fp; audited $audited (commit $commit)"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: fingerprint
+          path: audit-results/fingerprint.json
+
+  tests:
+    if: github.repository == 'OpenVaultsX/app'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: contracts
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          submodules: recursive
+      - uses: foundry-rs/foundry-toolchain@dba66c27052e63476d886f22216e119ba7e615bf # v1.9.2
+      - name: forge test (ci profile)
+        id: test
+        continue-on-error: true
+        run: |
+          start=$(date +%s)
+          set +e
+          forge test 2>&1 | tee ../forge-test-ci.log
+          code=${PIPESTATUS[0]}
+          set -e
+          echo "exit=$code" >> "$GITHUB_OUTPUT"
+          script/audit/summarise-tests.sh ../forge-test-ci.log ci "$(( $(date +%s) - start ))" > ../tests-ci.json
+          cat ../tests-ci.json
+          exit "$code"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: tests-ci
+          path: |
+            tests-ci.json
+            forge-test-ci.log
+
+  deep:
+    # The published deep campaign (FOUNDRY_PROFILE=deep: 5000 runs x depth 200, 50000 fuzz runs) takes hours; this
+    # is the same campaign with runs and depth capped so the job ends in about half an hour. `timeout` cuts it
+    # rather than let the job time out, so the log and the summary are kept either way.
+    if: github.repository == 'OpenVaultsX/app'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: contracts
+    env:
+      FOUNDRY_PROFILE: deep
+      FOUNDRY_INVARIANT_RUNS: ${{ inputs.deep_runs || '500' }}
+      FOUNDRY_INVARIANT_DEPTH: ${{ inputs.deep_depth || '100' }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          submodules: recursive
+      - uses: foundry-rs/foundry-toolchain@dba66c27052e63476d886f22216e119ba7e615bf # v1.9.2
+      - name: Bounded invariant campaign
+        continue-on-error: true
+        run: |
+          start=$(date +%s)
+          set +e
+          timeout 32m forge test --match-path 'test/invariant/*' 2>&1 | tee ../forge-test-deep.log
+          code=${PIPESTATUS[0]}
+          set -e
+          cut=false; [ "$code" = 124 ] && cut=true
+          script/audit/summarise-tests.sh ../forge-test-deep.log deep "$(( $(date +%s) - start ))" \
+            "$FOUNDRY_INVARIANT_RUNS" "$FOUNDRY_INVARIANT_DEPTH" "$cut" > ../tests-deep.json
+          cat ../tests-deep.json
+          exit "$code"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: tests-deep
+          path: |
+            tests-deep.json
+            forge-test-deep.log
+
+  static:
+    # Reports, not gates: findings never fail the job; the raw output is kept as an artifact and counted in the record.
+    if: github.repository == 'OpenVaultsX/app'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    permissions:
+      contents: read
+    env:
+      SLITHER_VERSION: "0.11.6"
+      ADERYN_VERSION: "0.6.8"
+      # sha256 of https://github.com/Cyfrin/aderyn/releases/download/aderyn-v0.6.8/source.tar.gz (its .sha256 asset)
+      ADERYN_SOURCE_SHA256: "2d4afdb52bae30f8488e5d9470a281d284c0b286455b61b474e6c2e7dafe343a"
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          submodules: recursive
+      - uses: foundry-rs/foundry-toolchain@dba66c27052e63476d886f22216e119ba7e615bf # v1.9.2
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: Install Slither
+        run: pip install "slither-analyzer==${SLITHER_VERSION}"
+      - name: Slither
+        working-directory: contracts
+        run: |
+          mkdir -p ../static
+          # Exit code is non-zero when there are findings; the report keeps them, the job goes on.
+          slither . --json ../static/slither.json --filter-paths "lib/|test/|script/" > ../static/slither.txt 2>&1 || true
+          slither . --checklist --filter-paths "lib/|test/|script/" > ../static/slither.md 2>/dev/null || true
+          test -s ../static/slither.json || echo '{"error":"slither produced no output; see slither.txt"}' > ../static/slither.json
+          tail -5 ../static/slither.txt
+      - name: Cache the Aderyn binary
+        id: aderyn-cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cargo/bin/aderyn
+          key: aderyn-${{ env.ADERYN_VERSION }}-${{ runner.os }}-${{ runner.arch }}
+      - name: Build Aderyn from the pinned release source
+        # Aderyn was retired by Cyfrin in 2026 and its binary downloads withdrawn; the release's source tarball
+        # is still published, so it is built here from that tarball, checked against the release's own sha256.
+        if: steps.aderyn-cache.outputs.cache-hit != 'true'
+        continue-on-error: true
+        run: |
+          curl -sSL -o aderyn-src.tar.gz "https://github.com/Cyfrin/aderyn/releases/download/aderyn-v${ADERYN_VERSION}/source.tar.gz"
+          echo "${ADERYN_SOURCE_SHA256}  aderyn-src.tar.gz" | sha256sum -c -
+          mkdir -p aderyn-src && tar xzf aderyn-src.tar.gz -C aderyn-src --strip-components=1
+          cargo install --locked --path aderyn-src/aderyn --root ~/.cargo
+          aderyn --version
+      - name: Aderyn
+        continue-on-error: true
+        working-directory: contracts
+        run: |
+          if command -v aderyn >/dev/null; then
+            aderyn . -o ../static/aderyn.json --skip-update-check || true
+            aderyn . -o ../static/aderyn.md --skip-update-check || true
+          fi
+          test -s ../static/aderyn.json || echo '{"error":"aderyn did not run (build failed or retired tool unavailable)"}' > ../static/aderyn.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: static-analysis
+          path: static/
+
+  bytecode:
+    # Compiles at the audited commit when the repository has moved on, so the deployed contracts are always compared
+    # with the version they were deployed from; at the same fingerprint, the current commit is that version.
+    if: github.repository == 'OpenVaultsX/app'
+    needs: fingerprint
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ needs.fingerprint.outputs.same == 'true' && github.sha || needs.fingerprint.outputs.audited_commit }}
+          submodules: recursive
+      - uses: foundry-rs/foundry-toolchain@dba66c27052e63476d886f22216e119ba7e615bf # v1.9.2
+      - name: Compare deployed code with the build
+        continue-on-error: true
+        env:
+          FOUNDRY_PROFILE: default
+        run: |
+          mkdir -p audit-results
+          node contracts/script/audit/bytecode-match.mjs --out audit-results/bytecode.json 2>&1 | tee audit-results/bytecode.txt
+          exit "${PIPESTATUS[0]}"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: bytecode
+          path: audit-results/
+
+  report:
+    if: ${{ always() && github.repository == 'OpenVaultsX/app' && needs.fingerprint.result == 'success' }}
+    needs: [fingerprint, tests, deep, static, bytecode]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write # the report branch (create-pull-request); main is protected from this by the PR itself
+      pull-requests: write
+      id-token: write # attestation
+      attestations: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: artifacts
+      - name: Write the record
+        run: |
+          mkdir -p audit-results
+          cp artifacts/fingerprint/fingerprint.json audit-results/ 2>/dev/null || true
+          cp artifacts/bytecode/bytecode.json audit-results/ 2>/dev/null || true
+          cp artifacts/tests-ci/tests-ci.json audit-results/ 2>/dev/null || true
+          cp artifacts/tests-deep/tests-deep.json audit-results/ 2>/dev/null || true
+          cp artifacts/static-analysis/slither.json audit-results/ 2>/dev/null || true
+          cp artifacts/static-analysis/aderyn.json audit-results/ 2>/dev/null || true
+          ls -l audit-results
+          node contracts/script/audit/report.mjs --record "$RECORD" --results audit-results \
+            --run-url "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}" | tee status.txt
+          echo "STATUS=$(cat status.txt)" >> "$GITHUB_ENV"
+      - name: Attest the record
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: |
+            contracts/audit/factory-v3.json
+            contracts/audit/factory-v3.md
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: audit-record
+          path: |
+            contracts/audit/factory-v3.json
+            contracts/audit/factory-v3.md
+      - name: Open a pull request with the updated record
+        uses: peter-evans/create-pull-request@e5b5aa8e18f676760a46ca8f5678522165749f77 # v8.1.5
+        with:
+          add-paths: contracts/audit/**
+          branch: audit/factory-v3-record
+          delete-branch: true
+          commit-message: "audit: factory-v3 record, ${{ env.STATUS }}"
+          title: "audit: factory-v3 record (${{ needs.fingerprint.outputs.same == 'true' && 'deployed = audited' || 'repository differs from the audited version' }})"
+          body: |
+            ${{ env.STATUS }}
+
+            Generated by the [contracts audit run](${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}) at `${{ github.sha }}`. The two files are attested: `gh attestation verify contracts/audit/factory-v3.json -R ${{ github.repository }}`. Raw tool output is in the run's artifacts. How to verify: `contracts/audit/README.md`.
