@@ -69,6 +69,7 @@ FEE_PAID = "0xee3a4e6cae140398291b5fd7ff2f4358d9f9679655b5e4d89931f250b9b03a3f" 
 REFERRAL_SHARES = "0x2c3640cb73b6a890cc6928ac705a96bfdf59454f9c32da63a56a4f1983bb1060"  # ReferralSharesPaid
 COST_SETTLED = "0x20f3b16d867beae43a387d4ae5bf8016398007452dd82b89739db4c16709b028"  # CloseCostSettled
 WITHDRAWN = "0xdbc3f302b9d77da0cd863b1d3d471b7e941fef0778396dd2d7ccd400587735af"  # Withdrawn
+DISTRIBUTED = "0x60ce3cc2d133631eac66a476f14997a9fa682bd05a60dd993cf02285822d78d8"  # Distributed(address,uint256,uint256)
 CREATE = "createVault((string,string,uint8,uint16,uint16,uint16,uint16,uint16,uint16,uint16,uint16,address,uint32[],uint32,uint16,uint32),uint256,bytes32)"
 PLACE = "placeOrder(uint32,bool,uint64,uint64,bool,uint8,uint128)"
 WITHDRAW = "withdraw(uint256,uint256,uint32[])"
@@ -1129,19 +1130,20 @@ def dust():
 def stop(part, opens):
     """Positions on `opens`, a resting order, then W1 stops the vault; anyone closes the rest and distributes."""
     vault = V(part)
+    # Spot USDC for every buy below at once: a buy's debit lands after its block, so a check per order would read
+    # the balance before the last buy took its part.
+    spot_buys = [m for m in opens if m.kind == "spot"]
+    rest = next(m for m in vault_markets(part) if m not in opens and m.kind == "spot")
+    ensure_spot_usdc(part, sum(int(spot_lots_to_buy(m) * lot_value(m) * U) for m in [*spot_buys, rest]) + 3 * U)
     for m in opens:
         if m.kind == "spot":
-            lots = spot_lots_to_buy(m, sell_back=True)
-            ensure_spot_usdc(part, int(lots * lot_value(m) * U) + 2 * U)
-            order(part, m, True, lots, limit_px(m, True), fee_check=False)
+            order(part, m, True, spot_lots_to_buy(m), limit_px(m, True), fee_check=False)
         else:
             if m.kind == "hip3":
                 send("W1", vault, "moveDexUsdc(uint32,uint64,bool)", m.dex, 15 * U, "true")
                 poll("dex", lambda: dex_value(vault, m.dex)[0] >= 15 * U)
             order(part, m, True, size_lots(m, 12), limit_px(m, True), fee_check=False)
     # A resting buy on a spot pair the stop must cancel first (1.5% under the oracle: inside the band, under the bid).
-    rest = next(m for m in vault_markets(part) if m not in opens and m.kind == "spot")
-    ensure_spot_usdc(part, 13 * U)
     cloid = RUN.setdefault("cloid", 100) + 1
     RUN["cloid"] = cloid
     order(part, rest, True, spot_lots_to_buy(rest), limit_px(rest, True, -1.5), tif=GTC, cloid=cloid, fee_check=False)
@@ -1173,10 +1175,12 @@ def stop(part, opens):
         time.sleep(8)
     ok("no positions and no saleable token balance left", not left(), f"{rounds} rounds of emergencyClose, left {[m.label for m in left()]}")
     ok("no resting orders", not resting(vault), resting(vault))
-    paid = False
+    paid, distributed = False, {}
     for _ in range(10):
         b = usdc(ENV.addr["W1"])
-        send("D2", vault, "distribute(uint256)", 25)
+        for e in events(send("D2", vault, "distribute(uint256)", 25), DISTRIBUTED, vault):
+            shares, assets = data_words(e)
+            distributed["0x" + e["topics"][1][-40:]] = distributed.get("0x" + e["topics"][1][-40:], 0) + assets * 10**18 // shares
         time.sleep(3)
         moved = usdc(ENV.addr["W1"]) != b
         if paid and not moved:
@@ -1184,10 +1188,17 @@ def stop(part, opens):
         paid = paid or moved
     after = {w: usdc(ENV.addr[w]) for w in ("W1", "D1", "D2", "R")}
     after["FeeRouter"] = usdc(platform("feeRouter"))
-    each = {w: (after[w] - before[w]) / (holders[w] / 1e18) for w in holders if holders[w] > 10**12}
-    # D2 and R pay the performance fee on a gain above their entry price (a loss here); W1 and the FeeRouter none.
-    ok("every holder was paid the same per share, FeeRouter and R included", max(each.values()) - min(each.values()) < 1e-3 * max(each.values()) and "FeeRouter" in each,
-       ", ".join(f"{w} {x / U:.6f}" for w, x in each.items()))
+    names = {ENV.addr["W1"].lower(): "W1", ENV.addr["D2"].lower(): "D2", ENV.addr["R"].lower(): "R", platform("feeRouter").lower(): "FeeRouter"}
+    each = {names.get(a.lower(), a): x for a, x in distributed.items()}
+    # Distributed(holder, shares, assets): the same per share for everyone, less the performance fee a depositor pays
+    # on a gain above their entry price (W1 and the FeeRouter pay none). The FeeRouter's USDC also grows by the
+    # platform's part of those fees, so the events are compared, not the balances.
+    perf = get(vault, "performanceFeeBps()")
+    base = each.get("W1", 0)
+    ok("every holder was paid the same per share (less a depositor's performance fee), FeeRouter and R included",
+       base > 0 and {"W1", "D2", "R", "FeeRouter"} <= set(each) and each["FeeRouter"] == base
+       and all(base * (BPS - perf) // BPS <= x <= base for x in each.values()),
+       ", ".join(f"{w} {x / 1e18:.6f}" for w, x in each.items()))
     dust_left = sum(token_value(vault, m)[0] for m in vault_markets(part) if m.kind == "spot")
     ok("nothing but unsellable dust left in the vault", nav(vault) - dust_left < U // 5, f"{nav(vault) / U:.4f} USD, dust {dust_left / U:.4f}")
     RUN["vaults"][part]["distributed"] = {w: (after[w] - before[w]) / U for w in after}
