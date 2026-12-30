@@ -13,13 +13,13 @@ import { hiddenMarketCandidates, type HiddenMarket } from '@/lib/vaults/outside'
 import { useCoreAccount } from './useCoreAccount';
 import { useMarkets } from './useMarkets';
 
-/** `ready`: `reactivate` would go through now; `waits`: a closing-cost measurement runs (NotReady), a few seconds. */
+/** `ready`: `reactivate` would go through now; `waits`: a deposit is still reaching HyperCore (NotReady), a few seconds. */
 export type HiddenMarketState = HiddenMarket & { state: 'ready' | 'waits' };
 
 /**
  * The background check behind OpenVault.reactivate (strict vaults): listed markets the Hyperliquid API shows a position
  * or token in that the contract does not read, each kept only if a simulated `reactivate` passes (or waits for a
- * measurement). Anyone can send the call; the page only offers it.
+ * deposit in flight). Anyone can send the call; the page only offers it.
  */
 export function useHiddenMarkets(vault: Address): HiddenMarketState[] {
   const client = usePublicClient({ chainId: chain.id });

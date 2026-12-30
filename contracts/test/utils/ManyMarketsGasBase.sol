@@ -194,7 +194,7 @@ abstract contract ManyMarketsGasBase is VaultTestBase {
         for (uint256 i = 0; i < count; i++) {
             uint256 shares = 15e6 * 1e30 / vault.sharePrice();
             vm.prank(holders[i]);
-            vault.withdraw(shares, 0, new uint32[](0));
+            vault.withdraw(shares, 0, WITHDRAW_SLIPPAGE_BPS, new uint32[](0));
         }
         vm.clearMockedCalls();
     }

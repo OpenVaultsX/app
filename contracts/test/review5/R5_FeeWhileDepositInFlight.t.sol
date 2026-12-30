@@ -76,7 +76,7 @@ contract R5_FeeWhileDepositInFlightTest is VaultTestBase {
 
         // Deposits and withdrawals go through (nothing reads as unseen)...
         vm.prank(alice);
-        uint256 id = vault.withdraw(20e18, 0, new uint32[](0));
+        uint256 id = vault.withdraw(20e18, 0, WITHDRAW_SLIPPAGE_BPS, new uint32[](0));
         assertGt(vault.withdrawal(id).assets, 0, "Alice's withdrawal is quoted and accepted");
 
         // ...and the next fee is priced on the true NAV: the order cap is the vault's real worth, the shares moved

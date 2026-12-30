@@ -16,23 +16,32 @@ import {IOpenVault, IOpenVaultCore, IPlatformTunables, ISpotAllowlist} from "./i
 import {IReferralRouter} from "./interfaces/IReferralRouter.sol";
 import {CoreOrders} from "./libraries/CoreOrders.sol";
 import {CoreValuation} from "./libraries/CoreValuation.sol";
+import {VaultMath} from "./libraries/VaultMath.sol";
 import "./types/Constants.sol" as Constants;
 import {
     AssetState,
     CloidPlaced,
-    CloseCost,
     FeeKind,
     PlatformTunables,
+    Reading,
     RoundWalk,
+    Side,
+    Slice,
     TrackedSpot,
     TradingMode,
     Withdrawal
 } from "./types/VaultTypes.sol";
 
 /// @title OpenVaultBase
-/// @notice Storage, constants and helpers shared by OpenVault, OpenVaultQueue, OpenVaultOps and OpenVaultStop. All four
-///         inherit it unchanged and declare no storage of their own, so the modules' code runs on the vault's storage
-///         through DELEGATECALL. Storage is append-only: a new variable goes after the last one.
+/// @notice Storage, constants and helpers shared by OpenVault, OpenVaultQueue, OpenVaultOps, OpenVaultStop and
+///         OpenVaultHolders. All five inherit it unchanged and declare no storage of their own, so the modules' code
+///         runs on the vault's storage through DELEGATECALL. Storage is append-only once an implementation is
+///         deployed: a new variable goes after the last one.
+/// @dev The accounting is one model (ARCHITECTURE.md, "One model"; the formulas in libraries/VaultMath.sol): one asset
+///      function A = E − R − O + T + C read from one walk per call (`_read`, `_assetsOf`), priced at one of three
+///      sides (`_valueAt`: the mark, an entrant's, a leaver's), one account of USDC in transit to HyperCore with one
+///      settle point (`_settleAt`), and withdrawals that fix their amount at the exit price, less a fixed closing
+///      charge, and resolve once their one closing round has landed (`_resolve`).
 abstract contract OpenVaultBase is IOpenVault, ERC20, Initializable, ReentrancyGuard {
     using SafeERC20 for IERC20;
 
@@ -41,9 +50,11 @@ abstract contract OpenVaultBase is IOpenVault, ERC20, Initializable, ReentrancyG
     /// @dev Millionths: 1,000,000 = 100% (the platform entry fee's unit).
     uint256 public constant PPM = Constants.PPM;
     /// @dev Share price = USDC per whole share with 18 decimals: assets (6 dec) * PRICE_SCALE / shares (18 dec).
-    uint256 public constant PRICE_SCALE = 1e30;
+    uint256 public constant PRICE_SCALE = Constants.PRICE_SCALE;
     /// @dev Share price at creation: 1 USDC per share (18 decimals).
-    uint256 public constant INITIAL_PRICE = 1e18;
+    uint256 public constant INITIAL_PRICE = Constants.INITIAL_PRICE;
+    /// @dev Lowest share price a deposit is taken at (1e-6 USDC).
+    uint256 public constant MIN_DEPOSIT_PRICE = Constants.MIN_DEPOSIT_PRICE;
     /// @dev Burned at creation so the share supply never returns to zero (inflation-attack guard).
     uint256 public constant DEAD_SHARES = 1e15;
     address public constant DEAD_ADDRESS = 0x000000000000000000000000000000000000dEaD;
@@ -54,25 +65,27 @@ abstract contract OpenVaultBase is IOpenVault, ERC20, Initializable, ReentrancyG
     string public constant AGENT_NAME = "leader";
     /// @dev USDC's token index on HyperCore.
     uint64 public constant USDC_TOKEN = Constants.USDC_TOKEN;
-    // The smallest withdrawal, the taker fee and the widest band a withdrawal's closes pay, the wait between closing
-    // rounds, the longest trading-key validity and the blocks a CoreWriter action or a USDC credit may take to show on
-    // HyperCore (`coreCreditBlocks`, 10 by default: actions are "delayed onchain for up to a few seconds", knowledge
-    // W5, and small blocks come every second, W9) are platform parameters: read from the factory when used
-    // (`_tunables`, `_creditBlocks`), each within the bounds VaultFactory sets in code.
+    // The smallest deposit or withdrawal, the taker fee a withdrawal's closes pay, the longest trading-key validity and
+    // the blocks a CoreWriter action or a USDC credit may take to show on HyperCore (`coreCreditBlocks`, 10 by
+    // default: actions are "delayed onchain for up to a few seconds", knowledge W5, and small blocks come every
+    // second, W9) are platform parameters: read from the factory when used (`_tunables`, `_creditBlocks`), each
+    // within the bounds VaultFactory sets in code.
     /// @dev A withdrawal still unpaid this long after its request, with HyperCore unable to free the USDC, lets
     ///      anyone stop the vault.
     uint256 public constant WITHDRAWAL_GRACE = 1 days;
     /// @dev HyperCore refuses orders below 10 USD (knowledge X9): a position or balance below it is dust.
     uint256 public constant DUST_USD = Constants.MIN_ORDER_USD;
-    /// @dev Retries close what is missing plus this margin.
-    uint256 public constant CLOSE_RETRY_BUFFER_BPS = 1000;
+    /// @dev Bounds of the band a withdrawer chooses for the closes of their share (`withdraw`'s `maxSlippageBps`).
+    uint16 public constant MIN_WITHDRAW_SLIPPAGE_BPS = Constants.MIN_WITHDRAW_SLIPPAGE_BPS;
+    uint256 public constant MAX_WITHDRAW_MARKETS = Constants.MAX_WITHDRAW_MARKETS;
+    uint16 public constant MAX_WITHDRAW_SLIPPAGE_BPS = uint16(Constants.EMERGENCY_PRICE_BAND_BPS);
     /// @dev During a stop, anyone's `withdrawFromCore` may run at most this often.
     uint256 public constant FUNDS_REQUEST_DELAY = 10 seconds;
     /// @dev How often the drawdown checkpoint price rolls forward.
     uint256 public constant DRAWDOWN_WINDOW = 1 days;
     /// @dev Furthest below the highest daily checkpoint a slow fall may go before the stop can be called: twice the
     ///      vault's daily limit, at most this (90%), so a wide limit still stops short of the whole peak.
-    uint256 internal constant DRAWDOWN_PEAK_CAP_BPS = 9000;
+    uint256 public constant DRAWDOWN_PEAK_CAP_BPS = Constants.DRAWDOWN_PEAK_CAP_BPS;
     /// @dev A drawdown counts only if anyone sees it continuously this long: sightings at most a quarter of it apart.
     uint256 public constant PRICE_CONFIRM_DELAY = 10 minutes;
     /// @dev After a stop, an untracked spot token is sold this share at a time (`sellUntrackedSpot`).
@@ -80,21 +93,21 @@ abstract contract OpenVaultBase is IOpenVault, ERC20, Initializable, ReentrancyG
     /// @dev After a stop, closing what is left of a market again (`emergencyClose`) waits at least this long.
     uint256 public constant EMERGENCY_STEP_DELAY = Constants.EMERGENCY_STEP_DELAY;
     /// @dev Price band of the closes the stop sends around oracle and mark.
-    uint256 public constant EMERGENCY_BAND_START_BPS = 50;
+    uint256 public constant EMERGENCY_BAND_START_BPS = Constants.EMERGENCY_BAND_START_BPS;
     /// @dev How much the emergency price band widens each hour after the stop.
-    uint256 public constant EMERGENCY_BAND_PER_HOUR_BPS = 50;
+    uint256 public constant EMERGENCY_BAND_PER_HOUR_BPS = Constants.EMERGENCY_BAND_PER_HOUR_BPS;
     /// @dev Widest emergency price band.
-    uint256 public constant EMERGENCY_PRICE_BAND_BPS = 500;
+    uint256 public constant EMERGENCY_PRICE_BAND_BPS = Constants.EMERGENCY_PRICE_BAND_BPS;
     /// @dev Withdrawals a deposit or a withdrawal pays on the side, at most, before its own work (a withdrawal that
     ///      sends its whole closing round in the call: 1); also what `processWithdrawal` pays when it goes on with a
-    ///      closing round, and the holds one `distribute` call settles. Their walks over 30 active assets and every perp
-    ///      dex leave room for about this many payments in 2.5M (measured in test/audit/M9_MarketsFitASmallBlock.t.sol,
-    ///      review 2: with 5 and 8 perp dexes a one-call round reached 2.56M).
+    ///      closing round. Their walks over 30 active assets and every perp dex leave room for about this many
+    ///      payments in 2.5M (measured in test/audit/M9_MarketsFitASmallBlock.t.sol, review 2: with 5 and 8 perp
+    ///      dexes a one-call round reached 2.56M).
     uint256 internal constant ON_THE_SIDE = 3;
     /// @dev `processWithdrawal` and `distribute` pay at most this many queued withdrawals per call (a deposit or a
     ///      withdrawal at most ON_THE_SIDE): each payment is a USDC transfer (~50-70k gas with Circle's proxied token),
-    ///      and the call may also settle a closing cost and send a closing chunk, all within a small block (knowledge
-    ///      W9).
+    ///      and the call may also resolve a closing round (one read per order it sent) and send a closing chunk, all
+    ///      within a small block (knowledge W9).
     uint256 public constant MAX_PER_CALL = 10;
     /// @dev Fewest blocks a market waits after its last opening order or cancel (or a HIP-3 dex after its last USDC
     ///      move) before `prune`, whatever the platform's `coreCreditBlocks` (5-60). An order that lands after the
@@ -144,14 +157,10 @@ abstract contract OpenVaultBase is IOpenVault, ERC20, Initializable, ReentrancyG
     uint8 public constant EMERGENCY_OVERDUE = 3;
     /// @dev `recover` found money only the API key could have put there (Agent mode).
     uint8 public constant EMERGENCY_KEY_MISUSE = 4;
-
-    // States of `CloseCost.sentBlock` for a withdrawal's first closing round (OpenVaultQueue, OpenVaultHolders).
-    /// @dev `CloseCost.sentBlock` of a first round whose window cannot be measured: it keeps `CloseCost.keep`.
-    uint64 internal constant UNMEASURED = type(uint64).max;
-    /// @dev `CloseCost.sentBlock` of a first round that has no baseline yet.
-    uint64 internal constant PENDING = type(uint64).max - 1;
-    /// @dev `CloseCost.sentBlock` of a first round that has its baseline and is going out, call by call.
-    uint64 internal constant SENDING = type(uint64).max - 2;
+    /// @dev `WithdrawalResolved.reason`: the closes did not fill (in full) within the withdrawer's band; the vault
+    ///      stopped before the withdrawal resolved.
+    uint8 public constant RESOLVED_UNFILLED = 1;
+    uint8 public constant RESOLVED_STOPPED = 2;
 
     IERC20 public usdc;
     address public factory;
@@ -166,7 +175,6 @@ abstract contract OpenVaultBase is IOpenVault, ERC20, Initializable, ReentrancyG
     uint16 public closeFeeBps;
     uint16 public minLeaderShareBps;
     uint16 public maxDrawdownBps;
-    uint16 public closeSlippageBps;
     uint16 public priceBandBps;
     uint16 public maxOrderNotionalBps;
 
@@ -188,9 +196,9 @@ abstract contract OpenVaultBase is IOpenVault, ERC20, Initializable, ReentrancyG
     /// @dev Average price each holder paid per share, over their deposits. The performance fee is taken at withdrawal
     ///      from the holder's own gain above it, as on Hyperliquid's vaults.
     mapping(address => uint256) public entryPrice;
+    /// @dev The drawdown checkpoint: the exit price (`Side.Exit`) when it last rolled, and the highest such price.
     uint256 public checkpointPrice;
     uint256 public checkpointAt;
-    /// @dev Highest daily checkpoint price: the long-horizon drawdown is measured from it.
     uint256 public peakPrice;
     /// @dev When a drawdown past the limit was first seen (0: none).
     uint64 public drawdownSeenAt;
@@ -203,29 +211,36 @@ abstract contract OpenVaultBase is IOpenVault, ERC20, Initializable, ReentrancyG
     /// @dev Block of the queue's last request for USDC from HyperCore: the precompiles still show the balances from
     ///      before it, so a second request in the same block would count the same free USDC again.
     uint64 public lastFundsRequestBlock;
-    /// @dev Payouts and refunds the USDC contract refused to send (e.g. a blacklisted owner): kept for the owner to
-    ///      claim, so one cannot hold up the queue.
+    /// @dev Payouts the USDC contract refused to send (e.g. a blacklisted owner): kept for the owner to claim, so one
+    ///      cannot hold up the queue.
     mapping(address owner => uint256) public unclaimed;
     uint256 public totalUnclaimed;
 
-    /// @dev USDC sent to HyperCore, last in `pendingToCoreBlock`, and the HyperCore value before it was sent. Until
-    ///      HyperCore shows it (see `_inFlight`), for at most `pendingToCoreUntil`, the money is on neither side and is
-    ///      counted from here.
+    /// @dev T, the one account of USDC in transit: sent to HyperCore in `pendingToCoreBlock`, counted from here until
+    ///      HyperCore shows it (`_inFlight`: both the account and its main perp dex up by all of it since
+    ///      `pendingCoreBase` / `_pendingPerpBase`) and at most until `pendingToCoreUntil`; settled at one point
+    ///      (`_settleAt`). One send at a time: nothing goes out before `pendingToCoreUntil`.
     uint256 public pendingToCore;
     uint256 public pendingToCoreBlock;
     int256 public pendingCoreBase;
+    int256 internal _pendingPerpBase;
+    uint64 public pendingToCoreUntil;
 
-    /// @dev Withdrawals made but not yet paid.
+    /// @dev O: USDC owed to withdrawals made but not yet paid.
     uint256 public totalOwed;
     uint256 public nextWithdrawalId;
     /// @dev First withdrawal not yet paid.
     uint256 public payHead;
-    /// @dev All USDC ever owed to and paid to withdrawers.
+    /// @dev All USDC ever owed to withdrawers, and all paid to them or cancelled at a resolution.
     uint256 public cumOwed;
     uint256 public cumPaid;
-    mapping(uint256 id => Withdrawal) public withdrawals;
-    mapping(uint256 id => mapping(uint32 asset => uint32 round)) internal _closedInRound;
-    mapping(uint256 id => uint32 round) internal _restClosedInRound;
+    mapping(uint256 id => Withdrawal) internal withdrawals;
+    /// @dev The orders each withdrawal's closing round sent, until it resolves (`_resolve` reads what filled).
+    mapping(uint256 id => Slice[]) internal _slices;
+    /// @dev Withdrawals whose closing round is not resolved yet (after a stop `distribute` cancels them first).
+    uint256 public pendingWithdrawals;
+    /// @dev After a stop: the first withdrawal `distribute` has not looked at for a cancellation.
+    uint256 internal _resolveCursor;
 
     /// @dev Share lock-up (seconds after a deposit) and the HyperEVM liquidity buffer (bps of the NAV), set at creation.
     uint32 public lockupSeconds;
@@ -277,16 +292,6 @@ abstract contract OpenVaultBase is IOpenVault, ERC20, Initializable, ReentrancyG
     /// @dev Block the vault was created in: Agent-mode `trackSpot` takes only spot pairs the factory set before it.
     uint64 public createdBlock;
 
-    /// @dev For measuring closing costs (Strict mode): the block of the leader's last activity (a strict order, a USD
-    ///      move by `moveUsdc`, `moveDexUsdc` or the leader's `withdrawFromCore`, or the leader's stop) and of the last
-    ///      closes or sales (a withdrawal's or the stop's), and a count of such sends.
-    uint64 public lastOrderBlock;
-    uint64 public lastCloseBlock;
-    uint64 public closeSends;
-    /// @dev Worst-case closing cost held back from a withdrawal until its actual cost is known, and all of it.
-    mapping(uint256 id => CloseCost) internal _closeCost;
-    uint256 public totalHeld;
-
     /// @dev Highest spot price seen for each untracked token sold after a stop (1e8 x USD).
     mapping(uint64 token => uint256) public untrackedPeakPx;
 
@@ -314,27 +319,10 @@ abstract contract OpenVaultBase is IOpenVault, ERC20, Initializable, ReentrancyG
     mapping(uint32 dex => bool) internal _listedDex;
     mapping(uint32 dex => uint32) internal _activeOnDex;
     mapping(uint32 dex => uint64) internal _dexMovedBlock;
-
-    /// @dev Last block in which USDC sent to HyperCore (`pendingToCore`) may still count as in flight: fixed when it is
-    ///      sent, at least IN_FLIGHT_FLOOR_BLOCKS ahead.
-    uint64 public pendingToCoreUntil;
-    /// @dev Strict mode: withdrawal id + 1 of the one closing-cost measurement in progress (0: none), from the first
-    ///      call that tries to start its round until the round is out and its cost settled. Meanwhile no other
-    ///      withdrawal's closes, no funds request and no deposit to HyperCore are sent, so nothing but its own orders
-    ///      changes what it measures (see OpenVaultQueue._closeOwnMarkets).
-    uint256 internal _measuring;
-    /// @dev Last block of the last measurement settled with every position where its orders leave them: those
-    ///      orders have landed.
-    uint64 internal _landedThrough;
     /// @dev Strict mode: block and time each client order id was placed at, never cleared (an id is used once).
     mapping(uint128 cloid => CloidPlaced) public cloidPlaced;
-    /// @dev After a stop: the first withdrawal id that may still hold back a closing cost (`distribute` settles them).
-    uint256 internal _holdCursor;
     /// @dev Strict mode: the closing round partly sent and how far its calls have walked the active set.
     RoundWalk internal _walk;
-    /// @dev The main perp dex's account value before the USDC in `pendingToCore` was sent (the dex it is credited
-    ///      to): with `pendingCoreBase`, what tells that it landed (`_inFlight`).
-    int256 internal _pendingPerpBase;
 
     /// @dev Referrals (see ReferralRouter): the router that keeps each depositor's referrer and is credited with
     ///      referrers' parts; the leader's referrer at creation (0: none) and when that binding runs out, after which
@@ -347,11 +335,20 @@ abstract contract OpenVaultBase is IOpenVault, ERC20, Initializable, ReentrancyG
     uint16 public referralPerfShareBps;
     uint64 public leaderReferrerUntil;
     uint16 public referralTradeShareBps;
-    /// @dev Agent mode: notional (USDC, 6 decimals) the current retry round's calls have sent so far for the
-    ///      withdrawal, what `CloseArgs.need` is measured against over all of them (as `RoundWalk.sent` is in a strict
-    ///      vault). Read as 0 at a round's first call (the one that sets `_restClosedInRound`), so a new round never
-    ///      sees an old one's sends.
-    mapping(uint256 id => uint64 sent) internal _roundSent;
+    /// @dev Shares burned by withdrawals not resolved yet. A cancelled part mints them back to their owner, so the
+    ///      minimum-share checks of a deposit and of the leader's exit count them on the supply's side: once they
+    ///      are back the leader is still at or above `minLeaderShareBps`.
+    uint256 public pendingBurned;
+    /// @dev Agent mode: the perp markets an owner listed for a withdrawal whose closing round waits for the one
+    ///      ahead to resolve; the call that sends it reads them (a strict vault closes its own active set).
+    mapping(uint256 id => uint32[]) internal _queuedMarkets;
+    /// @dev What the last funds request asked HyperCore for (USDC, 6 decimals; `_bridgeUsdcToEvm`); the order gate
+    ///      reads it with `lastFundsRequestBlock` (review 11, R11-2).
+    uint256 public lastFundsRequestAmount;
+    /// @dev Strict mode: the margin the opening orders of block `openMarginBlock` take together: the order gate counts
+    ///      them against one block-start reading of the free USDC (R11-2).
+    uint256 public openMarginInBlock;
+    uint64 public openMarginBlock;
 
     // The checks live in functions so each modifier use costs a jump, not a copy (the contract is near 24 KB).
     modifier onlyLeader() {
@@ -402,13 +399,13 @@ abstract contract OpenVaultBase is IOpenVault, ERC20, Initializable, ReentrancyG
         // address would let the vault activate on money HyperCore may not show the next block.
         if (block.number <= createdBlock) revert NotActivated();
         activated = true;
-        int256 nav = _netAssets();
-        uint256 worth = nav > 0 ? Math.mulDiv(uint256(nav), PRICE_SCALE, INITIAL_PRICE) : 0;
+        int256 nav = _navAt(_coreValue());
+        uint256 worth = nav > 0 ? VaultMath.sharesAt(uint256(nav), INITIAL_PRICE) : 0;
         uint256 supply = totalSupply();
         if (worth < supply) {
             // The account can exist before the seed lands (gas HYPE arrives first): far less than the seed means it
             // is still on its way, so wait rather than cut the leader's shares by money that is coming.
-            if (supply - worth > Math.mulDiv(MAX_ACTIVATION_CUT, PRICE_SCALE, INITIAL_PRICE)) revert NotActivated();
+            if (supply - worth > VaultMath.sharesAt(MAX_ACTIVATION_CUT, INITIAL_PRICE)) revert NotActivated();
             // Past the minimum-share check in _update: the cut only makes the seed match what HyperCore holds.
             ERC20._update(leader, address(0), Math.min(supply - worth, balanceOf(leader)));
         }
@@ -423,14 +420,26 @@ abstract contract OpenVaultBase is IOpenVault, ERC20, Initializable, ReentrancyG
         _disableInitializers();
     }
 
-    /// @notice USDC on HyperEVM that is not owed to withdrawers.
+    function name() public view override returns (string memory) {
+        return _vaultName;
+    }
+
+    function symbol() public view override returns (string memory) {
+        return _vaultSymbol;
+    }
+
+    /*//////////////////////////////////////////////////////////////
+                      One asset function, one price
+    //////////////////////////////////////////////////////////////*/
+
+    /// @notice USDC on HyperEVM that is not owed to withdrawers (E − R − O, at least 0).
     function idleAssets() public view returns (uint256) {
         uint256 cash = _cash();
         return cash > totalOwed ? cash - totalOwed : 0;
     }
 
-    /// @dev The vault's USDC on HyperEVM, without payouts held for owners the USDC contract refused or set aside for
-    ///      holders after a stop.
+    /// @dev E − R: the vault's USDC on HyperEVM, without payouts held for owners the USDC contract refused or set
+    ///      aside for holders after a stop.
     function _cash() internal view returns (uint256) {
         uint256 balance = usdc.balanceOf(address(this));
         uint256 reserved = totalUnclaimed + distributionOwed;
@@ -443,73 +452,78 @@ abstract contract OpenVaultBase is IOpenVault, ERC20, Initializable, ReentrancyG
         return _cash() + (pendingToCoreBlock == block.number ? pendingToCore : 0) + _coreFree();
     }
 
-    /// @dev Sends USDC, or keeps it for `to` to claim if the USDC contract refuses (it can blacklist an address).
-    function _sendOrHold(address to, uint256 amount) internal {
-        (bool ok, bytes memory data) = address(usdc).call(abi.encodeCall(IERC20.transfer, (to, amount)));
-        if (ok && (data.length == 0 || abi.decode(data, (bool)))) return;
-        unclaimed[to] += amount;
-        totalUnclaimed += amount;
-        emit PaymentHeld(to, amount);
-    }
-
-    /// @dev Below the daily checkpoint by the limit, or below the highest daily checkpoint by twice the limit (a slow
-    ///      bleed under the daily limit is caught by the second). Never, when the limit is 100% (the stop is off).
-    function _belowDrawdown(uint256 price) internal view returns (bool) {
-        if (maxDrawdownBps >= BPS) return false;
-        return price * BPS < checkpointPrice * (BPS - maxDrawdownBps)
-            || price * BPS < peakPrice * (BPS - Math.min(2 * uint256(maxDrawdownBps), DRAWDOWN_PEAK_CAP_BPS));
-    }
-
-    function name() public view override returns (string memory) {
-        return _vaultName;
-    }
-
-    function symbol() public view override returns (string memory) {
-        return _vaultSymbol;
-    }
-
-    /// @dev What the shares are worth: USDC on HyperEVM not owed to withdrawers, the HyperCore account (less any
-    ///      debt), and USDC on its way to HyperCore.
-    function _netAssets() internal view returns (int256) {
-        return _netAssetsAt(_coreValue());
-    }
-
-    /// @dev `_netAssets` with the HyperCore account worth `core`. The precompiles show the account as of the block's
-    ///      start all block (knowledge P2), so one read serves a whole call.
-    function _netAssetsAt(int256 core) internal view returns (int256) {
-        return int256(_cash() + _inFlight(core)) - int256(totalOwed) + core;
+    /// @dev One walk over the HyperCore account for this call (knowledge P2: the precompiles show the account as of
+    ///      the block's start all block, so one read serves the whole call).
+    function _read() internal view returns (Reading memory) {
+        return CoreValuation.read(_perpDexes, _trackedSpots, _coreVaults, _active);
     }
 
     function _coreValue() internal view returns (int256) {
         return CoreValuation.coreValue(_perpDexes, _trackedSpots, _coreVaults);
     }
 
-    /// @dev Forgets USDC sent to HyperCore once HyperCore shows it or the window ends, so a later fall of the HyperCore
-    ///      value (the vault's own transfer out, a loss) can never count it again. Returns whether some is still on
-    ///      its way.
-    function _settleInFlight() internal returns (bool) {
-        if (pendingToCore == 0) return false;
-        return _settleInFlightAt(_coreValue());
+    /// @dev What the one asset function reads, from `r` and the vault's own books, now.
+    function _assetsOf(Reading memory r) internal view returns (VaultMath.Assets memory a) {
+        a = VaultMath.Assets({
+            evm: usdc.balanceOf(address(this)),
+            reserved: totalUnclaimed + distributionOwed,
+            owed: totalOwed,
+            transit: _inFlight(r.core),
+            core: r.core,
+            unsellable: r.unsellable,
+            gapUp: r.gapUp,
+            gapDown: r.gapDown,
+            supply: totalSupply()
+        });
     }
 
-    /// @dev `_settleInFlight` with the HyperCore account worth `core`.
-    function _settleInFlightAt(int256 core) internal returns (bool) {
-        if (pendingToCore == 0) return false;
-        if (_inFlight(core) != 0) return true;
-        pendingToCore = 0;
-        return false;
+    /// @dev A at the mark with the HyperCore account worth `core` (no skew: the share price, the drawdown's reads
+    ///      before activation, the buffer).
+    function _navAt(int256 core) internal view returns (int256) {
+        Reading memory r;
+        r.core = core;
+        return VaultMath.assets(_assetsOf(r));
     }
+
+    /// @dev The one asset function at `side`: what the shares are worth at the mark (A, which may be 0 or less, as 0),
+    ///      what an entrant pays for (A + G⁺) or what a leaver gets (A − G⁻ − U); the last two are 0 while the vault
+    ///      is worth nothing at the leaver's side (neither side trades then: `VaultInsolvent`).
+    function _valueAt(VaultMath.Assets memory a, Side side) internal pure returns (uint256) {
+        if (side == Side.Exit) return VaultMath.exitValue(a);
+        if (side == Side.Entry) return VaultMath.entryValue(a);
+        int256 nav = VaultMath.assets(a);
+        return nav > 0 ? uint256(nav) : 0;
+    }
+
+    /// @dev Share price from the NAV now (0 if nothing is left). Before activation it is the price activation will
+    ///      set, which the first deposit gets: the account fee HyperCore took from the seed is the leader's (see
+    ///      `_activate`).
+    function _livePrice() internal view returns (uint256) {
+        int256 nav = _navAt(_coreValue());
+        if (nav <= 0) return 0;
+        return _priceOf(uint256(nav), totalSupply());
+    }
+
+    /// @dev `value / supply` as a price, or INITIAL_PRICE before activation while the seed is short of the supply.
+    function _priceOf(uint256 value, uint256 supply) internal view returns (uint256) {
+        if (!activated && VaultMath.sharesAt(value, INITIAL_PRICE) < supply) return INITIAL_PRICE;
+        return VaultMath.price(value, supply);
+    }
+
+    /*//////////////////////////////////////////////////////////////
+                          T: USDC in transit
+    //////////////////////////////////////////////////////////////*/
 
     /// @dev USDC sent to HyperCore that HyperCore does not show yet: always within its own block; after that until
     ///      both the HyperCore value `core` and the account value of the main perp dex (where the credit lands,
     ///      knowledge X2) have risen by all of it since it was sent, at most until `pendingToCoreUntil` (the larger
     ///      of `coreCreditBlocks` and IN_FLIGHT_FLOOR_BLOCKS when it was sent; W5). No USDC leaves HyperCore while
-    ///      some is on its way in, none is sent in within `coreCreditBlocks` of USDC leaving, and nothing adds to the
-    ///      lists the NAV reads meanwhile (`_whenListsFixed`): only PnL, fees and funding, moves within the account and
-    ///      USDC someone sends to it move the two. A move within the account lifts at most one of them; to lift both
-    ///      by the deposit someone must send at least the deposit, which costs more than pricing shares without it
-    ///      can return. A loss in the window keeps the deposit counted until `pendingToCoreUntil` (deposits and
-    ///      withdrawals wait meanwhile); a gain of all of it misreads a late credit (open risks R5).
+    ///      some is on its way in, none is sent in before `pendingToCoreUntil`, and nothing adds to the lists the NAV
+    ///      reads meanwhile (`_whenListsFixed`): only PnL, fees and funding, moves within the account and USDC
+    ///      someone sends to it move the two. A move within the account lifts at most one of them; to lift both by
+    ///      the deposit someone must send at least the deposit, which costs more than pricing shares without it can
+    ///      return. A loss in the window keeps the deposit counted until `pendingToCoreUntil` (every pricing call
+    ///      waits meanwhile, `_settled`); a gain of all of it misreads a late credit (open risks R5).
     function _inFlight(int256 core) internal view returns (uint256) {
         uint256 pending = pendingToCore;
         if (block.number == pendingToCoreBlock || pending == 0) return pending;
@@ -525,12 +539,34 @@ abstract contract OpenVaultBase is IOpenVault, ERC20, Initializable, ReentrancyG
         return CoreValuation.mainPerpValue();
     }
 
+    /// @dev The one settle point of T: forgets USDC sent to HyperCore once HyperCore shows it or its window ended, so a
+    ///      later fall of the HyperCore value (the vault's own transfer out, a loss) can never count it again.
+    ///      Returns whether some is still on its way (in its send block: always).
+    function _settle() internal returns (bool) {
+        if (pendingToCore == 0) return false;
+        return _settleAt(_coreValue());
+    }
+
+    /// @dev `_settle` with the HyperCore account worth `core`.
+    function _settleAt(int256 core) internal returns (bool) {
+        if (pendingToCore == 0) return false;
+        if (_inFlight(core) != 0) return true;
+        pendingToCore = 0;
+        return false;
+    }
+
+    /// @dev `_settleAt`, and reverts while USDC sent to HyperCore in an earlier block is not shown there yet: it may
+    ///      have landed and been lost or moved since, so the NAV cannot be told; shares wait until HyperCore shows it
+    ///      or the window ends. Every call that prices shares runs it first.
+    function _settled(int256 core) internal {
+        if (_settleAt(core) && block.number != pendingToCoreBlock) revert NotReady(pendingToCoreUntil);
+    }
+
     /// @dev Reverts while USDC sent to HyperCore is not seen there yet (`_inFlight` judges its landing by what the
-    ///      NAV reads, so nothing may add to that meanwhile) or a closing cost is measured (the measured USD and
-    ///      positions are read from the same lists): adding a token, a perp dex or a HyperCore vault to the lists,
-    ///      reactivating one, and moving money in from places the NAV does not read wait a few blocks.
+    ///      NAV reads, so nothing may add to that meanwhile): adding a token, a perp dex or a HyperCore vault to the
+    ///      lists, reactivating one, and moving money in from places the NAV does not read wait a few blocks.
     function _whenListsFixed() internal {
-        if (_measuring != 0 || _settleInFlight()) revert NotReady(block.number + 1);
+        if (_settle()) revert NotReady(block.number + 1);
     }
 
     /// @dev The platform parameters, read from the factory now (one call; see PlatformTunables).
@@ -541,35 +577,28 @@ abstract contract OpenVaultBase is IOpenVault, ERC20, Initializable, ReentrancyG
     /// @dev HyperEVM blocks a CoreWriter action or a USDC credit may take to show on HyperCore (platform parameter
     ///      `coreCreditBlocks`). A deposit counts as in flight this long at most (at least IN_FLIGHT_FLOOR_BLOCKS),
     ///      shares wait this long after their holder's deposit, a market is not pruned within it of its last order
-    ///      (at least PRUNE_FLOOR_BLOCKS), and a closing cost is measured only in a window this long without other
-    ///      actions.
+    ///      (at least PRUNE_FLOOR_BLOCKS), and a withdrawal's closes are read this long after they went out.
     function _creditBlocks() internal view returns (uint256) {
         return _tunables().coreCreditBlocks;
     }
 
-    /// @dev Reads NAV and rolls the drawdown checkpoint daily, but not while a drawdown is being confirmed (the fall
-    ///      would be forgiven). Reverts while USDC sent to HyperCore in an earlier block is not shown there yet.
-    function _sync() internal returns (uint256 nav, uint256 supply, uint256 price) {
-        return _syncAt(_coreValue());
-    }
-
-    /// @dev `_sync` with the HyperCore account worth `core`.
-    function _syncAt(int256 core) internal returns (uint256 nav, uint256 supply, uint256 price) {
-        // A deposit sent in an earlier block that HyperCore does not show yet may have landed and been lost or moved
-        // since, so the NAV cannot be told: shares wait until HyperCore shows it or the window ends.
-        if (_settleInFlightAt(core) && block.number != pendingToCoreBlock) revert NotReady(pendingToCoreUntil);
-        int256 signedNav = _netAssetsAt(core);
-        if (signedNav <= 0) revert VaultInsolvent();
-        nav = uint256(signedNav);
-        supply = totalSupply();
-        price = Math.mulDiv(nav, PRICE_SCALE, supply);
-
+    /// @dev Settles T (reverting while unseen, `_settled`), reads the assets and rolls the drawdown checkpoint daily
+    ///      at the exit price (the side worse for a leaver: a mark pushed up for a block cannot raise it; the sighting
+    ///      reads the entry side, so a mark pushed down cannot start one), but not while a drawdown is being
+    ///      confirmed (the fall would be forgiven). Reverts `VaultInsolvent` while the vault is worth nothing at the
+    ///      leaver's side.
+    function _sync(Reading memory r) internal returns (VaultMath.Assets memory a, uint256 exit) {
+        _settled(r.core);
+        a = _assetsOf(r);
+        exit = VaultMath.exitValue(a);
+        if (exit == 0) revert VaultInsolvent();
         bool confirming = drawdownSeenAt != 0 && block.timestamp <= drawdownLastSeenAt + PRICE_CONFIRM_DELAY / 4;
         if (!confirming && block.timestamp >= checkpointAt + DRAWDOWN_WINDOW) {
-            checkpointPrice = price;
+            uint256 p = VaultMath.price(exit, a.supply);
+            checkpointPrice = p;
             checkpointAt = block.timestamp;
-            if (price > peakPrice) peakPrice = price;
-            emit Checkpoint(price);
+            if (p > peakPrice) peakPrice = p;
+            emit Checkpoint(p);
         }
     }
 
@@ -586,20 +615,87 @@ abstract contract OpenVaultBase is IOpenVault, ERC20, Initializable, ReentrancyG
 
     /// @param fromPerp Perp USD moved to spot first. @param total Spot USDC sent to HyperEVM (both 6 decimals).
     function _bridgeUsdcToEvm(uint64 fromPerp, uint64 total) internal {
-        lastFundsRequestBlock = uint64(block.number);
+        (lastFundsRequestBlock, lastFundsRequestAmount) = (uint64(block.number), total);
         if (fromPerp > 0) CoreWriterLib.transferUsdClass(fromPerp, false);
         CoreWriterLib.bridgeToEvm(USDC_TOKEN, uint256(total) * 100, false);
     }
 
-    /// @dev Pays withdrawals in request order, up to `id` (at most `limit`), while HyperEVM holds their USDC. After a
+    /// @dev Asks HyperCore for free USDC (spot minus holds, then withdrawable perp margin) so HyperEVM holds `target`,
+    ///      at most once per block and never while USDC is on its way in (HyperCore's value would fall under it and
+    ///      count it twice), and returns what it asked for. The USDC lands in the next block; a later call pays with
+    ///      it.
+    function _requestFunds(uint256 target) internal returns (uint256) {
+        return _requestFunds(target, true);
+    }
+
+    /// @dev `_requestFunds`; without `sweep` the HIP-3 dexes are left alone (a deposit's request: the main account's
+    ///      free USDC, within a small block's gas; `processWithdrawal` sweeps).
+    function _requestFunds(uint256 target, bool sweep) internal returns (uint256) {
+        if (lastFundsRequestBlock == block.number) return 0;
+        uint256 balance = _cash();
+        if (target <= balance || _settle()) return 0;
+        uint256 spotFree = _spotFree();
+        uint256 amount = Math.min(target - balance, spotFree + PrecompileLib.withdrawable(address(this)));
+        uint256 fromPerp = amount - Math.min(amount, spotFree);
+        if (amount > 0) _bridgeUsdcToEvm(uint64(fromPerp), uint64(amount));
+        emit CoreFundsRequested(msg.sender, uint64(amount));
+        // Still short: free USDC on HIP-3 dexes goes to the main perp dex, for the next request a block later. Not
+        // counted as asked for: HyperCore moves nothing out of a dex whose collateral is not USDC.
+        if (sweep && amount < target - balance) _sweepDexes(target - balance - amount);
+        return amount;
+    }
+
+    /// @dev Sends USDC on HyperEVM not owed to withdrawers to the perp account, counted as in transit from this block,
+    ///      but keeps `liquidityBufferBps` of the NAV on HyperEVM so withdrawals are paid at once, and nothing under
+    ///      the exchange minimum (a send of a few units would open a transit window for nothing; review 10, R10-13).
+    ///      One transit window at a time: sends nothing before `pendingToCoreUntil` of the last send (so deposits
+    ///      every block cannot keep the queue's funds requests waiting on an unseen credit, outside finding #12), nor
+    ///      within `coreCreditBlocks` of USDC leaving HyperCore (the account would show the credit against the
+    ///      debit): the USDC stays on HyperEVM, where the NAV counts it, until a later deposit or `deployToCore`.
+    ///      `core` is the HyperCore account's worth (read once by the caller).
+    function _deployIdle(int256 core) internal returns (uint256 idle) {
+        uint256 out = lastFundsRequestBlock;
+        uint256 window = _creditBlocks();
+        if (block.number < pendingToCoreUntil || (out != 0 && block.number < out + window)) return 0;
+        idle = VaultMath.deployable(idleAssets(), _navAt(core), liquidityBufferBps);
+        if (idle < DUST_USD) return 0;
+        CoreWriterLib.bridgeUsdcToCoreFor(address(this), idle, HLConstants.DEFAULT_PERP_DEX);
+        (pendingToCore, pendingToCoreBlock, pendingCoreBase, _pendingPerpBase) =
+        (idle, block.number, core, _perpValue());
+        pendingToCoreUntil = uint64(block.number + Math.max(window, IN_FLIGHT_FLOOR_BLOCKS));
+        emit DeployedToCore(idle);
+    }
+
+    /*//////////////////////////////////////////////////////////////
+                                 Queue
+    //////////////////////////////////////////////////////////////*/
+
+    /// @dev Sends USDC, or keeps it for `to` to claim if the USDC contract refuses (it can blacklist an address).
+    function _sendOrHold(address to, uint256 amount) internal {
+        (bool ok, bytes memory data) = address(usdc).call(abi.encodeCall(IERC20.transfer, (to, amount)));
+        if (ok && (data.length == 0 || abi.decode(data, (bool)))) return;
+        unclaimed[to] += amount;
+        totalUnclaimed += amount;
+        emit PaymentHeld(to, amount);
+    }
+
+    /// @dev Pays withdrawals in request order, up to `id` (at most `limit`), while HyperEVM holds their USDC, resolving
+    ///      each one's closing round first once its orders have landed (`_resolve`; one that reads the positions per
+    ///      call, for gas, and none while the next is not due: the order of payment is the order of request). After a
     ///      stop no more is coming for them than what is there, so the first unpaid one takes what there is.
     function _payInOrder(uint256 id, uint256 limit) internal {
         uint256 balance = _cash();
         uint256 head = payHead;
         uint256 end = Math.min(_through(id, nextWithdrawalId), head + limit);
+        bool resolvedOne;
         for (; head < end; head++) {
             Withdrawal storage withdrawal = withdrawals[head];
             if (withdrawal.paid) continue;
+            if (!withdrawal.resolved) {
+                if ((resolvedOne && !emergency) || !_resolve(head)) break;
+                resolvedOne = true;
+                if (withdrawal.paid) continue;
+            }
             uint256 assets = withdrawal.assets;
             if (balance < assets) {
                 if (!emergency || balance == 0) break;
@@ -618,29 +714,117 @@ abstract contract OpenVaultBase is IOpenVault, ERC20, Initializable, ReentrancyG
         payHead = head;
     }
 
+    /// @dev The lowest withdrawal not resolved yet (`nextWithdrawalId` when every one is): the only one whose closing
+    ///      round may be out. Everything before `payHead` is paid, so resolved; resolved ones waiting for USDC ahead
+    ///      of it are skipped.
+    function _nextRound() internal view returns (uint256 id) {
+        uint256 next = nextWithdrawalId;
+        for (id = payHead; id < next && withdrawals[id].resolved; id++) {}
+    }
+
     /// @dev One past `id`, at most `next`: the end of a range "up to and including `id`".
     function _through(uint256 id, uint256 next) internal pure returns (uint256) {
         return id < next ? id + 1 : next;
     }
 
-    /// @dev Asks HyperCore for free USDC (spot minus holds, then withdrawable perp margin) so HyperEVM holds `target`,
-    ///      at most once per block, never while a deposit is on its way in nor while a closing cost is measured (it
-    ///      reads the account's USD, and a refused or late transfer could not be told from the closes' cost), and
-    ///      returns what it asked for. The USDC lands in the next block; a later call pays with it.
-    function _requestFunds(uint256 target) internal returns (uint256) {
-        if (lastFundsRequestBlock == block.number || _measuring != 0) return 0;
-        uint256 balance = _cash();
-        if (target <= balance || _settleInFlight()) return 0;
-        uint256 spotFree = _spotFree();
-        uint256 amount = Math.min(target - balance, spotFree + PrecompileLib.withdrawable(address(this)));
-        uint256 fromPerp = amount - Math.min(amount, spotFree);
-        if (amount > 0) _bridgeUsdcToEvm(uint64(fromPerp), uint64(amount));
-        emit CoreFundsRequested(msg.sender, uint64(amount));
-        // Still short: free USDC on HIP-3 dexes goes to the main perp dex, for the next request a block later. Not
-        // counted as asked for: HyperCore moves nothing out of a dex whose collateral is not USDC.
-        if (amount < target - balance) _sweepDexes(target - balance - amount);
-        return amount;
+    /// @dev Records a withdrawal of `burned` shares at exit price `price` owed `assets`, with `feeShares` held for
+    ///      the performance fee, last in the payment order.
+    function _record(uint256 burned, uint256 price, uint256 assets, uint256 feeShares, uint16 maxSlippageBps)
+        internal
+        returns (uint256 id)
+    {
+        id = nextWithdrawalId++;
+        Withdrawal storage withdrawal = withdrawals[id];
+        withdrawal.owner = msg.sender;
+        withdrawal.requestedAt = uint64(block.timestamp);
+        withdrawal.maxSlippageBps = maxSlippageBps;
+        withdrawal.shares = burned;
+        withdrawal.price = price;
+        withdrawal.assets = assets;
+        withdrawal.feeShares = feeShares;
+        pendingBurned += burned;
+        totalOwed += assets;
+        cumOwed += assets;
+        withdrawal.cumAssets = cumOwed;
     }
+
+    /// @dev Resolves withdrawal `id` once its one closing round has landed: reads what filled of the orders it sent
+    ///      (`CoreOrders.filled`, `coreCreditBlocks` after its last call went out, knowledge W5) and keeps that part
+    ///      of its amount, its burned shares, its charge and its performance fee; the rest is cancelled, its shares
+    ///      (burned and fee) go back to the owner and nothing is charged on it (the orders that did not fill left the
+    ///      positions as they were, so there is nothing to undo). A round that sent nothing resolves in full at once.
+    ///      After a stop every unresolved withdrawal is cancelled in full: the stop's closes take over and
+    ///      `distribute` pays its owner with everyone else. Returns false while the round is still going out or its
+    ///      orders may still be landing.
+    function _resolve(uint256 id) internal returns (bool) {
+        Withdrawal storage w = withdrawals[id];
+        uint256 filledNotional;
+        uint256 sentNotional;
+        uint8 reason;
+        if (emergency) {
+            (sentNotional, reason) = (1, RESOLVED_STOPPED);
+            if (_walk.id == id + 1) delete _walk;
+        } else {
+            if (w.sentBlock == 0) return false;
+            Slice[] storage sent = _slices[id];
+            if (sent.length != 0) {
+                if (block.number <= w.sentBlock + _creditBlocks()) return false;
+                (filledNotional, sentNotional) = CoreOrders.filled(sent, w.maxSlippageBps);
+            }
+            reason = RESOLVED_UNFILLED;
+        }
+        _finish(id, VaultMath.resolve(w.assets, w.shares, w.feeShares, filledNotional, sentNotional), reason);
+        return true;
+    }
+
+    /// @dev Books resolution `r` of withdrawal `id` (see `_resolve`).
+    function _finish(uint256 id, VaultMath.Resolution memory r, uint8 reason) internal {
+        Withdrawal storage w = withdrawals[id];
+        uint256 dropped = w.assets - r.assetsKept;
+        pendingBurned -= w.shares;
+        (w.resolved, w.assets, w.shares) = (true, r.assetsKept, r.sharesKept);
+        pendingWithdrawals--;
+        delete _slices[id];
+        if (dropped != 0) {
+            totalOwed -= dropped;
+            cumPaid += dropped;
+        }
+        if (r.assetsKept == 0) w.paid = true;
+        // Past the no-transfer rule and the lock in _update: the shares were the owner's all along.
+        if (r.sharesBack != 0) ERC20._update(address(0), w.owner, r.sharesBack);
+        if (r.feeBack != 0) ERC20._update(address(this), w.owner, r.feeBack);
+        if (r.feeKept != 0) _payPerformanceFee(w.owner, r.feeKept, w.price);
+        emit WithdrawalResolved(
+            id, w.owner, r.filledBps, r.assetsKept, r.sharesBack + r.feeBack, r.filledBps == BPS ? 0 : reason
+        );
+    }
+
+    /// @dev Moves `fee` performance-fee shares the vault holds for `holder`'s withdrawal at exit `price` to the leader
+    ///      and the platform. The holder's own referrer, if any, gets their part of the platform's shares, which they
+    ///      hold as a depositor who bought them at this price would (no exemption: they pay the fee on gains above
+    ///      it). ERC20._update: past the no-transfer rule; the referrer's shares come with no lock or wait, as a
+    ///      trading fee's do (OpenVaultOps._moveTradeFee).
+    function _payPerformanceFee(address holder, uint256 fee, uint256 price) internal {
+        address referrer = _referrerFor(holder);
+        (uint256 referralShares, uint256 platformShares, uint256 leaderShares) =
+            VaultMath.referralSplit(fee, platformFeeShareBps, referralPerfShareBps, referrer != address(0));
+        if (referralShares > 0) {
+            entryPrice[referrer] = _blendedEntry(referrer, referralShares, price);
+            ERC20._update(address(this), referrer, referralShares);
+            _addHolder(referrer);
+            emit ReferralSharesPaid(referrer, holder, referralShares, price);
+        }
+        if (platformShares > 0) {
+            ERC20._update(address(this), feeRouter, platformShares);
+            _addHolder(feeRouter);
+        }
+        ERC20._update(address(this), leader, leaderShares);
+        emit PerformanceFeeTaken(holder, leaderShares, platformShares, price);
+    }
+
+    /*//////////////////////////////////////////////////////////////
+                                Markets
+    //////////////////////////////////////////////////////////////*/
 
     function _registerAgent(address newAgent) internal {
         if (usedAgent[newAgent]) revert AgentReused(newAgent);
@@ -675,7 +859,7 @@ abstract contract OpenVaultBase is IOpenVault, ERC20, Initializable, ReentrancyG
     }
 
     /// @dev Strict mode: puts listed perp `asset` in the active set, so every walk (closes, the stop, the worse-side
-    ///      pricing, the positions hash) reads it; a HIP-3 perp's dex too, where its margin and PnL sit.
+    ///      pricing) reads it; a HIP-3 perp's dex too, where its margin and PnL sit.
     function _activatePerp(uint32 asset) internal {
         _assetState[asset].active = true;
         _active.push(asset);
@@ -734,55 +918,31 @@ abstract contract OpenVaultBase is IOpenVault, ERC20, Initializable, ReentrancyG
         );
     }
 
-    /// @dev Sends USDC on HyperEVM not owed to withdrawers to the perp account, counted as in flight this block, but
-    ///      keeps `liquidityBufferBps` of the NAV on HyperEVM so withdrawals are paid at once. Sends nothing while USDC
-    ///      sent in an earlier block is still on its way in, or within `coreCreditBlocks` of USDC leaving HyperCore:
-    ///      the USDC stays on HyperEVM, where the NAV counts it, until a later deposit or `deployToCore`. Sends in the
-    ///      same block add up against one baseline, since the precompiles show the same account all block.
-    ///      `core` is the HyperCore account's worth (read once by the caller).
-    function _deployIdle(int256 core) internal returns (uint256 idle) {
-        // Nothing goes in while a closing cost is measured: the credit would show in the account's USD it reads.
-        if (_measuring != 0) return 0;
-        bool sameBlock = pendingToCore != 0 && pendingToCoreBlock == block.number;
-        uint256 out = lastFundsRequestBlock;
-        uint256 window = _creditBlocks();
-        if (!sameBlock && (_settleInFlightAt(core) || (out != 0 && block.number < out + window))) return 0;
-        idle = idleAssets();
-        if (liquidityBufferBps > 0 && idle > 0) {
-            int256 nav = _netAssetsAt(core);
-            uint256 keep = nav > 0 ? uint256(nav) * liquidityBufferBps / BPS : 0;
-            idle = idle > keep ? idle - keep : 0;
-        }
-        if (idle == 0) return 0;
-        CoreWriterLib.bridgeUsdcToCoreFor(address(this), idle, HLConstants.DEFAULT_PERP_DEX);
-        if (!sameBlock) {
-            (pendingCoreBase, _pendingPerpBase) = (core, _perpValue());
-            pendingToCoreUntil = uint64(block.number + Math.max(window, IN_FLIGHT_FLOOR_BLOCKS));
-        }
-        pendingToCore += idle;
-        pendingToCoreBlock = block.number;
-        emit DeployedToCore(idle);
-    }
-
     function _bridgeHypeForGas(uint256 amount) internal {
         CoreWriterLib.bridgeToCore(HLConstants.hypeTokenIndex(), amount);
         emit CoreGasFunded(amount);
     }
 
+    /*//////////////////////////////////////////////////////////////
+                             Shares, fees
+    //////////////////////////////////////////////////////////////*/
+
     /// @dev Locked shares do not move; the leader cannot drop below the minimum share by moving or burning shares.
     ///      After a stop shares leave only through `distribute`, which pays every holder at one price. The fees paid
-    ///      in shares (the performance fee in the withdrawal, OpenVaultQueue._payPerformanceFee; a strict vault's
-    ///      trading fee in the order, OpenVaultOps._chargeTradeFee) move with ERC20._update, past these checks: a fee
-    ///      is not its payer cashing out, and the trading fee keeps the minimum share by its own count.
+    ///      in shares (the performance fee held and then moved by a withdrawal's resolution, `_payPerformanceFee`; a
+    ///      strict vault's trading fee in the order, OpenVaultOps._chargeTradeFee) and the shares a resolution gives
+    ///      back move with ERC20._update, past these checks: a fee is not its payer cashing out, and the trading fee
+    ///      keeps the minimum share by its own count.
     function _update(address from, address to, uint256 value) internal override {
         if (from != address(0) && block.timestamp < lockedUntil[from]) revert SharesLocked(lockedUntil[from]);
         // As on Hyperliquid's vaults, shares are not a token people pass around: one could otherwise net a loss against
         // another holder's gain, or hand shares to the leader (who pays no fee) to skip it.
         if (from != address(0) && to != address(0)) revert SharesNotTransferable();
         super._update(from, to, value);
-        if (from == leader && minLeaderShareBps > 0 && balanceOf(leader) * BPS < totalSupply() * minLeaderShareBps) {
-            revert LeaderShareTooLow(minLeaderShareBps);
-        }
+        if (
+            from == leader && minLeaderShareBps > 0
+                && balanceOf(leader) * BPS < (totalSupply() + pendingBurned) * minLeaderShareBps
+        ) revert LeaderShareTooLow(minLeaderShareBps);
     }
 
     /// @dev Adds `holder` to the list the distribution after a stop pays.
@@ -794,16 +954,7 @@ abstract contract OpenVaultBase is IOpenVault, ERC20, Initializable, ReentrancyG
 
     /// @dev `holder`'s average entry price after buying `shares` at `price`.
     function _blendedEntry(address holder, uint256 shares, uint256 price) internal view returns (uint256) {
-        uint256 held = balanceOf(holder);
-        return Math.mulDiv(held, entryPrice[holder], held + shares) + Math.mulDiv(shares, price, held + shares);
-    }
-
-    /// @dev Shares of a withdrawal of `shares` at `price` that go to the leader and the platform: performanceFeeBps of
-    ///      the holder's gain above their entry price. The leader and the platform pay none on their own shares.
-    function _performanceFeeShares(address holder, uint256 shares, uint256 price) internal view returns (uint256) {
-        uint256 entry = entryPrice[holder];
-        if (performanceFeeBps == 0 || price <= entry || holder == leader || holder == feeRouter) return 0;
-        return Math.mulDiv(shares, (price - entry) * performanceFeeBps, price * BPS);
+        return VaultMath.blendedEntry(balanceOf(holder), entryPrice[holder], shares, price);
     }
 
     /// @dev Whom a platform fee paid by `payer` is shared with: their own active referrer (the router's binding, for
@@ -828,11 +979,6 @@ abstract contract OpenVaultBase is IOpenVault, ERC20, Initializable, ReentrancyG
         return block.timestamp < leaderReferrerUntil ? leaderReferrer : address(0);
     }
 
-    /// @dev `referrer`'s part of a platform fee `fee` (0 for nobody): `shareBps` of it, taken out of it.
-    function _referralPart(address referrer, uint256 fee, uint256 shareBps) internal pure returns (uint256) {
-        return referrer == address(0) ? 0 : fee * shareBps / BPS;
-    }
-
     /// @dev Sends `amount` USDC of a `kind` platform fee that `payer` paid to the ReferralRouter and credits it to
     ///      `referrer` there. Returns what was credited: 0 if the USDC contract refused the transfer to the router (it
     ///      can blacklist an address), when the whole fee stays the platform's, so a refused router can hold up
@@ -844,31 +990,19 @@ abstract contract OpenVaultBase is IOpenVault, ERC20, Initializable, ReentrancyG
         return amount;
     }
 
-    /// @dev Share price from the NAV now (0 if nothing is left). Before activation it is the price activation will
-    ///      set, which the first deposit gets: the account fee HyperCore took from the seed is the leader's (see
-    ///      `_activate`).
-    function _livePrice() internal view returns (uint256) {
-        int256 nav = _netAssets();
-        if (nav <= 0) return 0;
-        uint256 supply = totalSupply();
-        if (!activated && Math.mulDiv(uint256(nav), PRICE_SCALE, INITIAL_PRICE) < supply) return INITIAL_PRICE;
-        return Math.mulDiv(uint256(nav), PRICE_SCALE, supply);
-    }
+    /*//////////////////////////////////////////////////////////////
+                                Emergency
+    //////////////////////////////////////////////////////////////*/
 
     /// @dev Price band of an emergency closing step: narrow at first, wider with time up to the maximum.
     function _emergencyBand() internal view returns (uint256) {
-        return Math.min(
-            EMERGENCY_BAND_START_BPS + (block.timestamp - emergencyAt) * EMERGENCY_BAND_PER_HOUR_BPS / 1 hours,
-            EMERGENCY_PRICE_BAND_BPS
-        );
+        return VaultMath.emergencyBand(block.timestamp - emergencyAt);
     }
 
     /// @dev Stops the vault for good: no deposits, withdrawal requests, orders or new API keys; the key is revoked.
     function _enterEmergency(uint8 reason) internal {
         emergency = true;
         emergencyAt = uint64(block.timestamp);
-        // The leader's stop is leader activity: a closing cost measured across it cannot be told (_settleCost).
-        if (reason == EMERGENCY_LEADER) lastOrderBlock = uint64(block.number);
         if (mode == TradingMode.Agent) _revokeAgent();
         emit EmergencyTriggered(msg.sender, reason);
     }
@@ -888,90 +1022,5 @@ abstract contract OpenVaultBase is IOpenVault, ERC20, Initializable, ReentrancyG
             );
         } while (usedAgent[fresh]);
         _registerAgent(fresh);
-    }
-
-    /// @dev Records a withdrawal owed `assets` to `owner`, last in the payment order.
-    function _record(address owner, uint256 shares, uint256 price, uint256 assets) internal returns (uint256 id) {
-        id = nextWithdrawalId++;
-        Withdrawal storage withdrawal = withdrawals[id];
-        withdrawal.owner = owner;
-        withdrawal.requestedAt = uint64(block.timestamp);
-        withdrawal.shares = shares;
-        withdrawal.price = price;
-        withdrawal.assets = assets;
-        totalOwed += assets;
-        cumOwed += assets;
-        withdrawal.cumAssets = cumOwed;
-    }
-
-    /// @dev Settles the closing-cost measurement in progress if it can: nothing leaves HyperCore while one runs. After a
-    ///      stop the slot frees once its cost is settled, even if the round's rest never goes out (the stop closes it):
-    ///      a round kept unmeasured before it was out would otherwise hold it until someone sent its last chunk, and
-    ///      no funds request, so no `distribute` round, could bring HyperCore's USDC over.
-    function _settleOpen() internal {
-        uint256 open = _measuring;
-        if (open == 0) return;
-        _settleCost(open - 1);
-        if (emergency && _closeCost[open - 1].held == 0) _measuring = 0;
-    }
-
-    /// @dev Settles what withdrawal `id` held back for closing (if anything): its closes' actual cost stays in the
-    ///      vault and the rest is owed back to its owner as a new withdrawal record. The cost is measured over the
-    ///      whole first round, however many calls it took, and only while nothing but its own orders changed the
-    ///      account: from the baseline before its first call, the account's USD where its orders add it
-    ///      (`CoreValuation.roundCost`: realised USD of every perp dex with HyperCore vault equity for perp closes,
-    ///      spot USDC for token sales, all as of a block's start) must have grown by what its orders add at their send
-    ///      blocks' prices, less the cost, and by no more (USDC someone sent keeps the fixed estimate; a place its
-    ///      orders do not add to is not read); every perp position and token balance
-    ///      must be exactly where its orders, filled in full, leave them; no strict order or leader USD move came
-    ///      within `coreCreditBlocks` before the baseline or since, nor any other close or stop step (`closeSends`
-    ///      counted from the baseline, before, between or after the round's own calls), funds request or deposit to
-    ///      HyperCore; and no funding hour has passed (funding is paid every hour, knowledge M6). Only one
-    ///      measurement runs at a time (`_measuring`), and while it does no other withdrawal's closes, no funds
-    ///      request and no deposit go out, so only the leader, the stop, a funding hour, a partial fill or a token
-    ///      someone sends can spoil it. A window that cannot be measured keeps one fixed estimate (`keep`) from
-    ///      every withdrawer alike; a round that sent nothing keeps nothing. Returns whether it settled.
-    function _settleCost(uint256 id) internal returns (bool) {
-        CloseCost storage hold = _closeCost[id];
-        uint256 held = hold.held;
-        if (held == 0) return false;
-        uint256 sentBlock = hold.sentBlock;
-        // A round with more to send settles only after a stop (whose closes spoil its window anyway).
-        if (sentBlock >= SENDING && sentBlock != UNMEASURED && !emergency) return false;
-        uint256 cost = sentBlock == 0 ? 0 : hold.keep;
-        if (sentBlock != 0 && sentBlock < SENDING) {
-            if (block.number == sentBlock) return false;
-            uint256 window = _creditBlocks();
-            uint256 base = hold.baseBlock;
-            if (
-                lastOrderBlock + window < base && closeSends == hold.closeSends && lastFundsRequestBlock < base
-                    && pendingToCoreBlock < base && block.timestamp / 1 hours == hold.sentAt / 1 hours
-            ) {
-                if (CoreOrders.positionsHash(_active, _trackedSpots) == hold.positions) {
-                    // -1: USDC its orders cannot explain arrived; it keeps the fixed estimate.
-                    int256 spent = CoreValuation.roundCost(hold, _perpDexes, _coreVaults);
-                    if (spent >= 0) cost = Math.min(uint256(spent), held);
-                    _landedThrough = uint64(sentBlock);
-                } else if (block.number < sentBlock + window) {
-                    // The orders may still be on their way (knowledge W5): measure later.
-                    return false;
-                }
-            }
-        }
-        // The slot frees once the round is out too (or at once after a stop), so no later close of it lands in the
-        // next measurement's window.
-        if (_measuring == id + 1 && (emergency || _restClosedInRound[id] == withdrawals[id].round)) _measuring = 0;
-        delete _closeCost[id];
-        totalOwed -= held;
-        totalHeld -= held;
-        uint256 refund = held - cost;
-        uint256 refundId;
-        if (refund > 0) {
-            Withdrawal storage withdrawal = withdrawals[id];
-            refundId = _record(withdrawal.owner, 0, withdrawal.price, refund);
-            withdrawals[refundId].tried = true;
-        }
-        emit CloseCostSettled(id, cost, refund, refundId);
-        return true;
     }
 }

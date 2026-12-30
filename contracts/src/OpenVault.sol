@@ -10,11 +10,11 @@ import {HLConstants} from "@hyper-evm-lib/src/common/HLConstants.sol";
 
 import {IOpenVaultCore} from "./interfaces/IOpenVault.sol";
 import {CoreOrders} from "./libraries/CoreOrders.sol";
-import {CoreValuation} from "./libraries/CoreValuation.sol";
+import {VaultMath} from "./libraries/VaultMath.sol";
 import {
     AssetState,
-    CloseCost,
     PlatformParams,
+    Reading,
     TrackedSpot,
     TradingMode,
     VaultParams,
@@ -28,12 +28,13 @@ import {OpenVaultBase} from "./OpenVaultBase.sol";
 /// @notice A pooled trading vault whose funds live on its own HyperCore account (same address as this contract).
 ///         Depositors hold ERC-20 shares. The leader can trade the account but has no way to withdraw it:
 ///         funds leave HyperCore only through this contract, pro rata to shares.
-/// @dev Deployed as an EIP-1167 clone by VaultFactory. Deposits and withdrawals are priced at once at the live share
-///      price (NAV read from HyperCore precompiles); a withdrawal closes its share of every position, and each is paid
-///      once the USDC is on HyperEVM. Withdrawals and the distribution after a stop are forwarded to OpenVaultQueue,
-///      the leader and trading functions to OpenVaultOps, the stop, recovery, `prune`, `reactivate`,
-///      `approveBuilder` and the leader's changes to what the NAV counts to OpenVaultStop, and deposits and the distribution after a stop to OpenVaultHolders (all
-///      shared by every vault), by DELEGATECALL; their code is there.
+/// @dev Deployed as an EIP-1167 clone by VaultFactory. Deposits and withdrawals are priced at once from one asset
+///      function read from HyperCore precompiles (ARCHITECTURE.md, "One model"; the formulas in VaultMath); a
+///      withdrawal closes its share of every position once, at the band its owner chose, and is paid once the USDC is
+///      on HyperEVM. Withdrawals are forwarded to OpenVaultQueue, the leader and trading functions to OpenVaultOps,
+///      the stop, recovery, `prune`, `reactivate`, `approveBuilder` and the leader's changes to what the NAV counts
+///      to OpenVaultStop, and deposits and the distribution after a stop to OpenVaultHolders (all shared by every
+///      vault), by DELEGATECALL; their code is there.
 contract OpenVault is OpenVaultBase, IOpenVaultCore {
     using SafeERC20 for IERC20;
 
@@ -41,7 +42,7 @@ contract OpenVault is OpenVaultBase, IOpenVaultCore {
     ///         clone forwards to the same one.
     address public immutable OPS;
 
-    /// @notice Shared OpenVaultQueue the withdrawal and distribution functions run in.
+    /// @notice Shared OpenVaultQueue the withdrawal functions run in.
     address public immutable QUEUE;
 
     /// @notice Shared OpenVaultStop the stop and recovery functions (and `prune`, `reactivate`, `approveBuilder`) run
@@ -83,7 +84,6 @@ contract OpenVault is OpenVaultBase, IOpenVaultCore {
         closeFeeBps = params.closeFeeBps;
         minLeaderShareBps = params.minLeaderShareBps;
         maxDrawdownBps = params.maxDrawdownBps;
-        closeSlippageBps = params.closeSlippageBps;
         priceBandBps = params.priceBandBps;
         maxOrderNotionalBps = params.maxOrderNotionalBps;
         lockupSeconds = params.lockupSeconds;
@@ -135,15 +135,16 @@ contract OpenVault is OpenVaultBase, IOpenVaultCore {
                        Deposits and withdrawals
     //////////////////////////////////////////////////////////////*/
 
-    /// @notice Takes `assets` USDC and mints shares at once at the deposit price, minus the leader's entry fee (which
-    ///         stays in the vault); the platform's fee goes to the FeeRouter. The deposit price is the live share price
-    ///         with held perps (strict mode) valued at the side worse for the depositor: longs at the higher of mark
-    ///         and oracle, shorts at the lower (`quotePrices`). Reverts above `maxPrice` (the second argument, 18
-    ///         decimals). The shares are locked for `lockupSeconds`, and for the platform's `coreCreditBlocks` in any
-    ///         case. The USDC first pays withdrawals waiting for theirs, then goes to the perp account as margin,
-    ///         except `liquidityBufferBps` of the NAV kept on HyperEVM (and all of it within `coreCreditBlocks` of
-    ///         USDC leaving HyperCore). Reverts `NotReady` while USDC sent to HyperCore in an earlier block does not
-    ///         show there yet; so does `withdraw`.
+    /// @notice Takes `assets` USDC and mints shares at once at the entry price, minus the leader's entry fee (which
+    ///         stays in the vault); the platform's fee goes to the FeeRouter. The entry price is the share price with
+    ///         held perps (strict mode) valued at the side worse for the depositor: longs at the higher of mark and
+    ///         oracle, shorts at the lower (`quotePrices`). Reverts above `maxPrice` (the second argument, 18
+    ///         decimals), below the platform's `minWithdrawal` (the smallest deposit too), and `NotReady` while USDC
+    ///         sent to HyperCore in an earlier block does not show there yet (so does `withdraw`). The shares are
+    ///         locked for `lockupSeconds`, and for the platform's `coreCreditBlocks` in any case. The USDC first pays
+    ///         withdrawals waiting for theirs, then goes to the perp account as margin, except `liquidityBufferBps` of
+    ///         the NAV kept on HyperEVM, and all of it while USDC sent earlier may still be on its way (one send at a
+    ///         time, at most once per credit window) or within `coreCreditBlocks` of USDC leaving HyperCore.
     function deposit(uint256, uint256) external returns (uint256) {
         _delegate(HOLDERS);
     }
@@ -169,28 +170,34 @@ contract OpenVault is OpenVaultBase, IOpenVaultCore {
         _delegate(HOLDERS);
     }
 
-    /// @notice Burns `shares` and fixes the USDC owed at once, at the withdrawal price: the live share price with held
-    ///         perps (strict mode) valued at the side worse for the leaver, longs at the lower of mark and oracle,
-    ///         shorts at the higher (`quotePrices`). First `performanceFeeBps` of the caller's gain above their entry
-    ///         price (`entryPrice`) moves to the leader and the platform as shares, as on Hyperliquid's vaults; the
-    ///         rest is burned. Every withdrawal closes its share of every position (a strict vault its own active
-    ///         markets, in this call when they are at most CLOSES_PER_CALL, otherwise through `processWithdrawal` and
-    ///         `closeFor`; an Agent-mode vault `markets`, the perp markets with positions; slices under the exchange's
-    ///         10 USD minimum are skipped and not charged; slices are sized on the shares burned, after the performance
-    ///         fee) and pays `closeFeeBps` of the slices it sends, kept by the vault. A strict vault also holds back the
-    ///         worst case (`closeSlippageBps` + the platform's taker fee on that notional) and keeps only what its
-    ///         round's perp closes and token sales actually cost against their send blocks' mark and oracle, measured
-    ///         over all the round's calls (one measurement runs at a time and waits for a quiet account, so its closes
-    ///         may wait a few blocks); a round that cannot be measured keeps one fixed estimate, half the worst case and
-    ///         at most 5% of the withdrawal, from everyone alike. The rest is owed back as a later withdrawal record
-    ///         (`processWithdrawal` settles it; `closeCost` shows the state). An Agent-mode vault charges the taker fee
-    ///         instead. Reverts below the platform's `minWithdrawal` (unless it takes all the caller's shares), below
-    ///         `minAssets` (the second argument), while the shares are locked or the caller's last deposit is within
-    ///         `coreCreditBlocks`, while the vault is worth nothing at the leaver's side (`VaultInsolvent`, as a deposit
-    ///         then), or after a stop (`distribute` pays everyone then). Paid in the same call as far as HyperEVM holds
-    ///         the USDC (it pays at most 3 queued withdrawals, 1 when it sends its whole round itself); otherwise the
-    ///         USDC is asked from HyperCore and `processWithdrawal` (anyone, a block later) pays it, in request order.
-    function withdraw(uint256, uint256, uint32[] calldata) external returns (uint256) {
+    /// @notice Burns `shares` and fixes the USDC owed at once, at the exit price: the share price with held perps
+    ///         (strict mode) valued at the side worse for the leaver, longs at the lower of mark and oracle, shorts at
+    ///         the higher, and without the tracked token value no sale can take (`quotePrices`). First
+    ///         `performanceFeeBps` of the caller's gain above their entry price (`entryPrice`) is set aside as shares
+    ///         for the leader and the platform, as on Hyperliquid's vaults; the rest is burned. Every withdrawal
+    ///         closes its share of every position once (a strict vault its own active markets, in this call when they
+    ///         are at most CLOSES_PER_CALL, otherwise through anyone's `processWithdrawal`; an Agent-mode vault
+    ///         `markets`, the perp markets with positions, sorted) with reduce-only IOCs at no worse than
+    ///         `maxSlippageBps` (the third argument, the caller's choice within MIN_WITHDRAW_SLIPPAGE_BPS and
+    ///         MAX_WITHDRAW_SLIPPAGE_BPS) off the worse of mark and oracle, and pays a fixed closing charge, kept by
+    ///         the vault: `maxSlippageBps` + the platform's taker fee + `closeFeeBps` on its whole share of the
+    ///         positions (slices under the exchange's 10 USD minimum are not sent and stay with the holders who
+    ///         remain, paid for as if closed). Closes go out in request order, one withdrawal's at a time: this one's
+    ///         round is sent in this call when no earlier withdrawal is unresolved, else by the next
+    ///         `processWithdrawal` or `withdraw` once the one ahead has resolved (what filled is read from the
+    ///         positions, so two rounds out at once would be read as each other's). Once the closes have landed
+    ///         (`coreCreditBlocks` after they went out) the next `processWithdrawal` resolves the withdrawal: what filled is paid at the fixed price, the rest
+    ///         is cancelled, its shares (the fee's too) go back to the caller and nothing is charged on it
+    ///         (`WithdrawalResolved`); the caller may then withdraw again, with a wider band. Reverts below the
+    ///         platform's `minWithdrawal` (unless it takes all the caller's shares), below `minAssets` (the second
+    ///         argument), while the shares are locked or the caller's last deposit is within `coreCreditBlocks`,
+    ///         while another withdrawal's closing round is partly out (`NotReady`), while the vault is worth nothing
+    ///         at the leaver's side (`VaultInsolvent`, as a deposit then), or after a stop (`distribute` pays everyone
+    ///         then; a withdrawal not resolved by the stop is cancelled and its owner paid like everyone else). Paid
+    ///         in the same call as far as HyperEVM holds the USDC (it pays at most 3 queued withdrawals, 1 when it
+    ///         sends its whole round itself); otherwise the USDC is asked from HyperCore and `processWithdrawal`
+    ///         (anyone, a block later) pays it, in request order.
+    function withdraw(uint256, uint256, uint16, uint32[] calldata) external returns (uint256) {
         _delegate(QUEUE);
     }
 
@@ -209,31 +216,14 @@ contract OpenVault is OpenVaultBase, IOpenVaultCore {
     //////////////////////////////////////////////////////////////*/
 
     /// @notice Finishes withdrawal `id` as far as it can; anyone can call it, no signature of the withdrawer's needed.
-    ///         First settles what it held back for closing (a refund becomes a new withdrawal record), then pays
-    ///         withdrawals in request order up to `id` while HyperEVM holds the USDC (MAX_PER_CALL of them, 3 when the
-    ///         call may also go on with a closing round, its own or the one it is redirected to, or settle a
-    ///         measurement). A strict vault's closing round that needs more calls, or that waited, goes on (at most
-    ///         CLOSES_PER_CALL orders per call, paid or not); while another withdrawal's round holds the closing-cost
-    ///         measurement (`measuring`) or is partly sent, the call sends that round's next chunk instead. If USDC is
-    ///         still missing it closes what free USDC can no longer cover (a strict vault its own markets, with no list
-    ///         needed; an Agent-mode vault `markets`, the perp markets with positions) and asks HyperCore for free USDC
-    ///         (never while a measurement runs), which a later call pays out. Does nothing, without an error, if it is
-    ///         paid.
-    function processWithdrawal(uint256, uint32[] calldata) external {
-        _delegate(QUEUE);
-    }
-
-    /// @notice Closes withdrawal `id`'s share of the positions (a strict vault's own active markets and tokens, in list
-    ///         order, whatever is listed: a call stops at its CLOSES_PER_CALL-th order or after looking at 16 markets;
-    ///         an Agent-mode vault's listed ones, as many per call as fit in a block) and of tracked spot and HyperCore
-    ///         vault balances; anyone can call it (also once the withdrawal is paid), and the withdrawal has already
-    ///         paid for it. Each market is closed once per round, and a call goes on with the round where the last one
-    ///         stopped (so does `processWithdrawal`; while another withdrawal's round holds the measurement or is partly
-    ///         sent, with that one: one strict round is partly sent at a time). When every one is done and USDC is still
-    ///         missing the platform's `closeRetryDelay` after the round's last call, and `coreCreditBlocks` after the
-    ///         vault's last close, and its own measurement is settled, the next call starts a new round sized to what is
-    ///         missing, with the price band widened by `closeSlippageBps`.
-    function closeFor(uint256, uint32[] calldata) external {
+    ///         A strict closing round partly out (any withdrawal's) goes on first, at most CLOSES_PER_CALL orders per
+    ///         call; otherwise the round of the lowest unresolved withdrawal if it has not gone out yet (closes go out
+    ///         in request order, one withdrawal's at a time). Then it pays withdrawals in
+    ///         request order up to `id` while HyperEVM holds the USDC (MAX_PER_CALL of them, 3 when the call sent a
+    ///         chunk), resolving each one's round once its closes have landed (what filled is paid, the rest cancelled
+    ///         and its shares returned, `WithdrawalResolved`), and asks HyperCore for the free USDC the queue still
+    ///         needs, which a later call pays out. Does nothing, without an error, if it is paid.
+    function processWithdrawal(uint256) external {
         _delegate(QUEUE);
     }
 
@@ -325,11 +315,10 @@ contract OpenVault is OpenVaultBase, IOpenVaultCore {
     ///         position, a token worth less than 10 USD at its oracle), no resting order on it is counted and no order
     ///         or cancel on it is newer than the platform's `coreCreditBlocks`, and never newer than
     ///         PRUNE_FLOOR_BLOCKS; a token also only while no spot buy of any token rests (no USDC on hold) and no
-    ///         sell of it rests (none of it on hold); for a HIP-3 market, also its dex
-    ///         once no perp of it is active, it holds no position and less than 10 USD, and no USDC move to or from it
-    ///         is that recent. Neither a token nor a HIP-3 dex is pruned while a closing-cost measurement runs (the
-    ///         measurement reads them), and no market while a closing round is partly sent (its calls go on by list
-    ///         position; anyone can send its rest with `closeFor`).
+    ///         sell of it rests (none of it on hold); for a HIP-3 market, also its dex once no perp of it is active, it
+    ///         holds no position and less than 10 USD, and no USDC move to or from it is that recent. No market is
+    ///         pruned while a closing round is partly sent (its calls go on by list position; anyone can send its
+    ///         rest with `processWithdrawal`).
     function prune(uint32) external {
         _delegate(STOP);
     }
@@ -339,8 +328,8 @@ contract OpenVault is OpenVaultBase, IOpenVaultCore {
     ///         a token balance worth at least 10 USD at its oracle (a buy that filled after a prune, or tokens sent to
     ///         the account), so the NAV, withdrawals, the stop and the worse-side pricing see it again. Works after a
     ///         stop and past MAX_ACTIVE (a token past MAX_ACTIVE only if worth at least 1% of the NAV, otherwise
-    ///         `TooManyOpen`: anyone can send tokens); waits (`NotReady`) while a closing-cost measurement runs (except
-    ///         after a stop) and while a deposit HyperCore does not show yet is in flight. Reverts `MarketNotAllowed`
+    ///         `TooManyOpen`: anyone can send tokens); waits (`NotReady`) while a deposit HyperCore does not show yet
+    ///         is in flight. Reverts `MarketNotAllowed`
     ///         for an unlisted market, `NothingToClose` if it is active, flat or dust.
     function reactivate(uint32) external {
         _delegate(STOP);
@@ -360,8 +349,8 @@ contract OpenVault is OpenVaultBase, IOpenVaultCore {
     }
 
     /// @notice Counts another perp dex (HIP-3) in the NAV (a strict vault: a dex of its markets). Leader only. Waits
-    ///         (`NotReady`) while a deposit HyperCore does not show yet is in flight or a closing cost is measured, as
-    ///         do `trackSpot`, `trackCoreVault` and `recover`.
+    ///         (`NotReady`) while a deposit HyperCore does not show yet is in flight, as do `trackSpot`,
+    ///         `trackCoreVault` and `recover`.
     /// @dev Reads the dex once, so one that does not exist reverts here instead of breaking every later NAV read.
     function addPerpDex(uint32) external {
         _delegate(STOP);
@@ -422,18 +411,18 @@ contract OpenVault is OpenVaultBase, IOpenVaultCore {
         _delegate(STOP);
     }
 
-    /// @notice After a stop anyone pays the holders, in rounds. First it settles up to 3 closing costs withdrawals
-    ///         still hold back (in request order; the stop spoiled their windows, so each keeps the fixed estimate, or
-    ///         nothing if its round sent nothing) and the refunds join the queue, so `distribute` calls alone resolve
-    ///         every hold. Withdrawals requested before the stop are paid first at their fixed amounts (the first
-    ///         unpaid one takes what there is); a call that settled or paid any of these does not revert even while
-    ///         positions are still open before the first round (it returns 0 instead of `PositionsOpen`). Once the last
-    ///         round has reached every holder, a call asks HyperCore for its free USDC and starts a new round with the
-    ///         USDC on HyperEVM nobody is owed, shared over all shares (`paidPerShare`); the first round waits until
-    ///         nothing above dust (10 USD) is left to close, later ones need at least 10 USDC. Each call pays up to
-    ///         `maxHolders` holders their part of every round so far, less the performance fee on their own gain (paid
-    ///         to the leader and the platform). Shares are not burned. USDC asked for lands a block later, so call
-    ///         again after a call that paid nothing.
+    /// @notice After a stop anyone pays the holders, in rounds. First it cancels withdrawals the stop found unresolved
+    ///         (up to 10 per call, in request order: their shares go back to their owners, who are paid here with
+    ///         everyone else) and pays the withdrawals requested before the stop at their fixed amounts, in request
+    ///         order (the first unpaid one takes what there is); a call that cancelled or paid any does not revert
+    ///         even while positions are still open before the first round (it returns 0 instead of `PositionsOpen`).
+    ///         Every call asks HyperCore for its free USDC. Once the last round has reached every holder, a call
+    ///         starts a new round with the USDC on HyperEVM nobody is owed, shared over all shares (`paidPerShare`);
+    ///         the first round waits until nothing above dust (10 USD) is left to close and no withdrawal is
+    ///         unresolved, later ones need at least 10 USDC. Each call pays up to `maxHolders` holders their part of
+    ///         every round so far, less the performance fee on their own gain (paid to the leader and the platform,
+    ///         `DistributionFeePaid`). Shares are not burned. USDC asked for lands a block later, so call again after
+    ///         a call that paid nothing.
     function distribute(uint256) external returns (uint256) {
         _delegate(HOLDERS);
     }
@@ -482,35 +471,33 @@ contract OpenVault is OpenVaultBase, IOpenVaultCore {
                                 Views
     //////////////////////////////////////////////////////////////*/
 
-    /// @notice Live net assets in USDC units: HyperEVM USDC not owed to anyone plus the HyperCore account value.
+    /// @notice Live net assets in USDC units: A = USDC on HyperEVM not reserved or owed, plus USDC on its way to
+    ///         HyperCore, plus the HyperCore account value at the mark (ARCHITECTURE.md, "One model").
     /// @dev Reverts if any precompile read fails: an unreadable balance is never counted as zero.
     function netAssets() external view returns (int256) {
-        return _netAssets();
+        return _navAt(_coreValue());
     }
 
-    /// @notice Live share price, USDC per share with 18 decimals. A holder's withdrawal pays the performance fee on
-    ///         their own gain from it (`entryPrice`).
+    /// @notice Live share price, USDC per share with 18 decimals (A over the supply; before activation the price
+    ///         activation sets). A holder's withdrawal pays the performance fee on their own gain from it
+    ///         (`entryPrice`).
     function sharePrice() external view returns (uint256) {
         return _livePrice();
     }
 
-    /// @notice What a deposit and a withdrawal would be priced at now (USDC per share, 18 decimals; 0 if nothing is
-    ///         left, or while the vault is worth nothing at the leaver's side, when both revert), before the entry and
-    ///         performance fees: the live share price with held perps valued at the side
-    ///         worse for the person entering (longs at the higher of mark and oracle, shorts at the lower) or leaving
-    ///         (the other way round), for a deposit the closing costs held back from withdrawals counted, and for a
-    ///         withdrawal the tracked token balances no sale can take (whole lots under the exchange's 10 USD
-    ///         minimum, the sub-lot rest) left out. The site sets `maxPrice` and `minAssets` from it; `sharePrice`
-    ///         (at the mark) is what the drawdown stop reads.
+    /// @notice What a deposit and a withdrawal would be priced at now (USDC per share, 18 decimals; (0, 0) while the
+    ///         vault is worth nothing at the leaver's side, when both revert), before the entry and performance fees:
+    ///         the share price with held perps valued at the side worse for the person entering (longs at the higher
+    ///         of mark and oracle, shorts at the lower) or leaving (the other way round), and for a withdrawal the
+    ///         tracked token balances no sale can take (whole lots under the exchange's 10 USD minimum, the sub-lot
+    ///         rest) left out: the entry and exit sides of the one asset function. Before activation both are the
+    ///         price activation sets (INITIAL_PRICE), as `sharePrice` and the first deposit. The site sets `maxPrice`
+    ///         and `minAssets` from it; `sharePrice` (at the mark) is what the drawdown stop reads.
     function quotePrices() external view returns (uint256 depositPrice, uint256 withdrawalPrice) {
-        int256 nav = _netAssets();
-        if (nav <= 0) return (0, 0);
-        uint256 supply = totalSupply();
-        (uint256 up, uint256 down) = CoreValuation.quoteSkew(_active, _trackedSpots);
-        // Neither side trades while the vault is worth nothing at the side worse for a leaver (both revert).
-        if (uint256(nav) <= down) return (0, 0);
-        depositPrice = Math.mulDiv(uint256(nav) + totalHeld + up, PRICE_SCALE, supply);
-        withdrawalPrice = Math.mulDiv(uint256(nav) - down, PRICE_SCALE, supply);
+        VaultMath.Assets memory a = _assetsOf(_read());
+        uint256 exit = VaultMath.exitValue(a);
+        if (exit == 0) return (0, 0);
+        return (_priceOf(VaultMath.entryValue(a), a.supply), _priceOf(exit, a.supply));
     }
 
     /// @notice Everyone who ever held shares: what `distribute` goes through after a stop (`distributeCursor` of them
@@ -524,23 +511,6 @@ contract OpenVault is OpenVaultBase, IOpenVaultCore {
         return withdrawals[id];
     }
 
-    /// @notice Strict mode: what withdrawal `id` holds back for its closes until measured (`held`, USDC; 0: nothing
-    ///         held, or settled: see CloseCostSettled for the refund record), what an unmeasured round keeps (`keep`),
-    ///         and its state in `sentBlock`: 2^64-2 waits to go out (its first call takes the measurement once the
-    ///         account is quiet), 2^64-3 is going out call by call, 2^64-1 cannot be measured (keeps `keep`), any other
-    ///         value the block its last call went out (measured from the next block, within `coreCreditBlocks`).
-    ///         `vault.measuring()` tells whose round holds the measurement.
-    function closeCost(uint256 id) external view returns (CloseCost memory) {
-        return _closeCost[id];
-    }
-
-    /// @notice Strict mode: id + 1 of the withdrawal whose closing round holds the closing-cost measurement (0: none).
-    ///         While it does, no funds request or deposit goes to HyperCore and other rounds wait; any
-    ///         `processWithdrawal` or `closeFor` call sends its next chunk.
-    function measuring() external view returns (uint256) {
-        return _measuring;
-    }
-
     /// @notice Strict-mode listed markets and what the NAV counts: perp dexes, spot tokens and HyperCore vaults.
     function lists() external view returns (uint32[] memory, uint32[] memory, TrackedSpot[] memory, address[] memory) {
         return (_markets, _perpDexes, _trackedSpots, _coreVaults);
@@ -551,16 +521,11 @@ contract OpenVault is OpenVaultBase, IOpenVaultCore {
         return (_active, _assetState[asset]);
     }
 
-    /// @notice The last closing round of withdrawal `id` that closed market `asset` (spot tokens as 10000 + spot
-    ///         index; 0: none), and whether its current round has gone out in full (no more calls needed for it). A
-    ///         strict vault keeps no mark per market: for an active market the current round once it is out or its
-    ///         calls have walked the market, otherwise the round before.
-    function closedInRound(uint256 id, uint32 asset) external view returns (uint32, bool) {
-        uint32 round = withdrawals[id].round;
-        bool out = _restClosedInRound[id] == round;
-        if (mode == TradingMode.Agent) return (_closedInRound[id][asset], out);
-        bool walked = out ? _assetState[asset].active : CoreOrders.walked(_active, _trackedSpots, _walk, id, asset);
-        return (walked ? round : (round == 0 ? 0 : round - 1), out);
+    /// @notice Strict mode: the closing round partly out (withdrawal id + 1; 0: none) and how far its calls have
+    ///         walked the active perps and the tracked tokens. Anyone's `processWithdrawal` sends its next chunk;
+    ///         `withdraw` and `prune` wait for it.
+    function openRound() external view returns (uint256 id, uint32 perpsWalked, uint32 spotsWalked) {
+        return (_walk.id, _walk.perps, _walk.spots);
     }
 
     function state() external view returns (VaultState memory) {
@@ -584,8 +549,8 @@ contract OpenVault is OpenVaultBase, IOpenVaultCore {
                                Internal
     //////////////////////////////////////////////////////////////*/
 
-    /// @dev Runs the same calldata in `module` (OpenVaultOps, OpenVaultQueue or OpenVaultStop) on this vault's storage
-    ///      and returns or reverts with its result.
+    /// @dev Runs the same calldata in `module` (OpenVaultOps, OpenVaultQueue, OpenVaultStop or OpenVaultHolders) on
+    ///      this vault's storage and returns or reverts with its result.
     function _delegate(address module) private {
         assembly ("memory-safe") {
             calldatacopy(0, 0, calldatasize())

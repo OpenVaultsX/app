@@ -47,19 +47,21 @@ Each address links to its Sourcify entry, an independent check of the same thing
 | Run | Result |
 |---|---|
 | `FOUNDRY_PROFILE=ci forge test` (fuzz 1024 runs, invariants 128 runs × depth 60) | 578 passed, 0 failed, 4 min |
-| Bounded invariant run (`FOUNDRY_PROFILE=deep`, runs and depth capped for CI) | 23 passed, 0 failed, 500 runs × depth 100, 8 min |
+| Bounded invariant run (`FOUNDRY_PROFILE=deep`, runs and depth capped for CI) | 23 passed, 0 failed, 500 runs × depth 100, 11 min |
 
 ## Static analysis
 
-Reports, not gates: the raw output of each tool is attached to the workflow run as an artifact. Counts are findings by the tool's own severity, before any triage.
+Slither 0.11.6, a report, not a gate: its raw output is attached to the workflow run as an artifact. Raw counts are the tool's own, by its severity, before any triage. Triaged counts come from [slither-triage.json](slither-triage.json) (readable: [slither-triage.md](slither-triage.md)), where every High and Medium finding has a verdict and a reason and the lower severities are judged by detector. Open is what this run found that the triage does not know, by id.
 
-| Tool | Result |
+| | |
 |---|---|
-| Slither 0.11.6 | High 65, Medium 58, Low 81, Informational 61, Optimization 47 |
-| Aderyn 0.6.8 | did not run: aderyn did not run (build failed or retired tool unavailable) |
+| Raw | High 65, Medium 58, Low 81, Informational 61, Optimization 47 |
+| Triaged | High and Medium one by one: 119 false positive, 4 accepted, 0 fixed; Low, Informational and Optimization by detector: 189 findings in 17 detectors |
+| Open | none |
+| Notes | triage of Slither 0.11.6 at fingerprint `e9d8374f6478`, 2026-12-30 |
 
 ## This check
 
-Date: 2026-12-30. Workflow run: [https://github.com/OpenVaultsX/app/actions/runs/52744714725](https://github.com/OpenVaultsX/app/actions/runs/52744714725). Repository at the check: commit `bf2dc98b11b8ab22ff3011a959166c318a7fe5c7`, fingerprint `e9d8374f647800311ba63e6fa1da68661a762bfd8dba056dd4ef4882505c4117`.
+Date: 2026-12-30. Workflow run: [https://github.com/OpenVaultsX/app/actions/runs/52752339066](https://github.com/OpenVaultsX/app/actions/runs/52752339066). Repository at the check: commit `115cfbfd0085161f8f73b61487cc098cc4077b6d`, fingerprint `e9d8374f647800311ba63e6fa1da68661a762bfd8dba056dd4ef4882505c4117`.
 
 The JSON and this file are attested by the workflow (`gh attestation verify contracts/audit/factory-v3.json -R OpenVaultsX/app`); see the README.

@@ -6,7 +6,7 @@ import { useTranslations } from 'next-intl';
 
 import type { useWithdrawFlow, WithdrawItem } from '@/lib/hooks/useWithdrawFlow';
 import { useNow } from '@/lib/hooks/useNow';
-import { formatUsd } from '@/lib/utils/format';
+import { formatBps, formatUsd } from '@/lib/utils/format';
 import Button from '@/ui/Button/Button';
 import DotBar from '@/ui/DotBar/DotBar';
 import Spinner from '@/ui/Spinner/Spinner';
@@ -16,13 +16,19 @@ import styles from './Ticket.module.scss';
 
 type Flow = ReturnType<typeof useWithdrawFlow>;
 
+type Props = {
+  flow: Flow;
+  /** A cancelled withdrawal's "try again": the ticket's withdraw side opens with this band (bps). */
+  onRetry: (bandBps: number) => void;
+};
+
 /**
- * The wallet's unfinished withdrawals of this vault, each with its steps: the closing round (a chunk of closes per
- * call, with its progress), the closing cost held back until measured (OpenVault.closeCost), the payment, and what
- * the page waits for. Read from the contract, so after a reload the
- * same list comes back with Resume.
+ * The wallet's unfinished withdrawals of this vault, each with its steps: the closing round (a public vault: a chunk
+ * of closes per call, with its progress), its resolution once the closes have landed (paid for what filled within
+ * the band; the rest of the shares back), the payment, and what the page waits for. Read from the contract, so after
+ * a reload the same list comes back with Resume.
  */
-const WithdrawProgress: React.FC<{ flow: Flow }> = ({ flow }) => {
+const WithdrawProgress: React.FC<Props> = ({ flow, onRetry }) => {
   const t = useTranslations('Ticket');
   return (
     <section
@@ -36,6 +42,7 @@ const WithdrawProgress: React.FC<{ flow: Flow }> = ({ flow }) => {
           key={item.row.id.toString()}
           item={item}
           flow={flow}
+          onRetry={onRetry}
         />
       ))}
       {flow.error ? <p className={clsx(styles.msg, styles.err)}>{flow.error}</p> : null}
@@ -43,65 +50,73 @@ const WithdrawProgress: React.FC<{ flow: Flow }> = ({ flow }) => {
   );
 };
 
-const Item: React.FC<{ item: WithdrawItem; flow: Flow }> = ({ item, flow }) => {
+const Item: React.FC<{ item: WithdrawItem; flow: Flow; onRetry: (bandBps: number) => void }> = ({
+  item,
+  flow,
+  onRetry,
+}) => {
   const t = useTranslations('Ticket');
   const now = useNow(1_000);
-  const { row, step } = item;
-  const closing = row.round > 0 && step.kind === 'send' && step.reason === 'close';
-  const roundDone = item.roundSent;
+  const { row, step, outcome } = item;
+  const band = formatBps(row.maxSlippageBps);
+  const closing = step.kind === 'send' && step.reason === 'close';
   const status =
     step.kind === 'done'
-      ? t('flow.done')
+      ? outcome === 'cancelled'
+        ? t('flow.cancelled', { band })
+        : t('flow.done')
       : step.kind === 'wait'
-        ? step.reason === 'quiet'
-          ? item.hold === 'queued'
-            ? t('flow.waitQueued')
-            : t('flow.waitQuiet')
-          : step.reason === 'retry'
-            ? t('flow.waitRetry', { secs: Math.max(0, step.until - now) })
-            : t('flow.waitLanding')
+        ? step.reason === 'credit'
+          ? t('flow.waitCredit', { secs: Math.max(0, step.until - now) })
+          : t('flow.waitLanding')
         : step.reason === 'close'
-          ? t('flow.close')
-          : step.reason === 'settle'
-            ? t('flow.settle')
+          ? item.queued
+            ? t('flow.queued')
+            : item.otherRound
+              ? t('flow.closeOther')
+              : t('flow.close')
+          : step.reason === 'resolve'
+            ? t('flow.resolve')
             : step.reason === 'pay'
               ? t('flow.pay')
-              : t('flow.retry');
-  // Funds requests wait while another withdrawal's closing cost is measured: say why the USDC is slower.
-  const slower = item.measuringOther && !row.paid && item.roundSent && item.held === 0n;
-  const amounts = { held: formatUsd(item.held), keep: formatUsd(item.keep), back: formatUsd(item.held - item.keep) };
+              : t('flow.ask');
   // What the payment waits for, in one line the depositor cannot miss; the gas case gets its own action below.
   const pay =
-    item.pay === 'paid'
-      ? t('pay.paid')
-      : item.pay === 'covered'
-        ? t('pay.covered')
-        : item.pay === 'gas'
-          ? t('pay.gas')
-          : t('pay.transit');
+    outcome === 'cancelled'
+      ? null
+      : item.pay === 'paid'
+        ? t('pay.paid')
+        : item.pay === 'covered'
+          ? t('pay.covered')
+          : item.pay === 'gas'
+            ? t('pay.gas')
+            : t('pay.transit');
+  const resolvedLine =
+    outcome === 'partial'
+      ? t('flow.partial', { band, amount: formatUsd(row.assets) })
+      : outcome === 'filled' && row.closes
+        ? t('flow.filled', { band })
+        : null;
   return (
     <div className={styles.flowItem}>
       <div className={styles.flowHead}>
         <b>{formatUsd(row.assets)}</b>
-        <span>
-          {item.refund ? `${t('flow.refund')}, ` : null}
-          {row.paid ? t('flow.paid') : t('flow.unpaid')}
-        </span>
+        <span>{outcome === 'cancelled' ? t('flow.back') : row.paid ? t('flow.paid') : t('flow.unpaid')}</span>
       </div>
-      <p className={clsx(styles.pay, item.pay === 'gas' && styles.payWarn)}>{pay}</p>
+      {pay ? <p className={clsx(styles.pay, item.pay === 'gas' && styles.payWarn)}>{pay}</p> : null}
       {row.paid ? null : <p className={styles.fixed}>{t('pay.fixed', { amount: formatUsd(row.assets) })}</p>}
       <ul className={styles.steps}>
         <li className={styles.done}>
           <i aria-hidden="true" />
           {t('flow.burned')}
         </li>
-        {row.round > 0 ? (
-          <li className={roundDone ? styles.done : styles.act}>
-            <i aria-hidden="true">{roundDone ? null : <Spinner />}</i>
+        {row.closes ? (
+          <li className={item.roundSent ? styles.done : styles.act}>
+            <i aria-hidden="true">{item.roundSent ? null : <Spinner />}</i>
             <span>
               {item.total !== null && item.sent !== null
                 ? t('flow.roundProgress', { sent: item.sent, total: item.total, calls: item.callsLeft ?? 0 })
-                : t('flow.round')}
+                : t('flow.round', { band })}
               {item.total !== null && item.sent !== null ? (
                 <DotBar
                   value={item.sent}
@@ -115,22 +130,50 @@ const Item: React.FC<{ item: WithdrawItem; flow: Flow }> = ({ item, flow }) => {
             </span>
           </li>
         ) : null}
-        {item.held > 0n ? (
-          <li className={styles.act}>
-            <i aria-hidden="true">
-              <Spinner />
-            </i>
-            {t(`flow.hold.${item.hold}`, amounts)}
+        {row.closes ? (
+          <li className={row.resolved ? styles.done : styles.act}>
+            <i aria-hidden="true">{row.resolved ? null : <Spinner />}</i>
+            {row.resolved ? (resolvedLine ?? t('flow.resolved')) : t('flow.resolving')}
           </li>
         ) : null}
-        <li className={row.paid ? styles.done : styles.act}>
-          <i aria-hidden="true">{row.paid ? null : <Spinner />}</i>
-          {row.paid ? t('flow.received') : t('flow.toWallet')}
-        </li>
+        {outcome === 'cancelled' ? null : (
+          <li className={row.paid ? styles.done : styles.act}>
+            <i aria-hidden="true">{row.paid ? null : <Spinner />}</i>
+            {row.paid ? t('flow.received') : t('flow.toWallet')}
+          </li>
+        )}
       </ul>
       <p className={styles.why}>{status}</p>
-      {slower ? <p className={styles.why}>{t('flow.measuringOther')}</p> : null}
-      {item.pay === 'gas' ? (
+      {outcome === 'cancelled' ? (
+        <div className={styles.flowActions}>
+          {item.wider !== null ? (
+            <Button
+              size="small"
+              onClick={() => onRetry(item.wider as number)}
+            >
+              {t('flow.tryAgain', { band: formatBps(item.wider) })}
+            </Button>
+          ) : (
+            <p className={styles.why}>{t('flow.widest')}</p>
+          )}
+          <Button
+            size="small"
+            theme="secondary"
+            onClick={() => flow.dismiss(item)}
+          >
+            {t('flow.hide')}
+          </Button>
+        </div>
+      ) : step.kind === 'done' ? (
+        <Button
+          fullwidth
+          size="small"
+          theme="secondary"
+          onClick={() => flow.dismiss(item)}
+        >
+          {t('flow.hide')}
+        </Button>
+      ) : item.pay === 'gas' ? (
         <FinishWithGas
           walletHype={flow.walletHype}
           pending={flow.pending}

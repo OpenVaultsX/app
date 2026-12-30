@@ -3,7 +3,7 @@ import { HOLDING_MIN_SHARES } from './thresholds.ts';
 
 /**
  * What a depositor made, for every kind of vault and both packages. The definitions:
- *  - put in: USDC deposited, gross; taken out: USDC received back (withdrawals, close-cost refunds, distributions);
+ *  - put in: USDC deposited, gross; taken out: USDC received back (withdrawals, distributions);
  *  - value: the shares' worth now (ours) or the equity Hyperliquid reports;
  *  - result (USD) = value + takenOut − putIn; result over put-in = result / putIn (B6: never over the net flow);
  *  - the leader's seed is not a deposit in the vault's flows (it is the leader's stake), but it is "put in" on the

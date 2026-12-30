@@ -102,23 +102,22 @@
     }
   },
   "tools": {
-    "slither": "0.11.6",
-    "aderyn": "0.6.8"
+    "slither": "0.11.6"
   },
   "lastCheck": {
     "date": "2026-12-30",
-    "run": "https://github.com/OpenVaultsX/app/actions/runs/52744714725",
+    "run": "https://github.com/OpenVaultsX/app/actions/runs/52752339066",
     "status": "deployed = audited, checked 2026-12-30",
     "fingerprintStatus": "same",
     "repository": {
-      "commit": "bf2dc98b11b8ab22ff3011a959166c318a7fe5c7",
+      "commit": "115cfbfd0085161f8f73b61487cc098cc4077b6d",
       "fingerprint": "e9d8374f647800311ba63e6fa1da68661a762bfd8dba056dd4ef4882505c4117"
     },
     "bytecode": {
       "verdict": "all-match",
       "block": "latest",
       "rpc": "https://rpc.hyperliquid.xyz/evm",
-      "checkedAt": "2026-12-30T11:57:57.762Z",
+      "checkedAt": "2026-12-30T12:46:45.451Z",
       "contracts": {
         "VaultFactory": {
           "address": "0xed4Bb420CD02F9681863203eAf3F6CfB66951e12",
@@ -334,7 +333,7 @@
         "passed": 578,
         "failed": 0,
         "skipped": 0,
-        "seconds": 215,
+        "seconds": 252,
         "complete": true
       },
       "deep": {
@@ -342,7 +341,7 @@
         "passed": 23,
         "failed": 0,
         "skipped": 0,
-        "seconds": 489,
+        "seconds": 688,
         "runs": 500,
         "depth": 100,
         "complete": true
@@ -356,10 +355,131 @@
           "Low": 81,
           "Informational": 61,
           "Optimization": 47
+        },
+        "triage": {
+          "file": "contracts/audit/slither-triage.json",
+          "slither": "0.11.6",
+          "fingerprint": "e9d8374f647800311ba63e6fa1da68661a762bfd8dba056dd4ef4882505c4117",
+          "date": "2026-12-30"
+        },
+        "verdicts": {
+          "false-positive": 119,
+          "accepted": 4,
+          "fixed": 0,
+          "open": 0
+        },
+        "byDetector": {
+          "shadowing-local": {
+            "impact": "Low",
+            "count": 4,
+            "recorded": 4,
+            "verdict": "false-positive"
+          },
+          "missing-zero-check": {
+            "impact": "Low",
+            "count": 8,
+            "recorded": 8,
+            "verdict": "accepted"
+          },
+          "calls-loop": {
+            "impact": "Low",
+            "count": 21,
+            "recorded": 21,
+            "verdict": "accepted"
+          },
+          "reentrancy-benign": {
+            "impact": "Low",
+            "count": 9,
+            "recorded": 9,
+            "verdict": "false-positive"
+          },
+          "reentrancy-events": {
+            "impact": "Low",
+            "count": 12,
+            "recorded": 12,
+            "verdict": "false-positive"
+          },
+          "timestamp": {
+            "impact": "Low",
+            "count": 27,
+            "recorded": 27,
+            "verdict": "accepted"
+          },
+          "assembly": {
+            "impact": "Informational",
+            "count": 2,
+            "recorded": 2,
+            "verdict": "accepted"
+          },
+          "costly-loop": {
+            "impact": "Informational",
+            "count": 2,
+            "recorded": 2,
+            "verdict": "accepted"
+          },
+          "cyclomatic-complexity": {
+            "impact": "Informational",
+            "count": 4,
+            "recorded": 4,
+            "verdict": "accepted"
+          },
+          "low-level-calls": {
+            "impact": "Informational",
+            "count": 10,
+            "recorded": 10,
+            "verdict": "accepted"
+          },
+          "missing-inheritance": {
+            "impact": "Informational",
+            "count": 2,
+            "recorded": 2,
+            "verdict": "accepted"
+          },
+          "naming-convention": {
+            "impact": "Informational",
+            "count": 4,
+            "recorded": 4,
+            "verdict": "accepted"
+          },
+          "redundant-statements": {
+            "impact": "Informational",
+            "count": 1,
+            "recorded": 1,
+            "verdict": "false-positive"
+          },
+          "unindexed-event-address": {
+            "impact": "Informational",
+            "count": 5,
+            "recorded": 5,
+            "verdict": "accepted"
+          },
+          "unused-state": {
+            "impact": "Informational",
+            "count": 31,
+            "recorded": 31,
+            "verdict": "false-positive"
+          },
+          "cache-array-length": {
+            "impact": "Optimization",
+            "count": 2,
+            "recorded": 2,
+            "verdict": "accepted"
+          },
+          "constable-states": {
+            "impact": "Optimization",
+            "count": 45,
+            "recorded": 45,
+            "verdict": "false-positive"
+          }
+        },
+        "open": {
+          "count": 0,
+          "findings": []
+        },
+        "stale": {
+          "count": 0,
+          "ids": []
         }
-      },
-      "aderyn": {
-        "error": "aderyn did not run (build failed or retired tool unavailable)"
       }
     }
   }

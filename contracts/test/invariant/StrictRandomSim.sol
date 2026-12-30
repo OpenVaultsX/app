@@ -30,6 +30,8 @@ struct OrderRec {
     uint8 tag;
     uint256 label;
     bool executed;
+    /// @dev The block the order ran, was dropped or was refused in (0 while it waits in the queue).
+    uint64 executedBlock;
     uint64 filled;
     /// @dev Cost against `refPx`: slippage plus exchange fee (USDC, 6 decimals; negative = better than the reference).
     int256 cost;
@@ -125,7 +127,7 @@ contract ChaosCoreWriter {
     /// @dev Called by SimHyperCore when an order ran (filled or not).
     function recordFill(uint256 rec, uint64 filled, int256 cost) external {
         OrderRec storage o = _orders[rec - 1];
-        (o.executed, o.filled, o.cost) = (true, filled, cost);
+        (o.executed, o.executedBlock, o.filled, o.cost) = (true, uint64(block.number), filled, cost);
         _landed(o);
     }
 
@@ -135,7 +137,7 @@ contract ChaosCoreWriter {
 
     /// @dev Called by SimHyperCore when an order was dropped or went to rest.
     function recordDrop(uint256 rec) external {
-        _orders[rec - 1].executed = true;
+        (_orders[rec - 1].executed, _orders[rec - 1].executedBlock) = (true, uint64(block.number));
         _landed(_orders[rec - 1]);
     }
 
@@ -151,7 +153,15 @@ contract ChaosCoreWriter {
     /// @dev Called by SimHyperCore for every fill.
     function pushFill(FillRec calldata f) external {
         _fills.push(f);
+        _fillBlocks.push(uint64(block.number));
     }
+
+    /// @notice The block fill `i` landed in (a resting order fills in a later block than it was sent).
+    function fillBlock(uint256 i) external view returns (uint64) {
+        return _fillBlocks[i];
+    }
+
+    uint64[] internal _fillBlocks;
 
     function enqueueAction(bytes memory data, uint256 value) public {
         enqueueAction(block.timestamp, data, value);
@@ -204,7 +214,7 @@ contract ChaosCoreWriter {
         if (kind == HLConstants.LIMIT_ORDER_ACTION) rec = _record(msg.sender, data[4:]);
         // Refused or ignored: emitted as on chain, never runs (W6).
         if (kind == refuseKind || (kind == HLConstants.CANCEL_ORDER_BY_CLOID_ACTION && cancelsIgnored)) {
-            if (rec != 0) _orders[rec - 1].executed = true;
+            if (rec != 0) (_orders[rec - 1].executed, _orders[rec - 1].executedBlock) = (true, uint64(block.number));
             return;
         }
         if (rec != 0) {
@@ -241,6 +251,7 @@ contract ChaosCoreWriter {
                 tag: tag,
                 label: label,
                 executed: false,
+                executedBlock: 0,
                 filled: 0,
                 cost: 0,
                 sizeBefore: 0

@@ -8,6 +8,8 @@ Actions workflows in this repository and comes back to the repository as pull re
 |---|---|
 | [factory-v3.json](factory-v3.json) | The record of the current deployment: audited version, addresses, results of the last check |
 | [factory-v3.md](factory-v3.md) | The same, readable; generated from the JSON |
+| [slither-triage.json](slither-triage.json) | Verdict and reason for every High and Medium Slither finding, the lower severities by detector |
+| [slither-triage.md](slither-triage.md) | The same, readable; generated from the JSON |
 | `ai-review-<fingerprint>.md` | Adversarial reviews of the sources by Claude, one per reviewed version |
 | [prompts/security-review.md](prompts/security-review.md) | The prompt those reviews run with |
 
@@ -109,6 +111,48 @@ record, `https://repo.sourcify.dev/999/<address>` shows a full match (sources an
 match (same code, different metadata), with the sources it was matched against. It is run by a third party, from
 its own compilation, so it checks step 2 by a different route.
 
+## 5. Static analysis: Slither and the triage
+
+The workflow runs [Slither](https://github.com/crytic/slither) (version pinned in the workflow, `SLITHER_VERSION`)
+over `contracts/src` and keeps its raw JSON and text output as a run artifact. Slither reports patterns, not bugs:
+most of what it finds here is the shape of the contracts (one storage contract written by `OpenVault.initialize`
+and read by four modules through delegatecall, which the tool sees as never-written storage) or a check it cannot
+judge (a zero check, a block-number equality). So the record shows two things side by side, and the raw numbers are
+never hidden behind the triage:
+
+- **Raw**: findings by Slither's own severity, as the tool printed them.
+- **Triaged**: what `slither-triage.json` says about them. Every High and Medium finding has its own entry with a
+  verdict (`false-positive`, `accepted`, `fixed` or `open`) and a one-line reason that points at the code; Low,
+  Informational and Optimization findings are judged per detector, with a note per detector.
+- **Open**: findings of this run that the triage does not know, listed by id. A clean run shows none. A new finding
+  stays open, and visible, until someone judges it and adds it to the file through a reviewed PR.
+
+Each finding has a stable id, `<detector>:<Contract>.<member>:<hash>`: the hash is the first 12 hex digits of the
+SHA-256 of the detector, the impact and Slither's description with every line number removed. An edit above a
+finding moves its lines but not its id; an edit of the code the finding is about changes the description, so the
+finding comes back as open and gets looked at again. The triage file names the Slither version and the fingerprint
+it was made on; the record notes when a run used another version (new or renamed detectors then show as open) or
+when a detector's count moved.
+
+To reproduce or to keep the triage up:
+
+```sh
+pip install slither-analyzer==0.11.6                                     # the pinned version
+cd contracts && slither . --json ../slither.json --filter-paths "lib/|test/|script/"; cd ..
+node contracts/script/audit/slither-triage.mjs ids slither.json           # every finding with its id and location
+node contracts/script/audit/slither-triage.mjs open slither.json          # the ones the triage does not know
+node contracts/script/audit/slither-triage.mjs add-open slither.json      # adds them to the JSON as "open", to judge
+node contracts/script/audit/slither-triage.mjs render                     # rewrites slither-triage.md from the JSON
+```
+
+A verdict is a claim about the code, so it is kept short and checkable: a false positive says why the pattern is
+safe here (what the callee is, where the variable is written), an accepted finding gives the bound (what a rounding
+can lose, who bears it), a fix names the change and its test.
+
+Aderyn was part of the static analysis until 2026-12-30. Cyfrin retired it in 2026 and withdrew the binaries; the
+workflow built it from the release's source tarball for a while, and when that build failed in CI it was dropped
+rather than kept as a step that never ran. Records written before that date show it as "did not run".
+
 ## What the status line means
 
 The first line of `factory-v3.md`:
@@ -132,6 +176,6 @@ The first line of `factory-v3.md`:
   change through a reviewed PR.
 - Every third-party action is pinned to a full commit SHA with the version in a comment. Update the SHA and the
   comment together.
-- Aderyn was retired by Cyfrin in 2026 and its binary downloads withdrawn; the workflow builds version 0.6.8 from
-  the release's source tarball, checked against the release's published SHA-256, and caches the binary. If the
-  build breaks, the record says Aderyn did not run; nothing else depends on it.
+- `SLITHER_VERSION` in the workflow and `slither` in `slither-triage.json` move together: after a bump, run the
+  pinned version locally, judge what `slither-triage.mjs open` lists, and update the file in the same PR.
+- `actionlint .github/workflows/contracts-audit.yml` before changing the workflow is pushed.

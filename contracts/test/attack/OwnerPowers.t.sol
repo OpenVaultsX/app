@@ -55,9 +55,9 @@ contract OwnerPowersAttackTest is VaultTestBase {
         uint256 before = usdc.balanceOf(leader);
         uint256 shares = vault.balanceOf(leader) * 90 / 100;
         vm.prank(leader);
-        uint256 id = vault.withdraw(shares, 0, new uint32[](0));
+        uint256 id = vault.withdraw(shares, 0, WITHDRAW_SLIPPAGE_BPS, new uint32[](0));
         _nextBlocks(2);
-        vault.processWithdrawal(id, new uint32[](0));
+        vault.processWithdrawal(id);
         assertLe(usdc.balanceOf(leader) - before, 900e6, "no more than the leader's own stake");
     }
 

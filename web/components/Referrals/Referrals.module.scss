@@ -1,90 +1,92 @@
 @use '@/styles/variables';
 @use '@/styles/mixins';
 
+// The app's content width (AppShell .content), as Discover and Portfolio have it.
 .page {
   display: grid;
   gap: variables.$space4;
-  max-width: 760px;
+  min-width: 0;
 }
 
-.lead {
+// A line of plain text in a card: a state, an answer.
+.plain {
   margin: 0;
   color: variables.$textMuted;
   font-size: variables.$textSizeS;
 }
 
+// The small line under a card's content: how it works.
 .note {
-  margin: variables.$space3 0 0;
+  margin: 0;
   color: var(--app-faint, #{variables.$textMuted});
   font-size: variables.$textSizeXS;
 }
 
 .err {
-  margin: variables.$space2 0 0;
+  margin: 0;
   color: variables.$negative;
   font-size: variables.$textSizeXS;
 }
 
+// Every section is a ui/Card `block`; this sets its inner spacing.
 .card {
-  min-width: 0;
-  background: variables.$surfaceRaised;
-  border: 1px solid var(--app-line2);
-  border-radius: variables.$radius;
+  display: grid;
+  gap: variables.$space3;
+  padding: variables.$space3 variables.$space4;
 
-  > header {
-    padding: variables.$space4 20px 0;
+  @include mixins.mobile {
+    padding: variables.$space3;
+  }
+}
 
-    h3 {
-      margin: 0;
-      font-size: variables.$textSizeS;
-      font-weight: variables.$weightSemibold;
+// ---------- One's own code ----------
+
+// One's own referrer, in the card's title row: a line, or the button to set one.
+.referrer {
+  color: var(--app-faint);
+  font-size: variables.$textSizeXS;
+  text-align: right;
+
+  button {
+    padding: 0;
+    border: 0;
+    background: none;
+    color: variables.$accent;
+    font: inherit;
+    cursor: pointer;
+
+    &:hover {
+      text-decoration: underline;
     }
   }
 }
 
-.body {
-  padding: variables.$space3 20px variables.$space4;
-}
-
-.form {
+// The code and its link at the left, what it earned at the right as long as both fit.
+.own {
   display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(240px, 320px);
+  gap: variables.$space4 variables.$space6;
+
+  @media (max-width: 899px) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.main {
+  display: grid;
+  align-content: start;
   gap: variables.$space3;
-  max-width: 420px;
+  min-width: 0;
 }
 
-.kv {
-  width: 100%;
-  border-collapse: collapse;
-  margin-bottom: variables.$space3;
-  font-size: variables.$textSizeS;
-
-  th,
-  td {
-    padding: 7px 0;
-    border-bottom: 1px solid var(--app-line2);
-    vertical-align: middle;
-  }
-
-  th {
-    width: 30%;
-    padding-right: 12px;
-    color: variables.$textMuted;
-    font-weight: variables.$weightRegular;
-    text-align: left;
-  }
-
-  tr:last-child th,
-  tr:last-child td {
-    border-bottom: 0;
-  }
-}
-
-.mono {
+.code {
+  margin: 0;
   font-family: var(--app-mono);
-}
-
-.num {
-  @include mixins.numCell;
+  font-size: variables.$textSizeL;
+  font-weight: variables.$weightSemibold;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
 }
 
 .linkRow {
@@ -96,20 +98,294 @@
 .linkInput {
   flex: 1;
   min-width: 0;
-  padding: 6px 8px;
-  border: 1px solid var(--app-line);
+  height: 40px;
+  padding: 0 variables.$space3;
+  border: 1px solid variables.$border;
   border-radius: variables.$radiusS;
-  background: transparent;
+  background: variables.$bg;
   color: inherit;
   font-family: var(--app-mono);
-  font-size: variables.$textSizeXS;
+  font-size: variables.$textSizeS;
+
+  &:focus {
+    border-color: variables.$accent;
+    outline: none;
+  }
+}
+
+// The field to register a code (or to set a referrer) and its button under it.
+.register {
+  display: grid;
+  justify-items: start;
+  gap: variables.$space3;
+  max-width: 480px;
+
+  > label {
+    width: 100%;
+  }
+
+  @include mixins.mobile {
+    max-width: none;
+
+    > button {
+      justify-self: stretch;
+    }
+  }
+}
+
+// What the router holds for this wallet, and the claim.
+.claim {
+  display: grid;
+  align-content: start;
+  gap: variables.$space2;
+  padding: variables.$space3;
+  border: 1px solid var(--app-line2);
+  border-radius: variables.$radiusS;
+  background: variables.$surfaceRaised;
+}
+
+.kv {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: variables.$textSizeS;
+
+  th,
+  td {
+    padding: 4px 0;
+    vertical-align: middle;
+  }
+
+  th {
+    padding-right: 12px;
+    color: variables.$textMuted;
+    font-weight: variables.$weightRegular;
+    text-align: left;
+  }
+}
+
+.mono {
+  font-family: var(--app-mono);
+}
+
+.num {
+  @include mixins.numCell;
+}
+
+.n {
+  text-align: right;
 }
 
 .tw {
   @include mixins.tableWrap;
-  padding: variables.$space2 20px variables.$space4;
 }
 
 .tbl {
-  @include mixins.dataTable($row: 40px);
+  @include mixins.dataTable($row: 36px);
+}
+
+// ---------- The calculator (EarningsCalculator) ----------
+
+.calculator {
+  display: grid;
+  gap: variables.$space3;
+
+  > * {
+    min-width: 0;
+  }
+}
+
+// The sliders (ui/Range RangeField) in a grid, a row per group as long as its four fit.
+.inputs {
+  display: grid;
+  gap: variables.$space3;
+
+  fieldset {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 210px), 1fr));
+    gap: variables.$space2 variables.$space3;
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+  }
+
+  legend {
+    padding: 0 0 variables.$space1;
+    color: variables.$textMuted;
+    font-size: variables.$textSizeXS;
+  }
+}
+
+// The rows at the left, what they come to and the months at the right; one under the other on a narrow screen.
+.result {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  gap: variables.$space4 variables.$space6;
+  padding-top: variables.$space3;
+  border-top: 1px solid var(--app-line2);
+
+  @media (max-width: 899px) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+// A row per fee kind: its name, what it reaches the referrer as, its working in a small line; the figure at the right.
+.breakdown {
+  @include mixins.dataTable($row: null, $pad: variables.$space3);
+
+  // The marks of the chart's shades stand before the names (EarningsChart PART_ALPHA).
+  --mark: 16px;
+
+  align-self: start;
+
+  td {
+    padding-top: variables.$space2;
+    padding-bottom: variables.$space2;
+    vertical-align: top;
+  }
+
+  td:first-child {
+    position: relative;
+    padding-left: var(--mark);
+  }
+
+  [data-part]::before {
+    content: '';
+    position: absolute;
+    top: 15px;
+    left: 0;
+    width: 8px;
+    height: 8px;
+    border-radius: variables.$radiusTiny;
+    background: variables.$accent;
+  }
+
+  [data-part='trading']::before {
+    opacity: 0.65;
+  }
+
+  [data-part='creation']::before {
+    opacity: 0.4;
+  }
+
+  [data-part='entry']::before {
+    opacity: 0.25;
+  }
+
+  small {
+    display: block;
+    margin-top: 2px;
+    color: variables.$textMuted;
+    font-size: variables.$textSizeXS;
+  }
+
+  .num {
+    font-size: variables.$textSizeS;
+  }
+}
+
+.kind {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: variables.$space2;
+}
+
+.sum {
+  min-width: 0;
+  color: variables.$textMuted;
+  font-size: variables.$textSizeS;
+
+  h3 {
+    margin: 0;
+    color: variables.$text;
+    font-size: variables.$textSizeM;
+    font-weight: variables.$weightMedium;
+  }
+
+  p {
+    margin: 0;
+  }
+}
+
+.sum .figure {
+  margin: variables.$space1 0;
+  color: variables.$positive;
+  font-family: var(--app-mono);
+  font-size: variables.$textSize2XL;
+  font-weight: variables.$weightMedium;
+  letter-spacing: -0.04em;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+
+// The months in dots (ui/DotBar/DotColumns), the scale's figures over them at the left, the ends named under them.
+.chart {
+  margin-top: variables.$space3;
+}
+
+.dots {
+  span {
+    position: absolute;
+    left: 0;
+    padding: 0 variables.$space1 2px 0;
+    background: variables.$surface;
+    color: var(--app-faint);
+    font-family: var(--app-mono);
+    font-size: variables.$textSize2XS;
+    line-height: 1;
+  }
+}
+
+.axis {
+  position: relative;
+  height: 18px;
+  margin-top: variables.$space1;
+  color: var(--app-faint);
+  font-family: var(--app-mono);
+  font-size: variables.$textSize2XS;
+  line-height: 18px;
+  white-space: nowrap;
+
+  span {
+    position: absolute;
+    left: 0;
+  }
+
+  // The end stands at its place on the chart, its words ending there.
+  span:last-child {
+    left: calc(var(--at) * 100%);
+    transform: translateX(-100%);
+  }
+}
+
+// The contracts' values the figures are counted with: a label and its value a line, in columns as the width allows.
+.params {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 230px), 1fr));
+  gap: 0 variables.$space5;
+  margin: 0;
+  padding-top: variables.$space3;
+  border-top: 1px solid var(--app-line2);
+
+  > div {
+    display: flex;
+    justify-content: space-between;
+    gap: variables.$space3;
+    padding: 5px 0;
+    border-bottom: 1px solid var(--app-line2);
+  }
+
+  dt {
+    color: variables.$textMuted;
+    font-size: variables.$textSizeXS;
+  }
+
+  dd {
+    margin: 0;
+    font-family: var(--app-mono);
+    font-size: variables.$textSizeXS;
+    text-align: right;
+    white-space: nowrap;
+  }
 }

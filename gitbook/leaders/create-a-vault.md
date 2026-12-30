@@ -12,7 +12,6 @@ On the site it takes two screens. The first has every setting, each already at a
 | Entry fee | Charged on deposits; stays in the vault for those already in. |
 | Close fee | Paid by a withdrawer when positions are closed for them; stays in the vault. |
 | Minimum leader share | The share of the vault you must keep, at most 90%. Deposits that would dilute you below it are refused. |
-| Close slippage | Price limit of the orders that close a withdrawer's share, 0.5% to 3% from the oracle and mark. In a public vault a withdrawal holds back this limit plus the taker fee on its closes and pays what they actually cost; when that cannot be measured, half the amount held back, at most 5% of the withdrawal. Retry rounds widen it by the same amount each round, up to the platform's cap (3% by default; the platform may set 1% to 5%). |
 | Markets (public vault) | Validator-operated perps, spot pairs the platform allows and HIP-3 perps of dexes it allows. The list has no length limit and never changes; the vault can hold at most 30 markets and spot tokens at once. |
 | Exposure cap (public vault) | All perp positions together, in times the vault's value: 1x to 50x. At 50x there is no cap and the contract skips the check. Shown on the vault's card as its risk level. |
 | Largest order (public vault) | One order's notional as a share of the vault, from 10% (so one order reaches Hyperliquid's 10 USD minimum at the 100 USDC minimum seed) to 100%. |
@@ -25,6 +24,8 @@ On the site it takes two screens. The first has every setting, each already at a
 Every setting must stay within limits the factory enforces. The limits apply to new vaults only.
 
 ## Long market lists
+
+A vault that tracks a Hyperliquid vault (HLP or another) cannot take that equity out until its lock-up ends (HLP: 4 days): the withdrawal queue and the stop's exit wait on it. Keep free margin on the perp account for the queue, or expect withdrawals to wait for the lock.
 
 Each listed market costs gas at creation: about 39,000 for a perp, 89,000 for a spot pair and 30,000 for a HIP-3 perp (plus about 22,000 per HIP-3 dex), on top of about 1.1M for the vault itself and about 113,000 for a referral code (figures measured on the simulator for the current factory; the site sizes the list by them). A HyperEVM small block holds 3M gas and the site sends 30% more than the estimate, so 29 perps fit one. A longer list is mined in a big block (30M gas, about one a minute), and your wallet address has to switch to big blocks once on Hyperliquid (the `evmUserModify` action, "use big blocks"); without it the transaction waits and fails. MetaMask and Rabby refuse to sign that switch, because Hyperliquid's actions are signed for another chain id: with them, keep to a list that fits. The form starts with a list that fits a small block and says when yours needs the switch, which it then asks your wallet for.
 

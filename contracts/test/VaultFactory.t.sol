@@ -117,11 +117,6 @@ contract VaultFactoryTest is VaultTestBase {
         vm.expectRevert(abi.encodeWithSelector(VaultFactory.InvalidParams.selector, "entryFeeBps"));
         factory.createVault{value: CREATION_FEE}(params, SEED);
 
-        params = _params(TradingMode.Agent);
-        params.closeSlippageBps = 0;
-        vm.expectRevert(abi.encodeWithSelector(VaultFactory.InvalidParams.selector, "closeSlippageBps"));
-        factory.createVault{value: CREATION_FEE}(params, SEED);
-
         params = _params(TradingMode.Strict);
         params.markets = new uint32[](0);
         vm.expectRevert(abi.encodeWithSelector(VaultFactory.InvalidParams.selector, "markets"));

@@ -65,11 +65,18 @@ contract OpenVaultTest is VaultTestBase {
         vault.deposit(100e6, type(uint256).max);
         vm.prank(alice);
         vault.deposit(100e6, type(uint256).max);
-        assertEq(vault.pendingToCore(), 200e6, "sent to the perp account this block");
-        assertEq(usdc.balanceOf(address(vault)), 0);
+        // One send to HyperCore per credit window: the first deposit went, the second stays on HyperEVM until a
+        // later deposit or `deployToCore`; the NAV counts both.
+        assertEq(vault.pendingToCore(), 100e6, "the first deposit sent to the perp account this block");
+        assertEq(usdc.balanceOf(address(vault)), 100e6, "the second stays on HyperEVM for now");
         assertApproxEqAbs(vault.sharePrice(), price, 1, "the USDC on its way still counts");
         _nextBlocks(1);
         assertApproxEqAbs(vault.sharePrice(), price, 1, "credited on HyperCore from the next block");
+        _nextBlocks(_creditBlocks());
+        vm.prank(leader);
+        vault.deployToCore();
+        assertEq(vault.pendingToCore(), 100e6, "the rest goes with the next send");
+        assertEq(usdc.balanceOf(address(vault)), 0);
     }
 
     /// @dev A deposit's USDC first pays withdrawals waiting for theirs. The rest stays on HyperEVM while the USDC the
@@ -136,7 +143,7 @@ contract OpenVaultTest is VaultTestBase {
         // A later rise does not change what it is owed.
         _setPerpBalance(vault, uint64(PrecompileLib.accountMarginSummary(0, address(vault)).accountValue) + 300e6);
         _settle(vault);
-        vault.processWithdrawal(id, new uint32[](0));
+        vault.processWithdrawal(id);
         assertEq(_owed(vault, id), shares * price / 1e30);
     }
 
@@ -152,11 +159,11 @@ contract OpenVaultTest is VaultTestBase {
         hype[0] = HYPE_PERP;
 
         vm.prank(alice);
-        uint256 id = vault.withdraw(shares, 0, hype);
-        // Agent mode: the taker fee and the close fee on its share of the 500 USD position.
-        uint256 fee = 500e6 * shares / supply * (5 + 10) / 10_000;
-        assertApproxEqAbs(_owed(vault, id), shares * price / 1e30 - fee, 2, "share of NAV less taker + close fee");
-        assertEq(_round(vault, id), 1, "its share is closed");
+        uint256 id = vault.withdraw(shares, 0, WITHDRAW_SLIPPAGE_BPS, hype);
+        // The fixed closing charge: its band, the taker fee and the close fee on its share of the 500 USD position.
+        uint256 fee = 500e6 * shares / supply * (WITHDRAW_SLIPPAGE_BPS + 5 + 10) / 10_000;
+        assertApproxEqAbs(_owed(vault, id), shares * price / 1e30 - fee, 2, "share of NAV less the closing charge");
+        assertTrue(_closes(vault, id), "its share is closed");
         _nextBlocks(2);
         assertEq(
             PrecompileLib.position(address(vault), HYPE_PERP).szi,
@@ -181,25 +188,22 @@ contract OpenVaultTest is VaultTestBase {
         uint256 supply = vault.totalSupply();
         uint256 price = vault.sharePrice();
 
-        uint256 id = _requestWithdrawal(vault, alice, shares);
-        _settle(vault);
-        vault.processWithdrawal(id, new uint32[](0));
-        assertEq(_round(vault, id), 1);
-        uint256 closable = 2000e6 + 4500e6;
-        // Agent mode: the base taker fee and the close fee; the key trades any market, so no slippage is measured.
-        uint256 fee = closable * shares / supply * (5 + 10) / 10_000;
-        assertApproxEqAbs(_owed(vault, id), shares * price / 1e30 - fee, 2, "taker + close fee");
-
-        // Anyone closes it, a market per call; a market listed twice in a round is closed once.
-        uint32[] memory hype = new uint32[](1);
-        hype[0] = HYPE_PERP;
+        // A market listed twice is refused (sorted, so none is closed twice).
+        uint32[] memory twice = new uint32[](2);
+        twice[1] = HYPE_PERP;
+        twice[0] = HYPE_PERP;
+        vm.prank(alice);
+        vm.expectRevert(IOpenVault.MarketsNotSorted.selector);
+        vault.withdraw(shares, 0, WITHDRAW_SLIPPAGE_BPS, twice);
         uint32[] memory both = new uint32[](2);
         both[0] = 0;
         both[1] = HYPE_PERP;
-        vm.prank(keeper);
-        vault.closeFor(id, hype);
-        vm.prank(keeper);
-        vault.closeFor(id, both); // HYPE was already closed this round: only BTC goes out
+        uint256 id = _requestWithdrawal(vault, alice, shares, both);
+        assertTrue(_closes(vault, id));
+        uint256 closable = 2000e6 + 4500e6;
+        // The fixed closing charge on her share of both positions, once.
+        uint256 fee = closable * shares / supply * (WITHDRAW_SLIPPAGE_BPS + 5 + 10) / 10_000;
+        assertApproxEqAbs(_owed(vault, id), shares * price / 1e30 - fee, 2, "band + taker + close fee");
         _nextBlocks(2);
         uint256 hypeCut = uint256(int256(hypeBefore - PrecompileLib.position(address(vault), HYPE_PERP).szi));
         uint256 btcCut = uint256(int256(btcBefore - PrecompileLib.position(address(vault), 0).szi));
@@ -222,17 +226,17 @@ contract OpenVaultTest is VaultTestBase {
         _settle(vault);
         // Their USDC did not reach HyperEVM in time (say the leader used the margin meanwhile).
         deal(address(usdc), address(vault), 0);
-        vault.processWithdrawal(second, new uint32[](0)); // settles both in order
+        vault.processWithdrawal(second); // settles both in order
         assertTrue(_settled(vault, first) && _settled(vault, second));
         assertFalse(_paid(vault, first), "its USDC is not on HyperEVM");
         // Only enough for the second is on HyperEVM: it cannot be paid ahead of the first.
         _nextBlocks(2);
         deal(address(usdc), address(vault), _owed(vault, second));
-        vault.processWithdrawal(second, new uint32[](0));
+        vault.processWithdrawal(second);
         assertFalse(_paid(vault, second), "waits for the first");
         assertFalse(_paid(vault, first));
         deal(address(usdc), address(vault), _owed(vault, first) + _owed(vault, second));
-        vault.processWithdrawal(second, new uint32[](0));
+        vault.processWithdrawal(second);
         assertTrue(_paid(vault, first) && _paid(vault, second));
     }
 
@@ -241,7 +245,7 @@ contract OpenVaultTest is VaultTestBase {
         uint256 minimum = factory.tunables().minWithdrawal;
         vm.prank(alice);
         vm.expectRevert(abi.encodeWithSelector(IOpenVault.BelowMinimum.selector, minimum));
-        vault.withdraw(shares / 20, 0, new uint32[](0));
+        vault.withdraw(shares / 20, 0, WITHDRAW_SLIPPAGE_BPS, new uint32[](0));
 
         _withdraw(vault, alice, shares);
         assertEq(vault.balanceOf(alice), 0);
@@ -400,7 +404,7 @@ contract OpenVaultTest is VaultTestBase {
         uint256 leaderShares = capped.balanceOf(leader);
         vm.prank(leader);
         vm.expectRevert(abi.encodeWithSelector(IOpenVault.LeaderShareTooLow.selector, uint256(1000)));
-        capped.withdraw(leaderShares / 2, 0, new uint32[](0));
+        capped.withdraw(leaderShares / 2, 0, WITHDRAW_SLIPPAGE_BPS, new uint32[](0));
 
         vm.prank(leader);
         vm.expectRevert(IOpenVault.SharesNotTransferable.selector);

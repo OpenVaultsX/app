@@ -10,7 +10,6 @@ const base = {
   performanceFeePct: 20,
   entryFeePct: 0.1,
   closeFeePct: 0.05,
-  closeSlippagePct: 2,
   minLeaderSharePct: 5,
   maxDrawdownPct: 20,
   priceBandPct: 0,
@@ -39,9 +38,7 @@ describe('createVaultSchema', () => {
     ]);
   });
 
-  it('keeps the factory bounds: close band floor, leader share cap, order cap reaching 10 USD', () => {
-    expect(createVaultSchema.safeParse({ ...base, closeSlippagePct: 0.4 }).success).toBe(false);
-    expect(createVaultSchema.safeParse({ ...base, closeSlippagePct: 0.5 }).success).toBe(true);
+  it('keeps the factory bounds: leader share cap, order cap reaching 10 USD', () => {
     expect(createVaultSchema.safeParse({ ...base, minLeaderSharePct: 91 }).success).toBe(false);
     expect(createVaultSchema.safeParse({ ...base, minLeaderSharePct: 90 }).success).toBe(true);
     const strict = { ...base, mode: TradingMode.Strict, priceBandPct: 1 };
@@ -71,7 +68,6 @@ describe('toVaultParams', () => {
     expect(params.performanceFeeBps).toBe(2000);
     expect(params.entryFeeBps).toBe(10);
     expect(params.closeFeeBps).toBe(5);
-    expect(params.closeSlippageBps).toBe(200);
     expect(params.minLeaderShareBps).toBe(500);
     expect(params.initialAgent).toBe('0x0000000000000000000000000000000000000000');
     expect(params.markets).toEqual([]); // agent vaults send no market list

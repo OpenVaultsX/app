@@ -34,7 +34,6 @@ contract H9PredictableVaultAddressTest is VaultTestBase {
         p = _params(TradingMode.Strict);
         p.performanceFeeBps = 2000;
         p.closeFeeBps = 0;
-        p.closeSlippageBps = 100;
         p.minLeaderShareBps = 0;
         p.maxDrawdownBps = 10_000;
     }
@@ -89,9 +88,9 @@ contract H9PredictableVaultAddressTest is VaultTestBase {
     function _exit(OpenVault vault, uint256 shares) internal {
         _nextBlocks(_creditBlocks() + 1);
         vm.prank(attacker);
-        uint256 id = vault.withdraw(shares, 0, new uint32[](0));
+        uint256 id = vault.withdraw(shares, 0, WITHDRAW_SLIPPAGE_BPS, new uint32[](0));
         _nextBlocks(2);
-        vault.processWithdrawal(id, new uint32[](0));
+        vault.processWithdrawal(id);
         assertTrue(_paid(vault, id));
     }
 
@@ -142,8 +141,9 @@ contract H9PredictableVaultAddressTest is VaultTestBase {
         assertApproxEqAbs(leaderLeft, SEED, 1e6, "the leader keeps the seed");
     }
 
-    /// @notice Leader minimum share 5%, no performance fee (the PoC: 947.37 gained for 0.18 USDC). Checked: no early
-    ///         activation; the attacker's 0.18 buys 0.18 worth of shares and returns at most 0.18.
+    /// @notice Leader minimum share 5%, no performance fee (the PoC: 947.37 gained for 0.18 USDC; the smallest deposit
+    ///         is the platform's minimum now, 10 USDC). Checked: no early activation; the attacker's 10 buys 10 worth
+    ///         of shares and returns at most 10.
     function test_fixed_minShareVaultCannotBeActivatedEarly() public {
         VaultParams memory p = _formDefaults();
         p.minLeaderShareBps = 500;
@@ -154,18 +154,19 @@ contract H9PredictableVaultAddressTest is VaultTestBase {
 
         _fund(vault, attacker, 100e6);
         vm.prank(attacker);
-        uint256 shares = vault.deposit(0.18e6, type(uint256).max);
+        uint256 shares = vault.deposit(10e6, type(uint256).max);
         _exit(vault, shares);
 
         uint256 got = usdc.balanceOf(attacker);
-        emit log_named_decimal_uint("attacker's balance after paying in 0.18 (USDC)", got, 6);
+        emit log_named_decimal_uint("attacker's balance after paying in 10 (USDC)", got, 6);
         assertLe(got, 100e6, "no gain");
         assertApproxEqAbs(got, 100e6, 0.01e6);
     }
 
     /// @notice Agent mode with a 1-day lock-up, a 20% drawdown stop and a 5% minimum share (the PoC: the leader's
-    ///         stop paid the attacker 947.55 for 0.18). Checked: no early activation; the attacker's 0.18 holds a
-    ///         0.018% share, and the stop's distribution pays the attacker at most 0.18.
+    ///         stop paid the attacker 947.55 for 0.18; the smallest deposit is 10 USDC now). Checked: no early
+    ///         activation; the attacker's 10 holds a 1% share, and the stop's distribution pays the attacker at most
+    ///         10.
     function test_fixed_lockupStopVaultCannotBeActivatedEarly() public {
         VaultParams memory p = _params(TradingMode.Agent);
         p.performanceFeeBps = 0;
@@ -177,25 +178,25 @@ contract H9PredictableVaultAddressTest is VaultTestBase {
         OpenVault vault = _create(p);
         _attemptEarlyActivation(vault);
 
-        _fund(vault, attacker, 1e6);
+        _fund(vault, attacker, 10e6);
         vm.prank(attacker);
-        uint256 shares = vault.deposit(0.18e6, type(uint256).max);
-        assertLt(shares * 10_000, vault.totalSupply() * 2, "the attacker holds under 0.02% of the shares");
+        uint256 shares = vault.deposit(10e6, type(uint256).max);
+        assertLt(shares * 100, vault.totalSupply() * 2, "the attacker holds under 2% of the shares");
 
         // Credits land; the lock-up blocks a withdrawal for a day.
         _nextBlocks(_creditBlocks() + 1);
         vm.prank(attacker);
         vm.expectRevert();
-        vault.withdraw(shares, 0, new uint32[](0));
+        vault.withdraw(shares, 0, WITHDRAW_SLIPPAGE_BPS, new uint32[](0));
 
         // The leader stops the vault: the distribution pays pro rata.
         _stop(vault);
         uint256 before = usdc.balanceOf(attacker);
         _distributeAll(vault, 25);
         uint256 got = usdc.balanceOf(attacker) - before;
-        emit log_named_decimal_uint("attacker paid in (USDC)", 0.18e6, 6);
+        emit log_named_decimal_uint("attacker paid in (USDC)", 10e6, 6);
         emit log_named_decimal_uint("attacker paid by the distribution (USDC)", got, 6);
-        assertLe(got, 0.18e6, "the stop pays the attacker no more than the deposit");
+        assertLe(got, 10e6, "the stop pays the attacker no more than the deposit");
     }
 
     /// @notice A depositor in the creation block (the PoC: Alice's 500 was left worth 0.05). Her deposit would

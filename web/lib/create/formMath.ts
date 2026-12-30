@@ -17,7 +17,6 @@ type FactoryLimits = {
   maxPerformanceFeeBps: number;
   maxEntryFeeBps: number;
   maxCloseFeeBps: number;
-  maxCloseSlippageBps: number;
   maxPriceBandBps: number;
   minLeaderShareBps: number;
   minSeed?: bigint;
@@ -29,7 +28,6 @@ export function readLimits(data: FactoryLimits | undefined) {
     performance: data ? data.maxPerformanceFeeBps / 100 : 30,
     entry: data ? data.maxEntryFeeBps / 100 : 1,
     close: data ? data.maxCloseFeeBps / 100 : 0.5,
-    slippage: data ? data.maxCloseSlippageBps / 100 : 3,
     band: data ? data.maxPriceBandBps / 100 : 2,
     minShare: data ? data.minLeaderShareBps / 100 : 0,
     seed: data?.minSeed !== undefined ? usdcToNumber(data.minSeed) : MIN_SEED_USDC,
@@ -45,7 +43,6 @@ export function ranges(limit: Limits) {
     entryFeePct: { min: 0, max: limit.entry },
     closeFeePct: { min: 0, max: limit.close },
     minLeaderSharePct: { min: limit.minShare, max: Number(F.MAX_MIN_LEADER_SHARE_BPS) / 100 },
-    closeSlippagePct: { min: Number(F.MIN_CLOSE_SLIPPAGE_BPS) / 100, max: limit.slippage },
     priceBandPct: { min: 0.1, max: limit.band },
     maxOrderNotionalPct: { min: MIN_ORDER_NOTIONAL_PCT, max: 100 },
     maxExposureX: { min: EXPOSURE_MIN_X, max: EXPOSURE_NONE_X },

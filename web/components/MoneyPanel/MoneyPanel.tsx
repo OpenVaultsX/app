@@ -52,7 +52,7 @@ const MoneyPanel: React.FC<Props> = ({ vault, kind, isLeader }) => {
     const p = a.params;
     switch (a.kind) {
       case 'processWithdrawal':
-        return actions.processWithdrawal(BigInt(p.id ?? '0'), p.markets ?? []);
+        return actions.processWithdrawal(BigInt(p.id ?? '0'));
       case 'recover':
         return actions.recover(p.kind ?? 0, (p.args ?? '0x') as Hex);
       case 'reactivate':

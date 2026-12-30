@@ -105,7 +105,7 @@ async function preview(vault, who, shares) {
               {
                 from: acct[who].address,
                 to: vault,
-                data: encodeFunctionData({ abi: vaultAbi, functionName: 'withdraw', args: [shares, 0n, []] }),
+                data: encodeFunctionData({ abi: vaultAbi, functionName: 'withdraw', args: [shares, 0n, 50, []] }),
               },
             ],
           },
@@ -185,7 +185,6 @@ const params = {
   closeFeeBps: 5,
   minLeaderShareBps: 500,
   maxDrawdownBps: 2500,
-  closeSlippageBps: 200,
   priceBandBps: 100,
   maxOrderNotionalBps: 5000,
   initialAgent: acct.agent.address,
@@ -350,7 +349,7 @@ let p = await preview(vault, 'bob', bobShares);
 const bobBefore = await read(USDC, erc20, 'balanceOf', [acct.bob.address]);
 // Withdraw (amount fixed at once), then the calls the site asks for until it is paid.
 const withdraw = async (who, shares) => {
-  const r = await send(who, vault, vaultAbi, 'withdraw', [shares, 0n, await markets(vault)]);
+  const r = await send(who, vault, vaultAbi, 'withdraw', [shares, 0n, 50, await markets(vault)]);
   return parseEventLogs({ abi: vaultAbi, logs: r.logs, eventName: 'Withdrawn' })[0].args.id;
 };
 const settled = async (id) => {
@@ -368,7 +367,7 @@ const payout = async (who, id) => {
   for (; rounds < 8; rounds++) {
     if ((await read(vault, vaultAbi, 'withdrawal', [id])).paid) break;
     // The one call the site asks the wallet for: pays, or closes what is missing and brings the USDC.
-    await send(who, vault, vaultAbi, 'processWithdrawal', [id, await markets(vault)]);
+    await send(who, vault, vaultAbi, 'processWithdrawal', [id]);
     if ((await read(vault, vaultAbi, 'withdrawal', [id])).paid) {
       rounds++;
       break;

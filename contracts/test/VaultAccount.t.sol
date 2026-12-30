@@ -3,6 +3,7 @@ pragma solidity 0.8.28;
 
 import {Vm} from "forge-std/Vm.sol";
 
+import {PrecompileLib} from "@hyper-evm-lib/src/PrecompileLib.sol";
 import {CoreSimulatorLib} from "@hyper-evm-lib/test/simulation/CoreSimulatorLib.sol";
 
 import {VaultAccount} from "../src/VaultAccount.sol";
@@ -266,5 +267,64 @@ contract VaultAccountTest is VaultTestBase {
         vm.expectRevert(VaultAccount.OnlyFactory.selector);
         account.invest(hlp, 1, false);
         assertEq(accounts.accountCount(), 1);
+    }
+
+    /// @notice Issue #71: `investPending` puts in only what the first deposit queued; USDC that reaches the account
+    ///         meanwhile (here a credit to its perp balance) is the owner's to collect, not swept into the vault.
+    function test_investPending_movesOnlyTheQueuedAmount_laterUsdcStaysTheOwners() public {
+        vm.prank(alice);
+        VaultAccount account = VaultAccount(payable(accounts.deposit(hlp, 1000e6)));
+        _nextBlocks(VAULT_TRANSFER_BLOCKS);
+        uint64 queued = account.pendingAmount();
+        uint256 net = uint256(1000e6) - uint256(1000e6) * ENTRY_FEE_BPS / 10_000;
+        assertEq(queued, uint64(net), "what the deposit bridged");
+        // HyperCore took its account fee from the credit; 300 USDC reach the account before anyone invests.
+        uint64 before = PrecompileLib.withdrawable(address(account));
+        assertEq(before, uint64(net) - account.ACCOUNT_FEE());
+        CoreSimulatorLib.forcePerpBalance(address(account), before + 300e6);
+        vm.prank(keeper);
+        account.investPending();
+        _nextBlocks(VAULT_TRANSFER_BLOCKS);
+        (uint64 equity,,,) = account.position(hlp);
+        assertEq(equity, queued, "the queued amount went in, no more");
+        assertEq(account.pendingTarget(), address(0));
+        assertEq(account.pendingAmount(), 0);
+        uint64 rest = 300e6 - account.ACCOUNT_FEE();
+        assertEq(PrecompileLib.withdrawable(address(account)), rest, "the rest stays free (the fee came off it)");
+        vm.prank(alice);
+        account.collect();
+        _nextBlocks(2);
+        assertEq(account.claim(), rest, "and is hers");
+    }
+
+    function test_cancelPending_ownerKeepsTheFirstDepositFree() public {
+        vm.prank(alice);
+        VaultAccount account = VaultAccount(payable(accounts.deposit(hlp, 1000e6)));
+        _nextBlocks(VAULT_TRANSFER_BLOCKS);
+        vm.prank(alice);
+        account.cancelPending();
+        assertEq(account.pendingTarget(), address(0));
+        assertEq(account.pendingAmount(), 0);
+        vm.prank(keeper);
+        vm.expectRevert(VaultAccount.NothingPending.selector);
+        account.investPending();
+        vm.prank(alice);
+        account.collect();
+        _nextBlocks(2);
+        uint256 net = uint256(1000e6) - uint256(1000e6) * ENTRY_FEE_BPS / 10_000 - account.ACCOUNT_FEE();
+        assertEq(account.claim(), net, "all hers");
+    }
+
+    function test_cancelPending_notTheOwner_refused() public {
+        vm.prank(alice);
+        VaultAccount account = VaultAccount(payable(accounts.deposit(hlp, 1000e6)));
+        _nextBlocks(VAULT_TRANSFER_BLOCKS);
+        vm.prank(bob);
+        vm.expectRevert(VaultAccount.OnlyOwner.selector);
+        account.cancelPending();
+        vm.prank(keeper);
+        vm.expectRevert(VaultAccount.OnlyOwner.selector);
+        account.cancelPending();
+        assertEq(account.pendingTarget(), hlp, "still queued");
     }
 }

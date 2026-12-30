@@ -30,7 +30,7 @@ contract H3CloneDeployer is ISpotAllowlist {
 
     /// @dev The clone reads its platform parameters from here too; the attacker answers the platform's defaults.
     function tunables() external pure returns (PlatformTunables memory) {
-        return PlatformTunables(10e6, 5, 300, 30 seconds, 180 days, 10, 0);
+        return PlatformTunables(10e6, 5, 180 days, 10, 0);
     }
 
     function allowSpot(uint64 spotIndex, uint32 oraclePerp) external {
@@ -117,7 +117,6 @@ contract H3RogueCloneTest is VaultTestBase {
     function _inRangeStrictParams() internal pure returns (VaultParams memory params) {
         params = _params(TradingMode.Strict);
         params.performanceFeeBps = 1000;
-        params.closeSlippageBps = 100;
         params.priceBandBps = 100;
         params.maxOrderNotionalBps = 5000;
     }
@@ -304,12 +303,16 @@ contract H3RogueCloneTest is VaultTestBase {
         uint256 before = usdc.balanceOf(attacker);
         uint256 shares = clone.balanceOf(attacker);
         vm.prank(attacker);
-        uint256 id = clone.withdraw(shares, 0, new uint32[](0));
-        // (Since review 2 nothing leaves HyperCore while a closing cost is measured, and the mocked token sale never
-        // lands, so the measurement ends with its window: more calls.)
+        uint256 id = clone.withdraw(shares, 0, WITHDRAW_SLIPPAGE_BPS, new uint32[](0));
+        // The attacker's own book "fills" the junk sale (they are both sides of it): the balance falls by the slice.
+        vm.mockCall(
+            HLConstants.SPOT_BALANCE_PRECOMPILE_ADDRESS,
+            abi.encode(address(clone), JUNK_TOKEN),
+            abi.encode(PrecompileLib.SpotBalance(0, 0, 0))
+        );
         for (uint256 i = 0; i < 3 * _creditBlocks() && !clone.withdrawal(id).paid; i++) {
             _nextBlocks(1);
-            clone.processWithdrawal(id, new uint32[](0));
+            clone.processWithdrawal(id);
         }
         assertGt(usdc.balanceOf(attacker) - before, 3000e6, "direct call, outside the site: the leader takes over 3x");
     }

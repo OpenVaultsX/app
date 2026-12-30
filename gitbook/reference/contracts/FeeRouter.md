@@ -13,7 +13,7 @@ Source: `src/FeeRouter.sol:14`
 |---|---|---|
 | `withdrawHype(address, uint256)` | owner only | Sends HYPE held here (creation fees) to `to`. |
 | `withdraw(address, address, uint256)` | owner only | Sends an ERC-20 held here (USDC) to `to`. Vault shares cannot be transferred: redeem them with `redeemVaultShares`. |
-| `redeemVaultShares(address, uint256, uint256)` | owner only | Redeems vault shares the platform earned as its share of performance fees and, on a strict vault, as the trading fee its leader paid in shares (`IOpenVault.PlatformTradeFeePaid`). The USDC lands here at once when the vault holds it on HyperEVM, otherwise when it is paid (anyone can call the vault's `processWithdrawal`). |
+| `redeemVaultShares(address, uint256, uint256, uint16, uint32[])` | owner only | Redeems vault shares the platform earned as its share of performance fees and, on a strict vault, as the trading fee its leader paid in shares (`IOpenVault.PlatformTradeFeePaid`). The USDC lands here at once when the vault holds it on HyperEVM, otherwise when it is paid (anyone can call the vault's `processWithdrawal`).<br>`maxSlippageBps`: The band of the closes the withdrawal sends for its share, and the slippage part of its fixed closing charge (see OpenVault.withdraw). |
 
 ## Events
 
