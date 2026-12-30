@@ -378,17 +378,19 @@ contract StrictRandomHandler is Test {
     function process(uint256 idSeed, uint256 callerSeed) external {
         _begin();
         uint256 id = _pickId(idSeed);
+        uint256 head = vault.payHead();
         (bool ok,) = _call(K_PROCESS, _anyone(callerSeed), abi.encodeCall(vault.processWithdrawal, (id)));
-        if (ok) _checkProcessed(id);
+        if (ok) _checkProcessed(id, head);
         if (callerSeed % 2 == 0) _advance(1);
         _end();
     }
 
-    /// @dev After a successful `processWithdrawal(id)`: the first unpaid withdrawal, if `id` reaches it, is resolved
-    ///      when its closes landed `coreCreditBlocks` ago or more (one resolution per call reads the positions), and
-    ///      a round not out yet got a chunk; after a stop every withdrawal the call walked is cancelled.
-    function _checkProcessed(uint256 id) internal {
-        uint256 head = vault.payHead();
+    /// @dev After a successful `processWithdrawal(id)`: the withdrawal at the head of the queue before the call
+    ///      (`head`), if `id` reaches it, is resolved when its closes landed `coreCreditBlocks` ago or more (one
+    ///      resolution per call reads the positions), and a round not out yet got a chunk (the call decides whose
+    ///      round to send with the head as it finds it; a head it pays or resolves leaves the next one for the next
+    ///      call); after a stop every withdrawal the call walked is cancelled.
+    function _checkProcessed(uint256 id, uint256 head) internal {
         if (head >= vault.nextWithdrawalId() || id < head) return;
         Withdrawal memory w = vault.withdrawal(head);
         if (w.resolved) return;
@@ -1462,11 +1464,14 @@ contract StrictRandomHandler is Test {
         uint256 f0 = writer.fillCount();
         int256 expected;
         bool liquidated;
+        // The liveness drive jumps the blocks in one step: HyperCore runs every action due by then at once.
+        uint256 jump = settling && count > 1 ? count - 1 : 0;
+        if (jump != 0) count = 1;
         for (uint256 b = 0; b < count; b++) {
             MockCoreDepositWallet(HLConstants.CORE_DEPOSIT_WALLET).flush();
             vm.getRecordedLogs();
-            vm.roll(block.number + 1);
-            vm.warp(block.timestamp + 1 + pendingWarp);
+            vm.roll(block.number + 1 + jump);
+            vm.warp(block.timestamp + 1 + jump + pendingWarp);
             pendingWarp = 0;
             expected += _applyHooks();
             if (core.isLiquidatable(address(vault))) {
@@ -1592,11 +1597,14 @@ contract StrictRandomHandler is Test {
     ///         payment (processWithdrawal / reactivate, time passing); then the leader stops the vault and
     ///         anyone closes everything and distributes until every holder is paid. Every call is checked as during the
     ///         campaign.
+    bool internal settling;
+
     function settleAll() external {
         // Every 16th queue / stop / distribution call is gas-estimated here (the campaign itself estimates every
         // one): an estimate runs the call twice more, and with 30 active assets a 30-call deep-profile sequence's
-        // drive passed the test gas limit (~1.07B) at every 4th.
+        // drive passed the test gas limit (~1.07B) at every 4th. Blocks are jumped, not stepped (`_advance`).
         gasEvery = 16;
+        settling = true;
         settleHeal();
         // Until nothing is owed, bounded (review 3: 30 rounds were too few for a long queue of chunked rounds; a
         // deep-run counterexample needed 31, R3_CampaignRepro). PAY_ROUNDS are hundreds of blocks and closing rounds.
@@ -1611,6 +1619,7 @@ contract StrictRandomHandler is Test {
             settleDistRound(round);
         }
         settleChecks();
+        settling = false;
     }
 
     /// @notice HyperCore heals (no late, refused or ignored actions) and marks go back onto their oracles.
@@ -1657,8 +1666,9 @@ contract StrictRandomHandler is Test {
             for (uint256 id = vault.payHead(); id < next && tries < 10; id++) {
                 if (vault.withdrawal(id).paid) continue;
                 tries++;
+                uint256 head = vault.payHead();
                 (bool ok,) = _call(K_PROCESS, outsiders[0], abi.encodeCall(vault.processWithdrawal, (id)));
-                if (ok) _checkProcessed(id);
+                if (ok) _checkProcessed(id, head);
             }
             _advance(round % 4 == 3 ? factory.tunables().coreCreditBlocks + 2 : 3);
             _end();
@@ -1700,8 +1710,9 @@ contract StrictRandomHandler is Test {
         for (uint256 id = ledgerCursor; id < next && pushed < 10; id++) {
             if (vault.withdrawal(id).resolved) continue;
             pushed++;
+            uint256 head = vault.payHead();
             (bool ok,) = _call(K_PROCESS, outsiders[0], abi.encodeCall(vault.processWithdrawal, (id)));
-            if (ok) _checkProcessed(id);
+            if (ok) _checkProcessed(id, head);
         }
     }
 

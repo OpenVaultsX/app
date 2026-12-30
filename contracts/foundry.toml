@@ -43,11 +43,15 @@ sort_imports = true
 runs = 32
 depth = 40
 fail_on_revert = false
+# A failing sequence is shrunk by replaying it: bounded, so a campaign that finds something reports it in minutes
+# (the liveness drive runs at the end of every replay).
+shrink_run_limit = 256
 
 [profile.ci.invariant]
 runs = 128
 depth = 60
 fail_on_revert = false
+shrink_run_limit = 256
 
 # The ci campaign's liveness drive (afterInvariant) can also outrun the default per-test gas limit before any contract
 # does: seen 2026-12-29, settleAll at about 1.06e9 gas with a 59-block coreCreditBlocks.

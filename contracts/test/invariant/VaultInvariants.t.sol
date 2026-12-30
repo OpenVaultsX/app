@@ -1017,6 +1017,12 @@ contract VaultHandler is Test {
 
     /// @dev Drives every withdrawal to payment as anyone could: process, close what is needed, wait, repeat.
     function settleAll() external {
+        settling = true;
+        _settleAll();
+        settling = false;
+    }
+
+    function _settleAll() internal {
         for (uint256 round = 0; round < 8; round++) {
             // The closes' fills move the NAV; payouts do not; a cancellation gives O back (read from the events).
             int256 navBefore = vault.netAssets();
@@ -1179,12 +1185,23 @@ contract VaultHandler is Test {
         require(ok);
     }
 
+    /// @dev `count` blocks pass. The liveness drive (`settling`) jumps them in one step: the credits land, the clock
+    ///      moves by `count` and HyperCore runs every action due by then at once (the end state is the same; the
+    ///      campaign's own actions step block by block, so what lands when stays as HyperCore would have it).
     function _nextBlocks(uint256 count) internal {
+        if (settling && count > 1) {
+            MockCoreDepositWallet(HLConstants.CORE_DEPOSIT_WALLET).flush();
+            vm.roll(block.number + count - 1);
+            vm.warp(block.timestamp + count - 1);
+            count = 1;
+        }
         for (uint256 i = 0; i < count; i++) {
             MockCoreDepositWallet(HLConstants.CORE_DEPOSIT_WALLET).flush();
             CoreSimulatorLib.nextBlock();
         }
     }
+
+    bool internal settling;
 
     /// @dev The platform's HyperCore credit window, as the vault reads it.
     function _creditBlocks() internal view returns (uint256) {
@@ -1368,7 +1385,7 @@ contract VaultInvariantTest is VaultInvariantBase {
     }
 
     /// @notice What the vault owes equals the sum of unpaid withdrawals.
-    function invariant_totalOwedMatchesUnpaid() public view {
+    function _totalOwedMatchesUnpaid() internal view {
         uint256 unpaid;
         for (uint256 i = 0; i < handler.idCount(); i++) {
             Withdrawal memory w = vault.withdrawal(handler.ids(i));
@@ -1379,7 +1396,7 @@ contract VaultInvariantTest is VaultInvariantBase {
 
     /// @notice Every share belongs to someone we know: holders, the leader, the platform, the dead address and the
     ///         vault itself (none).
-    function invariant_supplyIsAccountedFor() public view {
+    function _supplyIsAccountedFor() internal view {
         uint256 sum = vault.balanceOf(leader) + vault.balanceOf(address(feeRouter))
             + vault.balanceOf(vault.DEAD_ADDRESS()) + vault.balanceOf(address(vault));
         for (uint256 i = 0; i < handler.actorCount(); i++) {
@@ -1402,7 +1419,7 @@ contract VaultInvariantTest is VaultInvariantBase {
     /// @notice Nobody's exit or entry lowers the price for the others, nobody is owed more than their shares were
     ///         worth at the lower of their two prices, and closing for a withdrawer never costs the others more
     ///         than the close fee that withdrawer paid.
-    function invariant_noDilutionNoOverpayment() public view {
+    function _noDilutionNoOverpayment() internal view {
         assertFalse(handler.diluted(), "an entry or exit lowered the share price");
         assertFalse(handler.overpaid(), "a withdrawal got more than its shares were worth");
         assertFalse(handler.resolutionMismatch(), "a resolution kept, returned or moved other than the filled part");
@@ -1411,7 +1428,7 @@ contract VaultInvariantTest is VaultInvariantBase {
 
     /// @notice NAV equals start + deposits + PnL − owed to withdrawers (close fees and entry fees stay in).
     ///         Within CORE_CREDIT_BLOCKS of a deposit it may be off by at most that deposit (open-risks R5).
-    function invariant_navIsConserved() public view {
+    function _navIsConserved() internal view {
         uint256 window = _creditBlocks();
         uint256 slack = block.number <= handler.inFlightBlock() + window ? handler.inFlightBound() : 0;
         if (block.number <= vault.pendingToCoreBlock() + window && vault.pendingToCore() > slack) {
@@ -1426,13 +1443,13 @@ contract VaultInvariantTest is VaultInvariantBase {
 
     /// @notice A deposit or a withdrawal on its own never moves the share price (within rounding); only a close fee
     ///         paid by a withdrawer can raise it, and by no more than that fee.
-    function invariant_entryAndExitKeepSharePrice() public view {
+    function _entryAndExitKeepSharePrice() internal view {
         assertFalse(handler.priceMovedByEntryOrExit(), "an entry or exit moved the price for the others");
     }
 
     /// @notice Outside an emergency the leader always holds at least minLeaderShareBps of all shares: deposits by
     ///         others, the leader's withdrawals and the leader's transfers can never push them below it.
-    function invariant_leaderKeepsMinimumShare() public view {
+    function _leaderKeepsMinimumShare() internal view {
         assertFalse(handler.leaderShareBroken(), "an action left the leader below the minimum share");
         if (vault.emergency()) return;
         // Pending deposits are sized at the last synced price, so allow a rounding margin of a millionth.
@@ -1442,7 +1459,7 @@ contract VaultInvariantTest is VaultInvariantBase {
 
     /// @notice What a withdrawal is owed never changes after settlement, it is paid exactly that, money moves only
     ///         when it is marked paid, and payouts go strictly in request order.
-    function invariant_withdrawalsPaidExactlyAsSettled() public view {
+    function _withdrawalsPaidExactlyAsSettled() internal view {
         assertFalse(handler.payoutMismatch(), "a payout differed from the settled amount");
         assertFalse(handler.paidOutOfOrder(), "a withdrawal was paid before an earlier one");
         for (uint256 i = 0; i < handler.idCount(); i++) {
@@ -1461,7 +1478,7 @@ contract VaultInvariantTest is VaultInvariantBase {
 
     /// @notice A processed withdrawal is paid as soon as HyperEVM holds the USDC for it and every one before it, and
     ///         USDC on HyperEVM that is owed to withdrawers is never sent back to HyperCore.
-    function invariant_owedUsdcIsPaidNotRedeployed() public view {
+    function _owedUsdcIsPaidNotRedeployed() internal view {
         assertFalse(handler.payableButUnpaid(), "a withdrawal stayed unpaid with the USDC on HyperEVM");
         assertFalse(handler.owedUsdcRedeployed(), "USDC owed to withdrawers was sent to HyperCore");
     }
@@ -1469,7 +1486,7 @@ contract VaultInvariantTest is VaultInvariantBase {
     /// @notice The FeeRouter only ever gains: its vault shares and USDC never fall, and its USDC is exactly the
     ///         platform's part of the entry fee on every deposit (and of performance fees paid after a stop), after
     ///         the referrers' parts.
-    function invariant_feeRouterOnlyGains() public view {
+    function _feeRouterOnlyGains() internal view {
         assertFalse(handler.feeRouterLost(), "the FeeRouter lost shares or USDC");
         assertEq(usdc.balanceOf(address(feeRouter)), handler.platformFeesPaid(), "FeeRouter USDC != platform fees");
     }
@@ -1478,7 +1495,7 @@ contract VaultInvariantTest is VaultInvariantBase {
     ///         give (entry share of the platform entry fee, performance share of the platform's part), with one
     ///         referrer per fee (the holder's own, else the leader's); the router owes exactly what was credited and
     ///         not claimed, holds at least that much, and a referrer set once never changes.
-    function invariant_referralLedger() public view {
+    function _referralLedger() internal view {
         assertFalse(handler.referralMismatch(), "a referral credit or claim did not match");
         assertFalse(handler.referrerChanged(), "a referrer changed once set");
         assertEq(
@@ -1495,19 +1512,19 @@ contract VaultInvariantTest is VaultInvariantBase {
     }
 
     /// @notice Shares never move between addresses: the performance fee cannot be shed or netted by moving them.
-    function invariant_sharesNeverTransfer() public view {
+    function _sharesNeverTransfer() internal view {
         assertFalse(handler.sharesMoved(), "shares moved between addresses");
     }
 
     /// @notice Nothing mints fee shares; a depositor's withdrawal moves exactly performanceFeeBps of their own gain
     ///         above their entry price to the leader and the platform, and nothing without a gain.
-    function invariant_performanceFeeOnlyOnNewProfit() public view {
+    function _performanceFeeOnlyOnNewProfit() internal view {
         assertFalse(handler.feeOutsideProfit(), "a performance fee other than the holder's own gain");
     }
 
     /// @notice Once the emergency stop is on it stays on, the API key is the dead address, deposits always revert and
     ///         the key can never be set again; positions are closed only in contract-sized steps, a minute apart.
-    function invariant_emergencyIsFinal() public view {
+    function _emergencyIsFinal() internal view {
         assertFalse(handler.depositAfterEmergency(), "a deposit went through after the stop");
         assertFalse(handler.agentChangedAfterEmergency(), "the key changed after the stop");
         assertFalse(handler.emergencyOrderRuleBroken(), "an emergency close broke the 5% / reduce-only rule");
@@ -1520,14 +1537,14 @@ contract VaultInvariantTest is VaultInvariantBase {
     /// @notice Only the leader can stop the vault at will; anyone else only when a withdrawal is overdue (and cannot
     ///         be paid from free USDC) or a drawdown past the limit held for the confirmation delay, and then it
     ///         always works.
-    function invariant_emergencyOnlyWithCause() public view {
+    function _emergencyOnlyWithCause() internal view {
         assertFalse(handler.unjustifiedEmergency(), "an outsider stopped the vault without cause");
         assertFalse(handler.justifiedEmergencyRefused(), "a justified stop was refused");
     }
 
     /// @notice Nobody but the leader (not depositors, the API key, the FeeRouter, the platform owner or a stranger)
     ///         can change any vault setting or trade through the vault; factory changes never reach an existing vault.
-    function invariant_outsidersChangeNothing() public view {
+    function _outsidersChangeNothing() internal view {
         assertFalse(handler.outsiderChangedSomething(), "an outsider call went through or changed a setting");
         assertEq(vault.leader(), leader);
         assertEq(vault.platformEntryFeePpm(), PLATFORM_ENTRY_FEE_PPM);
@@ -1536,14 +1553,36 @@ contract VaultInvariantTest is VaultInvariantBase {
     }
 
     /// @notice An API key address is never registered twice, and a fresh one is always accepted outside an emergency.
-    function invariant_apiKeysNeverReused() public view {
+    function _apiKeysNeverReused() internal view {
         assertFalse(handler.keyRuleBroken(), "a key was reused or a fresh key refused");
     }
 
     /// @notice The dead shares burned at creation never move, so the supply can never return to zero.
-    function invariant_deadSharesLocked() public view {
+    function _deadSharesLocked() internal view {
         assertEq(vault.balanceOf(vault.DEAD_ADDRESS()), vault.DEAD_SHARES());
         assertGe(vault.totalSupply(), vault.DEAD_SHARES());
+    }
+
+    /// @notice Every rule below, checked after each call of the campaign in one pass (one campaign instead of 17: the
+    ///         sequences are the same, the handler's bookkeeping runs once); a failure names the rule in its message.
+    function invariant_vaultRules() public view {
+        _totalOwedMatchesUnpaid();
+        _supplyIsAccountedFor();
+        _noDilutionNoOverpayment();
+        _navIsConserved();
+        _entryAndExitKeepSharePrice();
+        _leaderKeepsMinimumShare();
+        _withdrawalsPaidExactlyAsSettled();
+        _owedUsdcIsPaidNotRedeployed();
+        _feeRouterOnlyGains();
+        _referralLedger();
+        _sharesNeverTransfer();
+        _performanceFeeOnlyOnNewProfit();
+        _emergencyIsFinal();
+        _emergencyOnlyWithCause();
+        _outsidersChangeNothing();
+        _apiKeysNeverReused();
+        _deadSharesLocked();
     }
 
     /// @notice Afterwards anyone can get every withdrawal paid with no help from the leader.
