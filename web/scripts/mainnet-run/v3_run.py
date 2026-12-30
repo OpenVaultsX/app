@@ -17,7 +17,8 @@ sys.path.insert(0, os.path.normpath(os.path.join(os.path.dirname(os.path.abspath
 
 from openvaults import (Account, Chain, ChainError, Core, Deployments, Market, MarketKind, Participant, Platform, Pricer, Receipt,  # noqa: E402
                         Vault, Wallet, load_markets, to_hype, to_usd)
-from openvaults.chain import MULTICALL3, USDC, word  # noqa: E402
+from openvaults import abi  # noqa: E402
+from openvaults.chain import MULTICALL3, USDC, ZERO_ADDRESS, word  # noqa: E402
 from openvaults.core import MAINNET_INFO  # noqa: E402
 from openvaults.units import HYPE, U  # noqa: E402
 
@@ -49,6 +50,9 @@ class Step(Enum):
     DEPOSITS_B = "depositsB"
     POSITION = "position"
     WITHDRAW_CLOSE = "withdrawClose"
+    TWO_LEAVERS = "twoLeavers"
+    NARROW_BAND = "narrowBand"
+    PARTIAL_CLOSE = "partialClose"
     FULL_EXIT = "fullExit"
     MARKETS_B = "marketsB"
     STOP_B = "stopB"
@@ -200,11 +204,14 @@ class Run:
             self._local_env = env
         else:
             chain = Chain(self.flag("--rpc") or "https://rpc.hyperliquid.xyz/evm")
-            self.platform = Platform(chain, Core(chain, MAINNET_INFO), Deployments.load())
+            # The platform's addresses come from the deployments file, never from here: the committed one, or the one
+            # --deployment / OPENVAULTS_DEPLOYMENT names while a new deploy is not committed yet.
+            self.platform = Platform(chain, Core(chain, MAINNET_INFO), Deployments.load(self.flag("--deployment")))
             runs = sorted(f for f in os.listdir(RUNS) if f.startswith("v3-") and f.endswith(".json"))
             self.file = os.path.join(RUNS, self.flag("--run") or (runs[-1] if runs else f"v3-{time.strftime('%Y%m%d')}.json"))
         self.record = RunRecord.from_json(json.load(open(self.file))) if os.path.exists(self.file) else RunRecord()
         self.markets: dict[str, Market] = load_markets(MARKETS_FILE) if os.path.exists(MARKETS_FILE) else {}
+        self.platform.markets = {m.asset: m for m in self.markets.values()}  # the Auto band reads a vault's positions by them
         self.pricer = Pricer(self.platform.core)
         self.participants: dict[str, Participant] = {}
         self.vaults = Vaults(self)
@@ -288,6 +295,12 @@ class Run:
             raise ChainError("the VaultProfileRegistry does not allow this factory")
         if self.platform.factory.creation_paused():
             raise ChainError("vault creation is paused on the factory")
+        # The platform must be the vault model this script is written for (Model A): `tunables()` has five fields and
+        # the implementation answers `openRound()`; an earlier platform's file would fail at the first withdrawal.
+        if len(chain.call(d.factory, abi.signature("VaultFactory", "tunables"))) != 5:
+            raise ChainError(f"the factory at {d.factory} is not a Model A platform (tunables has another shape): check the deployments file")
+        if not chain.refusal(ZERO_ADDRESS, d.implementation, abi.signature("OpenVault", "openRound")) == "":
+            raise ChainError(f"the implementation at {d.implementation} has no openRound(): not a Model A platform; check the deployments file")
 
     # ---- the record
 

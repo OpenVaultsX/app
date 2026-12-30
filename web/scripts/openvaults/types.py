@@ -10,6 +10,14 @@ SPOT_ASSET_OFFSET = 10_000
 HIP3_ASSET_OFFSET = 100_000
 HIP3_DEX_ASSETS = 10_000
 
+# The withdrawal band's bounds (Constants.sol MIN_WITHDRAW_SLIPPAGE_BPS, EMERGENCY_PRICE_BAND_BPS) and the most perp
+# markets an Agent-mode withdrawal may list (MAX_WITHDRAW_MARKETS).
+MIN_BAND_BPS = 10
+MAX_BAND_BPS = 500
+MAX_WITHDRAW_MARKETS = 10
+# HyperCore refuses orders under 10 USD; a withdrawal's slice under it is charged but not sent (MIN_ORDER_USD).
+MIN_ORDER_USD = 10 * 10**6
+
 
 class Side(Enum):
     BUY = "buy"
@@ -45,6 +53,25 @@ class FeeKind(IntEnum):
     CREATION = 0
     ENTRY = 1
     PERFORMANCE = 2
+
+
+class Band(Enum):
+    """How a withdrawer picks the band of their closes (`withdraw`'s `maxSlippageBps`): the site's Auto (what the
+    books would cost now, with room on top), the narrowest the contract takes (10 bps) or the widest (5%). A number
+    of bps does as well wherever a `Band` is taken."""
+
+    AUTO = "auto"
+    NARROWEST = "narrowest"
+    WIDEST = "widest"
+
+
+class Resolved(IntEnum):
+    """Why a withdrawal resolved as it did (`WithdrawalResolved.reason`): its closes filled in full, they did not fill
+    within its band (the unfilled part is cancelled), or the vault stopped before they landed."""
+
+    FULL = 0
+    UNFILLED = 1
+    STOPPED = 2
 
 
 class MarketKind(Enum):
@@ -103,7 +130,8 @@ class Market:
 
 @dataclass(frozen=True)
 class VaultParams:
-    """What `VaultFactory.createVault` takes (`VaultParams`), in the contract's units (bps, seconds)."""
+    """What `VaultFactory.createVault` takes (`VaultParams`), in the contract's units (bps, seconds). `close_fee_bps`
+    is the vault's part of the fixed closing charge a withdrawer pays (the band and the taker fee are the rest)."""
 
     name: str
     symbol: str
@@ -114,7 +142,6 @@ class VaultParams:
     close_fee_bps: int = 0
     min_leader_share_bps: int = 0
     max_drawdown_bps: int = 10_000  # 100%: the drawdown stop off
-    close_slippage_bps: int = 100
     price_band_bps: int = 200
     max_order_notional_bps: int = 10_000
     initial_agent: str = "0x" + "0" * 40
@@ -126,8 +153,8 @@ class VaultParams:
         """The tuple as `cast calldata` takes it."""
         markets = "[" + ",".join(str(m.asset) for m in self.markets) + "]"
         return (f"({self.name},{self.symbol},{self.mode.value},{self.performance_fee_bps},{self.entry_fee_bps},"
-                f"{self.close_fee_bps},{self.min_leader_share_bps},{self.max_drawdown_bps},{self.close_slippage_bps},"
-                f"{self.price_band_bps},{self.max_order_notional_bps},{self.initial_agent},{markets},{self.lockup_seconds},"
+                f"{self.close_fee_bps},{self.min_leader_share_bps},{self.max_drawdown_bps},{self.price_band_bps},"
+                f"{self.max_order_notional_bps},{self.initial_agent},{markets},{self.lockup_seconds},"
                 f"{self.liquidity_buffer_bps},{self.max_exposure_bps})")
 
 
@@ -194,17 +221,117 @@ class Position:
 
 @dataclass(frozen=True)
 class Withdrawal:
-    """A withdrawal record (`withdrawal(id)`)."""
+    """A withdrawal record (`withdrawal(id)`): its amount is fixed at the request (shares burned at the exit price
+    less the fixed closing charge), its one closing round goes out at `max_slippage_bps`, and the next call once the
+    closes have landed resolves it (`resolved`): paid for the part that filled, the rest cancelled. `shares` and
+    `assets` are the request's until then, the kept part after."""
 
     id: int
     owner: str
+    requested_at: int
     paid: bool
+    resolved: bool
     tried: bool
+    max_slippage_bps: int
+    sent_block: int
     shares: int
     price: int
     assets: int
     cum_assets: int
-    round: int
+    fee_shares: int
+    close_num: int
+    close_den: int
+
+    @property
+    def closes(self) -> bool:
+        """Whether it has a closing round at all (a slice of its share reached the exchange minimum)."""
+        return self.close_den != 0
+
+    @property
+    def waiting(self) -> bool:
+        """Whether its round has not gone out yet: it waits for an earlier withdrawal to resolve."""
+        return self.closes and not self.resolved and self.sent_block == 0
+
+
+@dataclass(frozen=True)
+class Request:
+    """What `withdraw` fixed, from its `Withdrawn` event: the shares burned (after the performance fee), what they
+    were worth at the exit price (`gross`), the notional of the withdrawer's share of every position (`close_notional`,
+    slices under 10 USD included), the fixed closing charge on it and what is owed (`assets` = gross − charge); and
+    what its closing round sent in the same call (`PositionsReduced`: `closed_notional`, `done`)."""
+
+    id: int
+    owner: str
+    shares: int
+    assets: int
+    close_notional: int
+    charge: int
+    price: int
+    band_bps: int
+    receipt: Receipt
+    closed_notional: int = 0
+    done: bool = False
+    usdc_before: int = 0  # the owner's USDC on HyperEVM before the request (a request may be paid in its own call)
+
+    @property
+    def gross(self) -> int:
+        return self.assets + self.charge
+
+    @property
+    def sent(self) -> bool:
+        """Whether its closes went out in the request's own call."""
+        return self.done
+
+
+@dataclass(frozen=True)
+class Resolution:
+    """`WithdrawalResolved`: `filled_bps` of what the closes sent filled; `assets` is paid for that part, the rest is
+    cancelled and `shares_returned` (burned and fee shares) go back to the owner, uncharged."""
+
+    id: int
+    owner: str
+    filled_bps: int
+    assets: int
+    shares_returned: int
+    reason: Resolved
+    block: int
+    tx: str
+
+    @property
+    def filled(self) -> bool:
+        return self.filled_bps == 10_000
+
+    @property
+    def cancelled(self) -> bool:
+        return self.filled_bps == 0
+
+    @property
+    def partial(self) -> bool:
+        return 0 < self.filled_bps < 10_000
+
+    def __str__(self) -> str:
+        what = "filled in full" if self.filled else "cancelled, shares back" if self.cancelled else f"filled {self.filled_bps / 100:.2f}%"
+        return f"{what} ({self.reason.name.lower()})"
+
+
+@dataclass(frozen=True)
+class Payout:
+    """A withdrawal from the request to the payment: what was fixed, how it resolved, what the withdrawer received on
+    HyperEVM and how many `processWithdrawal` calls it took (0: paid in the request's own call)."""
+
+    request: Request
+    resolution: Resolution
+    received: int
+    calls: int
+
+    @property
+    def id(self) -> int:
+        return self.request.id
+
+    @property
+    def as_quoted(self) -> bool:
+        """Paid exactly what the request fixed: the closes filled in full."""
+        return self.resolution.filled and self.received == self.request.assets
 
 
 @dataclass(frozen=True)
@@ -269,26 +396,11 @@ class Fill:
 
 
 @dataclass(frozen=True)
-class Payout:
-    """A withdrawal settled: what the withdrawer received, how many closing rounds and `processWithdrawal` calls it
-    took, the measured closing cost (None when none was held back) and what was held back."""
-
-    id: int
-    received: int
-    rounds: int
-    calls: int
-    cost: int | None
-    held: int
-
-
-@dataclass(frozen=True)
 class Tunables:
-    """`VaultFactory.tunables()`."""
+    """`VaultFactory.tunables()` (`PlatformTunables`)."""
 
     min_withdrawal: int
     taker_fee_bps: int
-    close_slippage_cap_bps: int
-    close_retry_delay: int
     max_trader_ttl: int
     core_credit_blocks: int
     platform_trade_fee_bps: int

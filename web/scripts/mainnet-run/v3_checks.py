@@ -19,7 +19,7 @@ from v3_run import HERE, MARKETS_FILE, Run, VaultRecord
 
 # The site's fit of what creating a vault costs (web/lib/contracts/generated/constants.ts, creationGas), and the most a
 # creation may take here: a small block holds 3M and the fit is a fit.
-CREATION_GAS = {"vault": 1_096_686, "perp": 39_158, "spot": 89_093, "hip3": 30_101, "dex": 21_541, "referral": 112_533}
+CREATION_GAS = {"vault": 1_095_934, "perp": 39_158, "spot": 89_093, "hip3": 30_123, "dex": 21_542, "referral": 112_632}
 CREATION_GAS_MAX = 2_200_000
 HEADLINE = "Platform test run: a scripted check of the deployed factory, not a vault to invest in."
 
@@ -195,8 +195,13 @@ def stop_with_positions_and_distribute(run: Run, part: str, vault: Vault, opens:
     run.expect(not left, "no positions and no saleable token balance left", f"{rounds} rounds of emergencyClose, left {left}")
     run.expect(not vault.resting(), "no resting orders", vault.resting())
     holders = vault.holders(run.platform.roles)
-    paid = d2.distribute_all(vault, leader)
+    paid, fees = d2.distribute_all(vault, leader)
     names = {a.lower(): w for w, a in run.platform.roles.items()}
+    if fees:
+        run.note("DistributionFeePaid: " + ", ".join(f"{names.get(a.lower(), a)} paid {Usd(to_leader)} to W1 and {Usd(to_platform)} to the platform"
+                                                    for a, (to_leader, to_platform) in fees.items()))
+    else:
+        run.note("no DistributionFeePaid: no holder had a gain on their entry price")
     each = {names.get(a.lower(), a): per_share for a, (per_share, _) in paid.items()}
     room = {names.get(a.lower(), a): 2 * SHARE // sh + 1 for a, (_, sh) in paid.items()}  # one USDC unit over the holder's shares
     perf, base = vault.performance_fee_bps(), each.get("W1", 0)
@@ -239,15 +244,22 @@ def budget(run: Run, give: dict[str, tuple[int, int]], seed: int, reserve_usdc: 
     creation, gas = 2 * (fee + core_gas), HYPE // 50
     spots = [s for s in snap["spots"] if s["pair"] not in run.skip]
     dust = sum((s["mid"] or s["oracleMid"]) / 10**s["szDecimals"] for s in spots)
-    turnover = len(spots) * 22 + 32 + 3 * 22 + 4 * 24 + 80 + 66 + 3 * 24 + 160
+    # Orders sent, USD: each spot pair bought and sold back (11 + 11), the three HIP-3 perps the same, BTC, ETH and SOL
+    # opened and closed (12 + 12), the dust step's four orders (19 + 10.5 + 11 + 20), the HYPE short and the BTC long
+    # (120 + 12), the withdrawals' closes (D1 40: 21; D1 25 and D2 20: 25; the 10-bps request 13 when it fills; the
+    # full exit up to 13), the stops (A: a HIP-3 long and two tokens, 34, closed by the stop; B: three longs, 36, and
+    # the rest of the short, about 60).
+    closes = 21 + 25 + 13 + 13
+    turnover = len(spots) * 22 + 3 * 22 + 3 * 24 + 60 + 132 + closes + 2 * 34 + 2 * 36 + 2 * 60
     rows = (("HyperCore's fee for a new account", "two vaults, 1 USD each", 2.0),
             ("HYPE that stays on the vaults' HyperCore accounts", f"2 × ({to_hype(core_gas):g} HYPE less the account fee)", 2 * (to_hype(core_gas) * hype_usd - 1)),
             ("creation fees", f"2 × {to_hype(fee):g} HYPE, 75% to the platform (R's 25% comes back)", 2 * to_hype(fee) * hype_usd * 0.75),
             ("spot dust that cannot be sold back", f"up to one lot of each of {len(spots)} tokens (XMR2, HTAO, HYPE and UBTC are most of it)", dust),
-            ("trading fees and spread", f"about {turnover:.0f} USD of orders at about 0.2%", turnover * 0.002),
+            ("trading fees and spread", f"about {turnover:.0f} USD of orders at about 0.2% (the taker fee is 4.5 bps; the spread and the band the rest)", turnover * 0.002),
+            ("closing charges", f"band + {run.platform.factory.tunables().taker_fee_bps} bps on about {closes} USD of closes; they stay with the holders, so W1 gets them back at the distribution", 0.0),
             ("platform fees", "entry fees on D1's deposits, the trading fee's platform part", 0.05),
-            ("gas", "about 200 transactions, 0.1 gwei", 120e6 * 0.1e-9 * hype_usd),
-            ("price moves", "at most 120 USD of positions open for minutes", 0.0))
+            ("gas", "about 240 transactions, 0.1 gwei (the queue takes two or three processWithdrawal calls per withdrawal with closes)", 150e6 * 0.1e-9 * hype_usd),
+            ("price moves", "at most about 130 USD of perp positions (the HYPE short and the BTC long) open for minutes; the stops' 36 USD for a minute", 0.0))
     b = Budget(seed + give_usdc + reserve_usdc, creation + give_hype + gas + reserve_hype, hype_usd, rows)
     run.record.meta["budget"] = b.to_json()
     return b

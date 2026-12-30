@@ -1,17 +1,19 @@
-"""The rules the run holds every fill and every payout to, checked from the platform's hooks so the scenario only
-says what is done: the trading fee of an order, and a withdrawal paid in full."""
+"""The rules the run holds every fill, every withdrawal request and every payout to, checked from the platform's
+hooks so the scenario only says what is done: the trading fee of an order, the fixed closing charge of a request, and
+a withdrawal paid for exactly the part of its closes that filled."""
 
 from __future__ import annotations
 
-from openvaults import ChainError, Fill, Payout, Quote, Tif, Vault
+from openvaults import ChainError, Fill, Payout, Quote, Request, Resolved, Tif, Vault
 from openvaults.units import BPS, Shares, Usd
 
 from v3_run import Run
 
 
 def trading_fee_rule(run: Run) -> None:
-    """Installs the two hooks on the run's platform."""
+    """Installs the three hooks on the run's platform."""
     run.platform.on_fill = lambda vault, fill: check_fill(run, vault, fill)
+    run.platform.on_request = lambda vault, request: check_request(run, vault, request)
     run.platform.on_payout = lambda vault, payout, first: check_payout(run, vault, payout, first)
 
 
@@ -72,9 +74,38 @@ def prices_unchanged(run: Run, vault: Vault, block: int, before: Quote, name: st
                    f"{name}: deposit and withdrawal prices within 0.05%", f"{q.deposit / 1e18:.9f}/{q.withdrawal / 1e18:.9f} (the RPC gave no past block)")
 
 
-def check_payout(run: Run, vault: Vault, payout: Payout, first: int) -> None:
-    """A withdrawal is paid in full: every record paid, and what arrived is what the records say."""
-    records = vault.withdrawals()
-    run.expect(all(w.paid for w in records), "every withdrawal record paid", f"{payout.calls} calls of processWithdrawal, {payout.rounds} closing rounds")
-    run.expect(payout.received == sum(w.assets for w in records[first:]), "received exactly what the records owe", Usd(payout.received))
+def check_request(run: Run, vault: Vault, r: Request) -> None:
+    """The fixed closing charge of one request (VaultMath.exit): gross = burned shares × the exit price; charge =
+    min(closeNotional × (band + taker fee + close fee) / BPS, gross); owed = gross − charge. The band is the one the
+    withdrawer chose, read back from the record."""
+    rate = vault.charge_bps(r.band_bps)
+    gross = r.shares * r.price // 10**30
+    charge = min(r.close_notional * rate // BPS, gross)
+    run.say(f"  withdrawal {r.id}: {Shares(r.shares)} burned at {r.price / 1e18:.6f}, share of the positions {Usd(r.close_notional)}, band {r.band_bps} bps"
+            + (f", closes for {Usd(r.closed_notional)} sent in the same call" if r.sent else ", no closes sent in the request's call"))
+    run.expect(r.charge == charge and r.assets == gross - charge,
+               f"withdrawal {r.id}: the closing charge is fixed at the request: {rate} bps ({r.band_bps} band + fees) of the share of the positions",
+               f"charge {Usd(r.charge)} of {Usd(gross)}, owed {Usd(r.assets)}")
+    w = vault.withdrawal(r.id)
+    run.expect(w.max_slippage_bps == r.band_bps and w.shares == r.shares and w.assets == r.assets, f"withdrawal {r.id}: the record holds the request's band, shares and amount")
 
+
+def check_payout(run: Run, vault: Vault, payout: Payout, first: int) -> None:
+    """A withdrawal is paid for exactly the part of its closes that filled (VaultMath.resolve): every record paid;
+    the resolution keeps paid × f and burned × f and returns the rest of the shares (burned and fee) uncharged; what
+    arrived is what the record says; the reason names the outcome."""
+    r, q = payout.resolution, payout.request
+    records = vault.withdrawals()
+    run.say(f"  withdrawal {q.id} resolved: {r}; {Usd(r.assets)} paid, {Shares(r.shares_returned)} back, {payout.calls} processWithdrawal call(s)")
+    run.expect(all(w.paid for w in records), f"withdrawal {q.id}: every withdrawal record paid", f"{len(records)} records")
+    kept = q.assets * r.filled_bps // BPS
+    record = vault.withdrawal(q.id)  # after the resolution: the shares and the amount kept
+    burned_kept = q.shares * r.filled_bps // BPS
+    slack = q.assets // BPS + 2  # filledBps is rounded to a bp; the contract keeps paid × filled / sent exactly
+    run.expect(abs(r.assets - kept) <= slack and record.assets == r.assets, f"withdrawal {q.id}: paid the filled part of what the request fixed",
+               f"{Usd(r.assets)} of {Usd(q.assets)} at {r.filled_bps} bps")
+    run.expect(abs(record.shares - burned_kept) <= q.shares // BPS + 2 and (r.filled_bps < BPS) == (r.shares_returned > 0),
+               f"withdrawal {q.id}: the burned shares kept are the filled part, the rest returned", f"kept {Shares(record.shares)}, back {Shares(r.shares_returned)}")
+    run.expect(r.reason is (Resolved.FULL if r.filled else Resolved.UNFILLED) or vault.stopped(), f"withdrawal {q.id}: the reason names the outcome", r.reason.name)
+    run.expect(payout.received == r.assets == sum(w.assets for w in records if w.id == q.id), f"withdrawal {q.id}: received exactly what the record owes",
+               Usd(payout.received))

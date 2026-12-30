@@ -40,7 +40,7 @@ class Factory:
 
     def tunables(self) -> Tunables:
         w = self.chain.call(self.address, abi.signature(C, "tunables"))
-        return Tunables(*w[:7])
+        return Tunables(*w[:5])
 
     def referral_shares(self) -> ReferralShares:
         w = self.chain.call(self.address, abi.signature(C, "referralShares"))

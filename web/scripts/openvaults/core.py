@@ -75,6 +75,15 @@ class Core:
         """Resting orders by coin: HyperCore order id."""
         return {o["coin"]: o["oid"] for o in self.info(type="openOrders", user=user)}
 
+    def best_prices(self, coin: str) -> tuple[float, float] | None:
+        """(best bid, best ask) of `coin`'s book from the info API (`l2Book`), human prices; None when it cannot be
+        read."""
+        try:
+            levels = self.info(type="l2Book", coin=coin)["levels"]
+            return float(levels[0][0]["px"]), float(levels[1][0]["px"])
+        except (OSError, ValueError, KeyError, TypeError, IndexError):
+            return None
+
     def fills(self, user: str, coin: str | None = None, n: int = 2) -> list[ApiFill]:
         """The latest fills (on `coin` if given); empty where the API has none (the local model)."""
         try:

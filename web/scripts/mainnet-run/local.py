@@ -4,6 +4,8 @@
   python3 local.py            starts it and keeps it running (Ctrl+C stops everything)
   python3 local.py day        a day passes: Hyperliquid's lock in part C ends
   python3 local.py depth P N  the model fills at most N lots of perp P per order (0: no limit): a partial fill
+  python3 local.py spread P B the book of perp P sits B bps either side of its mid (3 by default): a close banded
+                              under B cannot cross it and is cancelled
 
 Then in another terminal:  python3 run.py --local day1   or   python3 run_v3.py --local run
 
@@ -237,6 +239,14 @@ class Info(BaseHTTPRequestHandler):
                     answer.append({"coin": COINS.get(asset, str(asset)), "oid": i})
         elif asked["type"] == "userFills":
             answer = []  # the model keeps no fill history
+        elif asked["type"] == "l2Book":
+            # The best bid and ask the model fills at, so a run's Auto band sees the spread `spread` set.
+            asset = next((a for a, coin in COINS.items() if coin == asked["coin"]), None)
+            if asset is None or asset >= 10_000 and asset < 100_000:
+                answer = {"levels": [[], []]}
+            else:
+                bid, ask, sz = view("book(uint32)", asset - 100_000 if asset >= 100_000 else asset)
+                answer = {"levels": [[{"px": str(bid / 10 ** (6 - sz)), "sz": "1000"}], [{"px": str(ask / 10 ** (6 - sz)), "sz": "1000"}]]}
         elif asked["type"] == "vaultDetails":
             answer = {"name": "local vault", "allowDeposits": True, "isClosed": False}
         else:
@@ -251,6 +261,21 @@ class Info(BaseHTTPRequestHandler):
         pass
 
 
+def spread(perp, bps):
+    """The book of `perp` (its precompile index) `bps` either side of the snapshot's mid; oracle and mark stay at it."""
+    snap = json.load(open(MARKETS_V3))
+    mids = {p["asset"]: (p["mid"], p["szDecimals"]) for p in snap["perps"].values()}
+    mids.update({s["oraclePerp"]: (s["oracleMid"], s["oracleSzDecimals"]) for s in snap["spots"]})
+    mids.update({h["asset"] - 100_000: (h["mid"], h["szDecimals"]) for h in snap["hip3"]})
+    mid, sz = mids[perp]
+
+    def raw(px):
+        return round(px * 10 ** (6 - sz))
+
+    send(MODEL, "setPerp(uint32,uint64,uint64,uint64,uint64)", perp, raw(mid), raw(mid), raw(mid * (1 - bps / 10_000)), raw(mid * (1 + bps / 10_000)))
+    print(f"perp {perp}: bid and ask {bps} bps either side of {mid}")
+
+
 def main():
     if sys.argv[1:2] == ["key"]:
         return key(*sys.argv[2:])
@@ -260,6 +285,8 @@ def main():
         perp, lots = int(sys.argv[2]), int(sys.argv[3])
         send(MODEL, "setDepth(uint32,uint64)", perp, lots or 2**64 - 1)
         return print(f"perp {perp} fills at most {lots or 'any'} lots per order")
+    if sys.argv[1:2] == ["spread"]:
+        return spread(int(sys.argv[2]), int(sys.argv[3]))
     signal.signal(signal.SIGTERM, lambda *_: sys.exit())
     anvil = subprocess.Popen(["anvil", "--chain-id", "999", "--port", RPC.rsplit(":", 1)[1], "--silent", "--gas-limit",
                               "200000000", "--base-fee", "100000000", "--disable-code-size-limit"])

@@ -188,6 +188,13 @@ contract CoreModel {
         perps[id].depth = depth;
     }
 
+    /// @dev The book's best prices as set (raw, (6 - szDec) decimals): local.py's info server answers `l2Book` from
+    ///      them, so a run's Auto band sees the spread the model fills at.
+    function book(uint32 id) external view returns (uint64 bid, uint64 ask, uint8 szDec) {
+        Perp storage p = perps[id];
+        return (p.bid, p.ask, p.szDec);
+    }
+
     function addPair(uint64 id, uint64 token, string calldata name, uint8 szDec, uint8 weiDec) external {
         tokens[token] = Token(name, szDec, weiDec);
         pairs[id].token = token;

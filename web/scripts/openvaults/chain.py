@@ -163,10 +163,14 @@ class Chain:
     def gas_price(self) -> int:
         return int(str(self.rpc("eth_gasPrice")), 16)
 
-    def wait_blocks(self, n: int, since: int | None = None) -> None:
-        """Waits until the chain is `n` blocks past `since` (the latest block by default)."""
+    def wait_blocks(self, n: int, since: int | None = None, patience: int = 120) -> None:
+        """Waits until the chain is `n` blocks past `since` (the latest block by default); gives up (ChainError) when
+        the chain has not got there `patience` seconds after it should have, at a block a second."""
         target = (since if since is not None else self.block_number()) + n
+        deadline = time.time() + max(n, 0) + patience
         while self.block_number() < target:
+            if time.time() > deadline:
+                raise ChainError(f"the chain is at block {self.block_number()}, not {target}, after {n + patience} s: is it mining?")
             time.sleep(1)
 
     # ---- writes

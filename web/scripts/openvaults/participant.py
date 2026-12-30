@@ -4,8 +4,8 @@ action waits for what it should produce (a fill, a payout) and returns it."""
 from __future__ import annotations
 
 import time
-from dataclasses import dataclass, field
-from typing import Callable, TypeVar
+from dataclasses import dataclass, field, replace
+from typing import Callable, Sequence, TypeVar
 
 from .chain import Account, Chain, ChainError, Receipt
 from .core import Core
@@ -14,7 +14,7 @@ from .factory import Factory
 from .markets import Pricer
 from .profiles import ProfileRegistry
 from .referrals import ReferralRouter
-from .types import Balances, Fill, Market, MarketKind, Order, OrderContext, Payout, Side, Tif, VaultParams
+from .types import Balances, Band, Fill, Market, MarketKind, Order, OrderContext, Payout, Request, Side, Tif, VaultParams
 from .units import BPS, U
 from .vault import Vault
 from .wallets import balances, fund, sweep
@@ -35,13 +35,16 @@ def poll(test: Callable[[], T], seconds: int = 24, every: int = 2) -> T:
 @dataclass
 class Platform:
     """The chain, HyperCore and the deployed contracts, shared by every participant. `roles` names the addresses a
-    run cares about (W1, D1, FeeRouter, …) for the reads by role; the hooks let a run check every fill and payout."""
+    run cares about (W1, D1, FeeRouter, …) for the reads by role; the hooks let a run check every fill, every
+    withdrawal request and every payout."""
 
     chain: Chain
     core: Core
     deployments: Deployments
     roles: dict[str, str] = field(default_factory=dict)
+    markets: dict[int, Market] = field(default_factory=dict)  # the markets a run knows, by order asset id
     on_fill: Callable[[Vault, Fill], None] | None = None
+    on_request: Callable[[Vault, Request], None] | None = None
     on_payout: Callable[[Vault, Payout, int], None] | None = None
 
     @property
@@ -117,23 +120,67 @@ class Participant(Wallet):
         """Deposits `amount` USDC (topped up from nobody: the participant must hold it); a code key binds a referrer."""
         return vault.deposit(self.account, amount, code)
 
-    def withdraw(self, vault: Vault, usd: int | None = None, *, shares: int | None = None, settled_by: "Participant | None" = None) -> Payout:
-        """Withdraws shares worth `usd` (or `shares`), then `settled_by` (itself by default) calls `processWithdrawal`
-        until every record is paid. Returns the payout; the platform's `on_payout` hook sees it first."""
-        chain = self.platform.chain
-        before, first = chain.usdc(self.address), len(vault.withdrawals())
-        burn = shares if shares is not None else vault.shares_for(usd or 0)
-        id_ = vault.withdraw(self.account, burn)
-        held = vault.total_held()
-        calls, cost = vault.settle_withdrawals((settled_by or self).account)
-        payout = Payout(id_, chain.usdc(self.address) - before, vault.withdrawal(id_).round, calls, cost, held)
-        if self.platform.on_payout:
-            self.platform.on_payout(vault, payout, first)
-        return payout
+    def deposit_refused(self, vault: Vault, amount: int) -> str:
+        """The error a deposit of `amount` would revert with now ("" if it would pass; the allowance is not checked
+        before the contract's own rules)."""
+        return vault.refusal(self.account, "deposit", amount, vault.share_price() * 101 // 100)
 
-    def withdraw_refused(self, vault: Vault, usd: int) -> str:
+    # ---- withdrawals
+
+    def band_bps(self, vault: Vault, markets: Sequence[Market], band: Band | int) -> int:
+        """The band of a withdrawal's closes in bps: a number as given, `Band.AUTO` from the books (the site's rule)
+        over the vault's positions on `markets` (its own list, among the platform's known markets, when none are
+        given), the narrowest or the widest the contract takes."""
+        if isinstance(band, int):
+            return band
+        markets = markets or [self.platform.markets[a] for a in vault.listed_assets() if a in self.platform.markets]
+        return self.platform.pricer.band_bps(band, vault.positions(markets))
+
+    def request_withdrawal(self, vault: Vault, usd: int | None = None, *, shares: int | None = None, band: Band | int = Band.AUTO,
+                           markets: Sequence[Market] = ()) -> Request:
+        """`withdraw` alone: shares worth `usd` (or `shares`) at `band`, nothing settled. Returns what the request
+        fixed; the platform's `on_request` hook sees it first. `markets` are the vault's (an Agent-mode vault lists
+        them for its closes; a public vault's closes walk its own active set)."""
+        burn = shares if shares is not None else vault.shares_for(usd or 0)
+        before = self.platform.chain.usdc(self.address)
+        request = replace(vault.withdraw(self.account, burn, self.band_bps(vault, markets, band), markets=markets), usdc_before=before)
+        if self.platform.on_request:
+            self.platform.on_request(vault, request)
+        return request
+
+    def settle(self, vault: Vault, requests: Sequence[Request], *, settled_by: "Participant | None" = None) -> list[Payout]:
+        """`settled_by` (this participant by default) calls `processWithdrawal` until every request is paid. Returns a
+        payout per request, in order; the platform's `on_payout` hook sees each (with the index of the first record
+        the run should look at)."""
+        chain = self.platform.chain
+        calls, seen = vault.settle((settled_by or self).account, [r.id for r in requests])
+        # A request's own call may have resolved it (nothing to close), or an earlier one in the same list.
+        for q in requests:
+            for r in vault.resolutions_of(q.receipt):
+                seen.setdefault(r.id, r)
+        out = []
+        for r in requests:
+            if r.id not in seen:
+                raise ChainError(f"withdrawal {r.id} was paid but no WithdrawalResolved was seen for it")
+            resolution = seen[r.id]
+            # What arrived since the request was made; several requests of one owner share the owner's balance change,
+            # so each of those is told what the records say it got.
+            received = chain.usdc(r.owner) - r.usdc_before if sum(1 for q in requests if q.owner.lower() == r.owner.lower()) == 1 \
+                else vault.withdrawal(r.id).assets
+            payout = Payout(r, resolution, received, calls)
+            out.append(payout)
+            if self.platform.on_payout:
+                self.platform.on_payout(vault, payout, r.id)
+        return out
+
+    def withdraw(self, vault: Vault, usd: int | None = None, *, shares: int | None = None, band: Band | int = Band.AUTO,
+                 markets: Sequence[Market] = (), settled_by: "Participant | None" = None) -> Payout:
+        """Withdraws shares worth `usd` (or `shares`) at `band`, then settles it (`settle`). Returns the payout."""
+        return self.settle(vault, [self.request_withdrawal(vault, usd, shares=shares, band=band, markets=markets)], settled_by=settled_by)[0]
+
+    def withdraw_refused(self, vault: Vault, usd: int, band: Band | int = Band.WIDEST, markets: Sequence[Market] = ()) -> str:
         """The error a withdrawal of `usd` would revert with now ("" if it would pass)."""
-        return vault.refusal(self.account, "withdraw", vault.shares_for(usd), 0, "[]")
+        return vault.refusal(self.account, "withdraw", vault.shares_for(usd), 0, self.band_bps(vault, markets, band), vault.market_list(vault.mode(), markets))
 
     # ---- orders
 
@@ -182,6 +229,11 @@ class Participant(Wallet):
               wait: bool = True) -> Fill:
         """A market order (IOC) worth `usd` on `market`, waited for."""
         return self.place(vault, self.order(vault, market, side, usd, reduce_only=reduce_only, pct=pct), wait)
+
+    def close(self, vault: Vault, market: Market) -> Fill:
+        """A reduce-only market order for the vault's whole position on `market`."""
+        p = vault.position(market)
+        return self.place(vault, self.order(vault, market, Side.SELL if p.lots > 0 else Side.BUY, lots=abs(p.lots), reduce_only=True))
 
     def rest(self, vault: Vault, market: Market, side: Side, usd: float, cloid: int, pct: float = -1.5) -> Fill:
         """A resting order (GTC) `pct` behind the reference price (1.5%: inside the 2% band, behind the book)."""
@@ -241,7 +293,7 @@ class Participant(Wallet):
             time.sleep(8)
         return done
 
-    def distribute_all(self, vault: Vault, watch: Wallet) -> dict[str, tuple[int, int]]:
+    def distribute_all(self, vault: Vault, watch: Wallet) -> tuple[dict[str, tuple[int, int]], dict[str, tuple[int, int]]]:
         return vault.distribute_all(self.account, watch.address)
 
     def set_profile(self, vault: Vault, fields: dict[str, str]) -> Receipt:

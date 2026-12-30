@@ -5,10 +5,16 @@ from __future__ import annotations
 
 import json
 import math
+from typing import Sequence
 
 from .core import Core
-from .types import HIP3_ASSET_OFFSET, SPOT_ASSET_OFFSET, Market, MarketKind, Side
-from .units import PX, U
+from .types import HIP3_ASSET_OFFSET, MAX_BAND_BPS, MIN_BAND_BPS, SPOT_ASSET_OFFSET, Band, Market, MarketKind, Position, Side
+from .units import BPS, PX, U
+
+# The site's Auto band (web/lib/vaults/autoSlippage.ts): room over the impact the books show, and the fallback.
+AUTO_MULTIPLIER = 1.5
+AUTO_MARGIN_BPS = 5
+AUTO_FALLBACK_BPS = 100
 
 
 def load(path: str) -> dict[str, Market]:
@@ -80,3 +86,39 @@ class Pricer:
         above the 10 USD minimum: one lot more than the sale needs."""
         n = self.lots_for(m, usd)
         return max(n, self.lots_for(m, 10.5) + 1) if sell_back else n
+
+    # ---- the band of a withdrawal's closes
+
+    def close_impact(self, p: Position) -> float | None:
+        """How far past the contract's reference an IOC closing `p` has to go to take the book now, as a fraction: a
+        long is sold off max(mark, oracle), a short bought off min(mark, oracle), a token sold off its perp's oracle;
+        the best bid or ask comes from the info API's book. None when the book cannot be read."""
+        m = p.market
+        oracle, other = self.prices(m)
+        book = self.core.best_prices(m.coin)
+        if not book:
+            return None
+        bid, ask = book
+        if m.kind is MarketKind.SPOT or p.lots > 0:
+            ref = oracle if m.kind is MarketKind.SPOT else max(oracle, other)
+            return max(0.0, (ref / PX - bid) / (ref / PX))
+        ref = min(oracle, other)
+        return max(0.0, (ask - ref / PX) / (ref / PX))
+
+    def auto_band(self, positions: Sequence[Position]) -> int:
+        """The site's Auto band (web/lib/vaults/autoSlippage.ts): the worst market's impact × 1.5 plus 5 bps, rounded
+        up to whole bps and clamped to the contract's bounds; 1% when a book cannot be read. Without positions the
+        narrowest band: there is nothing to close."""
+        impacts = [self.close_impact(p) for p in positions if p.is_open]
+        if not impacts:
+            return MIN_BAND_BPS
+        if any(i is None for i in impacts):
+            return AUTO_FALLBACK_BPS
+        worst = max(i for i in impacts if i is not None)
+        return min(MAX_BAND_BPS, max(MIN_BAND_BPS, math.ceil(worst * AUTO_MULTIPLIER * BPS) + AUTO_MARGIN_BPS))
+
+    def band_bps(self, band: Band | int, positions: Sequence[Position]) -> int:
+        """A band in bps: a number as given, else the choice resolved against the vault's open positions."""
+        if isinstance(band, int):
+            return band
+        return {Band.AUTO: lambda: self.auto_band(positions), Band.NARROWEST: lambda: MIN_BAND_BPS, Band.WIDEST: lambda: MAX_BAND_BPS}[band]()
