@@ -126,7 +126,8 @@ const EarningsCalculator: React.FC<Props> = ({ terms }) => {
             min={0}
             max={100_000}
             step={500}
-            unit="USD"
+            unit=""
+            format={formatWholeUsd}
           />
           <RangeField
             label={t('calc.return')}
@@ -163,7 +164,8 @@ const EarningsCalculator: React.FC<Props> = ({ terms }) => {
             min={0}
             max={10_000_000}
             step={50_000}
-            unit="USD"
+            unit=""
+            format={formatWholeUsd}
           />
           <RangeField
             label={t('calc.leaderShare')}
@@ -183,7 +185,8 @@ const EarningsCalculator: React.FC<Props> = ({ terms }) => {
               min={0}
               max={300}
               step={0.5}
-              unit="USD"
+              unit=""
+              format={formatUsdValue}
             />
           )}
         </fieldset>
