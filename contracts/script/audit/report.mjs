@@ -7,86 +7,95 @@
 //   bytecode.json      script/audit/bytecode-match.mjs --out
 //   tests-ci.json      {"profile","passed","failed","seconds"}        (FOUNDRY_PROFILE=ci forge test)
 //   tests-deep.json    {"profile","passed","failed","seconds","runs","depth","cut"}  (the bounded invariant run)
-//   slither.json       Slither's --json output
-//   aderyn.json        Aderyn's JSON report
+//   slither.json       Slither's --json output, read against the triage (--triage, default: slither-triage.json next
+//                      to the record): raw counts, the triage's verdicts, and what the triage does not know (open)
 // A file that is missing is reported as not run. Nothing here calls the network.
 //
 // Usage: node contracts/script/audit/report.mjs --record contracts/audit/factory-v3.json --results <dir>
-//                                               [--run-url URL] [--date YYYY-MM-DD]
+//                                               [--triage <file>] [--run-url URL] [--date YYYY-MM-DD]
+//        node contracts/script/audit/report.mjs --record contracts/audit/factory-v3.json --render-only
+//                                               (rewrites the .md from the JSON as it is; no results read)
 
 import {existsSync, readFileSync, writeFileSync} from "node:fs";
-import {join} from "node:path";
+import {dirname, join} from "node:path";
+
+import {compareRun} from "./slither-triage.mjs";
 
 const args = parseArgs(process.argv.slice(2));
 const recordPath = args.record ?? "contracts/audit/factory-v3.json";
 const results = args.results ?? "audit-results";
 const date = args.date ?? new Date().toISOString().slice(0, 10);
+const triagePath = args.triage ?? join(dirname(recordPath), "slither-triage.json");
 
 const record = JSON.parse(readFileSync(recordPath, "utf8"));
-const fp = optional("fingerprint.json");
-const bytecode = optional("bytecode.json");
-const ci = optional("tests-ci.json");
-const deep = optional("tests-deep.json");
-const slither = optional("slither.json");
-const aderyn = optional("aderyn.json");
 
-const audited = record.audited.fingerprint;
-let fingerprintStatus;
-let statusLine;
-if (!fp) {
-    fingerprintStatus = "unknown";
-    statusLine = "The repository fingerprint was not computed in this run.";
-} else if (fp.fingerprint === audited) {
-    fingerprintStatus = "same";
-    statusLine = `deployed = audited, checked ${date}`;
+if ("render-only" in args) {
+    writeFileSync(recordPath.replace(/\.json$/, ".md"), render(record));
+    console.log(record.lastCheck?.status ?? "no check recorded");
 } else {
-    fingerprintStatus = "differs";
-    statusLine =
-        `repository contracts differ from the audited version (repository fingerprint ${short(fp.fingerprint)} at ` +
-        `${fp.commit.slice(0, 7)}); deployed contracts match ${record.name} (fingerprint ${short(audited)})`;
-}
+    const fp = optional("fingerprint.json");
+    const bytecode = optional("bytecode.json");
+    const ci = optional("tests-ci.json");
+    const deep = optional("tests-deep.json");
+    const slither = optional("slither.json");
+    const triage = existsSync(triagePath) ? JSON.parse(readFileSync(triagePath, "utf8")) : null;
 
-const lastCheck = {
-    date,
-    run: args["run-url"] ?? null,
-    status: statusLine,
-    fingerprintStatus,
-    repository: fp ? {commit: fp.commit, fingerprint: fp.fingerprint} : null,
-    bytecode: bytecode
-        ? {
-              verdict: bytecode.verdict,
-              block: bytecode.block,
-              rpc: bytecode.rpc,
-              checkedAt: bytecode.checkedAt,
-              contracts: Object.fromEntries(
-                  bytecode.contracts.map((c) => [
-                      c.name,
-                      {
-                          address: c.address,
-                          scope: c.scope,
-                          status: c.status,
-                          masked: {
-                              libraries: (c.masked?.libraries ?? []).map((l) => l.name),
-                              immutables: (c.masked?.immutables ?? []).map((i) => i.address ?? i.value),
-                              callProtection: Boolean(c.masked?.callProtection),
-                              metadataStripped: Boolean(c.masked?.metadataStripped),
+    const audited = record.audited.fingerprint;
+    let fingerprintStatus;
+    let statusLine;
+    if (!fp) {
+        fingerprintStatus = "unknown";
+        statusLine = "The repository fingerprint was not computed in this run.";
+    } else if (fp.fingerprint === audited) {
+        fingerprintStatus = "same";
+        statusLine = `deployed = audited, checked ${date}`;
+    } else {
+        fingerprintStatus = "differs";
+        statusLine =
+            `repository contracts differ from the audited version (repository fingerprint ${short(fp.fingerprint)} at ` +
+            `${fp.commit.slice(0, 7)}); deployed contracts match ${record.name} (fingerprint ${short(audited)})`;
+    }
+
+    record.lastCheck = {
+        date,
+        run: args["run-url"] ?? null,
+        status: statusLine,
+        fingerprintStatus,
+        repository: fp ? {commit: fp.commit, fingerprint: fp.fingerprint} : null,
+        bytecode: bytecode
+            ? {
+                  verdict: bytecode.verdict,
+                  block: bytecode.block,
+                  rpc: bytecode.rpc,
+                  checkedAt: bytecode.checkedAt,
+                  contracts: Object.fromEntries(
+                      bytecode.contracts.map((c) => [
+                          c.name,
+                          {
+                              address: c.address,
+                              scope: c.scope,
+                              status: c.status,
+                              masked: {
+                                  libraries: (c.masked?.libraries ?? []).map((l) => l.name),
+                                  immutables: (c.masked?.immutables ?? []).map((i) => i.address ?? i.value),
+                                  callProtection: Boolean(c.masked?.callProtection),
+                                  metadataStripped: Boolean(c.masked?.metadataStripped),
+                              },
+                              notes: c.notes ?? [],
                           },
-                          notes: c.notes ?? [],
-                      },
-                  ])
-              ),
-          }
-        : null,
-    tests: {ci: ci ?? null, deep: deep ?? null},
-    staticAnalysis: {
-        slither: slither ? summariseSlither(slither) : null,
-        aderyn: aderyn ? summariseAderyn(aderyn) : null,
-    },
-};
-record.lastCheck = lastCheck;
-writeFileSync(recordPath, JSON.stringify(record, null, 2) + "\n");
-writeFileSync(recordPath.replace(/\.json$/, ".md"), render(record));
-console.log(statusLine);
+                      ])
+                  ),
+              }
+            : null,
+        tests: {ci: ci ?? null, deep: deep ?? null},
+        staticAnalysis: {
+            slither: slither ? summariseSlither(slither, triage) : null,
+        },
+    };
+    writeFileSync(recordPath, JSON.stringify(record, null, 2) + "\n");
+    writeFileSync(recordPath.replace(/\.json$/, ".md"), render(record));
+    console.log(statusLine);
+}
 
 /*////// Rendering //////*/
 
@@ -151,12 +160,9 @@ function render(r) {
     lines.push("");
     lines.push("## Static analysis");
     lines.push("");
-    lines.push("Reports, not gates: the raw output of each tool is attached to the workflow run as an artifact. Counts are findings by the tool's own severity, before any triage.");
+    lines.push(`Slither ${r.tools.slither}, a report, not a gate: its raw output is attached to the workflow run as an artifact. Raw counts are the tool's own, by its severity, before any triage. Triaged counts come from [slither-triage.json](slither-triage.json) (readable: [slither-triage.md](slither-triage.md)), where every High and Medium finding has a verdict and a reason and the lower severities are judged by detector. Open is what this run found that the triage does not know, by id.`);
     lines.push("");
-    lines.push("| Tool | Result |");
-    lines.push("|---|---|");
-    lines.push(`| Slither ${r.tools.slither} | ${toolCell(c.staticAnalysis.slither)} |`);
-    lines.push(`| Aderyn ${r.tools.aderyn} | ${toolCell(c.staticAnalysis.aderyn)} |`);
+    lines.push(...slitherLines(c.staticAnalysis?.slither, r.tools.slither));
     lines.push("");
     lines.push("## This check");
     lines.push("");
@@ -176,36 +182,46 @@ function testsCell(t) {
     return parts.join(", ");
 }
 
-function toolCell(s) {
-    if (!s) return "not run";
-    if (s.error) return `did not run: ${s.error}`;
-    return Object.entries(s.counts)
+function slitherLines(s, version) {
+    if (!s) return ["Slither did not run."];
+    if (s.error) return [`Slither did not run: ${s.error}`];
+    const raw = countsCell(s.counts);
+    const out = ["| | |", "|---|---|", `| Raw | ${raw} |`];
+    if (!s.triage) {
+        out.push("| Triaged | no triage applied in this run (a record written before the triage existed, or the triage file was missing) |");
+        return out;
+    }
+    const v = s.verdicts ?? {};
+    const byDet = Object.entries(s.byDetector ?? {});
+    const lowerCount = byDet.reduce((n, [, d]) => n + d.count, 0);
+    const each = `High and Medium one by one: ${v["false-positive"] ?? 0} false positive, ${v.accepted ?? 0} accepted, ${v.fixed ?? 0} fixed`;
+    const lower = `Low, Informational and Optimization by detector: ${lowerCount} findings in ${byDet.length} detectors`;
+    out.push(`| Triaged | ${each}; ${lower} |`);
+    out.push(`| Open | ${s.open.count === 0 ? "none" : `**${s.open.count}**`} |`);
+    const notes = [`triage of Slither ${s.triage.slither} at fingerprint \`${short(s.triage.fingerprint ?? "")}\`, ${s.triage.date}`];
+    if (version && s.triage.slither !== version) notes.push(`this run used Slither ${version}: new or renamed detectors show as open`);
+    if (s.stale?.count) notes.push(`${s.stale.count} triaged finding(s) did not appear in this run`);
+    const moved = byDet.filter(([, d]) => d.recorded != null && d.count !== d.recorded).map(([k, d]) => `${k} ${d.recorded} → ${d.count}`);
+    if (moved.length) notes.push(`detector counts changed since the triage: ${moved.join(", ")}`);
+    out.push(`| Notes | ${notes.join("; ")} |`);
+    if (s.open.count) {
+        out.push("");
+        out.push("Open findings, not in the triage:");
+        out.push("");
+        for (const f of s.open.findings) out.push(`- \`${f.id}\` (${f.impact}, \`${f.location}\`)`);
+    }
+    return out;
+}
+
+function countsCell(counts) {
+    return Object.entries(counts ?? {})
         .map(([k, v]) => `${k} ${v}`)
         .join(", ") || "no findings";
 }
 
-function summariseSlither(j) {
+function summariseSlither(j, triage) {
     if (j.error) return {error: j.error};
-    const counts = {};
-    for (const d of j.results?.detectors ?? []) counts[d.impact] = (counts[d.impact] ?? 0) + 1;
-    return {counts: ordered(counts, ["High", "Medium", "Low", "Informational", "Optimization"])};
-}
-
-function summariseAderyn(j) {
-    if (j.error) return {error: j.error};
-    const counts = {};
-    if (j.high_issues?.issues) counts.High = j.high_issues.issues.length;
-    if (j.medium_issues?.issues) counts.Medium = j.medium_issues.issues.length;
-    if (j.low_issues?.issues) counts.Low = j.low_issues.issues.length;
-    if (j.nc_issues?.issues) counts.NC = j.nc_issues.issues.length;
-    return {counts};
-}
-
-function ordered(counts, order) {
-    const out = {};
-    for (const k of order) if (counts[k]) out[k] = counts[k];
-    for (const k of Object.keys(counts)) if (!(k in out)) out[k] = counts[k];
-    return out;
+    return compareRun(j, triage);
 }
 
 function label(status) {
@@ -237,7 +253,9 @@ function parseArgs(argv) {
     const out = {};
     for (let i = 0; i < argv.length; i++) {
         if (!argv[i].startsWith("--")) throw new Error(`unexpected argument ${argv[i]}`);
-        out[argv[i].slice(2)] = argv[++i];
+        const key = argv[i].slice(2);
+        if (key === "render-only") out[key] = true;
+        else out[key] = argv[++i];
     }
     return out;
 }

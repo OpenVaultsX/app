@@ -102,8 +102,7 @@
     }
   },
   "tools": {
-    "slither": "0.11.6",
-    "aderyn": "0.6.8"
+    "slither": "0.11.6"
   },
   "lastCheck": {
     "date": "2026-12-30",
@@ -357,9 +356,6 @@
           "Informational": 61,
           "Optimization": 47
         }
-      },
-      "aderyn": {
-        "error": "aderyn did not run (build failed or retired tool unavailable)"
       }
     }
   }

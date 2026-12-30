@@ -51,12 +51,12 @@ Each address links to its Sourcify entry, an independent check of the same thing
 
 ## Static analysis
 
-Reports, not gates: the raw output of each tool is attached to the workflow run as an artifact. Counts are findings by the tool's own severity, before any triage.
+Slither 0.11.6, a report, not a gate: its raw output is attached to the workflow run as an artifact. Raw counts are the tool's own, by its severity, before any triage. Triaged counts come from [slither-triage.json](slither-triage.json) (readable: [slither-triage.md](slither-triage.md)), where every High and Medium finding has a verdict and a reason and the lower severities are judged by detector. Open is what this run found that the triage does not know, by id.
 
-| Tool | Result |
+| | |
 |---|---|
-| Slither 0.11.6 | High 65, Medium 58, Low 81, Informational 61, Optimization 47 |
-| Aderyn 0.6.8 | did not run: aderyn did not run (build failed or retired tool unavailable) |
+| Raw | High 65, Medium 58, Low 81, Informational 61, Optimization 47 |
+| Triaged | no triage applied in this run (a record written before the triage existed, or the triage file was missing) |
 
 ## This check
 
