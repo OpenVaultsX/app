@@ -35,8 +35,13 @@ contract VaultAccount is Initializable {
     /// @notice Hyperliquid vault the first deposit is for. HyperCore refuses actions from an account created in the
     ///         same block, so that deposit only arrives; `investPending` puts it in from the next block.
     address public pendingTarget;
+    /// @notice What the first deposit(s) queued for `pendingTarget` (USD, 6 decimals, as bridged): `investPending`
+    ///         puts in at most this, so USDC that reaches the account later is the owner's to collect (issue #71;
+    ///         HyperCore's account fee comes off the credit, so at most that 1 USDC of later USDC can go in with it).
+    uint64 public pendingAmount;
     event Invested(address indexed target, uint64 usd);
-    event InvestPending(address indexed target);
+    event InvestPending(address indexed target, uint64 usd);
+    event PendingCancelled(address indexed target, uint64 usd);
     event WithdrawalStarted(address indexed target, uint64 fromVault);
     event Collected(uint64 usd);
     event Claimed(uint256 amount);
@@ -71,22 +76,35 @@ contract VaultAccount is Initializable {
 
     /// @notice First deposit: the factory bridged USDC that creates this account on HyperCore; it is put into
     ///         `target` by `investPending` from the next block.
-    function setPending(address target) external {
+    /// @param usd What this deposit brings (6 decimals, as bridged).
+    function setPending(address target, uint64 usd) external {
         if (msg.sender != factory) revert OnlyFactory();
         pendingTarget = target;
-        emit InvestPending(target);
+        pendingAmount += usd;
+        emit InvestPending(target, pendingAmount);
     }
 
-    /// @notice Puts the first deposit into the vault it was made for. Anyone can call it: the vault was chosen by
-    ///         the owner, and the money stays in the owner's account.
+    /// @notice Puts the first deposit into the vault it was made for: at most what was queued (`pendingAmount`), as
+    ///         far as it is free. Anyone can call it: the vault was chosen by the owner, the amount by their deposit,
+    ///         and the money stays in the owner's account. USDC that reached the account otherwise is not touched.
     function investPending() external {
         address target = pendingTarget;
         if (target == address(0) || !PrecompileLib.coreUserExists(address(this))) revert NothingPending();
-        uint64 usd = PrecompileLib.withdrawable(address(this));
+        uint64 free = PrecompileLib.withdrawable(address(this));
+        uint64 usd = free < pendingAmount ? free : pendingAmount;
         if (usd == 0) revert NothingPending();
-        pendingTarget = address(0);
+        (pendingTarget, pendingAmount) = (address(0), 0);
         CoreWriterLib.vaultTransfer(target, true, usd);
         emit Invested(target, usd);
+    }
+
+    /// @notice The owner drops a first deposit's queued investment: the USDC stays free in the account for `collect`.
+    function cancelPending() external {
+        if (msg.sender != owner) revert OnlyOwner();
+        address target = pendingTarget;
+        if (target == address(0)) revert NothingPending();
+        emit PendingCancelled(target, pendingAmount);
+        (pendingTarget, pendingAmount) = (address(0), 0);
     }
 
     /// @notice Takes `fromVault` USD (6 decimals; 0 = everything) out of `target` into this account's perp balance.
@@ -110,7 +128,7 @@ contract VaultAccount is Initializable {
         }
         // What comes out is for `collect`, not for a first deposit's target still recorded here (review 10, R10-14:
         // anyone's `investPending` could send it into that vault, locked for a day).
-        pendingTarget = address(0);
+        (pendingTarget, pendingAmount) = (address(0), 0);
         CoreWriterLib.vaultTransfer(target, false, fromVault);
         emit WithdrawalStarted(target, fromVault);
     }
@@ -125,7 +143,7 @@ contract VaultAccount is Initializable {
         uint64 perp = uint64(PrecompileLib.withdrawable(self));
         if (perp + spot == 0) revert NothingToWithdraw();
         // The owner takes the free USDC: nothing stays pending for a first deposit's target (R10-14).
-        pendingTarget = address(0);
+        (pendingTarget, pendingAmount) = (address(0), 0);
         if (perp > 0) CoreWriterLib.transferUsdClass(perp, false);
         CoreWriterLib.bridgeToEvm(USDC_TOKEN, uint256(perp + spot) * 100, false);
         emit Collected(perp + spot);
