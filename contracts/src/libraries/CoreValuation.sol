@@ -286,6 +286,19 @@ library CoreValuation {
         close = size << 128 | (szi < 0 ? Math.min(markPx, oraclePx) : Math.max(markPx, oraclePx));
     }
 
+    /// @notice Reverts `QueueOwed` unless the free USDC on HyperCore (spot USDC not held by orders, plus the
+    ///         withdrawable perp margin) covers `missing`, the USDC unpaid withdrawals still need beyond HyperEVM, with
+    ///         the margin an opening order of `notional` takes on top: its notional over the market's leverage for a
+    ///         perp (`asset`), the whole notional for a token buy. Called on the vault's storage (delegatecall).
+    function requireQueueCovered(uint32 asset, bool perp, uint256 notional, uint256 missing) external view {
+        uint256 margin =
+            perp ? notional / Math.max(PrecompileLib.position(address(this), perpIndex(asset)).leverage, 1) : notional;
+        PrecompileLib.SpotBalance memory spot = PrecompileLib.spotBalance(address(this), USDC_TOKEN);
+        uint256 free =
+            (spot.total > spot.hold ? spot.total - spot.hold : 0) / 100 + PrecompileLib.withdrawable(address(this));
+        if (free < missing + margin) revert IOpenVault.QueueOwed(missing);
+    }
+
     /// @notice Notional of the perp positions on every dex (USDC, 6 decimals).
     function perpNotional(uint32[] storage dexes) external view returns (uint256 value) {
         for (uint256 i = 0; i < dexes.length; i++) {

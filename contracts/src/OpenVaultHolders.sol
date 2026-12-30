@@ -128,8 +128,11 @@ contract OpenVaultHolders is OpenVaultBase {
         if (lockupSeconds > 0) lockedUntil[msg.sender] = uint64(block.timestamp + lockupSeconds);
         depositBlock[msg.sender] = uint64(block.number);
         emit Deposited(msg.sender, assets - platformFee, shares, price);
-        // The new USDC pays withdrawals waiting for theirs first; the rest becomes margin.
+        // The new USDC pays withdrawals waiting for theirs first, HyperCore is asked for what the queue still needs
+        // (a resolved withdrawal's closes freed it there; asked now, before anyone trades it away), and the rest
+        // becomes margin (nothing goes over in the block USDC was asked back).
         _payInOrder(type(uint256).max, ON_THE_SIDE);
+        _requestFunds(totalOwed);
         _deployIdle(r.core);
     }
 

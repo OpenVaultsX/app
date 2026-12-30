@@ -2303,14 +2303,14 @@ export const CONTRACT_DOCS: DocContract[] = [
         "signature": "CannotPrune()",
         "notice": "",
         "file": "src/interfaces/IOpenVault.sol",
-        "line": 145
+        "line": 148
       },
       {
         "name": "CloidRequired",
         "signature": "CloidRequired()",
         "notice": "",
         "file": "src/interfaces/IOpenVault.sol",
-        "line": 136
+        "line": 139
       },
       {
         "name": "CoreAccountMissing",
@@ -2331,14 +2331,14 @@ export const CONTRACT_DOCS: DocContract[] = [
         "signature": "EmergencyConditionNotMet()",
         "notice": "",
         "file": "src/interfaces/IOpenVault.sol",
-        "line": 137
+        "line": 140
       },
       {
         "name": "InvalidTraderExpiry",
         "signature": "InvalidTraderExpiry(uint64 expiry)",
         "notice": "",
         "file": "src/interfaces/IOpenVault.sol",
-        "line": 147
+        "line": 150
       },
       {
         "name": "LeaderShareTooLow",
@@ -2359,7 +2359,7 @@ export const CONTRACT_DOCS: DocContract[] = [
         "signature": "MarkOffOracle(uint256 markPx, uint256 oraclePx)",
         "notice": "",
         "file": "src/interfaces/IOpenVault.sol",
-        "line": 148
+        "line": 151
       },
       {
         "name": "MarketNotAllowed",
@@ -2373,7 +2373,7 @@ export const CONTRACT_DOCS: DocContract[] = [
         "signature": "MarketsNotSorted()",
         "notice": "",
         "file": "src/interfaces/IOpenVault.sol",
-        "line": 138
+        "line": 141
       },
       {
         "name": "NotActivated",
@@ -2439,6 +2439,13 @@ export const CONTRACT_DOCS: DocContract[] = [
         "line": 132
       },
       {
+        "name": "QueueOwed",
+        "signature": "QueueOwed(uint256 missing)",
+        "notice": "",
+        "file": "src/interfaces/IOpenVault.sol",
+        "line": 136
+      },
+      {
         "name": "SharesLocked",
         "signature": "SharesLocked(uint256 until)",
         "notice": "",
@@ -2450,7 +2457,7 @@ export const CONTRACT_DOCS: DocContract[] = [
         "signature": "SharesNotTransferable()",
         "notice": "",
         "file": "src/interfaces/IOpenVault.sol",
-        "line": 151
+        "line": 154
       },
       {
         "name": "Slippage",
@@ -2478,14 +2485,14 @@ export const CONTRACT_DOCS: DocContract[] = [
         "signature": "TooMany()",
         "notice": "",
         "file": "src/interfaces/IOpenVault.sol",
-        "line": 139
+        "line": 142
       },
       {
         "name": "TooManyOpen",
         "signature": "TooManyOpen(uint256 max)",
         "notice": "",
         "file": "src/interfaces/IOpenVault.sol",
-        "line": 142
+        "line": 145
       },
       {
         "name": "TransferFailed",
@@ -5538,8 +5545,40 @@ export const CONTRACT_DOCS: DocContract[] = [
         "returns": []
       },
       {
+        "name": "requireQueueCovered",
+        "line": 293,
+        "head": "function requireQueueCovered(uint32 asset, bool perp, uint256 notional, uint256 missing) external view",
+        "mutability": "view",
+        "access": [],
+        "notice": "Reverts `QueueOwed` unless the free USDC on HyperCore (spot USDC not held by orders, plus the withdrawable perp margin) covers `missing`, the USDC unpaid withdrawals still need beyond HyperEVM, with the margin an opening order of `notional` takes on top: its notional over the market's leverage for a perp (`asset`), the whole notional for a token buy. Called on the vault's storage (delegatecall).",
+        "details": "",
+        "params": [
+          {
+            "name": "asset",
+            "type": "uint32",
+            "doc": ""
+          },
+          {
+            "name": "perp",
+            "type": "bool",
+            "doc": ""
+          },
+          {
+            "name": "notional",
+            "type": "uint256",
+            "doc": ""
+          },
+          {
+            "name": "missing",
+            "type": "uint256",
+            "doc": ""
+          }
+        ],
+        "returns": []
+      },
+      {
         "name": "perpNotional",
-        "line": 290,
+        "line": 303,
         "head": "function perpNotional(uint32[] storage dexes) external view returns (uint256 value)",
         "mutability": "view",
         "access": [],
@@ -5550,7 +5589,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "onlyDust",
-        "line": 300,
+        "line": 313,
         "head": "function onlyDust(uint32[] storage dexes, TrackedSpot[] storage spots, address[] storage vaults, uint256 dust) external view returns (bool)",
         "mutability": "view",
         "access": [],
@@ -5561,7 +5600,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "spotToken",
-        "line": 318,
+        "line": 331,
         "head": "function spotToken(uint64 spotIndex) public view returns (uint64 token)",
         "mutability": "view",
         "access": [],
@@ -5584,7 +5623,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "oracleE8",
-        "line": 325,
+        "line": 338,
         "head": "function oracleE8(uint32 asset) internal view returns (uint256)",
         "mutability": "view",
         "access": [],
@@ -5595,7 +5634,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "perpIndex",
-        "line": 333,
+        "line": 346,
         "head": "function perpIndex(uint32 asset) internal pure returns (uint32)",
         "mutability": "pure",
         "access": [],
@@ -5643,7 +5682,14 @@ export const CONTRACT_DOCS: DocContract[] = [
         "signature": "CannotPrune()",
         "notice": "",
         "file": "src/interfaces/IOpenVault.sol",
-        "line": 145
+        "line": 148
+      },
+      {
+        "name": "QueueOwed",
+        "signature": "QueueOwed(uint256 missing)",
+        "notice": "",
+        "file": "src/interfaces/IOpenVault.sol",
+        "line": 136
       },
       {
         "name": "SpotMismatch",
@@ -5657,7 +5703,7 @@ export const CONTRACT_DOCS: DocContract[] = [
         "signature": "TooMany()",
         "notice": "",
         "file": "src/interfaces/IOpenVault.sol",
-        "line": 139
+        "line": 142
       }
     ]
   },
@@ -5891,7 +5937,7 @@ export const CONTRACT_DOCS: DocContract[] = [
         "signature": "MarkOffOracle(uint256 markPx, uint256 oraclePx)",
         "notice": "",
         "file": "src/interfaces/IOpenVault.sol",
-        "line": 148
+        "line": 151
       },
       {
         "name": "NotEmergency",

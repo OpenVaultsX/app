@@ -282,4 +282,24 @@ contract VaultInvariantRegressionsTest is VaultInvariantBase {
         handler.process(1279);
         _end();
     }
+
+    /// @notice ci seed 0xbeef (`afterInvariant`: a withdrawal stuck, 36,029 USDC). A leaver's closes freed the USDC on
+    ///         HyperCore after the withdraw call's own funds request; a deposit resolved the withdrawal without asking
+    ///         HyperCore for it, and the key then used that free margin for a new position: nothing could pay the
+    ///         claim until the overdue stop. Deposits now ask HyperCore for what the queue needs after paying
+    ///         (`OpenVaultHolders._deposit`), and the drive's backstop is the overdue stop the model names.
+    function test_leaderUsesFreedMargin_depositPullsTheQueuesUsdcFirst() public {
+        handler.leaderDeposit(8);
+        handler.deposit(6_000_000, 120);
+        handler.deposit(999_999, 11);
+        handler.openLong(7200);
+        handler.withdraw(0, 30);
+        handler.moveFunds(100_000);
+        handler.deposit(97, 45);
+        assertTrue(vault.withdrawal(handler.ids(0)).resolved, "resolved by the deposit's payments on the side");
+        handler.openLong(10_000_000);
+        _end();
+        assertTrue(vault.withdrawal(handler.ids(0)).paid, "paid");
+        assertFalse(vault.emergency(), "paid without the backstop: the deposit pulled the USDC first");
+    }
 }

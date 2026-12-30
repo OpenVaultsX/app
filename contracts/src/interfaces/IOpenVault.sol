@@ -131,6 +131,9 @@ interface IOpenVault {
     error MarketNotAllowed(uint32 asset);
     error PriceOutOfBand(uint64 limitPx, uint256 oraclePx);
     error OrderTooLarge(uint256 notional, uint256 maxNotional);
+    /// @notice An opening order would use HyperCore margin the withdrawal queue is owed: `missing` USDC of unpaid
+    ///         withdrawals is not on HyperEVM yet. Any `processWithdrawal` asks HyperCore for it; it lands a block later.
+    error QueueOwed(uint256 missing);
     /// @notice Strict mode: a resting order that may open a position needs a client order id of its own, by which
     ///         `cancelOrder` releases it from the exposure cap.
     error CloidRequired();

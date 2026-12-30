@@ -248,6 +248,7 @@ Source: `src/OpenVault.sol:38`
 | `OrderTooLarge(uint256 notional, uint256 maxNotional)` |
 | `PositionsOpen()` |
 | `PriceOutOfBand(uint64 limitPx, uint256 oraclePx)` |
+| `QueueOwed(uint256 missing)` |
 | `SharesLocked(uint256 until)` |
 | `SharesNotTransferable()` |
 | `Slippage(uint256 received, uint256 minimum)` |

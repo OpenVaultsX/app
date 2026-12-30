@@ -77,7 +77,8 @@ deposit(assets, maxPrice) or depositWithPermit(assets, maxPrice, deadline, v, r,
   the deposit sets the depositor's referrer in the router if they have none · shares minted at once for the rest
   after the entry fee, priced as if the fee were already in the vault (it goes only to holders already in)
   depositor's lockedUntil = now + lockupSeconds (if set) · depositBlock = this block
-  the USDC pays a few waiting withdrawals first (ON_THE_SIDE, 3), then goes to the vault's Core perp account,
+  the USDC pays a few waiting withdrawals first (ON_THE_SIDE, 3), HyperCore is asked for what the queue still needs
+  (the USDC a resolved withdrawal's closes freed), then the rest goes to the vault's Core perp account,
   except liquidityBufferBps of the NAV kept on HyperEVM; one send at a time (none before `pendingToCoreUntil` of the
   last, none under 10 USDC, none within `coreCreditBlocks` of USDC leaving HyperCore): the rest stays on HyperEVM
 ```
@@ -156,6 +157,11 @@ stays with the holders who remain, charged as if closed (bounded by 10 USD per m
 or a round that filled while the vault was short of it; a withdrawal cancelled for its own band never counts.
 
 ### 4. Trading
+A strict vault's opening order is refused (`QueueOwed`) while it would use HyperCore margin the withdrawal queue is
+owed: what unpaid withdrawals still need beyond the USDC on HyperEVM, plus the order's own margin, must stay free on
+HyperCore, unless that USDC was asked back in this block (the request runs before the order). Closing orders are
+never refused for it. Any `processWithdrawal` asks HyperCore for the queue's USDC; it lands a block later.
+
 Strict mode (site: "Public vault", rules on-chain) is the main mode and the create form's default; Agent mode is
 shown as "API vault", only for depositors who trust the leader or the leader's own money.
 - **Agent mode** (site: API vault): the leader's API key (generated in the browser, address registered by the contract via CoreWriter

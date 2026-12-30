@@ -113,13 +113,15 @@ contract OpenVaultOps is OpenVaultBase {
         _settled(r.core);
         VaultMath.Assets memory a = _assetsOf(r);
         (uint256 notional, uint256 maxNotional) = _checkOrder(asset, perp, limitPx, sz, reduceOnly, tif, a);
+        bool opening = perp ? !reduceOnly : isBuy;
+        if (opening) _requireQueueCovered(asset, perp, notional);
         // A client id is used once: a cancel by it can never reach another order than the one it was given to.
         if (cloid != 0) {
             if (cloidPlaced[cloid].blockNumber != 0) revert CloidRequired();
             cloidPlaced[cloid] = CloidPlaced(uint64(block.number), uint64(block.timestamp));
         }
         // An order that may open a position or buy a token makes the market active, so every walk reads it.
-        if (perp ? !reduceOnly : isBuy) _openOn(asset, perp, notional, tif, cloid);
+        if (opening) _openOn(asset, perp, notional, tif, cloid);
         CoreWriterLib.placeLimitOrder(asset, isBuy, limitPx, sz, reduceOnly, tif, cloid);
         emit OrderPlaced(asset, isBuy, limitPx, sz, reduceOnly, cloid);
         // The platform's trading fee on a market order, paid by the leader alone and in their own shares: their share
@@ -129,6 +131,16 @@ contract OpenVaultOps is OpenVaultBase {
         // fails for it; one that may open fails when the leader's shares above the vault's minimum leader share
         // cannot cover it.
         _chargeTradeFee(asset, uint256(sz) * limitPx / 1e10, tif, perp ? reduceOnly : !isBuy, maxNotional, a);
+    }
+
+    /// @dev An opening order never uses margin the queue is owed: what unpaid withdrawals still need beyond the USDC
+    ///      on HyperEVM (freed on HyperCore by their closes) must stay free there after this order's margin
+    ///      (`CoreValuation.requireQueueCovered`), unless it was asked back in this block (that request runs before
+    ///      the order). Closing orders are never refused for it.
+    function _requireQueueCovered(uint32 asset, bool perp, uint256 notional) internal view {
+        if (lastFundsRequestBlock == block.number) return;
+        uint256 cash = _cash();
+        if (totalOwed > cash) CoreValuation.requireQueueCovered(asset, perp, notional, totalOwed - cash);
     }
 
     /// @dev `placeOrder`'s trading fee (see there and OpenVault.placeOrder). `notional` is the order's (6 decimals),

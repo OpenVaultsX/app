@@ -30,6 +30,7 @@ Source: `src/libraries/CoreValuation.sol:17`
 | `spotPriceE8()` | read-only | Price of a spot token (1e8 × USD per whole token): the oracle of the same coin's perp when it has one (tracked tokens always do), which a push on the spot book cannot move (knowledge M1, M3), or 0 while it cannot be read; otherwise the spot price, used only to sell untracked tokens after a stop. |
 | `spotOraclesOk()` | read-only | Whether every tracked spot token's oracle can be read. |
 | `tryOracleE8()` | read-only | `oracleE8`, or 0 if the oracle precompile fails. A failing precompile uses up all the gas it is given (knowledge P3), so it gets a fixed allowance: a broken oracle values its token at zero instead of freezing every NAV read, and with it every withdrawal and the stop. |
+| `requireQueueCovered(uint32, bool, uint256, uint256)` | read-only | Reverts `QueueOwed` unless the free USDC on HyperCore (spot USDC not held by orders, plus the withdrawable perp margin) covers `missing`, the USDC unpaid withdrawals still need beyond HyperEVM, with the margin an opening order of `notional` takes on top: its notional over the market's leverage for a perp (`asset`), the whole notional for a token buy. Called on the vault's storage (delegatecall). |
 | `perpNotional()` | read-only | Notional of the perp positions on every dex (USDC, 6 decimals). |
 | `onlyDust()` | read-only | Whether nothing is left to close: the positions of each dex, the part of each tracked spot balance a sale can order (`sellable`) and each HyperCore vault equity below `dust` (USDC), which HyperCore would not take as an order (knowledge X9). A token balance worth more whose whole lots are worth less can never be sold, so it does not hold up the distribution. |
 | `spotToken(uint64)` | read-only | Base token of spot market `spotIndex`. Reverts unless the market exists and is quoted in USDC. |
@@ -50,5 +51,6 @@ Source: `src/libraries/CoreValuation.sol:17`
 | Error |
 |---|
 | `CannotPrune()` |
+| `QueueOwed(uint256 missing)` |
 | `SpotMismatch(uint64 token, uint64 spotIndex)` |
 | `TooMany()` |

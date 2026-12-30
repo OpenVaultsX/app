@@ -1035,24 +1035,28 @@ contract VaultHandler is Test {
         // Closes go out in request order, one withdrawal's round per processing once the one ahead resolved: a round
         // per queued withdrawal, plus the credit window each.
         for (uint256 round = 0; round < 8 + ids.length && vault.totalOwed() != 0; round++) {
-            // The closes' fills move the NAV; payouts do not; a cancellation gives O back (read from the events).
-            int256 navBefore = vault.netAssets();
-            for (uint256 i = 0; i < ids.length; i++) {
+            _payRound();
+        }
+        // Model A has no retry rounds: a resolved withdrawal the vault cannot pay (the leader traded the free USDC
+        // its closes freed before a call pulled it to HyperEVM) waits for the overdue stop, the backstop the model
+        // names (I4): with the grace over, one more round, then anyone stops the vault for the oldest unpaid one.
+        if (vault.totalOwed() != 0 && !vault.emergency()) {
+            vm.warp(block.timestamp + vault.WITHDRAWAL_GRACE() + 1);
+            _payRound();
+            for (uint256 i = 0; i < ids.length && vault.totalOwed() != 0 && !vault.emergency(); i++) {
                 if (_isPaid(ids[i])) continue;
-                (uint256 routerBefore, uint256 leaderBefore) = (vault.balanceOf(feeRouter), vault.balanceOf(leader));
-                vm.recordLogs();
-                try vault.processWithdrawal(ids[i]) {
-                    Vm.Log[] memory logs = vm.getRecordedLogs();
-                    int256 nav0 = expectedNav;
-                    _readResolutions(logs, FeeCtx(routerBefore, leaderBefore, address(0)));
-                    _readPayouts(logs);
-                    // The resolution's drop is in the events, not in the NAV delta below.
-                    navBefore += expectedNav - nav0;
-                } catch {}
+                if (!_overdue(ids[i])) {
+                    stuckNotOverdue = true;
+                    break;
+                }
+                vm.prank(stranger);
+                try vault.triggerEmergency(ids[i], new uint32[](0), new uint32[](0), new uint64[](0)) {
+                    backstopStops++;
+                    emergencies++;
+                } catch {
+                    justifiedEmergencyRefused = true;
+                }
             }
-            // A resolution waits `coreCreditBlocks` after the closes went out: give it that long.
-            _nextBlocks(_creditBlocks() + 1);
-            expectedNav += vault.netAssets() - navBefore;
         }
         if (!vault.emergency()) return;
         // After a stop: close what is left, bring the USDC over and pay every holder, round after round, until a call
@@ -1089,6 +1093,33 @@ contract VaultHandler is Test {
             } catch {}
         }
     }
+
+    /// @dev One round of the liveness drive: anyone processes every unpaid withdrawal, then the credit window passes.
+    function _payRound() internal {
+        // The closes' fills move the NAV; payouts do not; a cancellation gives O back (read from the events).
+        int256 navBefore = vault.netAssets();
+        for (uint256 i = 0; i < ids.length; i++) {
+            if (_isPaid(ids[i])) continue;
+            (uint256 routerBefore, uint256 leaderBefore) = (vault.balanceOf(feeRouter), vault.balanceOf(leader));
+            vm.recordLogs();
+            try vault.processWithdrawal(ids[i]) {
+                Vm.Log[] memory logs = vm.getRecordedLogs();
+                int256 nav0 = expectedNav;
+                _readResolutions(logs, FeeCtx(routerBefore, leaderBefore, address(0)));
+                _readPayouts(logs);
+                // The resolution's drop is in the events, not in the NAV delta below.
+                navBefore += expectedNav - nav0;
+            } catch {}
+        }
+        // A resolution waits `coreCreditBlocks` after the closes went out: give it that long.
+        _nextBlocks(_creditBlocks() + 1);
+        expectedNav += vault.netAssets() - navBefore;
+    }
+
+    /// @dev Set if a withdrawal stayed owed at the end of the drive while not overdue-stoppable (neither payable nor a
+    ///      cause for the stop): a liveness gap the model does not name.
+    bool public stuckNotOverdue;
+    uint256 public backstopStops;
 
     bool public distributionDone;
 
@@ -1599,6 +1630,7 @@ contract VaultInvariantTest is VaultInvariantBase {
     /// @notice Afterwards anyone can get every withdrawal paid with no help from the leader.
     function afterInvariant() public {
         handler.settleAll();
+        assertFalse(handler.stuckNotOverdue(), "a withdrawal owed that no call pays and no stop can be called for");
         assertEq(vault.totalOwed(), 0, "a withdrawal is stuck");
         if (vault.emergency()) {
             assertTrue(handler.distributionDone(), "the distribution after the stop is stuck");
@@ -1608,6 +1640,7 @@ contract VaultInvariantTest is VaultInvariantBase {
         emit log_named_uint("withdrawals cancelled or partly filled", handler.cancellations());
         emit log_named_uint("withdrawals partly filled", handler.partials());
         emit log_named_uint("emergency stops", handler.emergencies());
+        emit log_named_uint("overdue stops by the drive", handler.backstopStops());
         emit log_named_uint("performance fees taken", handler.feesTaken());
         emit log_named_uint("key rotations", handler.rotations());
         emit log_named_uint("referrers set", handler.referralsSet());

@@ -4120,6 +4120,17 @@ export const openVaultAbi = [
   },
   {
     "type": "error",
+    "name": "QueueOwed",
+    "inputs": [
+      {
+        "name": "missing",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ]
+  },
+  {
+    "type": "error",
     "name": "ReentrancyGuardReentrantCall",
     "inputs": []
   },
