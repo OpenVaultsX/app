@@ -7,7 +7,7 @@ import {PrecompileLib} from "@hyper-evm-lib/src/PrecompileLib.sol";
 import {HLConstants} from "@hyper-evm-lib/src/common/HLConstants.sol";
 
 import {IOpenVault} from "../interfaces/IOpenVault.sol";
-import {HIP3_ASSET_OFFSET, USDC_TOKEN} from "../types/Constants.sol";
+import {HIP3_ASSET_OFFSET, MIN_ORDER_USD, USDC_TOKEN} from "../types/Constants.sol";
 import {CloseCost, TrackedSpot} from "../types/VaultTypes.sol";
 
 /// @title CoreValuation
@@ -112,16 +112,17 @@ library CoreValuation {
         view
         returns (int256 value)
     {
-        (value,,) = _valueAndClosable(dexes, spots, vaults, false);
+        (value,,,) = _valueAndClosable(dexes, spots, vaults, false);
     }
 
     /// @notice `coreValue` and what a withdrawal's closes would sell, from one walk (a withdrawal needs both): the
-    ///         notional of every perp position on the vault's dexes (whole, not scaled), and the value of each tracked
-    ///         spot balance at its oracle, in `spots` order (the caller takes its slices). USDC, 6 decimals.
+    ///         notional of every perp position on the vault's dexes (whole, not scaled), the value of each tracked
+    ///         spot balance at its oracle, in `spots` order (the caller takes its slices), and `unsellable`, the part
+    ///         of those balances no sale can take (see `unsellable`), which a leaver is not paid for. USDC, 6 decimals.
     function valueAndClosable(uint32[] storage dexes, TrackedSpot[] storage spots, address[] storage vaults)
         external
         view
-        returns (int256 value, uint256 perps, uint256[] memory spotValues)
+        returns (int256 value, uint256 perps, uint256[] memory spotValues, uint256 stuck)
     {
         return _valueAndClosable(dexes, spots, vaults, true);
     }
@@ -131,7 +132,7 @@ library CoreValuation {
         TrackedSpot[] storage spots,
         address[] storage vaults,
         bool listValues
-    ) private view returns (int256 value, uint256 perps, uint256[] memory spotValues) {
+    ) private view returns (int256 value, uint256 perps, uint256[] memory spotValues, uint256 stuck) {
         address self = address(this);
         // Core spot USDC has 8 decimals. USDC the API key borrowed shows in the balance; the debt comes off.
         value = int256(uint256(PrecompileLib.spotBalance(self, USDC_TOKEN).total) / 100)
@@ -145,8 +146,9 @@ library CoreValuation {
         uint256 n = spots.length;
         if (listValues) spotValues = new uint256[](n);
         for (uint256 i = 0; i < n; i++) {
-            uint256 spot = spotValue(spots[i]);
+            (uint256 spot, uint256 rest) = _spotValues(spots[i]);
             value += int256(spot);
+            stuck += rest;
             if (listValues) spotValues[i] = spot;
         }
         for (uint256 i = 0; i < vaults.length; i++) {
@@ -237,6 +239,48 @@ library CoreValuation {
         if (balance == 0) return 0;
         // The price is 1e8 × USD per whole token; dividing by 1e2 more brings the value to USDC's 6 decimals.
         return Math.mulDiv(balance, spotPriceE8(spot), 10 ** (spot.weiDecimals + 2));
+    }
+
+    /// @notice The value at their oracles of what no sale can take of the tracked spot balances (USDC, 6 decimals): a
+    ///         balance whose whole lots are worth less than the exchange minimum in full (`CoreOrders._sellSpot` sends
+    ///         no order for it), and the sub-lot rest of any other. A withdrawal is priced without it (a leaver can
+    ///         be paid only out of what the vault can sell; it stays with the holders who remain, anyone's gift
+    ///         included), a deposit with it. Zero for a token whose oracle cannot be read, as `spotValue`.
+    function unsellable(TrackedSpot[] storage spots) internal view returns (uint256 sum) {
+        uint256 n = spots.length;
+        for (uint256 i = 0; i < n; i++) {
+            (, uint256 rest) = _spotValues(spots[i]);
+            sum += rest;
+        }
+    }
+
+    /// @notice The two sides of `OpenVault.quotePrices`: `markSkew`'s `up` and `down` over `perps`, with what is
+    ///         `unsellable` of `spots` in `down`.
+    function quoteSkew(uint32[] storage perps, TrackedSpot[] storage spots)
+        external
+        view
+        returns (uint256 up, uint256 down)
+    {
+        uint256 n = perps.length;
+        for (uint256 i = 0; i < n; i++) {
+            (uint256 gapUp, uint256 gapDown,) = _skewOf(perpIndex(perps[i]));
+            up += gapUp;
+            down += gapDown;
+        }
+        down += unsellable(spots);
+    }
+
+    /// @dev `spotValue` of `spot` and the part of it that is `unsellable`, from one balance read.
+    function _spotValues(TrackedSpot memory spot) private view returns (uint256 total, uint256 stuck) {
+        if (spot.oracle == 0) return (0, 0);
+        uint256 balance = PrecompileLib.spotBalance(address(this), spot.token).total;
+        if (balance == 0) return (0, 0);
+        uint256 px = spotPriceE8(spot);
+        uint256 unit = 10 ** (spot.weiDecimals + 2);
+        total = Math.mulDiv(balance, px, unit);
+        uint256 lot = 10 ** (spot.weiDecimals - spot.szDecimals);
+        uint256 lots = Math.mulDiv(balance / lot * lot, px, unit);
+        stuck = lots >= MIN_ORDER_USD ? total - lots : total;
     }
 
     /// @notice Value at its oracle of the whole lots (10^(weiDecimals - szDecimals) wei) of a tracked spot balance: what

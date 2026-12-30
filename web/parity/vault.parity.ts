@@ -235,7 +235,7 @@ describe('deposits', () => {
       assets,
       price: details.sharePrice ?? 0n,
       entryFeeBps: details.entryFeeBps,
-      platformEntryFeeBps: details.platformEntryFeeBps,
+      platformEntryFeePpm: details.platformEntryFeePpm,
     }).shares;
     const receipt = await send('alice', vault, openVaultAbi, 'deposit', [assets, maxUint256]);
     const minted = events(receipt.logs, vault).find((e) => e.eventName === 'Deposited');

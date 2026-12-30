@@ -14,6 +14,7 @@ import {
   vaultAccountAbi,
   vaultAccountFactoryAbi,
   vaultFactoryAbi,
+  vaultProfileRegistryAbi,
   vaultProfilesAbi,
 } from './index';
 
@@ -25,9 +26,15 @@ const tokenErrors = parseAbi([
 
 const knownErrors = [
   ...tokenErrors,
-  ...[openVaultAbi, vaultFactoryAbi, vaultAccountAbi, vaultAccountFactoryAbi, feeRouterAbi, vaultProfilesAbi].flatMap(
-    (abi) => (abi as Abi).filter((item) => item.type === 'error'),
-  ),
+  ...[
+    openVaultAbi,
+    vaultFactoryAbi,
+    vaultAccountAbi,
+    vaultAccountFactoryAbi,
+    feeRouterAbi,
+    vaultProfileRegistryAbi,
+    vaultProfilesAbi,
+  ].flatMap((abi) => (abi as Abi).filter((item) => item.type === 'error')),
 ] as Abi;
 
 /** Canonical type for a signature: tuples spelled out as (a,b). */

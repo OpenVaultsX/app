@@ -6,7 +6,7 @@ import type { OurDetailInput, VaultProvider } from './types';
 
 /** The referral state of an API vault's account (V11: a code cuts its fees by 4%; set by the API key). A code
  *  Hyperliquid would not take for this vault (sources/account `notApplicable`) is reported as such, not as missing. */
-export function referralState(referral: OurDetailInput['referral']): LeaderData['referral'] {
+function referralState(referral: OurDetailInput['referral']): LeaderData['referral'] {
   if (!referral?.enabled) return { status: 'off' };
   if (referral.status === 'set') return { status: 'set', code: referralCode };
   if (referral.status === 'notSet') return { status: 'missing' };

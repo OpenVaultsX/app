@@ -142,7 +142,7 @@ contract UserFlowTest is VaultTestBase {
         OpenVault capped = _createVault(params);
         uint256 price = capped.sharePrice();
         uint256 room = capped.balanceOf(leader) * 10_000 / 1000 - capped.totalSupply();
-        uint256 cap = room * price / 1e30 * 10_000 / (10_000 - capped.platformEntryFeeBps());
+        uint256 cap = room * price / 1e30 * 1_000_000 / (1_000_000 - capped.platformEntryFeePpm());
 
         vm.prank(alice);
         vm.expectRevert();

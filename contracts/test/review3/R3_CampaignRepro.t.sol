@@ -38,7 +38,10 @@ contract R3CampaignReproTest is StrictRandomBase {
         _replay();
         handler.settleAll();
         emit log_named_uint("pay rounds the drive needed", handler.payRoundsMax());
-        assertGt(handler.payRoundsMax(), 30, "more than the old drive's 30 rounds");
+        // Changed in review 6 (R6-2): a retry round grows one slice under the minimum to it, not every asset's, and
+        // this queue is paid in 9 pay rounds (31 before), so the replay no longer shows the old 30-round bound was too
+        // short; it stays as the drive's liveness replay.
+        assertGt(handler.payRoundsMax(), 0, "the drive paid the queue");
         assertEq(handler.violations(), 0, handler.firstViolation());
         assertTrue(handler.distributionDone(), "distribution done");
         assertEq(vault.totalOwed(), 0, "nothing owed");

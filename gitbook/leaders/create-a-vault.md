@@ -20,12 +20,13 @@ On the site it takes two screens. The first has every setting, each already at a
 | Lock-up | How long a depositor's shares stay locked after their latest deposit: they cannot be withdrawn until it ends. 0 to 7 days, set in hours. |
 | Liquidity buffer | Share of the vault's value that deposits leave as USDC on HyperEVM instead of sending it to the trading account, so withdrawals are paid in the same transaction. 0 to 20%. |
 | Seed | Your first deposit, at least 100 USDC. |
+| Referral code | Optional: the code of whoever sent you here (a link with `?ref=CODE` fills it in). Its owner earns 25% of the platform fees you pay, the creation fee and the trading fee, out of the platform's part; you pay the same with or without one. Your depositors' fees are not shared with them. Written into the vault for good. |
 
 Every setting must stay within limits the factory enforces. The limits apply to new vaults only.
 
 ## Long market lists
 
-Each listed market costs gas at creation: about 43,000 for a perp, 88,000 for a spot pair and 31,000 for a HIP-3 perp, on top of about 1.05M for the vault itself. A HyperEVM small block holds 3M gas and the site sends 30% more than the estimate, so 29 perps fit one. A longer list is mined in a big block (30M gas, about one a minute), and your wallet address has to switch to big blocks once on Hyperliquid (the `evmUserModify` action, "use big blocks"); without it the transaction waits and fails. MetaMask and Rabby refuse to sign that switch, because Hyperliquid's actions are signed for another chain id: with them, keep to a list that fits. The form starts with a list that fits a small block and says when yours needs the switch, which it then asks your wallet for.
+Each listed market costs gas at creation: about 39,000 for a perp, 89,000 for a spot pair and 30,000 for a HIP-3 perp (plus about 22,000 per HIP-3 dex), on top of about 1.1M for the vault itself and about 113,000 for a referral code (figures measured on the simulator for the current factory; the site sizes the list by them). A HyperEVM small block holds 3M gas and the site sends 30% more than the estimate, so 29 perps fit one. A longer list is mined in a big block (30M gas, about one a minute), and your wallet address has to switch to big blocks once on Hyperliquid (the `evmUserModify` action, "use big blocks"); without it the transaction waits and fails. MetaMask and Rabby refuse to sign that switch, because Hyperliquid's actions are signed for another chain id: with them, keep to a list that fits. The form starts with a list that fits a small block and says when yours needs the switch, which it then asks your wallet for.
 
 ## What happens
 

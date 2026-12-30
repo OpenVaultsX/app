@@ -17,8 +17,8 @@ export type Confirmation = (typeof CONFIRMATIONS)[number];
 const isConfirmation = (key: string): key is Confirmation => (CONFIRMATIONS as readonly string[]).includes(key);
 
 /** Whether a creation needs a big block: only a Public vault lists markets, and the devnet's blocks hold any list. */
-export const needsBigBlock = (draft: Pick<CreateDraft, 'mode' | 'markets'>) =>
-  draft.mode === TradingMode.Strict && !isLocal && creationGas(draft.markets).bigBlock;
+export const needsBigBlock = (draft: Pick<CreateDraft, 'mode' | 'markets'> & { referralCode?: string }) =>
+  draft.mode === TradingMode.Strict && !isLocal && creationGas(draft.markets, Boolean(draft.referralCode)).bigBlock;
 
 /**
  * The confirmations the connected wallet will be asked for: without the ones it has given before (the Terms it signed

@@ -31,8 +31,9 @@ import {OpenVaultBase} from "./OpenVaultBase.sol";
 /// @dev Deployed as an EIP-1167 clone by VaultFactory. Deposits and withdrawals are priced at once at the live share
 ///      price (NAV read from HyperCore precompiles); a withdrawal closes its share of every position, and each is paid
 ///      once the USDC is on HyperEVM. Withdrawals and the distribution after a stop are forwarded to OpenVaultQueue,
-///      the leader and trading functions to OpenVaultOps, and deposits, the stop, recovery, `prune`, `reactivate` and
-///      `approveBuilder` to OpenVaultStop (all shared by every vault), by DELEGATECALL; their code is there.
+///      the leader and trading functions to OpenVaultOps, the stop, recovery, `prune`, `reactivate`,
+///      `approveBuilder` and the leader's changes to what the NAV counts to OpenVaultStop, and deposits and the distribution after a stop to OpenVaultHolders (all
+///      shared by every vault), by DELEGATECALL; their code is there.
 contract OpenVault is OpenVaultBase, IOpenVaultCore {
     using SafeERC20 for IERC20;
 
@@ -43,15 +44,21 @@ contract OpenVault is OpenVaultBase, IOpenVaultCore {
     /// @notice Shared OpenVaultQueue the withdrawal and distribution functions run in.
     address public immutable QUEUE;
 
-    /// @notice Shared OpenVaultStop the deposit, stop and recovery functions (and `prune`, `reactivate`,
-    ///         `approveBuilder`) run in.
+    /// @notice Shared OpenVaultStop the stop and recovery functions (and `prune`, `reactivate`, `approveBuilder`) run
+    ///         in.
     address public immutable STOP;
 
-    constructor(address ops, address queue, address stop) {
-        if (ops == address(0) || queue == address(0) || stop == address(0)) revert ZeroAddress();
+    /// @notice Shared OpenVaultHolders the deposit and distribution functions run in.
+    address public immutable HOLDERS;
+
+    constructor(address ops, address queue, address stop, address holders) {
+        if (ops == address(0) || queue == address(0) || stop == address(0) || holders == address(0)) {
+            revert ZeroAddress();
+        }
         OPS = ops;
         QUEUE = queue;
         STOP = stop;
+        HOLDERS = holders;
     }
 
     /*//////////////////////////////////////////////////////////////
@@ -90,7 +97,13 @@ contract OpenVault is OpenVaultBase, IOpenVaultCore {
         platformFeeShareBps = platform.platformFeeShareBps;
         builder = platform.builder;
         builderMaxFeeRate = platform.builderMaxFeeRate;
-        platformEntryFeeBps = platform.platformEntryFeeBps;
+        platformEntryFeePpm = platform.platformEntryFeePpm;
+        referralRouter = platform.referralRouter;
+        leaderReferrer = platform.leaderReferrer;
+        leaderReferrerUntil = platform.leaderReferrerUntil;
+        referralEntryShareBps = platform.referralEntryShareBps;
+        referralPerfShareBps = platform.referralPerfShareBps;
+        referralTradeShareBps = platform.referralTradeShareBps;
 
         if (params.mode == TradingMode.Strict) {
             for (uint256 i = 0; i < params.markets.length; i++) {
@@ -132,12 +145,28 @@ contract OpenVault is OpenVaultBase, IOpenVaultCore {
     ///         USDC leaving HyperCore). Reverts `NotReady` while USDC sent to HyperCore in an earlier block does not
     ///         show there yet; so does `withdraw`.
     function deposit(uint256, uint256) external returns (uint256) {
-        _delegate(STOP);
+        _delegate(HOLDERS);
+    }
+
+    /// @notice `deposit` with a referral code (third argument, the code's bytes32 key as `ReferralRouter.key` gives
+    ///         it; 0 for none): the code's owner becomes the caller's referrer in every vault for the router's
+    ///         `referralDuration`, if they have no active binding (`ReferralRouter.referralOf`), and meanwhile gets the
+    ///         referrer's share of the platform's part of the caller's fees (`referralEntryShareBps`,
+    ///         `referralPerfShareBps`), out of the platform's part; for the router's `refereeDiscount` after the
+    ///         binding the caller pays no platform entry fee at all. A code nobody owns reverts `UnknownReferralCode`;
+    ///         the caller's own code is ignored.
+    function deposit(uint256, uint256, bytes32) external returns (uint256) {
+        _delegate(HOLDERS);
     }
 
     /// @notice `deposit` with an EIP-2612 permit for the USDC instead of a separate approve transaction.
     function depositWithPermit(uint256, uint256, uint256, uint8, bytes32, bytes32) external returns (uint256) {
-        _delegate(STOP);
+        _delegate(HOLDERS);
+    }
+
+    /// @notice `depositWithPermit` with a referral code (third argument), as `deposit` takes it.
+    function depositWithPermit(uint256, uint256, bytes32, uint256, uint8, bytes32, bytes32) external returns (uint256) {
+        _delegate(HOLDERS);
     }
 
     /// @notice Burns `shares` and fixes the USDC owed at once, at the withdrawal price: the live share price with held
@@ -166,18 +195,13 @@ contract OpenVault is OpenVaultBase, IOpenVaultCore {
     }
 
     /// @notice Pays out to `to` what the USDC contract refused to send the caller earlier (see PaymentHeld).
-    function claimHeld(address to) external nonReentrant {
-        uint256 amount = unclaimed[msg.sender];
-        if (amount == 0) revert ZeroAmount();
-        unclaimed[msg.sender] = 0;
-        totalUnclaimed -= amount;
-        usdc.safeTransfer(to, amount);
-        emit HeldClaimed(msg.sender, to, amount);
+    function claimHeld(address) external {
+        _delegate(HOLDERS);
     }
 
     /// @notice Records the share price for the drawdown check.
-    function checkpoint() external nonReentrant {
-        _sync();
+    function checkpoint() external {
+        _delegate(HOLDERS);
     }
 
     /*//////////////////////////////////////////////////////////////
@@ -269,7 +293,19 @@ contract OpenVault is OpenVaultBase, IOpenVaultCore {
     ///         rules. The leader or the trading key (`setTrader`). An order that may open a perp position or buy a token
     ///         makes its market active (read by every NAV, mark check and close until `prune`); a resting one
     ///         (not IOC) needs a client order id of its own, by which `cancelOrder` releases it. A client id (not 0)
-    ///         is used once: an order naming one used before reverts `CloidRequired` (`cloidPlaced`).
+    ///         is used once: an order naming one used before reverts `CloidRequired` (`cloidPlaced`). A market order
+    ///         (tif Ioc) pays the platform's trading fee, which the leader pays alone, in their own shares: the
+    ///         factory's `tunables().platformTradeFeeBps` of its notional (size × limit price, at most the order cap
+    ///         `maxOrderNotionalBps` of the NAV, so a reduce-only order, which is not sized, pays no more than a sized
+    ///         one) × the leader's share of the vault (their shares / supply), as shares at the withdrawal price
+    ///         (`quotePrices`; rounded up), moved from the leader to the platform's FeeRouter in the same call
+    ///         (`PlatformTradeFeePaid`); the leader referrer's `referralTradeShareBps` of them go to theirs while their
+    ///         binding lasts (`ReferralSharesPaid`). Nothing leaves the vault and the supply does not change, so the
+    ///         other holders' share price does not move. An order that may open reverts `LeaderStakeTooLow` when the
+    ///         leader's shares above the vault's minimum leader share cannot cover the fee (and `VaultInsolvent` while
+    ///         the vault is worth nothing at the leaver's side); one that only closes (reduce-only, a spot sell) then
+    ///         pays nothing. Resting orders (Gtc, Alo) and the vault's own closes for withdrawals and the stop pay
+    ///         none.
     // Spot orders are banded by the oracle of the perp the factory mapped to the same coin.
     function placeOrder(uint32, bool, uint64, uint64, bool, uint8, uint128) external {
         _delegate(OPS);
@@ -328,12 +364,12 @@ contract OpenVault is OpenVaultBase, IOpenVaultCore {
     ///         do `trackSpot`, `trackCoreVault` and `recover`.
     /// @dev Reads the dex once, so one that does not exist reverts here instead of breaking every later NAV read.
     function addPerpDex(uint32) external {
-        _delegate(OPS);
+        _delegate(STOP);
     }
 
     /// @notice Agent mode: the leader stops counting HIP-3 dex `dex` once it holds no position and no USDC.
     function removePerpDex(uint32) external {
-        _delegate(OPS);
+        _delegate(STOP);
     }
 
     /// @notice Counts a non-USDC spot token in the NAV at the oracle of the same coin's perp.
@@ -341,22 +377,22 @@ contract OpenVault is OpenVaultBase, IOpenVaultCore {
     /// @dev `spotIndex` must be the token's own market against USDC: pricing a token by another pair's price would
     ///      let a worthless token count as BTC.
     function trackSpot(uint64, uint64) external {
-        _delegate(OPS);
+        _delegate(STOP);
     }
 
     /// @notice Agent mode: the leader stops counting spot token `token` once the vault holds none of it.
     function untrackSpot(uint64) external {
-        _delegate(OPS);
+        _delegate(STOP);
     }
 
     /// @notice Counts the vault's equity in a HyperCore vault (e.g. HLP) in the NAV. Leader only.
     function trackCoreVault(address) external {
-        _delegate(OPS);
+        _delegate(STOP);
     }
 
     /// @notice The leader stops counting HyperCore vault `vault` once the vault's equity in it is zero.
     function untrackCoreVault(address) external {
-        _delegate(OPS);
+        _delegate(STOP);
     }
 
     /// @notice Turns on the emergency stop and, in the same transaction, cancels the resting orders given
@@ -399,7 +435,7 @@ contract OpenVault is OpenVaultBase, IOpenVaultCore {
     ///         to the leader and the platform). Shares are not burned. USDC asked for lands a block later, so call
     ///         again after a call that paid nothing.
     function distribute(uint256) external returns (uint256) {
-        _delegate(QUEUE);
+        _delegate(HOLDERS);
     }
 
     /// @notice After a stop, anyone sells a quarter of an untracked spot token (one the NAV values at zero) on its
@@ -430,9 +466,8 @@ contract OpenVault is OpenVaultBase, IOpenVaultCore {
     }
 
     /// @notice During an emergency anyone can cancel resting orders by their HyperCore order id.
-    function emergencyCancel(uint32 asset, uint64 orderId) external {
-        if (!emergency) revert NotEmergency();
-        CoreWriterLib.cancelOrderByOrderId(asset, orderId);
+    function emergencyCancel(uint32, uint64) external {
+        _delegate(STOP);
     }
 
     /// @notice Anyone can bring money an API key moved within the vault's HyperCore account (an untracked Hyperliquid
@@ -463,13 +498,15 @@ contract OpenVault is OpenVaultBase, IOpenVaultCore {
     ///         left, or while the vault is worth nothing at the leaver's side, when both revert), before the entry and
     ///         performance fees: the live share price with held perps valued at the side
     ///         worse for the person entering (longs at the higher of mark and oracle, shorts at the lower) or leaving
-    ///         (the other way round), and for a deposit the closing costs held back from withdrawals counted. The site
-    ///         sets `maxPrice` and `minAssets` from it; `sharePrice` (at the mark) is what the drawdown stop reads.
+    ///         (the other way round), for a deposit the closing costs held back from withdrawals counted, and for a
+    ///         withdrawal the tracked token balances no sale can take (whole lots under the exchange's 10 USD
+    ///         minimum, the sub-lot rest) left out. The site sets `maxPrice` and `minAssets` from it; `sharePrice`
+    ///         (at the mark) is what the drawdown stop reads.
     function quotePrices() external view returns (uint256 depositPrice, uint256 withdrawalPrice) {
         int256 nav = _netAssets();
         if (nav <= 0) return (0, 0);
         uint256 supply = totalSupply();
-        (uint256 up, uint256 down,) = CoreValuation.markSkew(_active);
+        (uint256 up, uint256 down) = CoreValuation.quoteSkew(_active, _trackedSpots);
         // Neither side trades while the vault is worth nothing at the side worse for a leaver (both revert).
         if (uint256(nav) <= down) return (0, 0);
         depositPrice = Math.mulDiv(uint256(nav) + totalHeld + up, PRICE_SCALE, supply);

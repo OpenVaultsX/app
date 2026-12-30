@@ -49,16 +49,23 @@ struct CloidPlaced {
 /// @notice How a closing walk (`CoreOrders.closeRound`, `closeDue`) sizes and prices its orders.
 /// @param num Fraction of each position and balance to close: `num / den`.
 /// @param bandBps Price band around oracle and mark (perps) or the oracle (spot).
-/// @param atLeastMinimum Close at least the exchange minimum of a perp instead of skipping a smaller slice.
+/// @param need Notional (USDC, 6 decimals) the round has to send before a slice under the exchange minimum is skipped
+///        rather than grown to it (the minimum, or the whole position if smaller): 0 skips every one (a first round),
+///        type(uint256).max grows every one (the stop); a retry round passes what it is missing, so a shortfall of a
+///        few USD grows one slice, not every asset's (review 6).
 /// @param atMark Price perp closes off the mark alone (a day after a stop).
 /// @param max Most orders the walk sends in this call (it stops at the last; see also CoreOrders.MARKETS_PER_CALL).
+/// @param round The closing round (`closeRound`; 0 elsewhere): a retry round (> 1) starts the growth of slices under
+///        the minimum at walk index (round − 2) mod the number of markets walked, so an asset whose grown slice never
+///        fills does not take the `need` every round while an asset behind it could pay (review 7).
 struct CloseArgs {
     uint256 num;
     uint256 den;
     uint256 bandBps;
-    bool atLeastMinimum;
+    uint256 need;
     bool atMark;
     uint256 max;
+    uint256 round;
 }
 
 /// @notice Strict mode: the one closing round partly sent (`CoreOrders.closeRound`): it walks the active perps, then
@@ -67,10 +74,12 @@ struct CloseArgs {
 ///         is out, so the lists only grow meanwhile and each market is walked once in the round.
 /// @param id Withdrawal id + 1 (0: no round partly sent). @param perps Perps of `_active` walked so far.
 /// @param spots Tokens of `_trackedSpots` walked so far.
+/// @param sent Notional the round's calls sent so far (USDC, 6 decimals; what `CloseArgs.need` is measured against).
 struct RoundWalk {
     uint128 id;
     uint32 perps;
     uint32 spots;
+    uint64 sent;
 }
 
 /// @notice What one call of a closing round (`CoreOrders.closeRound`) did.
@@ -148,6 +157,13 @@ struct PlatformTunables {
     uint32 maxTraderTtl;
     /// @dev HyperEVM blocks a CoreWriter action or a USDC credit may take to show on HyperCore (see OpenVaultBase).
     uint16 coreCreditBlocks;
+    /// @dev Strict mode: the platform's fee rate on a market order (tif Ioc) the leader or the trading key places, in
+    ///      basis points of the order's notional (at most the order cap), of which the leader pays their own share
+    ///      (their shares / supply) in their own shares, moved to the FeeRouter (and the leader referrer) at the
+    ///      withdrawal price in the same call (OpenVaultOps.placeOrder); nothing leaves the vault. A strict vault's
+    ///      CoreWriter orders carry no builder code (knowledge W2), so this takes the builder fee's place; resting
+    ///      orders (Gtc, Alo) and the vault's own closes for withdrawals and the stop pay none.
+    uint16 platformTradeFeeBps;
 }
 
 /// @notice Bounds the factory owner sets for new vaults' parameters, each within a hard cap in VaultFactory.
@@ -172,8 +188,47 @@ struct PlatformParams {
     address builder;
     /// @dev Max builder fee approved for the vault account, in tenths of a basis point.
     uint64 builderMaxFeeRate;
-    /// @dev Platform fee on each deposit, in basis points, sent to the FeeRouter in USDC (0 = none).
-    uint16 platformEntryFeeBps;
+    /// @dev Platform fee on each deposit, in millionths (1 = 0.0001%), sent to the FeeRouter in USDC (0 = none).
+    uint32 platformEntryFeePpm;
+    /// @dev ReferralRouter that keeps each depositor's referrer and what referrers are owed.
+    address referralRouter;
+    /// @dev The leader's referrer at creation (0: none), the router's binding for the leader (from the code given at
+    ///      creation when the leader had none active). The platform fees the leader pays (the trading fee, the
+    ///      leader's own entry fee) are shared with this address until `leaderReferrerUntil`, when that binding ran
+    ///      out; a depositor's fees are shared with the depositor's own referrer alone.
+    address leaderReferrer;
+    uint64 leaderReferrerUntil;
+    /// @dev Referrer's share of the platform entry fee on a deposit, of the platform's part of a performance fee and
+    ///      of the platform's trading fee on a strict vault's orders, in basis points of that platform part; taken out
+    ///      of the platform's part, never added.
+    uint16 referralEntryShareBps;
+    uint16 referralPerfShareBps;
+    uint16 referralTradeShareBps;
+}
+
+/// @notice Referrers' shares of the platform's fees, set by the factory owner for new vaults (the creation share is
+///         used by the factory itself), each in basis points of the platform's part of the fee and at most
+///         VaultFactory.MAX_REFERRAL_SHARE_BPS (100%). The leader's own fees are never touched.
+struct ReferralShares {
+    /// @dev Of the creation fee (HYPE), to the leader's referrer.
+    uint16 creationBps;
+    /// @dev Of the platform entry fee on a deposit, to the depositor's referrer (else the leader's).
+    uint16 entryBps;
+    /// @dev Of the platform's part of a performance fee, to the holder's referrer (else the leader's).
+    uint16 perfBps;
+    /// @dev Of the platform's trading fee on a strict vault's market orders, to the leader's referrer (paid in the
+    ///      leader's shares with the fee); at most VaultFactory.MAX_REFERRAL_TRADE_SHARE_BPS (50%).
+    uint16 tradeBps;
+}
+
+/// @notice Which platform fee a referral share was taken from.
+/// @dev Creation: the creation fee (HYPE), shared with the leader's referrer. Entry: the platform entry fee on a
+///      deposit (USDC). Performance: the platform's part of a performance fee (USDC when paid by `distribute`; at a
+///      withdrawal the referrer's part is paid in vault shares, see IOpenVault.ReferralSharesPaid).
+enum FeeKind {
+    Creation,
+    Entry,
+    Performance
 }
 
 /// @notice A withdrawal. Its amount is fixed when it is made (shares burned at the live price, minus the close fee

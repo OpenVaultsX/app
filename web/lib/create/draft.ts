@@ -32,6 +32,9 @@ export const EMPTY_DRAFT: CreateDraft = {
   initialAgent: '',
   performanceFeePct: 20,
   seedUsdc: 1000,
+  // The code of whoever sent the leader here (ReferralCapture keeps it from the link); its owner shares the
+  // platform's fees on the vault.
+  referralCode: '',
   lockupHours: 0,
   // Nothing is charged on the way in or out unless the leader chooses to.
   entryFeePct: 0,
@@ -45,6 +48,9 @@ export const EMPTY_DRAFT: CreateDraft = {
   gasHype: 0.05,
 };
 
+/** Fields added after drafts were first kept: a kept draft without one is still a draft, and starts it at its default. */
+export const LATER_FIELDS: readonly (keyof CreateDraft)[] = ['referralCode'];
+
 /** Whether what the browser kept is a draft of this form; anything else starts from scratch. */
 export function isDraft(value: unknown): value is CreateDraft {
   if (typeof value !== 'object' || value === null) return false;
@@ -52,7 +58,9 @@ export function isDraft(value: unknown): value is CreateDraft {
   const assets = (list: unknown) => (list as unknown[]).every((asset) => Number.isInteger(asset));
   return (
     Object.entries(EMPTY_DRAFT).every(
-      ([key, start]) => typeof draft[key] === typeof start && Array.isArray(draft[key]) === Array.isArray(start),
+      ([key, start]) =>
+        (draft[key] === undefined && LATER_FIELDS.includes(key as keyof CreateDraft)) ||
+        (typeof draft[key] === typeof start && Array.isArray(draft[key]) === Array.isArray(start)),
     ) &&
     assets(draft.markets) &&
     assets(draft.ownMarkets) &&
@@ -207,7 +215,8 @@ export function feeSplit(feePct: number, platformShare: number) {
 /* ---------- What is left ---------- */
 
 /** The parts of the settings screen, in its order. */
-export type BlockKey = 'name' | 'kind' | 'markets' | 'risk' | 'key' | 'stop' | 'terms' | 'fee' | 'seed' | 'income';
+export type BlockKey =
+  'name' | 'kind' | 'markets' | 'risk' | 'key' | 'stop' | 'terms' | 'fee' | 'seed' | 'referral' | 'income';
 
 export type Missing = 'name' | 'symbol' | 'markets' | 'key' | 'seed';
 

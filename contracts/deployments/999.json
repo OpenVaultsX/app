@@ -1,9 +1,10 @@
 {
   "accountFactory": "0x90B9a305c94f06B6FbA9924DD535952ac94886e8",
   "chainId": 999,
-  "factory": "0xAdE7264De79DB1a2A096A811e9b615A4C4288a65",
+  "factory": "0xed4Bb420CD02F9681863203eAf3F6CfB66951e12",
   "feeRouter": "0x7b49c12fb4A92ADAB613eF0C7C99345c05606822",
-  "implementation": "0x595e89867F9501B72e894DE42D2ef64B1A5623fD",
-  "startBlock": 54971579,
-  "vaultProfiles": "0xe642F9b4e35c97E032bc0e8d0b7F75777Bc3e0ce"
+  "implementation": "0x5aDf10fbaF6ec2b0Cbfd630fc81BE32ab73F5A18",
+  "profileRegistry": "0x5d6fcD6555e7cee8207fA248B742c0c0Ff2B81e6",
+  "referralRouter": "0xee17b3C005d02c1D0257BE80794BCed68f93e163",
+  "startBlock": 55277990
 }

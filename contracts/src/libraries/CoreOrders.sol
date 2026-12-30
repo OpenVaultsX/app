@@ -36,7 +36,8 @@ library CoreOrders {
     uint256 internal constant MARKETS_PER_CALL = 16;
 
     /// @notice Strict-mode order check: the limit within `bandBps` of `oracleAsset`'s oracle and, unless the order
-    ///         only reduces (`notional` 0), the notional at most `maxNotionalBps` of the NAV.
+    ///         only reduces (`notional` 0), the notional at most `maxNotionalBps` of the NAV. Returns the cap
+    ///         (`maxNotionalBps` of the NAV), which the trading fee (OpenVaultOps.placeOrder) is charged on at most.
     function checkOrder(
         uint32 oracleAsset,
         uint64 limitPx,
@@ -44,10 +45,10 @@ library CoreOrders {
         uint256 bandBps,
         int256 nav,
         uint256 maxNotionalBps
-    ) external view {
+    ) external view returns (uint256 maxNotional) {
         if (oracleAsset >= HIP3_ASSET_OFFSET) requireInHip3Band(oracleAsset, limitPx, bandBps);
         else requireInBand(oracleAsset, limitPx, bandBps);
-        uint256 maxNotional = nav > 0 ? uint256(nav) * maxNotionalBps / BPS : 0;
+        maxNotional = nav > 0 ? uint256(nav) * maxNotionalBps / BPS : 0;
         if (notional > maxNotional) revert IOpenVault.OrderTooLarge(notional, maxNotional);
     }
 
@@ -82,14 +83,15 @@ library CoreOrders {
     /// @notice Closes `num / den` of the vault's position in perp `asset` with a reduce-only IOC order, at no worse
     ///         than `bandBps` past both the oracle and the mark price (the NAV values positions at the mark, so the
     ///         close costs at most `bandBps` of what it was counted at). Returns the notional sent (6 decimals).
-    /// @param atLeastMinimum Close at least the exchange minimum (or the whole position if smaller) instead of
-    ///        skipping a slice below it, so a shortfall of a few dollars cannot get stuck.
+    /// @param need With a value above 0, close at least the exchange minimum (or the whole position if smaller)
+    ///        instead of skipping a slice below it, so a shortfall of a few dollars cannot get stuck
+    ///        (`CloseArgs.need`: the caller passes what is still missing, or type(uint256).max to close everything).
     /// @param atMark Price off the mark alone: a stopped vault whose closes the oracle kept from filling for long.
-    function closePerp(uint32 asset, uint256 num, uint256 den, uint256 bandBps, bool atLeastMinimum, bool atMark)
+    function closePerp(uint32 asset, uint256 num, uint256 den, uint256 bandBps, uint256 need, bool atMark)
         external
         returns (uint256 notional)
     {
-        (notional,,,) = _closePerp(asset, CloseArgs(num, den, bandBps, atLeastMinimum, atMark, 1));
+        (notional,,,) = _closePerp(asset, CloseArgs(num, den, bandBps, need, atMark, 1, 0));
     }
 
     /// @notice One call of a closing round (Strict mode) of withdrawal `id`: closes `c.num / c.den` of each perp in
@@ -97,8 +99,12 @@ library CoreOrders {
     ///         round's last call stopped (`walk`; a round's first call starts at the top). It stops after its `c.max`-th
     ///         order or once it has looked at MARKETS_PER_CALL markets and records where (`walk`, one storage write
     ///         per call); a market with nothing to send (flat, empty, or a slice under the exchange minimum) costs its
-    ///         reads and no order. The caller keeps one round partly sent at a time and `prune` waits for it, so the
-    ///         lists only grow meanwhile and each market is walked once. For each market it sends an order to it adds
+    ///         reads and no order. A slice under the minimum is grown to it only while the round's orders so far
+    ///         (`walk.sent`, over all its calls) are short of `c.need` (review 6: a retry round for a shortfall of a
+    ///         few USD grows one slice, not one of every asset), and only from walk index (`c.round` − 2) mod the
+    ///         markets walked on (review 7: the asset first in line changes every round, so one whose grown slice
+    ///         never fills does not hold a shortfall another could pay). The caller keeps one round partly sent at a time and
+    ///         `prune` waits for it, so the lists only grow meanwhile and each market is walked once. For each market it sends an order to it adds
     ///         what the order adds at this block's prices (`expected`; token sales also to `sold`) and swaps, in
     ///         `positions`, the hash of what the market holds now for what it holds once the order fills (the vault
     ///         records the hash of every position and balance at the baseline, so a fill of anything else between
@@ -138,16 +144,23 @@ library CoreOrders {
     ) private returns (CloseResult memory r) {
         RoundWalk memory w = walk;
         bool resumed = w.id != 0;
-        if (w.id != id + 1) (w.id, w.perps, w.spots) = (uint128(id + 1), 0, 0);
+        if (w.id != id + 1) (w.id, w.perps, w.spots, w.sent) = (uint128(id + 1), 0, 0, 0);
+        // What the round still has to send: its need less what its earlier calls sent. Slices under the minimum are
+        // grown to it from walk index `from` on (review 7: it rotates with the round, so an asset whose grown slice
+        // never fills does not take the need every round while an asset behind it could pay).
+        uint256 need = _left(c.need, w.sent);
+        uint256 from = _growFrom(c.round, perps.length + spots.length);
         uint256 left = c.max;
         uint256 looks = MARKETS_PER_CALL;
         for (uint256 n = perps.length; w.perps < n; w.perps++) {
             if (left == 0 || looks == 0) return _pause(walk, w, r);
             looks--;
             uint32 asset = perps[w.perps];
+            c.need = w.perps >= from ? need : 0;
             (uint256 part, int256 gain, int64 size, int64 before) = _closePerp(asset, c);
             if (part != 0) {
                 left--;
+                (w.sent, need) = (_add(w.sent, part), _left(need, part));
                 (r.sent, r.perpSent) = (true, true);
                 // What its order moves: the position it read now for the one it leaves.
                 unchecked {
@@ -162,9 +175,11 @@ library CoreOrders {
             if (left == 0 || looks == 0) return _pause(walk, w, r);
             looks--;
             TrackedSpot memory spot = spots[w.spots];
-            (uint256 part, uint64 balance, uint64 before) = _sellSpot(spot, c.num, c.den, c.bandBps, 0);
+            c.need = perps.length + w.spots >= from ? need : 0;
+            (uint256 part, uint64 balance, uint64 before) = _sellSpot(spot, c, 0);
             if (part != 0) {
                 left--;
+                (w.sent, need) = (_add(w.sent, part), _left(need, part));
                 r.sent = true;
                 uint32 market = uint32(SPOT_ASSET_OFFSET + spot.spotIndex);
                 unchecked {
@@ -177,17 +192,39 @@ library CoreOrders {
             r.expected += int256(part);
             r.sold += part;
         }
-        if (resumed) (walk.id, walk.perps, walk.spots) = (0, 0, 0);
+        if (resumed) _record(walk, RoundWalk(0, 0, 0, 0));
         r.done = true;
     }
 
-    /// @dev Records where a closing round stopped, for its next call.
+    /// @dev Records where a closing round stopped, and what it sent so far, for its next call.
     function _pause(RoundWalk storage walk, RoundWalk memory w, CloseResult memory r)
         private
         returns (CloseResult memory)
     {
-        (walk.id, walk.perps, walk.spots) = (w.id, w.perps, w.spots);
+        _record(walk, w);
         return r;
+    }
+
+    /// @dev Writes `w` to `walk` (one slot).
+    function _record(RoundWalk storage walk, RoundWalk memory w) private {
+        (walk.id, walk.perps, walk.spots, walk.sent) = (w.id, w.perps, w.spots, w.sent);
+    }
+
+    /// @dev `sent` plus `notional` (6 decimals), saturating at the field's size.
+    function _add(uint64 sent, uint256 notional) private pure returns (uint64) {
+        return uint64(Math.min(uint256(sent) + notional, type(uint64).max));
+    }
+
+    /// @dev What is left of `need` after `sent` (0 once covered).
+    function _left(uint256 need, uint256 sent) private pure returns (uint256) {
+        return need > sent ? need - sent : 0;
+    }
+
+    /// @dev Walk index (perps, then tokens) a retry round's growth of slices under the minimum starts at: the first
+    ///      retry round (2) at the top, each later round one further, round about the `n` markets walked. 0 for a
+    ///      first round and the stop (`round` 0 or 1), which grow nothing or everything.
+    function _growFrom(uint256 round, uint256 n) private pure returns (uint256) {
+        return round > 1 && n != 0 ? (round - 2) % n : 0;
     }
 
     /// @notice Whether market `asset` (spot tokens as 10000 + spot index) has been walked in the round withdrawal `id`
@@ -235,7 +272,7 @@ library CoreOrders {
             if (left == 0 || looks == 0) return (notional, stepped);
             looks--;
             (uint256 part,,,) = _closePerp(asset, c);
-            if (part != 0) left--;
+            if (part != 0) (left, c.need) = (left - 1, _left(c.need, part));
             closedAt[asset] = uint64(block.timestamp);
             stepped = true;
             notional += part;
@@ -247,8 +284,8 @@ library CoreOrders {
             if (!_due(closedAt, asset, delay)) continue;
             if (left == 0 || looks == 0) return (notional, stepped);
             looks--;
-            (uint256 part,,) = _sellSpot(spot, c.num, c.den, c.bandBps, 0);
-            if (part != 0) left--;
+            (uint256 part,,) = _sellSpot(spot, c, 0);
+            if (part != 0) (left, c.need) = (left - 1, _left(c.need, part));
             closedAt[asset] = uint64(block.timestamp);
             stepped = true;
             notional += part;
@@ -336,9 +373,8 @@ library CoreOrders {
             ref = left < 0 ? Math.min(oraclePx, markPx) : Math.max(oraclePx, markPx);
         }
         uint256 part;
-        (part, notional) = _slice(
-            uint256(uint64(left < 0 ? -left : left)), c.num, c.den, ref, 10 ** szDecimals * 100, c.atLeastMinimum
-        );
+        (part, notional) =
+            _slice(uint256(uint64(left < 0 ? -left : left)), c.num, c.den, ref, 10 ** szDecimals * 100, c.need != 0);
         if (part == 0) return (0, 0, left, before);
         _sendClose(
             asset, left < 0, left < 0 ? ref * (BPS + c.bandBps) / BPS : ref * (BPS - c.bandBps) / BPS, part, szDecimals
@@ -361,15 +397,22 @@ library CoreOrders {
         );
     }
 
-    /// @notice Sells `num / den` of every tracked spot balance (at no less than `bandBps` below its price) and
-    ///         withdraws the same fraction of unlocked HyperCore vault equity. Returns the spot notional sent.
-    function closeRest(TrackedSpot[] storage spots, address[] storage vaults, uint256 num, uint256 den, uint256 bandBps)
-        external
-        returns (uint256 notional)
-    {
+    /// @notice Sells `num / den` of every tracked spot balance (at no less than `bandBps` below its price; a slice
+    ///         under the exchange minimum grown to it while the sales so far are short of `need`, see `_sellSpot` and
+    ///         `CloseArgs.need`) and withdraws the same fraction of unlocked HyperCore vault equity. Returns the spot
+    ///         notional sent.
+    function closeRest(
+        TrackedSpot[] storage spots,
+        address[] storage vaults,
+        uint256 num,
+        uint256 den,
+        uint256 bandBps,
+        uint256 need
+    ) external returns (uint256 notional) {
+        CloseArgs memory c = CloseArgs(num, den, bandBps, need, false, 0, 0);
         for (uint256 i = 0; i < spots.length; i++) {
-            (uint256 part,,) = _sellSpot(spots[i], num, den, bandBps, 0);
-            notional += part;
+            (uint256 part,,) = _sellSpot(spots[i], c, 0);
+            (notional, c.need) = (notional + part, _left(c.need, part));
         }
         _exitVaults(vaults, num, den);
     }
@@ -457,31 +500,68 @@ library CoreOrders {
         if (px > peakPx[token]) peakPx[token] = px;
         PrecompileLib.TokenInfo memory info = PrecompileLib.tokenInfo(token);
         (notional,,) = _sellSpot(
-            TrackedSpot(token, spotIndex, 0, info.szDecimals, info.weiDecimals), num, den, bandBps, peakPx[token]
+            TrackedSpot(token, spotIndex, 0, info.szDecimals, info.weiDecimals),
+            CloseArgs(num, den, bandBps, 0, false, 0, 0),
+            peakPx[token]
         );
     }
 
-    /// @dev Sells `num / den` of `spot`'s balance in whole lots, skipped under the exchange minimum.
+    /// @dev Sells `c.num / c.den` of `spot`'s balance in whole lots at no less than `c.bandBps` under its price. A
+    ///      slice under the exchange minimum is skipped, or while the round still has notional to send (`c.need`, a
+    ///      retry round, as `_slice` does for a perp) grown to the minimum in whole lots, at most the
+    ///      balance's whole lots; a balance whose whole lots are worth less than the minimum sends nothing either way
+    ///      (`CoreValuation.unsellable`: no order can take it). Review 4's residual: without the growth a shortfall
+    ///      under 10 USD against a sellable token balance (a first round's IOC sale that did not fill) sent nothing
+    ///      round after round, until the leader's own sale or the overdue stop.
     /// @param floorPx Price (1e8 × USD) the limit is banded under when above the token's price now.
     /// @return notional Notional sent (6 decimals), at the token's price.
     /// @return left The token balance (wei) once the sale fills in full (the balance now if nothing is sent).
     /// @return before The token balance now (wei, as of the block's start).
-    function _sellSpot(TrackedSpot memory spot, uint256 num, uint256 den, uint256 bandBps, uint256 floorPx)
+    function _sellSpot(TrackedSpot memory spot, CloseArgs memory c, uint256 floorPx)
         private
         returns (uint256 notional, uint64 left, uint64 before)
     {
         left = PrecompileLib.spotBalance(address(this), spot.token).total;
         before = left;
         if (left == 0) return (0, 0, 0);
-        uint256 lot = 10 ** (spot.weiDecimals - spot.szDecimals);
-        uint256 part = Math.min(Math.mulDiv(left, num, den), left) / lot * lot;
-        if (part == 0) return (0, left, before);
+        bool grow = c.need != 0;
+        uint256 part = _wholeLots(spot, Math.min(Math.mulDiv(left, c.num, c.den), left));
+        if (part == 0 && !grow) return (0, left, before);
 
+        // No price (the oracle cannot be read): nothing is sold, as nothing is valued.
         uint256 px = Math.max(CoreValuation.spotPriceE8(spot), floorPx);
-        notional = Math.mulDiv(part, px, 10 ** (spot.weiDecimals + 2));
-        if (notional < MIN_ORDER_USD) return (0, left, before);
-        _sendSale(spot, px * (BPS - bandBps) / BPS, part);
+        if (px == 0) return (0, left, before);
+        (part, notional) = _spotSlice(spot, part, left, px, grow);
+        if (part == 0) return (0, left, before);
+        _sendSale(spot, px * (BPS - c.bandBps) / BPS, part);
         left -= uint64(part);
+    }
+
+    /// @dev `wei_` rounded down to whole lots (10^(weiDecimals - szDecimals) wei) of `spot`'s token.
+    function _wholeLots(TrackedSpot memory spot, uint256 wei_) private pure returns (uint256) {
+        uint256 lot = 10 ** (spot.weiDecimals - spot.szDecimals);
+        return wei_ / lot * lot;
+    }
+
+    /// @dev The `part` (wei, whole lots) of a balance of `balance` wei of `spot`'s token a sale orders at `px`, and its
+    ///      notional (6 decimals): the slice itself when it reaches the exchange minimum, else with `atLeastMinimum`
+    ///      the minimum in whole lots rounded up (at most the whole lots held), else nothing. (0, 0) when nothing
+    ///      reaches the minimum.
+    function _spotSlice(TrackedSpot memory spot, uint256 part, uint256 balance, uint256 px, bool atLeastMinimum)
+        private
+        pure
+        returns (uint256, uint256)
+    {
+        uint256 unit = 10 ** (spot.weiDecimals + 2);
+        uint256 notional = Math.mulDiv(part, px, unit);
+        if (notional >= MIN_ORDER_USD) return (part, notional);
+        if (!atLeastMinimum) return (0, 0);
+        uint256 lot = 10 ** (spot.weiDecimals - spot.szDecimals);
+        part = Math.min(
+            Math.ceilDiv(Math.mulDiv(MIN_ORDER_USD, unit, px, Math.Rounding.Ceil), lot) * lot, _wholeLots(spot, balance)
+        );
+        notional = Math.mulDiv(part, px, unit);
+        return notional >= MIN_ORDER_USD ? (part, notional) : (0, 0);
     }
 
     /// @dev Sends an IOC selling `part` (wei) of `spot`'s token at no less than `limit` (1e8 × price).

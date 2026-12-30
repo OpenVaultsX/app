@@ -6,7 +6,7 @@ import {HLConstants} from "@hyper-evm-lib/src/common/HLConstants.sol";
 import {CoreSimulatorLib} from "@hyper-evm-lib/test/simulation/CoreSimulatorLib.sol";
 
 import {OpenVault} from "../../src/OpenVault.sol";
-import {TradingMode, VaultParams} from "../../src/types/VaultTypes.sol";
+import {PlatformTunables, TradingMode, VaultParams} from "../../src/types/VaultTypes.sol";
 import {SpotHoldPrecompile} from "../mocks/SpotHoldSim.sol";
 import {VaultTestBase} from "../utils/VaultTestBase.sol";
 import {StrictRandomHandler} from "./StrictRandomHandler.sol";
@@ -46,7 +46,18 @@ abstract contract StrictRandomBase is VaultTestBase {
         _installSimulator();
         _listMarkets();
         vm.prank(owner);
-        factory.setPlatformEntryFee(10);
+        factory.setPlatformEntryFee(1000);
+        // The platform's trading fee on market orders (the `setTunables` action moves it).
+        PlatformTunables memory t = factory.tunables();
+        t.platformTradeFeeBps = 5;
+        vm.prank(owner);
+        factory.setTunables(t);
+        // The platform's HyperCore accounts exist (an EOA with perp value, docs/DEPLOY.md), the builder action's
+        // candidates too: no activation fee on a vault's first send to them.
+        CoreSimulatorLib.forceAccountActivation(builder);
+        for (uint256 i = 0; i < 3; i++) {
+            CoreSimulatorLib.forceAccountActivation(address(uint160(0xB0B0 + i)));
+        }
 
         VaultParams memory params = _params(TradingMode.Strict);
         params.entryFeeBps = 10;
@@ -61,7 +72,16 @@ abstract contract StrictRandomBase is VaultTestBase {
             markets[NPERPS + i] = spotList[i];
         }
         params.markets = markets;
-        vault = _createVault(params);
+        // Two depositors own referral codes; the vault is created with alice's, so alice is its leader referrer.
+        vm.prank(alice);
+        referralRouter.register("ref-alice");
+        vm.prank(bob);
+        referralRouter.register("ref-bob");
+        // Short terms, so the campaign's warps run bindings and discount windows out (alice, the leader referrer, gets
+        // her part of the trading fee as shares meanwhile).
+        vm.prank(owner);
+        referralRouter.setReferralTerms(2 days, 12 hours);
+        vault = _createVault(params, bytes32("ref-alice"));
         for (uint256 i = 0; i < NPERPS; i++) {
             CoreSimulatorLib.forcePerpLeverage(address(vault), perpList[i], LEVERAGE);
         }
@@ -85,6 +105,9 @@ abstract contract StrictRandomBase is VaultTestBase {
         handler = new StrictRandomHandler(
             vault, factory, owner, trader, depositors, outsiders, perpList, spotList, spotOracles
         );
+        bytes32[] memory codes = new bytes32[](2);
+        (codes[0], codes[1]) = (bytes32("ref-alice"), bytes32("ref-bob"));
+        handler.setReferralCodes(codes);
     }
 
     function _installSimulator() internal {
@@ -182,6 +205,13 @@ abstract contract StrictRandomBase is VaultTestBase {
         emit log_named_uint("liquidations (simulator)", handler.liquidations());
         emit log_named_uint("cancels that released", handler.cancelsReleased());
         emit log_named_uint("USDC gifts sent to the HyperCore account", handler.usdcGiftCount());
+        emit log_named_uint("calls in which an unseen deposit read landed (R3-R5)", handler.inFlightReadLandedInCall());
+        emit log_named_uint("platform trading fees charged (USDC, 6 dp)", handler.tradeFeesCharged());
+        emit log_named_uint("fee drain attempts (oversized reduce-only orders, churn)", handler.feeDrainAttempts());
+        emit log_named_uint("largest trading fee one call charged (USDC, 6 dp)", handler.maxFeeSeen());
+        emit log_named_uint("leader shares paid for trading fees", handler.leaderSharesPaid());
+        emit log_named_uint("opening orders refused for the leader's stake", handler.openingRefusedForStake());
+        emit log_named_uint("closing market orders that paid no fee", handler.closingFreeForStake());
         emit log_named_uint(
             "distribution checks with a token worth 10 USD but under one sellable minimum", handler.subLotDustSeen()
         );
@@ -225,8 +255,9 @@ abstract contract StrictRandomBase is VaultTestBase {
 contract StrictRandomInvariantTest is StrictRandomBase {
     function setUp() public override {
         super.setUp();
-        bytes4[] memory selectors = new bytes4[](30);
+        bytes4[] memory selectors = new bytes4[](32);
         uint256 n;
+        selectors[n++] = StrictRandomHandler.referral.selector;
         selectors[n++] = StrictRandomHandler.deposit.selector;
         selectors[n++] = StrictRandomHandler.deposit.selector;
         selectors[n++] = StrictRandomHandler.withdraw.selector;
@@ -238,6 +269,7 @@ contract StrictRandomInvariantTest is StrictRandomBase {
         selectors[n++] = StrictRandomHandler.placeOrder.selector;
         selectors[n++] = StrictRandomHandler.placeOrder.selector;
         selectors[n++] = StrictRandomHandler.placeOrder.selector;
+        selectors[n++] = StrictRandomHandler.feeDrainAttempt.selector;
         selectors[n++] = StrictRandomHandler.openMany.selector;
         selectors[n++] = StrictRandomHandler.cancelOrder.selector;
         selectors[n++] = StrictRandomHandler.spotTrade.selector;
@@ -281,7 +313,7 @@ contract StrictRandomInvariantTest is StrictRandomBase {
     function test_coverage_seededRandomWalk() public {
         for (uint256 i = 0; i < 150; i++) {
             uint256 s = uint256(keccak256(abi.encode("walk", i)));
-            uint256 a = s % 23;
+            uint256 a = s % 24;
             uint256 x = uint256(keccak256(abi.encode(s, 1)));
             uint256 y = uint256(keccak256(abi.encode(s, 2)));
             uint256 g = gasleft();
@@ -320,6 +352,7 @@ contract StrictRandomInvariantTest is StrictRandomBase {
             else if (a == 19) handler.builder(x);
             else if (a == 20) handler.stopAttempt(x, y);
             else if (a == 21) handler.emergencyClose(x);
+            else if (a == 22) handler.feeDrainAttempt(x, y);
             else handler.chaos(x);
         }
     }

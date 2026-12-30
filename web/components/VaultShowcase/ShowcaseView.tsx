@@ -10,7 +10,7 @@ import ModePill from '@/components/VaultHeader/ModePill';
 import { Link } from '@/i18n/routing';
 import { hyperliquidAppUrl } from '@/lib/config/network';
 import type { VaultDetails } from '@/lib/hooks/useVault';
-import { vaultProfilesAddress } from '@/lib/hooks/useVaultProfile';
+import { profileRegistryAddress } from '@/lib/hooks/useVaultProfile';
 import { METRICS, accentOf, metricsOf, type ProfileFormValues } from '@/lib/types/profile';
 import { shortAddress } from '@/lib/utils/format';
 import type { ShowcaseNumbers } from '@/lib/vaults/showcase';
@@ -24,7 +24,7 @@ import styles from './VaultShowcase.module.scss';
 type Props = {
   vault: Address;
   details: VaultDetails;
-  /** The leader's text: from VaultProfiles, or the editor's draft. */
+  /** The leader's text: from VaultProfileRegistry, or the editor's draft. */
   profile: ProfileFormValues;
   numbers: ShowcaseNumbers;
   /** Chain time of the last change; absent for a draft. */
@@ -41,7 +41,7 @@ const shownUrl = (url: string) => url.replace(/^https:\/\//, '').replace(/\/$/, 
 
 /**
  * A vault's showcase: the leader's words on the left, the vault's own figures on the right. The text comes from
- * VaultProfiles; every figure comes from the vault contract and HyperCore, computed as on the vault page.
+ * VaultProfileRegistry; every figure comes from the vault contract and HyperCore, computed as on the vault page.
  */
 const ShowcaseView: React.FC<Props> = ({ vault, details, profile, numbers, updatedAt, depositsClosed, preview }) => {
   const t = useTranslations('Showcase');
@@ -216,16 +216,16 @@ const ShowcaseView: React.FC<Props> = ({ vault, details, profile, numbers, updat
             </a>
             {'. '}
             {t('byline.stored')}{' '}
-            {vaultProfilesAddress ? (
+            {profileRegistryAddress ? (
               <a
-                href={explorer(vaultProfilesAddress)}
+                href={explorer(profileRegistryAddress)}
                 target="_blank"
                 rel="noreferrer"
               >
-                VaultProfiles {shortAddress(vaultProfilesAddress)}
+                VaultProfileRegistry {shortAddress(profileRegistryAddress)}
               </a>
             ) : (
-              'VaultProfiles'
+              'VaultProfileRegistry'
             )}
             {updatedAt
               ? `, ${t('byline.changed', { date: new Date(Number(updatedAt) * 1000).toISOString().slice(0, 10) })}`

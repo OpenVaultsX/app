@@ -162,7 +162,7 @@ describe('depositCap', () => {
     minShareBps: 500,
     price: e18,
     entryFeeBps: 0,
-    platformEntryFeeBps: 0,
+    platformEntryFeePpm: 0,
     isLeader: false,
   };
 
@@ -191,7 +191,7 @@ describe('rules shared with the contract', () => {
       minShareBps: 500,
       price: e18,
       entryFeeBps: 100,
-      platformEntryFeeBps: 100,
+      platformEntryFeePpm: 10_000,
       isLeader: false,
     });
     expect(cap).toBe(102030405n);
@@ -199,7 +199,7 @@ describe('rules shared with the contract', () => {
 
   it('takes the platform fee first, then the entry fee on the rest', () => {
     // 1000 USDC, 1% platform, 1% entry: 990 after the platform fee, 980.1 after the entry fee.
-    const q = depositQuote({ assets: usd(1000), price: e18, entryFeeBps: 100, platformEntryFeeBps: 100 });
+    const q = depositQuote({ assets: usd(1000), price: e18, entryFeeBps: 100, platformEntryFeePpm: 10_000 });
     expect(q.platformFee).toBe(usd(10));
     expect(q.entryFee).toBe(usd(9.9));
     expect(q.shares).toBe(9801n * 10n ** 17n);

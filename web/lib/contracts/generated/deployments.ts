@@ -2,42 +2,39 @@
 
 import type { Address } from 'viem';
 
-export type Deployment = { chainId: number; startBlock: number; factory: Address; feeRouter: Address; implementation: Address; accountFactory?: Address; vaultProfiles?: Address; localCore?: Address; localMarkets?: string[]; localSpots?: number[] };
+/** An earlier platform of the same chain whose vaults the site keeps listing (deployments/previous). `vaultProfiles` is its
+ *  legacy profile store, read for a vault that has nothing in the registry yet (lib/hooks/useVaultProfile). */
+export type PreviousDeployment = { factory: Address; startBlock: number; implementation: Address; feeRouter: Address; vaultProfiles?: Address };
+
+/** The current platform. `profileRegistry` holds the profiles of every factory's vaults; `vaultProfiles` is only set on a
+ *  deployment from before the registry (its profiles are imported, then it is read no more). */
+export type Deployment = { chainId: number; startBlock: number; factory: Address; feeRouter: Address; implementation: Address; accountFactory?: Address; profileRegistry?: Address; vaultProfiles?: Address; referralRouter?: Address; previous?: PreviousDeployment[]; localCore?: Address; localMarkets?: string[]; localSpots?: number[] };
 
 export const deployments: Record<number, Deployment> = {
   "999": {
     "accountFactory": "0x90B9a305c94f06B6FbA9924DD535952ac94886e8",
     "chainId": 999,
-    "factory": "0xAdE7264De79DB1a2A096A811e9b615A4C4288a65",
+    "factory": "0xed4Bb420CD02F9681863203eAf3F6CfB66951e12",
     "feeRouter": "0x7b49c12fb4A92ADAB613eF0C7C99345c05606822",
-    "implementation": "0x595e89867F9501B72e894DE42D2ef64B1A5623fD",
-    "startBlock": 54971579,
-    "vaultProfiles": "0xe642F9b4e35c97E032bc0e8d0b7F75777Bc3e0ce"
-  },
-  "31337": {
-    "accountFactory": "0x67d269191c92Caf3cD7723F116c85e6E9bf55933",
-    "chainId": 31337,
-    "factory": "0x09635F643e140090A9A8Dcd712eD6285858ceBef",
-    "feeRouter": "0x4ed7c70F96B99c776995fB64377f0d4aB3B0e1C1",
-    "implementation": "0x7a2088a1bFc9d81c55368AE168C2C02570cB814F",
-    "startBlock": 7,
-    "vaultProfiles": "0xE6E340D132b5f46d1e472DebcD681B2aBc16e57E",
-    "localCore": "0x5FbDB2315678afecb367f032d93F642f64180aa3",
-    "localMarkets": [
-      "BTC",
-      "ETH",
-      "SOL",
-      "XRP",
-      "NEAR",
-      "HYPE",
-      "ZEC",
-      "LIT"
-    ],
-    "localSpots": [
-      107,
-      142,
-      151,
-      156
+    "implementation": "0x5aDf10fbaF6ec2b0Cbfd630fc81BE32ab73F5A18",
+    "profileRegistry": "0x5d6fcD6555e7cee8207fA248B742c0c0Ff2B81e6",
+    "referralRouter": "0xee17b3C005d02c1D0257BE80794BCed68f93e163",
+    "startBlock": 55277990,
+    "previous": [
+      {
+        "factory": "0xAdE7264De79DB1a2A096A811e9b615A4C4288a65",
+        "startBlock": 54971579,
+        "implementation": "0x595e89867F9501B72e894DE42D2ef64B1A5623fD",
+        "feeRouter": "0x7b49c12fb4A92ADAB613eF0C7C99345c05606822",
+        "vaultProfiles": "0xe642F9b4e35c97E032bc0e8d0b7F75777Bc3e0ce"
+      },
+      {
+        "factory": "0x0f222435F4e4AC23BeA0e8DCd24d6D41de59f732",
+        "startBlock": 54767458,
+        "implementation": "0x03d912524590d718FC08503af5DF2a1921045b2E",
+        "feeRouter": "0x5c71270d858de1596fEE6aa4d3A1f824902c0139",
+        "vaultProfiles": "0xcDe30BcF5B73AF929A0A34a5f897aeC477852CfF"
+      }
     ]
   }
 };

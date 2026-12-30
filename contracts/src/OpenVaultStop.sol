@@ -2,14 +2,13 @@
 pragma solidity 0.8.28;
 
 import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
-import {IERC20Permit} from "@openzeppelin/contracts/token/ERC20/extensions/IERC20Permit.sol";
 import {SafeERC20} from "@openzeppelin/contracts/token/ERC20/utils/SafeERC20.sol";
 import {Math} from "@openzeppelin/contracts/utils/math/Math.sol";
 
 import {CoreWriterLib} from "@hyper-evm-lib/src/CoreWriterLib.sol";
 import {PrecompileLib} from "@hyper-evm-lib/src/PrecompileLib.sol";
 
-import {IPlatformBuilder} from "./interfaces/IOpenVault.sol";
+import {IPlatformBuilder, ISpotAllowlist} from "./interfaces/IOpenVault.sol";
 import {CoreOrders} from "./libraries/CoreOrders.sol";
 import {CoreRecovery} from "./libraries/CoreRecovery.sol";
 import {CoreValuation} from "./libraries/CoreValuation.sol";
@@ -18,84 +17,18 @@ import {AssetState, CloseArgs, TrackedSpot, TradingMode, Withdrawal} from "./typ
 import {OpenVaultBase} from "./OpenVaultBase.sol";
 
 /// @title OpenVaultStop
-/// @notice The vault's deposits, emergency stop, the closes after it, recovery, `reactivate`, `prune` and
-///         `approveBuilder`. OpenVault forwards these calls here by DELEGATECALL, so they run on the vault's own storage
-///         and HyperCore account. (Deposits live here rather than with the withdrawals in OpenVaultQueue only for the
-///         24 KB contract size limit.)
+/// @notice The vault's emergency stop, the closes after it, recovery, `reactivate`, `prune`, `approveBuilder` and the
+///         leader's changes to what the NAV counts (perp dexes, spot tokens, HyperCore vaults). OpenVault forwards
+///         these calls here by DELEGATECALL, so they run on the vault's own storage and HyperCore account. (Deposits
+///         and the distribution after a stop run in OpenVaultHolders; the list functions sit here rather than in
+///         OpenVaultOps only for the 24 KB contract size limit.)
 /// @dev Deployed once and shared by every vault. Kept apart from OpenVault for the 24 KB contract size limit.
 contract OpenVaultStop is OpenVaultBase {
     using SafeERC20 for IERC20;
 
-    /// @dev Lowest share price a deposit is taken at (1e-6 USDC): below it the price has too few digits, and a loss of
-    ///      one unit would cost a new depositor a large part of their money.
-    uint256 internal constant MIN_DEPOSIT_PRICE = 1e12;
     /// @dev Past MAX_ACTIVE anyone's `reactivate` takes back a listed token only if its balance is worth at least this
     ///      share of the NAV (1%).
     uint256 internal constant REACTIVATE_PAST_MAX_BPS = 100;
-
-    /*//////////////////////////////////////////////////////////////
-                                Deposits
-    //////////////////////////////////////////////////////////////*/
-
-    /// @dev See OpenVault.deposit.
-    function deposit(uint256 assets, uint256 maxPrice) external nonReentrant returns (uint256 shares) {
-        return _deposit(assets, maxPrice);
-    }
-
-    /// @dev See OpenVault.depositWithPermit.
-    function depositWithPermit(uint256 assets, uint256 maxPrice, uint256 deadline, uint8 v, bytes32 r, bytes32 s)
-        external
-        nonReentrant
-        returns (uint256 shares)
-    {
-        // A permit someone already used (front-run) fails, but leaves the allowance it set: go on with it.
-        try IERC20Permit(address(usdc)).permit(msg.sender, address(this), assets, deadline, v, r, s) {} catch {}
-        return _deposit(assets, maxPrice);
-    }
-
-    function _deposit(uint256 assets, uint256 maxPrice) internal returns (uint256 shares) {
-        _notEmergency();
-        _whenActivated();
-        if (assets == 0) revert ZeroAmount();
-        // A tracked token whose oracle fails counts as zero: shares sold meanwhile would be too cheap.
-        if (!CoreValuation.spotOraclesOk(_trackedSpots)) revert OracleUnavailable();
-        int256 core = _coreValue();
-        (uint256 nav, uint256 supply,) = _syncAt(core);
-        // Closing costs held back from withdrawals count in full, as if they all stayed: the conservative side for
-        // the holders already in, since part comes back to the leavers as refunds. A deposit priced below it could be
-        // timed just before a kept hold settles and take part of it; priced at it, the depositor pays at most their
-        // share of what is later refunded, which `quotePrices` shows. Held perps count at the side worse for the
-        // depositor (longs at the higher of mark and oracle, shorts at the lower), so shares never sell below fair
-        // value on a pushed mark (strict mode; an Agent-mode vault holds no active list). Like a withdrawal, it
-        // reverts while the vault is worth nothing at the side worse for a leaver.
-        (uint256 up, uint256 down,) = CoreValuation.markSkew(_active);
-        if (nav <= down) revert VaultInsolvent();
-        nav += totalHeld + up;
-        uint256 price = Math.mulDiv(nav, PRICE_SCALE, supply);
-        if (price > maxPrice) revert Slippage(maxPrice, price);
-        if (price < MIN_DEPOSIT_PRICE) revert VaultInsolvent();
-        uint256 platformFee = assets * platformEntryFeeBps / BPS;
-        uint256 net = assets - platformFee;
-        // The leader's entry fee stays in the vault for those already in: shares are priced as if it were there.
-        uint256 entryFee = net * entryFeeBps / BPS;
-        shares = Math.mulDiv(net - entryFee, supply, nav + entryFee);
-        if (msg.sender != leader && balanceOf(leader) * BPS < (supply + shares) * minLeaderShareBps) {
-            revert LeaderShareTooLow(minLeaderShareBps);
-        }
-
-        usdc.safeTransferFrom(msg.sender, address(this), assets);
-        if (platformFee > 0) usdc.safeTransfer(feeRouter, platformFee);
-        // The price paid per share, fees included: the performance fee counts only gains above it.
-        entryPrice[msg.sender] = _blendedEntry(msg.sender, shares, Math.mulDiv(assets, PRICE_SCALE, shares));
-        _mint(msg.sender, shares);
-        _addHolder(msg.sender);
-        if (lockupSeconds > 0) lockedUntil[msg.sender] = uint64(block.timestamp + lockupSeconds);
-        depositBlock[msg.sender] = uint64(block.number);
-        emit Deposited(msg.sender, net, shares, price);
-        // The new USDC pays withdrawals waiting for theirs first; the rest becomes margin.
-        _payInOrder(type(uint256).max, ON_THE_SIDE);
-        _deployIdle(core);
-    }
 
     /*//////////////////////////////////////////////////////////////
                                  Stop
@@ -189,7 +122,7 @@ contract OpenVaultStop is OpenVaultBase {
                 _trackedSpots,
                 emergencyClosedAt,
                 EMERGENCY_STEP_DELAY,
-                CloseArgs(BPS, BPS, band, true, atMark, CLOSES_PER_CALL)
+                CloseArgs(BPS, BPS, band, type(uint256).max, atMark, CLOSES_PER_CALL, 0)
             );
             if (rest) CoreOrders.exitVaults(_coreVaults, BPS, BPS);
         } else {
@@ -200,10 +133,10 @@ contract OpenVaultStop is OpenVaultBase {
                 uint64 last = emergencyClosedAt[asset];
                 if (last != 0 && block.timestamp < last + EMERGENCY_STEP_DELAY) continue;
                 emergencyClosedAt[asset] = uint64(block.timestamp);
-                closed += CoreOrders.closePerp(asset, BPS, BPS, band, true, atMark);
+                closed += CoreOrders.closePerp(asset, BPS, BPS, band, type(uint256).max, atMark);
                 stepped = true;
             }
-            if (rest) closed += CoreOrders.closeRest(_trackedSpots, _coreVaults, BPS, BPS, band);
+            if (rest) closed += CoreOrders.closeRest(_trackedSpots, _coreVaults, BPS, BPS, band, type(uint256).max);
         }
         if (rest) {
             lastEmergencyCloseAt = uint64(block.timestamp);
@@ -308,6 +241,83 @@ contract OpenVaultStop is OpenVaultBase {
         (builder, builderMaxFeeRate) = (b, rate);
         CoreWriterLib.approveBuilderFee(rate, b);
         emit BuilderApproved(b, rate);
+    }
+
+    /*//////////////////////////////////////////////////////////////
+                         What the NAV counts (leader)
+    //////////////////////////////////////////////////////////////*/
+
+    /// @dev See OpenVault.addPerpDex.
+    function addPerpDex(uint32 dex) external onlyLeader notEmergency {
+        // A strict vault uses only the HIP-3 dexes of the markets it listed at creation.
+        if (mode == TradingMode.Strict && dex != 0 && !_listedDex[dex]) revert MarketNotAllowed(dex);
+        _whenListsFixed();
+        _trackPerpDex(dex);
+    }
+
+    /// @dev See OpenVault.removePerpDex.
+    function removePerpDex(uint32 dex) external onlyLeader notEmergency {
+        if (mode != TradingMode.Agent) revert WrongMode();
+        if (!CoreValuation.removeDex(_perpDexes, _isPerpDex, dex, 0)) revert CannotPrune();
+    }
+
+    /// @dev See OpenVault.untrackSpot.
+    function untrackSpot(uint64 token) external onlyLeader notEmergency {
+        if (mode != TradingMode.Agent) revert WrongMode();
+        CoreValuation.untrackSpot(_trackedSpots, _isTrackedSpot, token, 0);
+    }
+
+    /// @dev See OpenVault.untrackCoreVault.
+    function untrackCoreVault(address vault) external onlyLeader notEmergency {
+        CoreValuation.removeVault(_coreVaults, _isCoreVault, vault);
+    }
+
+    /// @dev See OpenVault.trackSpot.
+    function trackSpot(uint64 token, uint64 spotIndex) external onlyLeader notEmergency {
+        if (CoreValuation.spotToken(spotIndex) != token) revert SpotMismatch(token, spotIndex);
+        _whenListsFixed();
+        // Only pairs mapped to a perp oracle: a token the leader can price on a thin book of their own would let them
+        // raise the NAV at will. A strict vault takes only the spot markets it listed at creation, at the oracle it
+        // stored then; an Agent-mode vault only pairs the factory set before the vault was created, so a mapping
+        // the platform changes later never reaches an existing vault.
+        uint32 asset = SPOT_ASSET_OFFSET + uint32(spotIndex);
+        uint32 oracle;
+        if (mode == TradingMode.Strict) {
+            // A strict vault counts a listed token from its first buy by itself; the leader may count it earlier.
+            if (_listedSpot[asset].oracle == 0) revert MarketNotAllowed(asset);
+            AssetState storage state = _assetState[asset];
+            if (state.active) return;
+            _requireRoom();
+            state.active = true;
+            _trackSpot(_listedSpot[asset]);
+            emit MarketActivated(asset);
+            return;
+        } else if (ISpotAllowlist(factory).spotMarketSetAt(spotIndex) < createdBlock) {
+            oracle = ISpotAllowlist(factory).spotOracle(spotIndex);
+        }
+        if (oracle == 0) revert MarketNotAllowed(asset);
+        _trackSpot(CoreValuation.spotOf(spotIndex, oracle));
+    }
+
+    /// @dev See OpenVault.trackCoreVault.
+    function trackCoreVault(address vault) external onlyLeader notEmergency {
+        if (_isCoreVault[vault]) return;
+        _whenListsFixed();
+        if (_coreVaults.length >= MAX_CORE_VAULTS) revert TooMany();
+        PrecompileLib.userVaultEquity(address(this), vault);
+        _isCoreVault[vault] = true;
+        _coreVaults.push(vault);
+        emit CoreVaultTracked(vault);
+    }
+
+    /*//////////////////////////////////////////////////////////////
+                               Emergency
+    //////////////////////////////////////////////////////////////*/
+
+    /// @dev See OpenVault.emergencyCancel.
+    function emergencyCancel(uint32 asset, uint64 orderId) external {
+        if (!emergency) revert NotEmergency();
+        CoreWriterLib.cancelOrderByOrderId(asset, orderId);
     }
 
     /// @dev See OpenVault.revokeAgent.

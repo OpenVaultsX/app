@@ -32,10 +32,10 @@ const TunablesCard: React.FC<{ factory: Address; send: Send; pending: boolean }>
   const tunables = usePlatformTunables();
 
   // setTunables takes the whole struct: the current values with one field replaced.
-  const setTunable = (key: keyof PlatformTunables, value: number | bigint | null) => {
+  const setTunable = (key: keyof PlatformTunables, value: number | bigint | boolean | null) => {
     if (value === null || !tunables) return null;
     const next = { ...tunables, [key]: value };
-    // Every field is a uint16 or uint32: viem takes them as numbers.
+    // The number fields are uint16 or uint32: viem takes them as numbers.
     return send(factory, vaultFactoryAbi as Abi, 'setTunables', [
       { ...next, minWithdrawal: Number(next.minWithdrawal) },
     ]);
@@ -45,7 +45,7 @@ const TunablesCard: React.FC<{ factory: Address; send: Send; pending: boolean }>
     current: string | undefined,
     range: [string, string],
     placeholder: string,
-    parse: (input: string) => number | bigint | null,
+    parse: (input: string) => number | bigint | boolean | null,
   ) => (
     <AdminRow
       key={key}
@@ -108,6 +108,13 @@ const TunablesCard: React.FC<{ factory: Address; send: Send; pending: boolean }>
         [String(F.MIN_CORE_CREDIT_BLOCKS), String(F.MAX_CORE_CREDIT_BLOCKS)],
         '10',
         (input) => inRange(toWhole(input), Number(F.MIN_CORE_CREDIT_BLOCKS), Number(F.MAX_CORE_CREDIT_BLOCKS)),
+      )}
+      {row(
+        'platformTradeFeeBps',
+        tunables && formatBps(tunables.platformTradeFeeBps),
+        [formatBps(0), formatBps(Number(F.MAX_PLATFORM_TRADE_FEE_BPS))],
+        '0.01%',
+        (input) => inRange(toBps(input), 0, Number(F.MAX_PLATFORM_TRADE_FEE_BPS)),
       )}
     </Card>
   );

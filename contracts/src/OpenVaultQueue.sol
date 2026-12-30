@@ -15,16 +15,10 @@ import {OpenVaultBase} from "./OpenVaultBase.sol";
 /// @notice The vault's withdrawals (pricing, the closes they send and their closing costs) and the distribution after
 ///         a stop. OpenVault forwards these calls here by DELEGATECALL, so they run on the vault's own storage. A
 ///         withdrawal fixes its amount at once and is paid in request order: in the same call when HyperEVM holds the
-///         USDC, otherwise by any later call once the USDC asked from HyperCore lands (a block later). Deposits run in
-///         OpenVaultStop (size).
+///         USDC, otherwise by any later call once the USDC asked from HyperCore lands (a block later). Deposits and the
+///         distribution after a stop run in OpenVaultHolders (size).
 /// @dev Deployed once and shared by every vault. Kept apart from OpenVault for the 24 KB contract size limit.
 contract OpenVaultQueue is OpenVaultBase {
-    /// @dev `CloseCost.sentBlock` of a first round whose window cannot be measured: it keeps `CloseCost.keep`.
-    uint64 internal constant UNMEASURED = type(uint64).max;
-    /// @dev `CloseCost.sentBlock` of a first round that has no baseline yet.
-    uint64 internal constant PENDING = type(uint64).max - 1;
-    /// @dev `CloseCost.sentBlock` of a first round that has its baseline and is going out, call by call.
-    uint64 internal constant SENDING = type(uint64).max - 2;
     /// @dev Share of the hold a round that cannot be measured keeps: one fixed estimate for every withdrawer alike,
     ///      leader or not, whatever spoiled the window (the leader's orders, a funding hour, a partial fill, a token
     ///      someone sent to the account). Half the worst case, which assumes every order fills at the edge of its
@@ -106,14 +100,19 @@ contract OpenVaultQueue is OpenVaultBase {
 
     /// @dev Prices a withdrawal: the NAV with held perps at the side worse for the leaver (longs at the lower of mark
     ///      and oracle, shorts at the higher), so a pushed mark pays nobody out of the holders who stay (the drawdown
-    ///      checkpoint keeps the mark price), and from the same walks what its closes would sell.
+    ///      checkpoint keeps the mark price), and without the tracked token balances no sale can take
+    ///      (`CoreValuation.unsellable`: whole lots under the exchange minimum, the sub-lot rest), which no closing
+    ///      round could turn into the USDC a leaver priced on them would wait for (review 4, the CI campaign: a 5 USD
+    ///      token gift left the last leaver 5 USD short for good); and from the same walks what its closes would sell.
     function _exitQuote() internal returns (Exit memory e) {
         e.supply = totalSupply();
         int256 core;
-        (core, e.perpNotional, e.spots) = CoreValuation.valueAndClosable(_perpDexes, _trackedSpots, _coreVaults);
-        (uint256 nav,,) = _syncAt(core);
         uint256 down;
-        (, down, e.perps) = CoreValuation.markSkew(_active);
+        (core, e.perpNotional, e.spots, down) = CoreValuation.valueAndClosable(_perpDexes, _trackedSpots, _coreVaults);
+        (uint256 nav,,) = _syncAt(core);
+        uint256 skew;
+        (, skew, e.perps) = CoreValuation.markSkew(_active);
+        down += skew;
         if (nav <= down) revert VaultInsolvent();
         e.price = Math.mulDiv(nav - down, PRICE_SCALE, e.supply);
     }
@@ -148,18 +147,32 @@ contract OpenVaultQueue is OpenVaultBase {
         if (strict) held = Math.min(closeNotional * (closeSlippageBps + taker) / BPS, gross - fee);
     }
 
-    /// @dev Moves the performance fee on the caller's gain, as shares, to the leader and the platform; returns it.
+    /// @dev Moves the performance fee on the caller's gain, as shares, to the leader and the platform; returns it. The
+    ///      caller's own referrer, if any, gets their part of the platform's shares, which they hold as a depositor
+    ///      who bought them at this price would (no exemption: they pay the fee on gains above it).
     function _payPerformanceFee(uint256 shares, uint256 price) internal returns (uint256 fee) {
         fee = _performanceFeeShares(msg.sender, shares, price);
         if (fee == 0) return 0;
         uint256 platformShares = fee * platformFeeShareBps / BPS;
-        // Past the no-transfer rule in _update; the lock was checked by withdraw and the caller is not the leader.
+        address referrer = _referrerFor(msg.sender);
+        uint256 referralShares = _referralPart(referrer, platformShares, referralPerfShareBps);
+        // Past the no-transfer rule in _update; the lock was checked by withdraw and the caller is not the leader. The
+        // referrer's shares come with no lock or wait, as a trading fee's do (OpenVaultOps._moveTradeFee): the payer's
+        // own lock and deposit wait are over (`withdraw` checked both), so there is none to withhold them for.
+        if (referralShares > 0) {
+            entryPrice[referrer] = _blendedEntry(referrer, referralShares, price);
+            ERC20._update(msg.sender, referrer, referralShares);
+            _addHolder(referrer);
+            emit ReferralSharesPaid(referrer, msg.sender, referralShares, price);
+            platformShares -= referralShares;
+        }
         if (platformShares > 0) {
             ERC20._update(msg.sender, feeRouter, platformShares);
             _addHolder(feeRouter);
         }
-        ERC20._update(msg.sender, leader, fee - platformShares);
-        emit PerformanceFeeTaken(msg.sender, fee - platformShares, platformShares, price);
+        uint256 leaderShares = fee - platformShares - referralShares;
+        ERC20._update(msg.sender, leader, leaderShares);
+        emit PerformanceFeeTaken(msg.sender, leaderShares, platformShares, price);
     }
 
     /// @dev Pays withdrawal `id` now as far as HyperEVM holds the USDC (in request order, at most ON_THE_SIDE
@@ -187,20 +200,6 @@ contract OpenVaultQueue is OpenVaultBase {
         _requestFunds(totalOwed);
     }
 
-    /// @dev Records a withdrawal owed `assets` to `owner`, last in the payment order.
-    function _record(address owner, uint256 shares, uint256 price, uint256 assets) internal returns (uint256 id) {
-        id = nextWithdrawalId++;
-        Withdrawal storage withdrawal = withdrawals[id];
-        withdrawal.owner = owner;
-        withdrawal.requestedAt = uint64(block.timestamp);
-        withdrawal.shares = shares;
-        withdrawal.price = price;
-        withdrawal.assets = assets;
-        totalOwed += assets;
-        cumOwed += assets;
-        withdrawal.cumAssets = cumOwed;
-    }
-
     /// @dev See OpenVault.processWithdrawal.
     function processWithdrawal(uint256 id, uint32[] calldata markets) external nonReentrant {
         if (id >= nextWithdrawalId) revert UnknownWithdrawal();
@@ -224,77 +223,6 @@ contract OpenVaultQueue is OpenVaultBase {
         // Then ask HyperCore for the free USDC the queue still needs; it lands a block later and any later call pays.
         _settleOpen();
         _requestFunds(totalOwed);
-    }
-
-    /// @dev Settles the closing-cost measurement in progress if it can: nothing leaves HyperCore while one runs. After a
-    ///      stop the slot frees once its cost is settled, even if the round's rest never goes out (the stop closes it):
-    ///      a round kept unmeasured before it was out would otherwise hold it until someone sent its last chunk, and
-    ///      no funds request, so no `distribute` round, could bring HyperCore's USDC over.
-    function _settleOpen() internal {
-        uint256 open = _measuring;
-        if (open == 0) return;
-        _settleCost(open - 1);
-        if (emergency && _closeCost[open - 1].held == 0) _measuring = 0;
-    }
-
-    /// @dev Settles what withdrawal `id` held back for closing (if anything): its closes' actual cost stays in the
-    ///      vault and the rest is owed back to its owner as a new withdrawal record. The cost is measured over the
-    ///      whole first round, however many calls it took, and only while nothing but its own orders changed the
-    ///      account: from the baseline before its first call, the account's USD where its orders add it
-    ///      (`CoreValuation.roundCost`: realised USD of every perp dex with HyperCore vault equity for perp closes,
-    ///      spot USDC for token sales, all as of a block's start) must have grown by what its orders add at their send
-    ///      blocks' prices, less the cost, and by no more (USDC someone sent keeps the fixed estimate; a place its
-    ///      orders do not add to is not read); every perp position and token balance
-    ///      must be exactly where its orders, filled in full, leave them; no strict order or leader USD move came
-    ///      within `coreCreditBlocks` before the baseline or since, nor any other close or stop step (`closeSends`
-    ///      counted from the baseline, before, between or after the round's own calls), funds request or deposit to
-    ///      HyperCore; and no funding hour has passed (funding is paid every hour, knowledge M6). Only one
-    ///      measurement runs at a time (`_measuring`), and while it does no other withdrawal's closes, no funds
-    ///      request and no deposit go out, so only the leader, the stop, a funding hour, a partial fill or a token
-    ///      someone sends can spoil it. A window that cannot be measured keeps one fixed estimate (`keep`) from
-    ///      every withdrawer alike; a round that sent nothing keeps nothing. Returns whether it settled.
-    function _settleCost(uint256 id) internal returns (bool) {
-        CloseCost storage hold = _closeCost[id];
-        uint256 held = hold.held;
-        if (held == 0) return false;
-        uint256 sentBlock = hold.sentBlock;
-        // A round with more to send settles only after a stop (whose closes spoil its window anyway).
-        if (sentBlock >= SENDING && sentBlock != UNMEASURED && !emergency) return false;
-        uint256 cost = sentBlock == 0 ? 0 : hold.keep;
-        if (sentBlock != 0 && sentBlock < SENDING) {
-            if (block.number == sentBlock) return false;
-            uint256 window = _creditBlocks();
-            uint256 base = hold.baseBlock;
-            if (
-                lastOrderBlock + window < base && closeSends == hold.closeSends && lastFundsRequestBlock < base
-                    && pendingToCoreBlock < base && block.timestamp / 1 hours == hold.sentAt / 1 hours
-            ) {
-                if (CoreOrders.positionsHash(_active, _trackedSpots) == hold.positions) {
-                    // -1: USDC its orders cannot explain arrived; it keeps the fixed estimate.
-                    int256 spent = CoreValuation.roundCost(hold, _perpDexes, _coreVaults);
-                    if (spent >= 0) cost = Math.min(uint256(spent), held);
-                    _landedThrough = uint64(sentBlock);
-                } else if (block.number < sentBlock + window) {
-                    // The orders may still be on their way (knowledge W5): measure later.
-                    return false;
-                }
-            }
-        }
-        // The slot frees once the round is out too (or at once after a stop), so no later close of it lands in the
-        // next measurement's window.
-        if (_measuring == id + 1 && (emergency || _restClosedInRound[id] == withdrawals[id].round)) _measuring = 0;
-        delete _closeCost[id];
-        totalOwed -= held;
-        totalHeld -= held;
-        uint256 refund = held - cost;
-        uint256 refundId;
-        if (refund > 0) {
-            Withdrawal storage withdrawal = withdrawals[id];
-            refundId = _record(withdrawal.owner, 0, withdrawal.price, refund);
-            withdrawals[refundId].tried = true;
-        }
-        emit CloseCostSettled(id, cost, refund, refundId);
-        return true;
     }
 
     /// @dev See OpenVault.closeFor.
@@ -391,12 +319,15 @@ contract OpenVaultQueue is OpenVaultBase {
         returns (bool)
     {
         uint256 band = Math.min(uint256(closeSlippageBps) * round, _tunables().closeSlippageCapBps);
+        // A retry round closes `num` USDC of a `den` closable (`_closeFor`): it grows slices under the exchange minimum
+        // only until its orders cover that (`CloseArgs.need`); a first round skips them.
+        uint256 need = round > 1 ? num : 0;
         uint256 closed;
         bool sent = true;
         if (mode == TradingMode.Strict) {
             if (_restClosedInRound[id] == round) return true;
             CloseResult memory r =
-                _closeOwnMarkets(id, round, CloseArgs(num, den, band, round > 1, false, CLOSES_PER_CALL));
+                _closeOwnMarkets(id, round, CloseArgs(num, den, band, need, false, CLOSES_PER_CALL, round));
             if (r.notional >= SETTLED) return r.notional == SETTLED;
             if (r.done) {
                 _restClosedInRound[id] = round;
@@ -409,17 +340,7 @@ contract OpenVaultQueue is OpenVaultBase {
             (closed, sent) = (r.notional, r.sent);
             withdrawals[id].tried = true;
         } else {
-            for (uint256 i = 0; i < markets.length; i++) {
-                if (_closedInRound[id][markets[i]] == round) continue;
-                _closedInRound[id][markets[i]] = round;
-                closed += CoreOrders.closePerp(markets[i], num, den, band, round > 1, false);
-            }
-            // A round that closes nothing while perp positions are open cannot make the withdrawal overdue.
-            if (closed > 0 || CoreValuation.perpNotional(_perpDexes) == 0) withdrawals[id].tried = true;
-            if (_restClosedInRound[id] != round) {
-                _restClosedInRound[id] = round;
-                closed += CoreOrders.closeRest(_trackedSpots, _coreVaults, num, den, band);
-            }
+            closed = _closeListed(id, markets, round, num, den, band, need);
         }
         if (sent) {
             closeSends++;
@@ -427,6 +348,43 @@ contract OpenVaultQueue is OpenVaultBase {
         }
         emit PositionsReduced(id, msg.sender, closed, round);
         return true;
+    }
+
+    /// @dev Agent mode: closes `num / den` of the listed markets not yet closed for `id` in `round`, within `band`, and
+    ///      the tracked tokens and HyperCore vaults once per round; returns the notional sent. A slice under the
+    ///      exchange minimum is grown to it only while the round's sends so far are short of `need`: this call's and
+    ///      its earlier calls' (`_roundSent`; review 7: the markets may come over several calls, each listing some, so
+    ///      a per-call bound let every perp's slice grow for a shortfall of a few USD). The withdrawal's owner's own
+    ///      call ignores other callers' sends (review 9: a griefer who listed an unfillable market first in every
+    ///      round used the bound up, and the owner's own list grew nothing until the overdue stop).
+    function _closeListed(
+        uint256 id,
+        uint32[] calldata markets,
+        uint32 round,
+        uint256 num,
+        uint256 den,
+        uint256 band,
+        uint256 need
+    ) internal returns (uint256 closed) {
+        bool first = _restClosedInRound[id] != round;
+        uint256 sent = (first || msg.sender == withdrawals[id].owner) ? 0 : _roundSent[id];
+        for (uint256 i = 0; i < markets.length; i++) {
+            if (_closedInRound[id][markets[i]] == round) continue;
+            _closedInRound[id][markets[i]] = round;
+            closed += CoreOrders.closePerp(markets[i], num, den, band, _left(need, sent + closed), false);
+        }
+        // A round that closes nothing while perp positions are open cannot make the withdrawal overdue.
+        if (closed > 0 || CoreValuation.perpNotional(_perpDexes) == 0) withdrawals[id].tried = true;
+        if (first) {
+            _restClosedInRound[id] = round;
+            closed += CoreOrders.closeRest(_trackedSpots, _coreVaults, num, den, band, _left(need, sent + closed));
+        }
+        if (need != 0) _roundSent[id] = uint64(Math.min(sent + closed, type(uint64).max));
+    }
+
+    /// @dev What a retry round still has to send after `sent` of its `need` (0 once covered).
+    function _left(uint256 need, uint256 sent) internal pure returns (uint256) {
+        return need > sent ? need - sent : 0;
     }
 
     /// @dev Strict mode: closes `num / den` of the active markets and tokens not yet walked for `id` in `round`, at
@@ -495,105 +453,5 @@ contract OpenVaultQueue is OpenVaultBase {
         return (closed <= _landedThrough || closed + window < block.number)
             && lastFundsRequestBlock + window < block.number && lastOrderBlock + window < block.number
             && !_settleInFlight();
-    }
-
-    /*//////////////////////////////////////////////////////////////
-                          Distribution after a stop
-    //////////////////////////////////////////////////////////////*/
-
-    /// @dev See OpenVault.distribute.
-    function distribute(uint256 maxHolders) external nonReentrant returns (uint256 paid) {
-        if (!emergency) revert NotEmergency();
-        (uint256 heldBefore, uint256 paidBefore) = (totalHeld, cumPaid);
-        _settleHolds();
-        // Withdrawals requested before the stop keep their fixed amounts and are paid first, refunds of the closing
-        // costs they held back with them.
-        _payInOrder(type(uint256).max, MAX_PER_CALL);
-        uint256 i = distributeCursor;
-        // A call that settled holds or paid withdrawals keeps that even while positions still hold the first round.
-        if ((paidPerShare == 0 || i >= _holders.length) && !_newRound(heldBefore != totalHeld || paidBefore != cumPaid))
-        {
-            return 0;
-        }
-        i = distributeCursor;
-        uint256 index = paidPerShare;
-        uint256 end = Math.min(i + maxHolders, _holders.length);
-        for (; i < end; i++) {
-            address holder = _holders[i];
-            uint256 shares = balanceOf(holder);
-            uint256 last = holderPaidPerShare[holder];
-            if (shares == 0 || last == index) continue;
-            holderPaidPerShare[holder] = index;
-            uint256 gross = Math.mulDiv(shares, index - last, PRICE_SCALE);
-            // The performance fee on the holder's own gain, as a withdrawal takes it: on what the payout per share has
-            // gone past their entry price.
-            uint256 fee = _gainFee(holder, shares, index) - _gainFee(holder, shares, last);
-            distributionOwed -= gross;
-            _sendOrHold(holder, gross - fee);
-            emit Distributed(holder, shares, gross - fee);
-            if (fee > 0) {
-                uint256 platformFee = fee * platformFeeShareBps / BPS;
-                _sendOrHold(feeRouter, platformFee);
-                _sendOrHold(leader, fee - platformFee);
-                emit PerformanceFeeTaken(holder, fee - platformFee, platformFee, index);
-            }
-            paid++;
-        }
-        distributeCursor = i;
-    }
-
-    /// @dev After a stop: settles the closing costs withdrawals still hold back, in request order from `_holdCursor`, at
-    ///      most ON_THE_SIDE per call among the next 4 × MAX_PER_CALL ids (each settlement writes a refund record; a
-    ///      look at an id that holds nothing is one storage read), so `distribute` calls alone resolve every hold. A
-    ///      stop spoils every window still open: no baseline is taken after it, and its first closing step (sent
-    ///      with the stop itself) counts in `closeSends`, which every measured round compares with its baseline's
-    ///      count plus its own sending calls. So each keeps the fixed estimate (a round that sent nothing keeps
-    ///      nothing), and none is measured: no settlement here walks the positions. One whose round's last call went
-    ///      out in this block waits for a later call, and so do those after it.
-    function _settleHolds() internal {
-        uint256 id = _holdCursor;
-        uint256 end = Math.min(nextWithdrawalId, id + 4 * MAX_PER_CALL);
-        uint256 settled;
-        for (; id < end && settled < ON_THE_SIDE; id++) {
-            if (_closeCost[id].held == 0) continue;
-            if (!_settleCost(id)) break;
-            settled++;
-        }
-        _holdCursor = id;
-    }
-
-    /// @dev Starts a distribution round when the last one has gone through every holder: the USDC on HyperEVM that
-    ///      nobody is owed, shared over all shares. The first waits until nothing above dust is left to close; each
-    ///      asks HyperCore for its free USDC, so what is freed or arrives later is paid in a later round. Returns
-    ///      whether a round started.
-    /// @param progressed The call settled or paid something: returns false rather than reverting `PositionsOpen`, so
-    ///        that stands.
-    function _newRound(bool progressed) internal returns (bool) {
-        bool first = paidPerShare == 0;
-        if (first && !CoreValuation.onlyDust(_perpDexes, _trackedSpots, _coreVaults, DUST_USD)) {
-            if (progressed) return false;
-            revert PositionsOpen();
-        }
-        // After a stop a measurement settles at once (kept unmeasured if the stop spoiled it), freeing funds requests.
-        _settleOpen();
-        _requestFunds(type(uint256).max);
-        uint256 idle = idleAssets();
-        uint256 supply = totalSupply();
-        uint256 add = Math.mulDiv(idle, PRICE_SCALE, supply);
-        if (add == 0 || (!first && idle < DUST_USD)) return false;
-        paidPerShare += add;
-        uint256 setAside = Math.mulDiv(add, supply, PRICE_SCALE);
-        distributionOwed += setAside;
-        distributeCursor = 0;
-        emit DistributionRound(paidPerShare, setAside);
-        return true;
-    }
-
-    /// @dev Performance fee in USDC on `holder`'s `shares` paid `price` each: performanceFeeBps of the gain above
-    ///      their entry price. The leader and the platform pay none on their own shares.
-    function _gainFee(address holder, uint256 shares, uint256 price) internal view returns (uint256) {
-        uint256 entry = entryPrice[holder];
-        if (performanceFeeBps == 0 || price <= entry || holder == leader || holder == feeRouter) return 0;
-        return Math.mulDiv(shares, (price - entry) * performanceFeeBps, PRICE_SCALE * BPS);
     }
 }

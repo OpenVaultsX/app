@@ -35,8 +35,14 @@ interface IOpenVault {
     event HeldClaimed(address indexed owner, address indexed to, uint256 amount);
     event WithdrawalPaid(uint256 indexed id, address indexed user, uint256 assets);
     event CoreFundsRequested(address indexed caller, uint64 usd);
-    /// @notice `user`'s withdrawal paid the performance fee on their gain: shares moved to the leader and the platform.
+    /// @notice `user`'s withdrawal paid the performance fee on their gain: shares moved to the leader and the platform
+    ///         (`platformShares` after the referrer's part, see ReferralSharesPaid).
     event PerformanceFeeTaken(address indexed user, uint256 leaderShares, uint256 platformShares, uint256 price);
+    /// @notice `referrer`'s part of the platform's share of a fee `user` paid in shares: `shares` moved from `user` to
+    ///         the referrer at share `price` (the referrer holds them as any depositor would, bought at that price).
+    ///         Of a performance fee (`user` the withdrawer) or, in Strict mode, of the platform's trading fee (`user`
+    ///         the leader, `referrer` the vault's leader referrer; see PlatformTradeFeePaid).
+    event ReferralSharesPaid(address indexed referrer, address indexed user, uint256 shares, uint256 price);
     event Checkpoint(uint256 price);
     event AgentSet(address indexed agent);
     /// @notice Strict mode: `trader` may place and cancel orders until `expiry` (zero: revoked).
@@ -46,6 +52,13 @@ interface IOpenVault {
     event DeployedToCore(uint256 assets);
     event CoreGasFunded(uint256 amount);
     event OrderPlaced(uint32 indexed asset, bool isBuy, uint64 limitPx, uint64 sz, bool reduceOnly, uint128 cloid);
+    /// @notice Strict mode: the platform's trading fee of `fee` (USDC, 6 decimals: the leader's share of the rate on
+    ///         `notional`, the order's notional at most the order cap) on a market order on `asset` was paid in the
+    ///         leader's shares: shares worth the fee at the withdrawal price moved from the leader in the same call,
+    ///         `shares` of them to the platform (`to`, the FeeRouter), the leader referrer's part to them
+    ///         (ReferralSharesPaid). Nothing leaves the vault and the supply is the same: the leader paid it alone,
+    ///         the other holders' share price did not move.
+    event PlatformTradeFeePaid(uint32 indexed asset, uint256 notional, uint256 fee, address to, uint256 shares);
     event OrderCancelled(uint32 indexed asset, uint128 cloid);
     event MarketAdded(uint32 indexed asset);
     /// @notice Strict mode: listed market `asset` may hold something now (an order that may open it or buy it), so
@@ -86,6 +99,9 @@ interface IOpenVault {
     error BelowMinimum(uint256 minimum);
     error Slippage(uint256 received, uint256 minimum);
     error LeaderShareTooLow(uint256 minShareBps);
+    /// @dev Strict mode: an opening market order's trading fee would take `sharesNeeded` of the leader's shares, but
+    ///      only `sharesFree` (above the vault's minimum leader share) may go. A closing order pays nothing instead.
+    error LeaderStakeTooLow(uint256 sharesNeeded, uint256 sharesFree);
     error NotReady(uint256 readyAt);
     error NothingToClose();
     /// @notice A tracked spot token's oracle cannot be read: deposits wait, since its balance counts as zero meanwhile.
@@ -117,6 +133,9 @@ interface IOpenVault {
     error TransferFailed();
     /// @notice Shares cannot move between addresses: only a deposit mints them and only a withdrawal burns them.
     error SharesNotTransferable();
+    /// @notice Nobody owns the referral code passed with the deposit. Raised by the ReferralRouter the deposit passes
+    ///         the code to; declared here so the vault's ABI can decode it.
+    error UnknownReferralCode(bytes32 code);
 }
 
 /// @notice What other contracts call on a vault (VaultFactory, FeeRouter).

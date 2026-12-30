@@ -18,6 +18,8 @@ here talks to Elysium.
 │      │ HYPE creation fee     │ perf-fee shares │      │
 │      ▼                       ▼                 │      │
 │ FeeRouter (treasury) ◄───────┘                 │      │
+│ ReferralRouter: codes, referrers, referrers'   │      │
+│   part of each platform fee (USDC/HYPE)        │      │
 │ libraries: CoreValuation · CoreOrders · CoreRecovery │      │
 └──────────────────────────────┬─────────────────┘      │
           CoreWriter (0x3333…)  │  ▲ precompiles (0x…0800+)
@@ -29,24 +31,28 @@ here talks to Elysium.
 
 | Contract | Role |
 |---|---|
-| `OpenVault` | One vault. Shares, `claimHeld`, `checkpoint`, `sellUntrackedSpot`, `emergencyCancel`, views (`state`, `withdrawal(id)`, `lists()`). EIP-1167 clone. The deposit and withdrawal functions are one-line stubs forwarded by DELEGATECALL to `OpenVaultQueue`; the leader and trading functions to `OpenVaultOps`; `triggerEmergency`, `emergencyClose`, `distribute`, `revokeAgent` and `recover` to `OpenVaultStop`. The constructor takes the three module addresses `(ops, queue, stop)`. |
-| `OpenVaultQueue` | Deposits and the withdrawal queue (`deposit`, `depositWithPermit`, `withdraw`, `processWithdrawal`, `closeFor`). A deposit mints its shares at once and also pays a few waiting withdrawals (`ON_THE_SIDE`, 3) with the USDC it brings. A withdrawal fixes its amount at once and is paid in the same call when HyperEVM holds the USDC. |
-| `OpenVaultOps` | Leader and trading functions. |
-| `OpenVaultStop` | The emergency stop (`triggerEmergency`, `emergencyClose`, `revokeAgent`), the distribution after it (`distribute`) and `recover`. The three modules are deployed once and shared by every vault, and run on the calling vault's storage. All four contracts inherit `OpenVaultBase` (all storage and shared helpers) and declare no storage of their own. The split keeps each under the 24 KB limit. |
+| `OpenVault` | One vault. Shares, `initialize`, `sellUntrackedSpot`, views (`state`, `withdrawal(id)`, `lists()`). EIP-1167 clone. Every other function is a one-line stub forwarded by DELEGATECALL: the withdrawal queue to `OpenVaultQueue`; the leader and trading functions to `OpenVaultOps`; `triggerEmergency`, `emergencyClose`, `emergencyCancel`, `revokeAgent`, `recover`, `prune`, `reactivate` and `approveBuilder` to `OpenVaultStop`; `deposit`, `depositWithPermit`, `distribute`, `claimHeld` and `checkpoint` to `OpenVaultHolders`. The constructor takes the four module addresses `(ops, queue, stop, holders)`. |
+| `OpenVaultQueue` | The withdrawal queue (`withdraw`, `processWithdrawal`, `closeFor`). A withdrawal fixes its amount at once and is paid in the same call when HyperEVM holds the USDC; the performance fee's shares (leader, platform, the holder's referrer) move in `withdraw`. |
+| `OpenVaultOps` | Leader and trading functions; a strict vault's `placeOrder` charges the platform's trading fee on a market order (the factory's `tunables().platformTradeFeeBps`), paid by the leader alone in their own shares at the withdrawal price, moved to the FeeRouter (and the leader referrer) in the same call: nothing leaves the vault, the other holders' price does not move. |
+| `OpenVaultStop` | The leader's changes to what the NAV counts (`addPerpDex`, `trackSpot`, `trackCoreVault` and their reverse), the emergency stop (`triggerEmergency`, `emergencyClose`, `revokeAgent`), `recover`, `prune`, `reactivate`, `approveBuilder`. |
+| `OpenVaultHolders` | Deposits (`deposit`, `depositWithPermit`, with or without a referral code; a deposit mints its shares at once and also pays a few waiting withdrawals, `ON_THE_SIDE` 3, with the USDC it brings), the distribution after a stop (`distribute`), `claimHeld`, `checkpoint`. The four modules are deployed once and shared by every vault, and run on the calling vault's storage. All five contracts inherit `OpenVaultBase` (all storage and shared helpers) and declare no storage of their own. The split keeps each under the 24 KB limit. |
 | `CoreRecovery` | External library: `recover(kind, args)` brings money back from places on the vault's own HyperCore account that the NAV does not count (untracked Hyperliquid vault, HIP-3 dex, staking, sub-account, lending, account mode, a sub-account's HIP-3 dex). |
 | `CoreValuation` | External library: values the HyperCore account (spot USDC, perp account value per dex, tracked spot at the same coin's perp oracle, HLP/vault equity, minus USDC owed to HyperCore lending) and the notional a withdrawal's share of positions would close. |
 | `CoreOrders` | External library: closes a fraction of a perp position (reduce-only IOC priced off the worse of oracle and mark) and of tracked spot and HyperCore vault balances, for `withdraw`, `processWithdrawal`, `closeFor` and `emergencyClose`, and sells untracked spot tokens after a stop (`sellUntrackedSpot`); oracle price-band check; HyperCore tick rounding. |
 | `VaultFactory` | Validates params (caps include `MAX_CLOSE_SLIPPAGE_BPS` 3%, `MAX_PRICE_BAND_BPS` 2%, `MAX_LOCKUP` 7 days, `MAX_LIQUIDITY_BUFFER_BPS` 20%; a strict vault's exposure cap from `MIN_EXPOSURE_BPS` 1x to `NO_EXPOSURE_CAP_BPS` 50x, which means no cap; no cap on the length of a strict market list; when the clone initializes, each strict perp market is read with `perpAssetInfo`, so an unknown id reverts), takes the creation fee in HYPE, clones and initializes vaults. Owner (multisig) sets platform settings for new vaults, including the strict-mode spot allowlist (`setSpotMarket`), and the platform parameters every vault reads live (`setTunables`: smallest withdrawal, taker fee, widest closing band, wait between closing rounds, longest trading-key validity, HyperCore credit window), each within bounds fixed in the factory. |
-| `FeeRouter` | Platform treasury: holds HYPE creation fees, the optional USDC fee on deposits (`setPlatformEntryFee`, new vaults only, max 1%) and performance-fee shares. Only the owner withdraws (`withdrawHype`, `withdraw`, `redeemVaultShares`). |
+| `FeeRouter` | Platform treasury: holds HYPE creation fees, the optional USDC fee on deposits (`setPlatformEntryFee`, in millionths, new vaults only, max 1%) and performance-fee shares, each less the referrer's part. Only the owner withdraws (`withdrawHype`, `withdraw`, `redeemVaultShares`). |
+| `ReferralRouter` | Referral codes (anyone registers one, first come first served, one per address), each address's referrer for a term (set by the user, or by a vault from the code passed with a deposit; vaults are registered by allowed factories), and the USDC/HYPE owed to code owners, credited by vaults and the factory when a platform fee is paid and claimed at will. The owner allowlists factories and sets the binding term and the referee's fee-free period (`setReferralTerms`). Reference: `gitbook/reference/contracts/ReferralRouter.md`. |
 | `VaultAccountFactory`, `VaultAccount` | One personal HyperCore account per user for depositing into Hyperliquid's own vaults. The first deposit creates the account and only arrives (HyperCore refuses actions from an account created in the same block); anyone calls `investPending()` from the next block to put it into the vault the owner chose. Later deposits go in at once. The exit takes three calls: the owner's `withdraw` (out of the vault; HyperCore runs a vault transfer seconds after the block, behind every other action, knowledge W8), the owner's `collect` once the money shows on HyperCore (perp to spot to HyperEVM), and anyone's `claim` (to the owner's wallet). |
-| `VaultProfiles` | Each vault's showcase text (name, headline, pitch, links, avatar, accent, which figures to show large), set and cleared only by the leader of a vault the factory created (`isVault`, `leader()` read on each call). Lengths and URL schemes checked on-chain, an event per change. No owner, no fee, no upgrade; vaults never read it. The site's `/vault/<address>/welcome` shows it beside figures read from the vault and HyperCore. |
+| `VaultProfileRegistry` | Each vault's showcase text as key–value entries (`name`, `headline`, `pitch`, `avatar`, `link.*`, `card.*`; the site keeps the list in `web/lib/types/profile.ts`), set key by key and cleared only by the leader of a vault of an allowed factory (`isVault` on the factories the owner named, `leader()` read on each call). One store for every factory's vaults, old and new; a new field is a new key, no contract change. The contract checks sizes only (2048 bytes per value, 32 keys per vault); the site validates and renders everything as plain text. Owner (the Safe): `setFactory`, `setLegacy` only, never a value. `importLegacy` copies a profile out of an earlier `VaultProfiles` store, once per vault. No fee, no upgrade; vaults never read it. The site's `/vault/<address>/welcome` shows it beside figures read from the vault and HyperCore. |
 
 ## Key flows
 
 ### 1. Creation
 ```
 leader → factory.createVault{value: creationFee + HYPE for Core gas}(params, seed USDC)
-  factory: creationFee HYPE → FeeRouter, seed → clone, clone.initialize()
+  factory: creationFee HYPE → FeeRouter (less the leader referrer's share → ReferralRouter, when a code was passed),
+           seed → clone, clone.initialize() (the leader's referrer on the router is the vault's leaderReferrer,
+           until that binding runs out)
   vault: mints seed shares (minus dead shares), bridges the whole seed to its Core perp account (the first credit
          creates the account, HyperCore keeps 1 USDC; the rest is margin at once), bridges gas HYPE
 from the next block, the first call that needs it (deposit, withdrawal, order, stop, recover) activates the
@@ -65,8 +71,10 @@ browser: the new API key signs setReferrer(platform code) on the Hyperliquid API
 deposit(assets, maxPrice) or depositWithPermit(assets, maxPrice, deadline, v, r, s)
   performance fee crystallized first · share price = (NAV + totalHeld) / supply, totalHeld being the closing costs
   held back from withdrawals, with held perps at the side of mark and oracle worse for the depositor (strict); above maxPrice → revert (Slippage); below MIN_DEPOSIT_PRICE (1e-6 USDC) → revert
-  platform fee → FeeRouter · shares minted at once for the rest after the entry fee, priced as if the fee were
-  already in the vault (it goes only to holders already in)
+  platform fee (platformEntryFeePpm, millionths) → FeeRouter, less referralEntryShareBps of it → ReferralRouter for
+  the depositor's referrer (else the vault's leader referrer; nobody when that is the payer) · a code passed with
+  the deposit sets the depositor's referrer in the router if they have none · shares minted at once for the rest
+  after the entry fee, priced as if the fee were already in the vault (it goes only to holders already in)
   depositor's lockedUntil = now + lockupSeconds (if set) · depositBlock = this block
   the USDC pays a few waiting withdrawals first (ON_THE_SIDE, 3), then goes to the vault's Core perp account,
   except liquidityBufferBps of the NAV kept on HyperEVM (it stays on HyperEVM while a closing-cost measurement runs)
@@ -94,7 +102,8 @@ withdraw(shares, minAssets, markets)
   (NotReady), and below the platform's `minWithdrawal` unless it takes every share left (BelowMinimum)
   performance fee crystallized first · live share price
   every withdrawal closes its share of every position (slices below HyperCore's 10 USD minimum are skipped and
-  cost nothing), so the holders who stay keep the vault's leverage
+  cost nothing), so the holders who stay keep the vault's leverage; a tracked token balance no sale can take
+  (whole lots under that minimum, the sub-lot rest) is left out of the leaver's price and stays with them
     → its share of positions is to be closed; it pays closeFeeBps × its share of the notional (kept by the vault)
       strict: also holds back the whole worst case, (closeSlippageBps + takerFeeBps) × notional, no cap;
               settled to the measured cost below
@@ -184,7 +193,9 @@ leader's too, is paid the same per round, so there is no leader exit delay.
 ### 6. Performance fee
 Per depositor, at withdrawal, as on Hyperliquid's vaults: performanceFeeBps of the gain above the holder's average
 entry price (`entryPrice`, set by deposits), moved as shares to the leader and the FeeRouter before the rest is burned.
-The leader and the FeeRouter pay none. Shares cannot be transferred (`SharesNotTransferable`), so the fee cannot be
+`referralPerfShareBps` of the FeeRouter's part goes instead to the holder's referrer (else the leader's) as shares the
+referrer holds like a depositor who bought at that price; after a stop `distribute` pays that part in USDC through the
+ReferralRouter. The leader and the FeeRouter pay none. Shares cannot be transferred (`SharesNotTransferable`), so the fee cannot be
 netted between holders or skipped through the leader. See `docs/knowledge/performance-fee.md`.
 
 ## Trust model

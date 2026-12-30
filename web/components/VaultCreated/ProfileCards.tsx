@@ -71,8 +71,13 @@ const ProfileCards: React.FC<Props> = ({
   const draft = watch();
   const filled = FIELDS.some(([key]) => key !== 'avatar' && String(draft[key]).trim());
 
+  // What the registry holds after each save here: the next save sends only what changed since.
+  const saved = React.useRef<ProfileFormValues | null>(null);
   const save = async (values: ProfileFormValues) => {
-    if (await actions.save(values)) reset(values);
+    if (await actions.save(values, saved.current)) {
+      saved.current = values;
+      reset(values);
+    }
   };
   const showMistake = (errors: FieldErrors<ProfileFormValues>) => {
     const wrong = FIELDS.find(([key]) => errors[key]);

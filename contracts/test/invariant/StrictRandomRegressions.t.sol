@@ -156,6 +156,71 @@ contract StrictRandomRegressionsTest is StrictRandomBase {
         vault.closeFor(unknown, new uint32[](0));
     }
 
+    /// @notice FIXED (liveness, low; griefable by anyone holding a listed token). A withdrawal was priced on the whole
+    ///         NAV, tracked tokens included, but a closing round sells a token in whole lots and sends no order under
+    ///         the 10 USD exchange minimum (`CoreOrders._sellSpot`): a tracked balance whose whole lots are worth less
+    ///         (here 0.2 of a 25 USD token, 5 USD, sent by an outsider and counted from the trading key's first buy on
+    ///         that market) was paid to no leaver. Every earlier leaver was paid out of free USDC and the retry rounds
+    ///         that closed the shortfall from the positions; the last one, with nothing else left, was 5 USD short
+    ///         for good: retry round after retry round sent nothing, and only the overdue stop a day later paid what
+    ///         there was. Found by the CI-profile campaign (replay: test/review4/R4_CampaignRepro.t.sol). Now a
+    ///         withdrawal is priced without what no sale can take (`CoreValuation.unsellable`: balances whose whole lots
+    ///         are under the minimum in full, the sub-lot rest of the others; `quotePrices` shows the same), so the
+    ///         last leaver is paid in full at once and the dust stays with the vault.
+    function test_fixed_unsellableTokenIsNotPricedToTheLeaver() public {
+        uint64 token = FIRST_SPOT;
+        (, uint256 quoteBefore) = vault.quotePrices();
+        uint256 supply = vault.totalSupply();
+        // 0.2 tokens (8 wei decimals, lots of 0.01) at 25 USD: 5 USD, under the minimum, so no sale can take any of it.
+        // Counted from the leader's first order on that market (as in the campaign) or, as here, their `trackSpot`
+        // (`reactivate` by anyone takes only a balance worth 10 USD or more).
+        CoreSimulatorLib.forceSpotBalance(address(vault), token, 20_000_000);
+        _nextBlocks(1);
+        vm.prank(leader);
+        vault.trackSpot(token, token);
+        int256 nav = vault.netAssets();
+        (uint256 depositQuote, uint256 withdrawalQuote) = vault.quotePrices();
+        assertApproxEqAbs(
+            uint256(nav), supply * quoteBefore / vault.PRICE_SCALE() + 5e6, 1, "the gift counts in the NAV"
+        );
+        assertApproxEqAbs(withdrawalQuote, quoteBefore, 1, "a leaver is not priced on it");
+        assertApproxEqAbs(depositQuote, quoteBefore + 5e6 * vault.PRICE_SCALE() / supply, 1, "a depositor pays for it");
+
+        // Everyone leaves, the leader last; each is paid in full once HyperCore's USDC lands (a block later).
+        address[5] memory holders = [alice, bob, carol, dave, leader];
+        for (uint256 i = 0; i < holders.length; i++) {
+            uint256 shares = vault.balanceOf(holders[i]);
+            vm.prank(holders[i]);
+            uint256 id = vault.withdraw(shares, 0, new uint32[](0));
+            _nextBlocks(2);
+            vm.prank(stranger);
+            vault.processWithdrawal(id, new uint32[](0));
+            assertTrue(vault.withdrawal(id).paid, "paid in full");
+        }
+        assertEq(vault.totalOwed(), 0, "nothing owed");
+        assertEq(vault.balanceOf(leader), 0, "everyone left");
+        assertEq(PrecompileLib.spotBalance(address(vault), token).total, 20_000_000, "the dust stays on HyperCore");
+        assertLt(usdc.balanceOf(address(vault)), 10, "no USDC left behind");
+    }
+
+    /// @notice Control for the fix above: a tracked balance whose whole lots reach the minimum is priced to the leaver
+    ///         in full but for its sub-lot rest (0.4100996 tokens at 25 USD: 0.41 sellable, 0.0000996 = 0.00249 USD
+    ///         not), which `quotePrices` leaves out of the withdrawal price alone.
+    function test_sellableTokenIsPricedToTheLeaverButForItsSubLotRest() public {
+        uint64 token = FIRST_SPOT;
+        (, uint256 quoteBefore) = vault.quotePrices();
+        uint256 supply = vault.totalSupply();
+        CoreSimulatorLib.forceSpotBalance(address(vault), token, 41_009_960);
+        _nextBlocks(1);
+        vm.prank(stranger);
+        vault.reactivate(uint32(10_000 + token));
+        (uint256 depositQuote, uint256 withdrawalQuote) = vault.quotePrices();
+        uint256 scale = vault.PRICE_SCALE();
+        // 0.4100996 x 25 = 10.25249 USD held, 0.41 x 25 = 10.25 USD sellable.
+        assertApproxEqAbs(depositQuote, quoteBefore + 10_252_490 * scale / supply, 1, "the deposit counts all of it");
+        assertApproxEqAbs(withdrawalQuote, quoteBefore + 10_250_000 * scale / supply, 1, "the leaver the whole lots");
+    }
+
     /// @notice Control for the dust fix: a token balance whose whole lots reach the order minimum still holds the
     ///         distribution up until the stop's sale has sold it (0.41 tokens at 25.0375 USD: 10.27 USD sellable).
     function test_sellableTokenStillHoldsTheDistributionUntilSold() public {

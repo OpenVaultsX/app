@@ -23,7 +23,6 @@ export const RERANK_S = 60;
 const key = (v: Ranked) => v.address.toLowerCase();
 
 /** A comparator with the address as the last word, so equal figures keep one order (lib/math/ranking). */
-export { withTieBreak } from '@/lib/math/ranking';
 
 /**
  * The ranking to show at `now`: null while the candidates are not whole (`candidates` null); the previous order while

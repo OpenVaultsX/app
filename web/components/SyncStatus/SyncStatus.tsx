@@ -6,6 +6,7 @@ import { useTranslations } from 'next-intl';
 import NoticeBar from '@/components/NoticeBar/NoticeBar';
 import CheckIcon from '@/ui/CheckIcon/CheckIcon';
 import { configuredSources } from '@/lib/data';
+import { useWallClock } from '@/lib/hooks/useNow';
 import { mergeInputs, secondsSince, syncStatus, type SyncInput, type SyncStatus as Status } from '@/lib/sync/status';
 
 type Reports = Record<string, SyncInput>;
@@ -78,15 +79,10 @@ export function useSyncStatus(): Status {
 }
 
 /** Wall-clock seconds, ticking only while the bar needs an age. */
+/** Age of a fetch this browser made (`since`, ms): the shared wall-clock ticker, not the chain's clock. */
 function useAge(since: number | null, on: boolean): number | null {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    if (!on) return;
-    setNow(Date.now());
-    const id = setInterval(() => setNow(Date.now()), 1_000);
-    return () => clearInterval(id);
-  }, [on]);
-  return since === null ? null : secondsSince(since, now);
+  const now = useWallClock(on ? 1_000 : 60_000);
+  return since === null ? null : secondsSince(since, now * 1000);
 }
 
 /**

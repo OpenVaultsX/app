@@ -8,6 +8,7 @@ import { usdcAddress } from '@/lib/config/network';
 import { erc20Abi, openVaultAbi } from '@/lib/contracts';
 import { fromQuery } from '@/lib/sync/status';
 import { parseVaultDetails, vaultDetailContracts } from '@/lib/vaults/details';
+import type { VaultFeatures } from '@/lib/vaults/features';
 
 import type { VaultStateResult } from './useVaults';
 
@@ -19,8 +20,9 @@ export type VaultDetails = {
   sharePrice: bigint | null;
   performanceFeeBps: number;
   entryFeeBps: number;
-  /** Platform fee on deposits, sent to the FeeRouter. */
-  platformEntryFeeBps: number;
+  /** Platform fee on deposits, in millionths (1 = 0.0001%), sent to the FeeRouter (less the referrer's part). An
+   *  earlier platform's vault keeps it in basis points; it is shown here in millionths all the same. */
+  platformEntryFeePpm: number;
   closeFeeBps: number;
   minLeaderShareBps: number;
   maxDrawdownBps: number;
@@ -33,6 +35,8 @@ export type VaultDetails = {
   lockupSeconds: number;
   /** Share of the NAV kept as USDC on HyperEVM for instant withdrawals, in bps. */
   liquidityBufferBps: number;
+  /** What this vault's implementation supports (a vault of an earlier factory lacks the referral platform's). */
+  features: VaultFeatures;
 };
 
 export type UserPosition = {

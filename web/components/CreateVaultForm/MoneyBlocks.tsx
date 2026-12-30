@@ -4,6 +4,7 @@ import React, { useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { formatUnits } from 'viem';
 
+import ReferralCodeField from '@/components/Referrals/ReferralCodeField';
 import { feeSplit, readAmount } from '@/lib/create/draft';
 import { spotId } from '@/lib/create/pointTo';
 import { formatUsdValue, USDC_DECIMALS } from '@/lib/utils/format';
@@ -145,6 +146,38 @@ export const SeedBlock: React.FC<Part & { state: BlockState; balance: bigint | u
           : `${t('seed.wallet', { amount: usdcAmount(Math.floor(inWallet * 100) / 100) })}. `}
         {t('seed.note')}
       </p>
+    </Block>
+  );
+};
+
+/**
+ * The code of whoever sent the leader here (ReferralCapture keeps it from the link; the leader may edit or clear it):
+ * its owner is paid out of the platform's share of the vault's fees. The leader pays the same with or without one.
+ */
+export const ReferralBlock: React.FC<Part & { state: BlockState; onCode: (code: string) => void }> = ({
+  draft,
+  set,
+  state,
+  onCode,
+}) => {
+  const t = useTranslations('CreateVault');
+  return (
+    <Block
+      {...state}
+      title={t('referral.title')}
+      row={t('referral.row')}
+      value={draft.referralCode || t('referral.none')}
+    >
+      <ReferralCodeField
+        id={spotId('referral-code')}
+        value={draft.referralCode}
+        onChange={(code) => {
+          set({ referralCode: code });
+          onCode(code);
+        }}
+        emptyHint={t('referral.hint')}
+      />
+      <p className={styles.note}>{t('referral.note')}</p>
     </Block>
   );
 };

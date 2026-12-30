@@ -353,3 +353,16 @@
   border-radius: variables.$radiusChip;
   background: var(--app-line2);
 }
+
+// A native <dialog> reset: the panel inside draws the surface; the backdrop dims the page.
+@mixin dialog($width: 440px) {
+  padding: 0;
+  border: none;
+  background: transparent;
+  max-width: min($width, calc(100vw - 32px));
+  width: 100%;
+
+  &::backdrop {
+    background: rgba(0, 0, 0, 0.6);
+  }
+}

@@ -1,7 +1,7 @@
 import { formatEther, parseEther, parseUnits } from 'viem';
 
 import { SMALL_BLOCK_GAS } from '@/lib/config/constants';
-import { factoryConstants as F } from '@/lib/contracts/generated/constants';
+import { creationGas as measured, factoryConstants as F } from '@/lib/contracts/generated/constants';
 import { hip3DexOf, isHip3Asset, isSpotAsset, spotAsset } from '@/lib/types/market';
 import {
   DRAWDOWN_MIN_PCT,
@@ -94,25 +94,33 @@ export function parseEtherSafe(value: number): bigint {
 }
 
 /**
- * What creating a vault costs in gas: the vault itself, each market on its list by kind, and each HIP-3 dex they come
- * from. A few percent over what createVault of the mainnet factory estimates to, with the longest name and every rule
- * set too (2026-12-29, the figures are in formMath.test.ts).
+ * What creating a vault costs in gas: the vault itself (the longest name, every rule set), each market on its list by
+ * kind, each HIP-3 dex they come from, and a referral code. Measured on the simulator for the factory this build
+ * deploys (contracts/test/gas/CreateGas.t.sol) and fitted by scripts/sync-contracts.mjs; formMath.test.ts holds
+ * the fit within a few percent of every list measured.
  */
-const CREATE_GAS = { vault: 1_050_000n, perp: 43_000n, spot: 88_000n, hip3: 31_000n, dex: 25_000n };
+const CREATE_GAS = {
+  vault: measured.vault,
+  perp: measured.perp,
+  spot: measured.spot,
+  hip3: measured.hip3,
+  dex: measured.dex,
+  referral: measured.referral,
+};
 
 const marketKind = (asset: number) => (isHip3Asset(asset) ? 'hip3' : isSpotAsset(asset) ? 'spot' : 'perp');
-const listGas = (markets: readonly number[]) => {
+const listGas = (markets: readonly number[], referral = false) => {
   const dexes = new Set(markets.filter(isHip3Asset).map(hip3DexOf)).size;
   return markets.reduce(
     (sum, asset) => sum + CREATE_GAS[marketKind(asset)],
-    CREATE_GAS.vault + CREATE_GAS.dex * BigInt(dexes),
+    CREATE_GAS.vault + CREATE_GAS.dex * BigInt(dexes) + (referral ? CREATE_GAS.referral : 0n),
   );
 };
 
 /** The creation's gas limit as sent (lib/contracts/write.ts adds 30% to the estimate) and whether it needs a big
- *  block: a HyperEVM small block holds 3M gas. */
-export function creationGas(markets: readonly number[]): { limit: bigint; bigBlock: boolean } {
-  const limit = (listGas(markets) * 13n) / 10n;
+ *  block: a HyperEVM small block holds 3M gas. `referral`: a referral code goes with it. */
+export function creationGas(markets: readonly number[], referral = false): { limit: bigint; bigBlock: boolean } {
+  const limit = (listGas(markets, referral) * 13n) / 10n;
   return { limit, bigBlock: limit > SMALL_BLOCK_GAS };
 }
 

@@ -34,6 +34,18 @@ export const withBps = (input: string, run: (bps: number) => Promise<unknown> | 
   return bps === null ? null : run(bps);
 };
 
+/** "0.01" or "0.01%" becomes 100 millionths (the platform entry fee's unit); null if not a percentage. */
+export const toPpm = (input: string): number | null => {
+  const value = Number(input.replace('%', ''));
+  return Number.isFinite(value) && value >= 0 ? Math.round(value * 10_000) : null;
+};
+
+/** Runs the call with the typed percentage in millionths, or returns null if it is not one. */
+export const withPpm = (input: string, run: (ppm: number) => Promise<unknown> | null) => {
+  const ppm = toPpm(input);
+  return ppm === null ? null : run(ppm);
+};
+
 /** A whole number typed in ("30"); null otherwise. */
 export const toWhole = (input: string): number | null => (/^\d+$/.test(input) ? Number(input) : null);
 

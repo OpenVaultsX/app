@@ -1,7 +1,8 @@
 import { z } from 'zod';
 import type { Address } from 'viem';
 
-import { factoryConstants } from '@/lib/contracts/generated/constants';
+import { factoryConstants, vaultConstants } from '@/lib/contracts/generated/constants';
+import { REFERRAL_CODE_RE } from '@/lib/referrals/code';
 import { byteLength } from '@/lib/types/profile';
 import { usdcToNumber } from '@/lib/utils/format';
 
@@ -26,10 +27,10 @@ const pct = (bps: bigint) => Number(bps) / 100;
  *  the stop off). */
 export const NAME_MAX = 48;
 export const SYMBOL_MAX = 12;
-export const DRAWDOWN_MIN_PCT = 3;
+export const DRAWDOWN_MIN_PCT = Number(factoryConstants.MIN_DRAWDOWN_BPS) / 100;
 /** OpenVaultBase._belowDrawdown: a slower fall trips the stop at twice its size below the peak, at most this far. The
  *  peak is never below the day's price, so every stop from here on is the same one. */
-export const DRAWDOWN_PEAK_MAX_PCT = 90;
+export const DRAWDOWN_PEAK_MAX_PCT = Number(vaultConstants.DRAWDOWN_PEAK_CAP_BPS) / 100;
 /** Smallest seed the factory can ever require (VaultFactory.MIN_SEED), in USDC; the live floor is limits().minSeed. */
 export const MIN_SEED_USDC = usdcToNumber(factoryConstants.MIN_SEED);
 /** Exposure cap range in times the NAV (MIN_EXPOSURE_BPS to NO_EXPOSURE_CAP_BPS; the top means no cap). */
@@ -79,6 +80,8 @@ export const createVaultSchema = z
     gasHype: z.number().min(0),
     /** Strict mode: most perp notional of all positions together, in times the NAV (50 = no cap). */
     maxExposureX: z.number().min(EXPOSURE_MIN_X).max(EXPOSURE_NONE_X),
+    /** The referral code the leader arrived with (ReferralRouter), lower case; empty for none. */
+    referralCode: z.string().regex(REFERRAL_CODE_RE).or(z.literal('')),
   })
   .superRefine((value, ctx) => {
     if (value.mode !== TradingMode.Strict) return;

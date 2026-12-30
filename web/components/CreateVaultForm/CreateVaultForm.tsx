@@ -8,6 +8,8 @@ import { firstMissing, type BlockKey } from '@/lib/create/draft';
 import { coreGasWei, hypeAmount } from '@/lib/create/formMath';
 import { useHyperEvmBalances } from '@/lib/hooks/useHyperEvmBalances';
 import { useAllMarketStats } from '@/lib/hooks/useMarketData';
+import { useStoredReferralCode } from '@/lib/hooks/useReferralCode';
+import { useCodeOwner } from '@/lib/hooks/useReferrals';
 import { useMarkets } from '@/lib/hooks/useMarkets';
 import { formatUsdValue } from '@/lib/utils/format';
 
@@ -69,6 +71,14 @@ const CreateVaultForm: React.FC = () => {
     stats,
   });
   const text = useDraftText(draft, limit, markets.data);
+  // The referral code of the link the leader arrived with starts the field once the kept draft is in; they can edit
+  // or clear it (clearing lets the kept code go too, so it does not come back).
+  const [storedCode, setStoredCode] = useStoredReferralCode();
+  const { getValues } = form;
+  useEffect(() => {
+    if (storedCode && !getValues('referralCode')) set({ referralCode: storedCode });
+  }, [storedCode, getValues, set]);
+  const referral = useCodeOwner(draft.referralCode);
   const next = useNextVault();
   const steps = useConfirmations(draft);
   const { making, create, resume, activate, leave, dismiss, startOver } = useCreateVault({
@@ -132,6 +142,7 @@ const CreateVaultForm: React.FC = () => {
           // 5% until it is read.
           platformShare={(reads.platformShare ?? 500) / 10_000}
           balance={balances.usdc}
+          onCode={setStoredCode}
           cost={cost}
           hype={hype}
           spot={spot}
@@ -153,7 +164,7 @@ const CreateVaultForm: React.FC = () => {
           creationFee={creationFee}
           cost={cost}
           steps={steps}
-          ready={reads.creationFee !== undefined && reads.minCoreGas !== undefined}
+          ready={reads.creationFee !== undefined && reads.minCoreGas !== undefined && !referral.unknown}
           onBack={review.close}
           onChange={(to) => {
             back.current.to = to;

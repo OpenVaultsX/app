@@ -66,8 +66,8 @@ contract StrictHandler is Test {
         // Let pending transfers and orders land first. The rules are then read in the block the order is sent in
         // (`_send` adds no block): the NAV that sizes an order is the one of its own block. A block earlier it can
         // differ by a whole deposit: a landed deposit that a loss makes read as unseen again counts twice in
-        // `netAssets` until `pendingToCoreUntil` (residual R3-R5), and an order in the block the window ends is
-        // sized without it.
+        // `netAssets` until `pendingToCoreUntil` (residual R3-R5); the vault sizes orders without it (`_sizingNav`,
+        // R8-2).
         _nextBlocks(1);
         Order memory o = _randomOrder(assetSeed, pxSeed, szSeed, flags);
         (bool navKnown, uint256 cap) = _cap();
@@ -214,7 +214,7 @@ contract StrictHandler is Test {
     ///      the positions have not grown by yet, resting opening orders, and this order, at most the vault's
     ///      `maxExposureBps` of the NAV.
     function _underExposureCap(uint256 notional) internal view returns (bool) {
-        int256 nav = vault.netAssets();
+        int256 nav = _sizingNav();
         if (nav <= 0) return false;
         uint256 positions = PrecompileLib.accountMarginSummary(0, address(vault)).ntlPos;
         uint256 window = VaultFactory(vault.factory()).tunables().coreCreditBlocks;
@@ -250,10 +250,26 @@ contract StrictHandler is Test {
     }
 
     function _cap() internal view returns (bool known, uint256 cap) {
-        try vault.netAssets() returns (int256 nav) {
+        try vault.netAssets() returns (int256) {
             known = true;
+            int256 nav = _sizingNav();
             cap = nav > 0 ? uint256(nav) * vault.maxOrderNotionalBps() / BPS : 0;
         } catch {}
+    }
+
+    /// @dev The NAV the vault sizes an order on (`OpenVaultOps._orderNav`, R8-2): HyperEVM cash not owed plus the
+    ///      HyperCore account's worth, in which a landed deposit is counted once; USDC sent to HyperCore in an earlier
+    ///      block that `netAssets` may still count on top (it reads unseen after a loss, residual R3-R5) is left out.
+    ///      Every order here goes a block after the last call, so none is sent in the block of a deposit, where the
+    ///      deposit counts. One listed perp, no tokens, no HyperCore vaults, no lending: the account's worth is its
+    ///      spot USDC and its perp account value.
+    function _sizingNav() internal view returns (int256) {
+        uint256 cash = vault.usdc().balanceOf(address(vault));
+        uint256 reserved = vault.totalUnclaimed() + vault.distributionOwed();
+        cash = cash > reserved ? cash - reserved : 0;
+        int256 core = int256(uint256(PrecompileLib.spotBalance(address(vault), 0).total) / 100)
+            + PrecompileLib.accountMarginSummary(0, address(vault)).accountValue;
+        return int256(cash) - int256(vault.totalOwed()) + core;
     }
 
     /// @dev Oracle price as 1e8 × USD (HYPE has 2 size decimals: raw × 10^4).

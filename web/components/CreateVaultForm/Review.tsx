@@ -11,8 +11,10 @@ import { chain } from '@/lib/config/network';
 import { TERM_KEYS, type BlockKey, type TermKey } from '@/lib/create/draft';
 import { hypeAmount } from '@/lib/create/formMath';
 import { pointTo, spotId } from '@/lib/create/pointTo';
+import { usePlatformTunables } from '@/lib/hooks/usePlatformTunables';
+import { useCodeOwner } from '@/lib/hooks/useReferrals';
 import { EXPOSURE_NONE_X, TradingMode } from '@/lib/types/vault';
-import { shortAddress, USDC_DECIMALS } from '@/lib/utils/format';
+import { formatBps, shortAddress, USDC_DECIMALS } from '@/lib/utils/format';
 import Button from '@/ui/Button/Button';
 
 import Confirmations from './Confirmations';
@@ -78,6 +80,9 @@ const Review: React.FC<Props> = (props) => {
 
   const strict = draft.mode === TradingMode.Strict;
   const hype = gas + creationFee;
+  // What the platform charges a public vault's leader per market order, read live; and who the referral code is.
+  const tunables = usePlatformTunables();
+  const referral = useCodeOwner(draft.referralCode);
   const wallet = {
     usdc: balances.usdc === undefined ? null : Number(formatUnits(balances.usdc, USDC_DECIMALS)),
     hype: balances.hype ?? null,
@@ -217,6 +222,30 @@ const Review: React.FC<Props> = (props) => {
                 value={capital(terms)}
                 note={t('review.closes', { slippage: percent(draft.closeSlippagePct) })}
               />
+              {strict && tunables && tunables.platformTradeFeeBps > 0 ? (
+                <div>
+                  <dt>{t('review.tradeFee')}</dt>
+                  <dd>
+                    {t('review.tradeFeeMarket', { fee: formatBps(tunables.platformTradeFeeBps) })}
+                    <small>{t('review.tradeFeeNote')}</small>
+                  </dd>
+                </div>
+              ) : null}
+              {draft.referralCode ? (
+                <Row
+                  {...row}
+                  block="referral"
+                  name={t('referral.row')}
+                  value={draft.referralCode}
+                  note={
+                    referral.owner
+                      ? t('review.referralNote', { owner: shortAddress(referral.owner) })
+                      : referral.unknown
+                        ? t('review.referralUnknown')
+                        : undefined
+                  }
+                />
+              ) : null}
             </dl>
           </section>
 

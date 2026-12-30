@@ -3,9 +3,9 @@
 
 # FeeRouter
 
-Platform treasury on HyperEVM. Holds vault creation fees (HYPE) and the platform's share of performance fees (vault shares). Only the owner (a multisig) can move anything out.
+Platform treasury on HyperEVM. Holds vault creation fees (HYPE), platform entry fees (USDC), the platform's share of performance fees and the trading fees of strict vaults' market orders (both vault shares, see `redeemVaultShares`). Only the owner (a multisig) can move anything out.
 
-Source: `src/FeeRouter.sol:13`
+Source: `src/FeeRouter.sol:14`
 
 ## Functions
 
@@ -13,7 +13,7 @@ Source: `src/FeeRouter.sol:13`
 |---|---|---|
 | `withdrawHype(address, uint256)` | owner only | Sends HYPE held here (creation fees) to `to`. |
 | `withdraw(address, address, uint256)` | owner only | Sends an ERC-20 held here (USDC) to `to`. Vault shares cannot be transferred: redeem them with `redeemVaultShares`. |
-| `redeemVaultShares(address, uint256, uint256)` | owner only | Redeems vault shares the platform earned as performance fee. The USDC lands here at once when the vault holds it on HyperEVM, otherwise when it is paid (anyone can call the vault's `processWithdrawal`). |
+| `redeemVaultShares(address, uint256, uint256)` | owner only | Redeems vault shares the platform earned as its share of performance fees and, on a strict vault, as the trading fee its leader paid in shares (`IOpenVault.PlatformTradeFeePaid`). The USDC lands here at once when the vault holds it on HyperEVM, otherwise when it is paid (anyone can call the vault's `processWithdrawal`). |
 
 ## Events
 

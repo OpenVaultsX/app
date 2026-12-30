@@ -22,7 +22,7 @@ type Props = {
   details: VaultDetails;
   /** The saved profile as form values, or an empty one. */
   initial: ProfileFormValues;
-  /** Whether VaultProfiles holds a profile for this vault (Remove is offered). */
+  /** Whether the registry holds a profile for this vault (Remove is offered; a save sends only what changed). */
   exists: boolean;
   numbers: ShowcaseNumbers;
   depositsClosed: boolean;
@@ -31,7 +31,7 @@ type Props = {
 
 const LINK_FIELDS = ['x', 'telegram', 'discord', 'website'] as const;
 
-/** The leader's form for the showcase, with the page itself as the live preview. One transaction saves it all. */
+/** The leader's form for the showcase, with the page itself as the live preview. A save writes only the fields that changed. */
 const ShowcaseEditor: React.FC<Props> = ({ vault, details, initial, exists, numbers, depositsClosed, onDone }) => {
   const t = useTranslations('ShowcaseEditor');
   const { form, actions, problem: error } = useProfileForm(vault, initial);
@@ -46,7 +46,7 @@ const ShowcaseEditor: React.FC<Props> = ({ vault, details, initial, exists, numb
   const bytes = (value: string, max: number) => t('bytes', { used: byteLength(value ?? ''), max });
 
   const onSubmit = async (values: ProfileFormValues) => {
-    if (await actions.save(values)) onDone();
+    if (await actions.save(values, exists ? initial : null)) onDone();
   };
 
   return (

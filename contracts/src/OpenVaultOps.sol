@@ -1,17 +1,18 @@
 // SPDX-License-Identifier: BUSL-1.1
 pragma solidity 0.8.28;
 
+import {ERC20} from "@openzeppelin/contracts/token/ERC20/ERC20.sol";
 import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
 import {SafeERC20} from "@openzeppelin/contracts/token/ERC20/utils/SafeERC20.sol";
+import {Math} from "@openzeppelin/contracts/utils/math/Math.sol";
 
 import {CoreWriterLib} from "@hyper-evm-lib/src/CoreWriterLib.sol";
 import {PrecompileLib} from "@hyper-evm-lib/src/PrecompileLib.sol";
 import {HLConstants} from "@hyper-evm-lib/src/common/HLConstants.sol";
 
-import {ISpotAllowlist} from "./interfaces/IOpenVault.sol";
 import {CoreOrders} from "./libraries/CoreOrders.sol";
 import {CoreValuation} from "./libraries/CoreValuation.sol";
-import {NO_EXPOSURE_CAP_BPS} from "./types/Constants.sol";
+import {BPS, NO_EXPOSURE_CAP_BPS} from "./types/Constants.sol";
 import {AssetState, CloidPlaced, TradingMode} from "./types/VaultTypes.sol";
 
 import {OpenVaultBase} from "./OpenVaultBase.sol";
@@ -107,7 +108,7 @@ contract OpenVaultOps is OpenVaultBase {
         if (!isMarket[asset]) revert MarketNotAllowed(asset);
         // Perps (main dex and HIP-3) are banded by their own prices; a spot pair by its coin's perp oracle.
         bool perp = !_isSpotAsset(asset);
-        uint256 notional = _checkOrder(asset, perp, limitPx, sz, reduceOnly, tif);
+        (uint256 notional, uint256 maxNotional, uint256 nav) = _checkOrder(asset, perp, limitPx, sz, reduceOnly, tif);
         // A client id is used once: a cancel by it can never reach another order than the one it was given to.
         if (cloid != 0) {
             if (cloidPlaced[cloid].blockNumber != 0) revert CloidRequired();
@@ -119,24 +120,139 @@ contract OpenVaultOps is OpenVaultBase {
         lastOrderBlock = uint64(block.number);
         CoreWriterLib.placeLimitOrder(asset, isBuy, limitPx, sz, reduceOnly, tif, cloid);
         emit OrderPlaced(asset, isBuy, limitPx, sz, reduceOnly, cloid);
+        // The platform's trading fee on a market order, paid by the leader alone and in their own shares: their share
+        // (their shares / supply) of the rate on at most the order cap of the notional, as shares at the withdrawal
+        // price, moved to the FeeRouter and the leader referrer in this call. Nothing leaves the vault and the supply
+        // is the same, so everyone else's price stays (the vault's own closes pay none). An order that only closes
+        // never fails for it; one that may open fails when the leader's shares above the vault's minimum leader
+        // share cannot cover it.
+        _chargeTradeFee(asset, limitPx, sz, tif, perp ? reduceOnly : !isBuy, maxNotional, nav);
+    }
+
+    /// @dev `placeOrder`'s trading fee (see there and OpenVault.placeOrder). `nav` is the NAV the order was sized on
+    ///      (6 decimals; 0 when the vault is worth nothing), `maxNotional` its cap: the fee is charged on at most the
+    ///      cap, so a reduce-only perp order, which is not sized, pays no more than a sized one (audit H-1). Priced in
+    ///      shares as a withdrawal is (`CoreValuation.quoteSkew`: held perps at the side worse for the leaver, the
+    ///      tracked token value no sale can take left out), rounded up against the leader: the leader could otherwise
+    ///      pay a fee with fewer shares than any leaver would have to give for the same money (review 5). While the
+    ///      vault is worth nothing at that side (deposits and withdrawals revert the same) an opening order reverts
+    ///      `VaultInsolvent`; a closing one (`closing`: a reduce-only perp order, a spot sell) pays nothing, as when
+    ///      the leader's free shares cannot cover the fee: closing is never blocked. Nothing on a resting order (Gtc,
+    ///      Alo), with a rate of 0 or a fee of 0 (a leader with no shares). The referrer's part (`referralTradeShareBps`
+    ///      of the shares, to the vault's active leader referrer) is moved as a performance fee's is
+    ///      (OpenVaultQueue._payPerformanceFee): they hold the shares as a depositor who bought them at this price
+    ///      would, with no lock and no wait of their own; while the leader is locked it goes to the FeeRouter instead
+    ///      (`_moveTradeFee`). ERC20._update: past the no-transfer rule and the leader's own lock-up (the fee is not
+    ///      the leader cashing out) and the minimum-share check, which `_leaderFreeShares` has already applied.
+    function _chargeTradeFee(
+        uint32 asset,
+        uint64 limitPx,
+        uint64 sz,
+        uint8 tif,
+        bool closing,
+        uint256 maxNotional,
+        uint256 nav
+    ) internal {
+        if (tif != HLConstants.LIMIT_ORDER_TIF_IOC || nav == 0) return;
+        uint256 rate = _tunables().platformTradeFeeBps;
+        if (rate == 0) return;
+        uint256 notional = Math.min(uint256(sz) * limitPx / 1e10, maxNotional);
+        uint256 fee = Math.mulDiv(notional * rate, balanceOf(leader), BPS * totalSupply());
+        if (fee == 0) return;
+        (uint256 shares, uint256 price) = _tradeFeeShares(fee, nav, closing);
+        if (shares != 0) _moveTradeFee(asset, notional, fee, shares, price);
+    }
+
+    /// @dev The leader's shares a trading fee of `fee` USDC takes at the withdrawal price (`price`, 18 decimals) off
+    ///      the NAV `nav`, rounded up (see `_chargeTradeFee`); (0, 0) for a closing order that pays nothing.
+    function _tradeFeeShares(uint256 fee, uint256 nav, bool closing)
+        internal
+        view
+        returns (uint256 shares, uint256 price)
+    {
+        (, uint256 down) = CoreValuation.quoteSkew(_active, _trackedSpots);
+        if (nav <= down) {
+            if (closing) return (0, 0);
+            revert VaultInsolvent();
+        }
+        uint256 supply = totalSupply();
+        shares = Math.mulDiv(fee, supply, nav - down, Math.Rounding.Ceil);
+        uint256 free = _leaderFreeShares(balanceOf(leader), supply);
+        if (shares > free) {
+            if (closing) return (0, 0);
+            revert LeaderStakeTooLow(shares, free);
+        }
+        price = Math.mulDiv(nav - down, PRICE_SCALE, supply);
+    }
+
+    /// @dev Moves the `shares` of a trading fee of `fee` USDC on an order of `notional` on `asset`, priced at `price`,
+    ///      from the leader to the leader referrer (their part) and the FeeRouter (see `_chargeTradeFee`). While the
+    ///      leader's own shares are locked (their latest deposit within `lockupSeconds`) the whole fee goes to the
+    ///      FeeRouter: a locked leader could otherwise cash locked shares out through an accomplice referrer at once
+    ///      (review 6). The referrer's own `lockedUntil` and `depositBlock` are never written here (review 7): both
+    ///      are per holder, so passing the leader's lock or a deposit's wait on would lock or hold up the referrer's
+    ///      own deposit, which the leader could renew at will with a tiny deposit and one fee-paying IOC.
+    function _moveTradeFee(uint32 asset, uint256 notional, uint256 fee, uint256 shares, uint256 price) internal {
+        address referrer = _activeLeaderReferrer();
+        uint256 referralShares =
+            block.timestamp < lockedUntil[leader] ? 0 : _referralPart(referrer, shares, referralTradeShareBps);
+        if (referralShares > 0) {
+            entryPrice[referrer] = _blendedEntry(referrer, referralShares, price);
+            ERC20._update(leader, referrer, referralShares);
+            _addHolder(referrer);
+            emit ReferralSharesPaid(referrer, leader, referralShares, price);
+        }
+        uint256 platformShares = shares - referralShares;
+        ERC20._update(leader, feeRouter, platformShares);
+        _addHolder(feeRouter);
+        emit PlatformTradeFeePaid(asset, notional, fee, feeRouter, platformShares);
+    }
+
+    /// @dev The leader's shares a trading fee may move: those above the vault's minimum leader share of the supply,
+    ///      which the move leaves as it is ((held - s) × BPS >= supply × minLeaderShareBps). All of them with no
+    ///      minimum.
+    function _leaderFreeShares(uint256 held, uint256 supply) internal view returns (uint256) {
+        uint256 minBps = minLeaderShareBps;
+        if (minBps == 0) return held;
+        uint256 floor = Math.ceilDiv(supply * minBps, BPS);
+        return held > floor ? held - floor : 0;
     }
 
     /// @dev Checks an order against the band and the size cap and, for a perp order that may open, the exposure cap.
-    ///      Returns its notional (0 for a reduce-only perp order, which is not sized against the NAV).
+    ///      Returns its notional (0 for a reduce-only perp order, which is not sized against the NAV: HyperCore clamps
+    ///      it to the position), the size cap (`maxOrderNotionalBps` of the NAV), which bounds the trading fee of
+    ///      every order, the unsized one included (audit H-1: one unsized order must not cost more than a sized one),
+    ///      and the NAV it was sized on (0 when the vault is worth nothing).
     function _checkOrder(uint32 asset, bool perp, uint64 limitPx, uint64 sz, bool reduceOnly, uint8 tif)
         internal
-        returns (uint256 notional)
+        returns (uint256 notional, uint256 maxNotional, uint256 nav)
     {
         bool sized = !(reduceOnly && perp);
         notional = sized ? uint256(sz) * limitPx / 1e10 : 0;
-        // A deposit HyperCore shows by now is settled before the NAV sizes the order, so a later loss cannot make the
-        // NAV count it again (`_inFlight` needs the value up by all of it until it is settled).
-        if (sized) _settleInFlight();
-        int256 nav = sized ? _netAssets() : int256(0);
-        CoreOrders.checkOrder(
-            perp ? asset : _listedSpot[asset].oracle - 1, limitPx, notional, priceBandBps, nav, maxOrderNotionalBps
+        int256 signedNav = _orderNav(sized);
+        maxNotional = CoreOrders.checkOrder(
+            perp ? asset : _listedSpot[asset].oracle - 1,
+            limitPx,
+            notional,
+            priceBandBps,
+            signedNav,
+            maxOrderNotionalBps
         );
-        if (perp && sized) _addExposure(notional, uint256(nav), tif);
+        nav = signedNav > 0 ? uint256(signedNav) : 0;
+        if (perp && sized) _addExposure(notional, nav, tif);
+    }
+
+    /// @dev The NAV an order is sized on. A deposit HyperCore shows by now is settled first (`settle`: a sized order),
+    ///      so a later loss cannot make the NAV count it again (`_inFlight` needs the value up by all of it until it is
+    ///      settled). One sent in an earlier block that still reads unseen may have landed and been lost since
+    ///      (R3-R5), so the order is sized without it: a landed deposit never counts twice against the caps or the
+    ///      fee, a late credit lowers them by the deposit for at most `pendingToCoreUntil`. In its send block it
+    ///      counts: the account cannot show it yet.
+    function _orderNav(bool settle) private returns (int256 nav) {
+        int256 core = _coreValue();
+        if (settle) _settleInFlightAt(core);
+        nav = _netAssetsAt(core);
+        if (pendingToCoreBlock != block.number) nav -= int256(_inFlight(core));
     }
 
     /// @dev Counts an opening perp order towards the vault's `maxExposureBps`: the positions as of the block's start,
@@ -182,11 +298,6 @@ contract OpenVaultOps is OpenVaultBase {
             restingOpenOf[cloid] = notional;
             restingOpen += notional;
         }
-    }
-
-    /// @dev Strict mode: the active set (perps and spot tokens) has room for one more asset.
-    function _requireRoom() internal view {
-        if (_active.length + _trackedSpots.length >= MAX_ACTIVE) revert TooManyOpen(MAX_ACTIVE);
     }
 
     /// @dev See OpenVault.cancelOrder.
@@ -239,68 +350,5 @@ contract OpenVaultOps is OpenVaultBase {
         // Leader activity: a closing cost is not measured across it (the move itself leaves the account's USD alone).
         lastOrderBlock = uint64(block.number);
         CoreWriterLib.transferUsdClass(usd, toPerp);
-    }
-
-    /// @dev See OpenVault.addPerpDex.
-    function addPerpDex(uint32 dex) external onlyLeader notEmergency {
-        // A strict vault uses only the HIP-3 dexes of the markets it listed at creation.
-        if (mode == TradingMode.Strict && dex != 0 && !_listedDex[dex]) revert MarketNotAllowed(dex);
-        _whenListsFixed();
-        _trackPerpDex(dex);
-    }
-
-    /// @dev See OpenVault.removePerpDex.
-    function removePerpDex(uint32 dex) external onlyLeader notEmergency {
-        if (mode != TradingMode.Agent) revert WrongMode();
-        if (!CoreValuation.removeDex(_perpDexes, _isPerpDex, dex, 0)) revert CannotPrune();
-    }
-
-    /// @dev See OpenVault.untrackSpot.
-    function untrackSpot(uint64 token) external onlyLeader notEmergency {
-        if (mode != TradingMode.Agent) revert WrongMode();
-        CoreValuation.untrackSpot(_trackedSpots, _isTrackedSpot, token, 0);
-    }
-
-    /// @dev See OpenVault.untrackCoreVault.
-    function untrackCoreVault(address vault) external onlyLeader notEmergency {
-        CoreValuation.removeVault(_coreVaults, _isCoreVault, vault);
-    }
-
-    /// @dev See OpenVault.trackSpot.
-    function trackSpot(uint64 token, uint64 spotIndex) external onlyLeader notEmergency {
-        if (CoreValuation.spotToken(spotIndex) != token) revert SpotMismatch(token, spotIndex);
-        _whenListsFixed();
-        // Only pairs mapped to a perp oracle: a token the leader can price on a thin book of their own would let them
-        // raise the NAV at will. A strict vault takes only the spot markets it listed at creation, at the oracle it
-        // stored then; an Agent-mode vault only pairs the factory set before the vault was created, so a mapping
-        // the platform changes later never reaches an existing vault.
-        uint32 asset = SPOT_ASSET_OFFSET + uint32(spotIndex);
-        uint32 oracle;
-        if (mode == TradingMode.Strict) {
-            // A strict vault counts a listed token from its first buy by itself; the leader may count it earlier.
-            if (_listedSpot[asset].oracle == 0) revert MarketNotAllowed(asset);
-            AssetState storage state = _assetState[asset];
-            if (state.active) return;
-            _requireRoom();
-            state.active = true;
-            _trackSpot(_listedSpot[asset]);
-            emit MarketActivated(asset);
-            return;
-        } else if (ISpotAllowlist(factory).spotMarketSetAt(spotIndex) < createdBlock) {
-            oracle = ISpotAllowlist(factory).spotOracle(spotIndex);
-        }
-        if (oracle == 0) revert MarketNotAllowed(asset);
-        _trackSpot(CoreValuation.spotOf(spotIndex, oracle));
-    }
-
-    /// @dev See OpenVault.trackCoreVault.
-    function trackCoreVault(address vault) external onlyLeader notEmergency {
-        if (_isCoreVault[vault]) return;
-        _whenListsFixed();
-        if (_coreVaults.length >= MAX_CORE_VAULTS) revert TooMany();
-        PrecompileLib.userVaultEquity(address(this), vault);
-        _isCoreVault[vault] = true;
-        _coreVaults.push(vault);
-        emit CoreVaultTracked(vault);
     }
 }

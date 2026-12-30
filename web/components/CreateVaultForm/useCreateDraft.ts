@@ -69,7 +69,8 @@ export function useCreateDraft({
   useEffect(() => {
     if (!hydrated || restored.current) return;
     restored.current = true;
-    if (kept) reset(kept);
+    // A draft kept before a field existed starts that field at its default.
+    if (kept) reset({ ...EMPTY_DRAFT, ...kept });
   }, [hydrated, kept, reset]);
   useEffect(
     () =>

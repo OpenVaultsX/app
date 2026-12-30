@@ -47,7 +47,7 @@ Solidity 0.8.28, Foundry. About $nsloc lines of code in \`src/\`.
 forge build
 forge test                       # quick
 FOUNDRY_PROFILE=ci forge test    # heavier fuzz and invariant runs
-forge build --sizes              # OpenVault is close to the 24 KB limit
+forge build --skip test --sizes  # production contracts only; OpenVault is close to the 24 KB limit
 \`\`\`
 
 Dependencies in \`lib/\` are plain copies: forge-std, OpenZeppelin Contracts, hyper-evm-lib.
