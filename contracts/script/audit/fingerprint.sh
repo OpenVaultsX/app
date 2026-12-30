@@ -41,7 +41,11 @@ listing=$(
     printf 'contracts/foundry.toml=%s\n' "$toml"
     printf '%s\n' "$libs"
 )
-fingerprint=$(printf '%s\n' "$listing" | shasum -a 256 | cut -d' ' -f1)
+if command -v sha256sum >/dev/null 2>&1; then
+    fingerprint=$(printf '%s\n' "$listing" | sha256sum | cut -d' ' -f1)
+else
+    fingerprint=$(printf '%s\n' "$listing" | shasum -a 256 | cut -d' ' -f1)
+fi
 
 case "$mode" in
 plain) echo "$fingerprint" ;;

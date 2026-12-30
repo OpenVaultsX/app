@@ -24,6 +24,7 @@
 * [Guarantees](security/guarantees.md)
 * [Risks](security/risks.md)
 * [Tests and invariants](security/tests.md)
+* [Audit record](security/audit.md)
 
 ## Reference
 
