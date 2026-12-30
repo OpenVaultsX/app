@@ -4,7 +4,7 @@
 .page {
   display: grid;
   gap: variables.$space4;
-  max-width: 760px;
+  max-width: 920px;
 }
 
 .lead {
@@ -13,37 +13,35 @@
   font-size: variables.$textSizeS;
 }
 
+// A line of plain text in a card: a state, an answer.
+.plain {
+  margin: 0;
+  color: variables.$textMuted;
+  font-size: variables.$textSizeS;
+}
+
+// The small line under a card's content: how it works.
 .note {
-  margin: variables.$space3 0 0;
+  margin: 0;
   color: var(--app-faint, #{variables.$textMuted});
   font-size: variables.$textSizeXS;
 }
 
 .err {
-  margin: variables.$space2 0 0;
+  margin: 0;
   color: variables.$negative;
   font-size: variables.$textSizeXS;
 }
 
+// Every section is a ui/Card `block`; this sets its inner spacing.
 .card {
-  min-width: 0;
-  background: variables.$surfaceRaised;
-  border: 1px solid var(--app-line2);
-  border-radius: variables.$radius;
+  display: grid;
+  gap: variables.$space3;
+  padding: variables.$space4 20px;
 
-  > header {
-    padding: variables.$space4 20px 0;
-
-    h3 {
-      margin: 0;
-      font-size: variables.$textSizeS;
-      font-weight: variables.$weightSemibold;
-    }
+  @include mixins.mobile {
+    padding: variables.$space4 variables.$space3;
   }
-}
-
-.body {
-  padding: variables.$space3 20px variables.$space4;
 }
 
 .form {
@@ -55,7 +53,6 @@
 .kv {
   width: 100%;
   border-collapse: collapse;
-  margin-bottom: variables.$space3;
   font-size: variables.$textSizeS;
 
   th,
@@ -107,9 +104,192 @@
 
 .tw {
   @include mixins.tableWrap;
-  padding: variables.$space2 20px variables.$space4;
 }
 
 .tbl {
   @include mixins.dataTable($row: 40px);
+}
+
+// ---------- The calculator (EarningsCalculator) ----------
+
+.calculator {
+  display: grid;
+  gap: variables.$space4;
+
+  > * {
+    min-width: 0;
+  }
+}
+
+// The two groups of sliders side by side as long as both fit; their fields (ui/Range RangeField) in a column each.
+.inputs {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
+  gap: variables.$space4 variables.$space5;
+
+  fieldset {
+    display: grid;
+    gap: variables.$space2;
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+  }
+
+  legend {
+    padding: 0 0 variables.$space1;
+    color: variables.$textMuted;
+    font-size: variables.$textSizeXS;
+  }
+}
+
+// The rows, and what they come to beside them as long as both fit.
+.result {
+  display: flex;
+  flex-wrap: wrap;
+  gap: variables.$space4 variables.$space6;
+  padding-top: variables.$space4;
+  border-top: 1px solid var(--app-line2);
+}
+
+// A row per fee kind: its name, what it reaches the referrer as, its working in a small line; the figure at the right.
+.breakdown {
+  @include mixins.dataTable($row: null, $pad: variables.$space3);
+
+  // The marks of the chart's shades stand before the names (EarningsChart PART_ALPHA).
+  --mark: 16px;
+
+  flex: 1 1 360px;
+  align-self: start;
+
+  td {
+    padding-top: variables.$space2;
+    padding-bottom: variables.$space2;
+    vertical-align: top;
+  }
+
+  td:first-child {
+    position: relative;
+    padding-left: var(--mark);
+  }
+
+  [data-part]::before {
+    content: '';
+    position: absolute;
+    top: 15px;
+    left: 0;
+    width: 8px;
+    height: 8px;
+    border-radius: variables.$radiusTiny;
+    background: variables.$accent;
+  }
+
+  [data-part='trading']::before {
+    opacity: 0.65;
+  }
+
+  [data-part='creation']::before {
+    opacity: 0.4;
+  }
+
+  [data-part='entry']::before {
+    opacity: 0.25;
+  }
+
+  small {
+    display: block;
+    margin-top: 2px;
+    color: variables.$textMuted;
+    font-size: variables.$textSizeXS;
+  }
+
+  .num {
+    font-size: variables.$textSizeS;
+  }
+}
+
+.n {
+  text-align: right;
+}
+
+.kind {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: variables.$space2;
+}
+
+.sum {
+  flex: 1 1 260px;
+  min-width: 0;
+  color: variables.$textMuted;
+  font-size: variables.$textSizeS;
+
+  h3 {
+    margin: 0;
+    color: variables.$text;
+    font-size: variables.$textSizeM;
+    font-weight: variables.$weightMedium;
+  }
+
+  p {
+    margin: 0;
+  }
+}
+
+.sum .figure {
+  margin: variables.$space1 0;
+  color: variables.$positive;
+  font-family: var(--app-mono);
+  font-size: variables.$textSize2XL;
+  font-weight: variables.$weightMedium;
+  letter-spacing: -0.04em;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+
+// The months in dots (ui/DotBar/DotColumns), the scale's figures over them at the left, the ends named under them.
+.chart {
+  margin-top: variables.$space3;
+}
+
+.dots {
+  span {
+    position: absolute;
+    left: 0;
+    padding: 0 variables.$space1 2px 0;
+    background: variables.$surface;
+    color: var(--app-faint);
+    font-family: var(--app-mono);
+    font-size: variables.$textSize2XS;
+    line-height: 1;
+  }
+}
+
+.axis {
+  position: relative;
+  height: 18px;
+  margin-top: variables.$space1;
+  color: var(--app-faint);
+  font-family: var(--app-mono);
+  font-size: variables.$textSize2XS;
+  line-height: 18px;
+  white-space: nowrap;
+
+  span {
+    position: absolute;
+    left: 0;
+  }
+
+  // The end stands at its place on the chart, its words ending there.
+  span:last-child {
+    left: calc(var(--at) * 100%);
+    transform: translateX(-100%);
+  }
+}
+
+.params {
+  margin: 0;
+  color: var(--app-faint);
+  font-size: variables.$textSize2XS;
 }
