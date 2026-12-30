@@ -1,0 +1,267 @@
+"""The scenario's larger moves, each named for what it does: creating a test vault, buying and selling a market back,
+stopping a vault with positions and paying everyone, the budget. They act through the participants and record what
+they find; the fee and payout rules are in v3_rules.py."""
+
+from __future__ import annotations
+
+import collections
+import json
+import os
+import subprocess
+import sys
+from dataclasses import dataclass
+
+from openvaults import ChainError, Fill, Market, MarketKind, Side, Vault, VaultParams
+from openvaults.core import HYPE_TOKEN
+from openvaults.units import BPS, HYPE, SHARE, U, Hype, Usd, to_hype, to_shares, to_usd, usd
+
+from v3_run import HERE, MARKETS_FILE, Run, VaultRecord
+
+# The site's fit of what creating a vault costs (web/lib/contracts/generated/constants.ts, creationGas), and the most a
+# creation may take here: a small block holds 3M and the fit is a fit.
+CREATION_GAS = {"vault": 1_096_686, "perp": 39_158, "spot": 89_093, "hip3": 30_101, "dex": 21_541, "referral": 112_533}
+CREATION_GAS_MAX = 2_200_000
+HEADLINE = "Platform test run: a scripted check of the deployed factory, not a vault to invest in."
+
+
+def local_model(*args: object) -> None:
+    """A command of local.py's HyperCore model (the depth of a book, for partial fills)."""
+    subprocess.run([sys.executable, os.path.join(HERE, "local.py"), *map(str, args)], check=True)
+
+
+# ---------------------------------------------------------------- vaults
+
+
+def creation_gas(markets: list[Market], referral: bool = True) -> int:
+    kinds = collections.Counter(m.kind for m in markets)
+    dexes = len({m.dex for m in markets if m.kind is MarketKind.HIP3})
+    g = CREATION_GAS
+    return (g["vault"] + kinds[MarketKind.PERP] * g["perp"] + kinds[MarketKind.SPOT] * g["spot"] + kinds[MarketKind.HIP3] * g["hip3"]
+            + dexes * g["dex"] + (g["referral"] if referral else 0))
+
+
+def split_markets(markets: dict[str, Market]) -> tuple[list[Market], list[Market]]:
+    """The allowlisted markets over the two vaults so that each creation fits a small block by the site's gas fit:
+    A takes the HIP-3 perps and as many spot pairs as fit (HYPE/USDC first), B the four perps and the rest."""
+    spots = sorted((m for m in markets.values() if m.kind is MarketKind.SPOT), key=lambda m: (m.name != "HYPE/USDC", m.name))
+    a = [m for m in markets.values() if m.kind is MarketKind.HIP3]
+    while spots and creation_gas(a + spots[:1]) <= CREATION_GAS_MAX:
+        a.append(spots.pop(0))
+    b = [m for m in markets.values() if m.kind is MarketKind.PERP] + spots
+    if creation_gas(b) > CREATION_GAS_MAX:
+        raise ChainError(f"vault B's creation would take {creation_gas(b)} gas: too many markets for two vaults")
+    return a, b
+
+
+def create_test_vault(run: Run, part: str, params: VaultParams, seed: int, code: str | None) -> Vault:
+    """The leader creates vault `part`, D1 activates it, the leader writes its profile; the referral credits are
+    checked. Returns the vault (and records it, so a later run finds it)."""
+    p, leader, referrer = run.platform, run.leader, run.referrer
+    factory, router, fee_router = p.factory, p.referrals, run.fee_router
+    fee, creation_bps = factory.creation_fee(), factory.referral_shares().creation_bps
+    r_hype, fr_hype = router.hype_balance(referrer.address), fee_router.hype()
+    run.say(f"  {params.name}: {len(params.markets)} markets, estimated creation gas {creation_gas(list(params.markets)):,}")
+    vault, receipt = leader.create_vault(params, seed, code)
+    run.record.vaults[part] = VaultRecord(params.name, vault.address, [m.name for m in params.markets], receipt.tx, receipt.gas_used)
+    run.save()
+    run.say(f"  vault {part} {vault.address}, creation gas {receipt.gas_used:,}")
+    who, until = vault.leader_referrer()
+    run.expect(who.lower() == referrer.address.lower(), "the leader referrer is R")
+    run.expect(until == router.referral_of(leader.address)[1] and until > p.chain.time(), "the leader referrer's binding is the router's", until)
+    part_hype = fee * creation_bps // BPS
+    run.expect(router.hype_balance(referrer.address) - r_hype == part_hype, f"R is credited {creation_bps} bps of the creation fee on the router", Hype(part_hype))
+    run.expect(fee_router.hype() - fr_hype == fee - part_hype, "the FeeRouter got the rest of the creation fee")
+    run.d1.activate(vault)
+    run.expect(vault.dex_value(0) == seed, "the whole seed is perp margin", Usd(vault.dex_value(0)))
+    hype_left = p.core.spot_balance(vault.address, HYPE_TOKEN)[0]
+    run.expect(hype_left > 10**6, "HYPE left on HyperCore for transfers", f"{hype_left / 1e8:.4f} HYPE")
+    run.expect(vault.share_price() == SHARE, "share price 1 at the start", to_shares(vault.share_price()))
+    leader.set_profile(vault, {"name": params.name, "headline": HEADLINE})
+    run.expect(p.profiles.get(vault.address, "headline") == HEADLINE, "the profile headline is in the VaultProfileRegistry")
+    return vault
+
+
+# ---------------------------------------------------------------- the market loop
+
+
+def buy_and_sell_back(run: Run, vault: Vault, m: Market, band_edge: bool = False) -> dict:
+    """Buys about 11 USD of `m` (12 of a perp), checks the fill and the NAV, sells it back or closes it; HIP-3 with
+    the margin moved to the dex and back. Records it all in the run's market table."""
+    leader = run.leader
+    rec: dict = {"market": m.name, "kind": m.kind.value, "filled": False, "closed": False, "navChange": None, "fills": [], "orders": []}
+    nav0 = vault.nav()
+    oracle, other = run.platform.pricer.prices(m)
+    if m.kind is MarketKind.SPOT:
+        order = leader.order(vault, m, Side.BUY, 11)
+        if band_edge:
+            order = leader.order(vault, m, Side.BUY, 11, price=run.platform.pricer.band_edge(m, Side.BUY, vault.price_band_bps()))
+        leader.fund_spot(vault, order.notional + 2 * U)
+        bought = leader.place(vault, order)
+        rec["orders"].append(order_json(bought))
+        rec["filled"], rec["bought"], rec["navAfterBuy"] = bought.filled, vault.position(m).size, to_usd(vault.nav() - nav0)
+        run.market_result(bought.filled, f"{m.name}: the buy filled whole", f"{vault.position(m)} for {order.lots} lots")
+        if bought.filled:
+            lots = vault.position(m).lots
+            if lots * run.platform.pricer.lot_value(m) < 10.2:
+                run.note(f"{m.name}: the whole lots left ({lots}) are under HyperCore's 10 USD minimum, not sold back")
+            else:
+                sold = leader.place(vault, leader.order(vault, m, Side.SELL, lots=lots))
+                rec["orders"].append(order_json(sold))
+                rec["closed"], rec["dustLeft"] = vault.position(m).lots < 1, to_usd(vault.token_value(m)[0])
+                run.market_result(rec["closed"], f"{m.name}: sold back, under one lot left", f"{rec['dustLeft']:.4f} USD left")
+    else:
+        if vault.position(m).lots != 0:
+            run.note(f"{m.name}: the vault holds a position already (the position step's short): no round trip on top of it")
+            rec.update(filled=True, closed=True, skipped=True)
+            run.record.markets[m.name] = rec
+            return rec
+        if m.kind is MarketKind.HIP3:
+            run.market_result(leader.fund_dex(vault, m.dex, usd(15)), f"{m.name}: USDC moved to dex {m.dex} ({m.dex_name})", Usd(vault.dex_value(m.dex)))
+        opened = leader.trade(vault, m, Side.BUY, 12 if m.kind is MarketKind.PERP else 11)
+        rec["orders"].append(order_json(opened))
+        rec["filled"], rec["navAfterBuy"] = opened.filled, to_usd(vault.nav() - nav0)
+        run.market_result(opened.filled, f"{m.name}: the long filled whole", f"{vault.position(m)} of {opened.order.lots / 10**m.sz_decimals:g}")
+        if opened.filled:
+            closed = leader.place(vault, leader.order(vault, m, Side.SELL, lots=opened.order.lots, reduce_only=True))
+            rec["orders"].append(order_json(closed))
+            rec["closed"] = vault.position(m).lots == 0
+            run.market_result(rec["closed"], f"{m.name}: closed", f"position {vault.position(m)}")
+        if m.kind is MarketKind.HIP3 and rec["closed"]:
+            run.market_result(leader.empty_dex(vault, m.dex), f"{m.name}: USDC back from dex {m.dex}", Usd(vault.dex_value(m.dex)))
+    rec["navChange"] = to_usd(vault.nav() - nav0)
+    fills = run.platform.core.fills(vault.address, m.coin)
+    rec["fills"] = [{"px": f.price, "sz": f.size, "side": f.side, "fee": f.fee} for f in fills]
+    if fills:
+        ref = (other if m.kind is MarketKind.SPOT else oracle) / 1e8
+        rec["slippageBps"] = [round((f.price / ref - 1) * BPS, 1) for f in fills]
+    run.say(f"  {m.name}: round trip cost {-rec['navChange']:.4f} USD, fills {rec['fills'] or 'not available here'}")
+    run.record.markets[m.name] = rec
+    run.save()
+    return rec
+
+
+def order_json(fill: Fill) -> dict:
+    o, f = fill.order, fill.fee
+    return {"market": o.market.name, "side": o.side.value, "lots": o.lots, "px": o.price / 1e8, "notional": to_usd(o.notional), "tif": o.tif.name,
+            "reduceOnly": o.reduce_only, "fee": to_usd(f.fee) if f else 0.0, "sharesToFeeRouter": to_shares(f.platform_shares) if f else 0.0,
+            "sharesToReferrer": to_shares(f.referral_shares) if f else 0.0, "tx": fill.receipt.tx, "block": fill.receipt.block, "joinedUsd": fill.joined_usd}
+
+
+def every_market(run: Run, vault: Vault, markets: list[Market], band_edge_on: Market | None = None) -> None:
+    """Buys and sells back every market once (`band_edge_on` at the band's edge); misses are noted, not fatal."""
+    failed = []
+    for m in markets:
+        if run.record.markets.get(m.name, {}).get("closed") or m.name in run.skip:
+            continue
+        run.say(f"  -- {m.name}")
+        rec = buy_and_sell_back(run, vault, m, band_edge=m is band_edge_on)
+        if not rec["filled"] or not rec["closed"]:
+            failed.append(m.name)
+    if failed:
+        run.note(f"markets that did not fill or close: {', '.join(failed)} (see the market table)")
+    else:
+        run.expect(True, "every market filled and sold back or closed")
+
+
+# ---------------------------------------------------------------- the stop
+
+
+def stop_with_positions_and_distribute(run: Run, part: str, vault: Vault, opens: list[Market]) -> None:
+    """Positions on `opens` and a resting buy, then the leader stops the vault; D2 closes the rest and distributes.
+    Checks the stop, the closes and that every holder was paid the same per share (less a depositor's performance
+    fee)."""
+    leader, d2 = run.leader, run.d2
+    markets = run.vault_markets(part)
+    resting_on = next(m for m in markets if m not in opens and m.kind is MarketKind.SPOT)
+    # Spot USDC for every buy at once: a buy's debit lands after its block, so a check per order would read the balance
+    # before the last buy took its part.
+    spot_buys = [m for m in opens if m.kind is MarketKind.SPOT] + [resting_on]
+    leader.fund_spot(vault, sum(leader.order(vault, m, Side.BUY, 11).notional for m in spot_buys) + 3 * U)
+    for m in opens:
+        if m.kind is MarketKind.HIP3:
+            leader.fund_dex(vault, m.dex, usd(15))
+        leader.trade(vault, m, Side.BUY, 11 if m.kind is MarketKind.SPOT else 12, wait=False)
+    leader.rest(vault, resting_on, Side.BUY, 11, run.next_cloid())
+    open_now = [str(p) for p in vault.positions(opens)]
+    run.expect(len(open_now) == len(opens), "positions are open before the stop", ", ".join(open_now))
+    orders = vault.resting()
+    by_coin = {m.coin: m for m in markets}
+    run.expect(len(orders) == 1, "one resting order", orders)
+    receipt = leader.stop(vault, {by_coin[c]: oid for c, oid in orders.items()})
+    run.expect(vault.stopped(), "stopped")
+    run.record.vaults[part].extra["stopTx"] = receipt.tx
+    rounds = d2.close_everything(vault, markets)
+    left = [str(p) for p in vault.positions(markets) if p.market.kind is not MarketKind.SPOT or vault.token_value(p.market)[1] >= usd(10)]
+    run.expect(not left, "no positions and no saleable token balance left", f"{rounds} rounds of emergencyClose, left {left}")
+    run.expect(not vault.resting(), "no resting orders", vault.resting())
+    holders = vault.holders(run.platform.roles)
+    paid = d2.distribute_all(vault, leader)
+    names = {a.lower(): w for w, a in run.platform.roles.items()}
+    each = {names.get(a.lower(), a): per_share for a, (per_share, _) in paid.items()}
+    room = {names.get(a.lower(), a): 2 * SHARE // sh + 1 for a, (_, sh) in paid.items()}  # one USDC unit over the holder's shares
+    perf, base = vault.performance_fee_bps(), each.get("W1", 0)
+    run.expect(base > 0 and {"W1", "D2", "R", "FeeRouter"} <= set(each) and abs(each["FeeRouter"] - base) <= room["FeeRouter"]
+               and all(base * (BPS - perf) // BPS - room[w] <= x <= base + room[w] for w, x in each.items()),
+               "every holder was paid the same per share (less a depositor's performance fee), FeeRouter and R included",
+               ", ".join(f"{w} {x / U:.6f}" for w, x in each.items()))
+    dust = vault.unsellable(markets)
+    run.expect(vault.nav() - dust < U // 5, "nothing but unsellable dust left in the vault", f"{Usd(vault.nav())}, dust {Usd(dust)}")
+    run.record.vaults[part].extra.update(dustLeftUsd=to_usd(dust), sharesAtStop={w: to_shares(x) for w, x in holders.items()},
+                                         paidPerShare={w: x / U for w, x in each.items()})
+
+
+# ---------------------------------------------------------------- budget
+
+
+@dataclass(frozen=True)
+class Budget:
+    need_usdc: int
+    need_hype: int
+    hype_usd: float
+    spent: tuple[tuple[str, str, float], ...]
+
+    @property
+    def total_spent(self) -> float:
+        return sum(x for _, _, x in self.spent)
+
+    def to_json(self) -> dict:
+        return {"needUsdc": to_usd(self.need_usdc), "needHype": to_hype(self.need_hype), "hypeUsd": self.hype_usd,
+                "spent": [{"what": w, "how": h, "usd": round(x, 2)} for w, h, x in self.spent]}
+
+
+def budget(run: Run, give: dict[str, tuple[int, int]], seed: int, reserve_usdc: int, reserve_hype: int) -> Budget:
+    """What W1 needs on HyperEVM and what the run spends for good, from the live factory and the snapshot's prices."""
+    with open(MARKETS_FILE) as f:
+        snap = json.load(f)
+    factory = run.platform.factory
+    fee, core_gas, hype_usd = factory.creation_fee(), factory.min_core_gas(), float(snap["hypeUsd"])
+    give_usdc, give_hype = sum(u for u, _ in give.values()), sum(h for _, h in give.values())
+    creation, gas = 2 * (fee + core_gas), HYPE // 50
+    spots = [s for s in snap["spots"] if s["pair"] not in run.skip]
+    dust = sum((s["mid"] or s["oracleMid"]) / 10**s["szDecimals"] for s in spots)
+    turnover = len(spots) * 22 + 32 + 3 * 22 + 4 * 24 + 80 + 66 + 3 * 24 + 160
+    rows = (("HyperCore's fee for a new account", "two vaults, 1 USD each", 2.0),
+            ("HYPE that stays on the vaults' HyperCore accounts", f"2 × ({to_hype(core_gas):g} HYPE less the account fee)", 2 * (to_hype(core_gas) * hype_usd - 1)),
+            ("creation fees", f"2 × {to_hype(fee):g} HYPE, 75% to the platform (R's 25% comes back)", 2 * to_hype(fee) * hype_usd * 0.75),
+            ("spot dust that cannot be sold back", f"up to one lot of each of {len(spots)} tokens (XMR2, HTAO, HYPE and UBTC are most of it)", dust),
+            ("trading fees and spread", f"about {turnover:.0f} USD of orders at about 0.2%", turnover * 0.002),
+            ("platform fees", "entry fees on D1's deposits, the trading fee's platform part", 0.05),
+            ("gas", "about 200 transactions, 0.1 gwei", 120e6 * 0.1e-9 * hype_usd),
+            ("price moves", "at most 120 USD of positions open for minutes", 0.0))
+    b = Budget(seed + give_usdc + reserve_usdc, creation + give_hype + gas + reserve_hype, hype_usd, rows)
+    run.record.meta["budget"] = b.to_json()
+    return b
+
+
+def print_budget(run: Run, b: Budget, give: dict[str, tuple[int, int]], seed: int, reserve_usdc: int, reserve_hype: int) -> None:
+    factory = run.platform.factory
+    fee, core_gas = factory.creation_fee(), factory.min_core_gas()
+    run.say(f"\nW1 needs on HyperEVM: {to_usd(b.need_usdc):.0f} USDC and {to_hype(b.need_hype):.3f} HYPE (about {to_usd(b.need_usdc) + to_hype(b.need_hype) * b.hype_usd:.0f} USD at HYPE {b.hype_usd:.2f}).")
+    run.say(f"  seed {to_usd(seed):.0f} (twice, the second time with the first one back), D1 {to_usd(give['D1'][0]):.0f}, D2 {to_usd(give['D2'][0]):.0f}, reserve {to_usd(reserve_usdc):.0f} USDC;")
+    run.say(f"  HYPE: creation {to_hype(2 * (fee + core_gas)):.4f} (fee {to_hype(fee):g} + HyperCore gas {to_hype(core_gas):g}, twice), gas for D1, D2, R "
+            f"{to_hype(sum(h for _, h in give.values())):.2f}, W1's gas 0.02, reserve {to_hype(reserve_hype):.2f}")
+    run.say(f"\nSpent for good, about {b.total_spent:.1f} USD:")
+    for what, how, x in b.spent:
+        run.say(f"  {x:6.2f}  {what}: {how}")
+    run.say("  The rest comes back to W1 at the close-out.")
+

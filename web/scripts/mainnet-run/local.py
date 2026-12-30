@@ -266,6 +266,8 @@ def main():
     try:
         for _ in range(50):
             time.sleep(0.2)
+            if anvil.poll() is not None:
+                sys.exit("anvil did not start (is another one still on the port?)")
             try:
                 rpc("eth_chainId")
                 break

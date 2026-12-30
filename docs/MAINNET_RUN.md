@@ -396,7 +396,11 @@ USD); an API vault (`L4`) with HLP through `vaultTransfer`, then `recover` as in
 ## 10. Run on the deployed factory (v3)
 
 `web/scripts/mainnet-run/run_v3.py` tests the factory of `contracts/deployments/999.json` (0xed4B…1e12, block
-55277990) with the owner's own keystore as the leader and one funded wallet. It deploys nothing: the platform is the
+55277990) with the owner's own keystore as the leader and one funded wallet. The scenario is the `scenario()`
+function of that file, one block per step; the rules every order and withdrawal are held to are in `v3_rules.py`,
+the larger moves (a market's round trip, a stop) in `v3_checks.py`, the run's frame (settings, record, export) in
+`v3_run.py`, and the chain, HyperCore and contract calls in the `web/scripts/openvaults` package (its README shows
+how to use it on its own). It deploys nothing: the platform is the
 Safe-owned one, with its allowlist of 15 spot pairs and the HIP-3 dexes xyz, para and io. Everything else about the
 rehearsal (sections 1–8) still holds: HyperCore says nothing to a contract when it refuses an action, so the run reads
 the chain and the info API after every step and prints `OK` or `FAIL` per check.
