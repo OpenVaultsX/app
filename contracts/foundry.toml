@@ -9,7 +9,7 @@ evm_version = "cancun"
 optimizer = true
 optimizer_runs = 200
 via_ir = false
-fs_permissions = [{ access = "read-write", path = "./deployments" }, { access = "read", path = "./script/allowlist" }, { access = "read-write", path = "./gas" }]
+fs_permissions = [{ access = "read-write", path = "./deployments" }, { access = "read", path = "./script/allowlist" }, { access = "read-write", path = "./gas" }, { access = "read-write", path = "./vectors" }]
 remappings = [
   "@openzeppelin/contracts/=lib/openzeppelin-contracts/contracts/",
   "@hyper-evm-lib/=lib/hyper-evm-lib/",

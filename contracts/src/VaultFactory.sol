@@ -62,17 +62,9 @@ contract VaultFactory is Ownable2Step, ISpotAllowlist {
     ///      the owner can ever let the builder take from existing vaults; a vault approves a raise only when its
     ///      leader calls. Hyperliquid caps builder fees at 0.1% on perps and 1% on spot (knowledge V10).
     uint64 public constant MAX_BUILDER_FEE_RATE = 100;
-    /// @dev Widest price band of the orders that close a withdrawer's share; the withdrawer pays the actual cost.
-    uint16 public constant MAX_CLOSE_SLIPPAGE_BPS = 300;
     /// @dev Smallest drawdown limit a vault may set (3%): HyperCore keeps 1 USDC of the seed, so a tighter limit could
     ///      be tripped right after creation. Constants.BPS (100%) turns the drawdown stop off.
     uint16 public constant MIN_DRAWDOWN_BPS = 300;
-    /// @dev Narrowest such band. A close is a reduce-only IOC priced off the worse of oracle and mark; it must still
-    ///      cross the book after the taker fee (5 bps), the gap between those prices and the best bid or ask, and the
-    ///      price moves of the few seconds a CoreWriter order waits (knowledge W5) while mark and oracle update every
-    ///      ~3 s (M2). A tighter band leaves closes unfilled and withdrawals waiting for retry rounds. The withdrawer
-    ///      pays only the actual cost, so the wider floor costs them nothing when the book is deep.
-    uint16 public constant MIN_CLOSE_SLIPPAGE_BPS = 50;
     /// @dev Highest share of the vault a leader may commit to keep: at 100% no one else could ever deposit, and the
     ///      dead shares alone would put the leader below it.
     uint16 public constant MAX_MIN_LEADER_SHARE_BPS = 9000;
@@ -95,23 +87,14 @@ contract VaultFactory is Ownable2Step, ISpotAllowlist {
 
     // Platform parameters every vault reads when it uses them (`tunables`), with the hard bounds the owner can never
     // leave. Defaults are the values the vaults used as constants before they became tunable.
-    /// @dev Smallest withdrawal: at least 1 USDC so a withdrawal is never dust for the queue; at most 100 USDC so a
-    ///      small holder can always leave in a few steps (a full exit is never refused). Default 10 USDC.
+    /// @dev Smallest deposit or withdrawal: at least 1 USDC so a withdrawal is never dust for the queue (and a
+    ///      holding never too small to withdraw); at most 100 USDC so a small holder can always leave in a few steps
+    ///      (a full exit is never refused). Default 10 USDC.
     uint32 public constant MIN_MIN_WITHDRAWAL = 1e6;
     uint32 public constant MAX_MIN_WITHDRAWAL = 100e6;
-    /// @dev Taker fee a withdrawer pays on its closes: Hyperliquid's base taker fee is 4.5 bps (rounded to 5); 0
+    /// @dev Taker fee a withdrawer pays on its closes (part of the fixed closing charge): Hyperliquid's base taker fee is 4.5 bps (rounded to 5); 0
     ///      allows a fee-free promotion; 20 bps covers a fee schedule raised four times over. Default 5.
     uint16 public constant MAX_TAKER_FEE_BPS = 20;
-    /// @dev Widest band a withdrawal's retry rounds may reach: at least 1% so a retry can cross a book that moved
-    ///      during the few seconds a CoreWriter order waits (knowledge W5); at most 5%, the widest emergency band, so
-    ///      a withdrawal's closes never sell worse than the stop's. Default 3% (MAX_CLOSE_SLIPPAGE_BPS).
-    uint16 public constant MIN_CLOSE_SLIPPAGE_CAP_BPS = 100;
-    uint16 public constant MAX_CLOSE_SLIPPAGE_CAP_BPS = 500;
-    /// @dev Wait between a withdrawal's closing rounds: at least 10 s so the orders of the last round have landed
-    ///      (up to a few seconds, W5) and been read back; at most 10 minutes so a withdrawal is never held for long.
-    ///      Default 30 s.
-    uint32 public constant MIN_CLOSE_RETRY_DELAY = 10 seconds;
-    uint32 public constant MAX_CLOSE_RETRY_DELAY = 10 minutes;
     /// @dev Longest validity of a strict-mode trading key: at least a day so the site's key is usable; at most 180
     ///      days, Hyperliquid's own API-wallet limit (knowledge X14). Default 180 days.
     uint32 public constant MIN_MAX_TRADER_TTL = 1 days;
@@ -242,7 +225,6 @@ contract VaultFactory is Ownable2Step, ISpotAllowlist {
             maxPerformanceFeeBps: MAX_PERFORMANCE_FEE_BPS,
             maxEntryFeeBps: MAX_ENTRY_FEE_BPS,
             maxCloseFeeBps: MAX_CLOSE_FEE_BPS,
-            maxCloseSlippageBps: MAX_CLOSE_SLIPPAGE_BPS,
             maxPriceBandBps: MAX_PRICE_BAND_BPS,
             minLeaderShareBps: 0,
             minSeed: MIN_SEED
@@ -250,8 +232,6 @@ contract VaultFactory is Ownable2Step, ISpotAllowlist {
         _tunables = PlatformTunables({
             minWithdrawal: 10e6,
             takerFeeBps: 5,
-            closeSlippageCapBps: MAX_CLOSE_SLIPPAGE_BPS,
-            closeRetryDelay: 30 seconds,
             maxTraderTtl: MAX_MAX_TRADER_TTL,
             coreCreditBlocks: 10,
             platformTradeFeeBps: platformTradeFeeBps_
@@ -428,11 +408,6 @@ contract VaultFactory is Ownable2Step, ISpotAllowlist {
         if (limits_.maxPerformanceFeeBps > MAX_PERFORMANCE_FEE_BPS) revert InvalidParams("maxPerformanceFeeBps");
         if (limits_.maxEntryFeeBps > MAX_ENTRY_FEE_BPS) revert InvalidParams("maxEntryFeeBps");
         if (limits_.maxCloseFeeBps > MAX_CLOSE_FEE_BPS) revert InvalidParams("maxCloseFeeBps");
-        if (
-            limits_.maxCloseSlippageBps < MIN_CLOSE_SLIPPAGE_BPS || limits_.maxCloseSlippageBps > MAX_CLOSE_SLIPPAGE_BPS
-        ) {
-            revert InvalidParams("maxCloseSlippageBps");
-        }
         if (limits_.maxPriceBandBps == 0 || limits_.maxPriceBandBps > MAX_PRICE_BAND_BPS) {
             revert InvalidParams("maxPriceBandBps");
         }
@@ -449,12 +424,6 @@ contract VaultFactory is Ownable2Step, ISpotAllowlist {
             revert InvalidParams("minWithdrawal");
         }
         if (t.takerFeeBps > MAX_TAKER_FEE_BPS) revert InvalidParams("takerFeeBps");
-        if (t.closeSlippageCapBps < MIN_CLOSE_SLIPPAGE_CAP_BPS || t.closeSlippageCapBps > MAX_CLOSE_SLIPPAGE_CAP_BPS) {
-            revert InvalidParams("closeSlippageCapBps");
-        }
-        if (t.closeRetryDelay < MIN_CLOSE_RETRY_DELAY || t.closeRetryDelay > MAX_CLOSE_RETRY_DELAY) {
-            revert InvalidParams("closeRetryDelay");
-        }
         if (t.maxTraderTtl < MIN_MAX_TRADER_TTL || t.maxTraderTtl > MAX_MAX_TRADER_TTL) {
             revert InvalidParams("maxTraderTtl");
         }
@@ -528,9 +497,6 @@ contract VaultFactory is Ownable2Step, ISpotAllowlist {
         if (params.performanceFeeBps > limits_.maxPerformanceFeeBps) revert InvalidParams("performanceFeeBps");
         if (params.entryFeeBps > limits_.maxEntryFeeBps) revert InvalidParams("entryFeeBps");
         if (params.closeFeeBps > limits_.maxCloseFeeBps) revert InvalidParams("closeFeeBps");
-        if (params.closeSlippageBps < MIN_CLOSE_SLIPPAGE_BPS || params.closeSlippageBps > limits_.maxCloseSlippageBps) {
-            revert InvalidParams("closeSlippageBps");
-        }
         if (params.minLeaderShareBps < limits_.minLeaderShareBps || params.minLeaderShareBps > MAX_MIN_LEADER_SHARE_BPS)
         {
             revert InvalidParams("minLeaderShareBps");

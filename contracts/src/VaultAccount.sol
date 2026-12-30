@@ -108,6 +108,9 @@ contract VaultAccount is Initializable {
         if (block.timestamp * 1000 <= invested.lockedUntilTimestamp) {
             revert Locked(uint64(invested.lockedUntilTimestamp / 1000));
         }
+        // What comes out is for `collect`, not for a first deposit's target still recorded here (review 10, R10-14:
+        // anyone's `investPending` could send it into that vault, locked for a day).
+        pendingTarget = address(0);
         CoreWriterLib.vaultTransfer(target, false, fromVault);
         emit WithdrawalStarted(target, fromVault);
     }
@@ -121,6 +124,8 @@ contract VaultAccount is Initializable {
         uint64 spot = uint64(PrecompileLib.spotBalance(self, USDC_TOKEN).total / 100);
         uint64 perp = uint64(PrecompileLib.withdrawable(self));
         if (perp + spot == 0) revert NothingToWithdraw();
+        // The owner takes the free USDC: nothing stays pending for a first deposit's target (R10-14).
+        pendingTarget = address(0);
         if (perp > 0) CoreWriterLib.transferUsdClass(perp, false);
         CoreWriterLib.bridgeToEvm(USDC_TOKEN, uint256(perp + spot) * 100, false);
         emit Collected(perp + spot);

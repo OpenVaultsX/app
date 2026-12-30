@@ -8,7 +8,7 @@ import {HLConstants} from "@hyper-evm-lib/src/common/HLConstants.sol";
 
 import {IOpenVault} from "../interfaces/IOpenVault.sol";
 import {HIP3_ASSET_OFFSET, MIN_ORDER_USD, USDC_TOKEN} from "../types/Constants.sol";
-import {CloseCost, TrackedSpot} from "../types/VaultTypes.sol";
+import {Reading, TrackedSpot} from "../types/VaultTypes.sol";
 
 /// @title CoreValuation
 /// @notice Reads the vault's HyperCore account through precompiles and values it in USDC (6 decimals).
@@ -115,16 +115,31 @@ library CoreValuation {
         (value,,,) = _valueAndClosable(dexes, spots, vaults, false);
     }
 
-    /// @notice `coreValue` and what a withdrawal's closes would sell, from one walk (a withdrawal needs both): the
-    ///         notional of every perp position on the vault's dexes (whole, not scaled), the value of each tracked
-    ///         spot balance at its oracle, in `spots` order (the caller takes its slices), and `unsellable`, the part
-    ///         of those balances no sale can take (see `unsellable`), which a leaver is not paid for. USDC, 6 decimals.
-    function valueAndClosable(uint32[] storage dexes, TrackedSpot[] storage spots, address[] storage vaults)
-        external
-        view
-        returns (int256 value, uint256 perps, uint256[] memory spotValues, uint256 stuck)
-    {
-        return _valueAndClosable(dexes, spots, vaults, true);
+    /// @notice One walk for one call: `coreValue` and, from the same reads, every other number the one asset function
+    ///         needs (`Reading`): the perp notional of every dex, each tracked token's value and the part of it no
+    ///         sale can take (`unsellable`), and over `active` (Strict mode) how far the account value, which values
+    ///         every perp position at its mark (knowledge M2), is from the side worse for someone entering (`gapUp`:
+    ///         longs at max(mark, oracle), shorts at min) or leaving (`gapDown`: the other way round), with each
+    ///         position's size and the price its close is banded from (`perps`). A mark pushed away from the oracle
+    ///         then moves neither price in favour of the person trading shares.
+    /// @dev Size (10^szDecimals units) times a perp price (10^(6 - szDecimals) decimals) is USD with 6 decimals, so the
+    ///      raw values multiply without scaling.
+    function read(
+        uint32[] storage dexes,
+        TrackedSpot[] storage spots,
+        address[] storage vaults,
+        uint32[] storage active
+    ) external view returns (Reading memory r) {
+        (r.core, r.perpNotional, r.spots, r.unsellable) = _valueAndClosable(dexes, spots, vaults, true);
+        uint256 n = active.length;
+        r.perps = new uint256[](n);
+        for (uint256 i = 0; i < n; i++) {
+            uint256 gapUp;
+            uint256 gapDown;
+            (gapUp, gapDown, r.perps[i]) = _skewOf(perpIndex(active[i]));
+            r.gapUp += gapUp;
+            r.gapDown += gapDown;
+        }
     }
 
     function _valueAndClosable(
@@ -162,62 +177,6 @@ library CoreValuation {
         return PrecompileLib.accountMarginSummary(HLConstants.DEFAULT_PERP_DEX, address(this)).accountValue;
     }
 
-    /// @notice Records the baseline of a closing-cost measurement in `hold`: the account's USD that only trading
-    ///         changes, not prices, in its two places (`cashParts`).
-    function recordBase(CloseCost storage hold, uint32[] storage dexes, address[] storage vaults) external {
-        (int256 perp, uint256 spot) = cashParts(dexes, vaults);
-        (hold.rawBase, hold.spotBase) = (int128(perp), uint128(spot));
-    }
-
-    /// @notice What the closing round of `hold` cost, measured once every position and token balance is where its
-    ///         orders leave them: in each place its orders add to, what they add at their send blocks' prices
-    ///         (`expected`: perp closes at the mark to the perp dexes' realised USD, token sales at the oracle to spot
-    ///         USDC, `sold`) less what that place grew by since the baseline. A place none of its orders adds to is
-    ///         not read, so USDC someone sends there changes nothing. A place that grew by more than its orders add
-    ///         at those prices is unexplained (USDC sent to the account; HyperCore shows no fills, so a gift and a
-    ///         better fill look the same) and returns -1: the round keeps the fixed estimate. USDC sent to a place
-    ///         the round adds to, less than what its orders there cost, cannot be told from a better fill and lowers
-    ///         the cost by its amount (see SECURITY_REVIEW, random-action campaign).
-    /// @return spent The cost (6 decimals), or -1.
-    function roundCost(CloseCost storage hold, uint32[] storage dexes, address[] storage vaults)
-        external
-        view
-        returns (int256 spent)
-    {
-        (int256 perp, uint256 spot) = cashParts(dexes, vaults);
-        int256 sold = int256(uint256(hold.sold));
-        if (hold.perpSent) {
-            spent = hold.expected - sold - (perp - hold.rawBase);
-            if (spent < 0) return -1;
-        }
-        if (sold != 0) {
-            int256 sales = sold - (int256(spot) - int256(uint256(hold.spotBase)));
-            if (sales < 0) return -1;
-            spent += sales;
-        }
-    }
-
-    /// @notice The account's USD that only trading changes, not prices (6 decimals), where the closes add it: `perp`,
-    ///         the realised USD of every perp dex (account value without the positions' value at the mark, knowledge
-    ///         P1) and the equity in HyperCore vaults (an exit moves it to the perp dex), and `spot`, spot USDC. A perp
-    ///         close adds its realised USD to the first, a token sale its USDC to the second. Nothing else of the
-    ///         vault's moves USDC between them while a closing cost is measured (no funds request, deposit or leader
-    ///         USD move; see OpenVaultQueue._settleCost).
-    function cashParts(uint32[] storage dexes, address[] storage vaults)
-        internal
-        view
-        returns (int256 perp, uint256 spot)
-    {
-        address self = address(this);
-        spot = uint256(PrecompileLib.spotBalance(self, USDC_TOKEN).total) / 100;
-        for (uint256 i = 0; i < dexes.length; i++) {
-            perp += PrecompileLib.accountMarginSummary(dexes[i], self).rawUsd;
-        }
-        for (uint256 i = 0; i < vaults.length; i++) {
-            perp += int256(uint256(PrecompileLib.userVaultEquity(self, vaults[i]).equity));
-        }
-    }
-
     /// @notice What `user` owes HyperCore lending in `token` (token wei; knowledge R2). The precompile fails for an
     ///         account that never used lending (knowledge P6), which means no debt; a failing precompile call uses up
     ///         all the gas it is given (knowledge P3), so it gets a fixed allowance, not the rest of the transaction.
@@ -241,35 +200,11 @@ library CoreValuation {
         return Math.mulDiv(balance, spotPriceE8(spot), 10 ** (spot.weiDecimals + 2));
     }
 
-    /// @notice The value at their oracles of what no sale can take of the tracked spot balances (USDC, 6 decimals): a
-    ///         balance whose whole lots are worth less than the exchange minimum in full (`CoreOrders._sellSpot` sends
-    ///         no order for it), and the sub-lot rest of any other. A withdrawal is priced without it (a leaver can
-    ///         be paid only out of what the vault can sell; it stays with the holders who remain, anyone's gift
-    ///         included), a deposit with it. Zero for a token whose oracle cannot be read, as `spotValue`.
-    function unsellable(TrackedSpot[] storage spots) internal view returns (uint256 sum) {
-        uint256 n = spots.length;
-        for (uint256 i = 0; i < n; i++) {
-            (, uint256 rest) = _spotValues(spots[i]);
-            sum += rest;
-        }
-    }
-
-    /// @notice The two sides of `OpenVault.quotePrices`: `markSkew`'s `up` and `down` over `perps`, with what is
-    ///         `unsellable` of `spots` in `down`.
-    function quoteSkew(uint32[] storage perps, TrackedSpot[] storage spots)
-        external
-        view
-        returns (uint256 up, uint256 down)
-    {
-        uint256 n = perps.length;
-        for (uint256 i = 0; i < n; i++) {
-            (uint256 gapUp, uint256 gapDown,) = _skewOf(perpIndex(perps[i]));
-            up += gapUp;
-            down += gapDown;
-        }
-        down += unsellable(spots);
-    }
-
+    /// @dev The value at their oracles of what no sale can take of the tracked spot balances (USDC, 6 decimals): a
+    ///      balance whose whole lots are worth less than the exchange minimum in full (`CoreOrders._sellSpot` sends no
+    ///      order for it), and the sub-lot rest of any other. A withdrawal is priced without it (`Reading.unsellable`:
+    ///      a leaver can be paid only out of what the vault can sell; it stays with the holders who remain, anyone's
+    ///      gift included), a deposit with it. Zero for a token whose oracle cannot be read, as `spotValue`.
     /// @dev `spotValue` of `spot` and the part of it that is `unsellable`, from one balance read.
     function _spotValues(TrackedSpot memory spot) private view returns (uint256 total, uint256 stuck) {
         if (spot.oracle == 0) return (0, 0);
@@ -335,35 +270,8 @@ library CoreValuation {
         return abi.decode(result, (uint64));
     }
 
-    /// @notice How far the account value (which values every perp position at its mark, knowledge M2) is from the
-    ///         side that is worse for someone entering or leaving, over the perps of `perps` the vault holds: `up` is
-    ///         what valuing longs at max(mark, oracle) and shorts at min(mark, oracle) adds (a deposit's price), `down`
-    ///         what valuing longs at min and shorts at max takes off (a withdrawal's price), both USDC with 6 decimals
-    ///         and never negative. A mark pushed away from the oracle then moves neither price in favour of the person
-    ///         trading shares.
-    ///         From the same reads, for a withdrawal: `closes`, for each position in `perps` order its size (high 128
-    ///         bits, size units) and the raw price its close is banded from (low 128 bits), so the caller sizes its
-    ///         slices as `CoreOrders.closeRound` does (whole size units) once it knows how many shares it burns.
-    /// @dev Size (10^szDecimals units) times a perp price (10^(6 - szDecimals) decimals) is USD with 6 decimals, so the
-    ///      raw values multiply without scaling.
-    function markSkew(uint32[] storage perps)
-        external
-        view
-        returns (uint256 up, uint256 down, uint256[] memory closes)
-    {
-        uint256 n = perps.length;
-        closes = new uint256[](n);
-        for (uint256 i = 0; i < n; i++) {
-            uint256 gapUp;
-            uint256 gapDown;
-            (gapUp, gapDown, closes[i]) = _skewOf(perpIndex(perps[i]));
-            up += gapUp;
-            down += gapDown;
-        }
-    }
-
-    /// @dev One perp of `markSkew`: what the worse side adds for a depositor, takes off for a leaver, and the size and
-    ///      price a close is sized from, packed (0 when flat).
+    /// @dev One perp of `read`: what the worse side adds for a depositor (`up`), takes off for a leaver (`down`), and
+    ///      the size and price a close is sized from, packed (0 when flat).
     function _skewOf(uint32 perp) private view returns (uint256 up, uint256 down, uint256 close) {
         int64 szi = PrecompileLib.position(address(this), perp).szi;
         if (szi == 0) return (0, 0, 0);

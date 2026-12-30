@@ -2,7 +2,6 @@
 pragma solidity 0.8.28;
 
 import {Math} from "@openzeppelin/contracts/utils/math/Math.sol";
-import {SafeCast} from "@openzeppelin/contracts/utils/math/SafeCast.sol";
 
 import {CoreWriterLib} from "@hyper-evm-lib/src/CoreWriterLib.sol";
 import {PrecompileLib} from "@hyper-evm-lib/src/PrecompileLib.sol";
@@ -15,10 +14,12 @@ import {
     HIP3_ASSET_OFFSET,
     MIN_ORDER_USD,
     SPOT_ASSET_OFFSET,
+    SPOT_KEY,
     UNTRACKED_STEP_BPS
 } from "../types/Constants.sol";
-import {CloseArgs, CloseCost, CloseResult, RoundWalk, TrackedSpot} from "../types/VaultTypes.sol";
+import {CloseArgs, CloseResult, RoundWalk, Slice, TrackedSpot} from "../types/VaultTypes.sol";
 import {CoreValuation} from "./CoreValuation.sol";
+import {VaultMath} from "./VaultMath.sol";
 
 /// @title CoreOrders
 /// @notice Orders the vault sends to HyperCore by itself: closing a fraction of positions (for withdrawals and the
@@ -34,6 +35,11 @@ library CoreOrders {
     ///      (a held perp costs four precompile reads, a flat one or a token fewer): with OpenVaultBase.CLOSES_PER_CALL
     ///      orders the call fits a small block whatever the active set holds (test/audit/M9_MarketsFitASmallBlock).
     uint256 internal constant MARKETS_PER_CALL = 16;
+    /// @dev Share of a HyperCore vault's equity an exit leaves in it (see `_exitVault`).
+    uint256 internal constant VAULT_LEAVE_BPS = 10;
+    /// @dev The least an exit leaves in a HyperCore vault (USDC, 6 decimals): a dollar over the $5 HyperCore wants
+    ///      left, for the drift between the block and the transfer (see `_exitVault`).
+    uint256 internal constant MIN_VAULT_LEAVE = 6e6;
 
     /// @notice Strict-mode order check: the limit within `bandBps` of `oracleAsset`'s oracle and, unless the order
     ///         only reduces (`notional` 0), the notional at most `maxNotionalBps` of the NAV. Returns the cap
@@ -48,7 +54,7 @@ library CoreOrders {
     ) external view returns (uint256 maxNotional) {
         if (oracleAsset >= HIP3_ASSET_OFFSET) requireInHip3Band(oracleAsset, limitPx, bandBps);
         else requireInBand(oracleAsset, limitPx, bandBps);
-        maxNotional = nav > 0 ? uint256(nav) * maxNotionalBps / BPS : 0;
+        maxNotional = VaultMath.orderCap(nav, maxNotionalBps);
         if (notional > maxNotional) revert IOpenVault.OrderTooLarge(notional, maxNotional);
     }
 
@@ -80,123 +86,67 @@ library CoreOrders {
         if (limitPx < low || limitPx > high) revert IOpenVault.PriceOutOfBand(limitPx, oraclePx);
     }
 
-    /// @notice Closes `num / den` of the vault's position in perp `asset` with a reduce-only IOC order, at no worse
-    ///         than `bandBps` past both the oracle and the mark price (the NAV values positions at the mark, so the
-    ///         close costs at most `bandBps` of what it was counted at). Returns the notional sent (6 decimals).
-    /// @param need With a value above 0, close at least the exchange minimum (or the whole position if smaller)
-    ///        instead of skipping a slice below it, so a shortfall of a few dollars cannot get stuck
-    ///        (`CloseArgs.need`: the caller passes what is still missing, or type(uint256).max to close everything).
-    /// @param atMark Price off the mark alone: a stopped vault whose closes the oracle kept from filling for long.
-    function closePerp(uint32 asset, uint256 num, uint256 den, uint256 bandBps, uint256 need, bool atMark)
-        external
-        returns (uint256 notional)
-    {
-        (notional,,,) = _closePerp(asset, CloseArgs(num, den, bandBps, need, atMark, 1, 0));
+    /// @notice Closes `c.num / c.den` of the vault's position in perp `asset` with a reduce-only IOC order, at no worse
+    ///         than `c.bandBps` past both the oracle and the mark price (the NAV values positions at the mark, so the
+    ///         close costs at most `c.bandBps` of what it was counted at). Records the order in `sent` when
+    ///         `c.record`. Returns the notional sent (6 decimals).
+    function closePerp(uint32 asset, CloseArgs memory c, Slice[] storage sent) external returns (uint256 notional) {
+        Slice memory s;
+        (notional, s) = _closePerp(asset, c);
+        if (notional != 0 && c.record) sent.push(s);
     }
 
-    /// @notice One call of a closing round (Strict mode) of withdrawal `id`: closes `c.num / c.den` of each perp in
-    ///         `perps`, then sells the same fraction of each spot token in `spots`, in list order, from where the
-    ///         round's last call stopped (`walk`; a round's first call starts at the top). It stops after its `c.max`-th
-    ///         order or once it has looked at MARKETS_PER_CALL markets and records where (`walk`, one storage write
-    ///         per call); a market with nothing to send (flat, empty, or a slice under the exchange minimum) costs its
-    ///         reads and no order. A slice under the minimum is grown to it only while the round's orders so far
-    ///         (`walk.sent`, over all its calls) are short of `c.need` (review 6: a retry round for a shortfall of a
-    ///         few USD grows one slice, not one of every asset), and only from walk index (`c.round` − 2) mod the
-    ///         markets walked on (review 7: the asset first in line changes every round, so one whose grown slice
-    ///         never fills does not hold a shortfall another could pay). The caller keeps one round partly sent at a time and
-    ///         `prune` waits for it, so the lists only grow meanwhile and each market is walked once. For each market it sends an order to it adds
-    ///         what the order adds at this block's prices (`expected`; token sales also to `sold`) and swaps, in
-    ///         `positions`, the hash of what the market holds now for what it holds once the order fills (the vault
-    ///         records the hash of every position and balance at the baseline, so a fill of anything else between
-    ///         the baseline and the walk still shows at the settlement), so a round spread over calls is measured as
-    ///         one: when `measured` (a first round being measured) it adds them to `hold`, counts a call that sent in
-    ///         `hold.closeSends` (OpenVaultBase.closeSends at the baseline plus the round's sending calls, as the vault
-    ///         counts each of them once: any other close since leaves the vault's count ahead) and, once the round is
-    ///         out, records its last block (`sentBlock`; 0 if no call sent anything: nothing to charge).
+    /// @notice `closePerp` without a record (the stop).
+    function closePerp(uint32 asset, CloseArgs memory c) external returns (uint256 notional) {
+        (notional,) = _closePerp(asset, c);
+    }
+
+    /// @notice One call of a withdrawal's closing round (Strict mode): closes `c.num / c.den` of each perp in `perps`,
+    ///         then sells the same fraction of each spot token in `spots`, in list order, from where the round's last
+    ///         call stopped (`walk`; a round's first call starts at the top). It stops after its `c.max`-th order or
+    ///         once it has looked at MARKETS_PER_CALL markets and records where (`walk`, one storage write per call);
+    ///         a market with nothing to send (flat, empty, or a slice under the exchange minimum) costs its reads and
+    ///         no order. The caller keeps one round partly sent at a time and `prune` waits for it, so the lists only
+    ///         grow meanwhile and each market is walked once. Every order sent is recorded in `sent` (what the
+    ///         withdrawal's resolution compares with the positions once the orders have landed).
     function closeRound(
         uint32[] storage perps,
         TrackedSpot[] storage spots,
         RoundWalk storage walk,
         uint256 id,
         CloseArgs memory c,
-        CloseCost storage hold,
-        bool measured
+        Slice[] storage sent
     ) external returns (CloseResult memory r) {
-        r = _closeRound(perps, spots, walk, id, c);
-        if (!measured) return r;
-        hold.expected += SafeCast.toInt128(r.expected);
-        hold.sold += SafeCast.toUint120(r.sold);
-        unchecked {
-            hold.positions = bytes32(uint256(hold.positions) + uint256(r.positions));
-        }
-        if (r.sent) (hold.sent, hold.closeSends) = (true, hold.closeSends + 1);
-        if (r.perpSent) hold.perpSent = true;
-        // Out in full: measured from the next block on.
-        if (r.done) hold.sentBlock = hold.sent ? uint64(block.number) : 0;
-    }
-
-    function _closeRound(
-        uint32[] storage perps,
-        TrackedSpot[] storage spots,
-        RoundWalk storage walk,
-        uint256 id,
-        CloseArgs memory c
-    ) private returns (CloseResult memory r) {
         RoundWalk memory w = walk;
         bool resumed = w.id != 0;
-        if (w.id != id + 1) (w.id, w.perps, w.spots, w.sent) = (uint128(id + 1), 0, 0, 0);
-        // What the round still has to send: its need less what its earlier calls sent. Slices under the minimum are
-        // grown to it from walk index `from` on (review 7: it rotates with the round, so an asset whose grown slice
-        // never fills does not take the need every round while an asset behind it could pay).
-        uint256 need = _left(c.need, w.sent);
-        uint256 from = _growFrom(c.round, perps.length + spots.length);
+        if (w.id != id + 1) (w.id, w.perps, w.spots) = (uint128(id + 1), 0, 0);
         uint256 left = c.max;
         uint256 looks = MARKETS_PER_CALL;
         for (uint256 n = perps.length; w.perps < n; w.perps++) {
             if (left == 0 || looks == 0) return _pause(walk, w, r);
             looks--;
-            uint32 asset = perps[w.perps];
-            c.need = w.perps >= from ? need : 0;
-            (uint256 part, int256 gain, int64 size, int64 before) = _closePerp(asset, c);
+            (uint256 part, Slice memory s) = _closePerp(perps[w.perps], c);
             if (part != 0) {
                 left--;
-                (w.sent, need) = (_add(w.sent, part), _left(need, part));
-                (r.sent, r.perpSent) = (true, true);
-                // What its order moves: the position it read now for the one it leaves.
-                unchecked {
-                    r.positions =
-                        bytes32(uint256(r.positions) + _positionKey(asset, size) - _positionKey(asset, before));
-                }
+                sent.push(s);
             }
             r.notional += part;
-            r.expected += gain;
         }
         for (uint256 n = spots.length; w.spots < n; w.spots++) {
             if (left == 0 || looks == 0) return _pause(walk, w, r);
             looks--;
-            TrackedSpot memory spot = spots[w.spots];
-            c.need = perps.length + w.spots >= from ? need : 0;
-            (uint256 part, uint64 balance, uint64 before) = _sellSpot(spot, c, 0);
+            (uint256 part, Slice memory s) = _sellSpot(spots[w.spots], c, 0);
             if (part != 0) {
                 left--;
-                (w.sent, need) = (_add(w.sent, part), _left(need, part));
-                r.sent = true;
-                uint32 market = uint32(SPOT_ASSET_OFFSET + spot.spotIndex);
-                unchecked {
-                    r.positions =
-                        bytes32(uint256(r.positions) + _balanceKey(market, balance) - _balanceKey(market, before));
-                }
+                sent.push(s);
             }
             r.notional += part;
-            // A sale at the oracle adds its notional to spot USDC.
-            r.expected += int256(part);
-            r.sold += part;
         }
-        if (resumed) _record(walk, RoundWalk(0, 0, 0, 0));
+        if (resumed) _record(walk, RoundWalk(0, 0, 0));
         r.done = true;
     }
 
-    /// @dev Records where a closing round stopped, and what it sent so far, for its next call.
+    /// @dev Records where a closing round stopped, for its next call.
     function _pause(RoundWalk storage walk, RoundWalk memory w, CloseResult memory r)
         private
         returns (CloseResult memory)
@@ -207,46 +157,7 @@ library CoreOrders {
 
     /// @dev Writes `w` to `walk` (one slot).
     function _record(RoundWalk storage walk, RoundWalk memory w) private {
-        (walk.id, walk.perps, walk.spots, walk.sent) = (w.id, w.perps, w.spots, w.sent);
-    }
-
-    /// @dev `sent` plus `notional` (6 decimals), saturating at the field's size.
-    function _add(uint64 sent, uint256 notional) private pure returns (uint64) {
-        return uint64(Math.min(uint256(sent) + notional, type(uint64).max));
-    }
-
-    /// @dev What is left of `need` after `sent` (0 once covered).
-    function _left(uint256 need, uint256 sent) private pure returns (uint256) {
-        return need > sent ? need - sent : 0;
-    }
-
-    /// @dev Walk index (perps, then tokens) a retry round's growth of slices under the minimum starts at: the first
-    ///      retry round (2) at the top, each later round one further, round about the `n` markets walked. 0 for a
-    ///      first round and the stop (`round` 0 or 1), which grow nothing or everything.
-    function _growFrom(uint256 round, uint256 n) private pure returns (uint256) {
-        return round > 1 && n != 0 ? (round - 2) % n : 0;
-    }
-
-    /// @notice Whether market `asset` (spot tokens as 10000 + spot index) has been walked in the round withdrawal `id`
-    ///         has partly sent (`walk`; false for any other withdrawal).
-    function walked(
-        uint32[] storage perps,
-        TrackedSpot[] storage spots,
-        RoundWalk storage walk,
-        uint256 id,
-        uint32 asset
-    ) external view returns (bool) {
-        if (walk.id != id + 1) return false;
-        if (asset >= SPOT_ASSET_OFFSET && asset < HIP3_ASSET_OFFSET) {
-            for (uint256 i = 0; i < walk.spots; i++) {
-                if (SPOT_ASSET_OFFSET + spots[i].spotIndex == asset) return true;
-            }
-            return false;
-        }
-        for (uint256 i = 0; i < walk.perps; i++) {
-            if (perps[i] == asset) return true;
-        }
-        return false;
+        (walk.id, walk.perps, walk.spots) = (w.id, w.perps, w.spots);
     }
 
     /// @notice One step of the stop (Strict mode): closes all of each perp in `perps` and sells all of each spot token
@@ -271,8 +182,8 @@ library CoreOrders {
             if (!_due(closedAt, asset, delay)) continue;
             if (left == 0 || looks == 0) return (notional, stepped);
             looks--;
-            (uint256 part,,,) = _closePerp(asset, c);
-            if (part != 0) (left, c.need) = (left - 1, _left(c.need, part));
+            (uint256 part,) = _closePerp(asset, c);
+            if (part != 0) left--;
             closedAt[asset] = uint64(block.timestamp);
             stepped = true;
             notional += part;
@@ -284,8 +195,8 @@ library CoreOrders {
             if (!_due(closedAt, asset, delay)) continue;
             if (left == 0 || looks == 0) return (notional, stepped);
             looks--;
-            (uint256 part,,) = _sellSpot(spot, c, 0);
-            if (part != 0) (left, c.need) = (left - 1, _left(c.need, part));
+            (uint256 part,) = _sellSpot(spot, c, 0);
+            if (part != 0) left--;
             closedAt[asset] = uint64(block.timestamp);
             stepped = true;
             notional += part;
@@ -298,44 +209,24 @@ library CoreOrders {
         return last == 0 || block.timestamp >= last + delay;
     }
 
-    /// @notice Sum of hashes of every perp position in `perps` and every balance of the tokens in `spots` now,
-    ///         comparable with the sum of `closeRound`'s over a round.
-    function positionsHash(uint32[] storage perps, TrackedSpot[] storage spots)
-        external
-        view
-        returns (bytes32 positions)
-    {
-        uint256 sum;
-        uint256 n = perps.length;
+    /// @notice What filled of the orders in `sent` (USDC, 6 decimals), read from the positions and balances now: each
+    ///         slice counts the part of its `part` its position or balance fell by since `before` (see
+    ///         VaultMath.filledOf), and `total` is what they sent. A withdrawal's resolution compares the two.
+    function filled(Slice[] storage sent) external view returns (uint256 filledNotional, uint256 total) {
+        uint256 n = sent.length;
         for (uint256 i = 0; i < n; i++) {
-            uint32 asset = perps[i];
-            uint256 key = _positionKey(asset, PrecompileLib.position(address(this), CoreValuation.perpIndex(asset)).szi);
-            unchecked {
-                sum += key;
-            }
+            Slice memory s = sent[i];
+            uint64 now_ = s.key & SPOT_KEY != 0
+                ? PrecompileLib.spotBalance(address(this), uint64(s.key ^ SPOT_KEY)).total
+                : _size(PrecompileLib.position(address(this), CoreValuation.perpIndex(uint32(s.key))).szi);
+            filledNotional += VaultMath.filledOf(s.before, s.part, now_, s.notional);
+            total += s.notional;
         }
-        n = spots.length;
-        for (uint256 i = 0; i < n; i++) {
-            TrackedSpot memory spot = spots[i];
-            uint256 key = _balanceKey(
-                uint32(SPOT_ASSET_OFFSET + spot.spotIndex), PrecompileLib.spotBalance(address(this), spot.token).total
-            );
-            unchecked {
-                sum += key;
-            }
-        }
-        positions = bytes32(sum);
     }
 
-    /// @dev Summand of position `size` of `asset` in a positions hash. A sum, so the order of the list does not
-    ///      matter, and a flat position adds nothing, so neither does pruning one (`prune` takes only flat markets).
-    function _positionKey(uint32 asset, int64 size) private pure returns (uint256) {
-        return size == 0 ? 0 : uint256(keccak256(abi.encode(asset, size)));
-    }
-
-    /// @dev Summand of token balance `balance` (wei) of spot market `asset` in a positions hash, as `_positionKey`.
-    function _balanceKey(uint32 asset, uint64 balance) private pure returns (uint256) {
-        return balance == 0 ? 0 : uint256(keccak256(abi.encode(asset, balance)));
+    /// @dev Unsigned size of a position.
+    function _size(int64 szi) private pure returns (uint64) {
+        return uint64(szi < 0 ? -szi : szi);
     }
 
     /// @notice Withdraws `num / den` of the unlocked equity in each HyperCore vault of `vaults`.
@@ -351,37 +242,29 @@ library CoreOrders {
 
     /// @dev Closes `c.num / c.den` of the position in perp `asset` (see `closePerp`).
     /// @return notional Notional sent (6 decimals; 0 when flat or the slice is skipped under the exchange minimum).
-    /// @return expected Realised USD it adds at the mark: + for a sale, - for a buy.
-    /// @return left Position size once it fills (the size now if nothing is sent).
-    /// @return before Position size now (as of the block's start).
-    function _closePerp(uint32 asset, CloseArgs memory c)
-        private
-        returns (uint256 notional, int256 expected, int64 left, int64 before)
-    {
+    /// @return s The order as a `Slice` (the position before, the part closed, the notional).
+    function _closePerp(uint32 asset, CloseArgs memory c) private returns (uint256 notional, Slice memory s) {
         uint32 perp = CoreValuation.perpIndex(asset);
-        left = PrecompileLib.position(address(this), perp).szi;
-        before = left;
-        if (left == 0) return (0, 0, 0, 0);
+        int64 szi = PrecompileLib.position(address(this), perp).szi;
+        if (szi == 0) return (0, s);
         uint8 szDecimals = PrecompileLib.perpAssetInfo(perp).szDecimals;
         // Mark and oracle have 6 - szDecimals decimals; × 10^(2 + szDecimals) gives 1e8 × price.
         uint256 markPx = uint256(PrecompileLib.markPx(perp)) * 10 ** (2 + szDecimals);
-        // A long is closed by selling, no lower than the higher of oracle and mark minus the band; a short (left < 0)
+        // A long is closed by selling, no lower than the higher of oracle and mark minus the band; a short (szi < 0)
         // by buying, no higher than the lower of the two plus the band.
         uint256 ref = markPx;
         if (!c.atMark) {
             uint256 oraclePx = uint256(PrecompileLib.oraclePx(perp)) * 10 ** (2 + szDecimals);
-            ref = left < 0 ? Math.min(oraclePx, markPx) : Math.max(oraclePx, markPx);
+            ref = szi < 0 ? Math.min(oraclePx, markPx) : Math.max(oraclePx, markPx);
         }
+        uint64 size = _size(szi);
         uint256 part;
-        (part, notional) =
-            _slice(uint256(uint64(left < 0 ? -left : left)), c.num, c.den, ref, 10 ** szDecimals * 100, c.need != 0);
-        if (part == 0) return (0, 0, left, before);
+        (part, notional) = VaultMath.slice(size, c.num, c.den, ref, 10 ** szDecimals * 100, c.grow);
+        if (part == 0) return (0, s);
         _sendClose(
-            asset, left < 0, left < 0 ? ref * (BPS + c.bandBps) / BPS : ref * (BPS - c.bandBps) / BPS, part, szDecimals
+            asset, szi < 0, szi < 0 ? ref * (BPS + c.bandBps) / BPS : ref * (BPS - c.bandBps) / BPS, part, szDecimals
         );
-        // The NAV valued the position at the mark (knowledge M2): selling at it adds part × mark to realised USD.
-        int256 value = int256(Math.mulDiv(part, markPx, 10 ** szDecimals * 100));
-        (expected, left) = left < 0 ? (-value, left + int64(uint64(part))) : (value, left - int64(uint64(part)));
+        s = Slice(asset, size, uint64(part), uint64(notional));
     }
 
     /// @dev Sends a reduce-only IOC for `part` (size units) of perp `asset` at no worse than `limit` (1e8 × price).
@@ -397,24 +280,32 @@ library CoreOrders {
         );
     }
 
-    /// @notice Sells `num / den` of every tracked spot balance (at no less than `bandBps` below its price; a slice
-    ///         under the exchange minimum grown to it while the sales so far are short of `need`, see `_sellSpot` and
-    ///         `CloseArgs.need`) and withdraws the same fraction of unlocked HyperCore vault equity. Returns the spot
-    ///         notional sent.
-    function closeRest(
-        TrackedSpot[] storage spots,
-        address[] storage vaults,
-        uint256 num,
-        uint256 den,
-        uint256 bandBps,
-        uint256 need
-    ) external returns (uint256 notional) {
-        CloseArgs memory c = CloseArgs(num, den, bandBps, need, false, 0, 0);
+    /// @notice Sells `c.num / c.den` of every tracked spot balance (at no less than `c.bandBps` below its price; a
+    ///         slice under the exchange minimum grown to it with `c.grow`, see `_sellSpot`), recording each sale in
+    ///         `sent` when `c.record`, and withdraws the same fraction of unlocked HyperCore vault equity. Returns the
+    ///         spot notional sent.
+    function closeRest(TrackedSpot[] storage spots, address[] storage vaults, CloseArgs memory c, Slice[] storage sent)
+        external
+        returns (uint256 notional)
+    {
         for (uint256 i = 0; i < spots.length; i++) {
-            (uint256 part,,) = _sellSpot(spots[i], c, 0);
-            (notional, c.need) = (notional + part, _left(c.need, part));
+            (uint256 part, Slice memory s) = _sellSpot(spots[i], c, 0);
+            if (part != 0 && c.record) sent.push(s);
+            notional += part;
         }
-        _exitVaults(vaults, num, den);
+        _exitVaults(vaults, c.num, c.den);
+    }
+
+    /// @notice `closeRest` without a record (the stop).
+    function closeRest(TrackedSpot[] storage spots, address[] storage vaults, CloseArgs memory c)
+        external
+        returns (uint256 notional)
+    {
+        for (uint256 i = 0; i < spots.length; i++) {
+            (uint256 part,) = _sellSpot(spots[i], c, 0);
+            notional += part;
+        }
+        _exitVaults(vaults, c.num, c.den);
     }
 
     /// @notice Rounds a price (1e8 × human) to a valid HyperCore tick: at most 5 significant figures and at most
@@ -426,21 +317,6 @@ library CoreOrders {
         uint256 rounded = pxE8 / unit * unit;
         if (up && rounded < pxE8) rounded += unit;
         return uint64(rounded);
-    }
-
-    /// @dev `num / den` of a position of `size`, and its notional (part × px / unit = USD with 6 decimals). A slice
-    ///      below the exchange minimum is dropped, or with `atLeastMinimum` grown to it (at most the whole position).
-    function _slice(uint256 size, uint256 num, uint256 den, uint256 px, uint256 unit, bool atLeastMinimum)
-        private
-        pure
-        returns (uint256 part, uint256 notional)
-    {
-        part = Math.min(Math.mulDiv(size, num, den), size);
-        notional = Math.mulDiv(part, px, unit);
-        if (notional >= MIN_ORDER_USD) return (part, notional);
-        if (!atLeastMinimum) return (0, 0);
-        part = Math.min(Math.mulDiv(MIN_ORDER_USD, unit, px, Math.Rounding.Ceil), size);
-        notional = Math.mulDiv(part, px, unit);
     }
 
     /// @notice `OpenVault.sellUntrackedSpot`: sells UNTRACKED_STEP_BPS of spot token `token` (market `spotIndex`) on
@@ -499,42 +375,36 @@ library CoreOrders {
         uint256 px = PrecompileLib.normalizedSpotPx(spotIndex);
         if (px > peakPx[token]) peakPx[token] = px;
         PrecompileLib.TokenInfo memory info = PrecompileLib.tokenInfo(token);
-        (notional,,) = _sellSpot(
+        (notional,) = _sellSpot(
             TrackedSpot(token, spotIndex, 0, info.szDecimals, info.weiDecimals),
-            CloseArgs(num, den, bandBps, 0, false, 0, 0),
+            CloseArgs(num, den, bandBps, false, false, 0, false),
             peakPx[token]
         );
     }
 
     /// @dev Sells `c.num / c.den` of `spot`'s balance in whole lots at no less than `c.bandBps` under its price. A
-    ///      slice under the exchange minimum is skipped, or while the round still has notional to send (`c.need`, a
-    ///      retry round, as `_slice` does for a perp) grown to the minimum in whole lots, at most the
-    ///      balance's whole lots; a balance whose whole lots are worth less than the minimum sends nothing either way
-    ///      (`CoreValuation.unsellable`: no order can take it). Review 4's residual: without the growth a shortfall
-    ///      under 10 USD against a sellable token balance (a first round's IOC sale that did not fill) sent nothing
-    ///      round after round, until the leader's own sale or the overdue stop.
+    ///      slice under the exchange minimum is skipped, or with `c.grow` (the stop) grown to the minimum in whole
+    ///      lots, at most the balance's whole lots; a balance whose whole lots are worth less than the minimum sends
+    ///      nothing either way (`CoreValuation` `unsellable`: no order can take it).
     /// @param floorPx Price (1e8 × USD) the limit is banded under when above the token's price now.
     /// @return notional Notional sent (6 decimals), at the token's price.
-    /// @return left The token balance (wei) once the sale fills in full (the balance now if nothing is sent).
-    /// @return before The token balance now (wei, as of the block's start).
+    /// @return s The sale as a `Slice` (the balance before, in wei, the part sold, the notional).
     function _sellSpot(TrackedSpot memory spot, CloseArgs memory c, uint256 floorPx)
         private
-        returns (uint256 notional, uint64 left, uint64 before)
+        returns (uint256 notional, Slice memory s)
     {
-        left = PrecompileLib.spotBalance(address(this), spot.token).total;
-        before = left;
-        if (left == 0) return (0, 0, 0);
-        bool grow = c.need != 0;
-        uint256 part = _wholeLots(spot, Math.min(Math.mulDiv(left, c.num, c.den), left));
-        if (part == 0 && !grow) return (0, left, before);
+        uint64 balance = PrecompileLib.spotBalance(address(this), spot.token).total;
+        if (balance == 0) return (0, s);
+        uint256 part = _wholeLots(spot, Math.min(Math.mulDiv(balance, c.num, c.den), balance));
+        if (part == 0 && !c.grow) return (0, s);
 
         // No price (the oracle cannot be read): nothing is sold, as nothing is valued.
         uint256 px = Math.max(CoreValuation.spotPriceE8(spot), floorPx);
-        if (px == 0) return (0, left, before);
-        (part, notional) = _spotSlice(spot, part, left, px, grow);
-        if (part == 0) return (0, left, before);
+        if (px == 0) return (0, s);
+        (part, notional) = _spotSlice(spot, part, balance, px, c.grow);
+        if (part == 0) return (0, s);
         _sendSale(spot, px * (BPS - c.bandBps) / BPS, part);
-        left -= uint64(part);
+        s = Slice(SPOT_KEY | spot.token, balance, uint64(part), uint64(notional));
     }
 
     /// @dev `wei_` rounded down to whole lots (10^(weiDecimals - szDecimals) wei) of `spot`'s token.
@@ -577,12 +447,21 @@ library CoreOrders {
         );
     }
 
-    /// @dev Withdraws `num / den` of the vault's unlocked equity in HyperCore vault `vault` (to its perp balance).
+    /// @dev Withdraws `num / den` of the vault's unlocked equity in HyperCore vault `vault` (to its perp balance),
+    ///      leaving at least VAULT_LEAVE_BPS of it or MIN_VAULT_LEAVE: HyperCore runs the transfer about 4 s after
+    ///      the block and refuses one above the equity of that moment, or one that leaves between nothing and $5
+    ///      (knowledge V6, V7: an exit of the exact equity was refused 12 times of 12), while a vault with positions
+    ///      moves its equity every second (review 10, R10-2: a stopped vault's exit never ran, and `distribute` stayed
+    ///      at `PositionsOpen`). What stays is under the exchange minimum after a step or two (0.1% of 100,000 is 100,
+    ///      the next step leaves 6), so the distribution starts; the last few USD stay in the vault.
     function _exitVault(address vault, uint256 num, uint256 den) private {
         PrecompileLib.UserVaultEquity memory equity = PrecompileLib.userVaultEquity(address(this), vault);
         // Locked equity (e.g. HLP for 4 days after a deposit) stays; it is paid from free margin instead.
         if (equity.equity == 0 || uint64(block.timestamp) * 1000 <= equity.lockedUntilTimestamp) return;
-        uint256 part = Math.min(Math.mulDiv(equity.equity, num, den), equity.equity);
+        uint256 total = equity.equity;
+        uint256 part = Math.min(Math.mulDiv(total, num, den), total);
+        uint256 leave = Math.max(total * VAULT_LEAVE_BPS / BPS, MIN_VAULT_LEAVE);
+        if (part + leave > total) part = total > leave ? total - leave : 0;
         if (part == 0) return;
         CoreWriterLib.vaultTransfer(vault, false, uint64(part));
     }

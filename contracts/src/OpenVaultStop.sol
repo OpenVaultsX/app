@@ -12,7 +12,8 @@ import {IPlatformBuilder, ISpotAllowlist} from "./interfaces/IOpenVault.sol";
 import {CoreOrders} from "./libraries/CoreOrders.sol";
 import {CoreRecovery} from "./libraries/CoreRecovery.sol";
 import {CoreValuation} from "./libraries/CoreValuation.sol";
-import {AssetState, CloseArgs, TrackedSpot, TradingMode, Withdrawal} from "./types/VaultTypes.sol";
+import {VaultMath} from "./libraries/VaultMath.sol";
+import {AssetState, CloseArgs, Reading, Side, TrackedSpot, TradingMode, Withdrawal} from "./types/VaultTypes.sol";
 
 import {OpenVaultBase} from "./OpenVaultBase.sol";
 
@@ -57,12 +58,16 @@ contract OpenVaultStop is OpenVaultBase {
     /// @dev Whether the drawdown has been seen continuously for PRICE_CONFIRM_DELAY: anyone's sightings (this call)
     ///      must follow each other within PRICE_CONFIRM_DELAY / 4, otherwise nobody saw the price stay down and the
     ///      confirmation starts again. Calls that see the price back above the limit `coreCreditBlocks` apart forget
-    ///      the drawdown, so a lift for a moment cannot; with none seen, it reverts.
+    ///      the drawdown, so a lift for a moment cannot; with none seen, it reverts. The price read is the entry side
+    ///      (held perps at the side of mark and oracle worth more) against a checkpoint taken at the exit side: a mark
+    ///      pushed down for a block cannot start a sighting, nor one pushed up raise the checkpoint (outside finding
+    ///      #15). A landed deposit is settled first, so a loss cannot make the price count it again (see `prune`).
     function _drawdownConfirmed() internal returns (bool) {
-        // A landed deposit is settled first, so a loss cannot make the price count it again (see `prune`).
-        _settleInFlight();
-        uint256 price = _livePrice();
-        if (!_belowDrawdown(price)) {
+        Reading memory r = _read();
+        _settleAt(r.core);
+        VaultMath.Assets memory a = _assetsOf(r);
+        uint256 price = _priceOf(_valueAt(a, Side.Entry), a.supply);
+        if (!VaultMath.belowDrawdown(price, checkpointPrice, peakPrice, maxDrawdownBps)) {
             if (drawdownSeenAt == 0) revert EmergencyConditionNotMet();
             uint64 first = drawdownClearBlock;
             if (first == 0) {
@@ -81,15 +86,16 @@ contract OpenVaultStop is OpenVaultBase {
         return block.timestamp >= drawdownSeenAt + PRICE_CONFIRM_DELAY;
     }
 
-    /// @dev Withdrawal `id` waited WITHDRAWAL_GRACE, and neither HyperEVM nor free USDC on HyperCore can pay it and
-    ///      every one before it, and it tried to close (or there are no perp positions to close): a request that
-    ///      lists no markets cannot stop the vault. (Paying is open to anyone, so an unclaimed payout is not overdue.)
+    /// @dev Withdrawal `id` waited WITHDRAWAL_GRACE, is resolved (its closes landed and were read: one whose own band
+    ///      kept them from filling was cancelled, so it never counts as stuck; one still unpaid is short of USDC the
+    ///      vault cannot free), tried to close (its round sent an order, or there was no perp position to close: a
+    ///      request that listed no market cannot stop the vault), and neither HyperEVM nor free USDC on HyperCore can
+    ///      pay it and every one before it. (Paying is open to anyone, so an unclaimed payout is not overdue.)
     function _overdue(uint256 id) internal view returns (bool) {
         if (id >= nextWithdrawalId) return false;
         Withdrawal storage request = withdrawals[id];
-        if (request.owner == address(0) || request.paid) return false;
+        if (request.owner == address(0) || request.paid || !request.resolved || !request.tried) return false;
         if (block.timestamp < request.requestedAt + WITHDRAWAL_GRACE) return false;
-        if (!request.tried && CoreValuation.perpNotional(_perpDexes) > 0) return false;
         return request.cumAssets - cumPaid > _freeCash();
     }
 
@@ -122,7 +128,7 @@ contract OpenVaultStop is OpenVaultBase {
                 _trackedSpots,
                 emergencyClosedAt,
                 EMERGENCY_STEP_DELAY,
-                CloseArgs(BPS, BPS, band, type(uint256).max, atMark, CLOSES_PER_CALL, 0)
+                CloseArgs(BPS, BPS, band, true, atMark, CLOSES_PER_CALL, false)
             );
             if (rest) CoreOrders.exitVaults(_coreVaults, BPS, BPS);
         } else {
@@ -133,17 +139,19 @@ contract OpenVaultStop is OpenVaultBase {
                 uint64 last = emergencyClosedAt[asset];
                 if (last != 0 && block.timestamp < last + EMERGENCY_STEP_DELAY) continue;
                 emergencyClosedAt[asset] = uint64(block.timestamp);
-                closed += CoreOrders.closePerp(asset, BPS, BPS, band, type(uint256).max, atMark);
+                closed += CoreOrders.closePerp(asset, CloseArgs(BPS, BPS, band, true, atMark, 1, false));
                 stepped = true;
             }
-            if (rest) closed += CoreOrders.closeRest(_trackedSpots, _coreVaults, BPS, BPS, band, type(uint256).max);
+            if (rest) {
+                closed += CoreOrders.closeRest(
+                    _trackedSpots, _coreVaults, CloseArgs(BPS, BPS, band, true, false, 0, false)
+                );
+            }
         }
         if (rest) {
             lastEmergencyCloseAt = uint64(block.timestamp);
             stepped = true;
         }
-        closeSends++;
-        lastCloseBlock = uint64(block.number);
         emit EmergencyCloseStep(msg.sender, closed, band);
     }
 
@@ -151,10 +159,9 @@ contract OpenVaultStop is OpenVaultBase {
     function reactivate(uint32 asset) external nonReentrant {
         if (mode != TradingMode.Strict) revert WrongMode();
         if (!isMarket[asset]) revert MarketNotAllowed(asset);
-        // A closing-cost measurement compares every active position and balance: one added meanwhile would spoil it,
-        // so it waits a few blocks for the measurement to settle (after a stop it never waits). So does a deposit
-        // HyperCore does not show yet: its landing is judged by the value the NAV reads (`_inFlight`).
-        if ((_measuring != 0 && !emergency) || _settleInFlight()) revert NotReady(block.number + 1);
+        // Not while a deposit HyperCore does not show yet is in flight: its landing is judged by the value the NAV
+        // reads (`_inFlight`), which this would add to.
+        if (_settle()) revert NotReady(block.number + 1);
         // Past MAX_ACTIVE and after a stop too: a position the walks do not read must never stay so.
         if (_isSpotAsset(asset)) {
             // A listed token holding at least the exchange minimum off the tracked list (a buy that filled after
@@ -167,7 +174,7 @@ contract OpenVaultStop is OpenVaultBase {
             uint256 value = CoreValuation.spotValue(spot);
             if (state.active || value < DUST_USD) revert NothingToClose();
             if (_active.length + _trackedSpots.length >= MAX_ACTIVE) {
-                int256 nav = _netAssets();
+                int256 nav = _navAt(_coreValue());
                 if (nav > 0 && value * BPS < uint256(nav) * REACTIVATE_PAST_MAX_BPS) revert TooManyOpen(MAX_ACTIVE);
             }
             state.active = true;
@@ -190,7 +197,7 @@ contract OpenVaultStop is OpenVaultBase {
         if (mode != TradingMode.Strict) revert WrongMode();
         // A deposit HyperCore shows by now is settled first: dust leaving the NAV must not make it read as unseen
         // again (`_inFlight` needs the value up by all of it).
-        _settleInFlight();
+        _settle();
         AssetState storage state = _assetState[asset];
         bool pruned;
         // Never shorter than PRUNE_FLOOR_BLOCKS, whatever the platform parameter.
@@ -201,9 +208,6 @@ contract OpenVaultStop is OpenVaultBase {
             // Nor while a closing round is partly sent: its next call goes on by list position (anyone can send it).
             if (state.resting != 0 || block.number <= state.orderBlock + window || _walk.id != 0) revert CannotPrune();
             if (_isSpotAsset(asset)) {
-                // A token pruned with dust left would change the balances a closing-cost measurement compares (a
-                // flat perp adds nothing to them), so tokens wait for it to settle.
-                if (_measuring != 0) revert CannotPrune();
                 // USDC on hold is what the vault's resting spot buys lock (perp margin not included; the owner's
                 // fact, see SECURITY_REVIEW H-2): while any rests, a cancel may have failed (W6, W8) and its fill
                 // would land on a token the NAV no longer reads, so no token leaves. The token's own hold (a resting
@@ -221,10 +225,9 @@ contract OpenVaultStop is OpenVaultBase {
         }
         if (asset >= HIP3_ASSET_OFFSET) {
             // The dex of a HIP-3 market goes too once no perp of it is active and no USDC move is on its way; dust may
-            // stay (anyone can send USDC there) and `recover` can bring it back once the dex is off the list. Not
-            // while a closing cost is measured: the measured USD is read over the dexes on the list.
+            // stay (anyone can send USDC there) and `recover` can bring it back once the dex is off the list.
             uint32 dex = _dexOf(asset);
-            if (_activeOnDex[dex] == 0 && block.number > _dexMovedBlock[dex] + window && _measuring == 0) {
+            if (_activeOnDex[dex] == 0 && block.number > _dexMovedBlock[dex] + window) {
                 if (CoreValuation.removeDex(_perpDexes, _isPerpDex, dex, DUST_USD)) pruned = true;
             }
         }
@@ -329,8 +332,8 @@ contract OpenVaultStop is OpenVaultBase {
 
     /// @dev See OpenVault.recover.
     function recover(uint8 kind, bytes calldata args) external nonReentrant whenActivated {
-        // Money moved in from places the NAV does not read would add to what an unseen deposit or a closing-cost
-        // measurement is judged by: it waits for both.
+        // Money moved in from places the NAV does not read would add to what an unseen deposit is judged by: it
+        // waits for it.
         _whenListsFixed();
         bool keyOnly = CoreRecovery.recover(kind, args, _coreVaults, _perpDexes);
         // Only the API key can put money there: in Agent mode that ends its access, so it cannot park the money
