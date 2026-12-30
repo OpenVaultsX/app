@@ -5,6 +5,7 @@ import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
 import {Math} from "@openzeppelin/contracts/utils/math/Math.sol";
 import {Test} from "forge-std/Test.sol";
 import {Vm, VmSafe} from "forge-std/Vm.sol";
+import {console} from "forge-std/console.sol";
 
 import {PrecompileLib} from "@hyper-evm-lib/src/PrecompileLib.sol";
 import {HLConstants} from "@hyper-evm-lib/src/common/HLConstants.sol";
@@ -207,6 +208,9 @@ contract StrictRandomHandler is Test {
     /// @dev The last block a token was given to the vault in: a sale's fill read from the balance cannot be told
     ///      from a gift of the same token landing after the round's first send.
     mapping(uint64 token => uint256) internal tokenGiftBlock;
+    /// @dev The last block the vault's positions were liquidated in: a fill read from the positions cannot be told
+    ///      from a liquidation landing after the round's first send.
+    uint256 internal lastLiquidationBlock;
     uint256 public hiddenSeen;
     uint256 public reactivations;
     uint256 public prunes;
@@ -1076,6 +1080,7 @@ contract StrictRandomHandler is Test {
     function _checkFill(uint256 id, uint256 filledBps) internal {
         uint256 want = (id << 32) | 1;
         uint256 n = writer.orderCount();
+        uint16 band = vault.withdrawal(id).maxSlippageBps;
         uint256 sent;
         uint256 filled;
         uint256 firstBlock = type(uint256).max;
@@ -1085,11 +1090,39 @@ contract StrictRandomHandler is Test {
             if (o.sentBlock < firstBlock) firstBlock = o.sentBlock;
             uint256 notional = uint256(o.sz) * closeRef[i];
             sent += notional;
-            // A perp fill is recorded in size units (10^szDecimals a coin), the order's size in 1e8 a coin.
+            // A perp fill is recorded in size units (10^szDecimals a coin), the order's size in 1e8 a coin. A perp
+            // whose reference now (the worse side for the close) is outside the withdrawal's band from the one the
+            // close was sent at counts as unfilled, as the contract reads it (R11-5).
             uint256 unit = o.asset < SPOT_ASSET_OFFSET ? 10 ** (8 - PrecompileLib.perpAssetInfo(o.asset).szDecimals) : 1;
+            if (o.asset < SPOT_ASSET_OFFSET && !_closeInBand(o.asset, o.isBuy, closeRef[i], band)) continue;
             filled += Math.mulDiv(notional, o.executed ? uint256(o.filled) * unit : 0, o.sz);
         }
         if (sent == 0) return;
+        if (lastLiquidationBlock >= firstBlock) {
+            resolutionsUnattributed++;
+            return;
+        }
+        // A fill on one of the round's markets since its first send that is not a round order's own (a resting
+        // order of the leader's filling later: its record keeps the block it went to rest in) moved the position or
+        // balance the contract reads: unattributable.
+        for (uint256 f = writer.fillCount(); f > 0; f--) {
+            uint64 at = writer.fillBlock(f - 1);
+            if (at < firstBlock) break;
+            FillRec memory fill = writer.fill(f - 1);
+            if (fill.sender != address(vault)) continue;
+            bool roundsOwn;
+            bool roundsMarket;
+            for (uint256 i = 0; i < n; i++) {
+                OrderRec memory o = writer.order(i);
+                if (o.label != want || o.sender != address(vault) || o.asset != fill.asset) continue;
+                roundsMarket = true;
+                if (o.executed && o.executedBlock == at) roundsOwn = true;
+            }
+            if (roundsMarket && !roundsOwn) {
+                resolutionsUnattributed++;
+                return;
+            }
+        }
         for (uint256 i = 0; i < n; i++) {
             OrderRec memory o = writer.order(i);
             if (o.label == want && o.asset >= SPOT_ASSET_OFFSET && tokenGiftBlock[spotToken[o.asset]] >= firstBlock) {
@@ -1484,6 +1517,7 @@ contract StrictRandomHandler is Test {
             if (core.isLiquidatable(address(vault))) {
                 liquidated = true;
                 liquidations++;
+                lastLiquidationBlock = block.number;
             }
             core.liquidatePositions();
             writer.executeQueuedActions(false);
@@ -1874,6 +1908,14 @@ contract StrictRandomHandler is Test {
             if (depositors[i] == a) return true;
         }
         return false;
+    }
+
+    /// @dev Whether `perp`'s reference now (the worse of mark and oracle for a `buy` or a sell) is within `bandBps` of
+    ///      `ref`, the reference its close was sent at (CoreOrders._inBand).
+    function _closeInBand(uint32 perp, bool buy, uint64 ref, uint16 bandBps) internal view returns (bool) {
+        (uint64 mark, uint64 orc) = (PrecompileLib.markPx(perp), PrecompileLib.oraclePx(perp));
+        uint256 now_ = buy ? (mark < orc ? mark : orc) : (mark > orc ? mark : orc);
+        return buy ? now_ * BPS <= uint256(ref) * (BPS + bandBps) : now_ * BPS >= uint256(ref) * (BPS - bandBps);
     }
 
     /// @dev The lowest withdrawal not resolved yet (`nextWithdrawalId` when every one is), as the contract's

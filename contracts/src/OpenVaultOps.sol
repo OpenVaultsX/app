@@ -110,11 +110,15 @@ contract OpenVaultOps is OpenVaultBase {
         // show yet may have landed and been lost since, so the order waits like a deposit would): the order is sized
         // on A and its fee priced at the exit side, from the same reads.
         Reading memory r = _read();
-        _settled(r.core);
+        bool opening = perp ? !reduceOnly : isBuy;
+        // An order that only closes never waits on an unseen deposit: the leader can always cut a position (review
+        // 11, R11-3); the transit account is settled either way.
+        if (opening) _settled(r.core);
+        else _settleAt(r.core);
         VaultMath.Assets memory a = _assetsOf(r);
         (uint256 notional, uint256 maxNotional) = _checkOrder(asset, perp, limitPx, sz, reduceOnly, tif, a);
-        bool opening = perp ? !reduceOnly : isBuy;
         if (opening) _requireQueueCovered(asset, perp, notional);
+        if (perp) _requireMarketFree(asset);
         // A client id is used once: a cancel by it can never reach another order than the one it was given to.
         if (cloid != 0) {
             if (cloidPlaced[cloid].blockNumber != 0) revert CloidRequired();
@@ -137,10 +141,21 @@ contract OpenVaultOps is OpenVaultBase {
     ///      on HyperEVM (freed on HyperCore by their closes) must stay free there after this order's margin
     ///      (`CoreValuation.requireQueueCovered`), unless it was asked back in this block (that request runs before
     ///      the order). Closing orders are never refused for it.
-    function _requireQueueCovered(uint32 asset, bool perp, uint256 notional) internal view {
-        if (lastFundsRequestBlock == block.number) return;
+    function _requireQueueCovered(uint32 asset, bool perp, uint256 notional) internal {
         uint256 cash = _cash();
-        if (totalOwed > cash) CoreValuation.requireQueueCovered(asset, perp, notional, totalOwed - cash);
+        if (totalOwed <= cash) return;
+        // The block's opening orders are checked against one block-start reading: their margins add up (R11-2).
+        uint256 before = openMarginBlock == block.number ? openMarginInBlock : 0;
+        uint256 margin = CoreValuation.requireQueueCovered(asset, perp, notional, totalOwed - cash, before);
+        (openMarginInBlock, openMarginBlock) = (before + margin, uint64(block.number));
+    }
+
+    /// @dev While a withdrawal's close of perp `asset` is out and not read yet (the round of the lowest unresolved
+    ///      withdrawal, or the one partly out), the leader's orders on that market wait (`MarketBusy`): a sale or a
+    ///      buy-back there inside the credit window would be read as the close's fill (R11-5). A few blocks; other
+    ///      markets are free.
+    function _requireMarketFree(uint32 asset) internal view {
+        CoreOrders.requireMarketFree(withdrawals, _slices, payHead, nextWithdrawalId, _walk.id, asset);
     }
 
     /// @dev `placeOrder`'s trading fee (see there and OpenVault.placeOrder). `notional` is the order's (6 decimals),
@@ -170,8 +185,9 @@ contract OpenVaultOps is OpenVaultBase {
         uint16 rate = _tunables().platformTradeFeeBps;
         if (rate == 0) return;
         uint256 exit = VaultMath.exitValue(a);
-        (uint256 fee, uint256 shares, uint256 free, uint256 price) =
-            VaultMath.tradeFee(notional, maxNotional, rate, balanceOf(leader), a.supply, exit, minLeaderShareBps);
+        (uint256 fee, uint256 shares, uint256 free, uint256 price) = VaultMath.tradeFee(
+            notional, maxNotional, rate, balanceOf(leader), a.supply, pendingBurned, exit, minLeaderShareBps
+        );
         if (fee == 0) return;
         if (exit == 0 || shares > free) {
             if (closing) return;

@@ -342,6 +342,13 @@ abstract contract OpenVaultBase is IOpenVault, ERC20, Initializable, ReentrancyG
     /// @dev Agent mode: the perp markets an owner listed for a withdrawal whose closing round waits for the one
     ///      ahead to resolve; the call that sends it reads them (a strict vault closes its own active set).
     mapping(uint256 id => uint32[]) internal _queuedMarkets;
+    /// @dev What the last funds request asked HyperCore for (USDC, 6 decimals; `_bridgeUsdcToEvm`); the order gate
+    ///      reads it with `lastFundsRequestBlock` (review 11, R11-2).
+    uint256 public lastFundsRequestAmount;
+    /// @dev Strict mode: the margin the opening orders of block `openMarginBlock` take together: the order gate counts
+    ///      them against one block-start reading of the free USDC (R11-2).
+    uint256 public openMarginInBlock;
+    uint64 public openMarginBlock;
 
     // The checks live in functions so each modifier use costs a jump, not a copy (the contract is near 24 KB).
     modifier onlyLeader() {
@@ -608,7 +615,7 @@ abstract contract OpenVaultBase is IOpenVault, ERC20, Initializable, ReentrancyG
 
     /// @param fromPerp Perp USD moved to spot first. @param total Spot USDC sent to HyperEVM (both 6 decimals).
     function _bridgeUsdcToEvm(uint64 fromPerp, uint64 total) internal {
-        lastFundsRequestBlock = uint64(block.number);
+        (lastFundsRequestBlock, lastFundsRequestAmount) = (uint64(block.number), total);
         if (fromPerp > 0) CoreWriterLib.transferUsdClass(fromPerp, false);
         CoreWriterLib.bridgeToEvm(USDC_TOKEN, uint256(total) * 100, false);
     }
@@ -701,6 +708,14 @@ abstract contract OpenVaultBase is IOpenVault, ERC20, Initializable, ReentrancyG
         payHead = head;
     }
 
+    /// @dev The lowest withdrawal not resolved yet (`nextWithdrawalId` when every one is): the only one whose closing
+    ///      round may be out. Everything before `payHead` is paid, so resolved; resolved ones waiting for USDC ahead
+    ///      of it are skipped.
+    function _nextRound() internal view returns (uint256 id) {
+        uint256 next = nextWithdrawalId;
+        for (id = payHead; id < next && withdrawals[id].resolved; id++) {}
+    }
+
     /// @dev One past `id`, at most `next`: the end of a range "up to and including `id`".
     function _through(uint256 id, uint256 next) internal pure returns (uint256) {
         return id < next ? id + 1 : next;
@@ -748,7 +763,7 @@ abstract contract OpenVaultBase is IOpenVault, ERC20, Initializable, ReentrancyG
             Slice[] storage sent = _slices[id];
             if (sent.length != 0) {
                 if (block.number <= w.sentBlock + _creditBlocks()) return false;
-                (filledNotional, sentNotional) = CoreOrders.filled(sent);
+                (filledNotional, sentNotional) = CoreOrders.filled(sent, w.maxSlippageBps);
             }
             reason = RESOLVED_UNFILLED;
         }

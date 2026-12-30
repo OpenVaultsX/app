@@ -47,7 +47,9 @@ contract R11_InFlightGriefTest is VaultTestBase {
             .call(abi.encodeCall(OpenVault.placeOrder, (HYPE_PERP, false, limit, 100e8, true, uint8(3), uint128(0))));
     }
 
-    function test_R11_3_tenUsdcDepositEveryTenBlocks_inAFallingMarket_blocksTheLeadersCloses() public {
+    /// FIXED (R11-3): an order that only closes never waits on an unseen deposit (`placeOrder` settles the transit
+    /// account but reverts `NotReady` only for an opening order); deposits and withdrawals wait as designed.
+    function test_fixed_R11_3_leadersReduceOnlyGoesThroughInEveryBlock_withdrawalsWaitAsDesigned() public {
         uint64 px = HYPE_ORACLE_RAW;
         uint256 blocked;
         uint256 total;
@@ -66,13 +68,8 @@ contract R11_InFlightGriefTest is VaultTestBase {
                 CoreSimulatorLib.setMarkPx(HYPE_PERP, px);
                 _nextBlocks(1);
                 total++;
-                (bool ok, bytes memory err) = _leaderTriesToClose(px);
-                if (!ok) {
-                    assertEq(bytes4(err), IOpenVault.NotReady.selector, "blocked by the unseen credit");
-                    blocked++;
-                } else {
-                    emit log_named_uint("leader's close went through at block offset", b);
-                }
+                (bool ok,) = _leaderTriesToClose(px);
+                if (!ok) blocked++;
                 // The same for a depositor who wants out.
                 vm.prank(bob);
                 vm.expectRevert(abi.encodeWithSelector(IOpenVault.NotReady.selector, until));
@@ -87,7 +84,7 @@ contract R11_InFlightGriefTest is VaultTestBase {
         emit log_named_uint("blocks in which the leader could not send a reduce-only order", blocked);
         emit log_named_uint("griefer's capital (6 dec, all of it still their shares)", cycles * 10e6);
         emit log_named_uint("HYPE price now (raw)", px);
-        assertEq(blocked, cycles * 9, "nine blocks in ten");
-        assertEq(PrecompileLib.position(address(vault), HYPE_PERP).szi, 120_000, "nothing of the position was closed");
+        assertEq(blocked, 0, "the leader's reduce-only order went through in every block");
+        assertLt(PrecompileLib.position(address(vault), HYPE_PERP).szi, 120_000, "the position was cut");
     }
 }

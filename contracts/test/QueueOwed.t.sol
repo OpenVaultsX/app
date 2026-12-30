@@ -20,6 +20,8 @@ import {VaultTestBase} from "./utils/VaultTestBase.sol";
 contract QueueOwedTest is VaultTestBase {
     uint64 internal constant PX = 25e8;
     uint16 internal constant BAND = 200;
+    /// @dev A second listed perp: Mallory's close is out on HYPE, so the leader's orders there wait (MarketBusy).
+    uint32 internal constant OTHER = HYPE_PERP + 1;
 
     address internal mallory = makeAddr("mallory");
     address internal dave = makeAddr("dave");
@@ -32,7 +34,19 @@ contract QueueOwedTest is VaultTestBase {
         // No exposure cap: with one (3x of the stayers' NAV, which leaves the owed USDC out) the cap alone refuses an
         // order that would lean on the queue's margin; the gate is what holds without it.
         p.maxExposureBps = NO_EXPOSURE_CAP_BPS;
+        hyperCore.registerPerpAssetInfo(
+            OTHER,
+            PrecompileLib.PerpAssetInfo({
+                coin: "OTHER", marginTableId: 52, szDecimals: 2, maxLeverage: 10, onlyIsolated: false
+            })
+        );
+        p.markets = new uint32[](2);
+        p.markets[0] = HYPE_PERP;
+        p.markets[1] = OTHER;
         vault = _createVault(p);
+        _mockOraclePx(OTHER, HYPE_ORACLE_RAW);
+        CoreSimulatorLib.setMarkPx(OTHER, HYPE_ORACLE_RAW);
+        CoreSimulatorLib.forcePerpLeverage(address(vault), OTHER, 5);
         _deposit(vault, bob, 1000e6);
         _fund(mallory, 100_000e6);
         _fund(dave, 100_000e6);
@@ -59,7 +73,7 @@ contract QueueOwedTest is VaultTestBase {
 
     function _open(uint64 size) internal {
         vm.prank(leader);
-        vault.placeOrder(HYPE_PERP, true, PX, size, false, 3, 0);
+        vault.placeOrder(OTHER, true, PX, size, false, 3, 0);
     }
 
     /// @dev Free USDC on HyperCore as the gate reads it: spot USDC not held plus the withdrawable perp margin.
@@ -78,7 +92,7 @@ contract QueueOwedTest is VaultTestBase {
         for (uint256 i = 0; i < 40 && !refused; i++) {
             uint64 size = uint64(uint256(vault.netAssets()) * 4900 / 10_000 * 1e8 / 25e6);
             vm.prank(leader);
-            try vault.placeOrder(HYPE_PERP, true, PX, size, false, 3, 0) {
+            try vault.placeOrder(OTHER, true, PX, size, false, 3, 0) {
                 _nextBlocks(1);
                 assertGe(_coreFree(), missing, "an opening order used the queue's USDC");
             } catch (bytes memory err) {
@@ -88,9 +102,12 @@ contract QueueOwedTest is VaultTestBase {
         }
         assertTrue(refused, "the gate closed before the free margin fell under the queue's need");
         assertGe(_coreFree(), missing, "the queue's USDC is still free on HyperCore");
-        // A reduce-only order goes through.
+        // A reduce-only order goes through (on a market no close is out on: HYPE is busy with Mallory's, R11-5).
         vm.prank(leader);
+        vm.expectRevert(abi.encodeWithSelector(IOpenVault.MarketBusy.selector, HYPE_PERP));
         vault.placeOrder(HYPE_PERP, false, PX, 10e8, true, 3, 0);
+        vm.prank(leader);
+        vault.placeOrder(OTHER, false, PX, 1e8, true, 3, 0);
         // Processing once the closes are read asks HyperCore for the USDC; an order in that block runs after the
         // request, and a block later the queue is covered on HyperEVM.
         _nextBlocks(_creditBlocks());

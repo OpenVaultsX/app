@@ -134,6 +134,9 @@ contract OpenVaultQueue is OpenVaultBase {
         _payInOrder(id, closes && fits ? 1 : ON_THE_SIDE);
         if (closes && fits && _nextRound() == id) {
             _sendRound(id, markets);
+            // An Agent-mode list that closes nothing of the open positions is refused: such a round resolves in full
+            // at once and, never having tried, could not reach the overdue stop (review 11, info ii).
+            if (mode == TradingMode.Agent && !w.tried) revert NothingToClose();
             // Every slice under the exchange minimum: nothing sent, nothing to wait for.
             if (_slices[id].length == 0) _resolve(id);
         } else if (closes && mode == TradingMode.Agent) {
@@ -154,14 +157,6 @@ contract OpenVaultQueue is OpenVaultBase {
                     || bytes(PrecompileLib.perpAssetInfo(CoreValuation.perpIndex(markets[i])).coin).length == 0
             ) revert MarketNotAllowed(markets[i]);
         }
-    }
-
-    /// @dev The lowest withdrawal not resolved yet (`nextWithdrawalId` when every one is): the only one whose closing
-    ///      round may be out. Everything before `payHead` is paid, so resolved; resolved ones waiting for USDC ahead
-    ///      of it are skipped.
-    function _nextRound() internal view returns (uint256 id) {
-        uint256 next = nextWithdrawalId;
-        for (id = payHead; id < next && withdrawals[id].resolved; id++) {}
     }
 
     /// @dev Sends withdrawal `id`'s closing round, or (Strict mode) its next chunk: reduce-only IOCs for its share of

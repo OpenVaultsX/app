@@ -2,9 +2,11 @@
 pragma solidity 0.8.28;
 
 import {PrecompileLib} from "@hyper-evm-lib/src/PrecompileLib.sol";
+import {HLConstants} from "@hyper-evm-lib/src/common/HLConstants.sol";
 import {CoreSimulatorLib} from "@hyper-evm-lib/test/simulation/CoreSimulatorLib.sol";
 
 import {OpenVault} from "../../src/OpenVault.sol";
+import {IOpenVault} from "../../src/interfaces/IOpenVault.sol";
 import {TradingMode, VaultParams, Withdrawal} from "../../src/types/VaultTypes.sol";
 import {VaultTestBase} from "../utils/VaultTestBase.sol";
 
@@ -55,79 +57,73 @@ contract R11_FillReadFromPositionsTest is VaultTestBase {
         CoreSimulatorLib.setMarkPx(HYPE_PERP, raw);
     }
 
-    /// (a) Mallory (the leader's alt, or anyone the leader favours) asks out at the narrowest band (10 bps) at 25.
-    ///     The market falls 3% before her close lands: it does not fill. The leader sells her slice at 24.25 with a
-    ///     reduce-only IOC inside the window; the resolution reads the position down by her part and pays her the
-    ///     price of 25 (less 25 bps). Without the leader's sell she is cancelled and holds the loss like everyone.
-    function test_R11_5a_leaderSellInTheWindow_unfilledCloseReadsFilled_leaverPaidThePreCrashPrice() public {
+    /// FIXED (R11-5): (2) in a strict vault the leader's orders on a market whose close is out and unread are refused
+    /// (`MarketBusy`), so no sale inside the window can be read as the close's fill; (1) and in any vault a market
+    /// whose reference now sits outside the leaver's band from the reference the close was sent at counts as
+    /// unfilled at the resolution, whatever the position shows: here the position is cut by a sale sent from the
+    /// vault's account directly (as an Agent-mode key would) after a 3% fall, and Mallory is still cancelled.
+    function test_fixed_R11_5a_leaderSellRefused_crashedMarketResolvesUnfilled_leaverCancelled() public {
         uint256 bobBefore = _value(bob);
         uint256 shares = vault.balanceOf(mallory);
         vm.prank(mallory);
         uint256 id = vault.withdraw(shares, 0, 10, new uint32[](0));
         Withdrawal memory w = vault.withdrawal(id);
-        uint256 owed = w.assets;
-        // The honest path, for comparison.
-        uint256 snap = vm.snapshotState();
         _setPx(242_500); // 24.25: her sell at 24.975 does not fill
-        _nextBlocks(1);
-        assertEq(_szi(), 224_000, "nothing filled");
-        _nextBlocks(_creditBlocks() + 1);
-        vm.prank(keeper);
-        vault.processWithdrawal(id);
-        assertTrue(vault.withdrawal(id).resolved && vault.withdrawal(id).assets == 0, "cancelled");
-        assertEq(vault.balanceOf(mallory), shares, "shares back");
-        uint256 bobHonest = _value(bob);
-        vm.revertToState(snap);
-
-        // The attack: the same crash; the leader sells her slice (2,016 HYPE) inside the band of the new oracle.
-        _setPx(242_500);
         _nextBlocks(1);
         assertEq(_szi(), 224_000, "her close did not fill");
         uint64 part = uint64(uint256(224_000) * w.closeNum / w.closeDen);
+        // (2) The leader's sale on the busy market is refused.
         vm.prank(leader);
-        vault.placeOrder(HYPE_PERP, false, 2401e6, uint64(part) * 1e6, true, 3, 0); // 24.01, 1% under 24.25
+        vm.expectRevert(abi.encodeWithSelector(IOpenVault.MarketBusy.selector, HYPE_PERP));
+        vault.placeOrder(HYPE_PERP, false, 2401e6, uint64(part) * 1e6, true, 3, 0);
+        // (1) A sale from the account itself (what an Agent-mode key can do) cuts the position by her part...
+        bytes memory args = abi.encode(HYPE_PERP, false, uint64(2401e6), uint64(part) * 1e6, true, uint8(3), uint128(0));
+        vm.prank(address(vault));
+        (bool ok,) = CORE_WRITER.call(
+            abi.encodeWithSignature(
+                "sendRawAction(bytes)", abi.encodePacked(uint8(1), HLConstants.LIMIT_ORDER_ACTION, args)
+            )
+        );
+        require(ok);
         _nextBlocks(1);
-        assertEq(uint64(_szi()), 224_000 - part, "the leader's sell reduced the position by her part");
+        assertEq(uint64(_szi()), 224_000 - part, "the position fell by her part");
+        // ...and the resolution still reads her slice as unfilled: the market is 3% under her 10 bps band.
         _nextBlocks(_creditBlocks() + 1);
         vm.prank(keeper);
         vault.processWithdrawal(id);
         w = vault.withdrawal(id);
-        assertTrue(w.resolved, "resolved");
-        assertEq(w.assets, owed, "read as filled in full: she is owed the whole pre-crash amount");
-        assertEq(vault.balanceOf(mallory), 0, "no shares back");
-        uint256 bobAttacked = _value(bob);
-        emit log_named_uint("Mallory owed at 25 (6 dec)", owed);
-        emit log_named_uint("Bob before", bobBefore);
-        emit log_named_uint("Bob, honest path (she is cancelled, shares the 3% loss)", bobHonest);
-        emit log_named_uint("Bob, attacked (she is paid at 25, the sell went at 24.25)", bobAttacked);
-        assertLt(bobAttacked, bobHonest * 3 / 4, "Bob pays her the crash");
+        assertTrue(w.resolved && w.assets == 0, "cancelled: a close could not have filled there");
+        assertEq(vault.balanceOf(mallory), shares, "her shares are back");
+        // She holds the fall (and the account's own sale at the band's edge) like everyone: one price per share.
+        assertApproxEqRel(
+            _value(mallory) * 1e18 / shares, _value(bob) * 1e18 / vault.balanceOf(bob), 1e12, "the same price per share"
+        );
+        assertLt(_value(bob), bobBefore, "Bob carries the market's fall");
+        assertGe(_value(bob), bobBefore * 90 / 100, "and no more than the fall and the sale");
     }
 
-    /// (b) The other way: Bob's close fills (the market held), the leader buys the slice back inside the window (a
-    ///     sized order within the caps); the resolution reads the position unchanged and cancels his request: shares
-    ///     back, no charge, while the vault sold and re-bought 2,800 USD (fees and spread on the stayers). Repeatable
-    ///     every window; an Agent-mode key does it with no cap at all.
-    function test_R11_5b_leaderBuyBackInTheWindow_filledCloseReadsUnfilled_leaverUnchargedVaultPaidTheRoundTrip()
-        public
-    {
+    /// FIXED (R11-5, 2): Bob's close fills; the leader's buy-back on that market inside the window is refused
+    /// (`MarketBusy`), so the resolution reads his fill and he is paid, charged as quoted. The window is the credit
+    /// window; other markets are free.
+    function test_fixed_R11_5b_leaderBuyBackRefusedWhileTheCloseIsUnread_leaverPaid() public {
         uint256 shares = vault.balanceOf(bob);
         vm.prank(bob);
         uint256 id = vault.withdraw(shares, 0, 200, new uint32[](0));
-        uint256 charge = vault.withdrawal(id).shares * vault.withdrawal(id).price / 1e30 - vault.withdrawal(id).assets;
+        uint256 owed = vault.withdrawal(id).assets;
         _nextBlocks(1);
         uint64 part = 224_000 - uint64(_szi());
         assertGt(part, 0, "his close filled");
         vm.prank(leader);
+        vm.expectRevert(abi.encodeWithSelector(IOpenVault.MarketBusy.selector, HYPE_PERP));
         vault.placeOrder(HYPE_PERP, true, PX, uint64(part) * 1e6, false, 3, 0);
-        _nextBlocks(1);
-        assertEq(_szi(), 224_000, "bought back");
         _nextBlocks(_creditBlocks() + 1);
         vm.prank(keeper);
         vault.processWithdrawal(id);
         assertTrue(vault.withdrawal(id).resolved);
-        assertEq(vault.withdrawal(id).assets, 0, "read as unfilled: cancelled");
-        assertEq(vault.balanceOf(bob), shares, "all his shares back, nothing charged");
-        emit log_named_uint("charge he would have paid (6 dec)", charge);
-        emit log_named_uint("notional the vault sold and bought back (6 dec)", uint256(part) * HYPE_ORACLE_RAW);
+        assertEq(vault.withdrawal(id).assets, owed, "read as filled: paid as quoted");
+        assertEq(vault.balanceOf(bob), 0, "no shares back");
+        // The market is free again once his withdrawal resolved.
+        vm.prank(leader);
+        vault.placeOrder(HYPE_PERP, true, PX, 10e8, false, 3, 0);
     }
 }

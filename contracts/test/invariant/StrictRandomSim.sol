@@ -153,7 +153,15 @@ contract ChaosCoreWriter {
     /// @dev Called by SimHyperCore for every fill.
     function pushFill(FillRec calldata f) external {
         _fills.push(f);
+        _fillBlocks.push(uint64(block.number));
     }
+
+    /// @notice The block fill `i` landed in (a resting order fills in a later block than it was sent).
+    function fillBlock(uint256 i) external view returns (uint64) {
+        return _fillBlocks[i];
+    }
+
+    uint64[] internal _fillBlocks;
 
     function enqueueAction(bytes memory data, uint256 value) public {
         enqueueAction(block.timestamp, data, value);

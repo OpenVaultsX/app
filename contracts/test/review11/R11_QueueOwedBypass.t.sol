@@ -67,66 +67,49 @@ contract R11_QueueOwedBypassTest is VaultTestBase {
     /// checked against the same block-start reading and passes while `free >= missing + its margin`; together they
     /// take the queue's USDC. Then, with the gate now refusing every opening order, the leader's `withdrawFromCore(1)`
     /// flags the block and the next order passes untested.
-    function test_R11_2_sameBlockOrdersThenWithdrawFromCoreOneUnit_openOnTheQueuesMargin() public {
+    /// FIXED (R11-2): the block's opening orders are counted together against one reading of the free USDC
+    /// (`openMarginInBlock`), and a funds request of the block no longer skips the gate (what it asks back is the
+    /// queue's own, so it cancels out of the check). Twenty orders at the cap in one block stop at the queue's
+    /// margin; one unit asked back opens nothing.
+    function test_fixed_R11_2_sameBlockOrdersStopAtTheQueuesMargin_oneUnitRequestOpensNothing() public {
         uint256 shares = vault.balanceOf(mallory);
         vm.prank(mallory);
         uint256 id = vault.withdraw(shares, 0, 200, new uint32[](0));
         _nextBlocks(2);
         uint256 missing = _missing();
-        uint256 free = _coreFree();
-        assertGe(free, missing, "her closes freed what she is owed");
-        emit log_named_uint("queue owed beyond HyperEVM", missing);
-        emit log_named_uint("free on HyperCore (the queue's plus the stayers' free margin)", free);
+        assertGe(_coreFree(), missing, "her closes freed what she is owed");
 
-        // (a) Twenty orders at the cap in one block: each alone within the stayers' free margin at 5x.
         uint64 size = uint64(uint256(vault.netAssets()) * 4900 / 10_000 * 1e8 / 25e6);
         uint256 sent;
-        for (uint256 i = 0; i < 20; i++) {
+        bool refused;
+        for (uint256 i = 0; i < 20 && !refused; i++) {
             vm.prank(leader);
             try vault.placeOrder(OTHER, true, PX, size, false, 3, 0) {
                 sent++;
             } catch (bytes memory err) {
                 assertEq(bytes4(err), IOpenVault.QueueOwed.selector);
-                break;
+                refused = true;
             }
         }
+        assertTrue(refused && sent < 20, "the block's orders together stop at the queue's margin");
         emit log_named_uint("opening orders accepted in one block", sent);
-        _nextBlocks(1);
-        emit log_named_uint("free after they landed", _coreFree());
-        assertEq(sent, 20, "every one passed: the gate reads one block-start state for all of them");
-        assertLt(_coreFree(), missing, "together they used the queue's USDC");
 
-        // Control: now the gate refuses any opening order.
-        uint256 missingNow = _missing();
-        vm.prank(leader);
-        vm.expectRevert(abi.encodeWithSelector(IOpenVault.QueueOwed.selector, missingNow));
-        vault.placeOrder(OTHER, true, PX, size, false, 3, 0);
-
-        // (b) The leader asks 1 unit (0.000001 USDC) back; the same order in the same block is not checked.
+        // (b) One unit asked back in the same block opens nothing.
         vm.prank(leader);
         vault.withdrawFromCore(1);
         assertEq(vault.lastFundsRequestBlock(), block.number);
         vm.prank(leader);
+        vm.expectRevert(abi.encodeWithSelector(IOpenVault.QueueOwed.selector, missing));
         vault.placeOrder(OTHER, true, PX, size, false, 3, 0);
-        _nextBlocks(1);
-        emit log_named_uint("free after the unchecked order", _coreFree());
 
-        // Consequence: processing pulls only what is free; Mallory stays short until the leader closes or the vault
-        // is stopped as overdue a day later (the design's backstop).
+        _nextBlocks(1);
+        assertGe(_coreFree(), missing, "after they landed the queue's USDC is still free");
         _nextBlocks(_creditBlocks());
         vm.prank(keeper);
         vault.processWithdrawal(id);
         _nextBlocks(2);
         vm.prank(keeper);
         vault.processWithdrawal(id);
-        assertTrue(vault.withdrawal(id).resolved, "resolved (her closes filled)");
-        assertFalse(vault.withdrawal(id).paid, "not paid: the margin is in the leader's new positions");
-        emit log_named_uint("Mallory owed (6 dec)", vault.withdrawal(id).assets);
-        emit log_named_uint("still short on HyperEVM", _missing());
-        vm.warp(block.timestamp + vault.WITHDRAWAL_GRACE() + 1);
-        _nextBlocks(1);
-        vm.prank(keeper);
-        vault.triggerEmergency(id, new uint32[](0), new uint32[](0), new uint64[](0));
-        assertTrue(vault.emergency(), "the backstop: anyone stops the vault for the overdue withdrawal");
+        assertTrue(vault.withdrawal(id).paid, "Mallory is paid");
     }
 }
