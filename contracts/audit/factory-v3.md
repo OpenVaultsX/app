@@ -46,8 +46,8 @@ Each address links to its Sourcify entry, an independent check of the same thing
 
 | Run | Result |
 |---|---|
-| `FOUNDRY_PROFILE=ci forge test` (fuzz 1024 runs, invariants 128 runs × depth 60) | not run |
-| Bounded invariant run (`FOUNDRY_PROFILE=deep`, runs and depth capped for CI) | not run |
+| `FOUNDRY_PROFILE=ci forge test` (fuzz 1024 runs, invariants 128 runs × depth 60) | 578 passed, 0 failed, 4 min |
+| Bounded invariant run (`FOUNDRY_PROFILE=deep`, runs and depth capped for CI) | 23 passed, 0 failed, 500 runs × depth 100, 8 min |
 
 ## Static analysis
 
@@ -55,11 +55,11 @@ Reports, not gates: the raw output of each tool is attached to the workflow run 
 
 | Tool | Result |
 |---|---|
-| Slither 0.11.6 | not run |
-| Aderyn 0.6.8 | not run |
+| Slither 0.11.6 | High 65, Medium 58, Low 81, Informational 61, Optimization 47 |
+| Aderyn 0.6.8 | did not run: aderyn did not run (build failed or retired tool unavailable) |
 
 ## This check
 
-Date: 2026-12-30. Workflow run: local run. Repository at the check: commit `8811ab04279e05aacb180e669a8ee2d9c500c555`, fingerprint `e9d8374f647800311ba63e6fa1da68661a762bfd8dba056dd4ef4882505c4117`.
+Date: 2026-12-30. Workflow run: [https://github.com/OpenVaultsX/app/actions/runs/52744714725](https://github.com/OpenVaultsX/app/actions/runs/52744714725). Repository at the check: commit `bf2dc98b11b8ab22ff3011a959166c318a7fe5c7`, fingerprint `e9d8374f647800311ba63e6fa1da68661a762bfd8dba056dd4ef4882505c4117`.
 
 The JSON and this file are attested by the workflow (`gh attestation verify contracts/audit/factory-v3.json -R OpenVaultsX/app`); see the README.
