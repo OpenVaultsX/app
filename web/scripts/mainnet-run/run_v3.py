@@ -1092,17 +1092,25 @@ def dust():
     lv = lot_value(m)
     sell = -(-int(10.5 * U) // int(lv * U))
     buy = sell + max(1, int(8.5 / lv))
-    ensure_spot_usdc("A", int(buy * lv * U) + 2 * U)
-    before_lots, _ = sellable_lots(vault, m)
-    order("A", m, True, buy, limit_px(m, True))
-    ok("bought", poll("fill", lambda: sellable_lots(vault, m)[0] - before_lots >= buy * 998 // 1000 - 1 and True))
-    order("A", m, False, sell, limit_px(m, False))
-    ok("sold most of it", poll("sale", lambda: sellable_lots(vault, m)[0] - before_lots <= buy - sell and True))
     total, lots = token_value(vault, m)
+    if shares_of(vault, ENV.addr["D1"]) == 0:
+        note("D1 left vault A in an earlier attempt of this step (see run_v3.log for its checks); nothing to do again")
+        return True
+    if not 0 < lots < 10 * U:  # a step run again finds the dust in place
+        ensure_spot_usdc("A", int(buy * lv * U) + 2 * U)
+        before_lots, _ = sellable_lots(vault, m)
+        order("A", m, True, buy, limit_px(m, True))
+        ok("bought", poll("fill", lambda: sellable_lots(vault, m)[0] - before_lots >= buy * 998 // 1000 - 1 and True))
+        order("A", m, False, sell, limit_px(m, False))
+        ok("sold most of it", poll("sale", lambda: sellable_lots(vault, m)[0] - before_lots <= buy - sell and True))
+        total, lots = token_value(vault, m)
     ok("what is left is dust: its whole lots are under 10 USD", 0 < lots < 10 * U, f"{total / U:.4f} USD, whole lots {lots / U:.4f}")
+    # The price leaves out what no sale can take of every tracked token: this dust, and the sub-lot rests the market
+    # loop left (CoreValuation.unsellable).
+    stuck = sum(t - l if l >= 10 * U else t for t, l in (token_value(vault, x) for x in vault_markets("A") if x.kind == "spot"))
     n, s, wp = nav(vault), supply(vault), quotes(vault)[1]
     priced = wp * s // 10**30
-    ok("the withdrawal price leaves the dust out", abs(n - total - priced) <= U // 20, f"NAV {n / U:.4f}, priced {priced / U:.4f}, dust {total / U:.4f}")
+    ok("the withdrawal price leaves the dust out", abs(n - stuck - priced) <= U // 20, f"NAV {n / U:.4f}, priced {priced / U:.4f}, unsellable {stuck / U:.4f} of which this token {total / U:.4f}")
     held = shares_of(vault, ENV.addr["D1"])
     worth = held * wp // 10**30
     r = withdraw("D1", "A", held, "W1")
