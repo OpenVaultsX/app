@@ -12,7 +12,6 @@ On the site it takes two screens. The first has every setting, each already at a
 | Entry fee | Charged on deposits; stays in the vault for those already in. |
 | Close fee | Paid by a withdrawer when positions are closed for them; stays in the vault. |
 | Minimum leader share | The share of the vault you must keep, at most 90%. Deposits that would dilute you below it are refused. |
-| Close slippage | Price limit of the orders that close a withdrawer's share, 0.5% to 3% from the oracle and mark. In a public vault a withdrawal holds back this limit plus the taker fee on its closes and pays what they actually cost; when that cannot be measured, half the amount held back, at most 5% of the withdrawal. Retry rounds widen it by the same amount each round, up to the platform's cap (3% by default; the platform may set 1% to 5%). |
 | Markets (public vault) | Validator-operated perps, spot pairs the platform allows and HIP-3 perps of dexes it allows. The list has no length limit and never changes; the vault can hold at most 30 markets and spot tokens at once. |
 | Exposure cap (public vault) | All perp positions together, in times the vault's value: 1x to 50x. At 50x there is no cap and the contract skips the check. Shown on the vault's card as its risk level. |
 | Largest order (public vault) | One order's notional as a share of the vault, from 10% (so one order reaches Hyperliquid's 10 USD minimum at the 100 USDC minimum seed) to 100%. |
