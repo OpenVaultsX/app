@@ -7,3 +7,6 @@ local.env
 local.json
 local.*.json
 allowlist.safe.json
+local_v3.env
+runs/
+local-keys/

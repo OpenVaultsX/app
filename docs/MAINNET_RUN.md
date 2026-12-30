@@ -392,3 +392,122 @@ USD); an API vault (`L4`) with HLP through `vaultTransfer`, then `recover` as in
   docs/PARAMETERS.md.
 - Leave the vaults open where they show something worth seeing (T1, T6); distribute and close the rest (T8 ends
   stopped by design).
+
+## 10. Run on the deployed factory (v3)
+
+`web/scripts/mainnet-run/run_v3.py` tests the factory of `contracts/deployments/999.json` (0xed4B…1e12, block
+55277990) with the owner's own keystore as the leader and one funded wallet. It deploys nothing: the platform is the
+Safe-owned one, with its allowlist of 15 spot pairs and the HIP-3 dexes xyz, para and io. Everything else about the
+rehearsal (sections 1–8) still holds: HyperCore says nothing to a contract when it refuses an action, so the run reads
+the chain and the info API after every step and prints `OK` or `FAIL` per check.
+
+### 10.1 Names and records
+
+Every vault the run creates is a test vault. Its name starts with `TECH_PREFIX` (`_`, set once in `run_v3.py`):
+`_system markets` and `_system withdrawals`, symbols `_SYSMKT` and `_SYSWDR`. Each gets a profile in the
+VaultProfileRegistry whose `headline` says it is a platform test run and not a vault to invest in. The site can
+collect vaults with this prefix in a tab of their own.
+
+The run writes a JSON record to `web/scripts/mainnet-run/runs/v3-<date>.json` (git-ignored): the vaults, every step
+with its checks and transactions, every market with its fills, cost and fee shares, and the money in and out.
+`python3 run_v3.py export` turns it into `docs/mainnet-runs/<date>.md` for the repository, with wallet addresses
+replaced by their roles (W1, D1, D2, R) and only vault and transaction hashes kept.
+
+### 10.2 What it checks
+
+Wallets: W1 the leader (the owner's keystore), D1 a depositor without a code, D2 a depositor with R's code, R a
+referrer. The markets go to two vaults so that each creation fits a small block (the site's gas fit,
+`creationGas`, at most 2.2M per vault): A `_system markets` takes the three HIP-3 perps and the spot pairs that fit
+(HYPE/USDC first), B `_system withdrawals` the four perps and the rest. A keeps the leader at 60% of the vault at
+least; B has no floor and a 90-second lock-up.
+
+| Step          | Action                                                                                                                | Expected                                                                                                                                                                                                                                                             |
+| ------------- | --------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| fund          | W1 gives D1 100 USDC, D2 40 USDC, each and R 0.01 HYPE                                                               | stops with nothing sent if W1 has less than the budget                                                                                                                                                                                                              |
+| referral      | R registers a code (`ovrun-…`)                                                                                        | `codeOwner(key)` is R                                                                                                                                                                                                                                                |
+| createA       | W1 creates A with R's code, seed 100 USDC, creation fee + 0.05 HYPE; activates it; writes the profile                 | `leaderReferrer` is R until the router's binding ends; R is credited 25% of the creation fee in HYPE on the router, the FeeRouter the rest; the whole seed is perp margin; share price 1; the headline reads back from the registry                                  |
+| depositsA     | D1 deposits 30 without a code; D2 deposits with the code, sized to the unit so that W1 lands on its 60% floor         | share price unchanged; the FeeRouter gets D1's entry fee (0.01%), R nothing of it; D2's referrer is R, D2 pays no entry fee (30-day discount), its shares are deposit × supply / NAV exactly; W1 has no free shares                                                 |
+| floor         | an opening market order by W1; a reduce-only order on a HIP-3 perp with no position; D2 withdraws 16                 | `LeaderStakeTooLow` for the opening order (nothing sent); the reduce-only order moves no shares and opens nothing; D2's withdrawal right after its deposit is `NotReady` for `coreCreditBlocks`, then paid in full; W1 is above the floor again                   |
+| prices        | a buy 3% above the oracle; a buy worth 1.5 × NAV; a reduce-only sell worth 2 × NAV with no position; a buy 1.5% under the oracle | `PriceOutOfBand` and `OrderTooLarge` revert; the reduce-only order costs D1, D2 and R nothing and W1 at most its share of one fee on the order cap; the buy under the bid fills nothing, pays the fee and leaves the NAV as it was                        |
+| marketsA      | every spot pair and HIP-3 perp of A, one by one: buy about 11 USD (the first at the band's edge), sell back; HIP-3 with USDC moved to the dex and back | each buy fills whole, the sale leaves under one lot; for every market order: fee = min(notional, cap) × 1 bp × W1's share, paid in W1's shares to the FeeRouter and R (25%), worth the fee at the withdrawal price, supply and prices unchanged |
+| gtc           | a resting buy 1.5% under the oracle with a client id; `cancelOrder` at once and again after 30 blocks and 30 s       | no fee; the order rests and holds spot USDC; the first cancel leaves it counted, the second releases it and the hold is gone                                                                                                                                       |
+| dust          | buy about 19 USD of HYPE, sell 10.5: under 10 USD of the token is left; D1 withdraws everything; the dust is bought up and sold | the withdrawal price leaves the dust out; D1 is paid what the price says in full; afterwards under one lot is left                                                                                                                                    |
+| stopA         | a HIP-3 long, two tokens, a resting buy; W1 stops the vault; `emergencyClose` rounds; `distribute`                   | stopped; the stop cancels the resting order; nothing but unsellable dust left; W1, D2, R and the FeeRouter paid the same per share                                                                                                                                   |
+| createB       | W1 creates B without a code: lock-up 90 s                                                                             | `leaderReferrer` is still R (W1's binding on the router); the rest as createA                                                                                                                                                                                       |
+| depositsB     | D1 deposits 100, D2 30; D2 withdraws 10 after the lock-up                                                             | `SharesLocked` within the lock-up, also after `coreCreditBlocks`; D2 still referred by R without a code; 10 USDC paid                                                                                                                                                |
+| position      | W1 shorts 80 USD of the HYPE perp                                                                                     | filled whole; the fee as above                                                                                                                                                                                                                                       |
+| withdrawClose | D1 withdraws 40                                                                                                       | its share of the short is closed; every record paid, about 40 USDC received; the rounds and the measured cost are recorded (locally the model fills 10 lots per order, so a retry round is forced and checked)                                                      |
+| fullExit      | D1 withdraws everything                                                                                               | no shares left, paid within 0.5% of the quote, the short reduced                                                                                                                                                                                                    |
+| marketsB      | every perp (12 USD, open and close) and the rest of the spot pairs                                                    | as marketsA                                                                                                                                                                                                                                                          |
+| stopB         | BTC, ETH and SOL longs next to the HYPE short, a resting buy; stop, rounds, `distribute`                             | as stopA                                                                                                                                                                                                                                                             |
+| closeout      | R claims its router balances; D1, D2 and R send everything to W1                                                     | the three are empty; W1's final balances and the run's cost are printed                                                                                                                                                                                             |
+
+A market that does not fill or sell back does not stop the run: it is noted and listed in the record's market table
+with what happened (`NOTE markets that did not fill or close`).
+
+### 10.3 Money
+
+The budget is printed by `setup` and `budget` from the live factory settings and the snapshot's prices. At HYPE 65
+USD:
+
+| Wallet | USDC                                                                   | HYPE                                                                                        |
+| ------ | ---------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| W1     | 250: the seed (100, twice, the first one back before the second), D1 100, D2 40, reserve 10 | 0.20: two creations at 0.0515 (fee 0.0015 + 0.05 HyperCore gas), 0.03 for D1, D2 and R, W1's gas 0.02, reserve 0.03 |
+
+Spent for good, about 15 USD:
+
+| Item                                        | How it adds up                                                                              | USD  |
+| ------------------------------------------- | ------------------------------------------------------------------------------------------- | ---- |
+| HyperCore's fee for a new account           | two vaults, 1 USD each                                                                      | 2.0  |
+| HYPE that stays on the vaults' HyperCore accounts | 2 × (0.05 HYPE less the account fee); no function brings it back                      | 4.5  |
+| Creation fees                               | 2 × 0.0015 HYPE, the platform's 75% (R's 25% comes back to W1)                             | 0.15 |
+| Spot dust that cannot be sold back          | HyperCore takes the taker fee in the token, so under one lot is left of each: XMR2 (4 USD), HTAO (1.6), HYPE (0.65), UBTC (0.5), the rest cents | 7.2  |
+| Trading fees and spread                     | about 800 USD of orders at about 0.2%                                                       | 1.6  |
+| Platform fees                               | 0.01% of D1's deposits, the trading fee's platform part                                     | 0.05 |
+| Gas                                         | about 200 transactions at 0.1 gwei                                                          | 0.8  |
+
+`--skip XMR2/USDC,HTAO/USDC` leaves the two dearest lots out of the market loop and saves about 5.6 USD. Prices add
+risk: at most about 120 USD of positions are open for minutes at a time.
+
+### 10.4 Commands
+
+Needs Foundry, Node and Python 3, a clone on the release commit with `forge build` run in `contracts/`, and the
+leader's keystore in `~/.foundry/keystores` (the name is passed, never stored).
+
+```sh
+cd web/scripts/mainnet-run
+python3 run_v3.py markets                           # refresh markets_v3.json from the public API (optional)
+python3 run_v3.py setup --leader <keystore>      # D1, D2, R in ~/.openvaults-run-v3; the budget; prints W1
+# send W1 the USDC and HYPE it printed, on HyperEVM
+python3 run_v3.py run --leader <keystore>        # about 90 minutes; asks the keystore password once
+python3 run_v3.py export                            # docs/mainnet-runs/<date>.md
+```
+
+`--password-file PATH` instead of the prompt; `LEADER_KEYSTORE=<keystore>` instead of `--leader`. `run` goes on
+from the first step that did not pass; a step that failed is run again only with `--retry`, once `run_v3.log` has
+been read, since some of its transactions may have gone through. `step NAME` runs one step; `status` lists them.
+
+The same run without money, about 60 minutes, on the local chain with the HyperCore model (prices from
+`markets_v3.json`):
+
+```sh
+python3 local.py                                    # first terminal, wait for "ready"
+python3 run_v3.py --local run                       # second terminal
+```
+
+### 10.5 When a step fails
+
+Look at `run_v3.log` and the run file first; the money can be taken out at any time with `step stopA` or
+`step stopB` (stop and distribute) and `step closeout`.
+
+| What you see                                                     | What it is                                                                | What to do                                                                                                        |
+| ---------------------------------------------------------------- | ------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| `W1 … needs … more. Nothing was sent`                            | W1 is short of the budget                                                 | send the difference, run again                                                                                    |
+| `the ReferralRouter does not allow this factory`                 | the Safe batch after the deploy is not done                               | nothing was sent; finish docs/DEPLOY.md 6.7 first                                                                 |
+| `FAIL … trading fee = …`                                         | the contract charged another fee than its rule says                       | a contract finding: stop the run, read the receipt's `PlatformTradeFeePaid`                                       |
+| `FAIL … prices unchanged to the unit`                            | an order moved the holders' price                                         | a contract finding, unless the RPC answered for the wrong block (the log says "no past block": a tolerance check) |
+| `FAIL … the buy filled whole` on one market                      | HyperCore refused or did not fill the order                               | the run goes on; look the order up (section 6, command 1) and report the market                                   |
+| `FAIL W1 is at its floor` / `LeaderStakeTooLow` missing          | D2's deposit did not land W1 on the floor                                 | prices moved between the read and the deposit: a vault without positions should not do this; report it           |
+| `STOPPED: … NotReady`                                            | a closing round's wait outlasted the 40 s the script gives it             | run the step again with `--retry`: `processWithdrawal` goes on where it was                                       |
+| `no positions and no saleable token balance left` fails          | the stop's closes did not fill in 8 rounds                                | `emergencyClose` by hand once a minute (the band widens hourly), then `step stopA`/`stopB` with `--retry`         |
+| `every holder was paid the same per share` fails                 | `distribute` paid someone differently                                     | a contract finding unless a holder had a gain (the performance fee); compare `Distributed` events                 |

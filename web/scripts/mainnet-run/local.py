@@ -3,8 +3,9 @@
 
   python3 local.py            starts it and keeps it running (Ctrl+C stops everything)
   python3 local.py day        a day passes: Hyperliquid's lock in part C ends
+  python3 local.py depth P N  the model fills at most N lots of perp P per order (0: no limit): a partial fill
 
-Then in another terminal:  python3 run.py --local day1
+Then in another terminal:  python3 run.py --local day1   or   python3 run_v3.py --local run
 
 It is anvil with chain id 999, CoreModel.t.sol at Hyperliquid's addresses, prices of 2026-12-22, the platform from the
 real Deploy.s.sol, 230 USDC and 0.4 HYPE on W1 and nothing on W2, as run.py starts on mainnet. Run `forge build` in
@@ -23,6 +24,12 @@ MULTICALL = "0xcA11bde05977b3631167028862bE2a173976CA11"
 # anvil's published test accounts #0 - #3 and the keys of #1 and #2: worthless outside a local chain.
 ADMIN, W1, W2, API = ("0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266", "0x70997970C51812dc3A010C7d01b50e0d17dc79C8",
                       "0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC", "0x90F79bf6EB2c4f870365E785982E1f101E93b906")
+# run_v3.py's D1, D2 and R: anvil's accounts #4 - #6, emptied so that W1 funds them as on mainnet.
+V3 = {"W1": (W1, "0x59c6995e998f97a5a0044966f0945389dc9e86dae88c7a8412f4603b6b78690d"),
+      "D1": ("0x15d34AAf54267DB7D7c367839AAf71A00a2C6A65", "0x47e179ec197488593b187f80a00eb0da91f1b9d0b13f8733639f19c30a34926a"),
+      "D2": ("0x9965507D1a55bcC2695C58ba16FB37d819B0A4dc", "0x8b3a350cf5c34c9194ca85829a2df0ec3153be0318b5e2d3348e872092edffba"),
+      "R": ("0x976EA74026E726554dB657fA54763abd0C3a0aa9", "0x92db14e403b83dfe3df233f83dfa3a0d7096f21ca9b0d6d6b8d88b2b4ec1564e")}
+MARKETS_V3 = os.path.join(HERE, "markets_v3.json")
 ENV_FILE = f"""CHAIN_ID=999
 RPC={RPC}
 INFO={INFO}
@@ -41,6 +48,10 @@ K2=0x00000000000000000000000000000000000000c2
 K2_KEY=0x00000000000000000000000000000000000000c2
 TARGET=0xabababababababababababababababababababab
 """
+ENV_V3 = f"""RPC={RPC}
+INFO={INFO}
+DEPLOYMENT={HERE}/local.json
+""" + "".join(f"{who}={address}\n{who}_KEY={key}\n" for who, (address, key) in V3.items())
 
 
 def rpc(method, *params, url=RPC):
@@ -113,11 +124,13 @@ def set_up():
     rpc("anvil_setCode", "0x6B9E773128f453f5c2C60935Ee2DE2CBc5390A24", code("CoreModel.t", "DepositWalletPort"))
     rpc("anvil_setCode", USDC, code("MockUSDC"))
     rpc("anvil_setCode", MULTICALL, rpc("eth_getCode", MULTICALL, "latest", url="https://rpc.hyperliquid.xyz/evm"))
-    # As run.py starts on mainnet: everything on W1, which funds W2.
-    for who, usd in ((MODEL, 10**6), (W1, 230)):
+    # As the runs start on mainnet: everything on W1, which funds the others (run.py needs 230 USDC and 0.4 HYPE,
+    # run_v3.py 250 and 0.2).
+    for who, usd in ((MODEL, 10**6), (W1, 300)):
         rpc("anvil_setStorageAt", USDC, cast("index", "address", who, 0), f"0x{usd * 10**6:064x}")
-    rpc("anvil_setBalance", W1, hex(int(0.4 * 1e18)))
-    rpc("anvil_setBalance", W2, "0x0")
+    rpc("anvil_setBalance", W1, hex(int(0.7 * 1e18)))
+    for who in (W2, *(address for name, (address, _) in V3.items() if name != "W1")):
+        rpc("anvil_setBalance", who, "0x0")
 
     send(MODEL, "setQuiet(bool)", "true")
     send(MODEL, "setGas(uint64,uint64)", 2000, 2500)
@@ -131,35 +144,74 @@ def set_up():
     send(MODEL, "addPair(uint64,uint64,string,uint8,uint8)", 107, 150, "HYPE", 2, 8)
     send(MODEL, "setPair(uint64,uint64,uint64,uint64)", 107, 63505500, 63505000, 63506000)
     send(MODEL, "setVaultPx(address,uint64)", "0x" + "ab" * 20, 10**6)
+    markets_v3()
+
+
+def markets_v3():
+    """The markets of run_v3.py (markets_v3.json: the allowlist's spot pairs with their oracle perps, the main perps,
+    one perp per HIP-3 dex) at the snapshot's prices, with a 3 bps half-spread. Raw perp prices have (6 - szDecimals)
+    decimals, raw spot prices (8 - szDecimals)."""
+    if not os.path.exists(MARKETS_V3):
+        return print("no markets_v3.json: run_v3.py cannot run here (python3 run_v3.py markets)")
+    snap = json.load(open(MARKETS_V3))
+    perps = {p["asset"]: (coin, p["szDecimals"], 20, p["mid"], 450) for coin, p in snap["perps"].items()}
+    for s in snap["spots"]:
+        perps.setdefault(s["oraclePerp"], (s["oracleName"], s["oracleSzDecimals"], 5, s["oracleMid"], 450))
+    for h in snap["hip3"]:
+        perps[h["asset"] - 100_000] = (h["coin"], h["szDecimals"], h["maxLeverage"], h["mid"], 900)
+    for i, (coin, sz, lev, mid, fee) in perps.items():
+        raw = lambda px: round(px * 10 ** (6 - sz))
+        send(MODEL, "addPerp(uint32,string,uint8,uint8,uint8,uint32)", i, coin, sz, lev, min(lev, 10), fee)
+        send(MODEL, "setPerp(uint32,uint64,uint64,uint64,uint64)", i, raw(mid), raw(mid), raw(mid * 0.9997), raw(mid * 1.0003))
+    for s in snap["spots"]:
+        mid = s["mid"] or s["oracleMid"]
+        raw = lambda px: round(px * 10 ** (8 - s["szDecimals"]))
+        send(MODEL, "addPair(uint64,uint64,string,uint8,uint8)", s["spotIndex"], s["token"], s["pair"].split("/")[0], s["szDecimals"], s["weiDecimals"])
+        send(MODEL, "setPair(uint64,uint64,uint64,uint64)", s["spotIndex"], raw(mid), raw(mid * 0.9997), raw(mid * 1.0003))
+    global COINS
+    COINS = {**{p["asset"]: coin for coin, p in snap["perps"].items()}, **{h["asset"]: h["coin"] for h in snap["hip3"]},
+             **{10_000 + s["spotIndex"]: f"@{s['spotIndex']}" for s in snap["spots"]}}
 
 
 def deploy():
     """The real script; a deployments/999.json that was there stays as it was. Its logs and its cache go to a temporary
     folder: forge would take a deploy cut off here for an unfinished one on mainnet, which has the same chain id."""
-    path = f"{CONTRACTS}/deployments/999.json"
-    old = open(path).read() if os.path.exists(path) else None
+    # The script writes under DEPLOYMENTS_DIR (foundry.toml lets it write under deployments/ only): a scratch folder
+    # there, removed afterwards, so the committed deployments/999.json and its neighbours are not touched. The chain id
+    # is mainnet's, so the script's mainnet guards get the rehearsal answers: no builder, an EOA owner, new routers.
+    # The platform settings are production's (deploy/mainnet.env), with the referrers' shares at 25%.
+    scratch = f"{CONTRACTS}/deployments/local"
+    shutil.rmtree(scratch, ignore_errors=True)
     try:
         with tempfile.TemporaryDirectory() as logs:
             compiled = f"{CONTRACTS}/cache/solidity-files-cache.json"
             if os.path.exists(compiled):  # saves compiling everything again
                 shutil.copy(compiled, logs)
-            env = {**os.environ, "FOUNDRY_BROADCAST": logs, "FOUNDRY_CACHE_PATH": logs, "OWNER": W1,
+            env = {**os.environ, "FOUNDRY_BROADCAST": logs, "FOUNDRY_CACHE_PATH": logs, "OWNER": W1, "DEPLOYMENTS_DIR": "deployments/local",
+                   "ALLOW_NO_BUILDER": "true", "ALLOW_EOA_OWNER": "true", "FEE_ROUTER": "0x" + "0" * 40, "ACCOUNT_FACTORY": "0x" + "0" * 40,
+                   "REFERRAL_ROUTER": "0x" + "0" * 40, "ALLOWLIST": "script/allowlist/mainnet.json",
                    "CREATION_FEE": "1500000000000000", "MIN_CORE_GAS": "50000000000000000", "PLATFORM_ENTRY_FEE_PPM": "100", "PLATFORM_TRADE_FEE_BPS": "1", "PLATFORM_FEE_SHARE_BPS": "500",
                    "ACCOUNT_ENTRY_FEE_BPS": "1", "BUILDER": "0x" + "0" * 40, "BUILDER_MAX_FEE_RATE": "50",
-                   "REFERRAL_CREATION_SHARE_BPS": "3000", "REFERRAL_ENTRY_SHARE_BPS": "3000", "REFERRAL_PERF_SHARE_BPS": "3000",
-                   "REFERRAL_TRADE_SHARE_BPS": "3000", "REFERRAL_DURATION_DAYS": "365", "REFEREE_DISCOUNT_DAYS": "30"}
+                   "REFERRAL_CREATION_SHARE_BPS": "2500", "REFERRAL_ENTRY_SHARE_BPS": "2500", "REFERRAL_PERF_SHARE_BPS": "2500",
+                   "REFERRAL_TRADE_SHARE_BPS": "2500", "REFERRAL_DURATION_DAYS": "365", "REFEREE_DISCOUNT_DAYS": "30"}
             subprocess.run(["forge", "script", "script/Deploy.s.sol", "--rpc-url", RPC, "--broadcast", "--slow", "--unlocked",
                             "--sender", W1], cwd=CONTRACTS, env=env, check=True, stdout=subprocess.DEVNULL, stdin=subprocess.DEVNULL)
-        new = open(path).read()
+        new = open(f"{scratch}/999.json").read()
     finally:
-        if old is not None:
-            open(path, "w").write(old)
-        elif os.path.exists(path):
-            os.remove(path)
+        shutil.rmtree(scratch, ignore_errors=True)
     open(f"{HERE}/local.json", "w").write(new)
     factory = json.loads(new)["factory"]
     send(factory, "setSpotMarket(uint64,uint32,bool)", 107, 159, "true", sender=W1)
     send(factory, "setHip3Dex(uint32,bool)", 1, "true", sender=W1)
+    # The whole allowlist for run_v3.py, as the production factory has it.
+    if os.path.exists(MARKETS_V3):
+        snap = json.load(open(MARKETS_V3))
+        for s in snap["spots"]:
+            if s["spotIndex"] != 107:
+                send(factory, "setSpotMarket(uint64,uint32,bool)", s["spotIndex"], s["oraclePerp"], "true", sender=W1)
+        for h in snap["hip3"]:
+            if h["dex"] != 1:
+                send(factory, "setHip3Dex(uint32,bool)", h["dex"], "true", sender=W1)
 
 
 def tick():
@@ -169,8 +221,11 @@ def tick():
         rpc("eth_sendTransaction", {"from": ADMIN, "to": MODEL, "data": cast("calldata", "endBlock()"), "gas": hex(20_000_000)})
 
 
+COINS = {0: "BTC", 1: "ETH", 5: "SOL", 159: "HYPE", 110_002: "xyz:NVDA", 10_107: "@107"}
+
+
 class Info(BaseHTTPRequestHandler):
-    """What rehearsal.py asks the info API."""
+    """What rehearsal.py and run_v3.py ask the info API."""
 
     def do_POST(self):
         asked = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
@@ -179,7 +234,9 @@ class Info(BaseHTTPRequestHandler):
             for i in range(view("ordersCount()")[0]):
                 user, asset, *_, is_open, _ = view("orders(uint256)", i)
                 if is_open and user == int(asked["user"], 16):
-                    answer.append({"coin": {0: "BTC", 10107: "@107"}[asset], "oid": i})
+                    answer.append({"coin": COINS.get(asset, str(asset)), "oid": i})
+        elif asked["type"] == "userFills":
+            answer = []  # the model keeps no fill history
         elif asked["type"] == "vaultDetails":
             answer = {"name": "local vault", "allowDeposits": True, "isClosed": False}
         else:
@@ -199,6 +256,10 @@ def main():
         return key(*sys.argv[2:])
     if sys.argv[1:] == ["day"]:
         return print("moved by", rpc("evm_increaseTime", 86460), "s")
+    if sys.argv[1:2] == ["depth"]:
+        perp, lots = int(sys.argv[2]), int(sys.argv[3])
+        send(MODEL, "setDepth(uint32,uint64)", perp, lots or 2**64 - 1)
+        return print(f"perp {perp} fills at most {lots or 'any'} lots per order")
     signal.signal(signal.SIGTERM, lambda *_: sys.exit())
     anvil = subprocess.Popen(["anvil", "--chain-id", "999", "--port", RPC.rsplit(":", 1)[1], "--silent", "--gas-limit",
                               "200000000", "--base-fee", "100000000", "--disable-code-size-limit"])
@@ -215,8 +276,9 @@ def main():
         rpc("evm_setAutomine", False)
         rpc("evm_setIntervalMining", 1)
         open(f"{HERE}/local.env", "w").write(ENV_FILE)
+        open(f"{HERE}/local_v3.env", "w").write(ENV_V3)
         threading.Thread(target=tick, daemon=True).start()
-        print("ready: python3 run.py --local day1", flush=True)
+        print("ready: python3 run.py --local day1  or  python3 run_v3.py --local run", flush=True)
         HTTPServer(("127.0.0.1", int(INFO.rsplit(":", 1)[1])), Info).serve_forever()
     except KeyboardInterrupt:
         pass
