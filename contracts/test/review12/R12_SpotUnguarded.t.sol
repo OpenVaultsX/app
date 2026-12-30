@@ -59,50 +59,57 @@ contract R12_SpotUnguardedTest is VaultTestBase {
         return nav <= 0 ? 0 : vault.balanceOf(who) * uint256(nav) / vault.totalSupply();
     }
 
-    function test_R12_4_leaderSpotSaleReadAsLeaversFill_leaverPaidOraclePriceStayersEatTheSpread() public {
+    /// FIXED (review 12): a token sale is read like a perp close. Untouched by the leader, the balance decides: her
+    /// sale did not fill (the book sits 0.8% under the oracle), so she is cancelled with her shares back.
+    function test_fixed_R12_4_leaderLeavesTheMarketAlone_unfilledSpotSaleCancelled() public {
+        uint256 shares = vault.balanceOf(mallory);
+        vm.prank(mallory);
+        uint256 id = vault.withdraw(shares, 0, 10, new uint32[](0));
+        CoreSimulatorLib.setSpotPx(uint32(HYPE_SPOT), 24_800_000);
+        _nextBlocks(1);
+        assertEq(_tokens(), 400e8, "her sale did not fill");
+        _nextBlocks(_creditBlocks() + 1);
+        vm.prank(keeper);
+        vault.processWithdrawal(id);
+        assertTrue(vault.withdrawal(id).resolved && vault.withdrawal(id).assets == 0, "cancelled: nothing sold");
+        assertEq(vault.balanceOf(mallory), shares, "shares back");
+    }
+
+    /// FIXED (review 12): the leader's own sale on the token while her sale is out is recorded, so her slice is read
+    /// from the band alone: the oracle (her reference) has not moved, she is credited and paid as quoted; what the
+    /// leader's sale cost against the oracle falls on the stayers, bounded by the vault's own price band on her
+    /// slice (the leader's orders are banded by it) and by the leader's own choice to trade there.
+    function test_fixed_R12_4_leaderSellsIntoTheWindow_leaverReadByTheBand_stayersLossBoundedByThePriceBand() public {
         uint256 bobBefore = _value(bob);
         uint256 shares = vault.balanceOf(mallory);
         vm.prank(mallory);
         uint256 id = vault.withdraw(shares, 0, 10, new uint32[](0));
         Withdrawal memory w = vault.withdrawal(id);
-        // Her sale: 81.8% of the 400 HYPE at no less than 24.975. The spot book sits at 24.80 (0.8% under the
-        // oracle; the token is valued at the oracle): it does not fill.
         CoreSimulatorLib.setSpotPx(uint32(HYPE_SPOT), 24_800_000);
         _nextBlocks(1);
         assertEq(_tokens(), 400e8, "her sale did not fill");
         uint64 part = uint64(uint256(400e8) * w.closeNum / w.closeDen / 1e6 * 1e6);
-
-        // The leader sells her part at 24.75 (inside the 1% band of the oracle), in one block, in orders under the
-        // 50% size cap: a token sale is a closing order, so neither the queue gate nor MarketBusy applies.
         uint64 remaining = part;
-        uint256 orders;
         while (remaining > 0) {
             uint64 chunk = remaining < 36e8 ? remaining : 36e8;
             vm.prank(leader);
             vault.placeOrder(HYPE_SPOT_ASSET, false, 2475e6, chunk, false, 3, 0);
             remaining -= chunk;
-            orders++;
         }
-        emit log_named_uint("leader's sale orders in the block", orders);
         _nextBlocks(1);
-        assertEq(_tokens(), 400e8 - part, "the balance fell by her part, sold at 24.80");
-
+        assertEq(_tokens(), 400e8 - part, "the leader sold her part at 24.80");
         _nextBlocks(_creditBlocks() + 1);
         vm.prank(keeper);
         vault.processWithdrawal(id);
         assertTrue(vault.withdrawal(id).resolved);
-        assertEq(vault.withdrawal(id).assets, w.assets, "read as filled in full: paid as quoted at the oracle");
+        assertEq(vault.withdrawal(id).assets, w.assets, "read by the band (the oracle held): paid as quoted");
         _nextBlocks(1);
         vm.prank(keeper);
         vault.processWithdrawal(id);
         assertTrue(vault.withdrawal(id).paid);
-
-        uint256 bobAfter = _value(bob);
-        emit log_named_uint("Mallory paid (USDC)", w.assets);
-        emit log_named_uint("Bob before", bobBefore);
-        emit log_named_uint("Bob after", bobAfter);
-        // 327 HYPE sold 0.20 under the oracle is about 65 USD; her 25 bps charge (20 USD) stays: the 2,000 USDC of
-        // stayers lose about 45 USD, 2.2%, from a 0.8% spot/oracle gap. With a 2% leader band it is 7%.
-        assertGt(bobBefore - bobAfter, 20e6, "Bob lost over 20 USDC of his 1,000");
+        // The stayers' loss: the leader's sale 0.8% under the oracle on her slice, less her charge; under the 1%
+        // price band on the slice.
+        uint256 slice = uint256(part) * HYPE_ORACLE_RAW / 1e6;
+        assertLt(bobBefore - _value(bob), slice * vault.priceBandBps() / 10_000, "bounded by the price band");
     }
 }

@@ -134,10 +134,11 @@ contract OpenVaultQueue is OpenVaultBase {
         _payInOrder(id, closes && fits ? 1 : ON_THE_SIDE);
         if (closes && fits && _nextRound() == id) {
             _sendRound(id, markets);
-            // An Agent-mode list that closes nothing of the open positions is refused: such a round resolves in full
-            // at once and, never having tried, could not reach the overdue stop (review 11, info ii).
+            // An Agent-mode list that holds no position while perps are open is refused: such a round resolves in
+            // full at once and, never having tried, could not reach the overdue stop (review 11 info ii; review 12
+            // R12-2: a list whose every slice is under the exchange minimum has tried and goes through).
             if (mode == TradingMode.Agent && !w.tried) revert NothingToClose();
-            // Every slice under the exchange minimum: nothing sent, nothing to wait for.
+            // Nothing sent (every slice under the exchange minimum): nothing to wait for, charged as if closed.
             if (_slices[id].length == 0) _resolve(id);
         } else if (closes && mode == TradingMode.Agent) {
             _queuedMarkets[id] = markets;
@@ -170,6 +171,9 @@ contract OpenVaultQueue is OpenVaultBase {
         CloseArgs memory c = CloseArgs(w.closeNum, w.closeDen, w.maxSlippageBps, false, false, CLOSES_PER_CALL, true);
         Slice[] storage sent = _slices[id];
         uint256 closed;
+        // Whether the round reached a position (a strict vault's active set; an Agent list naming one): a round
+        // whose every slice is under the exchange minimum sends nothing but has tried (review 12, R12-2).
+        bool held = mode == TradingMode.Strict && _active.length + _trackedSpots.length != 0;
         if (mode == TradingMode.Strict) {
             CloseResult memory r = CoreOrders.closeRound(_active, _trackedSpots, _walk, id, c, sent);
             (closed, done) = (r.notional, r.done);
@@ -177,14 +181,16 @@ contract OpenVaultQueue is OpenVaultBase {
         } else {
             // (Checked at the request, `_checkMarkets`: a kept list never stops the round.)
             for (uint256 i = 0; i < markets.length; i++) {
-                closed += CoreOrders.closePerp(markets[i], c, sent);
+                (uint256 n, bool h) = CoreOrders.closePerp(markets[i], c, sent);
+                closed += n;
+                held = held || h;
             }
             closed += CoreOrders.closeRest(_trackedSpots, _coreVaults, c, sent);
             done = true;
         }
         if (done) w.sentBlock = uint64(block.number);
-        // A round that closes nothing while perp positions are open cannot make the withdrawal overdue.
-        if (closed != 0 || CoreValuation.perpNotional(_perpDexes) == 0) w.tried = true;
+        // A round that reached no position while perp positions are open cannot make the withdrawal overdue.
+        if (closed != 0 || held || CoreValuation.perpNotional(_perpDexes) == 0) w.tried = true;
         emit PositionsReduced(id, msg.sender, closed, done);
     }
 

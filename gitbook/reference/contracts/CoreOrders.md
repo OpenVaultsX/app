@@ -9,7 +9,7 @@ Orders the vault sends to HyperCore by itself: closing a fraction of positions (
 
 External library: runs via DELEGATECALL, so CoreWriter actions are sent from the vault's address.
 
-Source: `src/libraries/CoreOrders.sol:30`
+Source: `src/libraries/CoreOrders.sol:31`
 
 ## Functions
 
@@ -21,8 +21,8 @@ Source: `src/libraries/CoreOrders.sol:30`
 | `closePerp()` | — | Closes `c.num / c.den` of the vault's position in perp `asset` with a reduce-only IOC order, at no worse than `c.bandBps` past both the oracle and the mark price (the NAV values positions at the mark, so the close costs at most `c.bandBps` of what it was counted at). Records the order in `sent` when `c.record`. Returns the notional sent (6 decimals). |
 | `closeRound()` | — | One call of a withdrawal's closing round (Strict mode): closes `c.num / c.den` of each perp in `perps`, then sells the same fraction of each spot token in `spots`, in list order, from where the round's last call stopped (`walk`; a round's first call starts at the top). It stops after its `c.max`-th order or once it has looked at MARKETS_PER_CALL markets and records where (`walk`, one storage write per call); a market with nothing to send (flat, empty, or a slice under the exchange minimum) costs its reads and no order. The caller keeps one round partly sent at a time and `prune` waits for it, so the lists only grow meanwhile and each market is walked once. Every order sent is recorded in `sent` (what the withdrawal's resolution compares with the positions once the orders have landed). |
 | `closeDue()` | — | One step of the stop (Strict mode): closes all of each perp in `perps` and sells all of each spot token in `spots` not closed within `delay` (by `closedAt`, perps by asset id, spot tokens by 10000 + spot index), with reduce-only IOCs within `c.bandBps`. It stops after its `c.max`-th order or once it has looked at MARKETS_PER_CALL due markets (a market with nothing to send costs its reads and no order); the next call goes on with the markets still due. |
-| `filled()` | read-only | What filled of the orders in `sent` (USDC, 6 decimals), read from the positions and balances now: each slice counts the part of its `part` its position or balance fell by since `before` (see VaultMath.filledOf), and `total` is what they sent. A perp whose reference price (the worse of mark and oracle for the leaver, as the close was banded) now sits outside the leaver's `bandBps` from the reference the close was sent at could not have filled it honestly: its slice counts as unfilled, whatever the position shows (review 11, R11-5). A withdrawal's resolution compares the two. |
-| `requireMarketFree()` | read-only | Reverts `MarketBusy` while a withdrawal's close of perp `asset` is out and not read yet: the round of the strict round partly out (`walkId`, id + 1; 0: none), else of the lowest unresolved withdrawal from `payHead` (everything before it is paid). The leader's orders on that market wait, so none is read as the close's fill (review 11, R11-5). Called on the vault's storage (delegatecall). |
+| `filled()` | read-only | What filled of the orders in `sent` (USDC, 6 decimals), read now that they have landed, and `total`, what they sent (review 12). A slice's notional is part × ref / unit. Three readings: - a strict vault's slice the leader left alone (no `placeOrder` on its market while the round was out and unread): the position's or balance's fall since the send, up to `part` (only the close moved it, bar a liquidation); no band check, so an honest fill followed by a move is paid; - a slice the leader touched (LEADER_TOUCHED_KEY): the fall cannot be told from the leader's own order, so the band decides alone: `part` when the market's reference now (the worse side for the close, as it was banded) is within the leaver's `bandBps` of `ref`, else nothing; - an Agent-mode slice (`agent`): the key trades on HyperCore directly and nothing is recorded; the fall up to `part` when the reference now is within the band, else nothing. |
+| `noteLeaderOrder()` | — | Marks the slice of `asset` (a perp's order asset id, or a listed spot pair's) in the round out and not read yet (the strict round partly out, `walkId` = id + 1, else the lowest unresolved withdrawal from `from`) as touched by the leader: the leader ordered on that market, so its fill is read from the band alone (review 12). Nothing when no round is out on it. Called on the vault's storage. |
 | `exitVaults()` | — | Withdraws `num / den` of the unlocked equity in each HyperCore vault of `vaults`. |
 | `closeRest()` | — | Sells `c.num / c.den` of every tracked spot balance (at no less than `c.bandBps` below its price; a slice under the exchange minimum grown to it with `c.grow`, see `_sellSpot`), recording each sale in `sent` when `c.record`, and withdraws the same fraction of unlocked HyperCore vault equity. Returns the spot notional sent. |
 | `roundPrice(uint256, uint8, bool)` | read-only | Rounds a price (1e8 × human) to a valid HyperCore tick: at most 5 significant figures and at most `maxDecimals` decimals. Rounding direction is chosen so the order stays executable. |
@@ -33,7 +33,6 @@ Source: `src/libraries/CoreOrders.sol:30`
 | Error |
 |---|
 | `MarkOffOracle(uint256 markPx, uint256 oraclePx)` |
-| `MarketBusy(uint32 asset)` |
 | `NotEmergency()` |
 | `NotReady(uint256 readyAt)` |
 | `NothingToClose()` |

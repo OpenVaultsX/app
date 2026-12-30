@@ -13,6 +13,7 @@ import {
     CLOSE_BUY_KEY,
     EMERGENCY_STEP_DELAY,
     HIP3_ASSET_OFFSET,
+    LEADER_TOUCHED_KEY,
     MIN_ORDER_USD,
     SPOT_ASSET_OFFSET,
     SPOT_KEY,
@@ -91,9 +92,16 @@ library CoreOrders {
     ///         than `c.bandBps` past both the oracle and the mark price (the NAV values positions at the mark, so the
     ///         close costs at most `c.bandBps` of what it was counted at). Records the order in `sent` when
     ///         `c.record`. Returns the notional sent (6 decimals).
-    function closePerp(uint32 asset, CloseArgs memory c, Slice[] storage sent) external returns (uint256 notional) {
+    /// @return notional The notional sent (6 decimals). @return held Whether the vault holds a position in `asset` (a
+    ///         slice under the exchange minimum sends nothing and leaves it with the holders who remain, charged as
+    ///         if closed).
+    function closePerp(uint32 asset, CloseArgs memory c, Slice[] storage sent)
+        external
+        returns (uint256 notional, bool held)
+    {
         Slice memory s;
         (notional, s) = _closePerp(asset, c);
+        held = s.before != 0;
         if (notional != 0 && c.record) sent.push(s);
     }
 
@@ -210,13 +218,17 @@ library CoreOrders {
         return last == 0 || block.timestamp >= last + delay;
     }
 
-    /// @notice What filled of the orders in `sent` (USDC, 6 decimals), read from the positions and balances now: each
-    ///         slice counts the part of its `part` its position or balance fell by since `before` (see
-    ///         VaultMath.filledOf), and `total` is what they sent. A perp whose reference price (the worse of mark
-    ///         and oracle for the leaver, as the close was banded) now sits outside the leaver's `bandBps` from the
-    ///         reference the close was sent at could not have filled it honestly: its slice counts as unfilled,
-    ///         whatever the position shows (review 11, R11-5). A withdrawal's resolution compares the two.
-    function filled(Slice[] storage sent, uint16 bandBps)
+    /// @notice What filled of the orders in `sent` (USDC, 6 decimals), read now that they have landed, and `total`,
+    ///         what they sent (review 12). A slice's notional is part × ref / unit. Three readings:
+    ///         - a strict vault's slice the leader left alone (no `placeOrder` on its market while the round was out
+    ///           and unread): the position's or balance's fall since the send, up to `part` (only the close moved it,
+    ///           bar a liquidation); no band check, so an honest fill followed by a move is paid;
+    ///         - a slice the leader touched (LEADER_TOUCHED_KEY): the fall cannot be told from the leader's own
+    ///           order, so the band decides alone: `part` when the market's reference now (the worse side for the
+    ///           close, as it was banded) is within the leaver's `bandBps` of `ref`, else nothing;
+    ///         - an Agent-mode slice (`agent`): the key trades on HyperCore directly and nothing is recorded; the fall
+    ///           up to `part` when the reference now is within the band, else nothing.
+    function filled(Slice[] storage sent, TrackedSpot[] storage spots, uint16 bandBps, bool agent)
         external
         view
         returns (uint256 filledNotional, uint256 total)
@@ -224,57 +236,90 @@ library CoreOrders {
         uint256 n = sent.length;
         for (uint256 i = 0; i < n; i++) {
             Slice memory s = sent[i];
+            uint8 decimals = uint8(s.key >> 32);
+            bool spot = s.key & SPOT_KEY != 0;
             uint64 now_;
-            uint64 notional;
-            if (s.key & SPOT_KEY != 0) {
-                notional = s.ref;
-                total += notional;
-                now_ = PrecompileLib.spotBalance(address(this), uint64(s.key ^ SPOT_KEY)).total;
+            uint256 refNow;
+            if (spot) {
+                now_ = PrecompileLib.spotBalance(address(this), uint32(s.key)).total;
+                refNow = _spotRefNow(spots, uint32(s.key));
             } else {
-                uint8 szDecimals = uint8(s.key >> 32);
-                notional = uint64(Math.mulDiv(s.part, s.ref, 10 ** szDecimals * 100));
-                total += notional;
                 uint32 perp = CoreValuation.perpIndex(uint32(s.key));
-                if (!_inBand(perp, szDecimals, s.key & CLOSE_BUY_KEY != 0, s.ref, bandBps)) continue;
                 now_ = _size(PrecompileLib.position(address(this), perp).szi);
+                refNow = _perpRefNow(perp, decimals, s.key & CLOSE_BUY_KEY != 0);
             }
-            filledNotional += VaultMath.filledOf(s.before, s.part, now_, notional);
+            uint256 notional = Math.mulDiv(s.part, s.ref, spot ? 10 ** (uint256(decimals) + 2) : 10 ** decimals * 100);
+            total += notional;
+            bool touched = s.key & LEADER_TOUCHED_KEY != 0;
+            if (touched || agent) {
+                bool buy = s.key & CLOSE_BUY_KEY != 0;
+                bool inBand = buy
+                    ? refNow * BPS <= uint256(s.ref) * (BPS + bandBps)
+                    : refNow * BPS >= uint256(s.ref) * (BPS - bandBps);
+                if (!inBand) continue;
+                if (touched) {
+                    filledNotional += notional;
+                    continue;
+                }
+            }
+            filledNotional += VaultMath.filledOf(s.before, s.part, now_, uint64(notional));
         }
     }
 
-    /// @dev Whether `perp`'s reference now (the worse of mark and oracle for a `buy` or a sell, 1e8 × price, as
-    ///      `_closePerp` bands it) is within `bandBps` of `ref`, the reference the close was sent at.
-    function _inBand(uint32 perp, uint8 szDecimals, bool buy, uint64 ref, uint16 bandBps) private view returns (bool) {
+    /// @dev `perp`'s reference now, as `_closePerp` bands a close of it (1e8 × price): the lower of mark and oracle
+    ///      for a buy, the higher for a sell.
+    function _perpRefNow(uint32 perp, uint8 szDecimals, bool buy) private view returns (uint256) {
         uint256 markPx = uint256(PrecompileLib.markPx(perp)) * 10 ** (2 + szDecimals);
         uint256 oraclePx = uint256(PrecompileLib.oraclePx(perp)) * 10 ** (2 + szDecimals);
-        uint256 now_ = buy ? Math.min(oraclePx, markPx) : Math.max(oraclePx, markPx);
-        return buy ? now_ * BPS <= uint256(ref) * (BPS + bandBps) : now_ * BPS >= uint256(ref) * (BPS - bandBps);
+        return buy ? Math.min(oraclePx, markPx) : Math.max(oraclePx, markPx);
     }
 
-    /// @notice Reverts `MarketBusy` while a withdrawal's close of perp `asset` is out and not read yet: the round of
-    ///         the strict round partly out (`walkId`, id + 1; 0: none), else of the lowest unresolved withdrawal from
-    ///         `payHead` (everything before it is paid). The leader's orders on that market wait, so none is read as
-    ///         the close's fill (review 11, R11-5). Called on the vault's storage (delegatecall).
-    function requireMarketFree(
+    /// @dev Tracked token `token`'s price now (1e8 × USD), as `_sellSpot` bands a sale of it; 0 when it is not
+    ///      tracked any more (then no band holds: the slice counts as unfilled).
+    function _spotRefNow(TrackedSpot[] storage spots, uint64 token) private view returns (uint256) {
+        uint256 n = spots.length;
+        for (uint256 i = 0; i < n; i++) {
+            if (spots[i].token == token) return CoreValuation.spotPriceE8(spots[i]);
+        }
+        return 0;
+    }
+
+    /// @notice Marks the slice of `asset` (a perp's order asset id, or a listed spot pair's) in the round out and not
+    ///         read yet (the strict round partly out, `walkId` = id + 1, else the lowest unresolved withdrawal from
+    ///         `from`) as touched by the leader: the leader ordered on that market, so its fill is read from the
+    ///         band alone (review 12). Nothing when no round is out on it. Called on the vault's storage.
+    function noteLeaderOrder(
         mapping(uint256 => Withdrawal) storage withdrawals,
         mapping(uint256 => Slice[]) storage slices,
-        uint256 payHead,
+        TrackedSpot[] storage spots,
+        uint256 from,
         uint256 next,
         uint256 walkId,
         uint32 asset
-    ) external view {
+    ) external {
         uint256 open;
         if (walkId != 0) {
             open = walkId - 1;
         } else {
-            for (open = payHead; open < next && withdrawals[open].resolved; open++) {}
+            for (open = from; open < next && withdrawals[open].resolved; open++) {}
         }
         if (open >= next || withdrawals[open].resolved) return;
+        uint32 low = asset;
+        bool spot = asset >= SPOT_ASSET_OFFSET;
+        if (spot) {
+            uint64 spotIndex = asset - SPOT_ASSET_OFFSET;
+            low = 0;
+            for (uint256 i = 0; i < spots.length; i++) {
+                if (spots[i].spotIndex == spotIndex) low = uint32(spots[i].token);
+            }
+        }
         Slice[] storage sent = slices[open];
         uint256 n = sent.length;
         for (uint256 i = 0; i < n; i++) {
             uint64 key = sent[i].key;
-            if (key & SPOT_KEY == 0 && uint32(key) == asset) revert IOpenVault.MarketBusy(asset);
+            if ((key & SPOT_KEY != 0) == spot && uint32(key) == low && key & LEADER_TOUCHED_KEY == 0) {
+                sent[i].key = key | LEADER_TOUCHED_KEY;
+            }
         }
     }
 
@@ -312,6 +357,7 @@ library CoreOrders {
             ref = szi < 0 ? Math.min(oraclePx, markPx) : Math.max(oraclePx, markPx);
         }
         uint64 size = _size(szi);
+        s.before = size;
         uint256 part;
         (part, notional) = VaultMath.slice(size, c.num, c.den, ref, 10 ** szDecimals * 100, c.grow);
         if (part == 0) return (0, s);
@@ -459,7 +505,7 @@ library CoreOrders {
         (part, notional) = _spotSlice(spot, part, balance, px, c.grow);
         if (part == 0) return (0, s);
         _sendSale(spot, px * (BPS - c.bandBps) / BPS, part);
-        s = Slice(SPOT_KEY | spot.token, balance, uint64(part), uint64(notional));
+        s = Slice(SPOT_KEY | spot.token | (uint64(spot.weiDecimals) << 32), balance, uint64(part), uint64(px));
     }
 
     /// @dev `wei_` rounded down to whole lots (10^(weiDecimals - szDecimals) wei) of `spot`'s token.

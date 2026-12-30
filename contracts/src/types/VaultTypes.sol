@@ -68,15 +68,16 @@ struct CloseArgs {
 
 /// @notice One order a withdrawal's closing round sent (`OpenVaultQueue._slices`), what its resolution compares with
 ///         the position or balance once the orders have landed: a slice that did not fill leaves `before` as it is.
-/// @param key A perp: its order asset id in the low 32 bits, its size decimals in bits 32–39, CLOSE_BUY_KEY for a
-///        short's close; a token sale: SPOT_KEY | its token index.
+/// @param key The low 32 bits: a perp's order asset id, or a token's index with SPOT_KEY; bits 32–39 its decimals
+///        (a perp's size decimals, a token's wei decimals); CLOSE_BUY_KEY for a short's close; LEADER_TOUCHED_KEY once
+///        the leader ordered on the market while the round was out and unread.
 /// @param before Position size (size units) or token balance (wei) as of the send block's start, unsigned.
 /// @param part What the order closes or sells of it (same unit).
-/// @param ref A perp: the reference price the close's band was taken from (the worse of mark and oracle for the
-///        leaver, 1e8 × price), from which its notional is part × ref / unit; a token sale: its notional (USDC, 6
-///        decimals). At the resolution a perp whose reference has moved outside the leaver's band from it could not
-///        have filled the close honestly: its slice counts as unfilled whatever the position shows (review 11,
-///        R11-5). One storage slot.
+/// @param ref The reference price the close's band was taken from (a perp: the worse of mark and oracle for the
+///        leaver; a token: its oracle; 1e8 × price): its notional is part × ref / unit. How the slice resolves (review
+///        12): a strict vault's slice the leader left alone counts the position's fall since the send, up to `part`;
+///        one the leader touched, and every Agent-mode slice, is read against the band: the reference at the first
+///        read after landing within the leaver's band from `ref`. One storage slot.
 struct Slice {
     uint64 key;
     uint64 before;

@@ -57,12 +57,11 @@ contract R11_FillReadFromPositionsTest is VaultTestBase {
         CoreSimulatorLib.setMarkPx(HYPE_PERP, raw);
     }
 
-    /// FIXED (R11-5): (2) in a strict vault the leader's orders on a market whose close is out and unread are refused
-    /// (`MarketBusy`), so no sale inside the window can be read as the close's fill; (1) and in any vault a market
-    /// whose reference now sits outside the leaver's band from the reference the close was sent at counts as
-    /// unfilled at the resolution, whatever the position shows: here the position is cut by a sale sent from the
-    /// vault's account directly (as an Agent-mode key would) after a 3% fall, and Mallory is still cancelled.
-    function test_fixed_R11_5a_leaderSellRefused_crashedMarketResolvesUnfilled_leaverCancelled() public {
+    /// FIXED (R11-5, review 12): the leader's sale on the market while Mallory's close is out is recorded, so her
+    /// slice resolves from the band alone; the market is 3% under her 10 bps band, so she is cancelled with her
+    /// shares back whatever the position shows. (A sale from the account itself, as an Agent key would, reads the
+    /// same in Agent mode: the band gates the position's fall there.)
+    function test_fixed_R11_5a_leaderSellsIntoTheCrash_leaverReadByTheBand_cancelled() public {
         uint256 bobBefore = _value(bob);
         uint256 shares = vault.balanceOf(mallory);
         vm.prank(mallory);
@@ -72,40 +71,26 @@ contract R11_FillReadFromPositionsTest is VaultTestBase {
         _nextBlocks(1);
         assertEq(_szi(), 224_000, "her close did not fill");
         uint64 part = uint64(uint256(224_000) * w.closeNum / w.closeDen);
-        // (2) The leader's sale on the busy market is refused.
         vm.prank(leader);
-        vm.expectRevert(abi.encodeWithSelector(IOpenVault.MarketBusy.selector, HYPE_PERP));
-        vault.placeOrder(HYPE_PERP, false, 2401e6, uint64(part) * 1e6, true, 3, 0);
-        // (1) A sale from the account itself (what an Agent-mode key can do) cuts the position by her part...
-        bytes memory args = abi.encode(HYPE_PERP, false, uint64(2401e6), uint64(part) * 1e6, true, uint8(3), uint128(0));
-        vm.prank(address(vault));
-        (bool ok,) = CORE_WRITER.call(
-            abi.encodeWithSignature(
-                "sendRawAction(bytes)", abi.encodePacked(uint8(1), HLConstants.LIMIT_ORDER_ACTION, args)
-            )
-        );
-        require(ok);
+        vault.placeOrder(HYPE_PERP, false, 2401e6, uint64(part) * 1e6, true, 3, 0); // allowed, recorded
         _nextBlocks(1);
-        assertEq(uint64(_szi()), 224_000 - part, "the position fell by her part");
-        // ...and the resolution still reads her slice as unfilled: the market is 3% under her 10 bps band.
+        assertEq(uint64(_szi()), 224_000 - part, "the leader's sale cut the position by her part");
         _nextBlocks(_creditBlocks() + 1);
         vm.prank(keeper);
         vault.processWithdrawal(id);
         w = vault.withdrawal(id);
-        assertTrue(w.resolved && w.assets == 0, "cancelled: a close could not have filled there");
+        assertTrue(w.resolved && w.assets == 0, "cancelled: the band says her close could not have filled");
         assertEq(vault.balanceOf(mallory), shares, "her shares are back");
-        // She holds the fall (and the account's own sale at the band's edge) like everyone: one price per share.
         assertApproxEqRel(
             _value(mallory) * 1e18 / shares, _value(bob) * 1e18 / vault.balanceOf(bob), 1e12, "the same price per share"
         );
         assertLt(_value(bob), bobBefore, "Bob carries the market's fall");
-        assertGe(_value(bob), bobBefore * 90 / 100, "and no more than the fall and the sale");
     }
 
-    /// FIXED (R11-5, 2): Bob's close fills; the leader's buy-back on that market inside the window is refused
-    /// (`MarketBusy`), so the resolution reads his fill and he is paid, charged as quoted. The window is the credit
-    /// window; other markets are free.
-    function test_fixed_R11_5b_leaderBuyBackRefusedWhileTheCloseIsUnread_leaverPaid() public {
+    /// FIXED (R11-5, review 12): Bob's close fills; the leader's buy-back on that market is recorded, so his slice is
+    /// read from the band alone: the market held, he is paid as quoted and charged; the position is back where it
+    /// was, at the leader's own cost.
+    function test_fixed_R11_5b_leaderBuysBackInTheWindow_leaverReadByTheBand_paid() public {
         uint256 shares = vault.balanceOf(bob);
         vm.prank(bob);
         uint256 id = vault.withdraw(shares, 0, 200, new uint32[](0));
@@ -114,16 +99,14 @@ contract R11_FillReadFromPositionsTest is VaultTestBase {
         uint64 part = 224_000 - uint64(_szi());
         assertGt(part, 0, "his close filled");
         vm.prank(leader);
-        vm.expectRevert(abi.encodeWithSelector(IOpenVault.MarketBusy.selector, HYPE_PERP));
-        vault.placeOrder(HYPE_PERP, true, PX, uint64(part) * 1e6, false, 3, 0);
+        vault.placeOrder(HYPE_PERP, true, PX, uint64(part) * 1e6, false, 3, 0); // allowed, recorded
+        _nextBlocks(1);
+        assertEq(_szi(), 224_000, "bought back");
         _nextBlocks(_creditBlocks() + 1);
         vm.prank(keeper);
         vault.processWithdrawal(id);
         assertTrue(vault.withdrawal(id).resolved);
-        assertEq(vault.withdrawal(id).assets, owed, "read as filled: paid as quoted");
+        assertEq(vault.withdrawal(id).assets, owed, "read by the band (the market held): paid as quoted");
         assertEq(vault.balanceOf(bob), 0, "no shares back");
-        // The market is free again once his withdrawal resolved.
-        vm.prank(leader);
-        vault.placeOrder(HYPE_PERP, true, PX, 10e8, false, 3, 0);
     }
 }

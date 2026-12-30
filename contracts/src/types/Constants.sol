@@ -46,6 +46,9 @@ uint256 constant MIN_DEPOSIT_PRICE = 1e12;
 uint64 constant SPOT_KEY = 1 << 63;
 /// @dev Slice key flag: the close is a buy (a short's). The reference its band was taken from is kept in `ref`.
 uint64 constant CLOSE_BUY_KEY = 1 << 62;
+/// @dev Slice key flag: the leader ordered on this market (through `placeOrder`) while the round was out and not read
+///      yet, so the position's change cannot be told apart: the slice resolves from the band check alone (review 12).
+uint64 constant LEADER_TOUCHED_KEY = 1 << 61;
 /// @dev Narrowest band a withdrawer may choose for the closes of their share (`withdraw`'s `maxSlippageBps`); the
 ///      widest is EMERGENCY_PRICE_BAND_BPS. The band is the slippage part of their fixed closing charge.
 uint16 constant MIN_WITHDRAW_SLIPPAGE_BPS = 10;

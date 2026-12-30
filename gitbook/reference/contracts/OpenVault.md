@@ -180,8 +180,9 @@ Source: `src/OpenVault.sol:38`
 | `referralTradeShareBps` | `uint16` | — |
 | `pendingBurned` | `uint256` | Shares burned by withdrawals not resolved yet. A cancelled part mints them back to their owner, so the minimum-share checks of a deposit and of the leader's exit count them on the supply's side: once they are back the leader is still at or above `minLeaderShareBps`. |
 | `lastFundsRequestAmount` | `uint256` | What the last funds request asked HyperCore for (USDC, 6 decimals; `_bridgeUsdcToEvm`); the order gate reads it with `lastFundsRequestBlock` (review 11, R11-2). |
-| `openMarginInBlock` | `uint256` | Strict mode: the margin the opening orders of block `openMarginBlock` take together: the order gate counts them against one block-start reading of the free USDC (R11-2). |
+| `openMarginInBlock` | `uint256` | Strict mode: the margin the opening orders since `openMarginBlock` take together (`openMarginInBlock`, a credit window at most) and the free USDC the first of them read (`openMarginBase`): the order gate counts what has not shown in the positions yet (review 11 R11-2, review 12 R12-5). |
 | `openMarginBlock` | `uint64` | — |
+| `openMarginBase` | `uint256` | — |
 
 ## Events
 
@@ -241,7 +242,6 @@ Source: `src/OpenVault.sol:38`
 | `LeaderShareTooLow(uint256 minShareBps)` |
 | `LeaderStakeTooLow(uint256 sharesNeeded, uint256 sharesFree)` |
 | `MarkOffOracle(uint256 markPx, uint256 oraclePx)` |
-| `MarketBusy(uint32 asset)` |
 | `MarketNotAllowed(uint32 asset)` |
 | `MarketsNotSorted()` |
 | `NotActivated()` |

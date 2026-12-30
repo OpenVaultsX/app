@@ -51,80 +51,55 @@ contract R12_MarketBusyBlocksClosingTest is VaultTestBase {
         return nav <= 0 ? 0 : vault.balanceOf(who) * uint256(nav) / vault.totalSupply();
     }
 
-    /// The leader's reduce-only IOC at 0.5% under the oracle (inside the 1% band): the order that cuts a loss.
+    /// The leader's reduce-only IOC at 0.5% under the oracle (inside the 1% band): the order that cuts a loss. (10
+    /// HYPE a block: the stock simulator does not clamp a reduce-only order to the position, so the 55 sells of a
+    /// test must stay under the 1,200 held.)
     function _leaderTriesToClose(uint64 rawPx) internal returns (bool ok, bytes memory err) {
         uint64 limit = uint64(rawPx) * 1e4 * 995 / 1000;
         vm.prank(leader);
         (ok, err) = address(vault)
-            .call(abi.encodeCall(OpenVault.placeOrder, (HYPE_PERP, false, limit, 100e8, true, uint8(3), uint128(0))));
+            .call(abi.encodeCall(OpenVault.placeOrder, (HYPE_PERP, false, limit, 10e8, true, uint8(3), uint128(0))));
     }
 
-    function _isBusy(bytes memory err) internal pure returns (bool) {
-        return err.length == 36 && bytes4(err) == IOpenVault.MarketBusy.selector;
-    }
-
-    /// A steady market: the griefer's 15-share withdrawals (about 15 USDC, slice 35 USD) fill and are paid; each
-    /// one keeps HYPE busy for the whole window, and the next request is sent in the call that resolves the last, so
-    /// the leader's reduce-only order is refused in every block of 5 cycles (55 blocks). Cost to the griefer: the
-    /// fixed closing charge, 25 bps of a 35 USD slice, under 0.1 USDC a cycle.
-    function test_R12_1_depositorKeepsMarketBusyBackToBack_leaderCannotReduceInAnyBlock() public {
+    /// FIXED (review 12): the leader is never refused. The griefer's back-to-back rounds mark HYPE as touched by the
+    /// leader's sales, so each resolves from the band alone: a steady market reads them as filled and they are
+    /// paid; the leader's reduce-only orders go through in every block and cut the position.
+    function test_fixed_R12_1_leaderReducesInEveryBlock_steadyMarket_griefersRoundsPaidByTheBand() public {
         uint256 cycles = 5;
         uint256 window = _creditBlocks() + 1;
         uint256 total;
-        uint256 blocked;
-        uint256 grossSum;
-        uint256 paidSum;
-        uint256 usdcBefore = usdc.balanceOf(griefer);
+        uint256 passed;
         for (uint256 c = 0; c < cycles; c++) {
-            (, uint256 exitPx) = vault.quotePrices();
-            grossSum += 15e18 * exitPx / 1e30;
             vm.prank(griefer);
             uint256 id = vault.withdraw(15e18, 0, 10, new uint32[](0));
             assertEq(vault.withdrawal(id).sentBlock, block.number, "the round went out in the request");
             for (uint256 b = 0; b < window; b++) {
                 _nextBlocks(1);
                 total++;
-                (bool ok, bytes memory err) = _leaderTriesToClose(HYPE_ORACLE_RAW);
-                assertFalse(ok, "the leader's reduce-only order is refused");
-                if (_isBusy(err)) blocked++;
+                (bool ok,) = _leaderTriesToClose(HYPE_ORACLE_RAW);
+                if (ok) passed++;
             }
-            // Resolvable now (block > sentBlock + coreCreditBlocks): the griefer's next request resolves it and sends
-            // its own round in the same call, so the market never has a free block.
         }
-        // The last round: anyone resolves it, and the leader can trade again.
         _nextBlocks(1);
         vm.prank(keeper);
         vault.processWithdrawal(cycles - 1);
         for (uint256 i = 0; i < cycles; i++) {
-            paidSum += vault.withdrawal(i).assets;
-            assertTrue(vault.withdrawal(i).paid, "each filled and was paid");
+            assertTrue(vault.withdrawal(i).paid, "each read as filled (the band holds) and paid");
         }
-        (bool okNow,) = _leaderTriesToClose(HYPE_ORACLE_RAW);
-        assertTrue(okNow, "free once nobody keeps it busy");
-
-        assertEq(blocked, total, "MarketBusy in every one of the blocks");
-        assertEq(total, cycles * window, "55 blocks for 5 cycles");
-        uint256 charge = grossSum - paidSum;
-        emit log_named_uint("blocks the leader could not reduce", blocked);
-        emit log_named_uint("griefer's total closing charge (USDC, 6 dec)", charge);
-        emit log_named_uint("griefer USDC received", usdc.balanceOf(griefer) - usdcBefore);
-        assertLt(charge, 5e5, "under 0.5 USDC for 55 blocks of blocked closing");
-        assertLt(uint64(_szi()), 120_000, "the griefer's slices closed");
-        assertGt(uint64(_szi()), 119_000, "and nothing else: the leader could not sell");
+        assertEq(passed, total, "the leader's reduce-only order went through in every block");
+        assertLt(_szi(), int64(119_000), "the leader cut the position");
     }
 
-    /// A falling market (0.2% a block, the case the leader must cut): the griefer's sells at ref - 10 bps never fill,
-    /// so each withdrawal is cancelled uncharged (shares back) and the griefing costs nothing but gas; the market is
-    /// busy in every block all the same, and Bob carries the position's whole fall.
-    function test_R12_1_fallingMarket_griefingIsFree_leaderBlockedWhileStayersCarryTheFall() public {
+    /// FIXED: a falling market, the case the leader must cut: the leader sells in every block (recorded on the
+    /// griefer's rounds), the griefer's sells at ref - 10 bps never fill and the band at the resolution says so:
+    /// cancelled uncharged, shares back; the position is cut by the leader, not left to the stayers.
+    function test_fixed_R12_1_fallingMarket_leaderCuts_griefersRoundsCancelledByTheBand() public {
         uint256 cycles = 5;
         uint256 window = _creditBlocks() + 1;
         uint64 px = HYPE_ORACLE_RAW;
         uint256 total;
-        uint256 blocked;
-        uint256 bobBefore = _value(bob);
+        uint256 passed;
         uint256 grieferShares = vault.balanceOf(griefer);
-        uint256 grieferUsdc = usdc.balanceOf(griefer);
         for (uint256 c = 0; c < cycles; c++) {
             vm.prank(griefer);
             vault.withdraw(15e18, 0, 10, new uint32[](0));
@@ -133,24 +108,18 @@ contract R12_MarketBusyBlocksClosingTest is VaultTestBase {
                 _setPx(px);
                 _nextBlocks(1);
                 total++;
-                (bool ok, bytes memory err) = _leaderTriesToClose(px);
-                assertFalse(ok, "refused");
-                if (_isBusy(err)) blocked++;
+                (bool ok,) = _leaderTriesToClose(px);
+                if (ok) passed++;
             }
         }
         _nextBlocks(1);
         vm.prank(keeper);
         vault.processWithdrawal(cycles - 1);
-        assertEq(blocked, total, "MarketBusy in every block of a 10% fall");
-        assertEq(_szi(), 120_000, "nothing closed: the griefer's sells never filled, the leader could not sell");
+        assertEq(passed, total, "the leader could sell in every block");
+        assertLt(_szi(), int64(120_000), "the position was cut");
+        for (uint256 i = 0; i < cycles; i++) {
+            assertTrue(vault.withdrawal(i).resolved && vault.withdrawal(i).assets == 0, "cancelled: out of band");
+        }
         assertEq(vault.balanceOf(griefer), grieferShares, "every withdrawal cancelled: all shares back");
-        assertEq(usdc.balanceOf(griefer), grieferUsdc, "nothing paid, nothing charged");
-        uint256 bobAfter = _value(bob);
-        emit log_named_uint("Bob before", bobBefore);
-        emit log_named_uint("Bob after", bobAfter);
-        // 30,000 USD long falling about 10.4% is about 3,100 USD on a 13,000 USDC vault, of which Bob holds 10/13.
-        // (The simulator books unrealised PnL over the leverage, `_previewAccountMarginSummary`: at 5x it shows a
-        // fifth of it, about 480 USDC for Bob. HyperCore books all of it.)
-        assertGt(bobBefore - bobAfter, 400e6, "Bob lost what the leader could not cut (the simulator's fifth)");
     }
 }

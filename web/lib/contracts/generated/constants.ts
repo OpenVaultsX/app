@@ -18,6 +18,7 @@ export const sharedConstants = {
   MIN_DEPOSIT_PRICE: 1000000000000n,
   SPOT_KEY: 9223372036854775808n,
   CLOSE_BUY_KEY: 4611686018427387904n,
+  LEADER_TOUCHED_KEY: 2305843009213693952n,
   MIN_WITHDRAW_SLIPPAGE_BPS: 10n,
   MAX_WITHDRAW_MARKETS: 10n,
   DRAWDOWN_PEAK_CAP_BPS: 9000n,
@@ -149,12 +150,12 @@ export const valuationConstants = {
 export const creationGas = {
   vault: 1095934n,
   perp: 39158n,
-  spot: 89093n,
+  spot: 89048n,
   hip3: 30123n,
   dex: 21542n,
   referral: 112632n,
   /** The lists measured: validator perps, spot pairs, HIP-3 perps and their dexes, with a referral code or not. */
-  samples: [{"perps":1,"spots":0,"hip3":0,"dexes":0,"referral":false,"gas":1112277},{"perps":21,"spots":0,"hip3":0,"dexes":0,"referral":false,"gas":1873682},{"perps":1,"spots":10,"hip3":0,"dexes":0,"referral":false,"gas":1992366},{"perps":1,"spots":0,"hip3":10,"dexes":1,"referral":false,"gas":1427386},{"perps":1,"spots":0,"hip3":10,"dexes":5,"referral":false,"gas":1522995},{"perps":1,"spots":0,"hip3":0,"dexes":0,"referral":true,"gas":1226319},{"perps":10,"spots":0,"hip3":0,"dexes":0,"referral":false,"gas":1487514},{"perps":29,"spots":0,"hip3":0,"dexes":0,"referral":false,"gas":2213405},{"perps":0,"spots":5,"hip3":0,"dexes":0,"referral":false,"gas":1536050},{"perps":0,"spots":15,"hip3":0,"dexes":0,"referral":false,"gas":2411169},{"perps":0,"spots":0,"hip3":30,"dexes":1,"referral":false,"gas":2001987},{"perps":10,"spots":5,"hip3":0,"dexes":0,"referral":false,"gas":1919228},{"perps":10,"spots":0,"hip3":10,"dexes":1,"referral":false,"gas":1802698},{"perps":0,"spots":0,"hip3":40,"dexes":3,"referral":false,"gas":2341062},{"perps":10,"spots":5,"hip3":0,"dexes":0,"referral":true,"gas":1922024},{"perps":25,"spots":0,"hip3":0,"dexes":0,"referral":true,"gas":2072602},{"perps":1,"spots":0,"hip3":0,"dexes":0,"referral":false,"gas":1097377}],
+  samples: [{"perps":1,"spots":0,"hip3":0,"dexes":0,"referral":false,"gas":1112277},{"perps":21,"spots":0,"hip3":0,"dexes":0,"referral":false,"gas":1873682},{"perps":1,"spots":10,"hip3":0,"dexes":0,"referral":false,"gas":1991916},{"perps":1,"spots":0,"hip3":10,"dexes":1,"referral":false,"gas":1427386},{"perps":1,"spots":0,"hip3":10,"dexes":5,"referral":false,"gas":1522995},{"perps":1,"spots":0,"hip3":0,"dexes":0,"referral":true,"gas":1226319},{"perps":10,"spots":0,"hip3":0,"dexes":0,"referral":false,"gas":1487514},{"perps":29,"spots":0,"hip3":0,"dexes":0,"referral":false,"gas":2213405},{"perps":0,"spots":5,"hip3":0,"dexes":0,"referral":false,"gas":1535825},{"perps":0,"spots":15,"hip3":0,"dexes":0,"referral":false,"gas":2410494},{"perps":0,"spots":0,"hip3":30,"dexes":1,"referral":false,"gas":2001987},{"perps":10,"spots":5,"hip3":0,"dexes":0,"referral":false,"gas":1919003},{"perps":10,"spots":0,"hip3":10,"dexes":1,"referral":false,"gas":1802698},{"perps":0,"spots":0,"hip3":40,"dexes":3,"referral":false,"gas":2341062},{"perps":10,"spots":5,"hip3":0,"dexes":0,"referral":true,"gas":1921799},{"perps":25,"spots":0,"hip3":0,"dexes":0,"referral":true,"gas":2072602},{"perps":1,"spots":0,"hip3":0,"dexes":0,"referral":false,"gas":1097377}],
 } as const;
 
 /** The NatSpec comment above each constant, per contract. */

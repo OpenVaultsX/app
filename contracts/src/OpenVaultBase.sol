@@ -345,10 +345,14 @@ abstract contract OpenVaultBase is IOpenVault, ERC20, Initializable, ReentrancyG
     /// @dev What the last funds request asked HyperCore for (USDC, 6 decimals; `_bridgeUsdcToEvm`); the order gate
     ///      reads it with `lastFundsRequestBlock` (review 11, R11-2).
     uint256 public lastFundsRequestAmount;
-    /// @dev Strict mode: the margin the opening orders of block `openMarginBlock` take together: the order gate counts
-    ///      them against one block-start reading of the free USDC (R11-2).
+    /// @dev Strict mode: the margin the opening orders since `openMarginBlock` take together (`openMarginInBlock`, a
+    ///      credit window at most) and the free USDC the first of them read (`openMarginBase`): the order gate counts
+    ///      what has not shown in the positions yet (review 11 R11-2, review 12 R12-5).
     uint256 public openMarginInBlock;
     uint64 public openMarginBlock;
+    uint256 public openMarginBase;
+    /// @dev The lowest withdrawal known unresolved (a cache `_nextRound` moves forward; review 12, R12-7).
+    uint256 internal resolveHead;
 
     // The checks live in functions so each modifier use costs a jump, not a copy (the contract is near 24 KB).
     modifier onlyLeader() {
@@ -717,9 +721,10 @@ abstract contract OpenVaultBase is IOpenVault, ERC20, Initializable, ReentrancyG
     /// @dev The lowest withdrawal not resolved yet (`nextWithdrawalId` when every one is): the only one whose closing
     ///      round may be out. Everything before `payHead` is paid, so resolved; resolved ones waiting for USDC ahead
     ///      of it are skipped.
-    function _nextRound() internal view returns (uint256 id) {
+    function _nextRound() internal returns (uint256 id) {
         uint256 next = nextWithdrawalId;
-        for (id = payHead; id < next && withdrawals[id].resolved; id++) {}
+        for (id = Math.max(payHead, resolveHead); id < next && withdrawals[id].resolved; id++) {}
+        resolveHead = id;
     }
 
     /// @dev One past `id`, at most `next`: the end of a range "up to and including `id`".
@@ -769,7 +774,8 @@ abstract contract OpenVaultBase is IOpenVault, ERC20, Initializable, ReentrancyG
             Slice[] storage sent = _slices[id];
             if (sent.length != 0) {
                 if (block.number <= w.sentBlock + _creditBlocks()) return false;
-                (filledNotional, sentNotional) = CoreOrders.filled(sent, w.maxSlippageBps);
+                (filledNotional, sentNotional) =
+                    CoreOrders.filled(sent, _trackedSpots, w.maxSlippageBps, mode == TradingMode.Agent);
             }
             reason = RESOLVED_UNFILLED;
         }

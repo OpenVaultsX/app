@@ -290,20 +290,23 @@ library CoreValuation {
     ///         withdrawable perp margin) covers `missing`, the USDC unpaid withdrawals still need beyond HyperEVM, with
     ///         the margin an opening order of `notional` takes on top: its notional over the market's leverage for a
     ///         perp (`asset`), the whole notional for a token buy. Called on the vault's storage (delegatecall).
-    /// @param marginBefore The margin the block's earlier opening orders take (they all read this block's start).
-    /// @return margin This order's, to add to it. A funds request of this block changes nothing: the USDC it takes
-    ///         off HyperCore is the queue's own (review 11, R11-2).
-    function requireQueueCovered(uint32 asset, bool perp, uint256 notional, uint256 missing, uint256 marginBefore)
+    /// @param sum The margin the credit window's earlier opening orders take together, `base` the free USDC the first
+    ///        of them read (0: none yet): what the free USDC has fallen by since is theirs landed, the rest is still
+    ///        on its way (knowledge W5) and counts (review 11 R11-2, review 12 R12-5). A funds request of the block
+    ///        changes nothing: what it takes off HyperCore is the queue's own.
+    /// @return margin This order's. @return free The free USDC read now (spot USDC not held + withdrawable margin).
+    function requireQueueCovered(uint32 asset, bool perp, uint256 notional, uint256 missing, uint256 sum, uint256 base)
         external
         view
-        returns (uint256 margin)
+        returns (uint256 margin, uint256 free)
     {
         margin =
             perp ? notional / Math.max(PrecompileLib.position(address(this), perpIndex(asset)).leverage, 1) : notional;
         PrecompileLib.SpotBalance memory spot = PrecompileLib.spotBalance(address(this), USDC_TOKEN);
-        uint256 free =
-            (spot.total > spot.hold ? spot.total - spot.hold : 0) / 100 + PrecompileLib.withdrawable(address(this));
-        if (free < missing + marginBefore + margin) revert IOpenVault.QueueOwed(missing);
+        free = (spot.total > spot.hold ? spot.total - spot.hold : 0) / 100 + PrecompileLib.withdrawable(address(this));
+        uint256 landed = base > free ? base - free : 0;
+        uint256 outstanding = sum > landed ? sum - landed : 0;
+        if (free < missing + outstanding + margin) revert IOpenVault.QueueOwed(missing);
     }
 
     /// @notice Notional of the perp positions on every dex (USDC, 6 decimals).

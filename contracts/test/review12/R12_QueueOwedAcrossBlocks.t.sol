@@ -80,63 +80,37 @@ contract R12_QueueOwedAcrossBlocksTest is VaultTestBase {
             .call(abi.encodeCall(OpenVault.placeOrder, (OTHER_PERP, true, PX, sz, false, uint8(3), uint128(0))));
     }
 
-    function test_R12_5_openingsAcrossBlocksTakeTheQueuesMargin_leaverUnpaidUntilTheOverdueStop() public {
-        // Bob takes 18,000 of his 20,000 out: 85.7% of the position closes (lands ORDER_DELAY blocks later); the
-        // request brings the 2,250 free USDC to HyperEVM; about 15,700 is owed beyond it until the closes land.
+    /// FIXED (review 12): the gate adds up the credit window's opening margins until the positions show them: the
+    /// orders of the next blocks are refused while the first has not landed, and Bob is paid.
+    function test_fixed_R12_5_openingsAcrossBlocks_refusedUntilTheyLand_leaverPaid() public {
         vm.prank(bob);
         uint256 id = vault.withdraw(18_000e18, 0, 10, new uint32[](0));
         _nextBlocks(ORDER_DELAY);
         assertLt(uint64(_szi(HYPE_PERP)), 150_000, "his close landed: margin freed");
         uint256 missing = _missing();
-        uint256 free = _free();
-        uint256 room = free - missing;
-        emit log_named_uint("owed beyond HyperEVM (USDC)", missing);
-        emit log_named_uint("free USDC on HyperCore once his close landed", free);
-        emit log_named_uint("headroom the gate allows (USDC)", room);
+        uint256 room = _free() - missing;
         assertGt(room, 300e6);
-
-        // Block N: an order whose margin (notional / 2) is under the headroom passes; a second one in the same block
-        // is refused (R11-2 holds within a block).
-        // 90% of the headroom as margin: notional 2x it at 25 USD a unit, as size (1e8 x units, whole 0.01 units).
         uint64 sz = uint64(room * 8 * 9 / 10 / 1e6 * 1e6);
-        (bool ok1, bytes memory err1) = _open(sz);
-        if (!ok1) emit log_named_bytes("first order error", err1);
+        (bool ok1,) = _open(sz);
         assertTrue(ok1, "within the headroom");
         (bool ok2, bytes memory err2) = _open(sz);
         assertFalse(ok2, "the second is refused in the same block");
         assertEq(bytes4(err2), IOpenVault.QueueOwed.selector);
-
-        // Blocks N+1 and N+2: the first has not landed (W5); the block-start reading is unchanged: both pass.
         _nextBlocks(1);
         assertEq(_szi(OTHER_PERP), 0, "nothing landed yet");
-        (bool ok2b,) = _open(sz);
-        assertTrue(ok2b, "the same order passes a block later");
+        (bool ok2b, bytes memory err2b) = _open(sz);
+        assertFalse(ok2b, "refused a block later: the first order's margin is still on its way");
+        assertEq(bytes4(err2b), IOpenVault.QueueOwed.selector);
         _nextBlocks(1);
         (bool ok3,) = _open(sz);
-        assertTrue(ok3, "and again");
-
-        // They land: three times the headroom is margin now, twice the headroom of it the queue's.
+        assertFalse(ok3, "and again");
         _nextBlocks(ORDER_DELAY + _creditBlocks());
-        uint256 freeAfter = _free();
-        emit log_named_uint("free USDC on HyperCore after the leader's three orders", freeAfter);
-        assertLt(freeAfter, missing, "short of what Bob is owed");
-
-        // Bob's withdrawal resolves (his closes filled) but HyperCore cannot free what it needs: unpaid.
+        assertGe(_free(), missing, "the queue's USDC is still free on HyperCore");
         vm.prank(keeper);
         vault.processWithdrawal(id);
         _nextBlocks(2);
         vm.prank(keeper);
         vault.processWithdrawal(id);
-        assertTrue(vault.withdrawal(id).resolved);
-        assertFalse(vault.withdrawal(id).paid, "unpaid: the vault holds less than his amount");
-        uint256 shortfall = _missing();
-        emit log_named_uint("Bob's shortfall (USDC)", shortfall);
-        assertGt(shortfall, room * 3 / 2, "about twice the headroom is stuck");
-
-        // A day later anyone stops the vault for it.
-        vm.warp(block.timestamp + 1 days + 1);
-        vm.prank(keeper);
-        vault.triggerEmergency(id, new uint32[](0), new uint32[](0), new uint64[](0));
-        assertTrue(vault.emergency(), "overdue stop");
+        assertTrue(vault.withdrawal(id).paid, "Bob is paid");
     }
 }

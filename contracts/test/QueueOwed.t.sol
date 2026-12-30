@@ -20,7 +20,7 @@ import {VaultTestBase} from "./utils/VaultTestBase.sol";
 contract QueueOwedTest is VaultTestBase {
     uint64 internal constant PX = 25e8;
     uint16 internal constant BAND = 200;
-    /// @dev A second listed perp: Mallory's close is out on HYPE, so the leader's orders there wait (MarketBusy).
+    /// @dev A second listed perp: the leader opens there, away from the market Mallory's close is out on.
     uint32 internal constant OTHER = HYPE_PERP + 1;
 
     address internal mallory = makeAddr("mallory");
@@ -102,10 +102,7 @@ contract QueueOwedTest is VaultTestBase {
         }
         assertTrue(refused, "the gate closed before the free margin fell under the queue's need");
         assertGe(_coreFree(), missing, "the queue's USDC is still free on HyperCore");
-        // A reduce-only order goes through (on a market no close is out on: HYPE is busy with Mallory's, R11-5).
-        vm.prank(leader);
-        vm.expectRevert(abi.encodeWithSelector(IOpenVault.MarketBusy.selector, HYPE_PERP));
-        vault.placeOrder(HYPE_PERP, false, PX, 10e8, true, 3, 0);
+        // A reduce-only order goes through, on any market (review 12: the leader is never refused).
         vm.prank(leader);
         vault.placeOrder(OTHER, false, PX, 1e8, true, 3, 0);
         // Processing once the closes are read asks HyperCore for the USDC; an order in that block runs after the

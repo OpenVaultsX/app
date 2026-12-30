@@ -1917,6 +1917,19 @@ export const openVaultAbi = [
   },
   {
     "type": "function",
+    "name": "openMarginBase",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
     "name": "openMarginBlock",
     "inputs": [],
     "outputs": [
@@ -4063,17 +4076,6 @@ export const openVaultAbi = [
         "name": "oraclePx",
         "type": "uint256",
         "internalType": "uint256"
-      }
-    ]
-  },
-  {
-    "type": "error",
-    "name": "MarketBusy",
-    "inputs": [
-      {
-        "name": "asset",
-        "type": "uint32",
-        "internalType": "uint32"
       }
     ]
   },

@@ -52,54 +52,28 @@ contract R12_BandCancelsHonestFillTest is VaultTestBase {
         CoreSimulatorLib.setMarkPx(HYPE_PERP, raw);
     }
 
-    function test_R12_3_filledCloseReadAsUnfilledAfterA20bpsMove_leaverUnchargedAndRequeues() public {
+    /// FIXED (review 12): a strict vault's slice the leader left alone is read from the position alone, with no band
+    /// check: the honest fill followed by a 20 bps move is paid as quoted and charged.
+    function test_fixed_R12_3_filledCloseThenA20bpsMove_paidAsQuoted() public {
         uint256 shares = vault.balanceOf(mallory);
-        int256 navBefore = vault.netAssets();
         vm.prank(mallory);
         uint256 id = vault.withdraw(shares, 0, 10, new uint32[](0));
         Withdrawal memory w = vault.withdrawal(id);
-        uint256 quotedCharge = shares * w.price / 1e30 - w.assets;
-        emit log_named_uint("quoted payout (USDC)", w.assets);
-        emit log_named_uint("quoted closing charge (USDC)", quotedCharge);
-
-        // The close fills honestly in the send block: the position falls by her part.
+        uint256 owed = w.assets;
         _nextBlocks(1);
         uint64 part = uint64(uint256(224_000) * w.closeNum / w.closeDen);
         assertEq(uint64(_szi()), 224_000 - part, "her close filled in full");
-        // The vault paid HyperCore's taker fee on it: the NAV fell by her owed amount and by the fee (nothing else
-        // moved).
-        int256 navAfterFill = vault.netAssets();
-        uint256 takerFeePaid = uint256(navBefore - navAfterFill) - w.assets;
-        emit log_named_uint("taker fee the vault paid on her execution (USDC)", takerFeePaid);
-        assertGt(takerFeePaid, 20e6, "about 4.5 bps of 50,400 USD");
-
-        // An ordinary move: HYPE slips 20 bps (0.2%) within the window, oracle and mark together.
-        _setPx(249_500);
+        _setPx(249_500); // 20 bps under, within the window
         _nextBlocks(_creditBlocks() + 1);
         vm.prank(keeper);
         vault.processWithdrawal(id);
         w = vault.withdrawal(id);
         assertTrue(w.resolved, "resolved");
-        assertEq(w.assets, 0, "read as unfilled: cancelled in full");
-        assertEq(vault.balanceOf(mallory), shares, "all her shares back, no charge kept");
-        assertEq(uint64(_szi()), 224_000 - part, "but the position stays cut by her part");
-
-        // She asks again at once, against the remaining 224 HYPE: the charge is a tenth of the first.
-        vm.prank(mallory);
-        uint256 id2 = vault.withdraw(shares, 0, 10, new uint32[](0));
-        Withdrawal memory w2 = vault.withdrawal(id2);
-        uint256 charge2 = shares * w2.price / 1e30 - w2.assets;
-        emit log_named_uint("second request's closing charge (USDC)", charge2);
-        _nextBlocks(_creditBlocks() + 2);
-        vm.prank(keeper);
-        vault.processWithdrawal(id2);
+        assertEq(w.assets, owed, "read as filled: paid as quoted, the charge kept");
+        assertEq(vault.balanceOf(mallory), 0, "no shares back");
         _nextBlocks(1);
         vm.prank(keeper);
-        vault.processWithdrawal(id2);
-        assertTrue(vault.withdrawal(id2).paid, "paid the second time");
-        assertLt(charge2 * 5, quotedCharge, "she paid under a fifth of the charge her exit was quoted");
-        // Bob and the leader paid the taker fee on 90% of the position's close that nobody was charged for.
-        emit log_named_uint("stayers' loss: taker fee uncharged (USDC)", takerFeePaid);
-        emit log_named_uint("stayers' loss: charge they would have kept (USDC)", quotedCharge - charge2);
+        vault.processWithdrawal(id);
+        assertTrue(vault.withdrawal(id).paid);
     }
 }

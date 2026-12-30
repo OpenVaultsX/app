@@ -36,58 +36,64 @@ contract R12_AgentNothingToCloseTrapTest is VaultTestBase {
         m[0] = HYPE_PERP;
     }
 
-    /// The key opens 0.6 HYPE (15 USD) in a 21,000 USDC vault: every holder is locked in.
-    function test_R12_2_fifteenDollarPositionLocksEveryHolderIn() public {
-        _openLong(vault, HYPE_PERP, HYPE_ORACLE_RAW, 26e8, 60_000_000); // 0.6 HYPE
+    /// FIXED (review 12): a request whose share of every listed position is under the 10 USD minimum sends nothing,
+    /// resolves in full at once with `tried` set (the slices stay with the holders who remain, charged as if
+    /// closed) and is paid; the overdue stop applies to it like any other.
+    function test_fixed_R12_2_dustSlices_requestResolvesAtOnceAndIsPaid() public {
+        _openLong(vault, HYPE_PERP, HYPE_ORACLE_RAW, 26e8, 60_000_000); // 0.6 HYPE, 15 USD
         _nextBlocks(_creditBlocks() + 1);
-        assertEq(PrecompileLib.position(address(vault), HYPE_PERP).szi, 60, "0.6 HYPE, 15 USD");
+        uint256 bobShares = vault.balanceOf(bob);
+        vm.prank(bob);
+        uint256 id = vault.withdraw(bobShares, 0, 200, _hype());
+        assertTrue(vault.withdrawal(id).tried, "tried");
+        assertTrue(vault.withdrawal(id).resolved, "resolved at once");
+        assertGt(vault.withdrawal(id).assets, 0, "owed in full");
+        _nextBlocks(2);
+        vm.prank(keeper);
+        vault.processWithdrawal(id);
+        assertTrue(vault.withdrawal(id).paid, "paid");
+        // A smaller request, the widest band, the leader: all go through.
+        vm.prank(alice);
+        uint256 id2 = vault.withdraw(1000e18, 0, 500, _hype());
+        assertTrue(vault.withdrawal(id2).tried && vault.withdrawal(id2).resolved);
+    }
 
-        // Bob (47.6% of the vault) cannot take everything out: his share of the position is 0.28 HYPE = 7 USD.
+    /// FIXED: a 100 USD remnant refuses nobody: a 1,000 USDC withdrawal (slice 4.75 USD) resolves at once and is
+    /// paid; a 2,200 one (slice over 10 USD) sends its close.
+    function test_fixed_R12_2_hundredDollarRemnant_smallWithdrawalsGoThrough() public {
+        _openLong(vault, HYPE_PERP, HYPE_ORACLE_RAW, 26e8, 4e8); // 4 HYPE = 100 USD
+        _nextBlocks(_creditBlocks() + 1);
+        vm.prank(bob);
+        uint256 id = vault.withdraw(1000e18, 0, 200, _hype());
+        assertTrue(vault.withdrawal(id).tried && vault.withdrawal(id).resolved, "dust slice: resolved at once");
+        _nextBlocks(2);
+        vm.prank(keeper);
+        vault.processWithdrawal(id);
+        assertTrue(vault.withdrawal(id).paid);
+        vm.prank(bob);
+        uint256 id2 = vault.withdraw(2200e18, 0, 200, _hype());
+        assertTrue(vault.withdrawal(id2).tried);
+        assertFalse(vault.withdrawal(id2).resolved, "its close is out");
+    }
+
+    /// Still refused: a list that holds no position while perps are open (the review-11 rule, narrowed).
+    function test_fixed_R12_2_listHoldingNoPosition_refused() public {
+        hyperCore.registerPerpAssetInfo(
+            HYPE_PERP + 1,
+            PrecompileLib.PerpAssetInfo({
+                coin: "OTHER", marginTableId: 52, szDecimals: 2, maxLeverage: 10, onlyIsolated: false
+            })
+        );
+        _openLong(vault, HYPE_PERP, HYPE_ORACLE_RAW, 26e8, 40e8);
+        _nextBlocks(_creditBlocks() + 1);
+        uint32[] memory other = new uint32[](1);
+        other[0] = HYPE_PERP + 1;
         uint256 bobShares = vault.balanceOf(bob);
         vm.prank(bob);
         vm.expectRevert(IOpenVault.NothingToClose.selector);
-        vault.withdraw(bobShares, 0, 200, _hype());
-        // Nor part of it, nor with the widest band, nor listing nothing.
-        vm.prank(bob);
-        vm.expectRevert(IOpenVault.NothingToClose.selector);
-        vault.withdraw(1000e18, 0, 500, _hype());
+        vault.withdraw(bobShares, 0, 200, other);
         vm.prank(bob);
         vm.expectRevert(IOpenVault.NothingToClose.selector);
         vault.withdraw(bobShares, 0, 200, new uint32[](0));
-        // Alice the same; the leader too.
-        uint256 aliceShares = vault.balanceOf(alice);
-        uint256 leaderShares = vault.balanceOf(leader);
-        vm.prank(alice);
-        vm.expectRevert(IOpenVault.NothingToClose.selector);
-        vault.withdraw(aliceShares, 0, 200, _hype());
-        vm.prank(leader);
-        vm.expectRevert(IOpenVault.NothingToClose.selector);
-        vault.withdraw(leaderShares, 0, 200, _hype());
-
-        // No stop is reachable: nothing is overdue (no withdrawal exists) and there is no drawdown.
-        vm.warp(block.timestamp + 2 days);
-        vm.prank(keeper);
-        vm.expectRevert(IOpenVault.EmergencyConditionNotMet.selector);
-        vault.triggerEmergency(0, new uint32[](0), new uint32[](0), new uint64[](0));
-        assertFalse(vault.emergency());
-        emit log_named_uint("perp notional that locks 21,000 USDC in (USD, 6 dec)", 15e6);
-    }
-
-    /// Not only malice: a 100 USD remnant of a position refuses every withdrawal under about 10% of the vault.
-    function test_R12_2_hundredDollarRemnant_refusesWithdrawalsUnderTenPercentOfTheVault() public {
-        _openLong(vault, HYPE_PERP, HYPE_ORACLE_RAW, 26e8, 4e8); // 4 HYPE = 100 USD
-        _nextBlocks(_creditBlocks() + 1);
-        // Bob wants 1,000 USDC of his 10,000: his slice is 0.19 HYPE (4.75 USD).
-        vm.prank(bob);
-        vm.expectRevert(IOpenVault.NothingToClose.selector);
-        vault.withdraw(1000e18, 0, 200, _hype());
-        vm.prank(bob);
-        vm.expectRevert(IOpenVault.NothingToClose.selector);
-        vault.withdraw(2000e18, 0, 200, _hype());
-        // 2,200 USDC (10.5% of the vault) is the smallest he can take: 0.41 HYPE = 10.25 USD.
-        vm.prank(bob);
-        uint256 id = vault.withdraw(2200e18, 0, 200, _hype());
-        assertTrue(vault.withdrawal(id).tried);
-        // The platform's own fee shares (small by construction) could never be redeemed either.
     }
 }

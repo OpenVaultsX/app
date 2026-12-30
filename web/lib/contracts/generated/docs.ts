@@ -2020,19 +2020,27 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "openMarginInBlock",
-        "line": 350,
+        "line": 351,
         "head": "uint256 public openMarginInBlock",
         "notice": "",
-        "details": "Strict mode: the margin the opening orders of block `openMarginBlock` take together: the order gate counts them against one block-start reading of the free USDC (R11-2).",
+        "details": "Strict mode: the margin the opening orders since `openMarginBlock` take together (`openMarginInBlock`, a credit window at most) and the free USDC the first of them read (`openMarginBase`): the order gate counts what has not shown in the positions yet (review 11 R11-2, review 12 R12-5).",
         "type": "uint256"
       },
       {
         "name": "openMarginBlock",
-        "line": 351,
+        "line": 352,
         "head": "uint64 public openMarginBlock",
         "notice": "",
         "details": "",
         "type": "uint64"
+      },
+      {
+        "name": "openMarginBase",
+        "line": 353,
+        "head": "uint256 public openMarginBase",
+        "notice": "",
+        "details": "",
+        "type": "uint256"
       }
     ],
     "inherited": [
@@ -2335,14 +2343,14 @@ export const CONTRACT_DOCS: DocContract[] = [
         "signature": "CannotPrune()",
         "notice": "",
         "file": "src/interfaces/IOpenVault.sol",
-        "line": 151
+        "line": 148
       },
       {
         "name": "CloidRequired",
         "signature": "CloidRequired()",
         "notice": "",
         "file": "src/interfaces/IOpenVault.sol",
-        "line": 142
+        "line": 139
       },
       {
         "name": "CoreAccountMissing",
@@ -2363,14 +2371,14 @@ export const CONTRACT_DOCS: DocContract[] = [
         "signature": "EmergencyConditionNotMet()",
         "notice": "",
         "file": "src/interfaces/IOpenVault.sol",
-        "line": 143
+        "line": 140
       },
       {
         "name": "InvalidTraderExpiry",
         "signature": "InvalidTraderExpiry(uint64 expiry)",
         "notice": "",
         "file": "src/interfaces/IOpenVault.sol",
-        "line": 153
+        "line": 150
       },
       {
         "name": "LeaderShareTooLow",
@@ -2391,14 +2399,7 @@ export const CONTRACT_DOCS: DocContract[] = [
         "signature": "MarkOffOracle(uint256 markPx, uint256 oraclePx)",
         "notice": "",
         "file": "src/interfaces/IOpenVault.sol",
-        "line": 154
-      },
-      {
-        "name": "MarketBusy",
-        "signature": "MarketBusy(uint32 asset)",
-        "notice": "",
-        "file": "src/interfaces/IOpenVault.sol",
-        "line": 139
+        "line": 151
       },
       {
         "name": "MarketNotAllowed",
@@ -2412,7 +2413,7 @@ export const CONTRACT_DOCS: DocContract[] = [
         "signature": "MarketsNotSorted()",
         "notice": "",
         "file": "src/interfaces/IOpenVault.sol",
-        "line": 144
+        "line": 141
       },
       {
         "name": "NotActivated",
@@ -2496,7 +2497,7 @@ export const CONTRACT_DOCS: DocContract[] = [
         "signature": "SharesNotTransferable()",
         "notice": "",
         "file": "src/interfaces/IOpenVault.sol",
-        "line": 157
+        "line": 154
       },
       {
         "name": "Slippage",
@@ -2524,14 +2525,14 @@ export const CONTRACT_DOCS: DocContract[] = [
         "signature": "TooMany()",
         "notice": "",
         "file": "src/interfaces/IOpenVault.sol",
-        "line": 145
+        "line": 142
       },
       {
         "name": "TooManyOpen",
         "signature": "TooManyOpen(uint256 max)",
         "notice": "",
         "file": "src/interfaces/IOpenVault.sol",
-        "line": 148
+        "line": 145
       },
       {
         "name": "TransferFailed",
@@ -5621,8 +5622,8 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "requireQueueCovered",
-        "line": 296,
-        "head": "function requireQueueCovered(uint32 asset, bool perp, uint256 notional, uint256 missing, uint256 marginBefore) external view returns (uint256 margin)",
+        "line": 298,
+        "head": "function requireQueueCovered(uint32 asset, bool perp, uint256 notional, uint256 missing, uint256 sum, uint256 base) external view returns (uint256 margin, uint256 free)",
         "mutability": "view",
         "access": [],
         "notice": "Reverts `QueueOwed` unless the free USDC on HyperCore (spot USDC not held by orders, plus the withdrawable perp margin) covers `missing`, the USDC unpaid withdrawals still need beyond HyperEVM, with the margin an opening order of `notional` takes on top: its notional over the market's leverage for a perp (`asset`), the whole notional for a token buy. Called on the vault's storage (delegatecall).",
@@ -5649,22 +5650,32 @@ export const CONTRACT_DOCS: DocContract[] = [
             "doc": ""
           },
           {
-            "name": "marginBefore",
+            "name": "sum",
             "type": "uint256",
-            "doc": "The margin the block's earlier opening orders take (they all read this block's start)."
+            "doc": "The margin the credit window's earlier opening orders take together, `base` the free USDC the first of them read (0: none yet): what the free USDC has fallen by since is theirs landed, the rest is still on its way (knowledge W5) and counts (review 11 R11-2, review 12 R12-5). A funds request of the block changes nothing: what it takes off HyperCore is the queue's own."
+          },
+          {
+            "name": "base",
+            "type": "uint256",
+            "doc": ""
           }
         ],
         "returns": [
           {
             "name": "margin",
             "type": "uint256",
-            "doc": "This order's, to add to it. A funds request of this block changes nothing: the USDC it takes off HyperCore is the queue's own (review 11, R11-2)."
+            "doc": "This order's. @return free The free USDC read now (spot USDC not held + withdrawable margin)."
+          },
+          {
+            "name": "free",
+            "type": "uint256",
+            "doc": ""
           }
         ]
       },
       {
         "name": "perpNotional",
-        "line": 310,
+        "line": 313,
         "head": "function perpNotional(uint32[] storage dexes) external view returns (uint256 value)",
         "mutability": "view",
         "access": [],
@@ -5675,7 +5686,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "onlyDust",
-        "line": 320,
+        "line": 323,
         "head": "function onlyDust(uint32[] storage dexes, TrackedSpot[] storage spots, address[] storage vaults, uint256 dust) external view returns (bool)",
         "mutability": "view",
         "access": [],
@@ -5686,7 +5697,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "spotToken",
-        "line": 338,
+        "line": 341,
         "head": "function spotToken(uint64 spotIndex) public view returns (uint64 token)",
         "mutability": "view",
         "access": [],
@@ -5709,7 +5720,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "oracleE8",
-        "line": 345,
+        "line": 348,
         "head": "function oracleE8(uint32 asset) internal view returns (uint256)",
         "mutability": "view",
         "access": [],
@@ -5720,7 +5731,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "perpIndex",
-        "line": 353,
+        "line": 356,
         "head": "function perpIndex(uint32 asset) internal pure returns (uint32)",
         "mutability": "pure",
         "access": [],
@@ -5768,7 +5779,7 @@ export const CONTRACT_DOCS: DocContract[] = [
         "signature": "CannotPrune()",
         "notice": "",
         "file": "src/interfaces/IOpenVault.sol",
-        "line": 151
+        "line": 148
       },
       {
         "name": "QueueOwed",
@@ -5789,7 +5800,7 @@ export const CONTRACT_DOCS: DocContract[] = [
         "signature": "TooMany()",
         "notice": "",
         "file": "src/interfaces/IOpenVault.sol",
-        "line": 145
+        "line": 142
       }
     ]
   },
@@ -5797,13 +5808,13 @@ export const CONTRACT_DOCS: DocContract[] = [
     "name": "CoreOrders",
     "kind": "library",
     "file": "src/libraries/CoreOrders.sol",
-    "line": 30,
+    "line": 31,
     "notice": "Orders the vault sends to HyperCore by itself: closing a fraction of positions (for withdrawals and the emergency stop), the sales of `sellUntrackedSpot`, and the price band checks of strict-mode orders. CoreWriter prices and sizes are 1e8 × the human value.",
     "details": "External library: runs via DELEGATECALL, so CoreWriter actions are sent from the vault's address.",
     "functions": [
       {
         "name": "checkOrder",
-        "line": 48,
+        "line": 49,
         "head": "function checkOrder( uint32 oracleAsset, uint64 limitPx, uint256 notional, uint256 bandBps, int256 nav, uint256 maxNotionalBps ) external view returns (uint256 maxNotional)",
         "mutability": "view",
         "access": [],
@@ -5851,7 +5862,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "requireInHip3Band",
-        "line": 65,
+        "line": 66,
         "head": "function requireInHip3Band(uint32 asset, uint64 limitPx, uint256 bandBps) public view",
         "mutability": "view",
         "access": [],
@@ -5878,7 +5889,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "requireInBand",
-        "line": 83,
+        "line": 84,
         "head": "function requireInBand(uint32 asset, uint64 limitPx, uint256 bandBps) public view",
         "mutability": "view",
         "access": [],
@@ -5905,8 +5916,8 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "closePerp",
-        "line": 94,
-        "head": "function closePerp(uint32 asset, CloseArgs memory c, Slice[] storage sent) external returns (uint256 notional)",
+        "line": 98,
+        "head": "function closePerp(uint32 asset, CloseArgs memory c, Slice[] storage sent) external returns (uint256 notional, bool held)",
         "mutability": "nonpayable",
         "access": [],
         "notice": "Closes `c.num / c.den` of the vault's position in perp `asset` with a reduce-only IOC order, at no worse than `c.bandBps` past both the oracle and the mark price (the NAV values positions at the mark, so the close costs at most `c.bandBps` of what it was counted at). Records the order in `sent` when `c.record`. Returns the notional sent (6 decimals).",
@@ -5916,7 +5927,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "closeRound",
-        "line": 113,
+        "line": 121,
         "head": "function closeRound( uint32[] storage perps, TrackedSpot[] storage spots, RoundWalk storage walk, uint256 id, CloseArgs memory c, Slice[] storage sent ) external returns (CloseResult memory r)",
         "mutability": "nonpayable",
         "access": [],
@@ -5927,7 +5938,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "closeDue",
-        "line": 171,
+        "line": 179,
         "head": "function closeDue( uint32[] storage perps, TrackedSpot[] storage spots, mapping(uint32 => uint64) storage closedAt, uint256 delay, CloseArgs memory c ) external returns (uint256 notional, bool stepped)",
         "mutability": "nonpayable",
         "access": [],
@@ -5938,29 +5949,29 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "filled",
-        "line": 219,
-        "head": "function filled(Slice[] storage sent, uint16 bandBps) external view returns (uint256 filledNotional, uint256 total)",
+        "line": 231,
+        "head": "function filled(Slice[] storage sent, TrackedSpot[] storage spots, uint16 bandBps, bool agent) external view returns (uint256 filledNotional, uint256 total)",
         "mutability": "view",
         "access": [],
-        "notice": "What filled of the orders in `sent` (USDC, 6 decimals), read from the positions and balances now: each slice counts the part of its `part` its position or balance fell by since `before` (see VaultMath.filledOf), and `total` is what they sent. A perp whose reference price (the worse of mark and oracle for the leaver, as the close was banded) now sits outside the leaver's `bandBps` from the reference the close was sent at could not have filled it honestly: its slice counts as unfilled, whatever the position shows (review 11, R11-5). A withdrawal's resolution compares the two.",
+        "notice": "What filled of the orders in `sent` (USDC, 6 decimals), read now that they have landed, and `total`, what they sent (review 12). A slice's notional is part × ref / unit. Three readings: - a strict vault's slice the leader left alone (no `placeOrder` on its market while the round was out and unread): the position's or balance's fall since the send, up to `part` (only the close moved it, bar a liquidation); no band check, so an honest fill followed by a move is paid; - a slice the leader touched (LEADER_TOUCHED_KEY): the fall cannot be told from the leader's own order, so the band decides alone: `part` when the market's reference now (the worse side for the close, as it was banded) is within the leaver's `bandBps` of `ref`, else nothing; - an Agent-mode slice (`agent`): the key trades on HyperCore directly and nothing is recorded; the fall up to `part` when the reference now is within the band, else nothing.",
         "details": "",
         "params": [],
         "returns": []
       },
       {
-        "name": "requireMarketFree",
-        "line": 258,
-        "head": "function requireMarketFree( mapping(uint256 => Withdrawal) storage withdrawals, mapping(uint256 => Slice[]) storage slices, uint256 payHead, uint256 next, uint256 walkId, uint32 asset ) external view",
-        "mutability": "view",
+        "name": "noteLeaderOrder",
+        "line": 291,
+        "head": "function noteLeaderOrder( mapping(uint256 => Withdrawal) storage withdrawals, mapping(uint256 => Slice[]) storage slices, TrackedSpot[] storage spots, uint256 from, uint256 next, uint256 walkId, uint32 asset ) external",
+        "mutability": "nonpayable",
         "access": [],
-        "notice": "Reverts `MarketBusy` while a withdrawal's close of perp `asset` is out and not read yet: the round of the strict round partly out (`walkId`, id + 1; 0: none), else of the lowest unresolved withdrawal from `payHead` (everything before it is paid). The leader's orders on that market wait, so none is read as the close's fill (review 11, R11-5). Called on the vault's storage (delegatecall).",
+        "notice": "Marks the slice of `asset` (a perp's order asset id, or a listed spot pair's) in the round out and not read yet (the strict round partly out, `walkId` = id + 1, else the lowest unresolved withdrawal from `from`) as touched by the leader: the leader ordered on that market, so its fill is read from the band alone (review 12). Nothing when no round is out on it. Called on the vault's storage.",
         "details": "",
         "params": [],
         "returns": []
       },
       {
         "name": "exitVaults",
-        "line": 287,
+        "line": 332,
         "head": "function exitVaults(address[] storage vaults, uint256 num, uint256 den) external",
         "mutability": "nonpayable",
         "access": [],
@@ -5971,7 +5982,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "closeRest",
-        "line": 342,
+        "line": 388,
         "head": "function closeRest(TrackedSpot[] storage spots, address[] storage vaults, CloseArgs memory c, Slice[] storage sent) external returns (uint256 notional)",
         "mutability": "nonpayable",
         "access": [],
@@ -5982,7 +5993,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "roundPrice",
-        "line": 368,
+        "line": 414,
         "head": "function roundPrice(uint256 pxE8, uint8 maxDecimals, bool up) public pure returns (uint64)",
         "mutability": "pure",
         "access": [],
@@ -6015,7 +6026,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "sellOffList",
-        "line": 382,
+        "line": 428,
         "head": "function sellOffList( TrackedSpot[] storage spots, mapping(uint64 => bool) storage isTracked, mapping(uint32 => uint64) storage closedAt, mapping(uint64 => uint256) storage peakPx, uint64 token, uint64 spotIndex, uint256 stoppedAt, uint256 bandBps ) external returns (uint256 sold)",
         "mutability": "nonpayable",
         "access": [],
@@ -6034,14 +6045,7 @@ export const CONTRACT_DOCS: DocContract[] = [
         "signature": "MarkOffOracle(uint256 markPx, uint256 oraclePx)",
         "notice": "",
         "file": "src/interfaces/IOpenVault.sol",
-        "line": 154
-      },
-      {
-        "name": "MarketBusy",
-        "signature": "MarketBusy(uint32 asset)",
-        "notice": "",
-        "file": "src/interfaces/IOpenVault.sol",
-        "line": 139
+        "line": 151
       },
       {
         "name": "NotEmergency",
