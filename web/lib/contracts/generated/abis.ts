@@ -397,6 +397,19 @@ export const openVaultAbi = [
   },
   {
     "type": "function",
+    "name": "MAX_WITHDRAW_MARKETS",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
     "name": "MAX_WITHDRAW_SLIPPAGE_BPS",
     "inputs": [],
     "outputs": [
@@ -1581,6 +1594,19 @@ export const openVaultAbi = [
   },
   {
     "type": "function",
+    "name": "lastFundsRequestAmount",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
     "name": "lastFundsRequestAt",
     "inputs": [],
     "outputs": [
@@ -1879,6 +1905,32 @@ export const openVaultAbi = [
   {
     "type": "function",
     "name": "nextWithdrawalId",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "openMarginBlock",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint64",
+        "internalType": "uint64"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "openMarginInBlock",
     "inputs": [],
     "outputs": [
       {
@@ -4011,6 +4063,17 @@ export const openVaultAbi = [
         "name": "oraclePx",
         "type": "uint256",
         "internalType": "uint256"
+      }
+    ]
+  },
+  {
+    "type": "error",
+    "name": "MarketBusy",
+    "inputs": [
+      {
+        "name": "asset",
+        "type": "uint32",
+        "internalType": "uint32"
       }
     ]
   },
@@ -6224,6 +6287,11 @@ export const feeRouterAbi = [
         "name": "maxSlippageBps",
         "type": "uint16",
         "internalType": "uint16"
+      },
+      {
+        "name": "markets",
+        "type": "uint32[]",
+        "internalType": "uint32[]"
       }
     ],
     "outputs": [
@@ -6488,6 +6556,13 @@ export const vaultAccountAbi = [
   },
   {
     "type": "function",
+    "name": "cancelPending",
+    "inputs": [],
+    "outputs": [],
+    "stateMutability": "nonpayable"
+  },
+  {
+    "type": "function",
     "name": "claim",
     "inputs": [],
     "outputs": [
@@ -6584,6 +6659,19 @@ export const vaultAccountAbi = [
   },
   {
     "type": "function",
+    "name": "pendingAmount",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint64",
+        "internalType": "uint64"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
     "name": "pendingTarget",
     "inputs": [],
     "outputs": [
@@ -6637,6 +6725,11 @@ export const vaultAccountAbi = [
         "name": "target",
         "type": "address",
         "internalType": "address"
+      },
+      {
+        "name": "usd",
+        "type": "uint64",
+        "internalType": "uint64"
       }
     ],
     "outputs": [],
@@ -6721,6 +6814,12 @@ export const vaultAccountAbi = [
         "type": "address",
         "indexed": true,
         "internalType": "address"
+      },
+      {
+        "name": "usd",
+        "type": "uint64",
+        "indexed": false,
+        "internalType": "uint64"
       }
     ],
     "anonymous": false
@@ -6728,6 +6827,25 @@ export const vaultAccountAbi = [
   {
     "type": "event",
     "name": "Invested",
+    "inputs": [
+      {
+        "name": "target",
+        "type": "address",
+        "indexed": true,
+        "internalType": "address"
+      },
+      {
+        "name": "usd",
+        "type": "uint64",
+        "indexed": false,
+        "internalType": "uint64"
+      }
+    ],
+    "anonymous": false
+  },
+  {
+    "type": "event",
+    "name": "PendingCancelled",
     "inputs": [
       {
         "name": "target",

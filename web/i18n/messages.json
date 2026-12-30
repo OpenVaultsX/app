@@ -1213,6 +1213,8 @@
         "MarketNotAllowed": "This market is not allowed in this vault.",
         "PriceOutOfBand": "The price is too far from the oracle (on a HIP-3 market, from the mark).",
         "OrderTooLarge": "The order is over this vault’s size limit, or would take its perp positions past the vault’s exposure cap. A resting order counts until a cancel releases it, at least 30 blocks and 30 seconds after it was placed.",
+        "QueueOwed": "Withdrawals are owed USDC that is still on Hyperliquid, and this order would use it as margin. Process a withdrawal to bring it over; the order goes through a block later.",
+        "MarketBusy": "Market busy: a withdrawal’s close on this market is settling. Orders on it wait a few blocks until it is read; other markets are open.",
         "CloidRequired": "An order needs a client order id never used before: every resting order that can open a position, and any order that names one.",
         "MarkOffOracle": "This HIP-3 market’s mark price is further from its oracle than the vault’s price band, so the contract refuses the order. Try again once they are closer.",
         "TooManyOpen": "The vault already holds 30 markets and tokens, the most a public vault may hold at once. Close a position and prune its market first.",

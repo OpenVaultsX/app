@@ -1321,3 +1321,32 @@ ci vault campaign fails on seed 0x1 ("a withdrawal is stuck", run 116). Web `tsc
 `components/CreateVaultForm/useCreateVault.test.ts` picked the `createVault` overload by name and got the
 two-argument one once solc listed it first; they pick the three-argument one the hook calls); `npm run
 contracts:sync` twice, identical; the slop checker on the changed copy (hits: "leverage", a domain word, kept).
+
+### Review 11 (2026-12-30): outside review of Model A at `f577285`
+
+PoCs in `contracts/test/review11/` (cherry-picked as `adebc14`; each flipped into a regression that asserts the fix,
+`test_fixed_R11_*`). Also GitHub issue #71 (an outside reporter).
+
+| # | Finding | Fix (file) | Regression |
+|---|---|---|---|
+| R11-1 High | An Agent-mode request whose round waits stored its market list unchecked: an unsorted list made every later `processWithdrawal` revert in `_sendRound`, a 4,000-entry list could not be sent in any block, and the overdue stop needs a resolved withdrawal | `OpenVaultQueue._checkMarkets` at the request: at most `MAX_WITHDRAW_MARKETS` = 10 (`Constants.sol`; 10 markets 2.30M of the 2.5M budget with the slice's reference and the list's check, `R10_AgentWithdrawGas`), strictly sorted, each a perp HyperCore knows, no spot pair; `_sendRound` checks nothing of a kept list; the site caps at the contract's constant | `R11_AgentQueueDoS.test_fixed_R11_1_*` |
+| R11-2 Medium | The `QueueOwed` gate read one block-start state per order (twenty orders at the cap in one block passed together) and skipped the check in the block of any funds request (`withdrawFromCore(1)`) | `OpenVaultOps._requireQueueCovered`: the block's opening orders add their margins (`openMarginInBlock`, `openMarginBlock`) against one reading (`CoreValuation.requireQueueCovered(…, marginBefore)`); no same-block skip at all: what a request takes off HyperCore is the queue's own, so it cancels out of `free ≥ missing + margins` (`lastFundsRequestAmount` recorded, not needed by the rule) | `R11_QueueOwedBypass.test_fixed_R11_2_*`, `QueueOwed.t.sol` |
+| R11-3 Medium | A 10 USDC deposit every credit window in a falling market kept `pendingToCore` unseen, and `placeOrder` waited on it for every order: the leader could not cut a position nine blocks in ten | `OpenVaultOps.placeOrder`: an order that only closes (reduce-only perp, token sale) settles the transit account but never waits on it (`_settleAt`); opening orders keep `_settled` (`NotReady`); deposits and withdrawals wait as designed | `R11_InFlightGrief.test_fixed_R11_3_*` |
+| R11-5 High | Fills are read from the positions (W5): a leader's reduce-only sale inside the window made an unfilled close read as filled (the leaver paid the pre-crash price, the stayers the crash), a buy-back made a filled close read as unfilled (shares back uncharged, the vault paid the round trip) | (1) all vaults: each slice keeps the reference its band was taken from (`Slice.ref`, `CLOSE_BUY_KEY`); at the resolution a perp whose reference now (the worse side for the close) is outside the leaver's band from it counts as unfilled whatever the position shows (`CoreOrders.filled(sent, bandBps)`, `_inBand`); (2) strict vaults: the leader's orders on a market whose close is out and unread are refused, `MarketBusy(asset)` (`OpenVaultOps._requireMarketFree` → `CoreOrders.isBusy`), for the credit window; other markets stay free; (3) Agent mode: (1) only, the key trades on HyperCore directly (API vault = trust): a key's sale inside the window on a market still within the band is read as the close's fill — residual, documented | `R11_FillReadFromPositions.test_fixed_R11_5a_*` (sale refused; a sale from the account itself after a 3% fall still leaves the leaver cancelled), `test_fixed_R11_5b_*` (buy-back refused, the leaver paid as quoted) |
+| R11-4 / attacks that held | `R11_Held.t.sol`: the leaver as their own counterparty at the band's edge, the churn round trip, dust slices, processing an old id | no change; kept as passing tests |
+| Info (i) | `VaultMath.tradeFee`'s free floor ignored the shares of unresolved withdrawals | `tradeFee(…, supply, pendingBurned, …)`: the floor is on `supply + pendingBurned`, as the deposit and exit checks; vectors and the TS mirror follow | `VaultMathVectors`, `math.vectors.test.ts` |
+| Info (ii) | An Agent-mode request with an empty or useless list while perps are open resolved in full at once with `tried` false: paid from free USDC only and never able to reach the overdue stop | `_payOrClose`: such a request is refused (`NothingToClose`) — the simpler safe rule (marking it tried would let a request that closes nothing stop a healthy vault); the site always lists; `FeeRouter.redeemVaultShares` takes the markets | `OutsiderAttacks.test_fixed_withdrawWithNoMarkets_*` |
+| Info (iii) | HLP's lock-up: equity a vault has in a HyperCore vault is not free USDC until the lock ends; the stop's exit and the queue's requests wait on it | documented: `gitbook/leaders/create-a-vault.md`, `gitbook/security/risks.md` (keep a buffer) | — |
+| #71 (GitHub) | `VaultAccount.investPending` swept the whole withdrawable | `pendingAmount`, `investPending` = min(queued, free), `cancelPending` (owner), R10-14 clears kept; new VaultAccountFactory (deploy kit) | `VaultAccount.t.sol` |
+
+Doc claims corrected with this pass (the reviewer's list of overstated claims was not in the cherry-picked commit; these
+are the ones the findings bear on): "no open can consume owed USDC" held per order, not per block, and not in the block
+of a funds request (R11-2; now per block, no skip); "`processWithdrawal` cannot be stopped by any one withdrawal's
+calldata" was false for a kept Agent list (R11-1; now checked at the request); "fills are never read across rounds"
+said nothing about the leader's own orders on the round's market (R11-5; strict: refused for the window; Agent:
+residual); "every call that prices shares runs `_settled` first" now excludes closing orders (R11-3).
+MA-4's "the overdue stop stays the backstop" is unchanged.
+
+Sizes after review 11 (runtime B): OpenVault 23,927 (649 left), OpenVaultOps 24,361 (215 left: the busy-market
+check lives in CoreOrders for it), OpenVaultQueue 22,478, OpenVaultHolders 23,011, OpenVaultStop 22,354; CoreOrders
+15,156, CoreValuation 12,477, VaultMath 4,387, FeeRouter 1,954, VaultAccount 8,454. All under 24,576.

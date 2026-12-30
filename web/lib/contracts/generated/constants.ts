@@ -17,7 +17,9 @@ export const sharedConstants = {
   INITIAL_PRICE: 1000000000000000000n,
   MIN_DEPOSIT_PRICE: 1000000000000n,
   SPOT_KEY: 9223372036854775808n,
+  CLOSE_BUY_KEY: 4611686018427387904n,
   MIN_WITHDRAW_SLIPPAGE_BPS: 10n,
+  MAX_WITHDRAW_MARKETS: 10n,
   DRAWDOWN_PEAK_CAP_BPS: 9000n,
   EMERGENCY_BAND_START_BPS: 50n,
   EMERGENCY_BAND_PER_HOUR_BPS: 50n,
@@ -37,6 +39,7 @@ export const vaultConstants = {
   WITHDRAWAL_GRACE: 86400n,
   DUST_USD: 10000000n,
   MIN_WITHDRAW_SLIPPAGE_BPS: 10n,
+  MAX_WITHDRAW_MARKETS: 10n,
   MAX_WITHDRAW_SLIPPAGE_BPS: 500n,
   FUNDS_REQUEST_DELAY: 10n,
   DRAWDOWN_WINDOW: 86400n,
@@ -146,12 +149,12 @@ export const valuationConstants = {
 export const creationGas = {
   vault: 1095934n,
   perp: 39158n,
-  spot: 89048n,
+  spot: 89093n,
   hip3: 30123n,
   dex: 21542n,
   referral: 112632n,
   /** The lists measured: validator perps, spot pairs, HIP-3 perps and their dexes, with a referral code or not. */
-  samples: [{"perps":1,"spots":0,"hip3":0,"dexes":0,"referral":false,"gas":1112277},{"perps":21,"spots":0,"hip3":0,"dexes":0,"referral":false,"gas":1873682},{"perps":1,"spots":10,"hip3":0,"dexes":0,"referral":false,"gas":1991916},{"perps":1,"spots":0,"hip3":10,"dexes":1,"referral":false,"gas":1427386},{"perps":1,"spots":0,"hip3":10,"dexes":5,"referral":false,"gas":1522995},{"perps":1,"spots":0,"hip3":0,"dexes":0,"referral":true,"gas":1226319},{"perps":10,"spots":0,"hip3":0,"dexes":0,"referral":false,"gas":1487514},{"perps":29,"spots":0,"hip3":0,"dexes":0,"referral":false,"gas":2213405},{"perps":0,"spots":5,"hip3":0,"dexes":0,"referral":false,"gas":1535825},{"perps":0,"spots":15,"hip3":0,"dexes":0,"referral":false,"gas":2410494},{"perps":0,"spots":0,"hip3":30,"dexes":1,"referral":false,"gas":2001987},{"perps":10,"spots":5,"hip3":0,"dexes":0,"referral":false,"gas":1919003},{"perps":10,"spots":0,"hip3":10,"dexes":1,"referral":false,"gas":1802698},{"perps":0,"spots":0,"hip3":40,"dexes":3,"referral":false,"gas":2341062},{"perps":10,"spots":5,"hip3":0,"dexes":0,"referral":true,"gas":1921799},{"perps":25,"spots":0,"hip3":0,"dexes":0,"referral":true,"gas":2072602},{"perps":1,"spots":0,"hip3":0,"dexes":0,"referral":false,"gas":1097377}],
+  samples: [{"perps":1,"spots":0,"hip3":0,"dexes":0,"referral":false,"gas":1112277},{"perps":21,"spots":0,"hip3":0,"dexes":0,"referral":false,"gas":1873682},{"perps":1,"spots":10,"hip3":0,"dexes":0,"referral":false,"gas":1992366},{"perps":1,"spots":0,"hip3":10,"dexes":1,"referral":false,"gas":1427386},{"perps":1,"spots":0,"hip3":10,"dexes":5,"referral":false,"gas":1522995},{"perps":1,"spots":0,"hip3":0,"dexes":0,"referral":true,"gas":1226319},{"perps":10,"spots":0,"hip3":0,"dexes":0,"referral":false,"gas":1487514},{"perps":29,"spots":0,"hip3":0,"dexes":0,"referral":false,"gas":2213405},{"perps":0,"spots":5,"hip3":0,"dexes":0,"referral":false,"gas":1536050},{"perps":0,"spots":15,"hip3":0,"dexes":0,"referral":false,"gas":2411169},{"perps":0,"spots":0,"hip3":30,"dexes":1,"referral":false,"gas":2001987},{"perps":10,"spots":5,"hip3":0,"dexes":0,"referral":false,"gas":1919228},{"perps":10,"spots":0,"hip3":10,"dexes":1,"referral":false,"gas":1802698},{"perps":0,"spots":0,"hip3":40,"dexes":3,"referral":false,"gas":2341062},{"perps":10,"spots":5,"hip3":0,"dexes":0,"referral":true,"gas":1922024},{"perps":25,"spots":0,"hip3":0,"dexes":0,"referral":true,"gas":2072602},{"perps":1,"spots":0,"hip3":0,"dexes":0,"referral":false,"gas":1097377}],
 } as const;
 
 /** The NatSpec comment above each constant, per contract. */
@@ -168,6 +171,7 @@ export const constantDocs: Record<string, Record<string, string>> = {
     "WITHDRAWAL_GRACE": "A withdrawal still unpaid this long after its request, with HyperCore unable to free the USDC, lets anyone stop the vault.",
     "DUST_USD": "HyperCore refuses orders below 10 USD (knowledge X9): a position or balance below it is dust.",
     "MIN_WITHDRAW_SLIPPAGE_BPS": "Bounds of the band a withdrawer chooses for the closes of their share (`withdraw`'s `maxSlippageBps`).",
+    "MAX_WITHDRAW_MARKETS": "Most perp markets an Agent-mode withdrawal may list for its closes: what fits a small block's 2.5M gas budget with each slice's record and the list's check (review 10 finding 19, `R10_AgentWithdrawGas`), and the list is kept for a round that waits (review 11, R11-1).",
     "MAX_WITHDRAW_SLIPPAGE_BPS": "",
     "FUNDS_REQUEST_DELAY": "During a stop, anyone's `withdrawFromCore` may run at most this often.",
     "DRAWDOWN_WINDOW": "How often the drawdown checkpoint price rolls forward.",

@@ -79,6 +79,7 @@ Source: `src/OpenVault.sol:38`
 | `WITHDRAWAL_GRACE` | `uint256` | A withdrawal still unpaid this long after its request, with HyperCore unable to free the USDC, lets anyone stop the vault. |
 | `DUST_USD` | `uint256` | HyperCore refuses orders below 10 USD (knowledge X9): a position or balance below it is dust. |
 | `MIN_WITHDRAW_SLIPPAGE_BPS` | `uint16` | Bounds of the band a withdrawer chooses for the closes of their share (`withdraw`'s `maxSlippageBps`). |
+| `MAX_WITHDRAW_MARKETS` | `uint256` | — |
 | `MAX_WITHDRAW_SLIPPAGE_BPS` | `uint16` | — |
 | `FUNDS_REQUEST_DELAY` | `uint256` | During a stop, anyone's `withdrawFromCore` may run at most this often. |
 | `DRAWDOWN_WINDOW` | `uint256` | How often the drawdown checkpoint price rolls forward. |
@@ -178,6 +179,9 @@ Source: `src/OpenVault.sol:38`
 | `leaderReferrerUntil` | `uint64` | — |
 | `referralTradeShareBps` | `uint16` | — |
 | `pendingBurned` | `uint256` | Shares burned by withdrawals not resolved yet. A cancelled part mints them back to their owner, so the minimum-share checks of a deposit and of the leader's exit count them on the supply's side: once they are back the leader is still at or above `minLeaderShareBps`. |
+| `lastFundsRequestAmount` | `uint256` | What the last funds request asked HyperCore for (USDC, 6 decimals; `_bridgeUsdcToEvm`); the order gate reads it with `lastFundsRequestBlock` (review 11, R11-2). |
+| `openMarginInBlock` | `uint256` | Strict mode: the margin the opening orders of block `openMarginBlock` take together: the order gate counts them against one block-start reading of the free USDC (R11-2). |
+| `openMarginBlock` | `uint64` | — |
 
 ## Events
 
@@ -237,6 +241,7 @@ Source: `src/OpenVault.sol:38`
 | `LeaderShareTooLow(uint256 minShareBps)` |
 | `LeaderStakeTooLow(uint256 sharesNeeded, uint256 sharesFree)` |
 | `MarkOffOracle(uint256 markPx, uint256 oraclePx)` |
+| `MarketBusy(uint32 asset)` |
 | `MarketNotAllowed(uint32 asset)` |
 | `MarketsNotSorted()` |
 | `NotActivated()` |

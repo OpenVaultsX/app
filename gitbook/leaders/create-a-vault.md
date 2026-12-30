@@ -25,6 +25,8 @@ Every setting must stay within limits the factory enforces. The limits apply to 
 
 ## Long market lists
 
+A vault that tracks a Hyperliquid vault (HLP or another) cannot take that equity out until its lock-up ends (HLP: 4 days): the withdrawal queue and the stop's exit wait on it. Keep free margin on the perp account for the queue, or expect withdrawals to wait for the lock.
+
 Each listed market costs gas at creation: about 39,000 for a perp, 89,000 for a spot pair and 30,000 for a HIP-3 perp (plus about 22,000 per HIP-3 dex), on top of about 1.1M for the vault itself and about 113,000 for a referral code (figures measured on the simulator for the current factory; the site sizes the list by them). A HyperEVM small block holds 3M gas and the site sends 30% more than the estimate, so 29 perps fit one. A longer list is mined in a big block (30M gas, about one a minute), and your wallet address has to switch to big blocks once on Hyperliquid (the `evmUserModify` action, "use big blocks"); without it the transaction waits and fails. MetaMask and Rabby refuse to sign that switch, because Hyperliquid's actions are signed for another chain id: with them, keep to a list that fits. The form starts with a list that fits a small block and says when yours needs the switch, which it then asks your wallet for.
 
 ## What happens
