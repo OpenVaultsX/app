@@ -204,6 +204,9 @@ contract StrictRandomHandler is Test {
     /// @dev Per simulated order of a closing round: the price the contract sized its slice at (raw, as the simulator's
     ///      `refPx`): the worse of mark and oracle for the leaver (CoreOrders._closePerp), the token's price for a sale.
     mapping(uint256 order => uint64) internal closeRef;
+    /// @dev The last block a token was given to the vault in: a sale's fill read from the balance cannot be told
+    ///      from a gift of the same token landing after the round's first send.
+    mapping(uint64 token => uint256) internal tokenGiftBlock;
     uint256 public hiddenSeen;
     uint256 public reactivations;
     uint256 public prunes;
@@ -1059,7 +1062,8 @@ contract StrictRandomHandler is Test {
     ///      orders (labelled with the withdrawal id by `_parse`, each weighted as the contract sized it, `closeRef`):
     ///      the same within rounding when no other vault order on one of those markets ran since the round's first
     ///      send, or still waits to run (an opening order sent earlier that lands late, a resting one that fills, a
-    ///      reduce of the leader's: the positions cannot tell the two apart, knowledge W5; counted, not failed).
+    ///      reduce of the leader's), and no gift of a token the round sells landed since (the positions and balances
+    ///      cannot tell the two apart, knowledge W5; counted, not failed).
     function _checkFill(uint256 id, uint256 filledBps) internal {
         uint256 want = (id << 32) | 1;
         uint256 n = writer.orderCount();
@@ -1079,6 +1083,10 @@ contract StrictRandomHandler is Test {
         if (sent == 0) return;
         for (uint256 i = 0; i < n; i++) {
             OrderRec memory o = writer.order(i);
+            if (o.label == want && o.asset >= SPOT_ASSET_OFFSET && tokenGiftBlock[spotToken[o.asset]] >= firstBlock) {
+                resolutionsUnattributed++;
+                return;
+            }
             if (o.sender != address(vault) || o.label == want) continue;
             if (o.executed && o.executedBlock < firstBlock) continue;
             for (uint256 j = 0; j < n; j++) {
@@ -1547,6 +1555,7 @@ contract StrictRandomHandler is Test {
             uint256 wei_ = kind == 3 ? amount * 1e8 / 25e6 : 2e8 / 10;
             uint64 cur = core.readSpotBalance(address(vault), token).total;
             core.forceSpotBalance(address(vault), token, cur + uint64(wei_));
+            tokenGiftBlock[token] = block.number;
             for (uint256 j = 0; j < spotAssets.length; j++) {
                 if (spotToken[spotAssets[j]] != token || !_isTracked(_tracked(), token)) continue;
                 added = int256(wei_ * oracle.px(spotOraclePerp[spotAssets[j]]) / 1e6);

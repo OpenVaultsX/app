@@ -491,8 +491,9 @@ contract VaultHandler is Test {
         vm.recordLogs();
         try vault.processWithdrawal(id) {
             _afterQueueCall(before, stayers, vm.getRecordedLogs(), FeeCtx(routerBefore, leaderBefore, address(0)));
-            // Paid as soon as HyperEVM held enough for it and every one before it (once resolved).
-            if (vault.withdrawal(id).resolved && !_isPaid(id) && evmBefore >= _cumAssets(id) - cumPaidBefore) {
+            // Paid as soon as HyperEVM held enough for it and every one before it, once it and every one before it
+            // are resolved (payment is in request order; an unresolved one ahead waits for its closes to land).
+            if (_resolvedThrough(id) && !_isPaid(id) && evmBefore >= _cumAssets(id) - cumPaidBefore) {
                 payableButUnpaid = true;
             }
             int256 nav0 = vault.netAssets();
@@ -614,6 +615,14 @@ contract VaultHandler is Test {
                 if (!_isPaid(j)) paidOutOfOrder = true;
             }
         }
+    }
+
+    /// @dev Whether withdrawal `id` and every one before it are resolved.
+    function _resolvedThrough(uint256 id) internal view returns (bool) {
+        for (uint256 i = 0; i <= id; i++) {
+            if (!vault.withdrawal(i).resolved) return false;
+        }
+        return true;
     }
 
     function _isPaid(uint256 id) internal view returns (bool paid) {
