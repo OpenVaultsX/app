@@ -158,9 +158,15 @@ or a round that filled while the vault was short of it; a withdrawal cancelled f
 
 ### 4. Trading
 A strict vault's opening order is refused (`QueueOwed`) while it would use HyperCore margin the withdrawal queue is
-owed: what unpaid withdrawals still need beyond the USDC on HyperEVM, plus the order's own margin, must stay free on
-HyperCore, unless that USDC was asked back in this block (the request runs before the order). Closing orders are
-never refused for it. Any `processWithdrawal` asks HyperCore for the queue's USDC; it lands a block later.
+owed: what unpaid withdrawals still need beyond the USDC on HyperEVM, plus the order's own margin and the margin of
+the credit window's earlier opening orders the positions do not show yet, must stay free on HyperCore (a funds
+request of the block changes nothing: what it takes off HyperCore is the queue's own). Closing orders are never
+refused. Any `processWithdrawal` asks HyperCore for the queue's USDC; it lands a block later. While a withdrawal's
+close on a market is out and not yet read, the leader's orders on that market (perp or spot, through `placeOrder`)
+are recorded on the slice (`LEADER_TOUCHED_KEY`): that slice then resolves from the band alone (the reference at the
+read within the leaver's band: paid; outside: cancelled), since the position's change cannot be told from the
+leader's order; a slice the leader left alone resolves from the position's fall, with no band check. An Agent key's
+orders are not seen: its slices resolve from the fall gated by the band.
 
 Strict mode (site: "Public vault", rules on-chain) is the main mode and the create form's default; Agent mode is
 shown as "API vault", only for depositors who trust the leader or the leader's own money.
