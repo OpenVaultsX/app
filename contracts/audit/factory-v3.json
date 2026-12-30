@@ -107,18 +107,18 @@
   },
   "lastCheck": {
     "date": "2026-12-30",
-    "run": null,
+    "run": "https://github.com/OpenVaultsX/app/actions/runs/52744714725",
     "status": "deployed = audited, checked 2026-12-30",
     "fingerprintStatus": "same",
     "repository": {
-      "commit": "8811ab04279e05aacb180e669a8ee2d9c500c555",
+      "commit": "bf2dc98b11b8ab22ff3011a959166c318a7fe5c7",
       "fingerprint": "e9d8374f647800311ba63e6fa1da68661a762bfd8dba056dd4ef4882505c4117"
     },
     "bytecode": {
       "verdict": "all-match",
       "block": "latest",
       "rpc": "https://rpc.hyperliquid.xyz/evm",
-      "checkedAt": "2026-12-30T11:30:49.420Z",
+      "checkedAt": "2026-12-30T11:57:57.762Z",
       "contracts": {
         "VaultFactory": {
           "address": "0xed4Bb420CD02F9681863203eAf3F6CfB66951e12",
@@ -329,12 +329,38 @@
       }
     },
     "tests": {
-      "ci": null,
-      "deep": null
+      "ci": {
+        "profile": "ci",
+        "passed": 578,
+        "failed": 0,
+        "skipped": 0,
+        "seconds": 215,
+        "complete": true
+      },
+      "deep": {
+        "profile": "deep",
+        "passed": 23,
+        "failed": 0,
+        "skipped": 0,
+        "seconds": 489,
+        "runs": 500,
+        "depth": 100,
+        "complete": true
+      }
     },
     "staticAnalysis": {
-      "slither": null,
-      "aderyn": null
+      "slither": {
+        "counts": {
+          "High": 65,
+          "Medium": 58,
+          "Low": 81,
+          "Informational": 61,
+          "Optimization": 47
+        }
+      },
+      "aderyn": {
+        "error": "aderyn did not run (build failed or retired tool unavailable)"
+      }
     }
   }
 }
