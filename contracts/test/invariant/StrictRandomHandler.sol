@@ -216,6 +216,8 @@ contract StrictRandomHandler is Test {
     uint256 public prunes;
     uint256 public liquidations;
     uint256 public stops;
+    /// @notice Settles that ended by the overdue stop on remnants under the exchange minimum.
+    uint256 public remnantStops;
     uint256 public trueExposureOver;
     uint256 public trueExposureOverMaxBps;
     uint256 public cancelsReleased;
@@ -915,6 +917,15 @@ contract StrictRandomHandler is Test {
     function _parse(Vm.Log[] memory logs) internal {
         uint256 reducedId = type(uint256).max;
         uint32 reducedRound;
+        // The orders this call sent are labelled with their round first: a resolution read in the same call (of the
+        // round ahead, before this one's round went out) must not take them for the leader's.
+        for (uint256 i = 0; i < logs.length; i++) {
+            if (logs[i].emitter == address(vault) && logs[i].topics[0] == IOpenVault.PositionsReduced.selector) {
+                reducedId = uint256(logs[i].topics[1]);
+                reducedRound = 1;
+            }
+        }
+        _labelOrders(reducedId, reducedRound);
         for (uint256 i = 0; i < logs.length; i++) {
             if (logs[i].emitter != address(vault)) continue;
             bytes32 sig = logs[i].topics[0];
@@ -956,7 +967,11 @@ contract StrictRandomHandler is Test {
             }
         }
         _expectShares(leader, -int256(c.feeShares));
-        // Label the orders this call sent with the withdrawal round they belong to.
+    }
+
+    /// @dev Labels the orders this call sent with the withdrawal round they belong to (`reducedId`, from the call's
+    ///      `PositionsReduced`), and keeps the reference the contract sized each slice at.
+    function _labelOrders(uint256 reducedId, uint32 reducedRound) internal {
         uint256 n = writer.orderCount();
         for (uint256 j = c.ordersBefore; j < n; j++) {
             if (reducedId == type(uint256).max) continue;
@@ -1071,73 +1086,58 @@ contract StrictRandomHandler is Test {
         if (!vault.emergency()) _checkFill(id, filledBps);
     }
 
-    /// @dev The filled fraction the contract read from the positions against the simulator's fills of the round's
-    ///      orders (labelled with the withdrawal id by `_parse`, each weighted as the contract sized it, `closeRef`):
-    ///      the same within rounding when no other vault order on one of those markets ran since the round's first
-    ///      send, or still waits to run (an opening order sent earlier that lands late, a resting one that fills, a
-    ///      reduce of the leader's), and no gift of a token the round sells landed since (the positions and balances
-    ///      cannot tell the two apart, knowledge W5; counted, not failed).
+    /// @dev The filled fraction the contract read against the simulator's fills of the round's orders (labelled
+    ///      with the withdrawal id by `_parse`, each weighted as the contract sized it, `closeRef`), by the contract's
+    ///      rule (review 12): a market the leader ordered on through the vault while the round was out (an order
+    ///      sent after the round's first send) resolves from the band alone, the reference now within the
+    ///      withdrawal's band of the one the close was sent at; any other market by the position's fall, which the
+    ///      simulator's fill is. Unattributable (counted, not failed): an order sent before the round's first send
+    ///      that lands after it, a foreign fill, a gift of a token the round sells, a liquidation (W5).
     function _checkFill(uint256 id, uint256 filledBps) internal {
         uint256 want = (id << 32) | 1;
         uint256 n = writer.orderCount();
         uint16 band = vault.withdrawal(id).maxSlippageBps;
-        uint256 sent;
-        uint256 filled;
         uint256 firstBlock = type(uint256).max;
         for (uint256 i = 0; i < n; i++) {
             OrderRec memory o = writer.order(i);
-            if (o.label != want || o.sender != address(vault)) continue;
-            if (o.sentBlock < firstBlock) firstBlock = o.sentBlock;
-            uint256 notional = uint256(o.sz) * closeRef[i];
-            sent += notional;
-            // A perp fill is recorded in size units (10^szDecimals a coin), the order's size in 1e8 a coin. A perp
-            // whose reference now (the worse side for the close) is outside the withdrawal's band from the one the
-            // close was sent at counts as unfilled, as the contract reads it (R11-5).
-            uint256 unit = o.asset < SPOT_ASSET_OFFSET ? 10 ** (8 - PrecompileLib.perpAssetInfo(o.asset).szDecimals) : 1;
-            if (o.asset < SPOT_ASSET_OFFSET && !_closeInBand(o.asset, o.isBuy, closeRef[i], band)) continue;
-            filled += Math.mulDiv(notional, o.executed ? uint256(o.filled) * unit : 0, o.sz);
+            if (o.label == want && o.sender == address(vault) && o.sentBlock < firstBlock) firstBlock = o.sentBlock;
         }
-        if (sent == 0) return;
+        if (firstBlock == type(uint256).max) return;
         if (lastLiquidationBlock >= firstBlock) {
             resolutionsUnattributed++;
             return;
         }
-        // A fill on one of the round's markets since its first send that is not a round order's own (a resting
-        // order of the leader's filling later: its record keeps the block it went to rest in) moved the position or
-        // balance the contract reads: unattributable.
-        for (uint256 f = writer.fillCount(); f > 0; f--) {
-            uint64 at = writer.fillBlock(f - 1);
-            if (at < firstBlock) break;
-            FillRec memory fill = writer.fill(f - 1);
-            if (fill.sender != address(vault)) continue;
-            bool roundsOwn;
-            bool roundsMarket;
-            for (uint256 i = 0; i < n; i++) {
-                OrderRec memory o = writer.order(i);
-                if (o.label != want || o.sender != address(vault) || o.asset != fill.asset) continue;
-                roundsMarket = true;
-                if (o.executed && o.executedBlock == at) roundsOwn = true;
-            }
-            if (roundsMarket && !roundsOwn) {
-                resolutionsUnattributed++;
-                return;
-            }
-        }
+        uint256 sent;
+        uint256 filled;
         for (uint256 i = 0; i < n; i++) {
             OrderRec memory o = writer.order(i);
-            if (o.label == want && o.asset >= SPOT_ASSET_OFFSET && tokenGiftBlock[spotToken[o.asset]] >= firstBlock) {
+            if (o.label != want || o.sender != address(vault)) continue;
+            if (o.asset >= SPOT_ASSET_OFFSET && tokenGiftBlock[spotToken[o.asset]] >= firstBlock) {
                 resolutionsUnattributed++;
                 return;
             }
-            if (o.sender != address(vault) || o.label == want) continue;
-            if (o.executed && o.executedBlock < firstBlock) continue;
-            for (uint256 j = 0; j < n; j++) {
-                OrderRec memory r = writer.order(j);
-                if (r.label == want && r.sender == address(vault) && r.asset == o.asset) {
-                    resolutionsUnattributed++;
-                    return;
-                }
+            uint256 notional = uint256(o.sz) * closeRef[i];
+            sent += notional;
+            (bool touched, bool late) = _leaderOnMarket(o.asset, want, o.sentBlock, i);
+            if (late) {
+                resolutionsUnattributed++;
+                return;
             }
+            if (touched) {
+                bool inBand = o.asset < SPOT_ASSET_OFFSET
+                    ? _closeInBand(o.asset, o.isBuy, closeRef[i], band)
+                    : uint256(oracle.px(spotOraclePerp[o.asset])) * BPS >= uint256(closeRef[i]) * (BPS - band);
+                if (inBand) filled += notional;
+                continue;
+            }
+            // A perp fill is recorded in size units (10^szDecimals a coin), the order's size in 1e8 a coin.
+            uint256 unit = o.asset < SPOT_ASSET_OFFSET ? 10 ** (8 - PrecompileLib.perpAssetInfo(o.asset).szDecimals) : 1;
+            filled += Math.mulDiv(notional, o.executed ? uint256(o.filled) * unit : 0, o.sz);
+        }
+        if (sent == 0) return;
+        if (_foreignFill(want, firstBlock, n)) {
+            resolutionsUnattributed++;
+            return;
         }
         uint256 expected = Math.mulDiv(BPS, filled, sent);
         if (_diff(filledBps, expected) > 2) {
@@ -1148,6 +1148,62 @@ contract StrictRandomHandler is Test {
         } else {
             resolutionsConfirmed++;
         }
+    }
+
+    /// @dev Other vault orders on `asset` against the round's own order on it (sent in block `sentAt`, record
+    ///      `idx`): `touched` when one came after it (a later block, or later in its block: the contract records it
+    ///      on the slice), `late` when one that came before it ran at or after its block, or still waits (the position
+    ///      moved by an order the contract did not record).
+    function _leaderOnMarket(uint32 asset, uint256 want, uint256 sentAt, uint256 idx)
+        internal
+        view
+        returns (bool touched, bool late)
+    {
+        uint256 n = writer.orderCount();
+        for (uint256 i = 0; i < n; i++) {
+            OrderRec memory o = writer.order(i);
+            if (o.sender != address(vault) || o.label == want || o.asset != asset) continue;
+            if (o.label != 0) {
+                // Another round's order (the one before, under closes-in-order): the contract does not record it,
+                // and `chaos` can land it past the credit window, inside this round (W5): unattributable then.
+                if (!o.executed || o.executedBlock >= sentAt) late = true;
+            } else if (o.sentBlock > sentAt || (o.sentBlock == sentAt && i > idx)) {
+                touched = true;
+            } else if (!o.executed || o.executedBlock >= sentAt) {
+                late = true;
+            }
+        }
+    }
+
+    /// @dev A fill on one of the round's markets since its first send that is neither a round order's own nor a
+    ///      recorded leader order's (sent after the first send).
+    function _foreignFill(uint256 want, uint256 firstBlock, uint256 n) internal view returns (bool) {
+        for (uint256 f = writer.fillCount(); f > 0; f--) {
+            uint64 at = writer.fillBlock(f - 1);
+            if (at < firstBlock) break;
+            FillRec memory fill = writer.fill(f - 1);
+            if (fill.sender != address(vault)) continue;
+            bool roundsMarket;
+            bool known;
+            uint256 roundSent;
+            for (uint256 i = 0; i < n; i++) {
+                OrderRec memory o = writer.order(i);
+                if (o.sender == address(vault) && o.label == want && o.asset == fill.asset) {
+                    roundsMarket = true;
+                    roundSent = o.sentBlock;
+                }
+            }
+            if (!roundsMarket) continue;
+            for (uint256 i = 0; i < n; i++) {
+                OrderRec memory o = writer.order(i);
+                if (o.sender != address(vault) || o.asset != fill.asset) continue;
+                // The round's own fill, a leader order's sent after the round's (recorded), or another round's
+                // (out only once this one resolved).
+                if (o.executed && o.executedBlock == at && (o.label != 0 || o.sentBlock >= roundSent)) known = true;
+            }
+            if (!known) return true;
+        }
+        return false;
     }
 
     /// @dev Books `delta` shares the call's events move for `who` (one of the leader and the depositors).
@@ -1682,15 +1738,61 @@ contract StrictRandomHandler is Test {
         _end();
     }
 
-    /// @notice Every withdrawal is paid by now (or the vault was stopped); the leader stops the vault.
+    /// @notice Every withdrawal is paid by now (or the vault was stopped), with one case the model allows: what is
+    ///         left on HyperCore is under the exchange minimum on every market (no order can close it; a leaver's
+    ///         slice of it stays with the holders who remain, charged as if closed), and the last leavers' quotes
+    ///         exceed the USDC by what those remnants lock. Then the overdue stop is the way out: after
+    ///         WITHDRAWAL_GRACE anyone stops the vault on the unpaid withdrawal, and the distribution follows.
+    ///         Anything else unpaid is stuck. Then the leader stops the vault.
     function settleStop() public {
         if (vault.totalOwed() != 0 && !vault.emergency()) {
-            _record("liveness: a withdrawal is stuck", string.concat("owed ", vm.toString(vault.totalOwed())));
+            uint256 cash = usdc.balanceOf(address(vault)) - vault.totalUnclaimed() - vault.distributionOwed();
+            uint256 shortfall = vault.totalOwed() > cash ? vault.totalOwed() - cash : 0;
+            if (_closable() || shortfall > _coreAccountValue()) {
+                _record("liveness: a withdrawal is stuck", string.concat("owed ", vm.toString(vault.totalOwed())));
+            } else {
+                remnantStops++;
+                uint256 id = vault.payHead();
+                vm.warp(Math.max(block.timestamp, vault.withdrawal(id).requestedAt + vault.WITHDRAWAL_GRACE()));
+                _advance(1);
+                _call(
+                    K_STOP,
+                    outsiders[0],
+                    abi.encodeCall(vault.triggerEmergency, (id, perps, new uint32[](0), new uint64[](0)))
+                );
+                if (!vault.emergency()) _record("liveness: no overdue stop", vm.toString(id));
+                stops++;
+            }
         }
         if (!vault.emergency()) {
             _call(K_STOP, leader, abi.encodeCall(vault.triggerEmergency, (0, perps, new uint32[](0), new uint64[](0))));
             stops++;
         }
+    }
+
+    /// @dev Whether an order can still close something: a perp position worth the exchange minimum (10 USD) or more,
+    ///      a tracked token whose whole lots are, or equity in a HyperCore vault.
+    function _closable() internal returns (bool) {
+        for (uint256 i = 0; i < perps.length; i++) {
+            PrecompileLib.Position memory p = core.readPosition(address(vault), perps[i]);
+            if (p.szi == 0) continue;
+            uint256 size = uint256(uint64(p.szi < 0 ? -p.szi : p.szi));
+            uint256 notional = size * oracle.px(perps[i]) / 10 ** (PrecompileLib.perpAssetInfo(perps[i]).szDecimals + 2);
+            if (notional >= vault.DUST_USD()) return true;
+        }
+        for (uint256 i = 0; i < spotAssets.length; i++) {
+            uint256 bal = core.readSpotBalance(address(vault), spotToken[spotAssets[i]]).total;
+            if ((bal / 1e6 * 1e6) * oracle.px(spotOraclePerp[spotAssets[i]]) / 1e6 >= vault.DUST_USD()) return true;
+        }
+        (,,, address[] memory coreVaults) = vault.lists();
+        return coreVaults.length != 0;
+    }
+
+    /// @dev The HyperCore perp account's value (USDC, 6 decimals), plus its free spot USDC.
+    function _coreAccountValue() internal returns (uint256) {
+        int64 v = PrecompileLib.accountMarginSummary(0, address(vault)).accountValue;
+        PrecompileLib.SpotBalance memory sb = core.readSpotBalance(address(vault), 0);
+        return (v > 0 ? uint256(uint64(v)) : 0) + uint256(sb.total) / 100;
     }
 
     /// @notice One round of paying withdrawals as anyone can: reactivate what is hidden, processWithdrawal on
