@@ -48,7 +48,10 @@ export type OrderInput = {
   limits: { netAssets: bigint | null; priceBandBps: number; maxOrderNotionalBps: number };
   /** Leverage the margin is counted at. */
   leverage: number;
-  account: Pick<CoreAccountView, 'accountValue' | 'marginUsed' | 'withdrawable' | 'positions'> | undefined;
+  account:
+    | (Pick<CoreAccountView, 'accountValue' | 'marginUsed' | 'withdrawable' | 'positions'> &
+        Partial<Pick<CoreAccountView, 'maintenanceMargin'>>)
+    | undefined;
 };
 
 /**
@@ -200,25 +203,39 @@ export function quoteOrder(input: OrderInput): OrderQuote {
   })();
   const pct = available && pricing > 0 && coins > 0 ? Math.min(100, ((coins * pricing) / available) * 100) : 0;
 
-  // Liquidation estimate for this market after the order, cross margin: the price at which the account's value falls
-  // to the maintenance margin (half the initial margin at the market's max leverage), other positions held still.
+  // Liquidation estimate for this market after the order, cross margin, by Hyperliquid's formula (docs: Trading >
+  // Liquidations): liq = price − side × margin_available / size / (1 − l × side), margin_available = account value −
+  // maintenance margin required, l = this market's maintenance rate (half the initial margin at its max leverage).
+  // The other positions keep their own maintenance (the account's `crossMaintenanceMarginUsed` less this market's
+  // share) and their prices. A market order is counted at the mid it fills around, not at its slippage limit; the
+  // position already held at its mark.
   const liquidation = (() => {
     if (!perp || !account) return null;
     // No size typed yet: the current position's liquidation price, as Hyperliquid shows it.
     if (!(sent > 0) || !(pricing > 0)) return position?.liquidationPx ?? null;
     // An isolated position is margined on its own, not by the account: the cross estimate below does not apply. A
     // reduction keeps its liquidation price (its margin leaves with the size); a close has none; adding or flipping
-    // is not estimated.
-    if (position?.leverageType === 'isolated') {
-      return effect === 'reduce' ? position.liquidationPx : null;
+    // is not estimated. A HIP-3 dex keeps its own margin balance, which this account view does not carry.
+    if (position?.leverageType === 'isolated' || market.coin.includes(':')) {
+      return effect === 'reduce' ? (position?.liquidationPx ?? null) : null;
     }
     const after = held + (isBuy ? 1 : -1) * sent;
     if (Math.abs(after) < lot / 2) return null;
-    const others = account.positions.filter((p) => p.coin !== market.coin);
-    const otherNotional = others.reduce((sum, p) => sum + Math.abs(p.positionValue), 0);
-    const maintenance = 1 / (2 * (market.maxLeverage ?? 1));
-    const equity = account.accountValue - (reduceOnly ? 0 : notional * (HL_TAKER_FEE_PCT / 100));
-    const px = pricing - (equity - maintenance * (Math.abs(after) * pricing + otherNotional)) / after;
+    const fill = fillsAtMarket(type) && reference !== null ? reference : pricing;
+    const mark = position?.markPx || fill;
+    const rate = 1 / (2 * (market.maxLeverage ?? 1));
+    const others = account.positions.filter((p) => p.coin !== market.coin && !p.coin.includes(':'));
+    // Without Hyperliquid's figure (the devnet), each other position at half the initial margin of its leverage.
+    const otherMaintenance =
+      account.maintenanceMargin != null
+        ? Math.max(0, account.maintenanceMargin - rate * heldAbs * mark)
+        : others.reduce((sum, p) => sum + Math.abs(p.positionValue) / (2 * Math.max(1, p.leverage)), 0);
+    const fee = reduceOnly ? 0 : sent * fill * (HL_TAKER_FEE_PCT / 100);
+    // The account's value with the position at `fill`: the held part moves from its mark, the new part enters there.
+    const value = account.accountValue + held * (fill - mark) - fee;
+    const available = value - otherMaintenance - rate * Math.abs(after) * fill;
+    const side = after > 0 ? 1 : -1;
+    const px = fill - (side * available) / Math.abs(after) / (1 - rate * side);
     return px > 0 ? px : null;
   })();
 
