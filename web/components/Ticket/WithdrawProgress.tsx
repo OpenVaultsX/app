@@ -70,9 +70,11 @@ const Item: React.FC<{ item: WithdrawItem; flow: Flow; onRetry: (bandBps: number
           ? t('flow.waitCredit', { secs: Math.max(0, step.until - now) })
           : t('flow.waitLanding')
         : step.reason === 'close'
-          ? item.otherRound
-            ? t('flow.closeOther')
-            : t('flow.close')
+          ? item.queued
+            ? t('flow.queued')
+            : item.otherRound
+              ? t('flow.closeOther')
+              : t('flow.close')
           : step.reason === 'resolve'
             ? t('flow.resolve')
             : step.reason === 'pay'

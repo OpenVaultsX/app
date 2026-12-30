@@ -493,10 +493,13 @@ export function leaderWithdrawCap(input: {
   supply: bigint;
   minShareBps: number;
   stopped: boolean;
+  /** Shares burned by withdrawals not resolved yet (OpenVault.pendingBurned): a cancelled part brings them back,
+   *  so the contract counts them with the supply. */
+  pendingBurned?: bigint;
 }): bigint | null {
   const m = BigInt(input.minShareBps);
   if (input.stopped || m === 0n) return null;
-  const room = input.leaderShares * BPS - input.supply * m;
+  const room = input.leaderShares * BPS - (input.supply + (input.pendingBurned ?? 0n)) * m;
   if (room <= 0n) return 0n;
   const cap = room / (BPS - m);
   return cap < input.leaderShares ? cap : input.leaderShares;
@@ -541,11 +544,13 @@ export function depositCap(input: {
   entryFeeBps: number;
   platformEntryFeePpm: number;
   isLeader: boolean;
+  /** Shares burned by withdrawals not resolved yet (OpenVault.pendingBurned), counted with the supply. */
+  pendingBurned?: bigint;
 }): bigint | null {
   const m = BigInt(input.minShareBps);
   if (input.isLeader || m === 0n) return null;
   if (input.price === 0n) return 0n;
-  const room = (input.leaderShares * BPS) / m - input.supply;
+  const room = (input.leaderShares * BPS) / m - input.supply - (input.pendingBurned ?? 0n);
   if (room <= 0n) return 0n;
   // k and f over the common denominator PPM·BPS.
   const afterPlatform = PPM - BigInt(input.platformEntryFeePpm);

@@ -6,11 +6,11 @@ import {
   encodeEventTopics,
   encodeFunctionData,
   encodeFunctionResult,
-  getAbiItem,
   multicall3Abi,
   numberToHex,
   pad,
   toFunctionSelector,
+  type AbiFunction,
   zeroAddress,
   type Hex,
 } from 'viem';
@@ -129,7 +129,12 @@ const madeBy = (data: Hex, address: Hex = VAULT): Vault => {
 
 const ACTIVATE = encodeFunctionData({ abi: openVaultAbi, functionName: 'activate' });
 const ALLOWANCE = toFunctionSelector('allowance(address,address)');
-const CREATE = toFunctionSelector(getAbiItem({ abi: vaultFactoryAbi, name: 'createVault' }));
+// The overload the hook calls (params, seed, referral code); the ABI lists both, in whatever order solc writes them.
+const CREATE = toFunctionSelector(
+  vaultFactoryAbi.find(
+    (item) => item.type === 'function' && item.name === 'createVault' && item.inputs.length === 3,
+  ) as AbiFunction,
+);
 /** Reads of the factory's list and of a vault on it. */
 function look(to: Hex, data: Hex): Hex {
   const { functionName, args } = decodeFunctionData({

@@ -3079,6 +3079,7 @@
         "instantNote": "Paid in the same transaction when the vault holds the USDC; otherwise a moment later.",
         "chargeNote": "Your share of the positions is {notional}. The closes go out within {band}; what does not fill is cancelled and those shares come back to you.",
         "marketsCapped": "The withdrawal closes your share of the {max} largest positions. Your share of the other {left} stays with the vault and is charged as if closed.",
+        "queuedNote": "A request ahead of yours is still settling. You can sign now; your closes go out once it has settled, with the next payout call.",
         "reading": "Reading your shares in this vault…"
       },
       "flow": {
@@ -3103,6 +3104,7 @@
         "waitCredit": "Waiting for the closes to land on Hyperliquid, about {secs} s.",
         "close": "Next: send the next closes.",
         "closeOther": "Next: another withdrawal’s closes go first; each call sends its next chunk.",
+        "queued": "Queued: your closes go out once the request ahead has settled. Any payout call after that sends them.",
         "resolve": "Next: read what filled and pay.",
         "pay": "Next: the USDC is ready to be paid.",
         "ask": "Next: ask Hyperliquid for the USDC again.",

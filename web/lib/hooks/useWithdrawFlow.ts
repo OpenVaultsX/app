@@ -33,6 +33,9 @@ export type WithdrawItem = {
   callsLeft: number | null;
   /** Another withdrawal's round is partly out: each call for this one sends that round's next chunk first. */
   otherRound: boolean;
+  /** Its round waits for a request ahead whose closes are out or not read yet (closes go out in request order, one
+   *  withdrawal's at a time); any processWithdrawal once that one has landed sends it. */
+  queued: boolean;
   /** How it ended once resolved (withdrawSteps.resolutionOf): filled, partly filled, or cancelled (nothing filled
    *  within its band, every share back). Null before. */
   outcome: 'filled' | 'partial' | 'cancelled' | null;
@@ -152,12 +155,13 @@ export function useWithdrawFlow(vault: Address, nextWithdrawalId: bigint | undef
           total: isOpen ? total : null,
           callsLeft: calls?.calls ?? null,
           otherRound: !roundSent && openId !== 0n && !isOpen,
+          queued: !roundSent && rows.some((r) => r.id < row.id && !r.resolved),
           outcome,
           wider: outcome === 'cancelled' ? widerBand(row.maxSlippageBps, MAX_BAND) : null,
           auto: auto.has(key),
         };
       });
-  }, [open, now, block.data, cash, cumPaid, stateOf, tunables, round.data, total, auto, filled]);
+  }, [open, rows, now, block.data, cash, cumPaid, stateOf, tunables, round.data, total, auto, filled]);
 
   const noteResolved = useCallback((receipt: TransactionReceipt) => {
     const seen = resolvedIn(receipt);

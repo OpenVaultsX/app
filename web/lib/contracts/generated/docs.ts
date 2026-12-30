@@ -234,11 +234,11 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "withdraw",
-        "line": 197,
+        "line": 200,
         "head": "function withdraw(uint256, uint256, uint16, uint32[] calldata) external returns (uint256)",
         "mutability": "nonpayable",
         "access": [],
-        "notice": "Burns `shares` and fixes the USDC owed at once, at the exit price: the share price with held perps (strict mode) valued at the side worse for the leaver, longs at the lower of mark and oracle, shorts at the higher, and without the tracked token value no sale can take (`quotePrices`). First `performanceFeeBps` of the caller's gain above their entry price (`entryPrice`) is set aside as shares for the leader and the platform, as on Hyperliquid's vaults; the rest is burned. Every withdrawal closes its share of every position once (a strict vault its own active markets, in this call when they are at most CLOSES_PER_CALL, otherwise through anyone's `processWithdrawal`; an Agent-mode vault `markets`, the perp markets with positions, sorted) with reduce-only IOCs at no worse than `maxSlippageBps` (the third argument, the caller's choice within MIN_WITHDRAW_SLIPPAGE_BPS and MAX_WITHDRAW_SLIPPAGE_BPS) off the worse of mark and oracle, and pays a fixed closing charge, kept by the vault: `maxSlippageBps` + the platform's taker fee + `closeFeeBps` on its whole share of the positions (slices under the exchange's 10 USD minimum are not sent and stay with the holders who remain, paid for as if closed). Once the closes have landed (`coreCreditBlocks` after they went out) the next `processWithdrawal` resolves the withdrawal: what filled is paid at the fixed price, the rest is cancelled, its shares (the fee's too) go back to the caller and nothing is charged on it (`WithdrawalResolved`); the caller may then withdraw again, with a wider band. Reverts below the platform's `minWithdrawal` (unless it takes all the caller's shares), below `minAssets` (the second argument), while the shares are locked or the caller's last deposit is within `coreCreditBlocks`, while another withdrawal's closing round is partly out (`NotReady`), while the vault is worth nothing at the leaver's side (`VaultInsolvent`, as a deposit then), or after a stop (`distribute` pays everyone then; a withdrawal not resolved by the stop is cancelled and its owner paid like everyone else). Paid in the same call as far as HyperEVM holds the USDC (it pays at most 3 queued withdrawals, 1 when it sends its whole round itself); otherwise the USDC is asked from HyperCore and `processWithdrawal` (anyone, a block later) pays it, in request order.",
+        "notice": "Burns `shares` and fixes the USDC owed at once, at the exit price: the share price with held perps (strict mode) valued at the side worse for the leaver, longs at the lower of mark and oracle, shorts at the higher, and without the tracked token value no sale can take (`quotePrices`). First `performanceFeeBps` of the caller's gain above their entry price (`entryPrice`) is set aside as shares for the leader and the platform, as on Hyperliquid's vaults; the rest is burned. Every withdrawal closes its share of every position once (a strict vault its own active markets, in this call when they are at most CLOSES_PER_CALL, otherwise through anyone's `processWithdrawal`; an Agent-mode vault `markets`, the perp markets with positions, sorted) with reduce-only IOCs at no worse than `maxSlippageBps` (the third argument, the caller's choice within MIN_WITHDRAW_SLIPPAGE_BPS and MAX_WITHDRAW_SLIPPAGE_BPS) off the worse of mark and oracle, and pays a fixed closing charge, kept by the vault: `maxSlippageBps` + the platform's taker fee + `closeFeeBps` on its whole share of the positions (slices under the exchange's 10 USD minimum are not sent and stay with the holders who remain, paid for as if closed). Closes go out in request order, one withdrawal's at a time: this one's round is sent in this call when no earlier withdrawal is unresolved, else by the next `processWithdrawal` or `withdraw` once the one ahead has resolved (what filled is read from the positions, so two rounds out at once would be read as each other's). Once the closes have landed (`coreCreditBlocks` after they went out) the next `processWithdrawal` resolves the withdrawal: what filled is paid at the fixed price, the rest is cancelled, its shares (the fee's too) go back to the caller and nothing is charged on it (`WithdrawalResolved`); the caller may then withdraw again, with a wider band. Reverts below the platform's `minWithdrawal` (unless it takes all the caller's shares), below `minAssets` (the second argument), while the shares are locked or the caller's last deposit is within `coreCreditBlocks`, while another withdrawal's closing round is partly out (`NotReady`), while the vault is worth nothing at the leaver's side (`VaultInsolvent`, as a deposit then), or after a stop (`distribute` pays everyone then; a withdrawal not resolved by the stop is cancelled and its owner paid like everyone else). Paid in the same call as far as HyperEVM holds the USDC (it pays at most 3 queued withdrawals, 1 when it sends its whole round itself); otherwise the USDC is asked from HyperCore and `processWithdrawal` (anyone, a block later) pays it, in request order.",
         "details": "",
         "params": [
           {
@@ -272,7 +272,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "claimHeld",
-        "line": 202,
+        "line": 205,
         "head": "function claimHeld(address) external",
         "mutability": "nonpayable",
         "access": [],
@@ -289,7 +289,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "checkpoint",
-        "line": 207,
+        "line": 210,
         "head": "function checkpoint() external",
         "mutability": "nonpayable",
         "access": [],
@@ -300,11 +300,11 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "processWithdrawal",
-        "line": 223,
+        "line": 226,
         "head": "function processWithdrawal(uint256) external",
         "mutability": "nonpayable",
         "access": [],
-        "notice": "Finishes withdrawal `id` as far as it can; anyone can call it, no signature of the withdrawer's needed. A strict closing round partly out (any withdrawal's) goes on first, at most CLOSES_PER_CALL orders per call; then the round of the withdrawal at the head of the queue while it has not gone out (nothing behind it is paid before it has); otherwise this withdrawal's own. Then it pays withdrawals in request order up to `id` while HyperEVM holds the USDC (MAX_PER_CALL of them, 3 when the call sent a chunk), resolving each one's round once its closes have landed (what filled is paid, the rest cancelled and its shares returned, `WithdrawalResolved`), and asks HyperCore for the free USDC the queue still needs, which a later call pays out. Does nothing, without an error, if it is paid.",
+        "notice": "Finishes withdrawal `id` as far as it can; anyone can call it, no signature of the withdrawer's needed. A strict closing round partly out (any withdrawal's) goes on first, at most CLOSES_PER_CALL orders per call; otherwise the round of the lowest unresolved withdrawal if it has not gone out yet (closes go out in request order, one withdrawal's at a time). Then it pays withdrawals in request order up to `id` while HyperEVM holds the USDC (MAX_PER_CALL of them, 3 when the call sent a chunk), resolving each one's round once its closes have landed (what filled is paid, the rest cancelled and its shares returned, `WithdrawalResolved`), and asks HyperCore for the free USDC the queue still needs, which a later call pays out. Does nothing, without an error, if it is paid.",
         "details": "",
         "params": [
           {
@@ -317,7 +317,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "activate",
-        "line": 231,
+        "line": 234,
         "head": "function activate() external",
         "mutability": "nonpayable",
         "access": [],
@@ -328,7 +328,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "approveBuilder",
-        "line": 243,
+        "line": 246,
         "head": "function approveBuilder() external",
         "mutability": "nonpayable",
         "access": [
@@ -341,7 +341,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "deployToCore",
-        "line": 249,
+        "line": 252,
         "head": "function deployToCore() external",
         "mutability": "nonpayable",
         "access": [
@@ -356,7 +356,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "withdrawFromCore",
-        "line": 254,
+        "line": 257,
         "head": "function withdrawFromCore(uint64) external",
         "mutability": "nonpayable",
         "access": [
@@ -375,7 +375,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "fundCoreGas",
-        "line": 259,
+        "line": 262,
         "head": "function fundCoreGas() external payable",
         "mutability": "payable",
         "access": [],
@@ -386,7 +386,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "setAgent",
-        "line": 267,
+        "line": 270,
         "head": "function setAgent(address) external",
         "mutability": "nonpayable",
         "access": [
@@ -407,7 +407,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "setTrader",
-        "line": 275,
+        "line": 278,
         "head": "function setTrader(address, uint64) external payable",
         "mutability": "payable",
         "access": [
@@ -432,7 +432,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "placeOrder",
-        "line": 297,
+        "line": 300,
         "head": "function placeOrder(uint32, bool, uint64, uint64, bool, uint8, uint128) external",
         "mutability": "nonpayable",
         "access": [
@@ -482,7 +482,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "cancelOrder",
-        "line": 307,
+        "line": 310,
         "head": "function cancelOrder(uint32, uint128) external",
         "mutability": "nonpayable",
         "access": [
@@ -506,7 +506,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "prune",
-        "line": 319,
+        "line": 322,
         "head": "function prune(uint32) external",
         "mutability": "nonpayable",
         "access": [],
@@ -523,7 +523,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "reactivate",
-        "line": 331,
+        "line": 334,
         "head": "function reactivate(uint32) external",
         "mutability": "nonpayable",
         "access": [],
@@ -540,7 +540,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "moveUsdc",
-        "line": 337,
+        "line": 340,
         "head": "function moveUsdc(uint64, bool) external",
         "mutability": "nonpayable",
         "access": [
@@ -565,7 +565,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "moveDexUsdc",
-        "line": 344,
+        "line": 347,
         "head": "function moveDexUsdc(uint32, uint64, bool) external",
         "mutability": "nonpayable",
         "access": [
@@ -595,7 +595,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "addPerpDex",
-        "line": 352,
+        "line": 355,
         "head": "function addPerpDex(uint32) external",
         "mutability": "nonpayable",
         "access": [
@@ -615,7 +615,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "removePerpDex",
-        "line": 357,
+        "line": 360,
         "head": "function removePerpDex(uint32) external",
         "mutability": "nonpayable",
         "access": [
@@ -635,7 +635,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "trackSpot",
-        "line": 365,
+        "line": 368,
         "head": "function trackSpot(uint64, uint64) external",
         "mutability": "nonpayable",
         "access": [
@@ -660,7 +660,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "untrackSpot",
-        "line": 370,
+        "line": 373,
         "head": "function untrackSpot(uint64) external",
         "mutability": "nonpayable",
         "access": [
@@ -680,7 +680,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "trackCoreVault",
-        "line": 375,
+        "line": 378,
         "head": "function trackCoreVault(address) external",
         "mutability": "nonpayable",
         "access": [
@@ -700,7 +700,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "untrackCoreVault",
-        "line": 380,
+        "line": 383,
         "head": "function untrackCoreVault(address) external",
         "mutability": "nonpayable",
         "access": [
@@ -720,7 +720,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "triggerEmergency",
-        "line": 395,
+        "line": 398,
         "head": "function triggerEmergency(uint256, uint32[] calldata, uint32[] calldata, uint64[] calldata) external",
         "mutability": "nonpayable",
         "access": [
@@ -755,7 +755,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "emergencyClose",
-        "line": 407,
+        "line": 410,
         "head": "function emergencyClose(uint32[] calldata) external",
         "mutability": "nonpayable",
         "access": [],
@@ -772,7 +772,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "distribute",
-        "line": 423,
+        "line": 426,
         "head": "function distribute(uint256) external returns (uint256)",
         "mutability": "nonpayable",
         "access": [],
@@ -795,7 +795,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "sellUntrackedSpot",
-        "line": 433,
+        "line": 436,
         "head": "function sellUntrackedSpot(uint64 token, uint64 spotIndex) external nonReentrant",
         "mutability": "nonpayable",
         "access": [],
@@ -817,7 +817,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "revokeAgent",
-        "line": 450,
+        "line": 453,
         "head": "function revokeAgent() external",
         "mutability": "nonpayable",
         "access": [],
@@ -828,7 +828,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "emergencyCancel",
-        "line": 455,
+        "line": 458,
         "head": "function emergencyCancel(uint32, uint64) external",
         "mutability": "nonpayable",
         "access": [],
@@ -850,7 +850,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "recover",
-        "line": 463,
+        "line": 466,
         "head": "function recover(uint8, bytes calldata) external",
         "mutability": "nonpayable",
         "access": [
@@ -874,7 +874,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "netAssets",
-        "line": 474,
+        "line": 477,
         "head": "function netAssets() external view returns (int256)",
         "mutability": "view",
         "access": [],
@@ -891,7 +891,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "sharePrice",
-        "line": 481,
+        "line": 484,
         "head": "function sharePrice() external view returns (uint256)",
         "mutability": "view",
         "access": [],
@@ -908,7 +908,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "quotePrices",
-        "line": 493,
+        "line": 496,
         "head": "function quotePrices() external view returns (uint256 depositPrice, uint256 withdrawalPrice)",
         "mutability": "view",
         "access": [],
@@ -930,7 +930,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "holderCount",
-        "line": 502,
+        "line": 505,
         "head": "function holderCount() external view returns (uint256)",
         "mutability": "view",
         "access": [],
@@ -947,7 +947,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "withdrawal",
-        "line": 507,
+        "line": 510,
         "head": "function withdrawal(uint256 id) external view returns (Withdrawal memory)",
         "mutability": "view",
         "access": [],
@@ -970,7 +970,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "lists",
-        "line": 512,
+        "line": 515,
         "head": "function lists() external view returns (uint32[] memory, uint32[] memory, TrackedSpot[] memory, address[] memory)",
         "mutability": "view",
         "access": [],
@@ -1002,7 +1002,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "activeMarkets",
-        "line": 517,
+        "line": 520,
         "head": "function activeMarkets(uint32 asset) external view returns (uint32[] memory, AssetState memory)",
         "mutability": "view",
         "access": [],
@@ -1030,7 +1030,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "openRound",
-        "line": 524,
+        "line": 527,
         "head": "function openRound() external view returns (uint256 id, uint32 perpsWalked, uint32 spotsWalked)",
         "mutability": "view",
         "access": [],
@@ -1057,7 +1057,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "state",
-        "line": 528,
+        "line": 531,
         "head": "function state() external view returns (VaultState memory)",
         "mutability": "view",
         "access": [],
@@ -1993,6 +1993,14 @@ export const CONTRACT_DOCS: DocContract[] = [
         "notice": "",
         "details": "",
         "type": "uint16"
+      },
+      {
+        "name": "pendingBurned",
+        "line": 340,
+        "head": "uint256 public pendingBurned",
+        "notice": "",
+        "details": "Shares burned by withdrawals not resolved yet. A cancelled part mints them back to their owner, so the minimum-share checks of a deposit and of the leader's exit count them on the supply's side: once they are back the leader is still at or above `minLeaderShareBps`.",
+        "type": "uint256"
       }
     ],
     "inherited": [

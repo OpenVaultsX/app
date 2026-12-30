@@ -248,3 +248,38 @@ describe('rules shared with the contract', () => {
     expect(emergencyBandBps(3600 * 100)).toBe(500);
   });
 });
+
+describe('pendingBurned in the minimum-share caps', () => {
+  const e18 = 10n ** 18n;
+  it('counts the burned shares of unresolved withdrawals with the supply, as the contract does', () => {
+    // Leader 600 of 10,000 shares at a 5% minimum: 2,000 unresolved burned shares may come back.
+    const base = { leaderShares: 600n * e18, supply: 10_000n * e18, minShareBps: 500, stopped: false };
+    const without = leaderWithdrawCap(base)!;
+    const withPending = leaderWithdrawCap({ ...base, pendingBurned: 2000n * e18 })!;
+    expect(withPending).toBeLessThan(without);
+    // (L − s)·BPS = (S + P − s)·m  ⇒  s = (L·BPS − (S + P)·m) / (BPS − m)
+    expect(withPending).toBe((600n * e18 * 10_000n - 12_000n * e18 * 500n) / 9500n);
+    const cap = depositCap({
+      leaderShares: 600n * e18,
+      supply: 10_000n * e18,
+      minShareBps: 500,
+      price: e18,
+      entryFeeBps: 0,
+      platformEntryFeePpm: 0,
+      isLeader: false,
+    })!;
+    const capWithPending = depositCap({
+      leaderShares: 600n * e18,
+      supply: 10_000n * e18,
+      minShareBps: 500,
+      price: e18,
+      entryFeeBps: 0,
+      platformEntryFeePpm: 0,
+      isLeader: false,
+      pendingBurned: 2000n * e18,
+    })!;
+    // Room is 12,000 − 10,000 = 2,000 shares without, none with 2,000 pending.
+    expect(cap).toBe(2000n * 10n ** 6n);
+    expect(capWithPending).toBe(0n);
+  });
+});

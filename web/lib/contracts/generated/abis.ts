@@ -1953,6 +1953,19 @@ export const openVaultAbi = [
   },
   {
     "type": "function",
+    "name": "pendingBurned",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
     "name": "pendingCoreBase",
     "inputs": [],
     "outputs": [

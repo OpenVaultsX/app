@@ -95,6 +95,20 @@ const WithdrawSide: React.FC<Props> = ({ vault, details, position, user, price, 
     args: [holder],
     query: { enabled: Boolean(user), refetchInterval: 15_000 },
   });
+  // Closes go out in request order, one withdrawal's at a time: a request ahead not read yet means this one's
+  // closes wait for it. Its burned shares still count with the supply for the leader's cap (pendingBurned).
+  const pendingAhead = useReadContract({
+    address: vault,
+    abi: openVaultAbi,
+    functionName: 'pendingWithdrawals',
+    query: { enabled: Boolean(user), refetchInterval: 5_000 },
+  });
+  const pendingBurned = useReadContract({
+    address: vault,
+    abi: openVaultAbi,
+    functionName: 'pendingBurned',
+    query: { enabled: Boolean(user), refetchInterval: 5_000 },
+  });
   const { state } = details;
   const strict = state.mode === TradingMode.Strict;
   const shares = position?.shares ?? 0n;
@@ -157,6 +171,7 @@ const WithdrawSide: React.FC<Props> = ({ vault, details, position, user, price, 
         supply: state.totalSupply,
         minShareBps: details.minLeaderShareBps,
         stopped: state.emergency,
+        pendingBurned: pendingBurned.data ?? 0n,
       })
     : null;
   const value = sharesValue(shares, price);
@@ -408,6 +423,9 @@ const WithdrawSide: React.FC<Props> = ({ vault, details, position, user, price, 
       <p className={styles.why}>
         {quote.sliceCount > 0 && strict ? t('wd.closesNote', { count: quote.sliceCount }) : t('wd.instantNote')}
       </p>
+      {wanted > 0n && quote.closes && (pendingAhead.data ?? 0n) > 0n ? (
+        <p className={styles.why}>{t('wd.queuedNote')}</p>
+      ) : null}
       {closing && closing.left > 0 ? (
         <p className={styles.why}>{t('wd.marketsCapped', { max: AGENT_WITHDRAW_MARKETS, left: closing.left })}</p>
       ) : null}

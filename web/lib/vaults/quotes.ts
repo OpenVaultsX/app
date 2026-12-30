@@ -55,9 +55,10 @@ export function withdrawQuoteFor(input: {
 }
 
 /** Most USDC `isLeader` (or anyone else) can deposit now, null when unlimited. */
-export function depositCapFor(details: VaultDetails, leaderShares: bigint, isLeader: boolean) {
+export function depositCapFor(details: VaultDetails, leaderShares: bigint, isLeader: boolean, pendingBurned = 0n) {
   return depositCap({
     leaderShares,
+    pendingBurned,
     supply: details.state.totalSupply,
     minShareBps: details.minLeaderShareBps,
     price: details.sharePrice ?? 0n,
