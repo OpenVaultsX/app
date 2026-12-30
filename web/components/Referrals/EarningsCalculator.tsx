@@ -72,17 +72,13 @@ const EarningsCalculator: React.FC<Props> = ({ terms }) => {
     trading: t('calc.tradingHow', {
       share: formatBps(terms.tradeShareBps),
       rate: formatBps(terms.platformTradeFeeBps),
-      volume: formatWholeUsd(example.monthlyVolumeUsd),
       part: `${example.leaderSharePct}%`,
+      volume: formatWholeUsd(example.monthlyVolumeUsd),
       duration,
     }),
     creation:
       hypeUsd === null
-        ? t('calc.creationHowNoPrice', {
-            share: formatBps(terms.creationShareBps),
-            fee: hype(terms.creationFeeHype),
-            hype: hype(earnings.creationHype),
-          })
+        ? t('calc.creationHowNoPrice', { share: formatBps(terms.creationShareBps), fee: hype(terms.creationFeeHype) })
         : t('calc.creationHow', {
             share: formatBps(terms.creationShareBps),
             fee: hype(terms.creationFeeHype),
@@ -100,6 +96,24 @@ const EarningsCalculator: React.FC<Props> = ({ terms }) => {
           money: formatWholeUsd(example.depositors * example.depositUsd),
         }),
   };
+  // The parameters as a table: one line for the four shares when they are the same, as they are set now.
+  const shares = [terms.creationShareBps, terms.entryShareBps, terms.perfShareBps, terms.tradeShareBps];
+  const params: [string, string][] = [
+    ...(new Set(shares).size === 1
+      ? [[t('calc.params.share'), formatBps(shares[0])] as [string, string]]
+      : ([
+          [t('calc.params.shareCreation'), formatBps(terms.creationShareBps)],
+          [t('calc.params.shareEntry'), formatBps(terms.entryShareBps)],
+          [t('calc.params.sharePerf'), formatBps(terms.perfShareBps)],
+          [t('calc.params.shareTrade'), formatBps(terms.tradeShareBps)],
+        ] as [string, string][])),
+    [t('calc.params.binding'), duration],
+    [t('calc.params.holiday'), formatDuration(terms.discountSeconds)],
+    [t('calc.params.entryFee'), formatPpm(terms.platformEntryFeePpm)],
+    [t('calc.params.platformShare'), formatBps(terms.platformFeeShareBps)],
+    [t('calc.params.tradeFee'), formatBps(terms.platformTradeFeeBps)],
+    [t('calc.params.creationFee'), t('calc.inHype', { amount: hype(terms.creationFeeHype) })],
+  ];
   const amount = (kind: FeeKind) =>
     kind === 'creation' && hypeUsd === null
       ? t('calc.inHype', { amount: hype(earnings.creationHype) })
@@ -232,21 +246,15 @@ const EarningsCalculator: React.FC<Props> = ({ terms }) => {
         </div>
       </div>
 
-      <p className={styles.params}>
-        {t('calc.params', {
-          creation: formatBps(terms.creationShareBps),
-          entry: formatBps(terms.entryShareBps),
-          perf: formatBps(terms.perfShareBps),
-          trade: formatBps(terms.tradeShareBps),
-          entryFee: formatPpm(terms.platformEntryFeePpm),
-          platformShare: formatBps(terms.platformFeeShareBps),
-          tradeFee: formatBps(terms.platformTradeFeeBps),
-          creationFee: hype(terms.creationFeeHype),
-          duration,
-          holiday: formatDuration(terms.discountSeconds),
-        })}
-      </p>
-      <p className={styles.params}>{t('calc.how')}</p>
+      <dl className={styles.params}>
+        {params.map(([label, value]) => (
+          <div key={label}>
+            <dt>{label}</dt>
+            <dd>{value}</dd>
+          </div>
+        ))}
+      </dl>
+      <p className={styles.note}>{t('calc.how')}</p>
     </div>
   );
 };

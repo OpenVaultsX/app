@@ -3845,8 +3845,12 @@
       "api": "API vault on Hyperliquid, run by {leader}."
     },
     "Referrals": {
-      "lead": "Register a code and share its link: for {duration} after someone first uses it, part of the platform fees they pay goes to you. They pay the same as without it.",
-      "leadNoTerms": "Register a code and share its link: for a time after someone first uses it, part of the platform fees they pay goes to you. They pay the same as without it.",
+      "own": {
+        "title": "Your code",
+        "what": "Whoever uses it pays no platform entry fee for {holiday}, otherwise the same as without a code; for {duration}, part of the platform fees they pay is yours.",
+        "whatNoHoliday": "Whoever uses it pays the same as without a code; for {duration}, part of the platform fees they pay is yours.",
+        "whatNoTerms": "Whoever uses it pays the same as without a code; for a time, part of the platform fees they pay is yours."
+      },
       "calc": {
         "title": "What a code brings you",
         "reading": "Reading the platform's terms…",
@@ -3874,26 +3878,32 @@
           "hype": "HYPE",
           "usdc": "USDC"
         },
-        "performanceHow": "{share} of the platform's {platform} of the {fee} fee on {profit} of profit, paid when they withdraw",
-        "performanceLoss": "No fee on a loss, so nothing to share",
-        "tradingHow": "{share} of the {rate} fee on {volume} of orders a month, the leader's {part} of it, for {duration}",
-        "creationHow": "{share} of {fee} HYPE per vault, at {price}",
-        "creationHowNoPrice": "{share} of {fee} HYPE per vault",
         "inHype": "{amount} HYPE",
-        "entryHoliday": "First deposits fall in the {holiday} holiday: no fee on them. Each later {deposit} deposit brings you {part}.",
-        "entryHow": "{share} of the {rate} fee on {money} of deposits",
         "total": "Over {duration}",
-        "totalNote": "Then the binding ends and the code earns nothing more from them.",
         "chartStart": "Day 1",
         "chartEnd": "Binding ends, {duration}",
-        "params": "Read from the contracts now: your share is {creation} of the creation fee, {entry} of the platform entry fee, {perf} of the platform's part of a performance fee and {trade} of the trading fee. Platform entry fee {entryFee} of a deposit; platform part of a performance fee {platformShare}; platform trading fee {tradeFee} of a market order; creation fee {creationFee} HYPE; binding {duration}; entry-fee holiday {holiday}.",
-        "how": "Counted as if everyone came on the binding's first day, depositors withdraw before it ends and the leaders' own shares are not locked. An order above a vault's order cap is charged up to the cap. Performance and trading fees reach you as vault shares, redeemable like any deposit; the creation fee in HYPE and entry fees in USDC are claimed here."
-      },
-      "invitee": {
-        "title": "What whoever uses your code gets",
-        "reading": "Reading the router's terms…",
-        "line": "No platform entry fee ({fee} of each deposit) for {duration} after their first deposit with it. Everything else costs the same as without a code.",
-        "none": "Nothing changes for them: they pay the same as without a code."
+        "performanceHow": "{share} × {platform} × {fee} fee on {profit} profit",
+        "performanceLoss": "No fee on a loss",
+        "tradingHow": "{share} × {rate} × {part} leader share of {volume} a month, {duration}",
+        "creationHow": "{share} × {fee} HYPE × {price}",
+        "creationHowNoPrice": "{share} × {fee} HYPE",
+        "entryHoliday": "None in the {holiday} holiday; a later {deposit} deposit: {part}",
+        "entryHow": "{share} × {rate} of {money}",
+        "totalNote": "Then the binding ends.",
+        "params": {
+          "share": "Your share of each platform fee",
+          "shareCreation": "Your share of the creation fee",
+          "shareEntry": "Your share of the entry fee",
+          "sharePerf": "Your share of the perf fee's platform part",
+          "shareTrade": "Your share of the trading fee",
+          "binding": "Binding",
+          "holiday": "Invitee's entry-fee holiday",
+          "entryFee": "Platform entry fee",
+          "platformShare": "Platform part of a perf fee",
+          "tradeFee": "Platform trading fee",
+          "creationFee": "Creation fee"
+        },
+        "how": "Counted with everyone arriving on day 1, depositors withdrawing before the binding ends and the leaders' shares not locked."
       },
       "notDeployed": "No ReferralRouter on this network.",
       "connect": "Connect a wallet to register a code or see what it earned.",
@@ -3916,20 +3926,19 @@
         "rules": "3 to 32 characters: a-z, 0-9 and dashes. One per wallet, kept for good.",
         "taken": "That code is taken.",
         "register": "Register",
-        "how": "A leader passes the code when creating a vault; a depositor with their first deposit, or on this page. Your own deposits and vaults earn nothing from your own code."
+        "how": "A leader passes it when creating a vault, a depositor with their first deposit. Your own vaults and deposits earn nothing from it."
       },
       "referrer": {
-        "title": "Your referrer",
-        "set": "{referrer}, set for every vault until {until}.",
-        "none": "No referrer yet. A code set here or with your first deposit holds for every vault for a time and cannot be changed while it lasts.",
+        "title": "Set a referrer",
+        "set": "Referred by {referrer} until {until}.",
+        "none": "A code set here holds for every vault while the binding lasts.",
         "save": "Set referrer",
-        "how": "Your referrer is paid out of the platform’s part of your fees. You pay the same with or without one.",
         "discount": "No platform entry fee for you until {date}."
       },
       "balances": {
         "title": "Claimable",
-        "claim": "Claim to this wallet",
-        "how": "USDC from entry fees and from performance fees paid after a vault’s stop; HYPE from creation fees. Performance-fee shares paid at a withdrawal are yours in the vault itself: withdraw them on its page."
+        "claim": "Claim",
+        "how": "USDC from entry fees and stops, HYPE from creation fees. Shares from performance and trading fees sit in the vaults themselves."
       },
       "credits": {
         "title": "Credited so far",
@@ -3944,8 +3953,7 @@
           "shares": "Performance fee (vault shares)"
         },
         "empty": "Nothing credited yet.",
-        "unavailable": "The RPC did not return the event log. Balances above are read from the router itself.",
-        "how": "Read from the chain’s events: the router’s credits and the vaults’ share payments to this wallet."
+        "unavailable": "The RPC did not return the event log. Balances above are read from the router itself."
       }
     }
   }
