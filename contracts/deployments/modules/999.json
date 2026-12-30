@@ -1,0 +1,14 @@
+{
+  "chainId": 999,
+  "libraries": {
+    "CoreOrders": "0xEB6c71Acdeeb46Bce778affc9423bD8d2Da31359",
+    "CoreRecovery": "0xF80bA08Ff71338D8577C5a13E4668Fa825A2272e",
+    "CoreValuation": "0x1144F80c68353bBa3e5224F921E770242F07Afe6"
+  },
+  "modules": {
+    "openVaultOps": "0x228588d424cc7Ae897478724CE8C84213f05278a",
+    "openVaultQueue": "0x8C93fD97CC6A3d86a3475577227F3391A62Cb399",
+    "openVaultStop": "0xfd62B6C8F1bEc69Dc554C2cDf929ba3a6251ee39",
+    "openVaultHolders": "0x80c34d2C0786ebB640787090F0d18D657Ce246c8"
+  }
+}
