@@ -224,23 +224,27 @@ library CoreOrders {
         uint256 n = sent.length;
         for (uint256 i = 0; i < n; i++) {
             Slice memory s = sent[i];
-            total += s.notional;
             uint64 now_;
+            uint64 notional;
             if (s.key & SPOT_KEY != 0) {
+                notional = s.ref;
+                total += notional;
                 now_ = PrecompileLib.spotBalance(address(this), uint64(s.key ^ SPOT_KEY)).total;
             } else {
+                uint8 szDecimals = uint8(s.key >> 32);
+                notional = uint64(Math.mulDiv(s.part, s.ref, 10 ** szDecimals * 100));
+                total += notional;
                 uint32 perp = CoreValuation.perpIndex(uint32(s.key));
-                if (!_inBand(perp, s.key & CLOSE_BUY_KEY != 0, s.ref, bandBps)) continue;
+                if (!_inBand(perp, szDecimals, s.key & CLOSE_BUY_KEY != 0, s.ref, bandBps)) continue;
                 now_ = _size(PrecompileLib.position(address(this), perp).szi);
             }
-            filledNotional += VaultMath.filledOf(s.before, s.part, now_, s.notional);
+            filledNotional += VaultMath.filledOf(s.before, s.part, now_, notional);
         }
     }
 
     /// @dev Whether `perp`'s reference now (the worse of mark and oracle for a `buy` or a sell, 1e8 × price, as
     ///      `_closePerp` bands it) is within `bandBps` of `ref`, the reference the close was sent at.
-    function _inBand(uint32 perp, bool buy, uint64 ref, uint16 bandBps) private view returns (bool) {
-        uint8 szDecimals = PrecompileLib.perpAssetInfo(perp).szDecimals;
+    function _inBand(uint32 perp, uint8 szDecimals, bool buy, uint64 ref, uint16 bandBps) private view returns (bool) {
         uint256 markPx = uint256(PrecompileLib.markPx(perp)) * 10 ** (2 + szDecimals);
         uint256 oraclePx = uint256(PrecompileLib.oraclePx(perp)) * 10 ** (2 + szDecimals);
         uint256 now_ = buy ? Math.min(oraclePx, markPx) : Math.max(oraclePx, markPx);
@@ -314,7 +318,8 @@ library CoreOrders {
         _sendClose(
             asset, szi < 0, szi < 0 ? ref * (BPS + c.bandBps) / BPS : ref * (BPS - c.bandBps) / BPS, part, szDecimals
         );
-        s = Slice(szi < 0 ? asset | CLOSE_BUY_KEY : asset, size, uint64(part), uint64(notional), uint64(ref));
+        uint64 key = uint64(asset) | (uint64(szDecimals) << 32) | (szi < 0 ? CLOSE_BUY_KEY : 0);
+        s = Slice(key, size, uint64(part), uint64(ref));
     }
 
     /// @dev Sends a reduce-only IOC for `part` (size units) of perp `asset` at no worse than `limit` (1e8 × price).
@@ -454,7 +459,7 @@ library CoreOrders {
         (part, notional) = _spotSlice(spot, part, balance, px, c.grow);
         if (part == 0) return (0, s);
         _sendSale(spot, px * (BPS - c.bandBps) / BPS, part);
-        s = Slice(SPOT_KEY | spot.token, balance, uint64(part), uint64(notional), uint64(px));
+        s = Slice(SPOT_KEY | spot.token, balance, uint64(part), uint64(notional));
     }
 
     /// @dev `wei_` rounded down to whole lots (10^(weiDecimals - szDecimals) wei) of `spot`'s token.

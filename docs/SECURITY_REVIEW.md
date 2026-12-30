@@ -1348,5 +1348,8 @@ residual); "every call that prices shares runs `_settled` first" now excludes cl
 MA-4's "the overdue stop stays the backstop" is unchanged.
 
 Sizes after review 11 (runtime B): OpenVault 23,927 (649 left), OpenVaultOps 24,361 (215 left: the busy-market
-check lives in CoreOrders for it), OpenVaultQueue 22,478, OpenVaultHolders 23,011, OpenVaultStop 22,354; CoreOrders
-15,156, CoreValuation 12,477, VaultMath 4,387, FeeRouter 1,954, VaultAccount 8,454. All under 24,576.
+check lives in CoreOrders for it), OpenVaultQueue 22,432, OpenVaultHolders 22,989, OpenVaultStop 22,354; CoreOrders
+15,051, CoreValuation 12,477, VaultMath 4,387, FeeRouter 1,954, VaultAccount 8,454. All under 24,576. Gas: a slice
+stays one storage slot (the perp's reference replaces its notional, which is part × ref / unit; the size decimals ride
+in the key), so a strict round's send and its resolution cost what they did; the campaign's 3M chain-gas check holds
+on every seed.

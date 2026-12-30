@@ -68,18 +68,19 @@ struct CloseArgs {
 
 /// @notice One order a withdrawal's closing round sent (`OpenVaultQueue._slices`), what its resolution compares with
 ///         the position or balance once the orders have landed: a slice that did not fill leaves `before` as it is.
-/// @param key The perp's order asset id, or for a token sale SPOT_KEY | its token index.
+/// @param key A perp: its order asset id in the low 32 bits, its size decimals in bits 32–39, CLOSE_BUY_KEY for a
+///        short's close; a token sale: SPOT_KEY | its token index.
 /// @param before Position size (size units) or token balance (wei) as of the send block's start, unsigned.
-/// @param part What the order closes or sells of it (same unit). @param notional Its notional (USDC, 6 decimals).
-/// @param ref The reference price the close's band was taken from (a perp: the worse of mark and oracle for the
-///        leaver, 1e8 × price; a token sale: its oracle, 1e8 × price). At the resolution a market whose reference
-///        has moved outside the leaver's band from it could not have filled the close honestly: its slice counts as
-///        unfilled whatever the position shows (review 11, R11-5).
+/// @param part What the order closes or sells of it (same unit).
+/// @param ref A perp: the reference price the close's band was taken from (the worse of mark and oracle for the
+///        leaver, 1e8 × price), from which its notional is part × ref / unit; a token sale: its notional (USDC, 6
+///        decimals). At the resolution a perp whose reference has moved outside the leaver's band from it could not
+///        have filled the close honestly: its slice counts as unfilled whatever the position shows (review 11,
+///        R11-5). One storage slot.
 struct Slice {
     uint64 key;
     uint64 before;
     uint64 part;
-    uint64 notional;
     uint64 ref;
 }
 

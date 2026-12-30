@@ -5949,7 +5949,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "requireMarketFree",
-        "line": 254,
+        "line": 258,
         "head": "function requireMarketFree( mapping(uint256 => Withdrawal) storage withdrawals, mapping(uint256 => Slice[]) storage slices, uint256 payHead, uint256 next, uint256 walkId, uint32 asset ) external view",
         "mutability": "view",
         "access": [],
@@ -5960,7 +5960,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "exitVaults",
-        "line": 283,
+        "line": 287,
         "head": "function exitVaults(address[] storage vaults, uint256 num, uint256 den) external",
         "mutability": "nonpayable",
         "access": [],
@@ -5971,7 +5971,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "closeRest",
-        "line": 337,
+        "line": 342,
         "head": "function closeRest(TrackedSpot[] storage spots, address[] storage vaults, CloseArgs memory c, Slice[] storage sent) external returns (uint256 notional)",
         "mutability": "nonpayable",
         "access": [],
@@ -5982,7 +5982,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "roundPrice",
-        "line": 363,
+        "line": 368,
         "head": "function roundPrice(uint256 pxE8, uint8 maxDecimals, bool up) public pure returns (uint64)",
         "mutability": "pure",
         "access": [],
@@ -6015,7 +6015,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "sellOffList",
-        "line": 377,
+        "line": 382,
         "head": "function sellOffList( TrackedSpot[] storage spots, mapping(uint64 => bool) storage isTracked, mapping(uint32 => uint64) storage closedAt, mapping(uint64 => uint256) storage peakPx, uint64 token, uint64 spotIndex, uint256 stoppedAt, uint256 bandBps ) external returns (uint256 sold)",
         "mutability": "nonpayable",
         "access": [],
