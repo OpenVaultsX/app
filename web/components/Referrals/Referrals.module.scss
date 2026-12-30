@@ -1,16 +1,11 @@
 @use '@/styles/variables';
 @use '@/styles/mixins';
 
+// The app's content width (AppShell .content), as Discover and Portfolio have it.
 .page {
   display: grid;
   gap: variables.$space4;
-  max-width: 920px;
-}
-
-.lead {
-  margin: 0;
-  color: variables.$textMuted;
-  font-size: variables.$textSizeS;
+  min-width: 0;
 }
 
 // A line of plain text in a card: a state, an answer.
@@ -37,51 +32,61 @@
 .card {
   display: grid;
   gap: variables.$space3;
-  padding: variables.$space4 20px;
+  padding: variables.$space3 variables.$space4;
 
   @include mixins.mobile {
-    padding: variables.$space4 variables.$space3;
+    padding: variables.$space3;
   }
 }
 
-.form {
+// ---------- One's own code ----------
+
+// One's own referrer, in the card's title row: a line, or the button to set one.
+.referrer {
+  color: var(--app-faint);
+  font-size: variables.$textSizeXS;
+  text-align: right;
+
+  button {
+    padding: 0;
+    border: 0;
+    background: none;
+    color: variables.$accent;
+    font: inherit;
+    cursor: pointer;
+
+    &:hover {
+      text-decoration: underline;
+    }
+  }
+}
+
+// The code and its link at the left, what it earned at the right as long as both fit.
+.own {
   display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(240px, 320px);
+  gap: variables.$space4 variables.$space6;
+
+  @media (max-width: 899px) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.main {
+  display: grid;
+  align-content: start;
   gap: variables.$space3;
-  max-width: 420px;
+  min-width: 0;
 }
 
-.kv {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: variables.$textSizeS;
-
-  th,
-  td {
-    padding: 7px 0;
-    border-bottom: 1px solid var(--app-line2);
-    vertical-align: middle;
-  }
-
-  th {
-    width: 30%;
-    padding-right: 12px;
-    color: variables.$textMuted;
-    font-weight: variables.$weightRegular;
-    text-align: left;
-  }
-
-  tr:last-child th,
-  tr:last-child td {
-    border-bottom: 0;
-  }
-}
-
-.mono {
+.code {
+  margin: 0;
   font-family: var(--app-mono);
-}
-
-.num {
-  @include mixins.numCell;
+  font-size: variables.$textSizeL;
+  font-weight: variables.$weightSemibold;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
 }
 
 .linkRow {
@@ -93,13 +98,81 @@
 .linkInput {
   flex: 1;
   min-width: 0;
-  padding: 6px 8px;
-  border: 1px solid var(--app-line);
+  height: 40px;
+  padding: 0 variables.$space3;
+  border: 1px solid variables.$border;
   border-radius: variables.$radiusS;
-  background: transparent;
+  background: variables.$bg;
   color: inherit;
   font-family: var(--app-mono);
-  font-size: variables.$textSizeXS;
+  font-size: variables.$textSizeS;
+
+  &:focus {
+    border-color: variables.$accent;
+    outline: none;
+  }
+}
+
+// The field to register a code (or to set a referrer) and its button under it.
+.register {
+  display: grid;
+  justify-items: start;
+  gap: variables.$space3;
+  max-width: 480px;
+
+  > label {
+    width: 100%;
+  }
+
+  @include mixins.mobile {
+    max-width: none;
+
+    > button {
+      justify-self: stretch;
+    }
+  }
+}
+
+// What the router holds for this wallet, and the claim.
+.claim {
+  display: grid;
+  align-content: start;
+  gap: variables.$space2;
+  padding: variables.$space3;
+  border: 1px solid var(--app-line2);
+  border-radius: variables.$radiusS;
+  background: variables.$surfaceRaised;
+}
+
+.kv {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: variables.$textSizeS;
+
+  th,
+  td {
+    padding: 4px 0;
+    vertical-align: middle;
+  }
+
+  th {
+    padding-right: 12px;
+    color: variables.$textMuted;
+    font-weight: variables.$weightRegular;
+    text-align: left;
+  }
+}
+
+.mono {
+  font-family: var(--app-mono);
+}
+
+.num {
+  @include mixins.numCell;
+}
+
+.n {
+  text-align: right;
 }
 
 .tw {
@@ -107,29 +180,29 @@
 }
 
 .tbl {
-  @include mixins.dataTable($row: 40px);
+  @include mixins.dataTable($row: 36px);
 }
 
 // ---------- The calculator (EarningsCalculator) ----------
 
 .calculator {
   display: grid;
-  gap: variables.$space4;
+  gap: variables.$space3;
 
   > * {
     min-width: 0;
   }
 }
 
-// The two groups of sliders side by side as long as both fit; their fields (ui/Range RangeField) in a column each.
+// The sliders (ui/Range RangeField) in a grid, a row per group as long as its four fit.
 .inputs {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
-  gap: variables.$space4 variables.$space5;
+  gap: variables.$space3;
 
   fieldset {
     display: grid;
-    gap: variables.$space2;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 210px), 1fr));
+    gap: variables.$space2 variables.$space3;
     min-width: 0;
     margin: 0;
     padding: 0;
@@ -143,13 +216,17 @@
   }
 }
 
-// The rows, and what they come to beside them as long as both fit.
+// The rows at the left, what they come to and the months at the right; one under the other on a narrow screen.
 .result {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
   gap: variables.$space4 variables.$space6;
-  padding-top: variables.$space4;
+  padding-top: variables.$space3;
   border-top: 1px solid var(--app-line2);
+
+  @media (max-width: 899px) {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 // A row per fee kind: its name, what it reaches the referrer as, its working in a small line; the figure at the right.
@@ -159,7 +236,6 @@
   // The marks of the chart's shades stand before the names (EarningsChart PART_ALPHA).
   --mark: 16px;
 
-  flex: 1 1 360px;
   align-self: start;
 
   td {
@@ -208,10 +284,6 @@
   }
 }
 
-.n {
-  text-align: right;
-}
-
 .kind {
   display: inline-flex;
   flex-wrap: wrap;
@@ -220,7 +292,6 @@
 }
 
 .sum {
-  flex: 1 1 260px;
   min-width: 0;
   color: variables.$textMuted;
   font-size: variables.$textSizeS;
@@ -288,8 +359,33 @@
   }
 }
 
+// The contracts' values the figures are counted with: a label and its value a line, in columns as the width allows.
 .params {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 230px), 1fr));
+  gap: 0 variables.$space5;
   margin: 0;
-  color: var(--app-faint);
-  font-size: variables.$textSize2XS;
+  padding-top: variables.$space3;
+  border-top: 1px solid var(--app-line2);
+
+  > div {
+    display: flex;
+    justify-content: space-between;
+    gap: variables.$space3;
+    padding: 5px 0;
+    border-bottom: 1px solid var(--app-line2);
+  }
+
+  dt {
+    color: variables.$textMuted;
+    font-size: variables.$textSizeXS;
+  }
+
+  dd {
+    margin: 0;
+    font-family: var(--app-mono);
+    font-size: variables.$textSizeXS;
+    text-align: right;
+    white-space: nowrap;
+  }
 }
