@@ -214,7 +214,8 @@ contract OpenVault is OpenVaultBase, IOpenVaultCore {
 
     /// @notice Finishes withdrawal `id` as far as it can; anyone can call it, no signature of the withdrawer's needed.
     ///         A strict closing round partly out (any withdrawal's) goes on first, at most CLOSES_PER_CALL orders per
-    ///         call; otherwise this withdrawal's own round if it has not gone out yet. Then it pays withdrawals in
+    ///         call; then the round of the withdrawal at the head of the queue while it has not gone out (nothing
+    ///         behind it is paid before it has); otherwise this withdrawal's own. Then it pays withdrawals in
     ///         request order up to `id` while HyperEVM holds the USDC (MAX_PER_CALL of them, 3 when the call sent a
     ///         chunk), resolving each one's round once its closes have landed (what filled is paid, the rest cancelled
     ///         and its shares returned, `WithdrawalResolved`), and asks HyperCore for the free USDC the queue still

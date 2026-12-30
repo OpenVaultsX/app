@@ -160,15 +160,22 @@ contract OpenVaultQueue is OpenVaultBase {
         emit PositionsReduced(id, msg.sender, closed, done);
     }
 
+    /// @dev Whether withdrawal `id`'s closing round has not gone out yet (unresolved, with something to close).
+    function _roundWaits(uint256 id) internal view returns (bool) {
+        Withdrawal storage w = withdrawals[id];
+        return !w.resolved && w.closeDen != 0 && w.sentBlock == 0;
+    }
+
     /// @dev See OpenVault.processWithdrawal.
     function processWithdrawal(uint256 id) external nonReentrant {
         if (id >= nextWithdrawalId) revert UnknownWithdrawal();
-        // A strict round partly out goes on first, whatever `id` says (anyone's call, so no round waits on a caller
-        // who never comes); otherwise this withdrawal's own round when it has not gone out yet. A call that sends a
-        // chunk pays fewer, so both fit a small block.
-        uint256 open = _walk.id != 0 ? _walk.id - 1 : id;
+        // A strict round partly out goes on first, whatever `id` says; then the round of the withdrawal at the head
+        // of the queue while it has not gone out (payment is in request order, so nothing behind it is paid before
+        // it has; anyone's call, so no round waits on a caller who never comes); otherwise this withdrawal's own. A
+        // call that sends a chunk pays fewer, so both fit a small block.
+        uint256 open = _walk.id != 0 ? _walk.id - 1 : _roundWaits(payHead) ? payHead : id;
         Withdrawal storage w = withdrawals[open];
-        bool rounds = !emergency && !w.resolved && w.closeDen != 0 && w.sentBlock == 0;
+        bool rounds = !emergency && _roundWaits(open);
         if (rounds) _sendRound(open, new uint32[](0));
         // Then pay in request order (resolving what has landed) and ask HyperCore for the free USDC the queue still
         // needs; it lands a block later and any later call pays.
