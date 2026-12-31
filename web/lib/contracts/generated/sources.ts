@@ -80,7 +80,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "_checkMarkets": {
     "file": "src/OpenVaultQueue.sol",
-    "line": 89,
+    "line": 86,
     "sig": "function _checkMarkets(uint32[] calldata markets) internal view returns (bool held)"
   },
   "_checkOrder": {
@@ -90,12 +90,12 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "_checkReferralShares": {
     "file": "src/VaultFactory.sol",
-    "line": 513,
+    "line": 512,
     "sig": "function _checkReferralShares(ReferralShares memory shares) internal pure"
   },
   "_chunkDue": {
     "file": "src/OpenVaultQueue.sol",
-    "line": 133,
+    "line": 130,
     "sig": "function _chunkDue() internal view returns (bool)"
   },
   "_closeBase": {
@@ -110,7 +110,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "_closeStep": {
     "file": "src/OpenVaultStop.sol",
-    "line": 123,
+    "line": 122,
     "sig": "function _closeStep(uint32[] calldata markets) internal returns (bool stepped)"
   },
   "_coreFree": {
@@ -130,7 +130,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "_createVault": {
     "file": "src/VaultFactory.sol",
-    "line": 279,
+    "line": 278,
     "sig": "function _createVault(VaultParams calldata params, uint256 seed, bytes32 referralCode)"
   },
   "_creditBlocks": {
@@ -195,7 +195,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "_hidden": {
     "file": "src/OpenVaultStop.sol",
-    "line": 206,
+    "line": 205,
     "sig": "function _hidden(uint32 asset) internal view returns (bool)"
   },
   "_inFlight": {
@@ -270,8 +270,8 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "_overdue": {
     "file": "src/OpenVaultStop.sol",
-    "line": 101,
-    "sig": "function _overdue(uint256 id) internal returns (bool)"
+    "line": 100,
+    "sig": "function _overdue(uint256 id) internal view returns (bool)"
   },
   "_pause": {
     "file": "src/libraries/CoreOrders.sol",
@@ -326,7 +326,7 @@ export const SOURCES: Record<string, SourceRef> = {
   "_quoteRequest": {
     "file": "src/OpenVaultQueue.sol",
     "line": 70,
-    "sig": "function _quoteRequest(uint256 shares, uint32[] calldata markets, bool held)"
+    "sig": "function _quoteRequest(uint256 shares, bool held) internal returns (uint256 pOut, uint256 notional)"
   },
   "_read": {
     "file": "src/OpenVaultBase.sol",
@@ -365,7 +365,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "_resolveReferrer": {
     "file": "src/VaultFactory.sol",
-    "line": 331,
+    "line": 330,
     "sig": "function _resolveReferrer(bytes32 referralCode) internal returns (address referrer, uint64 until)"
   },
   "_revokeAgent": {
@@ -400,7 +400,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "_sendRound": {
     "file": "src/OpenVaultQueue.sol",
-    "line": 200,
+    "line": 197,
     "sig": "function _sendRound(uint32[] calldata markets, Settle memory s, uint256 need, uint256 coreFree) internal"
   },
   "_sendSale": {
@@ -435,7 +435,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "_settleQueue": {
     "file": "src/OpenVaultQueue.sol",
-    "line": 162,
+    "line": 159,
     "sig": "function _settleQueue(uint256 id, Settle memory s, uint256 pOut, uint256 notional, uint32[] calldata markets)"
   },
   "_size": {
@@ -445,7 +445,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "_skewOf": {
     "file": "src/libraries/CoreValuation.sol",
-    "line": 312,
+    "line": 310,
     "sig": "function _skewOf(uint32 perp) private view returns (uint256 up, uint256 down, uint256 close)"
   },
   "_spotFree": {
@@ -460,7 +460,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "_spotValues": {
     "file": "src/libraries/CoreValuation.sol",
-    "line": 246,
+    "line": 242,
     "sig": "function _spotValues(TrackedSpot memory spot) private view returns (uint256 total, uint256 stuck)"
   },
   "_startsWith": {
@@ -500,7 +500,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "_tryOracleRaw": {
     "file": "src/libraries/CoreValuation.sol",
-    "line": 303,
+    "line": 301,
     "sig": "function _tryOracleRaw(uint32 perp) private view returns (uint256)"
   },
   "_tunables": {
@@ -520,7 +520,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "_validate": {
     "file": "src/VaultFactory.sol",
-    "line": 520,
+    "line": 519,
     "sig": "function _validate(VaultParams calldata params, uint256 seed) internal view"
   },
   "_valueAndClosable": {
@@ -580,7 +580,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "activated": {
     "file": "src/types/VaultTypes.sol",
-    "line": 283,
+    "line": 282,
     "sig": "bool activated;"
   },
   "active": {
@@ -655,7 +655,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "agent": {
     "file": "src/types/VaultTypes.sol",
-    "line": 285,
+    "line": 284,
     "sig": "address agent;"
   },
   "assets": {
@@ -835,7 +835,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "builder": {
     "file": "src/types/VaultTypes.sol",
-    "line": 212,
+    "line": 213,
     "sig": "address builder;"
   },
   "BuilderApprovalTest": {
@@ -865,7 +865,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "builderMaxFeeRate": {
     "file": "src/types/VaultTypes.sol",
-    "line": 214,
+    "line": 215,
     "sig": "uint64 builderMaxFeeRate;"
   },
   "C1InFlightDoubleCountTest": {
@@ -903,6 +903,16 @@ export const SOURCES: Record<string, SourceRef> = {
     "line": 102,
     "sig": "function cancelPending() external"
   },
+  "CapVectorsTest": {
+    "file": "test/vectors/CapVectors.t.sol",
+    "line": 14,
+    "sig": "contract CapVectorsTest is VaultTestBase"
+  },
+  "CapVectorsTest.test_writeVectors": {
+    "file": "test/vectors/CapVectors.t.sol",
+    "line": 31,
+    "sig": "function test_writeVectors() public"
+  },
   "ChaosCoreWriter": {
     "file": "test/invariant/StrictRandomSim.sol",
     "line": 57,
@@ -915,12 +925,12 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "checkpointAt": {
     "file": "src/types/VaultTypes.sol",
-    "line": 288,
+    "line": 287,
     "sig": "uint256 checkpointAt;"
   },
   "checkpointPrice": {
     "file": "src/types/VaultTypes.sol",
-    "line": 287,
+    "line": 286,
     "sig": "uint256 checkpointPrice;"
   },
   "clear": {
@@ -1015,7 +1025,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "closeFeeBps": {
     "file": "src/types/VaultTypes.sol",
-    "line": 144,
+    "line": 145,
     "sig": "uint16 closeFeeBps;"
   },
   "closePerp": {
@@ -1055,7 +1065,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "coreCreditBlocks": {
     "file": "src/types/VaultTypes.sol",
-    "line": 181,
+    "line": 182,
     "sig": "uint16 coreCreditBlocks;"
   },
   "CoreModel": {
@@ -1235,17 +1245,17 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "CoreValuation._skewOf": {
     "file": "src/libraries/CoreValuation.sol",
-    "line": 312,
+    "line": 310,
     "sig": "function _skewOf(uint32 perp) private view returns (uint256 up, uint256 down, uint256 close)"
   },
   "CoreValuation._spotValues": {
     "file": "src/libraries/CoreValuation.sol",
-    "line": 246,
+    "line": 242,
     "sig": "function _spotValues(TrackedSpot memory spot) private view returns (uint256 total, uint256 stuck)"
   },
   "CoreValuation._tryOracleRaw": {
     "file": "src/libraries/CoreValuation.sol",
-    "line": 303,
+    "line": 301,
     "sig": "function _tryOracleRaw(uint32 perp) private view returns (uint256)"
   },
   "CoreValuation._valueAndClosable": {
@@ -1275,22 +1285,22 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "CoreValuation.onlyDust": {
     "file": "src/libraries/CoreValuation.sol",
-    "line": 360,
+    "line": 358,
     "sig": "function onlyDust(uint32[] storage dexes, TrackedSpot[] storage spots, address[] storage vaults, uint256 dust)"
   },
   "CoreValuation.oracleE8": {
     "file": "src/libraries/CoreValuation.sol",
-    "line": 385,
+    "line": 383,
     "sig": "function oracleE8(uint32 asset) internal view returns (uint256)"
   },
   "CoreValuation.perpIndex": {
     "file": "src/libraries/CoreValuation.sol",
-    "line": 393,
+    "line": 391,
     "sig": "function perpIndex(uint32 asset) internal pure returns (uint32)"
   },
   "CoreValuation.perpNotional": {
     "file": "src/libraries/CoreValuation.sol",
-    "line": 350,
+    "line": 348,
     "sig": "function perpNotional(uint32[] storage dexes) external view returns (uint256 value)"
   },
   "CoreValuation.read": {
@@ -1315,38 +1325,38 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "CoreValuation.requireQueueCovered": {
     "file": "src/libraries/CoreValuation.sol",
-    "line": 335,
+    "line": 333,
     "sig": "function requireQueueCovered(uint32 asset, bool perp, uint256 notional, uint256 missing, uint256 sum, uint256 base)"
   },
   "CoreValuation.sellable": {
     "file": "src/libraries/CoreValuation.sol",
-    "line": 261,
+    "line": 259,
     "sig": "function sellable(TrackedSpot memory spot) internal view returns (uint256)"
   },
   "CoreValuation.spotOf": {
     "file": "src/libraries/CoreValuation.sol",
-    "line": 271,
+    "line": 269,
     "sig": "function spotOf(uint64 spotIndex, uint32 oracle) public view returns (TrackedSpot memory)"
   },
   "CoreValuation.spotOraclesOk": {
     "file": "src/libraries/CoreValuation.sol",
-    "line": 285,
+    "line": 283,
     "sig": "function spotOraclesOk(TrackedSpot[] storage spots) external view returns (bool)"
   },
   "CoreValuation.spotPriceE8": {
     "file": "src/libraries/CoreValuation.sol",
-    "line": 280,
+    "line": 278,
     "sig": "function spotPriceE8(TrackedSpot memory spot) internal view returns (uint256)"
   },
   "CoreValuation.spotToken": {
     "file": "src/libraries/CoreValuation.sol",
-    "line": 378,
+    "line": 376,
     "sig": "function spotToken(uint64 spotIndex) public view returns (uint64 token)"
   },
   "CoreValuation.spotValue": {
     "file": "src/libraries/CoreValuation.sol",
-    "line": 231,
-    "sig": "function spotValue(TrackedSpot memory spot) public view returns (uint256)"
+    "line": 232,
+    "sig": "function spotValue(TrackedSpot memory spot) public view returns (uint256 total)"
   },
   "CoreValuation.trackSpot": {
     "file": "src/libraries/CoreValuation.sol",
@@ -1355,7 +1365,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "CoreValuation.tryOracleE8": {
     "file": "src/libraries/CoreValuation.sol",
-    "line": 296,
+    "line": 294,
     "sig": "function tryOracleE8(uint32 asset) internal view returns (uint256)"
   },
   "CoreValuation.untrackSpot": {
@@ -1385,7 +1395,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "creationBps": {
     "file": "src/types/VaultTypes.sol",
-    "line": 238,
+    "line": 239,
     "sig": "uint16 creationBps;"
   },
   "creditHype": {
@@ -1495,12 +1505,12 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "emergency": {
     "file": "src/types/VaultTypes.sol",
-    "line": 284,
+    "line": 283,
     "sig": "bool emergency;"
   },
   "emergencyAt": {
     "file": "src/types/VaultTypes.sol",
-    "line": 294,
+    "line": 293,
     "sig": "uint64 emergencyAt;"
   },
   "emergencyBand": {
@@ -1630,7 +1640,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "entryBps": {
     "file": "src/types/VaultTypes.sol",
-    "line": 240,
+    "line": 241,
     "sig": "uint16 entryBps;"
   },
   "entryFeeBps": {
@@ -1735,37 +1745,37 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "FactoryLimits": {
     "file": "src/types/VaultTypes.sol",
-    "line": 195,
+    "line": 196,
     "sig": "struct FactoryLimits"
   },
   "FactoryLimits.maxCloseFeeBps": {
     "file": "src/types/VaultTypes.sol",
-    "line": 198,
+    "line": 199,
     "sig": "uint16 maxCloseFeeBps;"
   },
   "FactoryLimits.maxEntryFeeBps": {
     "file": "src/types/VaultTypes.sol",
-    "line": 197,
+    "line": 198,
     "sig": "uint16 maxEntryFeeBps;"
   },
   "FactoryLimits.maxPerformanceFeeBps": {
     "file": "src/types/VaultTypes.sol",
-    "line": 196,
+    "line": 197,
     "sig": "uint16 maxPerformanceFeeBps;"
   },
   "FactoryLimits.maxPriceBandBps": {
     "file": "src/types/VaultTypes.sol",
-    "line": 199,
+    "line": 200,
     "sig": "uint16 maxPriceBandBps;"
   },
   "FactoryLimits.minLeaderShareBps": {
     "file": "src/types/VaultTypes.sol",
-    "line": 201,
+    "line": 202,
     "sig": "uint16 minLeaderShareBps;"
   },
   "FactoryLimits.minSeed": {
     "file": "src/types/VaultTypes.sol",
-    "line": 203,
+    "line": 204,
     "sig": "uint256 minSeed;"
   },
   "factoryOf": {
@@ -1775,7 +1785,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "feeRouter": {
     "file": "src/types/VaultTypes.sol",
-    "line": 208,
+    "line": 209,
     "sig": "address feeRouter;"
   },
   "FeeRouter": {
@@ -2195,12 +2205,12 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "held": {
     "file": "src/OpenVaultQueue.sol",
-    "line": 146,
+    "line": 143,
     "sig": "bool held;"
   },
   "hip3Dexes": {
     "file": "src/VaultFactory.sol",
-    "line": 360,
+    "line": 359,
     "sig": "function hip3Dexes() external view returns (uint32[] memory)"
   },
   "Hip3Test": {
@@ -2245,7 +2255,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "initialAgent": {
     "file": "src/types/VaultTypes.sol",
-    "line": 154,
+    "line": 155,
     "sig": "address initialAgent;"
   },
   "invariant_accountMoneyIsConserved": {
@@ -2315,7 +2325,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "leader": {
     "file": "src/types/VaultTypes.sol",
-    "line": 281,
+    "line": 280,
     "sig": "address leader;"
   },
   "LeaderLivenessTest": {
@@ -2340,12 +2350,12 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "leaderReferrer": {
     "file": "src/types/VaultTypes.sol",
-    "line": 223,
+    "line": 224,
     "sig": "address leaderReferrer;"
   },
   "leaderReferrerUntil": {
     "file": "src/types/VaultTypes.sol",
-    "line": 224,
+    "line": 225,
     "sig": "uint64 leaderReferrerUntil;"
   },
   "LeaderStrictAttackTest": {
@@ -2375,12 +2385,12 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "limits": {
     "file": "src/VaultFactory.sol",
-    "line": 345,
+    "line": 344,
     "sig": "function limits() external view returns (FactoryLimits memory)"
   },
   "liquidityBufferBps": {
     "file": "src/types/VaultTypes.sol",
-    "line": 162,
+    "line": 163,
     "sig": "uint16 liquidityBufferBps;"
   },
   "lists": {
@@ -2390,12 +2400,12 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "lockedShares": {
     "file": "src/types/VaultTypes.sol",
-    "line": 290,
+    "line": 289,
     "sig": "uint256 lockedShares;"
   },
   "lockupSeconds": {
     "file": "src/types/VaultTypes.sol",
-    "line": 160,
+    "line": 161,
     "sig": "uint32 lockupSeconds;"
   },
   "M5TrackedTokenLostOracleTest": {
@@ -2475,7 +2485,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "markets": {
     "file": "src/types/VaultTypes.sol",
-    "line": 158,
+    "line": 159,
     "sig": "uint32[] markets;"
   },
   "max": {
@@ -2485,52 +2495,52 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "maxCloseFeeBps": {
     "file": "src/types/VaultTypes.sol",
-    "line": 198,
+    "line": 199,
     "sig": "uint16 maxCloseFeeBps;"
   },
   "maxDrawdownBps": {
     "file": "src/types/VaultTypes.sol",
-    "line": 148,
+    "line": 149,
     "sig": "uint16 maxDrawdownBps;"
   },
   "maxEntryFeeBps": {
     "file": "src/types/VaultTypes.sol",
-    "line": 197,
+    "line": 198,
     "sig": "uint16 maxEntryFeeBps;"
   },
   "maxExposureBps": {
     "file": "src/types/VaultTypes.sol",
-    "line": 166,
+    "line": 167,
     "sig": "uint32 maxExposureBps;"
   },
   "maxOrderNotionalBps": {
     "file": "src/types/VaultTypes.sol",
-    "line": 152,
+    "line": 153,
     "sig": "uint16 maxOrderNotionalBps;"
   },
   "maxPerformanceFeeBps": {
     "file": "src/types/VaultTypes.sol",
-    "line": 196,
+    "line": 197,
     "sig": "uint16 maxPerformanceFeeBps;"
   },
   "maxPriceBandBps": {
     "file": "src/types/VaultTypes.sol",
-    "line": 199,
+    "line": 200,
     "sig": "uint16 maxPriceBandBps;"
   },
   "maxTraderTtl": {
     "file": "src/types/VaultTypes.sol",
-    "line": 179,
+    "line": 180,
     "sig": "uint32 maxTraderTtl;"
   },
   "mayStart": {
     "file": "src/OpenVaultQueue.sol",
-    "line": 145,
+    "line": 142,
     "sig": "bool mayStart;"
   },
   "minSeed": {
     "file": "src/types/VaultTypes.sol",
-    "line": 203,
+    "line": 204,
     "sig": "uint256 minSeed;"
   },
   "mint": {
@@ -2540,7 +2550,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "minWithdrawal": {
     "file": "src/types/VaultTypes.sol",
-    "line": 174,
+    "line": 175,
     "sig": "uint32 minWithdrawal;"
   },
   "MockFactory": {
@@ -2555,7 +2565,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "nextWithdrawalId": {
     "file": "src/types/VaultTypes.sol",
-    "line": 292,
+    "line": 291,
     "sig": "uint256 nextWithdrawalId;"
   },
   "NoLendingPrecompile": {
@@ -2575,7 +2585,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "onlyDust": {
     "file": "src/libraries/CoreValuation.sol",
-    "line": 360,
+    "line": 358,
     "sig": "function onlyDust(uint32[] storage dexes, TrackedSpot[] storage spots, address[] storage vaults, uint256 dust)"
   },
   "openRound": {
@@ -3260,37 +3270,37 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "OpenVaultQueue._checkMarkets": {
     "file": "src/OpenVaultQueue.sol",
-    "line": 89,
+    "line": 86,
     "sig": "function _checkMarkets(uint32[] calldata markets) internal view returns (bool held)"
   },
   "OpenVaultQueue._chunkDue": {
     "file": "src/OpenVaultQueue.sol",
-    "line": 133,
+    "line": 130,
     "sig": "function _chunkDue() internal view returns (bool)"
   },
   "OpenVaultQueue._quoteRequest": {
     "file": "src/OpenVaultQueue.sol",
     "line": 70,
-    "sig": "function _quoteRequest(uint256 shares, uint32[] calldata markets, bool held)"
+    "sig": "function _quoteRequest(uint256 shares, bool held) internal returns (uint256 pOut, uint256 notional)"
   },
   "OpenVaultQueue._sendRound": {
     "file": "src/OpenVaultQueue.sol",
-    "line": 200,
+    "line": 197,
     "sig": "function _sendRound(uint32[] calldata markets, Settle memory s, uint256 need, uint256 coreFree) internal"
   },
   "OpenVaultQueue._settleQueue": {
     "file": "src/OpenVaultQueue.sol",
-    "line": 162,
+    "line": 159,
     "sig": "function _settleQueue(uint256 id, Settle memory s, uint256 pOut, uint256 notional, uint32[] calldata markets)"
   },
   "OpenVaultQueue.moveUsdc": {
     "file": "src/OpenVaultQueue.sol",
-    "line": 251,
+    "line": 248,
     "sig": "function moveUsdc(uint64 usd, bool toPerp) external notEmergency whenActivated"
   },
   "OpenVaultQueue.processWithdrawal": {
     "file": "src/OpenVaultQueue.sol",
-    "line": 107,
+    "line": 104,
     "sig": "function processWithdrawal(uint256 id, uint32[] calldata markets) external nonReentrant"
   },
   "OpenVaultQueue.withdraw": {
@@ -3300,7 +3310,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "OpenVaultQueue.withdrawFromCore": {
     "file": "src/OpenVaultQueue.sol",
-    "line": 235,
+    "line": 232,
     "sig": "function withdrawFromCore(uint64 usd) external nonReentrant whenActivated"
   },
   "OpenVaultStop": {
@@ -3310,7 +3320,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "OpenVaultStop._closeStep": {
     "file": "src/OpenVaultStop.sol",
-    "line": 123,
+    "line": 122,
     "sig": "function _closeStep(uint32[] calldata markets) internal returns (bool stepped)"
   },
   "OpenVaultStop._drawdownConfirmed": {
@@ -3320,72 +3330,72 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "OpenVaultStop._hidden": {
     "file": "src/OpenVaultStop.sol",
-    "line": 206,
+    "line": 205,
     "sig": "function _hidden(uint32 asset) internal view returns (bool)"
   },
   "OpenVaultStop._overdue": {
     "file": "src/OpenVaultStop.sol",
-    "line": 101,
-    "sig": "function _overdue(uint256 id) internal returns (bool)"
+    "line": 100,
+    "sig": "function _overdue(uint256 id) internal view returns (bool)"
   },
   "OpenVaultStop.addPerpDex": {
     "file": "src/OpenVaultStop.sol",
-    "line": 282,
+    "line": 281,
     "sig": "function addPerpDex(uint32 dex) external onlyLeader notEmergency"
   },
   "OpenVaultStop.approveBuilder": {
     "file": "src/OpenVaultStop.sol",
-    "line": 256,
+    "line": 255,
     "sig": "function approveBuilder() external nonReentrant whenActivated"
   },
   "OpenVaultStop.emergencyCancel": {
     "file": "src/OpenVaultStop.sol",
-    "line": 349,
+    "line": 348,
     "sig": "function emergencyCancel(uint32 asset, uint64 orderId) external"
   },
   "OpenVaultStop.emergencyClose": {
     "file": "src/OpenVaultStop.sol",
-    "line": 113,
+    "line": 112,
     "sig": "function emergencyClose(uint32[] calldata markets) external nonReentrant"
   },
   "OpenVaultStop.listMarkets": {
     "file": "src/OpenVaultStop.sol",
-    "line": 273,
+    "line": 272,
     "sig": "function listMarkets(uint32[] calldata markets) external onlyLeader notEmergency"
   },
   "OpenVaultStop.prune": {
     "file": "src/OpenVaultStop.sol",
-    "line": 212,
+    "line": 211,
     "sig": "function prune(uint32 asset) external nonReentrant"
   },
   "OpenVaultStop.reactivate": {
     "file": "src/OpenVaultStop.sol",
-    "line": 173,
+    "line": 172,
     "sig": "function reactivate(uint32 asset) external nonReentrant"
   },
   "OpenVaultStop.recover": {
     "file": "src/OpenVaultStop.sol",
-    "line": 362,
+    "line": 361,
     "sig": "function recover(uint8 kind, bytes calldata args) external nonReentrant whenActivated"
   },
   "OpenVaultStop.removePerpDex": {
     "file": "src/OpenVaultStop.sol",
-    "line": 290,
+    "line": 289,
     "sig": "function removePerpDex(uint32 dex) external onlyLeader notEmergency"
   },
   "OpenVaultStop.revokeAgent": {
     "file": "src/OpenVaultStop.sol",
-    "line": 355,
+    "line": 354,
     "sig": "function revokeAgent() external"
   },
   "OpenVaultStop.trackCoreVault": {
     "file": "src/OpenVaultStop.sol",
-    "line": 334,
+    "line": 333,
     "sig": "function trackCoreVault(address vault) external onlyLeader notEmergency"
   },
   "OpenVaultStop.trackSpot": {
     "file": "src/OpenVaultStop.sol",
-    "line": 307,
+    "line": 306,
     "sig": "function trackSpot(uint64 token, uint64 spotIndex) external onlyLeader notEmergency"
   },
   "OpenVaultStop.triggerEmergency": {
@@ -3395,12 +3405,12 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "OpenVaultStop.untrackCoreVault": {
     "file": "src/OpenVaultStop.sol",
-    "line": 302,
+    "line": 301,
     "sig": "function untrackCoreVault(address vault) external onlyLeader notEmergency"
   },
   "OpenVaultStop.untrackSpot": {
     "file": "src/OpenVaultStop.sol",
-    "line": 296,
+    "line": 295,
     "sig": "function untrackSpot(uint64 token) external onlyLeader notEmergency"
   },
   "OpenVaultTest": {
@@ -3540,7 +3550,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "oracleE8": {
     "file": "src/libraries/CoreValuation.sol",
-    "line": 385,
+    "line": 383,
     "sig": "function oracleE8(uint32 asset) internal view returns (uint256)"
   },
   "orderBlock": {
@@ -3630,12 +3640,12 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "paidAssets": {
     "file": "src/types/VaultTypes.sol",
-    "line": 276,
+    "line": 275,
     "sig": "uint128 paidAssets;"
   },
   "paidShares": {
     "file": "src/types/VaultTypes.sol",
-    "line": 275,
+    "line": 274,
     "sig": "uint128 paidShares;"
   },
   "payableShares": {
@@ -3645,7 +3655,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "payAlone": {
     "file": "src/OpenVaultQueue.sol",
-    "line": 144,
+    "line": 141,
     "sig": "uint256 payAlone;"
   },
   "PayCtx": {
@@ -3678,14 +3688,24 @@ export const SOURCES: Record<string, SourceRef> = {
     "line": 753,
     "sig": "uint16 takerBps;"
   },
+  "PaymentVectorsTest": {
+    "file": "test/vectors/PaymentVectors.t.sol",
+    "line": 23,
+    "sig": "contract PaymentVectorsTest is VaultTestBase"
+  },
+  "PaymentVectorsTest.test_writeVectors": {
+    "file": "test/vectors/PaymentVectors.t.sol",
+    "line": 64,
+    "sig": "function test_writeVectors() public"
+  },
   "payWithRound": {
     "file": "src/OpenVaultQueue.sol",
-    "line": 143,
+    "line": 140,
     "sig": "uint256 payWithRound;"
   },
   "perfBps": {
     "file": "src/types/VaultTypes.sol",
-    "line": 242,
+    "line": 243,
     "sig": "uint16 perfBps;"
   },
   "perfFeeShares": {
@@ -3700,82 +3720,82 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "perpIndex": {
     "file": "src/libraries/CoreValuation.sol",
-    "line": 393,
+    "line": 391,
     "sig": "function perpIndex(uint32 asset) internal pure returns (uint32)"
   },
   "platformEntryFeePpm": {
     "file": "src/types/VaultTypes.sol",
-    "line": 216,
+    "line": 217,
     "sig": "uint32 platformEntryFeePpm;"
   },
   "platformFeeShareBps": {
     "file": "src/types/VaultTypes.sol",
-    "line": 210,
+    "line": 211,
     "sig": "uint16 platformFeeShareBps;"
   },
   "PlatformParams": {
     "file": "src/types/VaultTypes.sol",
-    "line": 207,
+    "line": 208,
     "sig": "struct PlatformParams"
   },
   "PlatformParams.builder": {
     "file": "src/types/VaultTypes.sol",
-    "line": 212,
+    "line": 213,
     "sig": "address builder;"
   },
   "PlatformParams.builderMaxFeeRate": {
     "file": "src/types/VaultTypes.sol",
-    "line": 214,
+    "line": 215,
     "sig": "uint64 builderMaxFeeRate;"
   },
   "PlatformParams.feeRouter": {
     "file": "src/types/VaultTypes.sol",
-    "line": 208,
+    "line": 209,
     "sig": "address feeRouter;"
   },
   "PlatformParams.leaderReferrer": {
     "file": "src/types/VaultTypes.sol",
-    "line": 223,
+    "line": 224,
     "sig": "address leaderReferrer;"
   },
   "PlatformParams.leaderReferrerUntil": {
     "file": "src/types/VaultTypes.sol",
-    "line": 224,
+    "line": 225,
     "sig": "uint64 leaderReferrerUntil;"
   },
   "PlatformParams.platformEntryFeePpm": {
     "file": "src/types/VaultTypes.sol",
-    "line": 216,
+    "line": 217,
     "sig": "uint32 platformEntryFeePpm;"
   },
   "PlatformParams.platformFeeShareBps": {
     "file": "src/types/VaultTypes.sol",
-    "line": 210,
+    "line": 211,
     "sig": "uint16 platformFeeShareBps;"
   },
   "PlatformParams.referralEntryShareBps": {
     "file": "src/types/VaultTypes.sol",
-    "line": 228,
+    "line": 229,
     "sig": "uint16 referralEntryShareBps;"
   },
   "PlatformParams.referralPerfShareBps": {
     "file": "src/types/VaultTypes.sol",
-    "line": 229,
+    "line": 230,
     "sig": "uint16 referralPerfShareBps;"
   },
   "PlatformParams.referralRouter": {
     "file": "src/types/VaultTypes.sol",
-    "line": 218,
+    "line": 219,
     "sig": "address referralRouter;"
   },
   "PlatformParams.referralTradeShareBps": {
     "file": "src/types/VaultTypes.sol",
-    "line": 230,
+    "line": 231,
     "sig": "uint16 referralTradeShareBps;"
   },
   "platformTradeFeeBps": {
     "file": "src/types/VaultTypes.sol",
-    "line": 188,
+    "line": 189,
     "sig": "uint16 platformTradeFeeBps;"
   },
   "PlatformTradeFeeTest": {
@@ -3885,37 +3905,37 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "PlatformTunables": {
     "file": "src/types/VaultTypes.sol",
-    "line": 172,
+    "line": 173,
     "sig": "struct PlatformTunables"
   },
   "PlatformTunables.closeBps": {
     "file": "src/types/VaultTypes.sol",
-    "line": 191,
+    "line": 192,
     "sig": "uint16 closeBps;"
   },
   "PlatformTunables.coreCreditBlocks": {
     "file": "src/types/VaultTypes.sol",
-    "line": 181,
+    "line": 182,
     "sig": "uint16 coreCreditBlocks;"
   },
   "PlatformTunables.maxTraderTtl": {
     "file": "src/types/VaultTypes.sol",
-    "line": 179,
+    "line": 180,
     "sig": "uint32 maxTraderTtl;"
   },
   "PlatformTunables.minWithdrawal": {
     "file": "src/types/VaultTypes.sol",
-    "line": 174,
+    "line": 175,
     "sig": "uint32 minWithdrawal;"
   },
   "PlatformTunables.platformTradeFeeBps": {
     "file": "src/types/VaultTypes.sol",
-    "line": 188,
+    "line": 189,
     "sig": "uint16 platformTradeFeeBps;"
   },
   "PlatformTunables.takerFeeBps": {
     "file": "src/types/VaultTypes.sol",
-    "line": 177,
+    "line": 178,
     "sig": "uint16 takerFeeBps;"
   },
   "PlatformTunablesTest": {
@@ -4005,7 +4025,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "priceBandBps": {
     "file": "src/types/VaultTypes.sol",
-    "line": 150,
+    "line": 151,
     "sig": "uint16 priceBandBps;"
   },
   "PxStub": {
@@ -4825,7 +4845,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "referralEntryShareBps": {
     "file": "src/types/VaultTypes.sol",
-    "line": 228,
+    "line": 229,
     "sig": "uint16 referralEntryShareBps;"
   },
   "referralOf": {
@@ -4835,12 +4855,12 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "referralPerfShareBps": {
     "file": "src/types/VaultTypes.sol",
-    "line": 229,
+    "line": 230,
     "sig": "uint16 referralPerfShareBps;"
   },
   "referralRouter": {
     "file": "src/types/VaultTypes.sol",
-    "line": 218,
+    "line": 219,
     "sig": "address referralRouter;"
   },
   "ReferralRouter": {
@@ -4925,27 +4945,27 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "ReferralShares": {
     "file": "src/types/VaultTypes.sol",
-    "line": 236,
+    "line": 237,
     "sig": "struct ReferralShares"
   },
   "ReferralShares.creationBps": {
     "file": "src/types/VaultTypes.sol",
-    "line": 238,
+    "line": 239,
     "sig": "uint16 creationBps;"
   },
   "ReferralShares.entryBps": {
     "file": "src/types/VaultTypes.sol",
-    "line": 240,
+    "line": 241,
     "sig": "uint16 entryBps;"
   },
   "ReferralShares.perfBps": {
     "file": "src/types/VaultTypes.sol",
-    "line": 242,
+    "line": 243,
     "sig": "uint16 perfBps;"
   },
   "ReferralShares.tradeBps": {
     "file": "src/types/VaultTypes.sol",
-    "line": 245,
+    "line": 246,
     "sig": "uint16 tradeBps;"
   },
   "referralSplit": {
@@ -5130,7 +5150,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "referralTradeShareBps": {
     "file": "src/types/VaultTypes.sol",
-    "line": 230,
+    "line": 231,
     "sig": "uint16 referralTradeShareBps;"
   },
   "referrerOf": {
@@ -5265,7 +5285,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "requireQueueCovered": {
     "file": "src/libraries/CoreValuation.sol",
-    "line": 335,
+    "line": 333,
     "sig": "function requireQueueCovered(uint32 asset, bool perp, uint256 notional, uint256 missing, uint256 sum, uint256 base)"
   },
   "reserved": {
@@ -5490,7 +5510,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "sellable": {
     "file": "src/libraries/CoreValuation.sol",
-    "line": 261,
+    "line": 259,
     "sig": "function sellable(TrackedSpot memory spot) internal view returns (uint256)"
   },
   "sellOffList": {
@@ -5510,22 +5530,22 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "setBuilder": {
     "file": "src/VaultFactory.sol",
-    "line": 502,
+    "line": 501,
     "sig": "function setBuilder(address builder_, uint64 maxFeeRate) external onlyOwner"
   },
   "setCloseBps": {
     "file": "src/VaultFactory.sol",
-    "line": 454,
+    "line": 453,
     "sig": "function setCloseBps(uint32 asset, uint16 bps) external onlyOwner"
   },
   "setCreationFee": {
     "file": "src/VaultFactory.sol",
-    "line": 368,
+    "line": 367,
     "sig": "function setCreationFee(uint256 fee) external onlyOwner"
   },
   "setCreationPaused": {
     "file": "src/VaultFactory.sol",
-    "line": 407,
+    "line": 406,
     "sig": "function setCreationPaused(bool paused) external onlyOwner"
   },
   "setDepositsPaused": {
@@ -5540,7 +5560,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "setHip3Dex": {
     "file": "src/VaultFactory.sol",
-    "line": 487,
+    "line": 486,
     "sig": "function setHip3Dex(uint32 dex, bool allowed) external onlyOwner"
   },
   "setLegacy": {
@@ -5550,17 +5570,17 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "setLimits": {
     "file": "src/VaultFactory.sol",
-    "line": 419,
+    "line": 418,
     "sig": "function setLimits(FactoryLimits calldata limits_) external onlyOwner"
   },
   "setMinCoreGas": {
     "file": "src/VaultFactory.sol",
-    "line": 373,
+    "line": 372,
     "sig": "function setMinCoreGas(uint256 amount) external onlyOwner"
   },
   "setModeEnabled": {
     "file": "src/VaultFactory.sol",
-    "line": 413,
+    "line": 412,
     "sig": "function setModeEnabled(TradingMode mode, bool enabled) external onlyOwner"
   },
   "setPending": {
@@ -5570,7 +5590,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "setPlatformFeeShare": {
     "file": "src/VaultFactory.sol",
-    "line": 384,
+    "line": 383,
     "sig": "function setPlatformFeeShare(uint16 bps) external onlyOwner"
   },
   "setProfile": {
@@ -5580,7 +5600,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "setReferralShares": {
     "file": "src/VaultFactory.sol",
-    "line": 400,
+    "line": 399,
     "sig": "function setReferralShares(ReferralShares calldata shares) external onlyOwner"
   },
   "setReferralTerms": {
@@ -5600,7 +5620,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "setSpotMarket": {
     "file": "src/VaultFactory.sol",
-    "line": 470,
+    "line": 469,
     "sig": "function setSpotMarket(uint64 spotIndex, uint32 oraclePerp, bool allowed) external onlyOwner"
   },
   "setTargetPaused": {
@@ -5610,32 +5630,32 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "Settle": {
     "file": "src/OpenVaultQueue.sol",
-    "line": 142,
+    "line": 139,
     "sig": "struct Settle"
   },
   "Settle.held": {
     "file": "src/OpenVaultQueue.sol",
-    "line": 146,
+    "line": 143,
     "sig": "bool held;"
   },
   "Settle.mayStart": {
     "file": "src/OpenVaultQueue.sol",
-    "line": 145,
+    "line": 142,
     "sig": "bool mayStart;"
   },
   "Settle.payAlone": {
     "file": "src/OpenVaultQueue.sol",
-    "line": 144,
+    "line": 141,
     "sig": "uint256 payAlone;"
   },
   "Settle.payWithRound": {
     "file": "src/OpenVaultQueue.sol",
-    "line": 143,
+    "line": 140,
     "sig": "uint256 payWithRound;"
   },
   "setTunables": {
     "file": "src/VaultFactory.sol",
-    "line": 434,
+    "line": 433,
     "sig": "function setTunables(PlatformTunables calldata t) external onlyOwner"
   },
   "sharePrice": {
@@ -5645,7 +5665,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "shares": {
     "file": "src/types/VaultTypes.sol",
-    "line": 274,
+    "line": 273,
     "sig": "uint128 shares;"
   },
   "sharesAt": {
@@ -5670,7 +5690,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "spotMarkets": {
     "file": "src/VaultFactory.sol",
-    "line": 355,
+    "line": 354,
     "sig": "function spotMarkets() external view returns (uint64[] memory)"
   },
   "SpotMarketsTest": {
@@ -5720,28 +5740,28 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "spotOf": {
     "file": "src/libraries/CoreValuation.sol",
-    "line": 271,
+    "line": 269,
     "sig": "function spotOf(uint64 spotIndex, uint32 oracle) public view returns (TrackedSpot memory)"
   },
   "spotOraclesOk": {
     "file": "src/libraries/CoreValuation.sol",
-    "line": 285,
+    "line": 283,
     "sig": "function spotOraclesOk(TrackedSpot[] storage spots) external view returns (bool)"
   },
   "spotPriceE8": {
     "file": "src/libraries/CoreValuation.sol",
-    "line": 280,
+    "line": 278,
     "sig": "function spotPriceE8(TrackedSpot memory spot) internal view returns (uint256)"
   },
   "spotToken": {
     "file": "src/libraries/CoreValuation.sol",
-    "line": 378,
+    "line": 376,
     "sig": "function spotToken(uint64 spotIndex) public view returns (uint64 token)"
   },
   "spotValue": {
     "file": "src/libraries/CoreValuation.sol",
-    "line": 231,
-    "sig": "function spotValue(TrackedSpot memory spot) public view returns (uint256)"
+    "line": 232,
+    "sig": "function spotValue(TrackedSpot memory spot) public view returns (uint256 total)"
   },
   "state": {
     "file": "src/OpenVault.sol",
@@ -6015,7 +6035,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "takerFeeBps": {
     "file": "src/types/VaultTypes.sol",
-    "line": 177,
+    "line": 178,
     "sig": "uint16 takerFeeBps;"
   },
   "test_A": {
@@ -8878,11 +8898,6 @@ export const SOURCES: Record<string, SourceRef> = {
     "line": 246,
     "sig": "function test_worksAfterTheStop() public"
   },
-  "test_writeVectors": {
-    "file": "test/vectors/VaultMathVectors.t.sol",
-    "line": 21,
-    "sig": "function test_writeVectors() public"
-  },
   "test_zeroAmountsAndUnknownIdsRevert": {
     "file": "test/EdgeCases.t.sol",
     "line": 29,
@@ -8945,7 +8960,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "totalSupply": {
     "file": "src/types/VaultTypes.sol",
-    "line": 286,
+    "line": 285,
     "sig": "uint256 totalSupply;"
   },
   "TrackedSpot": {
@@ -8980,7 +8995,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "tradeBps": {
     "file": "src/types/VaultTypes.sol",
-    "line": 245,
+    "line": 246,
     "sig": "uint16 tradeBps;"
   },
   "tradeFee": {
@@ -9030,12 +9045,12 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "tryOracleE8": {
     "file": "src/libraries/CoreValuation.sol",
-    "line": 296,
+    "line": 294,
     "sig": "function tryOracleE8(uint32 asset) internal view returns (uint256)"
   },
   "tunables": {
     "file": "src/VaultFactory.sol",
-    "line": 350,
+    "line": 349,
     "sig": "function tunables() external view returns (PlatformTunables memory)"
   },
   "UserFlowTest": {
@@ -9330,7 +9345,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "vaultCount": {
     "file": "src/VaultFactory.sol",
-    "line": 341,
+    "line": 340,
     "sig": "function vaultCount() external view returns (uint256)"
   },
   "VaultEdgeCasesTest": {
@@ -9395,127 +9410,127 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "VaultFactory._checkReferralShares": {
     "file": "src/VaultFactory.sol",
-    "line": 513,
+    "line": 512,
     "sig": "function _checkReferralShares(ReferralShares memory shares) internal pure"
   },
   "VaultFactory._createVault": {
     "file": "src/VaultFactory.sol",
-    "line": 279,
+    "line": 278,
     "sig": "function _createVault(VaultParams calldata params, uint256 seed, bytes32 referralCode)"
   },
   "VaultFactory._resolveReferrer": {
     "file": "src/VaultFactory.sol",
-    "line": 331,
+    "line": 330,
     "sig": "function _resolveReferrer(bytes32 referralCode) internal returns (address referrer, uint64 until)"
   },
   "VaultFactory._validate": {
     "file": "src/VaultFactory.sol",
-    "line": 520,
+    "line": 519,
     "sig": "function _validate(VaultParams calldata params, uint256 seed) internal view"
   },
   "VaultFactory.closeBps": {
     "file": "src/VaultFactory.sol",
-    "line": 461,
+    "line": 460,
     "sig": "function closeBps(uint32 asset) external view returns (uint16)"
   },
   "VaultFactory.hip3Dexes": {
     "file": "src/VaultFactory.sol",
-    "line": 360,
+    "line": 359,
     "sig": "function hip3Dexes() external view returns (uint32[] memory)"
   },
   "VaultFactory.limits": {
     "file": "src/VaultFactory.sol",
-    "line": 345,
+    "line": 344,
     "sig": "function limits() external view returns (FactoryLimits memory)"
   },
   "VaultFactory.setBuilder": {
     "file": "src/VaultFactory.sol",
-    "line": 502,
+    "line": 501,
     "sig": "function setBuilder(address builder_, uint64 maxFeeRate) external onlyOwner"
   },
   "VaultFactory.setCloseBps": {
     "file": "src/VaultFactory.sol",
-    "line": 454,
+    "line": 453,
     "sig": "function setCloseBps(uint32 asset, uint16 bps) external onlyOwner"
   },
   "VaultFactory.setCreationFee": {
     "file": "src/VaultFactory.sol",
-    "line": 368,
+    "line": 367,
     "sig": "function setCreationFee(uint256 fee) external onlyOwner"
   },
   "VaultFactory.setCreationPaused": {
     "file": "src/VaultFactory.sol",
-    "line": 407,
+    "line": 406,
     "sig": "function setCreationPaused(bool paused) external onlyOwner"
   },
   "VaultFactory.setFeeRouter": {
     "file": "src/VaultFactory.sol",
-    "line": 378,
+    "line": 377,
     "sig": "function setFeeRouter(address payable feeRouter_) external onlyOwner"
   },
   "VaultFactory.setHip3Dex": {
     "file": "src/VaultFactory.sol",
-    "line": 487,
+    "line": 486,
     "sig": "function setHip3Dex(uint32 dex, bool allowed) external onlyOwner"
   },
   "VaultFactory.setLimits": {
     "file": "src/VaultFactory.sol",
-    "line": 419,
+    "line": 418,
     "sig": "function setLimits(FactoryLimits calldata limits_) external onlyOwner"
   },
   "VaultFactory.setMinCoreGas": {
     "file": "src/VaultFactory.sol",
-    "line": 373,
+    "line": 372,
     "sig": "function setMinCoreGas(uint256 amount) external onlyOwner"
   },
   "VaultFactory.setModeEnabled": {
     "file": "src/VaultFactory.sol",
-    "line": 413,
+    "line": 412,
     "sig": "function setModeEnabled(TradingMode mode, bool enabled) external onlyOwner"
   },
   "VaultFactory.setPlatformEntryFee": {
     "file": "src/VaultFactory.sol",
-    "line": 392,
+    "line": 391,
     "sig": "function setPlatformEntryFee(uint32 ppm) external onlyOwner"
   },
   "VaultFactory.setPlatformFeeShare": {
     "file": "src/VaultFactory.sol",
-    "line": 384,
+    "line": 383,
     "sig": "function setPlatformFeeShare(uint16 bps) external onlyOwner"
   },
   "VaultFactory.setReferralShares": {
     "file": "src/VaultFactory.sol",
-    "line": 400,
+    "line": 399,
     "sig": "function setReferralShares(ReferralShares calldata shares) external onlyOwner"
   },
   "VaultFactory.setSpotMarket": {
     "file": "src/VaultFactory.sol",
-    "line": 470,
+    "line": 469,
     "sig": "function setSpotMarket(uint64 spotIndex, uint32 oraclePerp, bool allowed) external onlyOwner"
   },
   "VaultFactory.setTunables": {
     "file": "src/VaultFactory.sol",
-    "line": 434,
+    "line": 433,
     "sig": "function setTunables(PlatformTunables calldata t) external onlyOwner"
   },
   "VaultFactory.spotMarkets": {
     "file": "src/VaultFactory.sol",
-    "line": 355,
+    "line": 354,
     "sig": "function spotMarkets() external view returns (uint64[] memory)"
   },
   "VaultFactory.tunables": {
     "file": "src/VaultFactory.sol",
-    "line": 350,
+    "line": 349,
     "sig": "function tunables() external view returns (PlatformTunables memory)"
   },
   "VaultFactory.vaultCount": {
     "file": "src/VaultFactory.sol",
-    "line": 341,
+    "line": 340,
     "sig": "function vaultCount() external view returns (uint256)"
   },
   "VaultFactory.vaults": {
     "file": "src/VaultFactory.sol",
-    "line": 337,
+    "line": 336,
     "sig": "function vaults() external view returns (address[] memory)"
   },
   "VaultFactoryTest": {
@@ -9815,7 +9830,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "VaultParams.closeFeeBps": {
     "file": "src/types/VaultTypes.sol",
-    "line": 144,
+    "line": 145,
     "sig": "uint16 closeFeeBps;"
   },
   "VaultParams.entryFeeBps": {
@@ -9825,42 +9840,42 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "VaultParams.initialAgent": {
     "file": "src/types/VaultTypes.sol",
-    "line": 154,
+    "line": 155,
     "sig": "address initialAgent;"
   },
   "VaultParams.liquidityBufferBps": {
     "file": "src/types/VaultTypes.sol",
-    "line": 162,
+    "line": 163,
     "sig": "uint16 liquidityBufferBps;"
   },
   "VaultParams.lockupSeconds": {
     "file": "src/types/VaultTypes.sol",
-    "line": 160,
+    "line": 161,
     "sig": "uint32 lockupSeconds;"
   },
   "VaultParams.markets": {
     "file": "src/types/VaultTypes.sol",
-    "line": 158,
+    "line": 159,
     "sig": "uint32[] markets;"
   },
   "VaultParams.maxDrawdownBps": {
     "file": "src/types/VaultTypes.sol",
-    "line": 148,
+    "line": 149,
     "sig": "uint16 maxDrawdownBps;"
   },
   "VaultParams.maxExposureBps": {
     "file": "src/types/VaultTypes.sol",
-    "line": 166,
+    "line": 167,
     "sig": "uint32 maxExposureBps;"
   },
   "VaultParams.maxOrderNotionalBps": {
     "file": "src/types/VaultTypes.sol",
-    "line": 152,
+    "line": 153,
     "sig": "uint16 maxOrderNotionalBps;"
   },
   "VaultParams.minLeaderShareBps": {
     "file": "src/types/VaultTypes.sol",
-    "line": 146,
+    "line": 147,
     "sig": "uint16 minLeaderShareBps;"
   },
   "VaultParams.mode": {
@@ -9880,7 +9895,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "VaultParams.priceBandBps": {
     "file": "src/types/VaultTypes.sol",
-    "line": 150,
+    "line": 151,
     "sig": "uint16 priceBandBps;"
   },
   "VaultParams.symbol": {
@@ -10265,72 +10280,72 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "vaults": {
     "file": "src/VaultFactory.sol",
-    "line": 337,
+    "line": 336,
     "sig": "function vaults() external view returns (address[] memory)"
   },
   "VaultState": {
     "file": "src/types/VaultTypes.sol",
-    "line": 280,
+    "line": 279,
     "sig": "struct VaultState"
   },
   "VaultState.activated": {
     "file": "src/types/VaultTypes.sol",
-    "line": 283,
+    "line": 282,
     "sig": "bool activated;"
   },
   "VaultState.agent": {
     "file": "src/types/VaultTypes.sol",
-    "line": 285,
+    "line": 284,
     "sig": "address agent;"
   },
   "VaultState.checkpointAt": {
     "file": "src/types/VaultTypes.sol",
-    "line": 288,
+    "line": 287,
     "sig": "uint256 checkpointAt;"
   },
   "VaultState.checkpointPrice": {
     "file": "src/types/VaultTypes.sol",
-    "line": 287,
+    "line": 286,
     "sig": "uint256 checkpointPrice;"
   },
   "VaultState.emergency": {
     "file": "src/types/VaultTypes.sol",
-    "line": 284,
+    "line": 283,
     "sig": "bool emergency;"
   },
   "VaultState.emergencyAt": {
     "file": "src/types/VaultTypes.sol",
-    "line": 294,
+    "line": 293,
     "sig": "uint64 emergencyAt;"
   },
   "VaultState.idleAssets": {
     "file": "src/types/VaultTypes.sol",
-    "line": 291,
+    "line": 290,
     "sig": "uint256 idleAssets;"
   },
   "VaultState.leader": {
     "file": "src/types/VaultTypes.sol",
-    "line": 281,
+    "line": 280,
     "sig": "address leader;"
   },
   "VaultState.lockedShares": {
     "file": "src/types/VaultTypes.sol",
-    "line": 290,
+    "line": 289,
     "sig": "uint256 lockedShares;"
   },
   "VaultState.mode": {
     "file": "src/types/VaultTypes.sol",
-    "line": 282,
+    "line": 281,
     "sig": "TradingMode mode;"
   },
   "VaultState.nextWithdrawalId": {
     "file": "src/types/VaultTypes.sol",
-    "line": 292,
+    "line": 291,
     "sig": "uint256 nextWithdrawalId;"
   },
   "VaultState.totalSupply": {
     "file": "src/types/VaultTypes.sol",
-    "line": 286,
+    "line": 285,
     "sig": "uint256 totalSupply;"
   },
   "weiDecimals": {
@@ -10355,12 +10370,12 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "Withdrawal.paidAssets": {
     "file": "src/types/VaultTypes.sol",
-    "line": 276,
+    "line": 275,
     "sig": "uint128 paidAssets;"
   },
   "Withdrawal.paidShares": {
     "file": "src/types/VaultTypes.sol",
-    "line": 275,
+    "line": 274,
     "sig": "uint128 paidShares;"
   },
   "Withdrawal.requestedAt": {
@@ -10375,7 +10390,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "Withdrawal.shares": {
     "file": "src/types/VaultTypes.sol",
-    "line": 274,
+    "line": 273,
     "sig": "uint128 shares;"
   },
   "WithdrawalClosingTest": {
