@@ -10,7 +10,6 @@ import {
   perpCount,
   RISK_KEYS,
   riskLimits,
-  STOP_MAX_PCT,
   stopPct,
   TOP_MARKETS,
 } from '@/lib/create/draft';
@@ -187,6 +186,12 @@ export const MarketsBlock: React.FC<Part & { state: BlockState; lists: MarketLis
   );
 };
 
+/** On the stop's slider "off" is the step under the smallest stop the contract takes (VaultFactory.MIN_DRAWDOWN_BPS);
+ *  the top is DRAWDOWN_PEAK_CAP_BPS (90%): past it the fall from the peak, capped there, always trips first, so a wider
+ *  stop changes nothing (VaultMath.belowDrawdown). */
+const STOP_OFF = DRAWDOWN_MIN_PCT - 1;
+const stopMarks = (off: string) => [{ value: STOP_OFF, text: off }, ...[25, 50, DRAWDOWN_PEAK_MAX_PCT].map(inPercent)];
+
 /** How risky a cap on all positions is: the four steps of the site's risk meter. */
 const Exposure: React.FC<{ x: number }> = ({ x }) => {
   const t = useTranslations('CreateVault');
@@ -281,12 +286,12 @@ export const RiskBlock: React.FC<Part & { state: BlockState }> = ({ draft, set, 
           <Tune
             label={t('risk.stop')}
             text={stop ? t('risk.stopValue', { stop: percent(stop) }) : t('risk.stopNone')}
-            value={stop}
-            min={0}
-            max={STOP_MAX_PCT}
-            step={5}
-            marks={[{ value: 0, text: t('risk.stopNone') }, ...[25, 50, STOP_MAX_PCT].map(inPercent)]}
-            onChange={(next) => set({ maxDrawdownPct: drawdownPct(next && Math.max(DRAWDOWN_MIN_PCT, next)) })}
+            value={stop || STOP_OFF}
+            min={STOP_OFF}
+            max={DRAWDOWN_PEAK_MAX_PCT}
+            step={1}
+            marks={stopMarks(t('risk.stopNone'))}
+            onChange={(next) => set({ maxDrawdownPct: drawdownPct(next > STOP_OFF ? next : 0) })}
           />
           <p className={styles.note}>{text.stopNote}</p>
         </div>
@@ -345,9 +350,6 @@ export const KeyBlock: React.FC<Part & { state: BlockState }> = ({ draft, set, t
   );
 };
 
-/** On an API vault's slider "off" is the step under the smallest stop the contract takes. */
-const STOP_OFF = DRAWDOWN_MIN_PCT - 1;
-
 /** When anyone may stop an API vault: any percent the contract tells apart. A Public vault has it among its limits. */
 export const StopBlock: React.FC<Part & { state: BlockState }> = ({ draft, set, text, state }) => {
   const t = useTranslations('CreateVault');
@@ -371,7 +373,7 @@ export const StopBlock: React.FC<Part & { state: BlockState }> = ({ draft, set, 
         max={DRAWDOWN_PEAK_MAX_PCT}
         step={1}
         value={stop || STOP_OFF}
-        marks={[{ value: STOP_OFF, text: t('risk.stopNone') }, ...[25, 50, DRAWDOWN_PEAK_MAX_PCT].map(inPercent)]}
+        marks={stopMarks(t('risk.stopNone'))}
         onChange={(next) => set({ maxDrawdownPct: drawdownPct(next > STOP_OFF ? next : 0) })}
       />
       <p className={styles.note}>{text.stopNote}</p>

@@ -22,13 +22,14 @@ type FactoryLimits = {
   minSeed?: bigint;
 };
 
-/** Ranges the platform currently allows new vaults, in percent, with fallbacks before the read lands. */
+/** Ranges the platform currently allows new vaults, in percent. Before the read lands: the factory's hard caps, which
+ *  the live limits on mainnet equal (2026-12-31). */
 export function readLimits(data: FactoryLimits | undefined) {
   return {
-    performance: data ? data.maxPerformanceFeeBps / 100 : 30,
-    entry: data ? data.maxEntryFeeBps / 100 : 1,
-    close: data ? data.maxCloseFeeBps / 100 : 0.5,
-    band: data ? data.maxPriceBandBps / 100 : 2,
+    performance: (data ? data.maxPerformanceFeeBps : Number(F.MAX_PERFORMANCE_FEE_BPS)) / 100,
+    entry: (data ? data.maxEntryFeeBps : Number(F.MAX_ENTRY_FEE_BPS)) / 100,
+    close: (data ? data.maxCloseFeeBps : Number(F.MAX_CLOSE_FEE_BPS)) / 100,
+    band: (data ? data.maxPriceBandBps : Number(F.MAX_PRICE_BAND_BPS)) / 100,
     minShare: data ? data.minLeaderShareBps / 100 : 0,
     seed: data?.minSeed !== undefined ? usdcToNumber(data.minSeed) : MIN_SEED_USDC,
   };

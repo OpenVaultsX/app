@@ -174,9 +174,6 @@ export function riskOf(draft: CreateDraft, limit: Limits): Risk | null {
 export const stopPct = (maxDrawdownPct: number) => (maxDrawdownPct >= 100 ? 0 : maxDrawdownPct);
 export const drawdownPct = (stop: number) => stop || 100;
 
-/** The latest stop a Public vault's slider offers. */
-export const STOP_MAX_PCT = 80;
-
 /* ---------- Terms ---------- */
 
 /** The terms most vaults leave alone, in the form's order: how finely each is set, and the values named under it. */
@@ -185,13 +182,35 @@ export const TERMS = {
   liquidityBufferPct: { step: 1, marks: [0, 5, 10, 20] },
   entryFeePct: { step: 0.05, marks: [0, 0.25, 0.5, 1] },
   closeFeePct: { step: 0.05, marks: [0, 0.25, 0.5, 1] },
-  lockupHours: { step: 24, marks: [0, 24, 72, 168] },
+  // On the lock-up's own scale (LOCKUP_STOPS): one step per stop, not per hour.
+  lockupHours: { step: 1, marks: [0, 1, 6, 24, 168] },
 } as const;
 export type TermKey = keyof typeof TERMS;
 export const TERM_KEYS = Object.keys(TERMS) as TermKey[];
 
+/**
+ * The lock-up's choices, in hours: the contract takes any number of seconds up to VaultFactory.MAX_LOCKUP (7 days), and
+ * the slider moves through these, evenly spaced, so an hour is as easy to pick as a week.
+ */
+const LOCKUP_HOURS = [0, 1, 2, 3, 6, 12, 24, 48, 72, 120, 168];
+
+/** The lock-up's stops within what the contract allows, its longest always last. */
+export function lockupStops(limit: Limits): number[] {
+  const { max } = ranges(limit).lockupHours;
+  return [...LOCKUP_HOURS.filter((hours) => hours < max), max];
+}
+
+/** The stop nearest to a lock-up, for a kept draft whose value is not one of them. */
+export function lockupStop(stops: readonly number[], hours: number): number {
+  return stops.reduce((best, at, i) => (Math.abs(at - hours) < Math.abs(stops[best] - hours) ? i : best), 0);
+}
+
 /** The values named under a term's slider: the ends of what the platform allows and the usual ones well inside it. */
 export function termMarks(key: TermKey, limit: Limits): number[] {
+  if (key === 'lockupHours') {
+    const stops = lockupStops(limit);
+    return [...new Set([...TERMS.lockupHours.marks.filter((hours) => stops.includes(hours)), stops.at(-1) ?? 0])];
+  }
   const { min, max } = ranges(limit)[key];
   const room = (max - min) / 9;
   return [min, ...TERMS[key].marks.filter((mark) => mark - min >= room && max - mark >= room), max];
