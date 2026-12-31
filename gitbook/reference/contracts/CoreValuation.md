@@ -15,6 +15,7 @@ Source: `src/libraries/CoreValuation.sol:18`
 
 | Function | Restrictions | What it does |
 |---|---|---|
+| `listMarkets()` | — | Strict mode: lists each of `assets` (one already listed is skipped), against `factory`'s allowlist now: validator-operated perps (asset ids below 10000) HyperCore knows, the spot pairs the factory allows (each kept with the oracle of the same coin's perp, by which its orders are banded and its token valued), and the perps of the HIP-3 dexes the factory allows; any other spot pair or dex reverts `MarketNotAllowed`. Listing reads nothing into the NAV: a market counts from the vault's first order that may open it. The creation's list and each `listMarkets` of a draft; the list is fixed once the vault started. |
 | `trackSpot()` | — | Appends `spot` to the tracked list unless it is USDC or already tracked. |
 | `untrackSpot()` | — | Takes `token` off the tracked list if its balance is zero or, with `maxLeft` above zero, worth less than `maxLeft` (USDC, 6 decimals) at its oracle and none of it is on hold (a resting sell); a balance whose oracle cannot be read is never taken off. Reverts `CannotPrune` otherwise. |
 | `removeDex()` | — | Takes HIP-3 dex `dex` off the NAV's list if it is on it and holds no position and an account value of at most zero or, with `maxLeft` above zero, less than `maxLeft` (USDC, 6 decimals); returns whether it did. Never the main dex. |
@@ -42,6 +43,7 @@ Source: `src/libraries/CoreValuation.sol:18`
 | Event |
 |---|
 | `CoreVaultUntracked(address indexed vault)` |
+| `MarketAdded(uint32 indexed asset)` |
 | `PerpDexRemoved(uint32 indexed dex)` |
 | `SpotTracked(uint64 indexed token, uint64 spotIndex)` |
 | `SpotUntracked(uint64 indexed token)` |
@@ -51,6 +53,7 @@ Source: `src/libraries/CoreValuation.sol:18`
 | Error |
 |---|
 | `CannotPrune()` |
+| `MarketNotAllowed(uint32 asset)` |
 | `QueueOwed(uint256 missing)` |
 | `SpotMismatch(uint64 token, uint64 spotIndex)` |
 | `TooMany()` |

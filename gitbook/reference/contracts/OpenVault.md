@@ -22,8 +22,10 @@ Source: `src/OpenVault.sol:38`
 | `claimHeld(address)` | — | Pays out to `to` what the USDC contract refused to send the caller earlier (see PaymentHeld). |
 | `checkpoint()` | — | Records the share price for the drawdown check. |
 | `processWithdrawal(uint256, uint32[])` | — | Pays the queue as far as it can; anyone can call it, no signature of the withdrawer's needed. It prices the vault and pays records in request order up to `id` while HyperEVM holds the USDC (MAX_PER_CALL of them, 3 when the call also sends a closing round; the head as many shares as the cash covers at this call's unit price, see `withdraw`); when the queue needs more than the free USDC it sends a closing round (unless one went out within `coreCreditBlocks`: its orders are landing): reduce-only IOCs for the fraction of every position and balance that the need beyond the free USDC is of what closing everything would free (the HyperCore account's value less its free USDC), each within its market's closing band, a strict vault's active set at most CLOSES_PER_CALL orders per call (the next call goes on with the rest; a strict call that sends a chunk pays nothing, the two do not fit a small block together, and sizes the round on the need at the last pricing, `queueNeed`), an Agent-mode vault's perps in `markets`, the caller's list (sorted, at most MAX_WITHDRAW_MARKETS perps; the site lists every open position; `NothingToClose` when the round is due and none of them holds a position while the vault holds perps; a strict vault ignores it); and it asks HyperCore for the free USDC the queue still needs, which a later call pays out. Does nothing, without an error, if everything is paid. |
-| `activate()` | — | Finishes setup once the HyperCore account exists (from the block after creation): standard account mode, the platform builder fee and, in Agent mode, the leader's API wallet; the leader's seed pays HyperCore's account fee. The first deposit, order, withdrawal or stop does this by itself, so nobody has to call it; in Agent mode the leader calls it to trade with the key before anyone deposits. Anyone can call it. |
+| `activate()` | — | Finishes setup once the HyperCore account exists (from the block after creation): standard account mode, the platform builder fee and, in Agent mode, the leader's API wallet; the leader's seed pays HyperCore's account fee. The first deposit, order, withdrawal or stop does this by itself, so nobody has to call it; in Agent mode the leader calls it to trade with the key before anyone deposits. Anyone can call it. A strict vault activates only by its leader's `start` (`NotStarted` here before). |
 | `approveBuilder()` | after activation | Sends HyperCore the vault account's approval of the VaultFactory's current builder fee (its `builder` and `builderMaxFeeRate`), so a builder the platform sets after the vault was created reaches it (the vault approved the one of its creation at activation). Does nothing while the factory has no builder. Anyone can call it when the factory's builder or rate differs from the vault's (`builder`, `builderMaxFeeRate`) and the rate is no higher than the vault's; a higher rate (at most the factory's MAX_BUILDER_FEE_RATE) only the leader can accept, and the leader can also resend the same approval (a failed HyperCore action is silent); otherwise it does nothing. Builder fees apply only to orders sent through the HyperCore API (the Agent-mode key); a strict vault's orders carry no builder. |
+| `listMarkets(uint32[])` | leader only, not in emergency | Strict mode, while a draft (created, not started): lists more markets, each as the creation lists them (validator perps HyperCore knows, the spot pairs and HIP-3 dexes the VaultFactory allows now; one already listed is skipped), so a long list goes in several transactions that each fit a small block. Leader only. Reverts `AlreadyStarted` once the vault started: its list is then fixed for good. |
+| `start()` | leader only | Strict mode: the leader starts the draft. It fixes the market list for good (no `listMarkets` ever after) and activates the vault as `activate` does for an Agent-mode one (from the block after creation, once the seed shows on HyperCore); deposits, orders and withdrawals work from then on. Until then they revert `NotStarted`, and nobody else can activate the vault. Leader only. |
 | `deployToCore()` | leader only, not in emergency, after activation | Leader moves all idle USDC from HyperEVM to the vault's perp account on HyperCore. Deposits do this by themselves; this is for USDC the leader brought back with withdrawFromCore. |
 | `withdrawFromCore(uint64)` | after activation | Moves USDC from the vault's perp account back to HyperEVM. Leader any time; anyone in an emergency. |
 | `fundCoreGas()` | takes HYPE | Sends HYPE to the vault's HyperCore account. Core -> EVM transfers pay gas in HYPE from that balance. |
@@ -51,6 +53,7 @@ Source: `src/OpenVault.sol:38`
 | `netAssets()` | read-only | Live net assets in USDC units: A = USDC on HyperEVM not reserved or owed, plus USDC on its way to HyperCore, plus the HyperCore account value at the mark (ARCHITECTURE.md, "One model"). |
 | `sharePrice()` | read-only | Live share price, USDC per share with 18 decimals (A over the supply; before activation the price activation sets). A holder's withdrawal pays the performance fee on their own gain from it (`entryPrice`). |
 | `quotePrices()` | read-only | What a deposit and a withdrawal would be priced at now (USDC per share, 18 decimals; (0, 0) while the vault is worth nothing at the leaver's side, when both revert), before the entry and performance fees: the share price with held perps valued at the side worse for the person entering (longs at the higher of mark and oracle, shorts at the lower) or leaving (the other way round), and for a withdrawal the tracked token balances no sale can take (whole lots under the exchange's 10 USD minimum, the sub-lot rest) left out: the entry and exit sides of the one asset function. Before activation both are the price activation sets (INITIAL_PRICE), as `sharePrice` and the first deposit. The site sets `maxPrice` and `minAssets` from it; `sharePrice` (at the mark) is what the drawdown stop reads. |
+| `draft()` | read-only | Whether the vault is a draft: a strict vault its leader has not started (`start`), which may list more markets and takes no deposit yet. |
 | `holderCount()` | read-only | Everyone who ever held shares: what `distribute` goes through after a stop (`distributeCursor` of them done). |
 | `withdrawal(uint256)` | read-only | Withdrawal `id` as a struct (the `withdrawals` getter returns its fields one by one). |
 | `lists()` | read-only | Strict-mode listed markets and what the NAV counts: perp dexes, spot tokens and HyperCore vaults. |
@@ -206,6 +209,7 @@ Source: `src/OpenVault.sol:38`
 | `MarketActivated(uint32 indexed asset)` |
 | `MarketAdded(uint32 indexed asset)` |
 | `MarketPruned(uint32 indexed asset)` |
+| `MarketsListed(uint256 added, uint256 total)` |
 | `OrderCancelled(uint32 indexed asset, uint128 cloid)` |
 | `OrderPlaced(uint32 indexed asset, bool isBuy, uint64 limitPx, uint64 sz, bool reduceOnly, uint128 cloid)` |
 | `PaymentHeld(address indexed owner, uint256 amount)` |
@@ -216,6 +220,7 @@ Source: `src/OpenVault.sol:38`
 | `ReferralSharesPaid(address indexed referrer, address indexed user, uint256 shares, uint256 price)` |
 | `SpotTracked(uint64 indexed token, uint64 spotIndex)` |
 | `SpotUntracked(uint64 indexed token)` |
+| `Started(uint256 markets)` |
 | `TraderSet(address indexed trader, uint64 expiry)` |
 | `UntrackedSpotSold(address indexed caller, uint64 indexed token, uint256 notional)` |
 | `WithdrawalPaid(uint256 indexed id, address indexed user, uint256 shares, uint256 assets, uint256 fee, uint256 roundFee, bool done)` |
@@ -227,6 +232,7 @@ Source: `src/OpenVault.sol:38`
 |---|
 | `AgentReused(address agent)` |
 | `AlreadyActivated()` |
+| `AlreadyStarted()` |
 | `BelowMinimum(uint256 minimum)` |
 | `CannotPrune()` |
 | `CloidRequired()` |
@@ -243,6 +249,7 @@ Source: `src/OpenVault.sol:38`
 | `NotEmergency()` |
 | `NotLeader()` |
 | `NotReady(uint256 readyAt)` |
+| `NotStarted()` |
 | `NothingToClose()` |
 | `OracleUnavailable()` |
 | `OrderTooLarge(uint256 notional, uint256 maxNotional)` |

@@ -1142,6 +1142,14 @@
         "title": "Activate the vault",
         "note": "Registers your API key and the platform builder fee on Hyperliquid. The vault's first deposit would do the same."
       },
+      "listMarkets": {
+        "title": "Add markets",
+        "note": "Adds markets to the draft's list. The list is fixed when you start the vault."
+      },
+      "start": {
+        "title": "Start the vault",
+        "note": "Fixes the market list for good and opens the vault to deposits and orders."
+      },
       "deployToCore": {
         "title": "Move USDC to Hyperliquid"
       },
@@ -1206,6 +1214,8 @@
         "generic": "The contract refused this transaction ({name}).",
         "NotLeader": "Only the vault’s leader can do this.",
         "NotActivated": "The vault is not activated yet.",
+        "NotStarted": "The leader has not started this vault yet: it takes no deposits or orders.",
+        "AlreadyStarted": "The vault has started: its market list is fixed.",
         "EmergencyActive": "The vault is stopped: this is no longer allowed.",
         "NotEmergency": "Allowed only while the vault is stopped.",
         "ZeroAmount": "The amount is zero.",
