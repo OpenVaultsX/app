@@ -105,14 +105,13 @@ contract R15_PayoutAmplificationTest is VaultTestBase {
         // The fall is 1% of the notional over the whole supply: every share bears the same.
         uint256 fallPerShare = (r.notional0 / 100) * 1e30 / r.supply0;
         assertApproxEqRel(unitA, r.unit0 - fallPerShare, 0.002e18, "Alice: the quote less the fall per share");
-        // (Bob, paid after her, gets her charge spread over the shares left: a little more per share.)
-        assertGe(unitB + 1, unitA, "Bob no less than Alice");
-        assertApproxEqRel(unitB, unitA, 0.01e18, "Bob: the same but for Alice's charge");
-        // The leader bears his share of the fall and gets the two charges (65 bps of their slices), nothing more.
-        uint256 charges = (r.sharesA + r.sharesB) * vault.withdrawal(r.idA).charge / 1e30;
+        // Bob, paid after her, gets the same per share (no charge stays with the others; the close fee is the
+        // platform's and in proportion for both).
+        assertApproxEqRel(unitB, unitA, 2e15, "Bob: the same as Alice");
+        // The leader bears his share of the fall and of the rounds' fees, nothing more and nothing less.
         uint256 hisFall = (r.notional0 / 100) * 999 / 20_999;
-        assertLe(leader1, r.leader0 + charges - hisFall + 1e6, "the charges less his share of the fall, at most");
-        assertApproxEqRel(leader1, r.leader0 + charges - hisFall, 0.03e18, "and about that (less the rounds' fees)");
+        assertLe(leader1, r.leader0 - hisFall + 1e6, "his share of the fall, at least");
+        assertApproxEqRel(leader1, r.leader0 - hisFall, 0.03e18, "and about that (less the rounds' fees)");
     }
 
     /// R15-2 regression. A 2% fall (10% of the NAV): both are paid, in full, at the price of the moment; nobody is
@@ -125,7 +124,7 @@ contract R15_PayoutAmplificationTest is VaultTestBase {
         uint256 fallPerShare = (r.notional0 * 2 / 100) * 1e30 / r.supply0;
         assertApproxEqRel(_perShare(r.idA), r.unit0 - fallPerShare, 0.002e18, "Alice at the price of the moment");
         assertGe(_perShare(r.idB) + 1, _perShare(r.idA), "Bob no less than Alice");
-        assertApproxEqRel(_perShare(r.idB), _perShare(r.idA), 0.01e18, "Bob too, but for Alice's charge");
+        assertApproxEqRel(_perShare(r.idB), _perShare(r.idA), 2e15, "Bob the same");
         assertGt(vault.withdrawal(r.idA).paidAssets, 0, "paid something");
         assertEq(vault.lockedShares(), 0, "no queued shares left");
         assertEq(vault.totalSupply(), r.supply0 - r.sharesA - r.sharesB, "their shares burned as paid");
@@ -134,7 +133,7 @@ contract R15_PayoutAmplificationTest is VaultTestBase {
     /// R15-3 regression. The order of the payments does not change the price per share: with the USDC on HyperEVM
     /// for both, one call paying both pays each the same unit price; Bob paying Alice alone first
     /// (`processWithdrawal(idA)`: payments stop at her record), then himself a block later, pays her the same and him
-    /// the same plus her charge spread over the shares left (the charge is the remaining holders', Bob among them).
+    /// the same (nothing of hers stays with the others).
     function test_R15_3_paymentOrderDoesNotChangeThePricePerShare() public {
         Run memory r = _bothLeave();
         _setPx(PX0 * 99 / 100);
@@ -147,7 +146,9 @@ contract R15_PayoutAmplificationTest is VaultTestBase {
         assertTrue(_paid(vault, r.idA) && _paid(vault, r.idB), "both paid in one call");
         uint256 togetherA = _perShare(r.idA);
         uint256 togetherB = _perShare(r.idB);
-        assertEq(togetherA, togetherB, "the same unit price in one call");
+        // (The close fee is on each record's part of the position at its turn: Bob's part is a hair larger once
+        // Alice's shares are burned.)
+        assertApproxEqRel(togetherA, togetherB, 1e15, "the same unit price in one call");
         vm.revertToState(snap);
         vm.prank(keeper);
         vault.processWithdrawal(r.idA, new uint32[](0));
@@ -156,14 +157,12 @@ contract R15_PayoutAmplificationTest is VaultTestBase {
         vm.prank(keeper);
         vault.processWithdrawal(r.idB, new uint32[](0));
         assertTrue(_paid(vault, r.idB), "Bob paid after her");
-        uint256 spread = r.sharesA * vault.withdrawal(r.idA).charge / (r.supply0 - r.sharesA);
         emit log_named_uint("Alice per share (one call)", togetherA);
         emit log_named_uint("Alice per share (alone first)", _perShare(r.idA));
         emit log_named_uint("Bob per share (one call)", togetherB);
         emit log_named_uint("Bob per share (after her)", _perShare(r.idB));
-        emit log_named_uint("Alice's charge spread over the shares left, per share", spread);
         assertEq(_perShare(r.idA), togetherA, "Alice the same either way");
-        assertApproxEqRel(_perShare(r.idB), togetherB + spread, 1e15, "Bob the same plus Alice's charge");
+        assertApproxEqRel(_perShare(r.idB), togetherB, 1e15, "Bob the same either way");
     }
 
     /// Control: the same fall with Alice and Bob staying (no requests). Each holder's value falls by their share.

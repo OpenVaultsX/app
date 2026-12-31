@@ -46,37 +46,37 @@ contract OpenVaultQueue is OpenVaultBase {
             uint256 readyBlock = depositBlock[msg.sender] + _creditBlocks();
             if (block.number <= readyBlock) revert NotReady(readyBlock + 1);
         }
-        (uint256 pOut, uint256 charge) = _quoteRequest(shares, markets, held);
-        id = _record(shares, charge);
+        (uint256 pOut, uint256 notional) = _quoteRequest(shares, markets, held);
+        id = _record(shares);
         // The leader's minimum share counts the shares in the queue as gone (theirs and everyone's).
         if (msg.sender == leader) _requireLeaderShare(0);
-        emit Withdrawn(id, msg.sender, shares, pOut > charge ? pOut - charge : 0, charge);
+        emit Withdrawn(id, msg.sender, shares, pOut);
 
         // A strict round over more than one call is left to `processWithdrawal`: this call's walks already read the
         // whole active set. The caller's list serves this call's round alone (review 14, R14-1).
         bool fits = mode == TradingMode.Agent || _active.length + _trackedSpots.length <= CLOSES_PER_CALL;
         (uint256 paid, bool done) =
-            _settleQueue(id, Settle(fits ? 1 : ON_THE_SIDE, ON_THE_SIDE, fits, held), pOut, markets);
+            _settleQueue(id, Settle(fits ? 1 : ON_THE_SIDE, ON_THE_SIDE, fits, held), pOut, notional, markets);
         // `minAssets` applies to a request paid whole in this call; what waits is paid at the price of the moment it
         // is paid (owner decision 2a).
         if (done && paid < minAssets) revert Slippage(paid, minAssets);
     }
 
     /// @dev A request's reading, in one walk: this call's exit price, which pays what the cash covers, and the
-    ///      request's closing charge per share, fixed now on its part of every position (`_chargePerShare`). Reverts
+    ///      positions and balances the platform's close fee of a payment is charged on (`_closeBase`). Reverts
     ///      for more shares than the caller holds free of the queue, an Agent-mode list that holds no position while
     ///      perps are open (the closing rounds could free nothing for it, and only the overdue stop could pay it;
     ///      review 11 info ii), and a request under the platform's minimum that is not the caller's whole holding.
     function _quoteRequest(uint256 shares, uint32[] calldata markets, bool held)
         internal
-        returns (uint256 pOut, uint256 charge)
+        returns (uint256 pOut, uint256 notional)
     {
         uint256 free = balanceOf(msg.sender) - locked[msg.sender];
         if (shares > free) revert ERC20InsufficientBalance(msg.sender, free, shares);
         Reading memory r = _read();
         (VaultMath.Assets memory a, uint256 exit) = _sync(r);
         pOut = VaultMath.price(exit, a.supply);
-        charge = _chargePerShare(r, a, markets);
+        notional = _closeBase(r);
         if (mode == TradingMode.Agent && !held && r.perpNotional != 0) revert NothingToClose();
         if (VaultMath.valueOf(shares, pOut) < _tunables().minWithdrawal && shares != free) {
             revert BelowMinimum(_tunables().minWithdrawal);
@@ -108,7 +108,7 @@ contract OpenVaultQueue is OpenVaultBase {
         if (id >= nextWithdrawalId) revert UnknownWithdrawal();
         Settle memory s = Settle(ON_THE_SIDE, MAX_PER_CALL, true, false);
         s.held = mode == TradingMode.Agent && _checkMarkets(markets);
-        uint256 pOut;
+        (uint256 pOut, uint256 notional) = (0, 0);
         bool chunked = mode == TradingMode.Strict && _active.length + _trackedSpots.length > CLOSES_PER_CALL;
         bool chunk = chunked && !emergency && (_walk.fraction != 0 || _chunkDue());
         if (chunk) {
@@ -122,8 +122,9 @@ contract OpenVaultQueue is OpenVaultBase {
             _settled(r.core);
             VaultMath.Assets memory a = _assetsOf(r);
             pOut = VaultMath.price(VaultMath.exitValue(a), a.supply);
+            notional = _closeBase(r);
         }
-        _settleQueue(id, s, pOut, markets);
+        _settleQueue(id, s, pOut, notional, markets);
     }
 
     /// @dev Whether a strict vault that closes in chunks is due a new round on the need at the last pricing: the
@@ -158,7 +159,7 @@ contract OpenVaultQueue is OpenVaultBase {
     ///      queue needs, which lands a block later. An Agent-mode round reduces the caller's `markets` (`s.held`: one
     ///      of them holds a position). HyperCore's free USDC is read once for the call. Returns what record `id` was
     ///      paid and whether it is done.
-    function _settleQueue(uint256 id, Settle memory s, uint256 pOut, uint32[] calldata markets)
+    function _settleQueue(uint256 id, Settle memory s, uint256 pOut, uint256 notional, uint32[] calldata markets)
         internal
         returns (uint256 paid, bool done)
     {
@@ -171,9 +172,9 @@ contract OpenVaultQueue is OpenVaultBase {
             due = need > _freeCash(coreFree);
         }
         (uint256 supply0, uint256 cash0) = (totalSupply(), _cash());
-        (paid, done) = _payInOrder(id, due ? s.payWithRound : s.payAlone, pOut);
-        // The rest of the queue at the exit price after the payments (the charges they left raised it): what the
-        // round frees and the funds request asks for.
+        (paid, done) = _payInOrder(id, due ? s.payWithRound : s.payAlone, pOut, notional);
+        // The rest of the queue at the exit price after the payments: what the round frees and the funds request
+        // asks for.
         if (pOut != 0) {
             uint256 exit = VaultMath.valueOf(supply0, pOut);
             uint256 out = cash0 - _cash();

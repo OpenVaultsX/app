@@ -25,8 +25,7 @@ contract VaultMathVectorsTest is Test {
         _blendedEntry();
         _perfFeeShares();
         _referralSplit();
-        _closingCharge();
-        _unitPrice();
+        _closeFee();
         _payableShares();
         _roundFraction();
         _slice();
@@ -163,56 +162,26 @@ contract VaultMathVectorsTest is Test {
         _add("referralSplit", inputs, outputs);
     }
 
-    function _closingCharge() internal {
-        uint256[] memory n1 = new uint256[](2);
-        (n1[0], n1[1]) = (5000e6, 2500e6);
-        uint256[] memory b1 = new uint256[](2);
-        (b1[0], b1[1]) = (200, 50);
-        _chargeCase(n1, b1, 5, 10);
-        _chargeCase(new uint256[](0), new uint256[](0), 0, 0);
-        uint256[] memory n3 = new uint256[](1);
-        n3[0] = 1;
-        uint256[] memory b3 = new uint256[](1);
-        b3[0] = 500;
-        _chargeCase(n3, b3, 20, 100);
+    function _closeFee() internal {
+        _feeCase(5000e6, 10, 1e18, 10e18, 500e6); // 10 bps of a tenth of 5,000: 0.5
+        _feeCase(5000e6, 10, 1e18, 10e18, 100_000); // capped at the payout
+        _feeCase(0, 10, 1e18, 10e18, 500e6); // no positions: nothing
+        _feeCase(5000e6, 0, 1e18, 10e18, 500e6); // no fee rate: nothing
+        _feeCase(5000e6, 10, 1e18, 0, 500e6); // no supply: nothing
         for (uint256 i = 0; i < RANDOM_CASES; i++) {
-            uint256 k = _rand(0, 4);
-            uint256[] memory n = new uint256[](k);
-            uint256[] memory b = new uint256[](k);
-            for (uint256 j = 0; j < k; j++) {
-                n[j] = _rand(0, 1e15);
-                b[j] = _rand(10, 500);
-            }
-            _chargeCase(n, b, uint16(_rand(0, 20)), uint16(_rand(0, 100)));
+            uint256 supply = _rand(1e15, 1e27);
+            _feeCase(_rand(0, 1e15), uint16(_rand(0, 100)), _rand(0, supply), supply, _rand(0, 1e15));
         }
     }
 
-    function _chargeCase(uint256[] memory notionals, uint256[] memory bands, uint16 taker, uint16 close) internal {
-        (uint256 notional, uint256 charge) = VaultMath.closingCharge(notionals, bands, taker, close);
-        string[] memory inputs = new string[](4);
-        (inputs[0], inputs[1], inputs[2], inputs[3]) = (_list(notionals), _list(bands), _u(taker), _u(close));
-        string[] memory outputs = new string[](2);
-        (outputs[0], outputs[1]) = (_u(notional), _u(charge));
-        _add("closingCharge", inputs, outputs);
-    }
-
-    function _unitPrice() internal {
-        _unitCase(10_000e6, 10_000e18, 65e6); // 1 USDC a share less 0.0065
-        _unitCase(10_000e6, 10_000e18, 0);
-        _unitCase(100e6, 10_000e18, 200e6); // the charge is more than the shares are worth: 0
-        _unitCase(0, 1e18, 0);
-        for (uint256 i = 0; i < RANDOM_CASES; i++) {
-            _unitCase(_rand(0, 1e15), _rand(1e15, 1e27), _rand(0, 1e13));
-        }
-    }
-
-    function _unitCase(uint256 exit, uint256 supply, uint256 charge) internal {
-        (uint256 unit, uint256 perShare) = VaultMath.unitPrice(exit, supply, charge);
-        string[] memory inputs = new string[](3);
-        (inputs[0], inputs[1], inputs[2]) = (_u(exit), _u(supply), _u(charge));
-        string[] memory outputs = new string[](2);
-        (outputs[0], outputs[1]) = (_u(unit), _u(perShare));
-        _add("unitPrice", inputs, outputs);
+    function _feeCase(uint256 notional, uint16 bps, uint256 shares, uint256 supply, uint256 payout) internal {
+        uint256 fee = VaultMath.closeFee(notional, bps, shares, supply, payout);
+        string[] memory inputs = new string[](5);
+        (inputs[0], inputs[1], inputs[2], inputs[3], inputs[4]) =
+        (_u(notional), _u(bps), _u(shares), _u(supply), _u(payout));
+        string[] memory outputs = new string[](1);
+        outputs[0] = _u(fee);
+        _add("closeFee", inputs, outputs);
     }
 
     function _payableShares() internal {

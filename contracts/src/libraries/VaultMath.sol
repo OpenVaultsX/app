@@ -137,34 +137,16 @@ library VaultMath {
         toLeader = fee - platform;
     }
 
-    /// @notice The closing charge of the whole account: over the positions and balances `notionals` (USDC, 6
-    ///         decimals; one per market, CoreValuation.closingCharge), each market with its closing band `bands`
-    ///         (bps), the sum of (the market's closing band + the platform's taker fee + the vault's close fee) × the
-    ///         notional: what closing everything is expected to cost the vault. Also the notional together.
-    function closingCharge(uint256[] memory notionals, uint256[] memory bands, uint16 takerBps, uint16 closeBps)
+    /// @notice The platform's close fee on a payment of `shares` out of `supply`: `closeFeeBps` of their part of
+    ///         `notional`, the vault's positions and tracked balances at the payment (USDC, 6 decimals), at most
+    ///         `payout`, what the shares are paid. Nothing with no positions.
+    function closeFee(uint256 notional, uint16 closeFeeBps, uint256 shares, uint256 supply, uint256 payout)
         internal
         pure
-        returns (uint256 notional, uint256 charge)
+        returns (uint256)
     {
-        for (uint256 i = 0; i < notionals.length; i++) {
-            notional += notionals[i];
-            charge += notionals[i] * (bands[i] + takerBps + closeBps) / BPS;
-        }
-    }
-
-    /// @notice The unit price a withdrawal is paid at (USDC per share, 18 decimals): the exit price, `exit` over
-    ///         `supply`, less the closing charge per share, `charge` (the whole account's, `closingCharge`) over
-    ///         `supply`; 0 when the charge is more than the shares are worth. Every share leaving pays its part of
-    ///         closing its part of the positions, whether or not an order goes out for it (swing pricing): the charge
-    ///         stays with the holders. Also that charge per share, `perShare`.
-    function unitPrice(uint256 exit, uint256 supply, uint256 charge)
-        internal
-        pure
-        returns (uint256 unit, uint256 perShare)
-    {
-        uint256 pOut = price(exit, supply);
-        perShare = price(charge, supply);
-        unit = pOut > perShare ? pOut - perShare : 0;
+        if (notional == 0 || closeFeeBps == 0 || supply == 0) return 0;
+        return Math.min(payout, Math.mulDiv(notional * closeFeeBps / BPS, shares, supply));
     }
 
     /// @notice Shares a payment of `cash` USDC covers at unit price `unit` (0 when `unit` is 0): all `unpaid` when

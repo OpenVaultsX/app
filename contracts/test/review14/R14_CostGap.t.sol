@@ -47,10 +47,13 @@ contract R14_CostGapTest is VaultTestBase {
         return nav <= 0 ? 0 : vault.balanceOf(who) * uint256(nav) / vault.totalSupply();
     }
 
-    /// R14-3 (measurement): the round's IOC fills at the band edge (2% under the mark it was priced at). Bob's value
-    /// after Alice is paid against before: the charge (200 + 5 + 10 bps on her slice) covers a 2% fill.
-    function test_R14_3_bandEdgeFillIsCoveredByCharge() public {
+    /// R14-3 (measurement, restated for review 16): the round's IOC fills at the band edge (2% under the mark it was
+    /// priced at). The realised cost of the fill is every holder's pro rata, the leaver's waiting shares included:
+    /// Bob loses his share of it and no more.
+    function test_R14_3_bandEdgeFillIsBorneProRata() public {
         uint256 bob0 = _value(bob);
+        uint256 bobShares = vault.balanceOf(bob);
+        uint256 supply0 = vault.totalSupply();
         int64 size0 = _szi();
         uint256 shares = vault.balanceOf(alice);
         vm.prank(alice);
@@ -68,11 +71,13 @@ contract R14_CostGapTest is VaultTestBase {
         emit log_named_uint("notional closed (USDC)", closed);
         emit log_named_uint("Bob before", bob0);
         emit log_named_uint("Bob after", bob1);
-        assertGe(bob1 + 1, bob0, "a band-edge fill is covered");
+        uint256 cost = closed * 2 / 100;
+        emit log_named_uint("the fill's cost (2% of what closed)", cost);
+        assertApproxEqRel(bob0 - bob1, cost * bobShares / supply0, 0.15e18, "Bob bears his share of the fill");
     }
 
     /// R14-4 regression: the book is 3% under the mark in the landing block (past the 2% band, no fill) and stays
-    /// there. The next round closes at 24.25 and Alice is paid at the exit price of that call less her charge: she
+    /// there. The next round closes at 24.25 and Alice is paid at the exit price of that call less the close fee: she
     /// bears the fall as a holder would, the stayers no more than had she stayed.
     function test_R14_4_fallingMarketDuringRoundsIsBorneByTheLeaver() public {
         uint256 bob0 = _value(bob);
@@ -82,7 +87,7 @@ contract R14_CostGapTest is VaultTestBase {
         (, uint256 quote0) = vault.quotePrices();
         vm.prank(alice);
         uint256 id = vault.withdraw(shares, 0, new uint32[](0));
-        uint256 atRequest = shares * (quote0 - vault.withdrawal(id).charge) / 1e30;
+        uint256 atRequest = shares * quote0 / 1e30;
         uint64 px1 = PX0 * 97 / 100;
         _setPx(px1);
         _nextBlocks(1);
@@ -93,14 +98,15 @@ contract R14_CostGapTest is VaultTestBase {
         uint256 fall = uint256(uint64(size0)) * PX0 * 3 / 100;
         uint256 bobShareOfFall = fall * vault.balanceOf(bob) / supply0;
         uint256 aliceShareOfFall = fall * shares / supply0;
-        emit log_named_uint("Alice at the request's price less her charge", atRequest);
+        emit log_named_uint("Alice at the request's price", atRequest);
         emit log_named_uint("Alice paid (at the price when paid)", paid);
         emit log_named_uint("Alice's share of the 3% fall as a holder", aliceShareOfFall);
         emit log_named_uint("Bob's loss", bob0 - bob1);
         emit log_named_uint("Bob's loss had Alice stayed", bobShareOfFall);
         assertLt(paid, atRequest, "paid less than at the request: the fall is hers");
         assertApproxEqRel(atRequest - paid, aliceShareOfFall, 0.1e18, "her share of the fall as a holder");
-        assertLe(bob0 - bob1, bobShareOfFall + 1e6, "Bob loses no more than had she stayed");
+        // (Plus his share of the round's taker fee at 24.25.)
+        assertApproxEqRel(bob0 - bob1, bobShareOfFall, 1e16, "Bob loses what he would have had she stayed");
     }
 
     /// R14-4, the other side: the price rises between the request and the payment. Alice is paid at the price when
@@ -110,7 +116,7 @@ contract R14_CostGapTest is VaultTestBase {
         (, uint256 quote0) = vault.quotePrices();
         vm.prank(alice);
         uint256 id = vault.withdraw(shares, 0, new uint32[](0));
-        uint256 atRequest = shares * (quote0 - vault.withdrawal(id).charge) / 1e30;
+        uint256 atRequest = shares * quote0 / 1e30;
         _setPx(PX0 * 103 / 100);
         _nextBlocks(1);
         assertTrue(_processUntilPaid(vault, id, new uint32[](0), 10), "paid");

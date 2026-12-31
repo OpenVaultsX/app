@@ -871,11 +871,10 @@ contract StrictRandomHandler is Test {
         c.roundDue = fraction != 0 || block.number > vault.lastRoundBlock() + factory.tunables().coreCreditBlocks;
         try vault.quotePrices() returns (uint256 d, uint256 w) {
             (c.quoteDeposit, c.quoteWithdraw) = (d, w);
-            uint256 gross = Math.mulDiv(vault.lockedShares(), w, PRICE_SCALE);
-            uint256 charge = vault.queuedCharge();
+            uint256 need = Math.mulDiv(vault.lockedShares(), w, PRICE_SCALE);
             uint256 free =
                 _cash() + _coreFree() + (vault.pendingToCoreBlock() == block.number ? vault.pendingToCore() : 0);
-            c.shortBefore = fraction != 0 || (gross > charge ? gross - charge : 0) > free;
+            c.shortBefore = fraction != 0 || need > free;
         } catch {}
         if (c.outsider) c.balancesBefore = _balancesHash();
         c.trackedBefore = _trackedMask();
@@ -948,8 +947,8 @@ contract StrictRandomHandler is Test {
     function _onWithdrawn(Vm.Log memory log) internal {
         uint256 id = uint256(log.topics[1]);
         (uint256 shares, uint256 unit) = abi.decode(log.data, (uint256, uint256));
-        // I2: the unit price quoted is the exit side less the charge per share, never above the exit quote; nothing
-        // leaves the vault at a request (the shares stay locked in the owner's balance and in the supply).
+        // I2: the price quoted is the exit side, never above the exit quote; nothing leaves the vault at a request
+        // (the shares stay locked in the owner's balance and in the supply).
         if (unit > c.quoteWithdraw + 1) _fail("withdrawal quoted above the exit price");
         ids.push(id);
         _ghost(id, address(uint160(uint256(log.topics[2]))), shares, unit);
@@ -988,22 +987,25 @@ contract StrictRandomHandler is Test {
     function _onPaid(Vm.Log memory log) internal {
         uint256 id = uint256(log.topics[1]);
         address owner = address(uint160(uint256(log.topics[2])));
-        (uint256 shares, uint256 assets, bool done) = abi.decode(log.data, (uint256, uint256, bool));
-        c.paid += assets;
+        (uint256 shares, uint256 assets, uint256 fee, bool done) =
+            abi.decode(log.data, (uint256, uint256, uint256, bool));
+        // What left the vault: the owner's part and the platform's close fee (to the FeeRouter).
+        c.paid += assets + fee;
         c.burned += shares;
         paidGhost += assets;
         WGhost storage g = wg[id];
         if (g.owner != address(0) && owner != g.owner) _fail("paid to someone else than the withdrawer");
-        // I2: a payment is for something and at the call's price: the shares at the exit price before the call
-        // (the unit price is under it by the closing charge per share, and the performance fee comes off them).
+        // I2: a payment is for something and at the call's price: the shares at the exit price before the call (the
+        // performance fee comes off the shares, the close fee off the payout).
         uint256 worth = Math.mulDiv(shares, c.quoteWithdraw, PRICE_SCALE);
-        // A remainder worth less than a unit of USDC at the record's unit price is closed for nothing (by design).
-        uint256 charge = vault.withdrawal(id).charge;
-        uint256 unit = c.quoteWithdraw > charge ? c.quoteWithdraw - charge : 0;
-        bool dust = done && Math.mulDiv(shares, unit, PRICE_SCALE) <= 1;
+        // A remainder worth less than a unit of USDC is closed for nothing (by design).
+        bool dust = done && worth <= 1;
         if (shares == 0 || (assets == 0 && !dust)) _fail("a withdrawal was paid nothing");
-        if (assets > worth + 1) _fail("a withdrawal was paid above the exit price");
-        chargesCollected += worth > assets ? worth - assets : 0;
+        if (assets + fee > worth + 1) _fail("a withdrawal was paid above the exit price");
+        // The close fee is at most the payout, never more than `closeFeeBps` of the shares' part of a position
+        // worth at most MAX_LEVERAGE_X times the vault (the campaign's leverage cap).
+        if (fee > Math.mulDiv(worth, uint256(vault.closeFeeBps()) * 60, BPS) + 1) _fail("close fee over the cap");
+        chargesCollected += worth > assets + fee ? worth - assets - fee : 0;
         g.received += assets;
         g.paidShares += shares;
         if (g.paidShares > g.shares) _fail("a withdrawal was paid more shares than it locked");

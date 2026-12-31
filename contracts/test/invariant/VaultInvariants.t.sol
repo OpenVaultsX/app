@@ -79,6 +79,7 @@ contract VaultHandler is Test {
     ///      fills cost the NAV (the fall of the NAV over the blocks their orders land in, fees and price; the rounds
     ///      free cash for the queue as a whole, so the two are compared in total): a design property, reported.
     uint256 public totalCloseFees;
+    uint256 internal closeFeesPaid;
     uint256 public totalCloseCost;
     /// @dev Set if a payment was above the call's exit price or for nothing, a record closed with shares left or
     ///      left open with none, or the record disagrees with the `WithdrawalPaid` events.
@@ -128,8 +129,8 @@ contract VaultHandler is Test {
     uint256 public rotations;
 
     bytes32 internal constant DEPOSITED = keccak256("Deposited(address,uint256,uint256,uint256)");
-    bytes32 internal constant WITHDRAWN = keccak256("Withdrawn(uint256,address,uint256,uint256,uint256)");
-    bytes32 internal constant PAID = keccak256("WithdrawalPaid(uint256,address,uint256,uint256,bool)");
+    bytes32 internal constant WITHDRAWN = keccak256("Withdrawn(uint256,address,uint256,uint256)");
+    bytes32 internal constant PAID = keccak256("WithdrawalPaid(uint256,address,uint256,uint256,uint256,bool)");
 
     constructor(
         OpenVault vault_,
@@ -441,7 +442,7 @@ contract VaultHandler is Test {
         for (uint256 i = 0; i < logs.length; i++) {
             if (logs[i].emitter != address(vault) || logs[i].topics[0] != WITHDRAWN) continue;
             uint256 id = uint256(logs[i].topics[1]);
-            (uint256 shares, uint256 unit,) = abi.decode(logs[i].data, (uint256, uint256, uint256));
+            (uint256 shares, uint256 unit) = abi.decode(logs[i].data, (uint256, uint256));
             if (unit > exitBeforeCall + 1) overpaid = true;
             requestShares[id] = shares;
             requestUnit[id] = unit;
@@ -451,32 +452,33 @@ contract VaultHandler is Test {
     }
 
     /// @dev Payments (`WithdrawalPaid`): each for something, never above the shares at the exit price before the call
-    ///      (the unit price is the exit price less the closing charge per share, and the performance fee comes off
-    ///      the shares), in request order (every earlier record done first), the record agreeing with the events and
-    ///      `done` with it. Returns what the payments held back for the others (the shares at the share price less
-    ///      what they got: their only allowed gain), and books the NAV.
+    ///      (the performance fee comes off the shares, the platform's close fee off the payout, to the FeeRouter),
+    ///      in request order (every earlier record done first), the record agreeing with the events and `done` with
+    ///      it. Returns what the payments held back for the others (the shares at the share price less what left:
+    ///      their only allowed gain), and books the NAV.
     function _readPayouts(Vm.Log[] memory logs) internal returns (uint256 held) {
         for (uint256 i = 0; i < logs.length; i++) {
             if (logs[i].emitter != address(vault) || logs[i].topics[0] != PAID) continue;
             uint256 id = uint256(logs[i].topics[1]);
-            (uint256 shares, uint256 assets, bool done) = abi.decode(logs[i].data, (uint256, uint256, bool));
+            (uint256 shares, uint256 assets, uint256 fee, bool done) =
+                abi.decode(logs[i].data, (uint256, uint256, uint256, bool));
             uint256 worth = shares * exitBeforeCall / 1e30;
             Withdrawal memory w = vault.withdrawal(id);
-            // A remainder worth less than a unit of USDC at the record's unit price is closed for nothing (by design).
-            uint256 unit = exitBeforeCall > w.charge ? exitBeforeCall - w.charge : 0;
-            bool dust = done && shares * unit / 1e30 <= 1;
-            if (shares == 0 || (assets == 0 && !dust) || assets > worth + 1) payoutMismatch = true;
+            // A remainder worth less than a unit of USDC is closed for nothing (by design).
+            bool dust = done && worth <= 1;
+            if (shares == 0 || (assets == 0 && !dust) || assets + fee > worth + 1) payoutMismatch = true;
             paidShares[id] += shares;
             receivedAssets[id] += assets;
+            closeFeesPaid += fee;
             if (w.paidShares != paidShares[id] || w.paidAssets != receivedAssets[id] || paidShares[id] > w.shares) {
                 payoutMismatch = true;
             }
             if (done != (w.paidShares == w.shares)) payoutMismatch = true;
             uint256 atMark = shares * priceBeforeCall / 1e30;
-            held += (atMark > assets ? atMark - assets : 0) + 1;
-            totalCloseFees += worth > assets ? worth - assets : 0;
-            expectedNav -= int256(assets);
-            paidTotal += assets;
+            held += (atMark > assets + fee ? atMark - assets - fee : 0) + 1;
+            totalCloseFees += fee;
+            expectedNav -= int256(assets + fee);
+            paidTotal += assets + fee;
             // Every earlier withdrawal was done before this one got anything.
             for (uint256 j = 0; j < id; j++) {
                 if (!_isPaid(j)) paidOutOfOrder = true;
@@ -706,11 +708,10 @@ contract VaultHandler is Test {
         uint256 free =
             (spot.total > spot.hold ? spot.total - spot.hold : 0) / 100 + PrecompileLib.withdrawable(address(vault));
         if (vault.pendingToCoreBlock() == block.number) free += vault.pendingToCore();
-        // The contract's rule: the head's remaining shares at the exit price now less its charge per share, beyond
-        // the free USDC; a unit price of 0 (the charge above the price) counts as unpayable.
+        // The contract's rule: the head's remaining shares at the exit price now beyond the free USDC, or a vault
+        // worth nothing at the exit side; never for a fee.
         (, uint256 pOut) = vault.quotePrices();
-        uint256 unit = pOut > w.charge ? pOut - w.charge : 0;
-        return unit == 0 || unpaid * unit / 1e30 > _cash() + free;
+        return pOut == 0 || unpaid * pOut / 1e30 > _cash() + free;
     }
 
     /// @dev The vault's USDC on HyperEVM without payouts held for their owners.
@@ -1026,7 +1027,7 @@ contract VaultHandler is Test {
             bytes32 sig = logs[i].topics[0];
             if (sig == PAID) {
                 address owner = address(uint160(uint256(logs[i].topics[2])));
-                (uint256 shares,,) = abi.decode(logs[i].data, (uint256, uint256, bool));
+                (uint256 shares,,,) = abi.decode(logs[i].data, (uint256, uint256, uint256, bool));
                 uint256 entry = vault.entryPrice(owner);
                 uint256 px = exitBeforeCall;
                 if (owner != leader && owner != feeRouter && px > entry) {

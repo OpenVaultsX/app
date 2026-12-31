@@ -99,8 +99,8 @@ contract OpenVaultStop is OpenVaultBase {
         if (unpaid == 0 || block.timestamp < head.requestedAt + WITHDRAWAL_GRACE) return false;
         VaultMath.Assets memory a = _assetsOf(_read());
         uint256 pOut = VaultMath.price(VaultMath.exitValue(a), a.supply);
-        uint256 unit = pOut > head.charge ? pOut - head.charge : 0;
-        return unit == 0 || VaultMath.valueOf(unpaid, unit) > _freeCash();
+        // Worth nothing at the exit side, or the head's shares beyond the free USDC: never for a fee.
+        return pOut == 0 || VaultMath.valueOf(unpaid, pOut) > _freeCash();
     }
 
     /// @dev See OpenVault.emergencyClose.

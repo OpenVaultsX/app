@@ -173,12 +173,12 @@ contract OpenVault is OpenVaultBase, IOpenVaultCore {
     /// @notice Locks `shares` of the caller in the withdrawal queue (ERC-7540-style, paid at fulfilment): they stay in
     ///         the caller's balance (`locked`) and in the supply, cannot be withdrawn again, and are paid in request
     ///         order, as many as the USDC on HyperEVM covers in each call that prices the vault (a deposit, a
-    ///         withdrawal, anyone's `processWithdrawal`), at that call's unit price: the exit price (held perps valued
-    ///         at the side worse for a leaver, longs at the lower of mark and oracle, shorts at the higher, without
-    ///         the tracked token value no sale can take; `quotePrices`) less the closing charge per share (on every
-    ///         position and balance, each market's closing band, `VaultFactory.closeBps`, + the platform's taker fee
-    ///         + `closeFeeBps`; swing pricing: what closing a share's part is expected to cost the holders who stay,
-    ///         paid whether or not an order goes out for it). Of the shares paid, `performanceFeeBps` of the gain
+    ///         withdrawal, anyone's `processWithdrawal`), at that call's exit price (held perps valued at the side
+    ///         worse for a leaver, longs at the lower of mark and oracle, shorts at the higher, without the tracked
+    ///         token value no sale can take; `quotePrices`), less the platform's close fee: `closeFeeBps` of the paid
+    ///         shares' part of the positions and tracked balances at the payment, at most the payout, sent to the
+    ///         FeeRouter (nothing with no positions). What the closing rounds' fills cost or earn is the account's,
+    ///         every holder's pro rata, the queued shares' included. Of the shares paid, `performanceFeeBps` of the gain
     ///         above the caller's entry price (`entryPrice`) goes to the leader and the platform as shares, as on
     ///         Hyperliquid's vaults; the rest are burned and their worth sent (`WithdrawalPaid`). Nothing is fixed at
     ///         the request: a move of the vault while shares wait is theirs as any holder's; no cancellation. An

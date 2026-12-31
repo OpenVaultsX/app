@@ -52,7 +52,6 @@ contract A1_LargeLeaverThinMarketTest is VaultTestBase {
         uint256 notional0;
         uint256 shares;
         uint256 id;
-        uint256 charge;
         uint256 extraCost;
         uint256 rounds;
         uint64 px;
@@ -69,7 +68,6 @@ contract A1_LargeLeaverThinMarketTest is VaultTestBase {
         r.shares = vault.balanceOf(alice);
         vm.prank(alice);
         r.id = vault.withdraw(r.shares, 0, new uint32[](0));
-        r.charge = r.shares * vault.withdrawal(r.id).charge / 1e30;
         r.px = PX0;
         for (; r.rounds < 12 && !_paid(vault, r.id); r.rounds++) {
             // The round's orders land against a book 2% under the mark: a fill at the band's edge, 2% worse than
@@ -89,17 +87,14 @@ contract A1_LargeLeaverThinMarketTest is VaultTestBase {
         _check(r);
     }
 
-    /// The market's fall and the fills' extra cost are everyone's, pro rata, while the leaver's shares wait; her
-    /// charge covers the extra cost as far as it goes. The stayers lose no more than their share of all that.
+    /// The fills' extra cost is everyone's, pro rata, while the leaver's shares wait (no charge covers it: review 16).
+    /// The stayers lose no more than their share of it; the leaver bears hers through the price she is paid at.
     function _check(Run memory r) internal {
         uint256 fall = uint256(uint64(PrecompileLib.position(address(vault), HYPE_PERP).szi)) * (PX0 - r.px);
-        uint256 uncovered = r.extraCost > r.charge ? r.extraCost - r.charge : 0;
-        uint256 loss = fall + uncovered;
+        uint256 loss = fall + r.extraCost;
         emit log_named_uint("rounds", r.rounds);
         emit log_named_uint("Alice paid", vault.withdrawal(r.id).paidAssets);
-        emit log_named_uint("her charge", r.charge);
         emit log_named_uint("extra cost of the band-edge fills", r.extraCost);
-        emit log_named_uint("not covered by the charge", uncovered);
         emit log_named_uint("Bob before", r.bob0);
         emit log_named_uint("Bob after", _value(bob));
         emit log_named_uint("leader before", r.leader0);

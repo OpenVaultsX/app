@@ -104,7 +104,7 @@ contract WithdrawalClosingTest is VaultTestBase {
 
     /// @notice The band is the market's (the platform's `closeBps`), not the leaver's: at 2% the sell (25.75 x 0.98 =
     ///         25.235) sits above the 25 book and nothing fills; with the market's band set to 4% (24.72) the next
-    ///         round fills. The charge follows the market's band at the request.
+    ///         round fills. The band is the rounds' price limit alone: a new request pays no more for it.
     function test_marketBandDecidesTheFill() public {
         _useMostMargin(true);
         uint32[] memory markets = _markets(HYPE_PERP);
@@ -120,7 +120,7 @@ contract WithdrawalClosingTest is VaultTestBase {
         assertLt(_szi(HYPE_PERP), 30_000, "4%: filled");
         assertTrue(_processUntilPaid(vault, id, markets, 4), "paid");
 
-        // A new request is charged at the market's band now.
+        // A new request pays the platform's close fee on its slice, whatever the band.
         uint256 shares = _deposit(vault, bob, 1000e6);
         _nextBlocks(_creditBlocks() + 1);
         uint256 gross = shares * vault.sharePrice() / 1e30;
@@ -128,7 +128,7 @@ contract WithdrawalClosingTest is VaultTestBase {
         vm.prank(bob);
         id = vault.withdraw(shares, 0, markets);
         assertTrue(_processUntilPaid(vault, id, markets, 6), "paid");
-        assertApproxEqRel(_paidAssets(vault, id), gross - notional * (400 + 5 + 10) / 10_000, 3e15, "charged at 4%");
+        assertApproxEqRel(_paidAssets(vault, id), gross - notional * 10 / 10_000, 3e15, "the fee, not the band");
     }
 
     function test_shortIsClosedByBuying() public {
@@ -239,8 +239,8 @@ contract WithdrawalClosingTest is VaultTestBase {
         // are paid, no floor).
         deal(address(usdc), address(vault), 20_000e6);
         uint256 gross = aliceShares * vault.sharePrice() / 1e30;
-        // Alice's share of 7500 USD of HYPE, at her 2% band + the 0.05% taker + 0.1% close fee.
-        uint256 fee = 7500e6 * aliceShares / vault.totalSupply() * (CLOSE_BPS + 15) / 10_000;
+        // The platform's close fee: 0.1% of Alice's share of 7500 USD of HYPE.
+        uint256 fee = 7500e6 * aliceShares / vault.totalSupply() * 10 / 10_000;
 
         vm.prank(alice);
         vm.expectRevert();

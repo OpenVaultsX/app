@@ -92,9 +92,6 @@ contract VaultFactory is Ownable2Step, ISpotAllowlist, IClosingBands {
     ///      (a full exit is never refused). Default 10 USDC.
     uint32 public constant MIN_MIN_WITHDRAWAL = 1e6;
     uint32 public constant MAX_MIN_WITHDRAWAL = 100e6;
-    /// @dev Taker fee a withdrawer pays on its closes (part of the fixed closing charge): Hyperliquid's base taker fee is 4.5 bps (rounded to 5); 0
-    ///      allows a fee-free promotion; 20 bps covers a fee schedule raised four times over. Default 5.
-    uint16 public constant MAX_TAKER_FEE_BPS = 20;
     /// @dev Longest validity of a strict-mode trading key: at least a day so the site's key is usable; at most 180
     ///      days, Hyperliquid's own API-wallet limit (knowledge X14). Default 180 days.
     uint32 public constant MIN_MAX_TRADER_TTL = 1 days;
@@ -108,6 +105,8 @@ contract VaultFactory is Ownable2Step, ISpotAllowlist, IClosingBands {
     /// @dev Strict mode: highest platform fee on a market order's notional (0.1%), on top of Hyperliquid's own fees
     ///      and in place of the builder fee API vaults pay (knowledge V10: at most 0.1% on perps there too). Default
     ///      from the deploy (1 = 0.01%).
+    /// @dev Bound of `tunables.takerFeeBps` (the round fee rate).
+    uint16 public constant MAX_TAKER_FEE_BPS = 20;
     uint16 public constant MAX_PLATFORM_TRADE_FEE_BPS = 10;
     /// @dev Closing band of a market (`closeBps`, the default in `tunables`): the price band of a closing round's
     ///      reduce-only IOCs on it and the slippage part of a withdrawal's fixed charge on its share of it. At least
@@ -246,7 +245,7 @@ contract VaultFactory is Ownable2Step, ISpotAllowlist, IClosingBands {
             maxTraderTtl: MAX_MAX_TRADER_TTL,
             coreCreditBlocks: 10,
             platformTradeFeeBps: platformTradeFeeBps_,
-            closeBps: 50
+            closeBps: 30
         });
         emit TunablesSet(_tunables);
     }

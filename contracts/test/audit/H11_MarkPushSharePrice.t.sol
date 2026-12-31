@@ -384,15 +384,10 @@ contract H11MarkPushSharePriceTest is VaultTestBase {
         assertTrue(_paid(vault, id));
         uint256 got = usdc.balanceOf(second) - before;
 
-        // The leaver is paid at the oracle less the fixed closing charge (2% band + 5 bps taker + the vault's close
-        // fee, none here, on the fifth closed); the sale at 25.25 earned 14 USDC more, and the charge, both of which
-        // the stayers keep (less the exchange's fee on the sale). (The slice is priced at the close's reference, the
-        // higher of mark and oracle: the pushed mark.)
-        uint256 charge = uint256(uint64(size)) / 5 * _markRaw(10_100) * (CLOSE_BPS + 5 + vault.closeFeeBps()) / 10_000;
-        assertApproxEqRel(got + charge, fairSecond, 0.003e18, "paid at the fair price less the charge, when paid");
-        assertApproxEqAbs(
-            uint256(vault.netAssets()), nav0 - fairSecond + 14e6 + charge, 5e6, "the sale's 14 and the charge stay"
-        );
+        // The leaver is paid at the oracle (the vault's close fee is 0 here); the sale at 25.25 earned 14 USDC more,
+        // which the stayers keep (less the exchange's fee on the sale).
+        assertApproxEqRel(got, fairSecond, 0.003e18, "paid at the fair price, when paid");
+        assertApproxEqAbs(uint256(vault.netAssets()), nav0 - fairSecond + 14e6, 5e6, "the sale's 14 stays");
         assertGe(_worth(vault, aliceShares), fairAlice, "alice keeps at least her worth");
     }
 }

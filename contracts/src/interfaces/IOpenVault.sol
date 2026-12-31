@@ -14,9 +14,9 @@ interface IOpenVault {
     /// @notice Shares minted for a deposit (`assets` after the platform fee) at `price`.
     event Deposited(address indexed user, uint256 assets, uint256 shares, uint256 price);
     /// @notice `shares` of `user` locked in the withdrawal queue as record `id`, to be paid in request order at the
-    ///         exit price of the moment of payment less `charge`, the closing charge per share fixed now (USDC per
-    ///         share, 18 decimals); `unitPrice` is that unit price now, an estimate of what they will get.
-    event Withdrawn(uint256 indexed id, address indexed user, uint256 shares, uint256 unitPrice, uint256 charge);
+    ///         exit price of the moment of payment less the platform's close fee; `price` is the exit price now (USDC
+    ///         per share, 18 decimals), an estimate of what they will get.
+    event Withdrawn(uint256 indexed id, address indexed user, uint256 shares, uint256 price);
     /// @notice After a stop, `notional` (USDC) of untracked spot token `token` was offered on its book.
     event UntrackedSpotSold(address indexed caller, uint64 indexed token, uint256 notional);
     /// @notice A closing round went out: reduce-only IOCs for `fraction` (FRACTION_ONE = all) of every position and
@@ -29,9 +29,12 @@ interface IOpenVault {
     event PaymentHeld(address indexed owner, uint256 amount);
     /// @notice `owner` claimed `amount` of what was held for them (`claimHeld`), sent to `to`.
     event HeldClaimed(address indexed owner, address indexed to, uint256 amount);
-    /// @notice `shares` of withdrawal `id` paid: burned and `assets` USDC sent to `user` (the shares at the unit price
-    ///         of this call, after the performance fee on them); `done` once none of the record's shares are left.
-    event WithdrawalPaid(uint256 indexed id, address indexed user, uint256 shares, uint256 assets, bool done);
+    /// @notice `shares` of withdrawal `id` paid: `assets` USDC sent to `user` (the shares at the exit price of this
+    ///         call, after the performance fee on them and the platform's close fee, `fee`, sent to the FeeRouter),
+    ///         the rest burned; `done` once none of the record's shares are left.
+    event WithdrawalPaid(
+        uint256 indexed id, address indexed user, uint256 shares, uint256 assets, uint256 fee, bool done
+    );
     event CoreFundsRequested(address indexed caller, uint64 usd);
     /// @notice `user`'s withdrawal paid the performance fee on their gain: shares moved to the leader and the platform
     ///         (`platformShares` after the referrer's part, see ReferralSharesPaid), at its exit `price`.
@@ -175,8 +178,8 @@ interface IPlatformTunables {
     function tunables() external view returns (PlatformTunables memory);
 }
 
-/// @notice The closing band of each market, kept by the VaultFactory: the price band of a closing round's orders on
-///         it and the slippage part of a withdrawal's charge on its share of it.
+/// @notice The closing band of each market, kept by the VaultFactory: the price band of a closing round's reduce-only
+///         IOCs on it (the limit off the mark).
 interface IClosingBands {
     /// @return Basis points; the platform's default for a market the owner has not set one for.
     function closeBps(uint32 asset) external view returns (uint16);

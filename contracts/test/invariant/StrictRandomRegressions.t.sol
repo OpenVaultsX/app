@@ -134,7 +134,9 @@ contract StrictRandomRegressionsTest is StrictRandomBase {
         assertEq(vault.lockedShares(), 0, "nothing owed");
         assertEq(vault.balanceOf(leader), 0, "everyone left");
         assertEq(PrecompileLib.spotBalance(address(vault), token).total, 20_000_000, "the dust stays on HyperCore");
-        assertLt(usdc.balanceOf(address(vault)), 10, "no USDC left behind");
+        // What is left on HyperEVM is dust of the payments' rounding (a thousandth of a USDC), the dead shares' of
+        // creation now: every leaver was paid in full at the price.
+        assertLt(usdc.balanceOf(address(vault)), 2000, "only rounding dust left behind");
     }
 
     /// @notice Control for the fix above: a tracked balance whose whole lots reach the minimum is priced to the leaver

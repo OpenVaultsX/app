@@ -172,7 +172,8 @@ struct VaultParams {
 struct PlatformTunables {
     /// @dev Smallest deposit or withdrawal (USDC, 6 decimals), unless the withdrawal takes all of the holder's shares.
     uint32 minWithdrawal;
-    /// @dev Taker fee a withdrawer pays on their share of the positions (part of the fixed closing charge).
+    /// @dev Hyperliquid's taker fee (bps): the round fee a queued payment pays the vault, on the stayers' part of the
+    ///      positions, once a closing round went out for it after its request (OpenVaultBase._payRecord).
     uint16 takerFeeBps;
     /// @dev Longest a strict-mode trading key may be valid when the leader sets it (seconds).
     uint32 maxTraderTtl;
@@ -270,7 +271,6 @@ struct Withdrawal {
     uint128 shares;
     uint128 paidShares;
     uint128 paidAssets;
-    uint128 charge;
 }
 
 /// @notice Snapshot returned to the frontend in one call.

@@ -68,8 +68,9 @@ contract LeaderStrictAttackTest is VaultTestBase {
         uint256 aliceShares = 500e6 * 1e30 / vault.sharePrice();
         uint256 gross = aliceShares * vault.sharePrice() / 1e30;
         uint256 notional = _notional(vault, aliceShares);
-        // The fixed closing charge: her 2% band + 5 bps taker + the 1% close fee on her share, at most her gross.
-        uint256 charge = Math.min(notional * (CLOSE_BPS + factory.tunables().takerFeeBps + 100) / 10_000, gross);
+        // The platform's close fee: 1% (the factory cap) on her share of the positions at the payment, at most her
+        // gross; the rounds close some of it before she is paid, so a little less.
+        uint256 charge = Math.min(notional * 100 / 10_000, gross);
         uint32[] memory markets = _markets(vault);
         vm.prank(alice);
         uint256 id = vault.withdraw(aliceShares, 0, markets);
@@ -77,7 +78,7 @@ contract LeaderStrictAttackTest is VaultTestBase {
         uint256 owed = vault.withdrawal(id).paidAssets;
         emit log_named_uint("alice gross 500, paid (USDC)", owed);
         // (The exit price moves a little with the rounds' fills between the request and the payment.)
-        assertApproxEqRel(owed, gross - charge, 2e16, "her own share's closing charge, nothing more");
+        assertApproxEqRel(owed, gross - charge, 2e16, "the close fee on her own share, nothing more");
     }
 
     /// @notice F2 fixed: a strict vault cannot count, nor move USDC to, a HIP-3 dex it has no market on.

@@ -129,7 +129,7 @@ contract OpenVaultHolders is OpenVaultBase {
         // (the closing rounds freed it there; asked now, before anyone trades it away), and the rest becomes margin
         // (nothing goes over in the block USDC was asked back).
         uint256 pOut = VaultMath.price(exit, a.supply);
-        _payInOrder(type(uint256).max, ON_THE_SIDE, pOut);
+        _payInOrder(type(uint256).max, DEPOSIT_SIDE, pOut, _closeBase(r));
         uint256 need = _need(pOut);
         _requestFunds(need, false);
         _deployIdle(r.core, need);

@@ -9,12 +9,12 @@ import {IOpenVault} from "../../src/interfaces/IOpenVault.sol";
 import {TradingMode, VaultParams} from "../../src/types/VaultTypes.sol";
 import {VaultTestBase} from "../utils/VaultTestBase.sol";
 
-/// @notice Review 3: `_walk` (RoundWalk, slot 72 of OpenVaultBase) is written by OpenVaultQueue (through
+/// @notice Review 3: `_walk` (RoundWalk, slot 71 of OpenVaultBase) is written by OpenVaultQueue (through
 ///         CoreOrders.closeRound), read by OpenVaultStop (`prune` refuses while it is set) and by OpenVault itself
 ///         (`openRound`): all four contracts must agree on the slot. Reads the raw slot while a round is partly sent
 ///         and after it is out.
 contract R3WalkSlotTest is VaultTestBase {
-    uint256 internal constant WALK_SLOT = 72;
+    uint256 internal constant WALK_SLOT = 71;
 
     function test_R3_walkLivesInItsSlotForEveryModule() public {
         PrecompileLib.PerpAssetInfo memory info = PrecompileLib.PerpAssetInfo({

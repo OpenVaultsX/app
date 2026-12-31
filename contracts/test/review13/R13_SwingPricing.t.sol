@@ -8,11 +8,11 @@ import {OpenVault} from "../../src/OpenVault.sol";
 import {TradingMode, VaultParams, Withdrawal} from "../../src/types/VaultTypes.sol";
 import {VaultTestBase} from "../utils/VaultTestBase.sol";
 
-/// @notice Review 13 (R13-1, R13-2, R13-3) under swing pricing: the three review rounds found holes in one place, which
-///         order moved the position while a withdrawal's closes were out. Now no payout reads a fill: a withdrawal's
-///         amount is fixed at the request (the exit price less the closing charge) and paid exactly, whatever the
-///         leader orders before, during or after the round. The leader's hindsight touch, the touch to pay and the
-///         unrecorded same-block order change nothing for the leaver or the stayers beyond the leader's own trade.
+/// @notice Review 13 (R13-1, R13-2, R13-3) under pay at fulfilment: the three review rounds found holes in one place,
+///         which order moved the position while a withdrawal's closes were out. Now no payout reads a fill: a
+///         withdrawal's shares are paid at the exit price of the paying call less the platform's close fee, whatever
+///         the leader orders before, during or after the round. The leader's hindsight touch, the touch to pay and
+///         the unrecorded same-block order change nothing for the leaver or the stayers beyond the leader's own trade.
 ///         Setup as the R13 PoCs: leader 9,000 + Bob 10,000 + Alice 10,000, long HYPE at 25 with the margin in use.
 contract R13_SwingPricingTest is VaultTestBase {
     OpenVault internal vault;
@@ -49,8 +49,9 @@ contract R13_SwingPricingTest is VaultTestBase {
     }
 
     /// Alice leaves; her round's close fills; the price then falls 1.5% inside the window and the leader sends the
-    /// R13-1 touch (a reduce-only GTC that cannot fill). She is paid at the exit price of the paying call less her
-    /// charge, the same with the touch as without it (a resting order moves no price); the fall is hers as a holder's.
+    /// R13-1 touch (a reduce-only GTC that cannot fill). She is paid at the exit price of the paying call less the
+    /// close fee, the same with the touch as without it (a resting order moves no price); the fall is hers as a
+    /// holder's.
     function test_R13_1_hindsightTouchChangesNothing() public {
         int64 _sizeBefore = _szi();
         uint256 shares = vault.balanceOf(alice);
@@ -70,21 +71,21 @@ contract R13_SwingPricingTest is VaultTestBase {
         vault.placeOrder(HYPE_PERP, false, uint64(px) * 1e4 * 1009 / 1000, 1e8, true, 2, 0); // the touch: rests above
         _nextBlocks(_creditBlocks());
         assertTrue(_processUntilPaid(vault, id, new uint32[](0), 6), "paid");
-        assertApproxEqRel(vault.withdrawal(id).paidAssets, untouched, 1e14, "the touch changes nothing");
+        assertApproxEqRel(vault.withdrawal(id).paidAssets, untouched, 1e15, "the touch changes nothing");
         assertLt(untouched, shares * quote0 / 1e30, "paid under the quote at the request: the fall is hers");
         assertEq(vault.balanceOf(alice), 0, "burned as paid");
     }
 
     /// R13-1b / R13-2: the round's close does not fill (the book dipped under the band for that block), the price
     /// recovers and the leader touches the market. The next round closes at the recovered price and she is paid at
-    /// the exit price of that call less her charge; the stayers keep her charge.
+    /// the exit price of that call less the close fee; the stayers bear nothing of it but their part of the fills'
+    /// fees.
     function test_R13_2_touchToPayChangesNothing() public {
         int64 sizeBefore = _szi();
         uint256 bobBefore = _value(bob);
         uint256 shares = vault.balanceOf(alice);
         vm.prank(alice);
         uint256 id = vault.withdraw(shares, 0, new uint32[](0));
-        uint256 charge = vault.withdrawal(id).charge;
         CoreSimulatorLib.setMarkPx(HYPE_PERP, PX0 * 97 / 100); // under the 2% band for the landing block
         _nextBlocks(1);
         CoreSimulatorLib.setMarkPx(HYPE_PERP, PX0);
@@ -95,25 +96,23 @@ contract R13_SwingPricingTest is VaultTestBase {
         (, uint256 quote) = vault.quotePrices();
         assertTrue(_processUntilPaid(vault, id, new uint32[](0), 6), "paid by the next round");
         assertApproxEqRel(
-            vault.withdrawal(id).paidAssets, shares * (quote - charge) / 1e30, 3e15, "the exit price less her charge"
+            vault.withdrawal(id).paidAssets, shares * quote / 1e30, 6e15, "the exit price less the close fee"
         );
-        assertGe(_value(bob) + 2, bobBefore, "the stayers keep her charge");
+        assertApproxEqRel(_value(bob), bobBefore, 2e15, "the stayers bear only their part of the fills' fees");
     }
 
-    /// R13-3: a leader order in the same block ahead of the request, and one right after it: the request's charge
-    /// is fixed on the positions as they are at the request (the order ahead counts, the one after does not), and
-    /// she is paid at the exit price of the paying call less it, whatever lands later.
+    /// R13-3: a leader order in the same block ahead of the request, and one right after it: nothing is fixed at
+    /// the request, she is paid at the exit price of the paying call, whatever lands later; the leader's own fills
+    /// move the vault for everyone.
     function test_R13_3_sameBlockOrdersChangeNoPayout() public {
         vm.prank(leader);
         vault.placeOrder(HYPE_PERP, false, 2480e6, 100e8, true, 3, 0); // ahead of the request, lands later
         uint256 shares = vault.balanceOf(alice);
         vm.prank(alice);
         uint256 id = vault.withdraw(shares, 0, new uint32[](0));
-        uint256 charge = vault.withdrawal(id).charge;
         vm.prank(leader);
         vault.placeOrder(HYPE_PERP, false, 2480e6, 100e8, true, 3, 0); // right after it
         _nextBlocks(_creditBlocks() + 1);
-        assertEq(vault.withdrawal(id).charge, charge, "the charge is fixed at the request");
         assertTrue(_processUntilPaid(vault, id, new uint32[](0), 6), "paid");
         assertGt(vault.withdrawal(id).paidAssets, 0);
         assertEq(vault.balanceOf(alice), 0, "burned as paid");

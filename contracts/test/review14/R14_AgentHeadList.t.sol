@@ -120,33 +120,34 @@ contract R14_AgentHeadListTest is VaultTestBase {
         assertEq(vault.lastRoundBlock(), block.number, "the round went out");
     }
 
-    /// R14-2 (documented residual): the platform widens HYPE's band to 500 bps (a thin book). Alice's charge on her
-    /// HYPE slice is 500 bps when she lists HYPE, but the DEFAULT 200 bps when she leaves it off the list: the
-    /// stayers get 300 bps less on her share of the thin market. Accepted for API vaults: the key is trusted, the
-    /// band difference is bounded by MAX_CLOSE_BPS less the default, and the rounds still close HYPE for her (anyone's
-    /// list).
-    function test_R14_2_unlistedSliceChargedDefaultBand_residual() public {
+    /// R14-2 (gone with the closing charge, review 16 R16-4): the platform widens HYPE's band to 500 bps (a thin
+    /// book). Whether Alice lists HYPE or leaves it off her list changes nothing she pays: the only fee is the
+    /// platform's close fee on her part of every position at the payment; the band is the rounds' price limit alone.
+    function test_R14_2_listChangesNothingTheLeaverPays() public {
         vm.prank(owner);
         factory.setCloseBps(HYPE_PERP, 500);
         uint256 shares = vault.balanceOf(alice);
+        (, uint256 quote) = vault.quotePrices();
 
         uint256 snap = vm.snapshotState();
         vm.prank(alice);
         uint256 idA = vault.withdraw(shares, 0, _list(HYPE_PERP, TEST_PERP));
-        uint256 chargeListed = shares * vault.withdrawal(idA).charge / 1e30;
+        assertTrue(_processUntilPaid(vault, idA, _list(HYPE_PERP, TEST_PERP), 8), "paid, HYPE listed");
+        uint256 paidListed = vault.withdrawal(idA).paidAssets;
         vm.revertToState(snap);
 
         vm.prank(alice);
         uint256 idB = vault.withdraw(shares, 0, _list(TEST_PERP));
-        uint256 chargeUnlisted = shares * vault.withdrawal(idB).charge / 1e30;
+        // (Anyone's later list closes HYPE too: the rounds are the queue's, not the request's.)
+        assertTrue(_processUntilPaid(vault, idB, _list(HYPE_PERP, TEST_PERP), 8), "paid, HYPE unlisted");
+        uint256 paidUnlisted = vault.withdrawal(idB).paidAssets;
 
-        uint256 hypeNotional = uint256(uint64(_szi(HYPE_PERP))) * PrecompileLib.markPx(HYPE_PERP);
-        uint256 slice = hypeNotional * shares / vault.totalSupply();
-        emit log_named_uint("Alice's HYPE slice (USDC)", slice);
-        emit log_named_uint("her charge when HYPE listed (500 bps)", chargeListed);
-        emit log_named_uint("her charge when HYPE unlisted (default 200 bps)", chargeUnlisted);
-        emit log_named_uint("stayers' lost charge", chargeListed - chargeUnlisted);
-        assertGt(chargeListed, chargeUnlisted, "leaving the wide-band market off the list charges less");
-        assertApproxEqRel(chargeListed - chargeUnlisted, slice * 300 / 10_000, 1e15, "the band difference");
+        emit log_named_uint("her shares at the quote", shares * quote / 1e30);
+        emit log_named_uint("paid with HYPE listed", paidListed);
+        emit log_named_uint("paid with HYPE unlisted", paidUnlisted);
+        // Both near the quote less the 10 bps close fee on her part of the positions (the rounds' fills at the mark
+        // cost the taker fee, everyone's); the list moves nothing but which market the rounds close.
+        assertApproxEqRel(paidListed, shares * quote / 1e30, 1e16, "listed: the exit price less the fee");
+        assertApproxEqRel(paidUnlisted, paidListed, 1e16, "unlisted: the same");
     }
 }

@@ -30,12 +30,12 @@ contract H3CloneDeployer is ISpotAllowlist {
 
     /// @dev The clone reads its platform parameters from here too; the attacker answers the platform's defaults.
     function tunables() external pure returns (PlatformTunables memory) {
-        return PlatformTunables(10e6, 5, 180 days, 10, 0, 50);
+        return PlatformTunables(10e6, 5, 180 days, 10, 0, 30);
     }
 
     /// @dev The clone reads its closing bands from here too.
     function closeBps(uint32) external pure returns (uint16) {
-        return 50;
+        return 30;
     }
 
     function allowSpot(uint64 spotIndex, uint32 oraclePerp) external {

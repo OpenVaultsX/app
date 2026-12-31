@@ -176,10 +176,10 @@ contract OpenVaultTest is VaultTestBase {
         assertLe(left, 2000, "nothing opened");
         assertGe(left, 2000 - int64(int256(2000 * shares / supply)), "no more than its share of the position sold");
         assertTrue(_processUntilPaid(vault, id, hype, 3), "paid");
-        // The closing charge: its band, the taker fee and the close fee on its share of the 500 USD position, off
-        // the exit price it was paid at (the fill's own fee moves the price a little meanwhile).
-        uint256 fee = 500e6 * shares / supply * (CLOSE_BPS + 5 + 10) / 10_000;
-        assertApproxEqRel(_paidAssets(vault, id), shares * price / 1e30 - fee, 2e15, "share of NAV less the charge");
+        // The platform's close fee: 10 bps on its share of the 500 USD position, off the exit price it was paid at
+        // (the fill's own fee moves the price a little meanwhile).
+        uint256 fee = 500e6 * shares / supply * 10 / 10_000;
+        assertApproxEqRel(_paidAssets(vault, id), shares * price / 1e30 - fee, 2e15, "share of NAV less the fee");
     }
 
     function test_withdraw_largeOneClosesItsShareAndPaysTheWorstCaseOnce() public {
@@ -208,8 +208,8 @@ contract OpenVaultTest is VaultTestBase {
         both[0] = 0;
         both[1] = HYPE_PERP;
         uint256 id = _requestWithdrawal(vault, alice, shares, both);
-        // The closing charge on her share of both positions (2,000 + 4,500 USD), once, off the exit price when paid.
-        uint256 want = shares * price / 1e30 - 6500e6 * shares / supply * (CLOSE_BPS + 5 + 10) / 10_000;
+        // The platform's close fee on her share of both positions (2,000 + 4,500 USD), off the exit price when paid.
+        uint256 want = shares * price / 1e30 - 6500e6 * shares / supply * 10 / 10_000;
         _nextBlocks(2);
         {
             uint256 hypeCut = uint256(int256(hypeBefore - PrecompileLib.position(address(vault), HYPE_PERP).szi));
@@ -220,7 +220,7 @@ contract OpenVaultTest is VaultTestBase {
         }
         assertTrue(_processUntilPaid(vault, id, both, 6));
         uint256 paid = _paidAssets(vault, id);
-        assertApproxEqRel(paid, want, 15e15, "band + taker + close fee, off the exit price");
+        assertApproxEqRel(paid, want, 15e15, "the close fee, off the exit price");
         vm.prank(keeper);
         vault.processWithdrawal(id, both);
         assertEq(_paidAssets(vault, id), paid, "calling it again and again never charges more");
