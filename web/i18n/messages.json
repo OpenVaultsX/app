@@ -92,7 +92,7 @@
         "more": "+{count}",
         "empty": "No markets yet",
         "reading": "Reading today’s volumes",
-        "note": "You can’t add markets later. A long list costs a cent more, and you don’t have to trade it all.",
+        "note": "The list is fixed once you start the vault. A long list costs a cent more, and you don’t have to trade it all.",
         "rowTop": "Top {count} by volume",
         "rowOwn": "{count} of your own",
         "rowNone": "pick at least one",
@@ -230,8 +230,8 @@
         },
         "closeFeePct": {
           "title": "Close fee",
-          "off": "A charge on positions closed for a withdrawal. It stays in the vault.",
-          "on": "When a withdrawal closes $1,000 of positions, {fee} of it stays in the vault."
+          "off": "A fee on each withdrawal payment, on its part of the vault’s positions. It goes to the platform.",
+          "on": "On a withdrawal payment whose part of the positions is $1,000, {fee} goes to the platform."
         },
         "lockupHours": {
           "title": "Lock-up",
@@ -990,7 +990,7 @@
     },
     "Admin": {
       "title": "Platform settings",
-      "intro": "Everything the platform can change, read live from the contracts. Anyone can view this page; only the owner wallet can save. Settings apply only to vaults created afterwards, except five operational parameters every vault reads live (minimum deposit or withdrawal, taker fee on closes, trading key validity, HyperCore credit window, trading fee on public vaults’ market orders), each held to bounds written in the factory. A new builder address or a lower builder fee also reaches existing vaults, through anyone’s approveBuilder call. Nobody can change a vault’s own settings.",
+      "intro": "Everything the platform can change, read live from the contracts. Anyone can view this page; only the owner wallet can save. Settings apply only to vaults created afterwards, except six operational parameters every vault reads live (minimum deposit or withdrawal, round fee rate, trading key validity, HyperCore credit window, trading fee on public vaults’ market orders, default closing band; the band can also be set per market), each held to bounds written in the factory. A new builder address or a lower builder fee also reaches existing vaults, through anyone’s approveBuilder call. Nobody can change a vault’s own settings.",
       "notDeployed": "Not deployed on this network.",
       "youAreOwner": "You are the owner",
       "readOnly": "Read only",
@@ -1486,9 +1486,9 @@
         },
         "withdraw": {
           "title": "Withdrawal",
-          "lead": "The amount is fixed in your transaction and paid at the lower of the price then and at payment, less the same charge. If the vault holds the USDC on HyperEVM you are paid in it; otherwise the USDC comes from Hyperliquid a block later and one more call pays you. Payouts go in request order.",
-          "s1": "withdraw(shares, minAssets, maxSlippageBps, markets)",
-          "s2": "Shares locked in the queue, paid at the exit price of the call that pays them, less the platform’s close fee on their part of the positions; a public vault values held perps at the side worse for you. Your share of every position is closed within its market’s band",
+          "lead": "Your shares wait in a queue and are paid in request order, at the share price of the moment they are paid, in parts if the cash comes in parts. If the vault holds the USDC on HyperEVM you are paid in your own transaction; otherwise the USDC comes from Hyperliquid a block later and one more call, anyone’s, pays you.",
+          "s1": "withdraw(shares, minAssets, markets)",
+          "s2": "Shares locked in the queue, paid at the exit price of the call that pays them, less the platform’s close fee on their part of the positions; a public vault values held perps at the side worse for you. When the queue is short of USDC, a closing round sells part of every position within its market’s band",
           "s3": "Paid at once when HyperEVM holds the USDC",
           "s4": "Otherwise free USDC asked from Hyperliquid",
           "s5": "It arrives a block later",
@@ -1500,7 +1500,7 @@
           "s1": "Triggers the stop",
           "s2": "Key replaced with a fresh address no one holds, deposits closed",
           "s3": "The stop sends closes for every position (a public vault up to 8 per call); emergencyClose() closes what did not fill or was not sent; distribute() pays every holder the same amount per share, in rounds as USDC arrives",
-          "s4": "Withdrawals requested before the stop are paid first, at their fixed amounts"
+          "s4": "Shares still waiting in the withdrawal queue are paid with the distribution, as any holder’s"
         }
       },
       "feesTitle": "Where fees go",
@@ -1513,11 +1513,11 @@
         "deposit": "Platform fee on deposits: optional, goes to the treasury.",
         "offchain": "Outside the contracts: a builder fee on orders from our terminal, and Hyperliquid’s referral programme, which also cuts the vault’s trading fees."
       },
-      "feesNote": "Every fee has a ceiling written into the contracts. A vault’s own fees are fixed at creation and shown on its page before you deposit. The taker fee charged on a withdrawal’s closes is a platform parameter (0% to 0.2%) that also reaches existing vaults.",
+      "feesNote": "Every fee has a ceiling written into the contracts. A vault’s own fees are fixed at creation and shown on its page before you deposit. The round fee’s rate (Hyperliquid’s taker fee, 0% to 0.2%) and the closing band (0.1% to 5%) are platform parameters that also reach existing vaults.",
       "story": {
         "overview": {
           "title": "All contracts",
-          "body": "The five kinds of contract on HyperEVM that hold or move money (a vault’s code runs in OpenVault and three shared modules) and the Hyperliquid accounts they own. The arrows are every transfer the contracts can make."
+          "body": "The five kinds of contract on HyperEVM that hold or move money (a vault’s code runs in OpenVault and four shared modules) and the Hyperliquid accounts they own. The arrows are every transfer the contracts can make."
         },
         "create": {
           "title": "Creating a vault",
@@ -1533,7 +1533,7 @@
         },
         "withdraw": {
           "title": "Withdrawal",
-          "body": "You hand your shares to the vault and the amount is fixed at once, at the live share price; you are paid at the lower of that price and the price at payment, less the same charge. The vault closes your share of every position, brings USDC back from Hyperliquid when HyperEVM does not hold enough, and pays withdrawals in the order they were asked. No one has to approve it."
+          "body": "Your shares join a queue and are paid at the share price of the moment they are paid, less the platform’s close fee. When HyperEVM does not hold enough USDC, the vault closes part of every position, brings USDC back from Hyperliquid and pays the queue in the order it was asked. No one has to approve it."
         },
         "fees": {
           "title": "Fees",
@@ -1597,7 +1597,7 @@
         "strictCell": {
           "speed": "A few seconds (CoreWriter delay)",
           "checks": "The contract, before sending",
-          "markets": "Perps and allowed spot pairs listed at creation, any number; at most 30 held at once",
+          "markets": "Perps and allowed spot pairs, any number, fixed when the vault starts; at most 30 held at once, 8 of them spot tokens",
           "leverage": "Default per position (CoreWriter can’t change it); all positions within the exposure cap the leader set",
           "drain": "Orders outside the price band are refused; a mark pushed on a thin market is not",
           "suits": "Larger deposits that need on-chain checks"
@@ -1668,13 +1668,16 @@
           ],
           "leaderTrades": [
             "The leader uses the free USDC before mine arrives",
-            "USDC owed to withdrawals stays on HyperEVM, and the leader cannot send it back. If it was not free in time, your payout waits for the closes your withdrawal started; once they have landed you are paid for what filled."
+            "USDC on HyperEVM pays the queue first, and the leader cannot send it back while withdrawals wait. If it was not free in time, the next closing round frees more; you are paid at the share price when the USDC is there."
           ],
           "large": [
             "My withdrawal is more than the vault's free USDC",
-            "Every withdrawal’s shares wait in the queue until the USDC is there; while the vault is short, closing rounds sell your share of the positions within each market’s band, and you are paid at the share price of the moment you are paid, less the platform’s close fee on your part of the positions (and a small round fee on the part paid after a round went out for it). What the fills cost is every holder’s pro rata. Several transactions instead of two."
+            "Every withdrawal’s shares wait in the queue until the USDC is there; while the vault is short, closing rounds sell part of every position within each market’s band, and you are paid at the share price of the moment you are paid, less the platform’s close fee on your part of the positions (and a small round fee on the part paid after a round went out for it). What the fills cost is every holder’s pro rata. Several transactions instead of two."
           ],
-          "stopWait": ["The leader stops the vault while I wait", "Your withdrawal is paid as usual."],
+          "stopWait": [
+            "The leader stops the vault while I wait",
+            "The shares still waiting are paid with the distribution after the stop, the same amount per share as every holder."
+          ],
           "overdue": [
             "My withdrawal stays unpaid for a day",
             "If the vault's free USDC still cannot pay it, anyone can stop the vault. Every position is then closed and every holder paid the same amount per share."
@@ -1685,7 +1688,7 @@
           ],
           "closePage": [
             "I close the page while my USDC is on its way",
-            "Nothing is lost: the amount is fixed (paid at the lower of the price at the request and at payment). Any later deposit or payout in the vault pays you, or press Receive when you come back."
+            "Nothing is lost: your shares stay in the queue and are paid at the price when the USDC is there. Any later deposit or payout in the vault pays you, or press Receive when you come back."
           ],
           "depositMoved": [
             "The share price moves between the quote and my deposit",
@@ -1693,7 +1696,7 @@
           ],
           "withdrawMoved": [
             "The share price falls between the quote and my withdrawal",
-            "More than 0.5% under the quote: the withdrawal reverts and your shares stay."
+            "More than 0.5% under the quote while the vault can pay you at once: the withdrawal reverts and your shares stay. A part that waits is paid at the price when it is paid."
           ],
           "locked": [
             "I want to withdraw during the lock-up",
@@ -1701,7 +1704,7 @@
           ],
           "coming": [
             "Hyperliquid holds the vault's USDC when I withdraw",
-            "The amount is fixed in your transaction. Its USDC arrives a block or two later, and the page asks you for one more confirmation, unless another transaction paid you first."
+            "Your shares wait in the queue. The USDC arrives a block or two later, and the page asks you for one more confirmation, unless another transaction paid you first."
           ]
         },
         "hlTitle": "What if the leader uses Hyperliquid against depositors",
@@ -2277,7 +2280,7 @@
               "Each vault is its own contract: a non-upgradeable clone (EIP-1167) created by the VaultFactory contract, with its own HyperCore account at the same address. Nobody can change a vault’s code after it is created.",
               "The platform owner cannot move depositors’ funds, stop withdrawals or change a vault’s own settings (its fees, limits, markets, trading mode and exposure cap).",
               "The platform owner can: change the settings for vaults created from then on (creation fee, platform share of the performance fee, platform entry fee, limits on leaders’ settings, the fee recipient, the builder address and builder fee rate, at most 0.1% of an order’s notional); pause vault creation; enable or disable each vault type; allow spot markets and HIP-3 dexes for new public vaults; and withdraw from the FeeRouter contract the fees the platform has earned.",
-              "Most platform settings are copied into each vault when it is created, and a later change applies only to vaults created after it. Five operational parameters are the exception: every vault reads them live from the VaultFactory contract, vaults created before a change included, and the owner can set each only within bounds written in that contract. They are: the minimum deposit or withdrawal (1 to 100 USDC, 10 by default); the taker fee charged on a withdrawal’s closes (0% to 0.2%, 0.05% by default); the longest validity of a public vault’s trading key (1 to 180 days, 180 by default; a key already set keeps its expiry); the number of blocks a transfer or action may take to show on HyperCore (5 to 60, 10 by default); and the platform’s trading fee on a public vault’s market orders (0% to 0.1%). Every change is recorded on-chain as an event, and each vault page shows the live values. None of them lets the owner take money from a vault or refuse a withdrawal of all your shares.",
+              "Most platform settings are copied into each vault when it is created, and a later change applies only to vaults created after it. Six operational parameters are the exception: every vault reads them live from the VaultFactory contract, vaults created before a change included, and the owner can set each only within bounds written in that contract. They are: the minimum deposit or withdrawal (1 to 100 USDC, 10 by default); the round fee’s rate, Hyperliquid’s taker fee, which a queued payment pays the vault after a closing round (0% to 0.2%, 0.05% by default); the closing band of the closing rounds’ orders (0.1% to 5%, 0.3% by default; also set per market); the longest validity of a public vault’s trading key (1 to 180 days, 180 by default; a key already set keeps its expiry); the number of blocks a transfer or action may take to show on HyperCore (5 to 60, 10 by default); and the platform’s trading fee on a public vault’s market orders (0% to 0.1%). Every change is recorded on-chain as an event, and each vault page shows the live values. None of them lets the owner take money from a vault or refuse a withdrawal of all your shares.",
               "A new builder address, or a lower builder fee rate, can be passed on to an existing vault by anyone. A higher rate reaches an existing vault only if its leader approves it.",
               "Keys the Interface makes for leaders (API keys and trading keys) are generated and stored in the leader’s browser. We never receive them. Clearing browser data deletes them from that browser.",
               "Each vault’s leader decides its trading and is its manager. The Interface’s contributors do not manage any vault, do not choose its trades and are not the leader’s agents.",
@@ -2287,7 +2290,7 @@
           {
             "title": "4. Two kinds of vault",
             "body": [
-              "Public vault: the leader’s orders go through the vault contract, which checks each one before sending it to Hyperliquid. The market must be on the vault’s list, the price within the vault’s band around the oracle price (at most 2%; on HIP-3 markets around the mark, which must itself be within the band of the oracle), the size within the vault’s maximum order size, and all perp positions together within the exposure cap the leader set at creation (1x to 50x the vault’s value; 50x means no cap). A public vault may list any number of markets but hold at most 30 markets and spot tokens at once.",
+              "Public vault: the leader’s orders go through the vault contract, which checks each one before sending it to Hyperliquid. The market must be on the vault’s list, the price within the vault’s band around the oracle price (at most 2%; on HIP-3 markets around the mark, which must itself be within the band of the oracle), the size within the vault’s maximum order size, and all perp positions together within the exposure cap the leader set at creation (1x to 50x the vault’s value; 50x means no cap). A public vault may list any number of markets while it is a draft; its leader’s start fixes the list for good and opens it to deposits. It holds at most 30 markets and spot tokens at once, of them at most 8 spot tokens.",
               "API vault: the leader trades with an API key through Hyperliquid’s API. The contract does not see or check these orders. The key can also move the vault’s money to sub-accounts of the vault’s Hyperliquid account and to other places on that account that the contract does not count. An API vault is only for depositors who trust its leader."
             ]
           },
@@ -2297,7 +2300,7 @@
               "Each vault’s fees are set when it is created, within the platform’s limits, and do not change afterwards. The app shows a vault’s values before you deposit.",
               "Performance fee, set by the leader: up to 50% of a depositor’s profit. Profit is counted per depositor, as the share price at withdrawal above the average price that depositor paid per share, fees included. It is taken in vault shares when the depositor withdraws, and never when the share price is at or below their entry price. The leader and the platform pay none on their own shares.",
               "Entry fee, set by the leader: up to 1% of each deposit. It stays in the vault, to the benefit of those who already hold shares.",
-              "Close fee, set by the leader: up to 1% of the value of positions closed for a withdrawal. It stays in the vault.",
+              "Close fee, set by the leader: up to 1% of the vault’s positions behind each withdrawal payment, taken off the payment and paid to the platform (FeeRouter).",
               "Platform share of the performance fee (platformFeeShareBps): at most 50% of the performance fee. It comes out of the leader’s fee, not on top of it, and goes to the FeeRouter in vault shares, less the referrer’s part described below.",
               "Platform entry fee (platformEntryFeePpm): at most 1% of each deposit, set in millionths (100 = 0.01%), paid in USDC to the FeeRouter, less the referrer’s part described below.",
               "Creation fee: a fixed amount of HYPE the leader pays to create a vault.",
@@ -2469,7 +2472,7 @@
               "A withdrawal locks your shares in the queue. They are paid in request order at the share price of the moment they are paid: a fall or a rise while you wait is yours as it would be had you stayed.",
               "Off each payment comes the platform’s close fee (the vault’s close fee, at most 1%) on your part of the positions at that moment, and, when a closing round went out for your request, a small round fee the vault keeps for the holders who stay (Hyperliquid’s taker fee on that part, for their part of the shares). Nothing when the vault holds no positions.",
               "Closing orders fill only within each market’s band. A round that does not fill changes nothing for you: the next one, a credit window later, closes again. A public vault sends at most 8 closes per call, so a vault holding many markets needs several calls; anyone can send them, and the site does. Your payment waits until the USDC is there.",
-              "Five operational parameters that every vault reads live (listed in the Terms of Use, section 3) can be changed by the platform for existing vaults, within bounds written in the VaultFactory contract. A change can raise the minimum deposit or withdrawal up to 100 USDC, or the taker fee on closes up to 0.2%.",
+              "Six operational parameters that every vault reads live (listed in the Terms of Use, section 3) can be changed by the platform for existing vaults, within bounds written in the VaultFactory contract. A change can raise the minimum deposit or withdrawal up to 100 USDC, the round fee’s rate up to 0.2%, or the closing band up to 5%.",
               "Payment can come a block or more after the request, and withdrawals are paid in the order they were made."
             ]
           },
@@ -3289,7 +3292,7 @@
         "exposureHelp": "Most perp notional of all positions together, in times the vault's value. 50x means no cap.",
         "noCap": "no cap",
         "band": "Closing band (default)",
-        "bandHelp": "The platform sets a closing band per market, between {min} and {max}: the price band of the closing rounds’ orders on it and the slippage part of a withdrawal’s charge on its share of it. Markets without their own use this default.",
+        "bandHelp": "The platform sets a closing band per market, between {min} and {max}: the price band of the closing rounds’ orders on it. Markets without their own use this default.",
         "priceBand": "Price band",
         "priceBandHelp": "Orders within this distance of the oracle price (on HIP-3 markets, of the mark).",
         "order": "Largest order",
