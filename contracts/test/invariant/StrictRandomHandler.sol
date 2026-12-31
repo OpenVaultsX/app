@@ -987,8 +987,8 @@ contract StrictRandomHandler is Test {
     function _onPaid(Vm.Log memory log) internal {
         uint256 id = uint256(log.topics[1]);
         address owner = address(uint160(uint256(log.topics[2])));
-        (uint256 shares, uint256 assets, uint256 fee, bool done) =
-            abi.decode(log.data, (uint256, uint256, uint256, bool));
+        (uint256 shares, uint256 assets, uint256 fee,, bool done) =
+            abi.decode(log.data, (uint256, uint256, uint256, uint256, bool));
         // What left the vault: the owner's part and the platform's close fee (to the FeeRouter).
         c.paid += assets + fee;
         c.burned += shares;

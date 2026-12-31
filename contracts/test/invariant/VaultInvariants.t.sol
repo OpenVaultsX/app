@@ -79,7 +79,7 @@ contract VaultHandler is Test {
     ///      fills cost the NAV (the fall of the NAV over the blocks their orders land in, fees and price; the rounds
     ///      free cash for the queue as a whole, so the two are compared in total): a design property, reported.
     uint256 public totalCloseFees;
-    uint256 internal closeFeesPaid;
+    uint256 public closeFeesPaid;
     uint256 public totalCloseCost;
     /// @dev Set if a payment was above the call's exit price or for nothing, a record closed with shares left or
     ///      left open with none, or the record disagrees with the `WithdrawalPaid` events.
@@ -130,7 +130,7 @@ contract VaultHandler is Test {
 
     bytes32 internal constant DEPOSITED = keccak256("Deposited(address,uint256,uint256,uint256)");
     bytes32 internal constant WITHDRAWN = keccak256("Withdrawn(uint256,address,uint256,uint256)");
-    bytes32 internal constant PAID = keccak256("WithdrawalPaid(uint256,address,uint256,uint256,uint256,bool)");
+    bytes32 internal constant PAID = keccak256("WithdrawalPaid(uint256,address,uint256,uint256,uint256,uint256,bool)");
 
     constructor(
         OpenVault vault_,
@@ -460,8 +460,8 @@ contract VaultHandler is Test {
         for (uint256 i = 0; i < logs.length; i++) {
             if (logs[i].emitter != address(vault) || logs[i].topics[0] != PAID) continue;
             uint256 id = uint256(logs[i].topics[1]);
-            (uint256 shares, uint256 assets, uint256 fee, bool done) =
-                abi.decode(logs[i].data, (uint256, uint256, uint256, bool));
+            (uint256 shares, uint256 assets, uint256 fee,, bool done) =
+                abi.decode(logs[i].data, (uint256, uint256, uint256, uint256, bool));
             uint256 worth = shares * exitBeforeCall / 1e30;
             Withdrawal memory w = vault.withdrawal(id);
             // A remainder worth less than a unit of USDC is closed for nothing (by design).
@@ -1027,7 +1027,7 @@ contract VaultHandler is Test {
             bytes32 sig = logs[i].topics[0];
             if (sig == PAID) {
                 address owner = address(uint160(uint256(logs[i].topics[2])));
-                (uint256 shares,,,) = abi.decode(logs[i].data, (uint256, uint256, uint256, bool));
+                (uint256 shares,,,,) = abi.decode(logs[i].data, (uint256, uint256, uint256, uint256, bool));
                 uint256 entry = vault.entryPrice(owner);
                 uint256 px = exitBeforeCall;
                 if (owner != leader && owner != feeRouter && px > entry) {
@@ -1359,10 +1359,14 @@ contract VaultInvariantTest is VaultInvariantBase {
 
     /// @notice The FeeRouter only ever gains: its vault shares and USDC never fall, and its USDC is exactly the
     ///         platform's part of the entry fee on every deposit (and of performance fees paid after a stop), after
-    ///         the referrers' parts.
+    ///         the referrers' parts, plus the close fees of the payments (`WithdrawalPaid.fee`).
     function _feeRouterOnlyGains() internal view {
         assertFalse(handler.feeRouterLost(), "the FeeRouter lost shares or USDC");
-        assertEq(usdc.balanceOf(address(feeRouter)), handler.platformFeesPaid(), "FeeRouter USDC != platform fees");
+        assertEq(
+            usdc.balanceOf(address(feeRouter)),
+            handler.platformFeesPaid() + handler.closeFeesPaid(),
+            "FeeRouter USDC != platform fees"
+        );
     }
 
     /// @notice Referrals: every credit in the router is the referrer's share of a platform fee the vault's settings

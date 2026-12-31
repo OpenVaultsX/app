@@ -30,10 +30,17 @@ interface IOpenVault {
     /// @notice `owner` claimed `amount` of what was held for them (`claimHeld`), sent to `to`.
     event HeldClaimed(address indexed owner, address indexed to, uint256 amount);
     /// @notice `shares` of withdrawal `id` paid: `assets` USDC sent to `user` (the shares at the exit price of this
-    ///         call, after the performance fee on them and the platform's close fee, `fee`, sent to the FeeRouter),
-    ///         the rest burned; `done` once none of the record's shares are left.
+    ///         call, after the performance fee on them, the platform's close fee, `fee`, sent to the FeeRouter, and
+    ///         `roundFee`, kept by the vault once a round went out for them), the rest burned; `done` once none of
+    ///         the record's shares are left.
     event WithdrawalPaid(
-        uint256 indexed id, address indexed user, uint256 shares, uint256 assets, uint256 fee, bool done
+        uint256 indexed id,
+        address indexed user,
+        uint256 shares,
+        uint256 assets,
+        uint256 fee,
+        uint256 roundFee,
+        bool done
     );
     event CoreFundsRequested(address indexed caller, uint64 usd);
     /// @notice `user`'s withdrawal paid the performance fee on their gain: shares moved to the leader and the platform

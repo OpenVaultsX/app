@@ -123,7 +123,7 @@ contract R16_ChargeRemovedTest is VaultTestBase {
     function _feesPaid(Vm.Log[] memory logs) internal view returns (uint256 fees) {
         for (uint256 i = 0; i < logs.length; i++) {
             if (logs[i].emitter != address(vault) || logs[i].topics[0] != IOpenVault.WithdrawalPaid.selector) continue;
-            (,, uint256 fee,) = abi.decode(logs[i].data, (uint256, uint256, uint256, bool));
+            (,, uint256 fee,,) = abi.decode(logs[i].data, (uint256, uint256, uint256, uint256, bool));
             fees += fee;
         }
     }

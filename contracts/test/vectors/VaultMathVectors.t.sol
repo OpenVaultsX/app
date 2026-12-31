@@ -26,6 +26,7 @@ contract VaultMathVectorsTest is Test {
         _perfFeeShares();
         _referralSplit();
         _closeFee();
+        _roundFee();
         _payableShares();
         _roundFraction();
         _slice();
@@ -182,6 +183,30 @@ contract VaultMathVectorsTest is Test {
         string[] memory outputs = new string[](1);
         outputs[0] = _u(fee);
         _add("closeFee", inputs, outputs);
+    }
+
+    function _roundFee() internal {
+        _roundCase(50_000e6, 5, 1e18, 10e18, 1e18, 1000e6); // 5 bps of a tenth of 50,000, for the 90% staying
+        _roundCase(50_000e6, 5, 1e18, 10e18, 10e18, 1000e6); // everyone in the queue: nothing
+        _roundCase(50_000e6, 5, 1e18, 10e18, 1e18, 10); // capped at the payout
+        _roundCase(0, 5, 1e18, 10e18, 1e18, 1000e6); // no positions
+        _roundCase(50_000e6, 0, 1e18, 10e18, 1e18, 1000e6); // no rate
+        for (uint256 i = 0; i < RANDOM_CASES; i++) {
+            uint256 supply = _rand(1e15, 1e27);
+            _roundCase(_rand(0, 1e15), uint16(_rand(0, 20)), _rand(0, supply), supply, _rand(0, supply), _rand(0, 1e15));
+        }
+    }
+
+    function _roundCase(uint256 notional, uint16 bps, uint256 shares, uint256 supply, uint256 locked, uint256 payout)
+        internal
+    {
+        uint256 fee = VaultMath.roundFee(notional, bps, shares, supply, locked, payout);
+        string[] memory inputs = new string[](6);
+        (inputs[0], inputs[1], inputs[2]) = (_u(notional), _u(bps), _u(shares));
+        (inputs[3], inputs[4], inputs[5]) = (_u(supply), _u(locked), _u(payout));
+        string[] memory outputs = new string[](1);
+        outputs[0] = _u(fee);
+        _add("roundFee", inputs, outputs);
     }
 
     function _payableShares() internal {

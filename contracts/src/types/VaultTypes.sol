@@ -266,6 +266,9 @@ enum FeeKind {
 struct Withdrawal {
     address owner;
     uint64 requestedAt;
+    /// @dev The block of the request: a payment pays the round fee only once a closing round went out after it
+    ///      (`lastRoundBlock > requestedBlock`).
+    uint64 requestedBlock;
     /// @dev Shares locked for it, how many of them have been paid (and burned), the USDC they were paid, and the
     ///      closing charge per share (USDC per share, 18 decimals) taken off the exit price at each payment.
     uint128 shares;

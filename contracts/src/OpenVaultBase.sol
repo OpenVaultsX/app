@@ -719,12 +719,13 @@ abstract contract OpenVaultBase is IOpenVault, ERC20, Initializable, ReentrancyG
         uint256 balance = _cash();
         uint256 head = payHead;
         uint256 end = Math.min(_through(id, nextWithdrawalId), head + limit);
+        PayCtx memory ctx = PayCtx(pOut, notional, _tunables().takerFeeBps, 0, 0);
         uint256 fees;
         for (; head < end; head++) {
-            (uint256 assets, uint256 fee, bool done, bool any) = _payRecord(head, pOut, notional, balance);
+            (uint256 assets, bool done, bool any) = _payRecord(head, ctx, balance);
             if (!any) break;
-            balance -= assets + fee;
-            fees += fee;
+            balance -= assets + ctx.closeFee;
+            fees += ctx.closeFee;
             if (head == id) (paidTo, doneTo) = (assets, done);
             if (!done) break;
         }
@@ -733,29 +734,42 @@ abstract contract OpenVaultBase is IOpenVault, ERC20, Initializable, ReentrancyG
         if (fees != 0) _sendOrHold(feeRouter, fees);
     }
 
-    /// @dev One record's payment in `_payInOrder` (see there): record `id` at exit price `pOut` from `balance` USDC,
-    ///      less the platform's close fee on the paid shares' part of `notional` (`VaultMath.closeFee`, off the
-    ///      payout; the caller sends the call's fees to the FeeRouter in one transfer). Returns what the owner was
-    ///      paid, the fee, whether the record is done, and whether anything was done for it (a record already done
-    ///      counts as such: the walk moves on).
-    function _payRecord(uint256 id, uint256 pOut, uint256 notional, uint256 balance)
+    /// @dev What a call's payments are priced on: its exit price, the positions and tracked balances the fees are
+    ///      charged on, and the platform's taker fee rate (the round fee's); `closeFee` and `roundFee` are the last
+    ///      payment's (`_paymentFees`).
+    struct PayCtx {
+        uint256 pOut;
+        uint256 notional;
+        uint16 takerBps;
+        uint256 closeFee;
+        uint256 roundFee;
+    }
+
+    /// @dev One record's payment in `_payInOrder` (see there): record `id` at exit price `ctx.pOut` from `balance`
+    ///      USDC, less the platform's close fee on the paid shares' part of `ctx.notional` (`VaultMath.closeFee`, off
+    ///      the payout; the caller sends the call's fees to the FeeRouter in one transfer) and, once a closing round
+    ///      went out after the request (`lastRoundBlock > requestedBlock`; not the request's own call's round), the
+    ///      round fee (`VaultMath.roundFee`: the taker fee on the paid part's slice, for the stayers' part of the
+    ///      supply), which stays with the holders. Returns what the owner was paid, the close fee, whether the
+    ///      record is done, and whether anything was done for it (a record already done counts as such: the walk
+    ///      moves on).
+    function _payRecord(uint256 id, PayCtx memory ctx, uint256 balance)
         private
-        returns (uint256 assets, uint256 closeFee, bool done, bool any)
+        returns (uint256 assets, bool done, bool any)
     {
+        (ctx.closeFee, ctx.roundFee) = (0, 0);
         Withdrawal storage w = withdrawals[id];
         uint256 unpaid = w.shares - w.paidShares;
-        if (unpaid == 0) return (0, 0, true, true);
-        uint256 shares = VaultMath.payableShares(unpaid, balance, pOut);
-        if (shares == 0) return (0, 0, false, false);
+        if (unpaid == 0) return (0, true, true);
+        uint256 shares = VaultMath.payableShares(unpaid, balance, ctx.pOut);
+        if (shares == 0) return (0, false, false);
         address owner = w.owner;
         uint256 fee = VaultMath.perfFeeShares(
-            shares, entryPrice[owner], pOut, performanceFeeBps, owner == leader || owner == feeRouter
+            shares, entryPrice[owner], ctx.pOut, performanceFeeBps, owner == leader || owner == feeRouter
         );
-        assets = VaultMath.valueOf(shares - fee, pOut);
-        closeFee = VaultMath.closeFee(notional, closeFeeBps, shares, totalSupply(), assets);
-        assets -= closeFee;
-        if (assets == 0 && shares != unpaid) return (0, 0, false, false);
-        if (fee != 0) _payPerformanceFee(owner, fee, pOut);
+        assets = _paymentFees(ctx, w.requestedBlock, shares, VaultMath.valueOf(shares - fee, ctx.pOut));
+        if (assets == 0 && shares != unpaid) return (0, false, false);
+        if (fee != 0) _payPerformanceFee(owner, fee, ctx.pOut);
         ERC20._update(owner, address(0), shares - fee);
         locked[owner] -= shares;
         lockedShares -= shares;
@@ -764,7 +778,25 @@ abstract contract OpenVaultBase is IOpenVault, ERC20, Initializable, ReentrancyG
         done = shares == unpaid;
         any = true;
         _sendOrHold(owner, assets);
-        emit WithdrawalPaid(id, owner, shares, assets, closeFee, done);
+        emit WithdrawalPaid(id, owner, shares, assets, ctx.closeFee, ctx.roundFee, done);
+    }
+
+    /// @dev The fees off a payment of `shares` worth `payout`: the platform's close fee (`VaultMath.closeFee`) and,
+    ///      once a closing round went out after the request (`lastRoundBlock > requestedBlock`), the round fee
+    ///      (`VaultMath.roundFee`), written to `ctx`. Returns what is left for the owner.
+    function _paymentFees(PayCtx memory ctx, uint64 requestedBlock, uint256 shares, uint256 payout)
+        private
+        view
+        returns (uint256)
+    {
+        uint256 supply = totalSupply();
+        ctx.closeFee = VaultMath.closeFee(ctx.notional, closeFeeBps, shares, supply, payout);
+        payout -= ctx.closeFee;
+        if (lastRoundBlock > requestedBlock) {
+            ctx.roundFee = VaultMath.roundFee(ctx.notional, ctx.takerBps, shares, supply, lockedShares, payout);
+            payout -= ctx.roundFee;
+        }
+        return payout;
     }
 
     /// @dev One past `id`, at most `next`: the end of a range "up to and including `id`".
@@ -778,6 +810,7 @@ abstract contract OpenVaultBase is IOpenVault, ERC20, Initializable, ReentrancyG
         Withdrawal storage w = withdrawals[id];
         w.owner = msg.sender;
         w.requestedAt = uint64(block.timestamp);
+        w.requestedBlock = uint64(block.number);
         w.shares = SafeCast.toUint128(shares);
         locked[msg.sender] += shares;
         lockedShares += shares;

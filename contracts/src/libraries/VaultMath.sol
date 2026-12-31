@@ -149,6 +149,22 @@ library VaultMath {
         return Math.min(payout, Math.mulDiv(notional * closeFeeBps / BPS, shares, supply));
     }
 
+    /// @notice The round fee a payment of `shares` out of `supply` pays the vault once a closing round went out for
+    ///         it: `takerBps` (Hyperliquid's taker fee, the platform tunable) of their part of `notional` (the
+    ///         positions and tracked balances at the payment), times the stayers' part of the supply (the shares not
+    ///         in the queue, `supply - locked`), floored, at most `payout`. What the stayers bear of the rounds'
+    ///         fees for the leaver's part of the closes; the leaver's own part comes through the price. It stays
+    ///         with the holders.
+    function roundFee(uint256 notional, uint16 takerBps, uint256 shares, uint256 supply, uint256 locked, uint256 payout)
+        internal
+        pure
+        returns (uint256)
+    {
+        if (notional == 0 || takerBps == 0 || supply == 0 || locked >= supply) return 0;
+        uint256 slice = Math.mulDiv(notional * takerBps / BPS, shares, supply);
+        return Math.min(payout, Math.mulDiv(slice, supply - locked, supply));
+    }
+
     /// @notice Shares a payment of `cash` USDC covers at unit price `unit` (0 when `unit` is 0): all `unpaid` when
     ///         they are worth no more than the cash (so a record whose worth the cash covers is paid whole, not to a
     ///         sliver the rounding leaves), else as many as the cash buys, rounded down.
