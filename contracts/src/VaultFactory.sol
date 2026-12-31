@@ -9,7 +9,7 @@ import {SafeERC20} from "@openzeppelin/contracts/token/ERC20/utils/SafeERC20.sol
 import {PrecompileLib} from "@hyper-evm-lib/src/PrecompileLib.sol";
 import {HLConstants} from "@hyper-evm-lib/src/common/HLConstants.sol";
 
-import {IOpenVaultCore, ISpotAllowlist} from "./interfaces/IOpenVault.sol";
+import {IClosingBands, IOpenVaultCore, ISpotAllowlist} from "./interfaces/IOpenVault.sol";
 import {IReferralRouter} from "./interfaces/IReferralRouter.sol";
 import "./types/Constants.sol" as Constants;
 import {
@@ -34,7 +34,7 @@ import {
 ///         the referrers' shares (`referralShares`) of the platform fees the leader pays: the creation fee now, the
 ///         trading fee and the leader's own entry fee later, out of the platform's take. A depositor's fees are shared
 ///         with the depositor's own referrer alone.
-contract VaultFactory is Ownable2Step, ISpotAllowlist {
+contract VaultFactory is Ownable2Step, ISpotAllowlist, IClosingBands {
     using SafeERC20 for IERC20;
 
     // Hard caps: the owner's limits can never go above these.
@@ -92,9 +92,6 @@ contract VaultFactory is Ownable2Step, ISpotAllowlist {
     ///      (a full exit is never refused). Default 10 USDC.
     uint32 public constant MIN_MIN_WITHDRAWAL = 1e6;
     uint32 public constant MAX_MIN_WITHDRAWAL = 100e6;
-    /// @dev Taker fee a withdrawer pays on its closes (part of the fixed closing charge): Hyperliquid's base taker fee is 4.5 bps (rounded to 5); 0
-    ///      allows a fee-free promotion; 20 bps covers a fee schedule raised four times over. Default 5.
-    uint16 public constant MAX_TAKER_FEE_BPS = 20;
     /// @dev Longest validity of a strict-mode trading key: at least a day so the site's key is usable; at most 180
     ///      days, Hyperliquid's own API-wallet limit (knowledge X14). Default 180 days.
     uint32 public constant MIN_MAX_TRADER_TTL = 1 days;
@@ -108,7 +105,15 @@ contract VaultFactory is Ownable2Step, ISpotAllowlist {
     /// @dev Strict mode: highest platform fee on a market order's notional (0.1%), on top of Hyperliquid's own fees
     ///      and in place of the builder fee API vaults pay (knowledge V10: at most 0.1% on perps there too). Default
     ///      from the deploy (1 = 0.01%).
+    /// @dev Bound of `tunables.takerFeeBps` (the round fee rate).
+    uint16 public constant MAX_TAKER_FEE_BPS = 20;
     uint16 public constant MAX_PLATFORM_TRADE_FEE_BPS = 10;
+    /// @dev Closing band of a market (`closeBps`, the default in `tunables`): the price band of a closing round's
+    ///      reduce-only IOCs on it and the slippage part of a withdrawal's fixed charge on its share of it. At least
+    ///      10 bps (a close at the touch still fills on a liquid book); at most the emergency band's widest (5%).
+    ///      Default 50.
+    uint16 public constant MIN_CLOSE_BPS = Constants.MIN_CLOSE_BPS;
+    uint16 public constant MAX_CLOSE_BPS = Constants.MAX_CLOSE_BPS;
 
     address public immutable implementation;
     IERC20 public immutable usdc;
@@ -157,6 +162,9 @@ contract VaultFactory is Ownable2Step, ISpotAllowlist {
     mapping(uint32 dex => bool) private _wasHip3Dex;
     /// @dev One storage slot, so a vault reads all of them with one call.
     PlatformTunables private _tunables;
+    /// @dev Closing bands the owner set per market (order asset id: a perp's, a spot pair's 10000 + index); 0: the
+    ///      default of `tunables`.
+    mapping(uint32 asset => uint16) private _closeBpsOf;
 
     event VaultCreated(address indexed vault, address indexed leader, string name, TradingMode mode, uint256 seed);
     event CreationFeeSet(uint256 fee);
@@ -175,6 +183,8 @@ contract VaultFactory is Ownable2Step, ISpotAllowlist {
     event Hip3DexSet(uint32 indexed dex, bool allowed);
     /// @notice The platform parameters every vault reads (existing vaults included) are now `tunables`.
     event TunablesSet(PlatformTunables tunables);
+    /// @notice Market `asset`'s closing band is `bps` (0: the default of `tunables` again).
+    event CloseBpsSet(uint32 indexed asset, uint16 bps);
 
     error InvalidParams(string field);
     error InsufficientFee(uint256 required);
@@ -234,7 +244,8 @@ contract VaultFactory is Ownable2Step, ISpotAllowlist {
             takerFeeBps: 5,
             maxTraderTtl: MAX_MAX_TRADER_TTL,
             coreCreditBlocks: 10,
-            platformTradeFeeBps: platformTradeFeeBps_
+            platformTradeFeeBps: platformTradeFeeBps_,
+            closeBps: 30
         });
         emit TunablesSet(_tunables);
     }
@@ -431,8 +442,24 @@ contract VaultFactory is Ownable2Step, ISpotAllowlist {
             revert InvalidParams("coreCreditBlocks");
         }
         if (t.platformTradeFeeBps > MAX_PLATFORM_TRADE_FEE_BPS) revert InvalidParams("platformTradeFeeBps");
+        if (t.closeBps < MIN_CLOSE_BPS || t.closeBps > MAX_CLOSE_BPS) revert InvalidParams("closeBps");
         _tunables = t;
         emit TunablesSet(t);
+    }
+
+    /// @notice Sets market `asset`'s closing band (order asset id; a spot pair's is 10000 + its index), within
+    ///         [MIN_CLOSE_BPS, MAX_CLOSE_BPS]; 0 takes it back to the default of `tunables`. Every vault reads it at
+    ///         each withdrawal and closing round from then on (the allowlist batch sets the illiquid markets' bands).
+    function setCloseBps(uint32 asset, uint16 bps) external onlyOwner {
+        if (bps != 0 && (bps < MIN_CLOSE_BPS || bps > MAX_CLOSE_BPS)) revert InvalidParams("closeBps");
+        _closeBpsOf[asset] = bps;
+        emit CloseBpsSet(asset, bps);
+    }
+
+    /// @inheritdoc IClosingBands
+    function closeBps(uint32 asset) external view returns (uint16) {
+        uint16 bps = _closeBpsOf[asset];
+        return bps == 0 ? _tunables.closeBps : bps;
     }
 
     /// @notice Allows (or stops allowing) strict vaults created from now on to list spot market `spotIndex`. Its

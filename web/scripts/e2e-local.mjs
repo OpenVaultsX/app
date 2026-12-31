@@ -367,7 +367,7 @@ const payout = async (who, id) => {
   for (; rounds < 8; rounds++) {
     if ((await read(vault, vaultAbi, 'withdrawal', [id])).paid) break;
     // The one call the site asks the wallet for: pays, or closes what is missing and brings the USDC.
-    await send(who, vault, vaultAbi, 'processWithdrawal', [id]);
+    await send(who, vault, vaultAbi, 'processWithdrawal', [id, await markets(vault)]);
     if ((await read(vault, vaultAbi, 'withdrawal', [id])).paid) {
       rounds++;
       break;

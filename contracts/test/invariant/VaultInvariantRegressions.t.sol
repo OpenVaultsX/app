@@ -1,19 +1,17 @@
 // SPDX-License-Identifier: BUSL-1.1
 pragma solidity 0.8.28;
 
-import {Withdrawal} from "../../src/types/VaultTypes.sol";
 import {VaultInvariantBase} from "./VaultInvariants.t.sol";
 
 /// @notice Sequences the campaign (VaultInvariants.t.sol) failed on while its checks were rewritten for Model A
-///         (2026-12-30), each kept as a test: the handler's flags stay clear and the NAV is conserved. Where a check
-///         had encoded the removed hold / measurement layer it was rewritten (SECURITY_REVIEW, "Model A"); the one
-///         contract change they led to is `processWithdrawal` sending the head's waiting round (StrictRandomRegressions).
+///         (2026-12-30), kept as tests under swing pricing: the handler's flags stay clear, the NAV is conserved and
+///         every withdrawal is paid. The thin-book drives of Model A (`withdrawUnfilled`, `withdrawPartlyFilled`) are
+///         plain withdrawals now: an unfilled round changes no claim.
 contract VaultInvariantRegressionsTest is VaultInvariantBase {
     function _clear() internal view {
         assertFalse(handler.diluted(), "diluted");
         assertFalse(handler.overpaid(), "overpaid");
         assertFalse(handler.priceMovedByEntryOrExit(), "price moved by an entry or exit");
-        assertFalse(handler.resolutionMismatch(), "resolution mismatch");
         assertFalse(handler.feeOutsideProfit(), "fee outside profit");
         assertFalse(handler.payoutMismatch(), "payout mismatch");
         assertFalse(handler.paidOutOfOrder(), "paid out of order");
@@ -38,7 +36,7 @@ contract VaultInvariantRegressionsTest is VaultInvariantBase {
         _navConserved();
         handler.settleAll();
         _clear();
-        assertEq(vault.totalOwed(), 0, "a withdrawal is stuck");
+        assertEq(vault.lockedShares(), 0, "a withdrawal is stuck");
     }
 
     /// @notice 16:17, `withdrawalsPaidExactlyAsSettled`: the leader's withdrawal closed part of the position; a later
@@ -70,14 +68,8 @@ contract VaultInvariantRegressionsTest is VaultInvariantBase {
             615_087_064_702_862_313_143_237_039_062_391_702_960_692_931_647_758_489_047_314_498,
             3_023_237_601_822_317_762
         );
-        uint256 pending;
-        for (uint256 i = 0; i < handler.idCount(); i++) {
-            if (!vault.withdrawal(handler.ids(i)).resolved) pending += vault.withdrawal(handler.ids(i)).feeShares;
-        }
-        assertEq(vault.balanceOf(address(vault)), pending, "the vault holds only fee shares pending a resolution");
-        assertGt(pending, 0, "a fee is pending");
         _end();
-        assertEq(vault.balanceOf(address(vault)), 0, "every fee moved or returned");
+        assertEq(vault.balanceOf(address(vault)), 0, "the vault holds no shares");
     }
 
     /// @notice 16:37, `navIsConserved`: the leader's near-total exit; its closes fill at the mark and their fee moves
@@ -205,13 +197,12 @@ contract VaultInvariantRegressionsTest is VaultInvariantBase {
     function test_feeSharesHeldWhileAnotherResolutionReleasesItsOwn() public {
         handler.deposit(24_300_000_000, 107_477_462);
         handler.openLong(11_693_368_838_254_647_996_378_062_305_778_738_110_070_440);
-        handler.withdrawPartlyFilled(30_000_000_000, 2_525_000_000);
+        handler.withdraw(30_000_000_000, 2_525_000_000);
         handler.moveFunds(4119);
         handler.leaderDeposit(75);
         handler.withdraw(3633, 2819);
         handler.moveFunds(634_630);
-        handler.withdrawUnfilled(108, 900);
-        assertGe(handler.resolutions(), 2, "an earlier withdrawal resolved inside the last call");
+        handler.withdraw(108, 900);
         _end();
     }
 
@@ -226,19 +217,13 @@ contract VaultInvariantRegressionsTest is VaultInvariantBase {
         handler.leaderDeposit(42_720);
         handler.referral(52, 5963, 999_999);
         handler.openLong(4_079_066_484_749_811_620_638_544_015_364_272_778_653_607_357_434_119_629_922_848);
-        handler.withdrawPartlyFilled(250_000, 3586);
-        handler.withdrawPartlyFilled(229, 3_481_756_368_251_948);
+        handler.withdraw(250_000, 3586);
+        handler.withdraw(229, 3_481_756_368_251_948);
         handler.withdraw(999, 10_008);
         assertEq(handler.idCount(), 3, "three requests accepted back to back");
-        uint256 out;
-        for (uint256 i = 0; i < 3; i++) {
-            Withdrawal memory w = vault.withdrawal(handler.ids(i));
-            if (!w.resolved && w.sentBlock != 0) out++;
-        }
-        assertLe(out, 1, "at most one withdrawal's closes out and unread");
         _end();
         for (uint256 i = 0; i < 3; i++) {
-            assertTrue(vault.withdrawal(handler.ids(i)).paid, "each paid once");
+            assertTrue(_paid(vault, handler.ids(i)), "each paid once");
         }
     }
 
@@ -254,13 +239,13 @@ contract VaultInvariantRegressionsTest is VaultInvariantBase {
         handler.deposit(259_200, 242_500);
         handler.referral(200, 95, 399);
         handler.deposit(7, 103);
-        handler.withdrawUnfilled(3690, 18_446_744_073_709_551_615);
+        handler.withdraw(3690, 18_446_744_073_709_551_615);
         handler.withdraw(95, 100);
         handler.leaderWithdraw(961);
-        handler.withdrawUnfilled(2500, 2_425_000_000);
+        handler.withdraw(2500, 2_425_000_000);
         handler.referral(2_525_000_000, 1, 200);
         handler.referral(30, 19, 80_000_000);
-        handler.withdrawPartlyFilled(80_000_000, 7);
+        handler.withdraw(80_000_000, 7);
         handler.deposit(7592, 8);
         handler.leaderWithdraw(293_007_887_781_484_215_450_779_856_697_684);
         _end();
@@ -277,8 +262,8 @@ contract VaultInvariantRegressionsTest is VaultInvariantBase {
         handler.referral(2_500_000, 5, 2048);
         handler.withdraw(16_625, 2048);
         handler.deposit(12_192, 1831);
-        handler.withdrawUnfilled(399, 4_000_000_000);
-        handler.withdrawUnfilled(100_000_000, 1000);
+        handler.withdraw(399, 4_000_000_000);
+        handler.withdraw(100_000_000, 1000);
         handler.process(1279);
         _end();
     }
@@ -296,10 +281,9 @@ contract VaultInvariantRegressionsTest is VaultInvariantBase {
         handler.withdraw(0, 30);
         handler.moveFunds(100_000);
         handler.deposit(97, 45);
-        assertTrue(vault.withdrawal(handler.ids(0)).resolved, "resolved by the deposit's payments on the side");
         handler.openLong(10_000_000);
         _end();
-        assertTrue(vault.withdrawal(handler.ids(0)).paid, "paid");
+        assertTrue(_paid(vault, handler.ids(0)), "paid");
         assertFalse(vault.emergency(), "paid without the backstop: the deposit pulled the USDC first");
     }
 }

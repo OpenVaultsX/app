@@ -91,22 +91,20 @@ contract StrictRandomHandler is Test {
 
     struct WGhost {
         address owner;
-        /// @dev What it was owed when made (provisional), the fixed closing charge, the shares burned and the
-        ///      performance-fee shares the vault holds for it, and the band it chose.
-        uint256 assets0;
-        uint256 charge;
-        uint256 burned;
-        uint256 feeShares;
-        uint16 slipBps;
+        /// @dev Shares locked at the request, the unit price quoted then, the shares paid and the USDC received.
+        uint256 shares;
+        uint256 unit0;
+        uint256 paidShares;
         uint256 received;
-        bool resolved;
     }
 
     uint256[] public ids;
     mapping(uint256 id => WGhost) public wg;
     uint256 public paidGhost;
-    /// @dev USDC withdrawals were made for and then cancelled at their resolution (booked as paid by the vault).
-    uint256 public cancelledGhost;
+    /// @dev What the payments held back, together: the shares paid at the exit price before the call less what they
+    ///      got (the closing charge and the performance fee; what the closing rounds' realised cost is measured
+    ///      against, `closingCost`).
+    uint256 public chargesCollected;
 
     // ---------------------------------------------------------------- resting orders (client ids)
 
@@ -132,7 +130,6 @@ contract StrictRandomHandler is Test {
         int256 navBefore;
         uint256 priceBefore;
         uint256 supplyBefore;
-        uint256 owedBefore;
         uint256 quoteDeposit;
         uint256 quoteWithdraw;
         uint256 ordersBefore;
@@ -155,12 +152,13 @@ contract StrictRandomHandler is Test {
         uint256 feeShares;
         uint256 leaderBefore;
         uint256 events;
-        /// @dev What resolutions in the call may lower the stayers' price by (the burned shares given back were
-        ///      priced at the mark, the amount dropped at the exit side less the charge); resolutions and closing
-        ///      chunks the call made.
-        uint256 cancelSlack;
-        uint256 resolvedInCall;
+        /// @dev The call sent a closing round or a chunk of one.
         bool reduced;
+        /// @dev Before the call: a closing round was due (one partly out, or none within the credit window).
+        bool roundDue;
+        /// @dev Before the call: the queue needed more than the free USDC on HyperEVM and HyperCore could pay (the
+        ///      locked shares at the exit price less their charges), the contract's rule for sending a round.
+        bool shortBefore;
     }
 
     /// @dev Share balances of the leader and the depositors before the call, and what the call's events move for each
@@ -169,8 +167,6 @@ contract StrictRandomHandler is Test {
     int256[] internal balExpected;
 
     Ctx internal c;
-    /// @dev The band the last withdrawal action chose (`withdraw`'s `maxSlippageBps`).
-    uint16 internal slipBps;
 
     // ---------------------------------------------------------------- block hooks (applied at the next block start)
 
@@ -193,29 +189,21 @@ contract StrictRandomHandler is Test {
     uint256 internal gasTick;
     uint256 public maxActiveSeen;
     uint256 public maxOpenPerpsSeen;
-    /// @dev Closing rounds that took more than one call; resolutions in full, in part and cancelled in full; those
-    ///      whose fill the simulator's own records confirm, and those another order on the same market made
-    ///      unattributable.
+    /// @dev Closing rounds sent (a round over several calls counts once, at its last) and those that took more than
+    ///      one call.
+    uint256 public rounds;
     uint256 public chunkedRounds;
-    uint256 public resolvedFull;
-    uint256 public resolvedPartial;
-    uint256 public cancelled;
-    uint256 public resolutionsConfirmed;
-    uint256 public resolutionsUnattributed;
-    /// @dev Per simulated order of a closing round: the price the contract sized its slice at (raw, as the simulator's
-    ///      `refPx`): the worse of mark and oracle for the leaver (CoreOrders._closePerp), the token's price for a sale.
-    mapping(uint256 order => uint64) internal closeRef;
-    /// @dev The last block a token was given to the vault in: a sale's fill read from the balance cannot be told
-    ///      from a gift of the same token landing after the round's first send.
+    /// @dev The last block a token was given to the vault in, and the last block the vault's positions were
+    ///      liquidated in (the NAV conservation check across blocks books them).
     mapping(uint64 token => uint256) internal tokenGiftBlock;
-    /// @dev The last block the vault's positions were liquidated in: a fill read from the positions cannot be told
-    ///      from a liquidation landing after the round's first send.
     uint256 internal lastLiquidationBlock;
     uint256 public hiddenSeen;
     uint256 public reactivations;
     uint256 public prunes;
     uint256 public liquidations;
     uint256 public stops;
+    /// @notice Settles that ended by the overdue stop on remnants under the exchange minimum.
+    uint256 public remnantStops;
     uint256 public trueExposureOver;
     uint256 public trueExposureOverMaxBps;
     uint256 public cancelsReleased;
@@ -357,62 +345,44 @@ contract StrictRandomHandler is Test {
         _end();
     }
 
-    /// @notice A holder withdraws part or all of their shares (minAssets 0), choosing the band of their closes: the
-    ///         narrowest allowed (10 bps, which a mark off its oracle or a refused order leaves unfilled: the
-    ///         withdrawal is then cancelled and the shares come back), the widest, or 2%.
+    /// @notice A holder withdraws part or all of their shares (minAssets 0). The closing band is the market's
+    ///         (`VaultFactory.closeBps`), not the leaver's.
     function withdraw(uint256 who, uint256 fractionBps, uint256 flags) external {
         _begin();
         address actor = _holder(who);
         uint256 balance = vault.balanceOf(actor);
         if (balance > 0) {
             uint256 shares = flags % 4 == 0 ? balance : Math.max(1, balance * bound(fractionBps, 1, BPS) / BPS);
-            uint256 band = (flags >> 4) % 5;
-            uint16 slip =
-                band == 0 ? vault.MIN_WITHDRAW_SLIPPAGE_BPS() : band == 1 ? vault.MAX_WITHDRAW_SLIPPAGE_BPS() : 200;
-            slipBps = slip;
-            _call(K_WITHDRAW, actor, abi.encodeCall(vault.withdraw, (shares, 0, slip, new uint32[](0))));
+            _call(K_WITHDRAW, actor, abi.encodeCall(vault.withdraw, (shares, 0, new uint32[](0))));
         }
         if (flags % 2 == 0) _advance(1);
         _end();
     }
 
-    /// @notice Anyone processes a random withdrawal id: someone else's, a paid one, or one that does not exist. A
-    ///         withdrawal at the head of the queue whose closes have landed must be resolved by it, and one whose round
-    ///         is not out yet must get its next chunk (no request stays pending past one processing).
+    /// @notice Anyone processes a random withdrawal id: someone else's, a paid one, or one that does not exist. While
+    ///         the queue is short and a round is due, the call must send one (I8: no shortfall waits on a caller who
+    ///         never comes).
     function process(uint256 idSeed, uint256 callerSeed) external {
         _begin();
         uint256 id = _pickId(idSeed);
-        uint256 lowest = _lowestUnresolved();
-        (bool ok,) = _call(K_PROCESS, _anyone(callerSeed), abi.encodeCall(vault.processWithdrawal, (id)));
-        if (ok) _checkProcessed(id, lowest);
+        (bool ok,) =
+            _call(K_PROCESS, _anyone(callerSeed), abi.encodeCall(vault.processWithdrawal, (id, new uint32[](0))));
+        if (ok) _checkProcessed();
         if (callerSeed % 2 == 0) _advance(1);
         _end();
     }
 
-    /// @dev After a successful `processWithdrawal(id)`: the lowest unresolved withdrawal before the call (`lowest`,
-    ///      the only one whose closes may be out: closes go out in request order, one withdrawal's at a time), if
-    ///      `id` reaches the head, is resolved when its closes landed `coreCreditBlocks` ago or more (one resolution
-    ///      per call reads the positions), and its round, if not out yet, got a chunk (the call decides whose round
-    ///      to send as it finds the queue; one it resolves leaves the next round for the next call); after a stop
-    ///      every withdrawal the call walked is cancelled.
-    function _checkProcessed(uint256 id, uint256 lowest) internal {
-        uint256 head = vault.payHead();
-        if (lowest >= vault.nextWithdrawalId() || id < head) return;
-        Withdrawal memory w = vault.withdrawal(lowest);
-        if (w.resolved) return;
-        uint256 window = factory.tunables().coreCreditBlocks;
-        if (vault.emergency()) {
-            _fail("a withdrawal left unresolved by processing after the stop");
-        } else if (w.closeDen != 0 && w.sentBlock == 0) {
-            if (!c.reduced) _fail("a round not out got no chunk from processing");
-        } else if (
-            lowest == head && id >= lowest && w.sentBlock != 0 && block.number > w.sentBlock + window
-                && c.resolvedInCall == 0
-        ) {
-            // (A resolution is read when the payment loop reaches the withdrawal: at the head, and for a call that
-            // names it or a later id; one resolved and unpaid ahead, waiting for USDC, is paid first.)
-            _fail("a due withdrawal was not resolved by processing");
-        }
+    /// @dev After a successful `processWithdrawal`: when a round was due before the call (`c.roundDue`, set by `_pre`)
+    ///      with the queue short then (`c.shortBefore`: the contract decides a round at its pricing, before its
+    ///      payments; a payment can leave the rest short by at most the paid part's charge, which raised the price of
+    ///      the shares left, and the next call sends the round at once since none went out) and the queue is still
+    ///      short of what HyperEVM and HyperCore's free USDC can pay, with something on HyperCore to close, the call
+    ///      must have sent a round or a chunk of one.
+    function _checkProcessed() internal {
+        if (vault.emergency() || !c.roundDue || !c.shortBefore || c.reduced) return;
+        if (vault.queueNeed() <= _cash() + _coreFree()) return;
+        if (_nav() <= 0 || core.hlSummary(0, address(vault)).accountValue <= 0) return;
+        _fail("the queue is short and a due round was not sent");
     }
 
     /// @notice The leader or the trading key (sometimes an outsider, which must fail) places a random order: any listed
@@ -610,13 +580,14 @@ contract StrictRandomHandler is Test {
     function setTunables(uint256 seed) external {
         _begin();
         PlatformTunables memory t = factory.tunables();
-        uint256 pick = seed % 5;
+        uint256 pick = seed % 6;
         uint256 v = seed >> 3;
         if (pick == 0) t.minWithdrawal = uint32(bound(v, 1e6, 100e6));
         else if (pick == 1) t.takerFeeBps = uint16(bound(v, 0, 20));
         else if (pick == 2) t.maxTraderTtl = uint32(bound(v, 1 days, 180 days));
         else if (pick == 3) t.coreCreditBlocks = uint16(bound(v, 5, 60));
-        else t.platformTradeFeeBps = uint16(bound(v, 0, 10));
+        else if (pick == 4) t.platformTradeFeeBps = uint16(bound(v, 0, 10));
+        else t.closeBps = uint16(bound(v, 10, 500));
         vm.prank(platformOwner);
         try factory.setTunables(t) {}
         catch {
@@ -895,10 +866,15 @@ contract StrictRandomHandler is Test {
         c.priceBefore = _price();
         c.supplyBefore = vault.totalSupply();
         c.leaderBefore = vault.balanceOf(leader);
-        c.owedBefore = vault.totalOwed();
         c.ordersBefore = writer.orderCount();
+        (uint256 fraction,,) = vault.openRound();
+        c.roundDue = fraction != 0 || block.number > vault.lastRoundBlock() + factory.tunables().coreCreditBlocks;
         try vault.quotePrices() returns (uint256 d, uint256 w) {
             (c.quoteDeposit, c.quoteWithdraw) = (d, w);
+            uint256 need = Math.mulDiv(vault.lockedShares(), w, PRICE_SCALE);
+            uint256 free =
+                _cash() + _coreFree() + (vault.pendingToCoreBlock() == block.number ? vault.pendingToCore() : 0);
+            c.shortBefore = fraction != 0 || need > free;
         } catch {}
         if (c.outsider) c.balancesBefore = _balancesHash();
         c.trackedBefore = _trackedMask();
@@ -913,8 +889,6 @@ contract StrictRandomHandler is Test {
     }
 
     function _parse(Vm.Log[] memory logs) internal {
-        uint256 reducedId = type(uint256).max;
-        uint32 reducedRound;
         for (uint256 i = 0; i < logs.length; i++) {
             if (logs[i].emitter != address(vault)) continue;
             bytes32 sig = logs[i].topics[0];
@@ -923,20 +897,19 @@ contract StrictRandomHandler is Test {
                 _onDeposited(logs[i]);
             } else if (sig == IOpenVault.Withdrawn.selector) {
                 _onWithdrawn(logs[i]);
-            } else if (sig == IOpenVault.WithdrawalResolved.selector) {
-                _onResolved(logs[i]);
             } else if (sig == IOpenVault.WithdrawalPaid.selector) {
                 _onPaid(logs[i]);
             } else if (sig == IOpenVault.DistributionRound.selector) {
                 _onRound(logs[i]);
-            } else if (sig == IOpenVault.PositionsReduced.selector) {
-                reducedId = uint256(logs[i].topics[1]);
-                (, bool done) = abi.decode(logs[i].data, (uint256, bool));
+            } else if (sig == IOpenVault.ClosingRound.selector) {
+                (,, bool done) = abi.decode(logs[i].data, (uint256, uint256, bool));
                 c.reduced = true;
-                if (!done) chunkedRounds++;
-                reducedRound = 1;
+                if (done) rounds++;
+                else chunkedRounds++;
             } else if (sig == IOpenVault.PerformanceFeeTaken.selector) {
-                (uint256 leaderShares,,) = abi.decode(logs[i].data, (uint256, uint256, uint256));
+                // The fee's shares leave the paid holder (counted with the payment, `_onPaid`) for the leader and
+                // the platform in the call; they are not burned.
+                (uint256 leaderShares, uint256 platformShares,) = abi.decode(logs[i].data, (uint256, uint256, uint256));
                 _expectShares(leader, int256(leaderShares));
             } else if (sig == IOpenVault.PlatformTradeFeePaid.selector) {
                 // `asset` is indexed; the data holds (notional, fee, to, shares): the whole fee in USDC and the
@@ -951,25 +924,12 @@ contract StrictRandomHandler is Test {
                 // `referrer` and `user` indexed; (shares, price) in the data. With the leader as `user` it is the
                 // leader referrer's part of a trading fee (the leader pays no performance fee).
                 (uint256 shares,) = abi.decode(logs[i].data, (uint256, uint256));
-                if (address(uint160(uint256(logs[i].topics[2]))) == leader) c.feeShares += shares;
+                address user = address(uint160(uint256(logs[i].topics[2])));
+                if (user == leader) c.feeShares += shares;
                 _expectShares(address(uint160(uint256(logs[i].topics[1]))), int256(shares));
             }
         }
         _expectShares(leader, -int256(c.feeShares));
-        // Label the orders this call sent with the withdrawal round they belong to.
-        uint256 n = writer.orderCount();
-        for (uint256 j = c.ordersBefore; j < n; j++) {
-            if (reducedId == type(uint256).max) continue;
-            writer.relabel(j, c.kind, (reducedId << 32) | reducedRound);
-            OrderRec memory o = writer.order(j);
-            closeRef[j] = o.refPx;
-            if (o.asset < SPOT_ASSET_OFFSET) {
-                // The same block as the send: the prices the contract read. A buy closes a short (the lower side), a
-                // sell a long (the higher).
-                (uint64 mark, uint64 orc) = (PrecompileLib.markPx(o.asset), PrecompileLib.oraclePx(o.asset));
-                closeRef[j] = o.isBuy ? (mark < orc ? mark : orc) : (mark > orc ? mark : orc);
-            }
-        }
     }
 
     function _onDeposited(Vm.Log memory log) internal {
@@ -986,171 +946,31 @@ contract StrictRandomHandler is Test {
 
     function _onWithdrawn(Vm.Log memory log) internal {
         uint256 id = uint256(log.topics[1]);
-        (uint256 shares, uint256 assets, uint256 closeNotional, uint256 charge, uint256 price) =
-            abi.decode(log.data, (uint256, uint256, uint256, uint256, uint256));
-        c.burned += shares;
-        // I2: priced at its quote (the exit side), charged exactly the fixed closing charge, (its band + the taker fee
-        // + the close fee) on its share of the positions, at most what the shares are worth; never more than its
-        // shares at the mark price.
-        if (_diff(price, c.quoteWithdraw) > 1) _fail("withdrawal priced off its quote");
-        if (assets + charge != Math.mulDiv(shares, price, PRICE_SCALE)) {
-            _fail("withdrawal: assets + charge != shares x price");
-        }
-        _checkCharge(shares, price, closeNotional, charge);
-        if (Math.mulDiv(shares, c.priceBefore, PRICE_SCALE) + 2 < assets + charge) {
-            _fail("a withdrawal got more than its shares at the mark price");
-        }
+        (uint256 shares, uint256 unit) = abi.decode(log.data, (uint256, uint256));
+        // I2: the price quoted is the exit side, never above the exit quote; nothing leaves the vault at a request
+        // (the shares stay locked in the owner's balance and in the supply).
+        if (unit > c.quoteWithdraw + 1) _fail("withdrawal quoted above the exit price");
         ids.push(id);
-        _ghost(id, address(uint160(uint256(log.topics[2]))), assets, charge, shares);
-    }
-
-    /// @dev The charge is exactly (the band + the taker fee + the close fee) on `closeNotional`, at most the gross.
-    function _checkCharge(uint256 shares, uint256 price, uint256 closeNotional, uint256 charge) internal {
-        uint256 k = uint256(slipBps) + factory.tunables().takerFeeBps + vault.closeFeeBps();
-        uint256 want = Math.min(closeNotional * k / BPS, Math.mulDiv(shares, price, PRICE_SCALE));
-        if (_diff(charge, want) > 1) _fail("closing charge != band + fees on the share");
+        _ghost(id, address(uint160(uint256(log.topics[2]))), shares, unit);
     }
 
     /// @dev Records the withdrawal's ghost from the event and the record.
-    function _ghost(uint256 id, address owner, uint256 assets, uint256 charge, uint256 shares) internal {
+    function _ghost(uint256 id, address owner, uint256 shares, uint256 unit) internal {
         Withdrawal memory w = vault.withdrawal(id);
         WGhost storage g = wg[id];
         g.owner = owner;
-        g.assets0 = assets;
-        g.charge = charge;
-        g.burned = shares;
-        g.feeShares = w.feeShares;
-        g.slipBps = slipBps;
-        if (w.maxSlippageBps != slipBps) _fail("withdrawal recorded another band than it asked");
-        _expectShares(owner, -int256(shares + w.feeShares));
+        g.shares = shares;
+        g.unit0 = unit;
+        // (The record may already be paid in part or whole: the request's own call pays what the cash covers.)
+        if (w.shares != shares || w.owner != owner) _fail("withdrawal recorded other than the event says");
     }
 
-    /// @dev A withdrawal's resolution (`WithdrawalResolved`): what it keeps is the filled fraction of what it was
-    ///      owed, the rest of its shares (burned and fee) come back to the owner uncharged, exactly once, and the
-    ///      reason matches; the fraction agrees with the simulator's own fills of the round's orders when no other
-    ///      order of the vault touched those markets since (I7: a cancelled request leaves the owner's claim
-    ///      unchanged).
-    function _onResolved(Vm.Log memory log) internal {
-        uint256 id = uint256(log.topics[1]);
-        address owner = address(uint160(uint256(log.topics[2])));
-        (uint256 filledBps, uint256 assets, uint256 sharesReturned, uint8 reason) =
-            abi.decode(log.data, (uint256, uint256, uint256, uint8));
-        WGhost storage g = wg[id];
-        c.resolvedInCall++;
-        if (g.resolved) _fail("a withdrawal resolved twice");
-        g.resolved = true;
-        if (owner != g.owner) _fail("resolution names another owner");
-        if (filledBps > BPS) _fail("filled more than all");
-        // (The fraction is reported in basis points, rounded down: a basis point of slack.)
-        if (_diff(assets, Math.mulDiv(g.assets0, filledBps, BPS)) > g.assets0 / BPS + 2) {
-            _fail("resolution kept other than the filled part");
-        }
-        uint256 back = Math.mulDiv(g.burned + g.feeShares, BPS - filledBps, BPS);
-        if (_diff(sharesReturned, back) > (g.burned + g.feeShares) / BPS + 2) {
-            _fail("resolution returned other than the unfilled part's shares");
-        }
-        if ((reason == 0) != (filledBps == BPS)) _fail("resolution reason does not match the fill");
-        if ((reason == 2) != (vault.emergency() && filledBps != BPS)) {
-            _fail("resolution reason does not match the stop");
-        }
-        Withdrawal memory w = vault.withdrawal(id);
-        if (!w.resolved || w.assets != assets) _fail("resolution not recorded");
-        if (assets == 0 && !w.paid) _fail("a cancelled withdrawal is not marked paid");
-        // The stayers' price may fall by what the request had added at its making and now gives back: the burned
-        // shares returned were priced at the mark, the amount dropped at the exit side less the charge.
-        uint256 burnedBack = g.burned - w.shares;
-        uint256 dropped = g.assets0 - assets;
-        uint256 worth = Math.mulDiv(burnedBack, c.priceBefore, PRICE_SCALE);
-        if (worth > dropped) c.cancelSlack += worth - dropped;
-        cancelledGhost += dropped;
-        g.assets0 = assets;
-        _expectShares(owner, int256(sharesReturned));
-        if (filledBps == BPS) resolvedFull++;
-        else if (filledBps == 0) cancelled++;
-        else resolvedPartial++;
-        if (!vault.emergency()) _checkFill(id, filledBps);
+    /// @dev Whether every share of withdrawal `id` has been paid.
+    function _paid(OpenVault v, uint256 id) internal view returns (bool) {
+        Withdrawal memory w = v.withdrawal(id);
+        return w.shares != 0 && w.paidShares == w.shares;
     }
 
-    /// @dev The filled fraction the contract read from the positions against the simulator's fills of the round's
-    ///      orders (labelled with the withdrawal id by `_parse`, each weighted as the contract sized it, `closeRef`):
-    ///      the same within rounding when no other vault order on one of those markets ran since the round's first
-    ///      send, or still waits to run (an opening order sent earlier that lands late, a resting one that fills, a
-    ///      reduce of the leader's), and no gift of a token the round sells landed since (the positions and balances
-    ///      cannot tell the two apart, knowledge W5; counted, not failed).
-    function _checkFill(uint256 id, uint256 filledBps) internal {
-        uint256 want = (id << 32) | 1;
-        uint256 n = writer.orderCount();
-        uint16 band = vault.withdrawal(id).maxSlippageBps;
-        uint256 sent;
-        uint256 filled;
-        uint256 firstBlock = type(uint256).max;
-        for (uint256 i = 0; i < n; i++) {
-            OrderRec memory o = writer.order(i);
-            if (o.label != want || o.sender != address(vault)) continue;
-            if (o.sentBlock < firstBlock) firstBlock = o.sentBlock;
-            uint256 notional = uint256(o.sz) * closeRef[i];
-            sent += notional;
-            // A perp fill is recorded in size units (10^szDecimals a coin), the order's size in 1e8 a coin. A perp
-            // whose reference now (the worse side for the close) is outside the withdrawal's band from the one the
-            // close was sent at counts as unfilled, as the contract reads it (R11-5).
-            uint256 unit = o.asset < SPOT_ASSET_OFFSET ? 10 ** (8 - PrecompileLib.perpAssetInfo(o.asset).szDecimals) : 1;
-            if (o.asset < SPOT_ASSET_OFFSET && !_closeInBand(o.asset, o.isBuy, closeRef[i], band)) continue;
-            filled += Math.mulDiv(notional, o.executed ? uint256(o.filled) * unit : 0, o.sz);
-        }
-        if (sent == 0) return;
-        if (lastLiquidationBlock >= firstBlock) {
-            resolutionsUnattributed++;
-            return;
-        }
-        // A fill on one of the round's markets since its first send that is not a round order's own (a resting
-        // order of the leader's filling later: its record keeps the block it went to rest in) moved the position or
-        // balance the contract reads: unattributable.
-        for (uint256 f = writer.fillCount(); f > 0; f--) {
-            uint64 at = writer.fillBlock(f - 1);
-            if (at < firstBlock) break;
-            FillRec memory fill = writer.fill(f - 1);
-            if (fill.sender != address(vault)) continue;
-            bool roundsOwn;
-            bool roundsMarket;
-            for (uint256 i = 0; i < n; i++) {
-                OrderRec memory o = writer.order(i);
-                if (o.label != want || o.sender != address(vault) || o.asset != fill.asset) continue;
-                roundsMarket = true;
-                if (o.executed && o.executedBlock == at) roundsOwn = true;
-            }
-            if (roundsMarket && !roundsOwn) {
-                resolutionsUnattributed++;
-                return;
-            }
-        }
-        for (uint256 i = 0; i < n; i++) {
-            OrderRec memory o = writer.order(i);
-            if (o.label == want && o.asset >= SPOT_ASSET_OFFSET && tokenGiftBlock[spotToken[o.asset]] >= firstBlock) {
-                resolutionsUnattributed++;
-                return;
-            }
-            if (o.sender != address(vault) || o.label == want) continue;
-            if (o.executed && o.executedBlock < firstBlock) continue;
-            for (uint256 j = 0; j < n; j++) {
-                OrderRec memory r = writer.order(j);
-                if (r.label == want && r.sender == address(vault) && r.asset == o.asset) {
-                    resolutionsUnattributed++;
-                    return;
-                }
-            }
-        }
-        uint256 expected = Math.mulDiv(BPS, filled, sent);
-        if (_diff(filledBps, expected) > 2) {
-            _record(
-                "resolution off the sim fills",
-                string.concat("id ", vm.toString(id), ": ", vm.toString(filledBps), " vs ", vm.toString(expected))
-            );
-        } else {
-            resolutionsConfirmed++;
-        }
-    }
-
-    /// @dev Books `delta` shares the call's events move for `who` (one of the leader and the depositors).
     function _expectShares(address who, int256 delta) internal {
         for (uint256 i = 0; i < balExpected.length; i++) {
             if (_holderAt(i) == who) {
@@ -1167,15 +987,34 @@ contract StrictRandomHandler is Test {
     function _onPaid(Vm.Log memory log) internal {
         uint256 id = uint256(log.topics[1]);
         address owner = address(uint160(uint256(log.topics[2])));
-        uint256 assets = abi.decode(log.data, (uint256));
-        c.paid += assets;
+        (uint256 shares, uint256 assets, uint256 fee,, bool done) =
+            abi.decode(log.data, (uint256, uint256, uint256, uint256, bool));
+        // What left the vault: the owner's part and the platform's close fee (to the FeeRouter).
+        c.paid += assets + fee;
+        c.burned += shares;
         paidGhost += assets;
         WGhost storage g = wg[id];
         if (g.owner != address(0) && owner != g.owner) _fail("paid to someone else than the withdrawer");
+        // I2: a payment is for something and at the call's price: the shares at the exit price before the call (the
+        // performance fee comes off the shares, the close fee off the payout).
+        uint256 worth = Math.mulDiv(shares, c.quoteWithdraw, PRICE_SCALE);
+        // A remainder worth less than a unit of USDC is closed for nothing (by design).
+        bool dust = done && worth <= 1;
+        if (shares == 0 || (assets == 0 && !dust)) _fail("a withdrawal was paid nothing");
+        if (assets + fee > worth + 1) _fail("a withdrawal was paid above the exit price");
+        // The close fee is at most the payout, never more than `closeFeeBps` of the shares' part of a position
+        // worth at most MAX_LEVERAGE_X times the vault (the campaign's leverage cap).
+        if (fee > Math.mulDiv(worth, uint256(vault.closeFeeBps()) * 60, BPS) + 1) _fail("close fee over the cap");
+        chargesCollected += worth > assets + fee ? worth - assets - fee : 0;
         g.received += assets;
-        if (g.received > g.assets0) _fail("a withdrawal received more than it was owed");
+        g.paidShares += shares;
+        if (g.paidShares > g.shares) _fail("a withdrawal was paid more shares than it locked");
+        if (done != (g.paidShares == g.shares)) _fail("a withdrawal's done flag is off");
+        // The shares leave the owner: burned, or moved to the leader and the platform as the fee (those moves are
+        // counted on their side alone, `_parse`).
+        _expectShares(owner, -int256(shares));
         for (uint256 j = ledgerCursor; j < id; j++) {
-            if (!vault.withdrawal(j).paid) {
+            if (!_paid(vault, j)) {
                 _fail("withdrawal paid before an earlier one");
                 break;
             }
@@ -1191,10 +1030,9 @@ contract StrictRandomHandler is Test {
     function _post() internal {
         int256 navAfter = _nav();
         if (c.navBefore == type(int256).min || navAfter == type(int256).min) return;
-        int256 owedDelta = int256(vault.totalOwed()) - int256(c.owedBefore);
         // A token joining the tracked list (a buy, `reactivate`) brings its balance into the NAV; a pruned one takes its
-        // dust out (NC-4).
-        int256 expected = c.depNet - owedDelta - int256(c.paid) - int256(c.setAside) + _trackedChange();
+        // dust out (NC-4). A request moves nothing: the shares stay in the supply until they are paid.
+        int256 expected = c.depNet - int256(c.paid) - int256(c.setAside) + _trackedChange();
         int256 diff = navAfter - c.navBefore - expected;
         int256 tol = int256(4 + c.events);
         // R3-R5: USDC sent to HyperCore in an earlier block that reads unseen before the call (the account fell under
@@ -1230,8 +1068,8 @@ contract StrictRandomHandler is Test {
             // A pruned token's dust may lower the price for stayers. The platform's trading fee an order paid may
             // not: it moves the leader's shares and nothing else (`_checkTradeFee`: the same to the unit).
             uint256 slack = c.kind == K_PRUNE ? Math.mulDiv(vault.DUST_USD(), PRICE_SCALE, c.supplyBefore) : 0;
-            // (The NAV's rounding the conservation check allows, `tol`, plus a basis point of a give-back's rounding.)
-            slack += Math.mulDiv(c.cancelSlack + c.cancelSlack / BPS + uint256(tol), PRICE_SCALE, vault.totalSupply());
+            // (The NAV's rounding the conservation check allows, `tol`.)
+            slack += Math.mulDiv(uint256(tol), PRICE_SCALE, vault.totalSupply());
             if (priceAfter + priceAfter / 1e12 + 2 + slack < c.priceBefore) {
                 _record(
                     "price fell for stayers",
@@ -1241,13 +1079,13 @@ contract StrictRandomHandler is Test {
                 );
             }
         }
-        // An outsider's call moves shares only by resolving a withdrawal (shares back to its owner, the fee's to the
-        // leader and the platform), which the ledger below checks to the unit.
-        if (c.outsider && c.resolvedInCall == 0) {
-            if (_balancesHash() != c.balancesBefore) _fail("an outsider's call moved someone's shares");
+        // An outsider's call never moves anyone's shares, but by paying the queue (the paid shares burned, the fee's
+        // moved: counted on each side, `_onPaid`, `_parse`).
+        if (c.outsider && c.paid == 0 && _balancesHash() != c.balancesBefore) {
+            _fail("an outsider's call moved someone's shares");
         }
         // I1 for shares: every share of the leader's and the depositors' moved by one of the call's events (a
-        // deposit, a burn and the fee shares held, fee shares paid, shares given back by a resolution).
+        // deposit, a burn, fee shares paid).
         for (uint256 i = 0; i < balBefore.length; i++) {
             int256 delta = int256(vault.balanceOf(_holderAt(i))) - int256(balBefore[i]);
             if (delta != balExpected[i]) _fail("shares moved by other than the call's events");
@@ -1339,44 +1177,41 @@ contract StrictRandomHandler is Test {
         restingTouched = false;
     }
 
-    /// @dev I1 for the queue: totalOwed, cumOwed and cumPaid agree with the withdrawal records (O is the sum of the
-    ///      unpaid records; cumPaid counts payments and cancelled amounts); every id before payHead is paid; what each
-    ///      was paid plus what it is still owed is what it was owed when made, less what its resolution cancelled;
-    ///      the count of unresolved withdrawals matches.
+    /// @dev I1 for the queue: the shares locked agree with the records (the unpaid shares of the records together) and
+    ///      with the holders' locked shares; every id before payHead is done; what each record was paid matches the
+    ///      events; the vault itself holds no shares.
     function _checkLedger() internal {
         uint256 next = vault.nextWithdrawalId();
         uint256 unpaid;
-        uint256 pending;
         uint256 head = vault.payHead();
         bool done = true;
         for (uint256 id = ledgerCursor; id < next; id++) {
             Withdrawal memory w = vault.withdrawal(id);
-            if (done && w.paid) ledgerCursor = id + 1;
+            if (done && _paid(vault, id)) ledgerCursor = id + 1;
             else done = false;
-            if (!w.paid) unpaid += w.assets;
-            if (!w.resolved) pending++;
+            unpaid += w.shares - w.paidShares;
             WGhost storage g = wg[id];
-            if (g.owner != address(0) && g.received + (w.paid ? 0 : w.assets) != g.assets0) {
-                _fail("paid + still owed != owed when made (or kept at the resolution)");
+            if (g.owner != address(0)) {
+                if (w.paidShares != g.paidShares || w.paidAssets != g.received) _fail("record != payments");
+                if (vault.locked(g.owner) < w.shares - w.paidShares) _fail("owner holds less locked than the record");
             }
-            if (id < head && !w.paid) _fail("a withdrawal before payHead is unpaid");
-            if (!w.resolved && w.paid) _fail("an unresolved withdrawal is paid");
+            if (id < head && !_paid(vault, id)) _fail("a withdrawal before payHead is unpaid");
         }
-        if (vault.totalOwed() != unpaid) _fail("totalOwed != unpaid");
-        if (vault.cumOwed() - vault.cumPaid() != unpaid) _fail("cumOwed - cumPaid != unpaid");
-        if (vault.cumPaid() != paidGhost + cancelledGhost) _fail("cumPaid != payments + cancelled");
-        if (vault.pendingWithdrawals() != pending) _fail("pendingWithdrawals != unresolved records");
-        if (vault.balanceOf(address(vault)) != _heldFeeShares()) {
-            _fail("the vault holds other shares than fees pending");
-        }
+        if (vault.lockedShares() != unpaid) _fail("lockedShares != unpaid shares");
+        if (vault.balanceOf(address(vault)) != 0) _fail("the vault holds shares");
     }
 
-    /// @dev The performance-fee shares the vault holds for unresolved withdrawals.
-    function _heldFeeShares() internal view returns (uint256 sum) {
-        uint256 next = vault.nextWithdrawalId();
-        for (uint256 id = ledgerCursor; id < next; id++) {
-            Withdrawal memory w = vault.withdrawal(id);
-            if (!w.resolved) sum += w.feeShares;
+    /// @notice The closing rounds' realised cost against the charges collected (a design property, reported, not
+    ///         forced): over every order a withdrawal's or a processing's call sent (the vault's own closes) that ran,
+    ///         the simulator's cost against the reference the order was sized at (slippage plus the exchange fee;
+    ///         negative: a better price), and the notional that filled.
+    function closingCost() external view returns (int256 cost, uint256 filledNotional) {
+        uint256 n = writer.orderCount();
+        for (uint256 i = 0; i < n; i++) {
+            OrderRec memory o = writer.order(i);
+            if (o.sender != address(vault) || !o.executed || (o.tag != K_WITHDRAW && o.tag != K_PROCESS)) continue;
+            cost += o.cost;
+            filledNotional += uint256(o.filled) * o.refPx;
         }
     }
 
@@ -1650,7 +1485,7 @@ contract StrictRandomHandler is Test {
         // Until nothing is owed, bounded (review 3: 30 rounds were too few for a long queue of chunked rounds; a
         // deep-run counterexample needed 31, R3_CampaignRepro). PAY_ROUNDS are hundreds of blocks and closing rounds.
         uint256 payRounds;
-        for (; payRounds < PAY_ROUNDS && vault.totalOwed() != 0 && !vault.emergency(); payRounds++) {
+        for (; payRounds < PAY_ROUNDS && vault.lockedShares() != 0 && !vault.emergency(); payRounds++) {
             settlePayRound(payRounds);
         }
         if (payRounds > payRoundsMax) payRoundsMax = payRounds;
@@ -1682,10 +1517,31 @@ contract StrictRandomHandler is Test {
         _end();
     }
 
-    /// @notice Every withdrawal is paid by now (or the vault was stopped); the leader stops the vault.
+    /// @notice Every withdrawal is paid by now (or the vault was stopped), with one case the model allows: what is
+    ///         left on HyperCore is under the exchange minimum on every market (no order can close it; a leaver's
+    ///         slice of it stays with the holders who remain, charged as if closed), and the last leavers' quotes
+    ///         exceed the USDC by what those remnants lock. Then the overdue stop is the way out: after
+    ///         WITHDRAWAL_GRACE anyone stops the vault on the unpaid withdrawal, and the distribution follows.
+    ///         Anything else unpaid is stuck. Then the leader stops the vault.
     function settleStop() public {
-        if (vault.totalOwed() != 0 && !vault.emergency()) {
-            _record("liveness: a withdrawal is stuck", string.concat("owed ", vm.toString(vault.totalOwed())));
+        if (vault.lockedShares() != 0 && !vault.emergency()) {
+            uint256 cash = _cash();
+            uint256 shortfall = vault.queueNeed() > cash ? vault.queueNeed() - cash : 0;
+            if (_closable() || shortfall > _coreAccountValue()) {
+                _record("liveness: a withdrawal is stuck", string.concat("owed ", vm.toString(vault.queueNeed())));
+            } else {
+                remnantStops++;
+                uint256 id = vault.payHead();
+                vm.warp(Math.max(block.timestamp, vault.withdrawal(id).requestedAt + vault.WITHDRAWAL_GRACE()));
+                _advance(1);
+                _call(
+                    K_STOP,
+                    outsiders[0],
+                    abi.encodeCall(vault.triggerEmergency, (id, perps, new uint32[](0), new uint64[](0)))
+                );
+                if (!vault.emergency()) _record("liveness: no overdue stop", vm.toString(id));
+                stops++;
+            }
         }
         if (!vault.emergency()) {
             _call(K_STOP, leader, abi.encodeCall(vault.triggerEmergency, (0, perps, new uint32[](0), new uint64[](0))));
@@ -1693,23 +1549,47 @@ contract StrictRandomHandler is Test {
         }
     }
 
-    /// @notice One round of paying withdrawals as anyone can: reactivate what is hidden, processWithdrawal on
-    ///         withdrawals whose round is still going out or whose closes are due to be read, and on up to 10 unpaid
-    ///         withdrawals; the credit window every fourth round (a resolution waits for it), a few blocks otherwise.
-    ///         A withdrawal cancelled for its band is made again by its owner at the widest band.
+    /// @dev Whether an order can still close something: a perp position worth the exchange minimum (10 USD) or more,
+    ///      a tracked token whose whole lots are, or equity in a HyperCore vault.
+    function _closable() internal returns (bool) {
+        for (uint256 i = 0; i < perps.length; i++) {
+            PrecompileLib.Position memory p = core.readPosition(address(vault), perps[i]);
+            if (p.szi == 0) continue;
+            uint256 size = uint256(uint64(p.szi < 0 ? -p.szi : p.szi));
+            uint256 notional = size * oracle.px(perps[i]) / 10 ** (PrecompileLib.perpAssetInfo(perps[i]).szDecimals + 2);
+            if (notional >= vault.DUST_USD()) return true;
+        }
+        for (uint256 i = 0; i < spotAssets.length; i++) {
+            uint256 bal = core.readSpotBalance(address(vault), spotToken[spotAssets[i]]).total;
+            if ((bal / 1e6 * 1e6) * oracle.px(spotOraclePerp[spotAssets[i]]) / 1e6 >= vault.DUST_USD()) return true;
+        }
+        (,,, address[] memory coreVaults) = vault.lists();
+        return coreVaults.length != 0;
+    }
+
+    /// @dev The HyperCore perp account's value (USDC, 6 decimals), plus its free spot USDC.
+    function _coreAccountValue() internal returns (uint256) {
+        int64 v = PrecompileLib.accountMarginSummary(0, address(vault)).accountValue;
+        PrecompileLib.SpotBalance memory sb = core.readSpotBalance(address(vault), 0);
+        return (v > 0 ? uint256(uint64(v)) : 0) + uint256(sb.total) / 100;
+    }
+
+    /// @notice One round of paying withdrawals as anyone can: reactivate what is hidden, processWithdrawal on up to 10
+    ///         unpaid withdrawals (each call pays what it can, sends the closing round when one is due and asks for
+    ///         the USDC); the credit window every fourth round (the next closing round waits for it), a few blocks
+    ///         otherwise.
     function settlePayRound(uint256 round) public {
         {
             _advance(1);
             _reactivateHidden();
-            _pushOpenRounds();
             uint256 next = vault.nextWithdrawalId();
             uint256 tries;
             for (uint256 id = vault.payHead(); id < next && tries < 10; id++) {
-                if (vault.withdrawal(id).paid) continue;
+                if (_paid(vault, id)) continue;
                 tries++;
-                uint256 lowest = _lowestUnresolved();
-                (bool ok,) = _call(K_PROCESS, outsiders[0], abi.encodeCall(vault.processWithdrawal, (id)));
-                if (ok) _checkProcessed(id, lowest);
+                (bool ok,) =
+                    _call(K_PROCESS, outsiders[0], abi.encodeCall(vault.processWithdrawal, (id, new uint32[](0))));
+                if (ok) _checkProcessed();
             }
             _advance(round % 4 == 3 ? factory.tunables().coreCreditBlocks + 2 : 3);
             _end();
@@ -1741,20 +1621,6 @@ contract StrictRandomHandler is Test {
         (,,, address[] memory coreVaults) = vault.lists();
         if (coreVaults.length != 0) return;
         _record("token stuck under the minimum", "distribute waits on a balance no order can sell");
-    }
-
-    /// @dev processWithdrawal on up to 10 unresolved withdrawals (a round still going out gets its next chunk; one
-    ///      whose closes landed is resolved when the queue reaches it).
-    function _pushOpenRounds() internal {
-        uint256 next = vault.nextWithdrawalId();
-        uint256 pushed;
-        for (uint256 id = ledgerCursor; id < next && pushed < 10; id++) {
-            if (vault.withdrawal(id).resolved) continue;
-            pushed++;
-            uint256 lowest = _lowestUnresolved();
-            (bool ok,) = _call(K_PROCESS, outsiders[0], abi.encodeCall(vault.processWithdrawal, (id)));
-            if (ok) _checkProcessed(id, lowest);
-        }
     }
 
     function _reactivateHidden() internal {
@@ -1791,20 +1657,14 @@ contract StrictRandomHandler is Test {
                 _checkDustBlock(done, ret);
                 if (done) {
                     uint256 paid = abi.decode(ret, (uint256));
-                    // Done once a call pays nobody with every round through, nothing left to share (below dust idle
-                    // on HyperEVM and free on HyperCore; a call that asked HyperCore for USDC pays it a block later)
-                    // and nothing owed: `distribute` alone cancels every withdrawal the stop found unresolved and
-                    // pays the queue; no processWithdrawal is called after the stop. And no USDC asked from HyperCore
-                    // still on its way (neither free there nor idle here yet): the last request two blocks old.
+                    // Done once a call pays nobody with every round through and nothing left to share (below dust
+                    // idle on HyperEVM and free on HyperCore; a call that asked HyperCore for USDC pays it a block
+                    // later). The queue's shares are paid as their holders' (they are in the balances); the records
+                    // stay as they were at the stop. And no USDC asked from HyperCore still on its way (neither free
+                    // there nor idle here yet): the last request two blocks old.
                     distributionDone = paid == 0 && vault.paidPerShare() != 0
                         && vault.distributeCursor() >= vault.holderCount() && vault.idleAssets() < vault.DUST_USD()
                         && _coreFree() < vault.DUST_USD() && vault.lastFundsRequestBlock() + 2 <= block.number;
-                    if (distributionDone && (vault.totalOwed() != 0 || vault.pendingWithdrawals() != 0)) {
-                        // The queue still paying (USDC asked from HyperCore a block ago) or cancellations not yet
-                        // reached: later calls finish them.
-                        pendingLeftAfterDistribution++;
-                        distributionDone = false;
-                    }
                 }
                 _advance(2);
             }
@@ -1819,7 +1679,6 @@ contract StrictRandomHandler is Test {
             _record("liveness: distribution stuck", "");
             return;
         }
-        if (vault.totalOwed() != 0) _record("liveness: owed after stop", "");
         uint256 pps = vault.paidPerShare();
         for (uint256 i = 0; i < depositors.length + 2; i++) {
             address h = i < depositors.length ? depositors[i] : i == depositors.length ? leader : feeRouter;
@@ -1910,21 +1769,6 @@ contract StrictRandomHandler is Test {
         return false;
     }
 
-    /// @dev Whether `perp`'s reference now (the worse of mark and oracle for a `buy` or a sell) is within `bandBps` of
-    ///      `ref`, the reference its close was sent at (CoreOrders._inBand).
-    function _closeInBand(uint32 perp, bool buy, uint64 ref, uint16 bandBps) internal view returns (bool) {
-        (uint64 mark, uint64 orc) = (PrecompileLib.markPx(perp), PrecompileLib.oraclePx(perp));
-        uint256 now_ = buy ? (mark < orc ? mark : orc) : (mark > orc ? mark : orc);
-        return buy ? now_ * BPS <= uint256(ref) * (BPS + bandBps) : now_ * BPS >= uint256(ref) * (BPS - bandBps);
-    }
-
-    /// @dev The lowest withdrawal not resolved yet (`nextWithdrawalId` when every one is), as the contract's
-    ///      `_nextRound`: the only one whose closing round may be out.
-    function _lowestUnresolved() internal view returns (uint256 id) {
-        uint256 next = vault.nextWithdrawalId();
-        for (id = vault.payHead(); id < next && vault.withdrawal(id).resolved; id++) {}
-    }
-
     function _pickId(uint256 seed) internal view returns (uint256) {
         uint256 next = vault.nextWithdrawalId();
         if (next == 0 || seed % 11 == 0) return next + seed % 3;
@@ -1939,6 +1783,13 @@ contract StrictRandomHandler is Test {
         if (pick < perps.length) return perps[pick];
         if (pick < perps.length + spotAssets.length) return spotAssets[pick - perps.length];
         return 999;
+    }
+
+    /// @dev The vault's USDC on HyperEVM that is not held for owners or set aside by the distribution (`_cash`).
+    function _cash() internal view returns (uint256) {
+        uint256 balance = usdc.balanceOf(address(vault));
+        uint256 reserved = vault.totalUnclaimed() + vault.distributionOwed();
+        return balance > reserved ? balance - reserved : 0;
     }
 
     /// @dev USDC HyperCore could send to HyperEVM now (as the vault counts it): spot minus holds, withdrawable margin.

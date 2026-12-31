@@ -68,6 +68,17 @@ for i, dex in enumerate(info({"type": "perpDexs"})):
     if dmeta.get("collateralToken") == usdc and live > 0:
         dexes.append({"dex": i, "name": dex["name"], "fullName": dex["fullName"], "liveMarkets": live})
 
+bands = []
+for name, bps in sorted(_RULES.get("closeBps", {}).items()):
+    if name in perps:
+        bands.append((perps[name], int(bps)))
+    else:
+        match = [s for s in spots if s["pair"] == name]
+        if not match:
+            print(f"  closeBps: {name} is neither a perp coin nor an allowed pair, skipped")
+            continue
+        bands.append((10_000 + match[0]["spotIndex"], int(bps)))
+
 out = f"contracts/script/allowlist/{network}.json"
 with open(out, "w") as f:
     json.dump(
@@ -77,6 +88,10 @@ with open(out, "w") as f:
             "spotIndexes": [s["spotIndex"] for s in spots],
             "oraclePerps": [s["oraclePerp"] for s in spots],
             "hip3DexIndexes": [d["dex"] for d in dexes],
+            # Closing bands wider than the platform default, by order asset id (a perp's index; a spot pair's
+            # 10000 + index), from the rules' `closeBps` ({"<perp coin or spot pair>": bps}).
+            "closeBpsAssets": [a for a, _ in bands],
+            "closeBpsValues": [b for _, b in bands],
             "spots": spots,
             "hip3Dexes": dexes,
             "skipped": skipped,

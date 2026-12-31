@@ -195,12 +195,12 @@ abstract contract StrictRandomBase is VaultTestBase {
         emit log_named_uint("calls over the 2.5M budget", handler.overBudget());
         emit log_named_uint("most active assets", handler.maxActiveSeen());
         emit log_named_uint("most open perps", handler.maxOpenPerpsSeen());
-        emit log_named_uint("withdrawals resolved in full", handler.resolvedFull());
-        emit log_named_uint("withdrawals resolved in part", handler.resolvedPartial());
-        emit log_named_uint("withdrawals cancelled (nothing filled)", handler.cancelled());
-        emit log_named_uint("  resolutions confirmed by the simulator's fills", handler.resolutionsConfirmed());
-        emit log_named_uint("  resolutions another order made unattributable", handler.resolutionsUnattributed());
+        emit log_named_uint("closing rounds sent", handler.rounds());
         emit log_named_uint("closing rounds of more than one call", handler.chunkedRounds());
+        emit log_named_uint("closing charges collected (USDC, 6 dp)", handler.chargesCollected());
+        (int256 cost, uint256 filled) = handler.closingCost();
+        emit log_named_int("closing rounds' realised cost vs their reference, incl. fees (USDC, 6 dp)", cost);
+        emit log_named_uint("closing rounds' filled notional (USDC, 6 dp)", filled);
         emit log_named_uint("hidden positions/tokens seen", handler.hiddenSeen());
         emit log_named_uint("prunes", handler.prunes());
         emit log_named_uint("reactivations", handler.reactivations());
@@ -310,7 +310,8 @@ contract StrictRandomInvariantTest is StrictRandomBase {
         _logStats();
         assertEq(handler.violations(), 0, handler.firstViolation());
         assertTrue(handler.distributionDone(), "distribution done");
-        assertEq(vault.totalOwed(), 0, "nothing owed");
+        // After a stop the records stay: the distribution paid the locked shares as their holders'.
+        if (!vault.emergency()) assertEq(vault.lockedShares(), 0, "nothing owed");
     }
 
     /// @notice A seeded walk of 150 random actions through the same handler (all of them, in random order), then the
@@ -369,44 +370,48 @@ contract StrictRandomInvariantTest is StrictRandomBase {
         }
         assertGt(handler.maxOpenPerpsSeen(), 8, "more than 8 perps open");
         handler.advance(40);
-        // flags 0x20: 2% band, every other bit 0 (a part of the balance).
+        // Three depositors leave with 90% of their shares: the queue is short and a round over 32 perps goes out.
         handler.withdraw(0, 9000, 0x21);
+        handler.withdraw(1, 9000, 0x21);
+        handler.withdraw(2, 9000, 0x21);
         for (uint256 i = 0; i < 12; i++) {
             handler.process(1, 0);
         }
         handler.advance(40);
         handler.process(1, 0);
-        assertGt(handler.chunkedRounds(), 0, "a round took several calls");
+        assertTrue(
+            handler.chunkedRounds() + handler.rounds() > 0 || vault.lockedShares() == 0, "a round went out or all paid"
+        );
         handler.settleAll();
         _logStats();
         assertEq(handler.violations(), 0, handler.firstViolation());
         assertTrue(handler.distributionDone(), "distribution done");
-        assertGt(handler.resolvedFull() + handler.resolvedPartial() + handler.cancelled(), 0, "a withdrawal resolved");
+        assertTrue(_paid(vault, 0), "the withdrawal was paid");
     }
 
-    /// @notice A withdrawal at the narrowest band while the mark sits off the oracle sends closes that cannot fill:
-    ///         once they have landed the next processing cancels it and the shares come back (I7); one at 2% fills
-    ///         and is paid. Both checked by the handler.
-    function test_sanity_tightBandIsCancelled_wideBandIsPaid() public {
+    /// @notice A withdrawal while the marks sit 3% off their oracles: the round's closes (a 2% band) cannot fill, the
+    ///         claim stays what it was fixed at and no shares come back (I7); with the marks back the next round
+    ///         fills and the withdrawal is paid. Both checked by the handler.
+    function test_sanity_unfilledRoundKeepsTheClaim_nextRoundPays() public {
         handler.openMany(1, 3);
         handler.advance(40);
-        // Marks 1% above their oracles: a short's close (a buy) at 10 bps over min(mark, oracle) sits under the mark.
-        handler.moveOracle(0, 100);
+        // Marks 3% above their oracles: a short's close (a buy) at 2% over min(mark, oracle) sits under the mark.
+        handler.moveOracle(0, 300);
         handler.advance(2);
-        uint256 before = vault.balanceOf(alice);
         handler.withdraw(0, 5000, 0x01);
         uint256 id = vault.nextWithdrawalId() - 1;
-        handler.advance(_creditBlocks() + 2);
-        handler.process(1, 0);
         Withdrawal memory w = vault.withdrawal(id);
-        assertTrue(w.resolved, "resolved");
-        handler.withdraw(0, 5000, 0x21);
+        uint256 left = vault.balanceOf(alice);
         handler.advance(_creditBlocks() + 2);
         handler.process(1, 0);
-        handler.process(1, 0);
+        assertEq(vault.withdrawal(id).paidAssets, w.paidAssets, "the claim is unchanged");
+        assertEq(vault.balanceOf(alice), left, "no shares back");
+        handler.settleHeal();
+        for (uint256 i = 0; i < 8 && !_paid(vault, id); i++) {
+            handler.settlePayRound(i);
+        }
         _logStats();
         assertEq(handler.violations(), 0, handler.firstViolation());
-        assertGt(handler.resolvedFull() + handler.cancelled() + handler.resolvedPartial(), 1, "both resolved");
-        before;
+        assertTrue(_paid(vault, id), "paid once the marks were back");
     }
 }

@@ -196,6 +196,36 @@
   font-size: variables.$textSizeM;
 }
 
+.charges {
+  width: 100%;
+  margin: calc(-1 * variables.$space2) 0 variables.$space3;
+  border-collapse: collapse;
+  font-size: variables.$textSizeXS;
+
+  th,
+  td {
+    padding: 2px 0;
+    text-align: right;
+    font-weight: normal;
+  }
+
+  th:first-child,
+  td:first-child {
+    text-align: left;
+    color: variables.$textMuted;
+  }
+
+  thead th {
+    color: variables.$textMuted;
+  }
+
+  tfoot th,
+  tfoot td {
+    border-top: 1px solid var(--app-line, #{variables.$textMuted});
+    padding-top: variables.$space1;
+  }
+}
+
 .held {
   margin: calc(-1 * variables.$space2) 0 variables.$space3;
   font-size: variables.$textSizeXS;

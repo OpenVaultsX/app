@@ -58,7 +58,7 @@ contract R10_AgentWithdrawGasTest is ManyMarketsGasBase {
         (chain,) = _estimate(
             string.concat("withdraw listing ", vm.toString(count), " markets"),
             alice,
-            abi.encodeCall(OpenVault.withdraw, (shares, 0, WITHDRAW_SLIPPAGE_BPS, list))
+            abi.encodeCall(OpenVault.withdraw, (shares, 0, list))
         );
         emit log_named_uint(string.concat("chain gas estimate, ", vm.toString(count), " markets"), chain);
     }
@@ -83,6 +83,6 @@ contract R10_AgentWithdrawGasTest is ManyMarketsGasBase {
         uint256 shares = vault.balanceOf(alice) / 4;
         vm.prank(alice);
         vm.expectRevert(IOpenVault.TooMany.selector);
-        vault.withdraw(shares, 0, WITHDRAW_SLIPPAGE_BPS, list);
+        vault.withdraw(shares, 0, list);
     }
 }

@@ -1260,7 +1260,7 @@ mark (no dilution) and the stayers gain less than the fee, which no check bounds
 |---|---|---|
 | MA-1 | `processWithdrawal(id)` sent only `id`'s own round or the one partly out: a strict vault past 8 assets with two withdrawals waiting could leave the head's round unsent while nothing behind it is paid (I4) | fixed, `f659975`: any call sends the round partly out, else the head's waiting round, else the named one's |
 | MA-2 | Fills are read from the positions (W5): with two or more withdrawals' rounds out on one market before the first resolves, each later round's fill makes the earlier one read as filled in full; the vault paid two leavers for one fill and the third was owed more than the account could free (I2, I4; ci seed 0x19fb…, `VaultInvariants`, three leavers on HYPE) | **fixed (owner decision: requests at once, closes in order)**: `withdraw` still accepts every request at once (shares burned, charge fixed), but a withdrawal's closing round goes out only when no earlier withdrawal is unresolved (`OpenVaultQueue._payOrClose`: `_payInOrder` first, then `_sendRound` if `_nextRound() == id`; `_nextRound` is the lowest unresolved id from `payHead`); a waiting round is sent by the next `processWithdrawal` or `withdraw` once the one ahead has resolved (`processWithdrawal`: `open = _walk.id != 0 ? _walk.id − 1 : _nextRound()`); an Agent-mode request's market list is kept for that call (`_queuedMarkets`). One withdrawal's closes out and unread at a time, so fills are never read across rounds. No timers, no retry rounds. `VaultInvariantRegressions.test_closesInOrder_threeLeaversOnOneMarket` (three requests accepted back to back, at most one round out, each paid once) |
-| MA-4 | A resolved withdrawal the vault cannot pay: the leaver's closes freed the USDC on HyperCore after the withdraw call's own funds request, a deposit resolved the withdrawal without asking HyperCore for it, and the key then used that free margin for a new position (ci seed 0xbeef, 36,029 USDC owed at the end of the drive; also the coordinator's 0x1 run). Model A has no retry rounds, so nothing re-closes; the overdue stop (WITHDRAWAL_GRACE) is the backstop the design names (§4.1, ARCHITECTURE §3) | contract, two parts. (1) The single order gate of a strict vault (`OpenVaultOps.placeOrder` → `_requireQueueCovered` → `CoreValuation.requireQueueCovered`): an opening order is refused (`QueueOwed(missing)`) while the USDC unpaid withdrawals still need beyond HyperEVM (`totalOwed − cash`) plus the order's own margin (notional over the market's leverage; a token buy its whole notional) exceeds the free USDC on HyperCore (spot USDC not held + withdrawable margin), unless the USDC was asked back in this block (that request runs before the order). Closing orders are never refused for it; no open can consume owed USDC, whichever call resolved the withdrawal or none yet. Bound: orders of one block are checked against the same reading (each at most the order cap). (2) Every path that resolves a withdrawal asks HyperCore for the queue's USDC in the same call: `withdraw` and `processWithdrawal` (already), `_deposit` (new: `_requestFunds(totalOwed, false)` after paying, before `_deployIdle`: the main account's free USDC, without the HIP-3 dex sweep, so a deposit stays within a small block), `distribute` after a stop (already); so the freed USDC is on HyperEVM a block after the first call of any kind. An Agent-mode key trades on HyperCore directly and has no gate (API vault = trust): there (2) narrows the window to one block, and a key that trades inside it leaves the claim to the overdue stop, the backstop the design names. The campaign's liveness drive encoded the old retry rounds (every record paid by processing alone); it now ends with the model's backstop: with the grace over, anyone stops the vault for the oldest unpaid withdrawal (`VaultHandler._settleAll`; a withdrawal owed yet not overdue-stoppable is a failure, `stuckNotOverdue`) and the distribution pays the queue and every holder. `test_leaderUsesFreedMargin_depositPullsTheQueuesUsdcFirst`; `QueueOwed.t.sol`: opening orders at the cap, a block apart, stop with `QueueOwed` before the free margin falls under the queue's need (no exposure cap, so the gate alone holds), a reduce-only order passes, an order in the block of the request passes; the resolution by a deposit and by another leaver's withdrawal each ask HyperCore for the queue's USDC |
+| MA-4 | A resolved withdrawal the vault cannot pay: the leaver's closes freed the USDC on HyperCore after the withdraw call's own funds request, a deposit resolved the withdrawal without asking HyperCore for it, and the key then used that free margin for a new position (ci seed 0xbeef, 36,029 USDC owed at the end of the drive; also the coordinator's 0x1 run). Model A has no retry rounds, so nothing re-closes; the overdue stop (WITHDRAWAL_GRACE) is the backstop the design names (§4.1, ARCHITECTURE §3) | contract, two parts. (1) The single order gate of a strict vault (`OpenVaultOps.placeOrder` → `_requireQueueCovered` → `CoreValuation.requireQueueCovered`): an opening order is refused (`QueueOwed(missing)`) while the USDC unpaid withdrawals still need beyond HyperEVM (`totalOwed − cash`) plus the order's own margin (notional over the market's leverage; a token buy its whole notional) exceeds the free USDC on HyperCore (spot USDC not held + withdrawable margin). (As first written the gate waived the block of a funds request and counted only the block's own opening orders; review 11 R11-2 removed the waiver, review 12 R12-5 counts the credit window's opening orders until the positions show them). Closing orders are never refused for it; no open can consume owed USDC, whichever call resolved the withdrawal or none yet. Bound: orders of one block are checked against the same reading (each at most the order cap). (2) Every path that resolves a withdrawal asks HyperCore for the queue's USDC in the same call: `withdraw` and `processWithdrawal` (already), `_deposit` (new: `_requestFunds(totalOwed, false)` after paying, before `_deployIdle`: the main account's free USDC, without the HIP-3 dex sweep, so a deposit stays within a small block), `distribute` after a stop (already); so the freed USDC is on HyperEVM a block after the first call of any kind. An Agent-mode key trades on HyperCore directly and has no gate (API vault = trust): there (2) narrows the window to one block, and a key that trades inside it leaves the claim to the overdue stop, the backstop the design names. The campaign's liveness drive encoded the old retry rounds (every record paid by processing alone); it now ends with the model's backstop: with the grace over, anyone stops the vault for the oldest unpaid withdrawal (`VaultHandler._settleAll`; a withdrawal owed yet not overdue-stoppable is a failure, `stuckNotOverdue`) and the distribution pays the queue and every holder. `test_leaderUsesFreedMargin_depositPullsTheQueuesUsdcFirst`; `QueueOwed.t.sol`: opening orders at the cap, a block apart, stop with `QueueOwed` before the free margin falls under the queue's need (no exposure cap, so the gate alone holds), a reduce-only order passes; the resolution by a deposit and by another leaver's withdrawal each ask HyperCore for the queue's USDC |
 | R11-1 (review 11, High) | An Agent-mode request whose round waits stored its market list unchecked: an unsorted list made every later `processWithdrawal` revert `MarketsNotSorted` in `_sendRound`, a 4,000-entry sorted list could not be sent in any block, and the overdue stop needs a resolved withdrawal (`review11/R11_AgentQueueDoS`) | **fixed**: `OpenVaultQueue._checkMarkets` at the request (Agent mode): at most `MAX_WITHDRAW_MARKETS` = 12 (`TooMany`; 12 markets 2.06M of the 2.5M budget, 16 would be 2.52M, `R10_AgentWithdrawGas`), strictly sorted (`MarketsNotSorted`), each a perp HyperCore knows and no spot pair (`MarketNotAllowed`); `_sendRound` no longer checks a kept list, and a perp without a position closes nothing. `processWithdrawal` cannot be stopped by any one request's calldata. The site sends at most the contract's cap. PoCs flipped: `test_fixed_R11_1_unsortedList_refusedAtTheRequest_queueMoves`, `test_fixed_R11_1_hugeList_refusedAtTheRequest` |
 | #71 (GitHub, outside) | `VaultAccount.investPending` (anyone) swept the whole withdrawable to `pendingTarget`, with no amount and no expiry; R10-14 cleared the target on `collect`/`withdraw` only | **fixed**: the first deposit queues its amount (`pendingAmount`, HyperCore's account fee off; `setPending(target, usd)` from the factory), `investPending` puts in `min(pendingAmount, free)` and clears both, the owner's `cancelPending()` drops it (the USDC stays free for `collect`), the R10-14 clears stay. New VaultAccountFactory (its implementation is immutable): already in the deploy kit. `VaultAccount.t.sol`: later USDC not swept, cancel, a non-owner cannot cancel; `R10_Misc.test_fixed_finding14` |
 | MA-3 | A cancelled part mints the leaver's shares back; a deposit sized against the lower supply in between, or the leader's own exit, then leaves the leader under `minLeaderShareBps` (bounded by the cancelled shares; the deposit check `L·BPS ≥ (S + minted)·m` cannot see them) | **fixed**: `pendingBurned` (one slot, `OpenVaultBase`; += in `_record`, −= in `_finish`) counts the burned shares of unresolved withdrawals on the supply's side of the deposit check (`OpenVaultHolders._deposit`: `L·BPS ≥ (S + minted + pendingBurned)·m`) and of the leader's exit (`OpenVaultBase._update`: `L·BPS ≥ (S + pendingBurned)·m`); the site's `depositCap` / `leaderWithdrawCap` mirror it. `test_pendingBurnedKeepsTheLeaderShare_leaderExitBehindACancelledPart` |
@@ -1332,10 +1332,10 @@ PoCs in `contracts/test/review11/` (cherry-picked as `adebc14`; each flipped int
 | R11-1 High | An Agent-mode request whose round waits stored its market list unchecked: an unsorted list made every later `processWithdrawal` revert in `_sendRound`, a 4,000-entry list could not be sent in any block, and the overdue stop needs a resolved withdrawal | `OpenVaultQueue._checkMarkets` at the request: at most `MAX_WITHDRAW_MARKETS` = 10 (`Constants.sol`; 10 markets 2.30M of the 2.5M budget with the slice's reference and the list's check, `R10_AgentWithdrawGas`), strictly sorted, each a perp HyperCore knows, no spot pair; `_sendRound` checks nothing of a kept list; the site caps at the contract's constant | `R11_AgentQueueDoS.test_fixed_R11_1_*` |
 | R11-2 Medium | The `QueueOwed` gate read one block-start state per order (twenty orders at the cap in one block passed together) and skipped the check in the block of any funds request (`withdrawFromCore(1)`) | `OpenVaultOps._requireQueueCovered`: the block's opening orders add their margins (`openMarginInBlock`, `openMarginBlock`) against one reading (`CoreValuation.requireQueueCovered(…, marginBefore)`); no same-block skip at all: what a request takes off HyperCore is the queue's own, so it cancels out of `free ≥ missing + margins` (`lastFundsRequestAmount` recorded, not needed by the rule) | `R11_QueueOwedBypass.test_fixed_R11_2_*`, `QueueOwed.t.sol` |
 | R11-3 Medium | A 10 USDC deposit every credit window in a falling market kept `pendingToCore` unseen, and `placeOrder` waited on it for every order: the leader could not cut a position nine blocks in ten | `OpenVaultOps.placeOrder`: an order that only closes (reduce-only perp, token sale) settles the transit account but never waits on it (`_settleAt`); opening orders keep `_settled` (`NotReady`); deposits and withdrawals wait as designed | `R11_InFlightGrief.test_fixed_R11_3_*` |
-| R11-5 High | Fills are read from the positions (W5): a leader's reduce-only sale inside the window made an unfilled close read as filled (the leaver paid the pre-crash price, the stayers the crash), a buy-back made a filled close read as unfilled (shares back uncharged, the vault paid the round trip) | (1) all vaults: each slice keeps the reference its band was taken from (`Slice.ref`, `CLOSE_BUY_KEY`); at the resolution a perp whose reference now (the worse side for the close) is outside the leaver's band from it counts as unfilled whatever the position shows (`CoreOrders.filled(sent, bandBps)`, `_inBand`); (2) strict vaults: the leader's orders on a market whose close is out and unread are refused, `MarketBusy(asset)` (`OpenVaultOps._requireMarketFree` → `CoreOrders.isBusy`), for the credit window; other markets stay free; (3) Agent mode: (1) only, the key trades on HyperCore directly (API vault = trust): a key's sale inside the window on a market still within the band is read as the close's fill — residual, documented | `R11_FillReadFromPositions.test_fixed_R11_5a_*` (sale refused; a sale from the account itself after a 3% fall still leaves the leaver cancelled), `test_fixed_R11_5b_*` (buy-back refused, the leaver paid as quoted) |
+| R11-5 High | Fills are read from the positions (W5): a leader's reduce-only sale inside the window made an unfilled close read as filled (the leaver paid the pre-crash price, the stayers the crash), a buy-back made a filled close read as unfilled (shares back uncharged, the vault paid the round trip) | (1) all vaults: each slice keeps the reference its band was taken from (`Slice.ref`, `CLOSE_BUY_KEY`); at the resolution a perp whose reference now (the worse side for the close) is outside the leaver's band from it counts as unfilled whatever the position shows (`CoreOrders.filled(sent, bandBps)`, `_inBand`); (2) strict vaults: the leader's orders on a market whose close is out and unread are refused, `MarketBusy(asset)` (`OpenVaultOps._requireMarketFree` → `CoreOrders.isBusy`), for the credit window; other markets stay free; (3) Agent mode: (1) only, the key trades on HyperCore directly (API vault = trust): a key's sale inside the window on a market still within the band is read as the close's fill — residual, documented. **Superseded by review 12**: (1) cancelled honest fills (R12-3) and (2) blocked the leader's reducing orders and was griefable (R12-1); both replaced by recorded leader orders, below | `R11_FillReadFromPositions.test_fixed_R11_5a_*`, `test_fixed_R11_5b_*` (rewritten for review 12) |
 | R11-4 / attacks that held | `R11_Held.t.sol`: the leaver as their own counterparty at the band's edge, the churn round trip, dust slices, processing an old id | no change; kept as passing tests |
 | Info (i) | `VaultMath.tradeFee`'s free floor ignored the shares of unresolved withdrawals | `tradeFee(…, supply, pendingBurned, …)`: the floor is on `supply + pendingBurned`, as the deposit and exit checks; vectors and the TS mirror follow | `VaultMathVectors`, `math.vectors.test.ts` |
-| Info (ii) | An Agent-mode request with an empty or useless list while perps are open resolved in full at once with `tried` false: paid from free USDC only and never able to reach the overdue stop | `_payOrClose`: such a request is refused (`NothingToClose`) — the simpler safe rule (marking it tried would let a request that closes nothing stop a healthy vault); the site always lists; `FeeRouter.redeemVaultShares` takes the markets | `OutsiderAttacks.test_fixed_withdrawWithNoMarkets_*` |
+| Info (ii) | An Agent-mode request with an empty or useless list while perps are open resolved in full at once with `tried` false: paid from free USDC only and never able to reach the overdue stop | `_payOrClose`: such a request is refused (`NothingToClose`) — the simpler safe rule (marking it tried would let a request that closes nothing stop a healthy vault); the site always lists; `FeeRouter.redeemVaultShares` takes the markets. **Narrowed by review 12 (R12-2)**: refused only for a list that holds no position; a list whose every slice is under the 10 USD minimum resolves at once with `tried` set | `OutsiderAttacks.test_fixed_withdrawWithNoMarkets_*`, `R12_AgentNothingToCloseTrap` |
 | Info (iii) | HLP's lock-up: equity a vault has in a HyperCore vault is not free USDC until the lock ends; the stop's exit and the queue's requests wait on it | documented: `gitbook/leaders/create-a-vault.md`, `gitbook/security/risks.md` (keep a buffer) | — |
 | #71 (GitHub) | `VaultAccount.investPending` swept the whole withdrawable | `pendingAmount`, `investPending` = min(queued, free), `cancelPending` (owner), R10-14 clears kept; new VaultAccountFactory (deploy kit) | `VaultAccount.t.sol` |
 
@@ -1353,3 +1353,390 @@ check lives in CoreOrders for it), OpenVaultQueue 22,432, OpenVaultHolders 22,98
 stays one storage slot (the perp's reference replaces its notional, which is part × ref / unit; the size decimals ride
 in the key), so a strict round's send and its resolution cost what they did; the campaign's 3M chain-gas check holds
 on every seed.
+
+### Review 12 (2026-12-30): second outside review, at `2078e6d`
+
+PoCs in `contracts/test/review12/` (cherry-picked as `1ae7be3`; each flipped into a regression, `test_fixed_R12_*`).
+The owner replaced the review-11 R11-5 patches (a band check on every slice, `MarketBusy`) with **recorded leader
+orders**.
+
+**How a withdrawal's close is now read** (`CoreOrders.filled`; `Slice.key` carries LEADER_TOUCHED_KEY, set by
+`CoreOrders.noteLeaderOrder` from `OpenVaultOps.placeOrder` for any leader order, perp or spot, buy or sell, on a market
+whose close is out and not read yet):
+
+| Slice | Reading | Why |
+|---|---|---|
+| strict, leader left the market alone | the position's (balance's) fall since the send, up to the slice; no band check | only the close could have moved it (a liquidation apart); an honest fill followed by a move is paid (R12-3) |
+| strict, leader ordered on the market in the window | the band alone: the reference at the read (the worse side for the close, as it was banded) within the leaver's band of the send's reference → the whole slice; outside → nothing | the leader's order and the leaver's IOC were both outstanding on HyperCore and the precompiles show one position, so which filled is **undecidable**: the fall could be the leader's sale (the leaver's IOC unfilled) or the leaver's fill hidden by the leader's buy. The band is the one reading the leader cannot move (the leader's orders are banded by the vault's `priceBandBps`, the oracle is HyperCore's). Cost of the rule: when the market held but the leaver's IOC did not fill (a thin book), the leaver is paid as if closed and the slice stays with the stayers, as a dust slice does; when the leader sold into the window, what the sale cost against the leaver's reference falls on the stayers, within the vault's price band on the slice — the leader's own act, with no profit to the leader (R12-4's PoC, kept as a regression with that bound) |
+| Agent mode | the fall up to the slice, gated by the band at the read | the key trades on HyperCore directly and nothing is recorded; the reference at the first read after landing is the one the contract has; a key's sale inside the window with the price in band reads as the close's fill — the trust residual of API vaults |
+
+Why not "subtract the leader's recorded size from the fall": the leader's order is an IOC that may not have filled
+(or a resting order that fills later), so its contribution to the fall is unknown; subtracting its full size would
+read a leaver's real fill as nothing whenever the leader also sold (b), adding it would read the leader's sale as the
+leaver's whenever the leaver's IOC did not fill (a). The band rule is the only reading that is independent of both.
+
+| # | Finding | Fix (file) | Regression |
+|---|---|---|---|
+| R12-1 High | `MarketBusy` refused the leader's reduce-only orders; a depositor's back-to-back 15-share withdrawals kept a market busy in every block, for 0.1 USDC a cycle (free in a falling market: cancelled, uncharged) | `MarketBusy` removed (`IOpenVault`, `OpenVaultOps`, `CoreOrders.requireMarketFree`); the leader is never refused; `CoreOrders.noteLeaderOrder` records instead | `R12_MarketBusyBlocksClosing.test_fixed_R12_1_*` (the leader reduces in every block of 5 cycles; steady market: the griefer's rounds read by the band and paid; falling: cancelled) |
+| R12-2 High | `NothingToClose` for an Agent-mode request whose every listed slice is under 10 USD (a 15 USD position locked a 21,000 USDC vault; a 100 USD remnant refused withdrawals under 10% of the vault) | `CoreOrders.closePerp` returns whether the vault holds the position; `_sendRound` sets `tried` when a listed position was reached (strict: the active set), so a dust-only round resolves at once in full and the overdue stop applies; `NothingToClose` only for a list that holds no position (the queued path cannot revert: such a round resolves at once with `tried` false, the owner's own list) | `R12_AgentNothingToCloseTrap.test_fixed_R12_2_*` |
+| R12-3 High | The band check cancelled an honest fill after a 20 bps move: shares back uncharged, the position cut, the leaver requeued for a fraction of the charge | strict slices the leader left alone have no band check (table above) | `R12_BandCancelsHonestFill.test_fixed_R12_3_*` (paid as quoted) |
+| R12-4 Medium | Spot sales had neither the gate nor the band: the leader's spot sale read as the leaver's fill | token slices carry the oracle reference (`Slice.ref`, wei decimals in the key) and are read like perps; `noteLeaderOrder` maps a spot pair's order to its token's slice | `R12_SpotUnguarded.test_fixed_R12_4_*` (untouched: cancelled when the sale did not fill; touched: read by the band, the stayers' loss within the price band on the slice) |
+| R12-5 Medium | The `QueueOwed` gate restarted each block while fills land late (W5): the leader took the headroom in each block before the first order showed | `openMarginInBlock`/`openMarginBlock`/`openMarginBase`: the credit window's opening margins add up and count until the free USDC has fallen by them (`CoreValuation.requireQueueCovered(…, sum, base)`), like `recentOpen` | `R12_QueueOwedAcrossBlocks.test_fixed_R12_5_*` (the next blocks' orders refused until the first landed; the leaver paid) |
+| R12-6 | The queued-list path had the same `NothingToClose` shape | same `tried` rule on `processWithdrawal`'s send | covered by R12-2's tests and the campaigns |
+| R12-7 Info | `_nextRound` scanned from `payHead` on every call | `resolveHead` caches the lowest unresolved id (`OpenVaultBase._nextRound`) | — |
+
+Claims corrected: `gitbook/security/risks.md` (the "busy market" bullet and the API-vault bullet), `OpenVaultOps`
+comments (no order is refused for a settling close), SECURITY_REVIEW R11-5 (superseded), info (ii) (narrowed), MA-4
+(the gate counts the window, not the block), ARCHITECTURE §4. The site's "Market busy" copy is gone with the error.
+
+Sizes after review 12 (runtime B): OpenVault 23,959, OpenVaultOps 24,486 (90 B left), OpenVaultQueue 22,686,
+OpenVaultHolders 23,078, OpenVaultStop 22,374; CoreOrders 15,668, CoreValuation 12,561. All under 24,576.
+
+**Campaign model (`StrictRandomHandler`)**: `_checkFill` follows the contract's rule: a round's market the leader
+ordered on through the vault after the round's own order went out (a later block, or later in the block) is
+expected at the whole slice when the reference at the read is within the withdrawal's band of the send's reference,
+else nothing; any other market at the simulator's fill. Unattributable, counted and not failed: a leader order or
+the previous round's order sent before this round's that lands at or after it (`chaos` can hold an order past the
+credit window, W5), a foreign fill, a token gift, a liquidation. Mutation check: with the recording ignored in
+`CoreOrders.filled` (`touched = false`), `R11_FillReadFromPositions.test_fixed_R11_5a/5b` and
+`R12_MarketBusyBlocksClosing.test_fixed_R12_1_fallingMarket_*` fail (3 of 14 review-11/12 regressions); the
+remaining ones pass, as they should (untouched slices).
+
+The first eight-seed run of this branch failed twice and both were the model, not the contracts: (a) seed
+`0x19fb…` id 8: the handler took the previous round's late-landing orders (chaos) for nothing and read the
+position's fall as the leaver's; now unattributable. (b) seed `0x42`: a last leaver (99.99% of the shares) whose
+round left seven perp remnants under the 10 USD exchange minimum (14.25 USD notional together, 3.56 USDC margin);
+the leaver is quoted the remnants' value (charged as if closed, the slices stay with the holders who remain, as
+documented) and the vault is 1.35 USDC short of the quote with no order able to close anything. The design's
+answer is the overdue stop: `settleStop` now, when USDC is owed after the pay rounds, requires that nothing an
+order can close is left (every perp under 10 USD, every tracked token's whole lots under 10 USD, no HyperCore
+vault) and the shortfall at most what HyperCore still holds, warps past WITHDRAWAL_GRACE and stops the vault on the
+unpaid withdrawal as anyone can (`remnantStops` counts it; `liveness: no overdue stop` if it does not fire); any
+other unpaid USDC is still "a withdrawal is stuck". Residual, for the owner: the last leavers of a vault bear the
+margin that sub-minimum remnants lock, up to the stop and the distribution.
+
+**Checks at the end of review 12**: `forge fmt --check` clean; default suite 564 passed, 0 failed (95 suites);
+sizes above; `npm run contracts:sync` twice (idempotent); web `tsc`, `eslint`, `prettier --check`, `vitest` 759
+passed, `design:check` within budgets, `next build --webpack` (the Turbopack build cannot resolve `next` through the
+worktree's symlinked `node_modules`); privacy scan of the diff (one `0x9999…9999` test placeholder). The eight ci
+seeds, each with `FOUNDRY_PROFILE=ci forge test --match-path 'test/invariant/{StrictRandomInvariants,VaultInvariants}.t.sol'
+--match-test invariant_ --fuzz-seed <s>` from a clean `cache/invariant/failures`:
+
+| Seed | `invariant_vaultRules` | `invariant_strictRandom` |
+|---|---|---|
+| 0x1 | PASS (runs: 128, calls: 7680, reverts: 14) | PASS (runs: 128, calls: 7680, reverts: 0) |
+| 0x3 | PASS (runs: 128, calls: 7680, reverts: 24) | PASS (runs: 128, calls: 7680, reverts: 0) |
+| 0x77 | PASS (runs: 128, calls: 7680, reverts: 30) | PASS (runs: 128, calls: 7680, reverts: 0) |
+| 0xdead | PASS (runs: 128, calls: 7680, reverts: 9) | PASS (runs: 128, calls: 7680, reverts: 0) |
+| 0xbeef | PASS (runs: 128, calls: 7680, reverts: 26) | PASS (runs: 128, calls: 7680, reverts: 0) |
+| 0x19fb1edc…22dd83 | PASS (runs: 128, calls: 7680, reverts: 18) | PASS (runs: 128, calls: 7680, reverts: 0) |
+| 0x42 | PASS (runs: 128, calls: 7680, reverts: 108) | PASS (runs: 128, calls: 7680, reverts: 0) |
+| 0x1234 | PASS (runs: 128, calls: 7680, reverts: 38) | PASS (runs: 128, calls: 7680, reverts: 0) |
+
+### Swing pricing (2026-12-31): the owner's decision after review 13
+
+Three outside reviews (11, 12, 13) found holes in the same place: whose order reduced the position while a
+withdrawal's closes were out. Review 11 read fills from the positions (R11-5) and patched the leader's orders out of
+the window (`MarketBusy`); review 12 recorded the leader's orders on the slice and let the band decide the touched
+ones (R12-1..R12-7); review 13 showed the leader can still choose, after the fact, whether a leaver's honest fill is
+paid or cancelled (R13-1, a free reduce-only GTC flips a touched slice out of band), can pay an unfilled slice at the
+old price after a recovery (R13-2), and that an order ahead of the request in the same block is never recorded
+(R13-3). The class cannot be closed by attribution: the precompiles show one position and HyperCore does not say
+which order moved it. The owner replaced the mechanism.
+
+**What was removed** (and why): the fill reading (`CoreOrders.filled`, `VaultMath.filledOf`), the resolution
+(`VaultMath.resolve`, `Resolution`, `WithdrawalResolved`, partial and cancelled outcomes, the mint-back of burned and
+fee shares), `pendingBurned` and its place in the minimum-share checks, `Slice` and its keys (`SPOT_KEY`,
+`CLOSE_BUY_KEY`, `LEADER_TOUCHED_KEY`), `noteLeaderOrder`, the band check at the read, the leaver's own band
+(`withdraw`'s `maxSlippageBps`, `MIN_/MAX_WITHDRAW_SLIPPAGE_BPS`, `SlippageOutOfBounds`), the stored per-withdrawal
+round (`closeNum/closeDen`, `sentBlock`, `tried`, `resolved`, `feeShares`, `_slices`, `pendingWithdrawals`,
+`_resolveCursor`, `resolveHead`), the closes-in-order rule (MA-2: it existed only so two rounds would not be read as
+each other's; rounds now free cash for the queue as a whole and nothing orders them but the credit window), the
+fee shares held by the vault until the resolution (paid at the request now), `distribute`'s cancellation of
+unresolved withdrawals, and the site's Auto slippage, band presets and cancelled / partly filled / queued states.
+Every payout now depends on the request alone.
+
+**What stands**:
+
+```
+withdraw(shares, minAssets, markets)
+  fee = perfFeeShares(shares, entry, P_out)        paid to the leader, the platform, the holder's referrer at once
+  b = shares − fee                                 burned
+  slice_m = (b / S) × notional_m                   every market m the vault holds (strict: the active set at the price
+                                                   its close is banded from; Agent: the listed perps at their mark, the
+                                                   rest of the perp notional at the default band; the tracked tokens)
+  charge = Σ_m slice_m × (closeBps_m + takerFeeBps + closeFeeBps) / BPS, at most b × P_out      VaultMath.exit
+  amount = b × P_out − charge                      fixed; totalOwed += amount; paid in request order from cash
+closing round (any withdraw or processWithdrawal while the queue is short)
+  shortfall = totalOwed − (cash + pendingToCore + free Core USDC)
+  locked = C − free Core USDC                      what closing everything would free
+  fraction = min(shortfall / locked, 1)            VaultMath.roundFraction
+  reduce-only IOCs for `fraction` of every position and balance, each within closeBps_m; a slice under 10 USD grown
+  to the minimum; strict: 8 orders per call (`openRound`); one round per coreCreditBlocks (`lastRoundBlock`)
+```
+
+`closeBps_m` is the platform's per-market parameter (`VaultFactory.setCloseBps`, `closeBps(asset)`, default
+`tunables.closeBps` = 50 bps, bounds 10 – 500), set with the allowlist through the Safe. The owner's brief wrote the
+fraction as `shortfall / accountValue`; the denominator used is the account value less its free USDC, since closing
+every position frees exactly that (with no free USDC the two are the same): with `accountValue` alone a round at 50%
+margin use freed half the shortfall and the queue converged over many rounds (seen in `QueueOwed.t.sol`: 12,834 of
+14,260 USDC freed by the first round).
+
+**Residual (the design's, not a bug)**: closing cost beyond the charge is borne by the holders who stay; closing cost
+under it is theirs too. The band per market is the control: a thin book gets a wider band in the allowlist batch
+(`closeBpsAssets` / `closeBpsValues`). What the campaigns measured (stock simulator fills at the mark, fees only;
+reported, not forced): the Agent campaign logs the charges collected against the NAV fall over the rounds' landing
+blocks; the strict campaign logs the charges collected against the simulator's cost of the rounds' orders against
+their reference (slippage plus fee). Under swing pricing a leaver gets exactly the quoted amount, never more (I2), a
+round that does not fill changes nothing (the next one closes again), and the leader's alt free option is gone:
+`R13_SwingPricing` sends the review-13 touches (hindsight GTC, touch to pay, same-block order ahead of the request)
+and the payout is the fixed amount in every case; `R11_Held`, `R11_AgentQueueDoS`, `R11_QueueOwedBypass`,
+`R11_InFlightGrief`, `R12_AgentNothingToCloseTrap` (a dust-only request is accepted and paid), `R12_QueueOwedAcrossBlocks`
+(the gate's window sums) are kept as regressions; the fill-attribution PoCs of reviews 11, 12 and 13 are deleted
+(moot). Other residuals: a leaver whose share of a market is under 10 USD pays the charge on it while the round, if
+one is needed, closes the minimum (the stayers' leverage drops by at most 10 USD per market per round); an Agent
+withdrawal's list is the only thing the rounds reduce (a key holding positions off it leaves the queue to the
+overdue stop; the key is trusted); the stop and its distribution are unchanged.
+
+**Invariants** (I1–I6 as the campaigns check them now): conservation in a call and across blocks (`_post`,
+`_checkLedger`, `navIsConserved`); a leaver gets exactly the quoted amount, never more (`paid + still owed == owed when
+made`, `withdrawalsPaidExactlyAsSettled`); entry and exit do not lower the stayers' price (`price fell for stayers`,
+`entryAndExitKeepSharePrice`), with the closing cost against the charge reported as a distribution, not forced; the
+queue is paid or the overdue stop fires (`settleAll`, `afterInvariant`: nothing owed, or the stop and the
+distribution done); emergency final (`emergencyIsFinal`); the performance fee only on new profit
+(`performanceFeeOnlyOnNewProfit`, the fee shares checked in the withdraw call's own events now). New liveness check
+(I8): a `processWithdrawal` while the queue is short and a round is due must send one (`_checkProcessed`).
+
+**Mock fidelity** (review 13's remark): the stock simulator's margin summary (`lib/hyper-evm-lib`,
+`CoreExecution._updateMarginSummary`) is `balance − entryNtl / leverage + notional / leverage`: the unrealised PnL
+divided by the leverage, so its account value and withdrawable understate every price move by the leverage and jump
+when a position closes and the whole PnL is realised. The knowledge base states the direction, not the formula:
+M2 (the mark is "used for margining ... and computing unrealized pnl", so the account value moves with the mark);
+the repo's own corrected mock (`SimHyperCore.hlSummary`, "balance plus the whole unrealised PnL") served only the
+strict campaign. The submodule is upstream (hyperliquid-dev/hyper-evm-lib), so the fix lives in the repo's mock:
+`test/mocks/HlAccountSim.sol` (`HlAccountHyperCore`, `HlSummaryPrecompile`, `HlWithdrawablePrecompile`), etched by
+`VaultTestBase.setUp` for every test and campaign. Tests that changed with it: `R11_InFlightGrief` (the 10 USDC
+deposit under a 0.1%-a-block drift now shows landed once the leader's closes have cut the position, so the
+depositor's withdrawal goes through instead of waiting: the test accepts either), `ReviewActiveSet` (its own etch of
+the spot-hold mock replaced by the account mock, so the precompiles keep answering), and the new `R13_SwingPricing`
+(written on it). Everything else passed unchanged; the Agent campaign's rounds now land with HyperCore's arithmetic.
+
+**Checks at the end**: `forge fmt --check` clean; default suite 552 passed, 0 failed (92 suites, campaigns
+included at 32 × 40); sizes (runtime B): OpenVault 23,501, OpenVaultOps 24,246 (330 B left), OpenVaultQueue 20,828,
+OpenVaultHolders 21,161, OpenVaultStop 22,337, VaultFactory 17,026; CoreOrders 12,593, CoreValuation 15,112,
+VaultMath 3,073; `src` 6,445 → 6,124 lines (OpenVaultBase 1,032 → 940, OpenVaultQueue 222 → 185, CoreOrders 569 →
+420, VaultMath 345 → 292, VaultTypes 311 → 277; CoreValuation 359 → 433 for the per-market quote, VaultFactory 524 →
+552 for the closing bands). `npm run contracts:sync`; web `tsc`, `eslint`, `prettier --check`, `vitest` 741 passed,
+`design:check`, `next build --webpack`. The eight ci seeds with `FOUNDRY_PROFILE=ci forge test --match-path
+'test/invariant/{StrictRandomInvariants,VaultInvariants}.t.sol' --match-test invariant_ --fuzz-seed <s>` from a clean
+`cache/invariant/failures`:
+
+| Seed | `invariant_vaultRules` | `invariant_strictRandom` |
+|---|---|---|
+| 0x1 | PASS (runs: 128, calls: 7680, reverts: 31) | PASS (runs: 128, calls: 7680, reverts: 0) |
+| 0x3 | PASS (runs: 128, calls: 7680, reverts: 87) | PASS (runs: 128, calls: 7680, reverts: 0) |
+| 0x77 | PASS (runs: 128, calls: 7680, reverts: 2) | PASS (runs: 128, calls: 7680, reverts: 0) |
+| 0xdead | PASS (runs: 128, calls: 7680, reverts: 50) | PASS (runs: 128, calls: 7680, reverts: 0) |
+| 0xbeef | PASS (runs: 128, calls: 7680, reverts: 10) | PASS (runs: 128, calls: 7680, reverts: 0) |
+| 0x19fb1edc…22dd83 | PASS (runs: 128, calls: 7680, reverts: 39) | PASS (runs: 128, calls: 7680, reverts: 0) |
+| 0x42 | PASS (runs: 128, calls: 7680, reverts: 46) | PASS (runs: 128, calls: 7680, reverts: 0) |
+| 0x1234 | PASS (runs: 128, calls: 7680, reverts: 75) | PASS (runs: 128, calls: 7680, reverts: 0) |
+
+### Review 14 (2026-12-31)
+
+Review 14 ran on `303c107` (swing pricing). Its PoCs are `test/review14/R14_AgentHeadList.t.sol` and
+`test/review14/R14_CostGap.t.sol`; the owner's decisions and the fixes:
+
+| # | Finding | Fix | Test |
+|---|---|---|---|
+| R14-1 (High) | **Agent mode: the closing rounds reduced only the perps the FIRST unpaid withdrawal listed, and the leaver picked that list.** `_checkMarkets` asked only that one listed perp hold a position. A small leaver listing a small held market made every round cut that market alone (to a 25 USD remnant in the PoC), was never paid, blocked everyone behind them (FIFO), and after WITHDRAWAL_GRACE anyone fired the overdue stop on a vault whose HYPE position could have paid the queue many times over. | Each round reduces the list of the call that sends it. `processWithdrawal(id, markets)` takes the list from its caller (anyone; the site lists the vault's open positions, largest first, `useCloseList`), checked as a withdrawal's list is (R11-1: at most 10, sorted, perps HyperCore knows); a withdrawal's own list serves its own call's round only, so `_marketsOf` is gone. When a round is due, a call whose list holds no position while the vault holds perps is refused (`NothingToClose`, `CoreValuation.perpNotional`): it would only spend the round's window. No completeness proof, no new machinery: a leaver's partial list cannot block others, since anyone sends the next round with a full list, and the overdue stop cannot be reached on a vault with closable positions while someone keeps sending rounds. | `R14_AgentHeadList.test_R14_1_anyonesFullListPaysTheQueue` (Alice lists TEST alone; anyone's rounds with HYPE and TEST pay her and Bob; TEST keeps over half its size; the stop reverts `EmergencyConditionNotMet` a day later), `test_R14_1_listWithoutPositionIsRefusedWhenARoundIsDue` |
+| R14-2 (Low) | **The perps an Agent-mode list leaves out are charged the platform's default band, not their market's.** With HYPE at 500 bps, a leaver who lists only TEST pays 200 bps on her HYPE slice: 294 USDC less to the stayers on a 9,812 USDC slice. | Accepted as the API-vault residual (the key is trusted; the gap is bounded by `MAX_CLOSE_BPS` less the default, and anyone's round still closes the unlisted market for her). Documented here and in PARAMETERS. | `test_R14_2_unlistedSliceChargedDefaultBand_residual` (asserts the residual as it is) |
+| R14-3 (Info) | A round's close that fills at the band edge is covered by the charge (measurement). | Unchanged. | `R14_CostGap.test_R14_3_bandEdgeFillIsCoveredByCharge` |
+| R14-4 (Medium) | **A fall of the market between the request and the payment was the stayers'.** The claim was fixed at the request's price; when the landing block's book was past the band (no fill) and the market stayed down, the next round closed at the new price and the fixed claim was senior: Bob lost 1,486 USDC where his share of the fall was 850. | Every vault: the leaver is paid the lesser of the fixed amount and `shares × P_live − the same charge` at payment (`VaultMath.payout`; `Withdrawal.charge` stored; `_payInOrder(id, limit, price)`). `P_live` is the share price at the mark of the paying call (`withdraw` and `deposit` take it from their own walk, `processWithdrawal` reads `_priceAt(core)` once HyperEVM holds the head's fixed amount; the walk that prices an exit does not fit a small block beside a round's chunk, M9). Paid in the request's own call, nothing changes (`P_live ≥ P_out`). What the leaver does not get stays with the holders; the claim counts as settled in full (`totalOwed`, `cumPaid`), the record's `assets` shows what was paid. After a stop the fixed amounts are paid (`FIXED_AMOUNT`). Gaming: the leaver cannot gain (a minimum); the payer cannot choose the moment to her harm beyond the market's own move, since payment happens in the first call that finds the cash and rounds are permissionless; a one-block mark push at that call lowers her payment by the push, the exposure a holder's share price already has (H11, the mark within HyperCore's own bounds). A deposit in the paying call does not raise the price (the deposit is priced before its USDC arrives). Because `P_live` deducts the fixed claim and spreads the fall over the shares left, a leaver bears a little more than her pre-request share of it (the PoC: 1,701 USDC on a share of 1,486; Bob loses 850, exactly his share); the difference stays with the stayers. | `test_R14_4_fallingMarketDuringRoundsIsBorneByTheLeaver` (paid 7,227 of 8,928 fixed; Bob's loss no more than had she stayed), `test_R14_4_risingMarketPaysTheFixedAmount`; `R13_SwingPricing.test_R13_1_hindsightTouchChangesNothing` rewritten (the touch changes nothing; the fall is hers); `H3_RogueClone` (the clone's leader is now paid what the clone is worth once the junk is gone, not the claim fixed on it) |
+| R14-5 (Low) | **A 15 USD claim closed the 10 USD minimum of every market.** A strict vault on 16 perps with its margin in use: every slice under the minimum was grown, 160 USD closed for a 14 USD claim, repeatable by anyone with 15 USD of shares each credit window. | Slices grow to the minimum only until what the round's orders are estimated to free covers the shortfall: `CloseArgs.need` (the shortfall, `totalOwed − free`) is taken down by each order's estimate (a perp's notional over its position's leverage, a sale's notional; `CoreOrders._free`), a slice under the minimum is dropped once it is 0, slices at or over the minimum go as before. A strict round carries what is left in `RoundWalk.need` (uint64, the walk's one slot) across its calls; the stop passes the maximum and closes everything as before. | `test_R14_5_grownClosesStopAtTheNeed` (a 9.3 USD shortfall: 50 USD closed, 5 grown orders, not 160; paid) |
+
+**Other changes with it**: the `Withdrawal` struct gains `charge` (ABI, site types synced); `processWithdrawal`'s
+signature changed in `IOpenVaultCore`, every test, the handlers, the site (`useVaultActions`, `useWithdrawFlow`,
+`WithdrawalsPanel`, `MoneyPanel`, `addGasAndFinish`), the e2e and parity scripts; `_settleQueue` takes a `Settle`
+struct and reads HyperCore's free USDC and account value once per call (`_freeCash(coreFree)`, `_priceAt(core)`), so
+the first `processWithdrawal` of a chunked strict round still fits a small block (M9: 2.46M of 2.5M with the price
+read). Campaign handlers: the Agent handler checks each payment against `min(settled, burned × price before the call −
+charge)` (`_readPayouts`) and books what the leaver did not get as the stayers' allowed gain; the strict handler the
+same in `_onPaid` (`c.priceBefore`), and its ledger allows `received ≤ owed when made` for a paid record whose
+`assets` shows what it got. `Rehearsal.test_noHypeOnCore_payoutWaitsForFundCoreGas`: the leaver's part of the new-
+account fee stays on HyperEVM and is distributed by the first call after the stop.
+
+**Residuals**: R14-2 above. The payment's price is the share price at the mark, not the exit side (`P_out`); the
+difference (the mark/oracle gap on held perps, `gapDown`) can only pay the leaver more, never above the fixed amount.
+The freed-margin estimate ignores unrealised PnL (a position in loss frees less than notional / leverage), so a round
+on such positions may stop growing a little early and the next window sends another; a round still grows at least one
+slice while the shortfall is not covered, so liveness is kept.
+
+**Checks at the end**: `forge fmt --check` clean; default suite 559 passed, 0 failed (95 suites), campaigns at
+32 × 40 both PASS; sizes (runtime B): OpenVault 23,617, OpenVaultOps 24,246 (330 B left), OpenVaultQueue 21,808,
+OpenVaultHolders 21,345, OpenVaultStop 22,447, VaultFactory 17,026; CoreOrders 12,954, CoreValuation 15,112,
+VaultMath 3,073; `src` 6,124 → 6,240 lines. `npm run contracts:sync` (twice); web `tsc`, `eslint`, `prettier
+--check`, `vitest` 742 passed, `design:check`, `next build --webpack`; anti-slop on the copy (only the pre-existing
+"leverage" tells); privacy scan of the branch diff (no addresses, keys or local paths beyond the public allowlist
+template). The eight ci seeds with `FOUNDRY_PROFILE=ci forge test --match-path
+'test/invariant/{StrictRandomInvariants,VaultInvariants}.t.sol' --match-test invariant_ --fuzz-seed <s>`, each from a
+clean `cache/invariant/failures` (a first pass without the clean between seeds replayed one seed's finding, the record
+of a withdrawal paid in parts after a stop, into the next; the handlers' check fixed, every seed rerun):
+
+| Seed | `invariant_vaultRules` | `invariant_strictRandom` |
+|---|---|---|
+| 0x1 | PASS (runs: 128, calls: 7680, reverts: 10) | PASS (runs: 128, calls: 7680, reverts: 0) |
+| 0x3 | PASS (runs: 128, calls: 7680, reverts: 39) | PASS (runs: 128, calls: 7680, reverts: 0) |
+| 0x77 | PASS (runs: 128, calls: 7680, reverts: 53) | PASS (runs: 128, calls: 7680, reverts: 0) |
+| 0xdead | PASS (runs: 128, calls: 7680, reverts: 57) | PASS (runs: 128, calls: 7680, reverts: 0) |
+| 0xbeef | PASS (runs: 128, calls: 7680, reverts: 16) | PASS (runs: 128, calls: 7680, reverts: 0) |
+| 0x19fb1edc…22dd83 | PASS (runs: 128, calls: 7680, reverts: 7) | PASS (runs: 128, calls: 7680, reverts: 0) |
+| 0x42 | PASS (runs: 128, calls: 7680, reverts: 7) | PASS (runs: 128, calls: 7680, reverts: 0) |
+| 0x1234 | PASS (runs: 128, calls: 7680, reverts: 52) | PASS (runs: 128, calls: 7680, reverts: 0) |
+
+### Pay at fulfilment (2026-12-31)
+
+**Scope.** The reviews and attack trees here cover public (strict) vaults. An API (Agent-mode) vault is trusted to its
+key: the key trades on HyperCore directly and can do anything a trader can, so a withdrawal from it depends on the
+leader freeing cash, with the overdue stop as the backstop. Its queue, payment and rounds are the shared code; its
+known residuals are accepted once and for all: the caller's list decides which perps a round reduces (R14-1, R11-1
+checks), a list can leave a market out (R14-2), and the key can trade within the credit window while a round is out.
+
+The owner dropped the fixed-amount claim (swing pricing's fixed amount and review 14's lesser-of rule, review 15's
+findings against it) for payment at fulfilment, ERC-7540-style, and after review 16 dropped the closing charge too.
+A withdrawal locks its shares in a queue (`Withdrawal{owner, requestedAt, requestedBlock, shares, paidShares,
+paidAssets}`, `locked[owner]`, `lockedShares`); the shares stay in the supply and in the owner's balance
+(non-transferable, not withdrawable again), and are paid in request order by every call that prices the vault
+(`deposit`, `withdraw`, anyone's `processWithdrawal`): the head gets as many shares as the USDC on HyperEVM covers at
+the call's exit price (`VaultMath.payableShares`), the performance fee on the paid part (`perfFeeShares` at the exit
+price, moved as shares), the rest burned and their worth sent less two fees (`WithdrawalPaid(id, owner, shares,
+assets, fee, roundFee, done)`):
+
+- the platform's close fee, `fee`: `closeFeeBps` of the paid shares' part of the positions and tracked balances at
+  the payment (`VaultMath.closeFee`; the account's `ntlPos` summed over the dexes plus the tracked tokens' value,
+  `_closeBase`), at most the payout, sent to the FeeRouter once per call; nothing with no positions;
+- the round fee, `roundFee`, only once a closing round went out for the request: in its own call or later
+  (`lastRoundBlock >= requestedBlock`; a round another call sent earlier in the same block counts too, the vault
+  keeping block granularity and the two-queue-calls-in-one-small-block case being rare and the fee a few bps): the
+  platform's `takerFeeBps` on the paid part's slice of the same notional, times the stayers' part of the supply
+  (`1 − lockedShares / supply`), floored, at most the payout (`VaultMath.roundFee`). It stays with the holders: what
+  they bear of the rounds' taker fees for the leaver's part of the closes. Shares paid with no round in the request's
+  block or later (paid in the request's own call from free cash, a request within another round's window paid by a
+  deposit's cash or after the leader closed himself) pay none.
+
+Nothing is fixed at the request: a move of the vault while shares wait is theirs as any holder's, and the realised
+cost of the closing rounds (fills within the band, taker fees) is every holder's pro rata, the queued shares'
+included; the leaver's own part comes through the price, the round fee covers the stayers' part of the taker fees.
+No cancellation (owner decision 1a). `minAssets` applies to a request paid whole in its own call; what waits is paid
+at the price of the moment (2a). The closing rounds are sized on the queue's need at the call's price (`lockedShares`
+at the exit price, `_need`; plus ROUND_BUFFER_BPS so the fills' fee and the sizes' rounding leave no sliver for a
+round of its own), with the R14-5 cap on grown slices; a strict vault that closes in chunks does not price in a call
+that sends one (`_chunkDue`; the two do not fit a small block together, M9) and sizes it on `queueNeed`, the need at
+the last pricing. `closeBps` is the rounds' price band alone (the IOC limit off the mark), per market via
+`VaultFactory.setCloseBps`, default 30 bps, bounds 10–500. The order gate (`QueueOwed`) uses the same need from the
+order's own walk. The overdue stop fires when the head of the queue waited WITHDRAWAL_GRACE and cannot be paid now
+(its remaining shares at the exit price beyond the free USDC, or a vault worth nothing at the exit side), never for a
+fee. After a stop the distribution pays the locked shares as any holder's (they are in the owner's balance); the
+records stay as they were at the stop (`lockedShares` too: nothing reads it after the stop), and the site shows a
+queued withdrawal of a stopped vault as paid with the distribution. HyperEVM keeps at least MIN_FUNDS_REQUEST_USD
+(1 USDC) while shares wait, so a sliver the rounding of a payment leaves is paid from it, not asked for as dust. A
+deposit pays two records on the side (DEPOSIT_SIDE; the fee's transfer is one more in a small block), a withdrawal
+and `processWithdrawal` three (ON_THE_SIDE) when a round goes out, `processWithdrawal` ten otherwise.
+
+**Decision table** (the owner's):
+
+| # | Decision | Chosen | Why |
+|---|---|---|---|
+| 1a | Cancellation of a queued request | none | a cancel is a free option on the price while the shares wait; the queue is a commitment |
+| 2a | `minAssets` | the request's own call only | what waits is paid at the price of the moment it is paid; a floor on that would be a fixed claim again |
+| 3 | What a payment is priced at | the exit price of the paying call | every share is paid what it is worth when the USDC is there: a fall or a rise meanwhile is everyone's pro rata, the leaver's included |
+| 4 | The closing charge (review 16) | removed: only the platform's close fee at payment | the charge fixed at the request double-paid the leaver (R16-1: the realised cost of her rounds landed on every share, hers included, while her charge was taken in full; the stayers gained) and was taken with no round (R16-2); the band and taker parts had no cost behind them |
+| 5 | The round fee | taker fee × the paid part's slice × the stayers' fraction, only once a round went out for the request (its own call's or later) | the stayers' part of the rounds' taker fees is the one cost the leaver's exit puts on them; the leaver's own part comes through the price; no round, no fee |
+| 6 | `closeBps` | the rounds' price band only, default 30 bps | a narrow default limits what a counterparty at the band's edge can capture; a thin market gets its own band |
+| 7 | Leader's minimum share | locked shares count as gone | the leader cannot queue below the minimum and keep trading on a stake that is leaving |
+| 8 | After a stop | the distribution pays locked shares as any holder's | one rule for everyone once nothing is closed by the queue |
+| 9 | Strict chunks | a chunk call pays nothing | the walk and a chunk of 8 closes do not fit a 2.5M small block together; the next call pays |
+| 10 | Deposits | pay two records on the side | the fee's transfer to the FeeRouter is one more in a small block (M9: 2,524k with three) |
+
+**Attack table** (T: tested):
+
+| Attack | Outcome | Test |
+|---|---|---|
+| A1 a large leaver on a thin market (T) | the fills at the band's edge cost every holder pro rata of what they held when each round landed, the leaver's waiting shares included; the stayers bear their share and no more, the leaver hers plus the two fees | `review16/R16_ChargeRemoved.test_R16_1_*`, `review15/A1_LargeLeaverThinMarket` |
+| R14-4 escape a fall (T) | none: paid at the price when paid, in both directions | `review14/R14_CostGap.test_R14_4_*` |
+| R15 amplification, 0 paid, order dependence (T) | a fall is pro rata over the whole supply; nothing is paid 0 (a remainder worth less than a unit is closed for nothing, by design); one call pays every record the same price but for the fee on each one's part; the order of calls changes nothing | `review15/R15_PayoutAmplification` |
+| a mark push at payment (H11 worse side) | the exit price is the side worse for a leaver (longs at the lower of mark and oracle); a push down at the paying block pays the head less, the same exposure a holder's share price has; the next call pays the rest at the price then | `audit/H11_MarkPushSharePrice.test_control_*` |
+| the leader delays | rounds, payments and the stop are permissionless; a deposit pays the queue; after WITHDRAWAL_GRACE anyone stops the vault on the head | campaigns' liveness (`settleAll`, `afterInvariant`) |
+| the leader opens on the queue's margin (gate) (T) | `QueueOwed`: an opening order must leave the queue's need free on HyperCore (R11-2, R12-5), the need from the order's own walk | `QueueOwed`, `review11/R11_QueueOwedBypass`, `review12/R12_QueueOwedAcrossBlocks` |
+| a counterparty to the round's IOCs on a thin market (T) | can capture up to the band on the closed notional, shared by all holders pro rata (the leaver's own waiting shares included); controls: a narrow default band (30 bps) and the allowlist | `review11/R11_Held.test_held_attack1_*` |
+| churn (T) | a request and a re-deposit cost the churner the entry fee, the close fee and the round costs it causes, which the stayers bear only pro rata; the stayers' price never falls otherwise | `review11/R11_Held.test_held_attack2_*` |
+| small requests forcing rounds (T) | grown slices stop at the need (R14-5); a 9 USD shortfall closes 50 USD of 16 markets, not 160 | `review14/R14_CostGap.test_R14_5_*` |
+| request-to-grief (no cancel) | a request is a commitment: the shares are paid as the cash comes, the requester cannot take them back | by construction (1a) |
+| gas: long queue, many markets (T) | 30 markets: the deposit (two side payments and the fee's transfer), a withdrawal, a chunk and the paying call each within 2.5M; the distribution's first call too | `audit/M9_MarketsFitASmallBlock`, `review3/R3_DistributeGas` |
+
+**Round fee** (T: tested, `review16/R16_RoundFee`):
+
+| Case | Outcome | Test |
+|---|---|---|
+| a request split to be paid from free cash (T) | no round, no round fee (intended: the fee is for the rounds' cost) | `test_splitRequestPaidFromFreeCash_noRoundFee` |
+| a request whose own call sends the round, paid by the next call (T) | the round fee, the formula's to the unit | `test_ownCallsRound_paidByTheNextCall_paysTheRoundFee` |
+| a deposit makes the cash available (T) | a request whose own call sent a round pays the fee on what the deposit pays; one made within the window (no round in its block or later) pays none | `test_depositBringsTheCash_feeOnlyWhereARoundWentOut` |
+| the leader closes the positions himself after a request made within a round's window (T) | no round in her block or later, no fee: nothing for him to capture | `test_leaderClosesHimself_noRoundFee` |
+| no double charge, the A1 scenario (T) | the leaver's whole cost is her share of the path plus the platform fee plus the round fee, under the realised cost of her rounds plus her share (not 1.8x as with the charge); the round fee is the formula's to the unit, a twentieth of the realised cost | `test_A1_leaverPaysHerShareAndTheRoundFee_noDoubleCharge` |
+| the fee against the payout (T) | never above the payout nor the taker fee on the paid part's whole slice; against the payout at most the taker fee times the leverage times the stayers' part: 25 bps at 5x with the 5 bps default and 90% staying, 9% at 50x with the 20 bps cap | `testFuzz_roundFeeBounded`, `test_roundFee_againstThePayoutAtTheLeverage` |
+| a friend's request raises `lockedShares` | only another exit in the queue, paid at the price like any other: the fee the first request pays falls, but the friend's shares leave at the price and pay the fees themselves; no gain | by construction |
+| Agent mode: the notional's source | the account's `ntlPos` summed over the vault's dexes plus the tracked tokens (`_closeBase`), the same for both modes; the caller's list plays no part | by construction (shared code) |
+
+**Invariants** (the campaigns, rewritten): conservation in a call and across blocks (`_post`, `navIsConserved`: a
+request moves nothing, a payment takes what it paid and the close fee); every payment is for something and at the
+call's price (the payout and the close fee together never above the shares at the exit price before the call; one
+call, one price; `_onPaid`, `_readPayouts`); the records agree with the events and the locked shares with the records
+and the holders (`_checkLedger`, `_lockedMatchesUnpaid`, `_paymentsAtTheCallsPrice`); no holder loses more than their
+pro-rata share of the NAV's moves (`price fell for stayers`, `entryAndExitKeepSharePrice`); the FeeRouter's USDC is
+the deposits' platform fees plus the payments' close fees (`_feeRouterOnlyGains`); liveness (`settleAll`: every queued
+share paid or the stop and the distribution done; I8: a due round is sent when the queue was short at the call's
+pricing); emergency final; the performance fee only on new profit (`_checkPaymentFees`).
+
+**Changes with it**: `Withdrawal` (new fields), `Withdrawn(id, user, shares, price)`, `WithdrawalPaid(id, user, shares,
+assets, fee, roundFee, done)`, `lockedShares`, `locked`, `queueNeed`, `VaultState.lockedShares` (for `totalOwed`);
+removed `totalOwed`, `cumOwed`, `cumPaid`, `Withdrawal.assets/price/cumAssets/payPrice/charge`, `queuedCharge`,
+`VaultMath.exit`, `payout`, `closingCharge`, `unitPrice`, `CoreValuation.closingCharge`, `FIXED_AMOUNT`,
+`Assets.owed`; added `VaultMath.closeFee`, `roundFee`, `payableShares`, `DEPOSIT_SIDE`, `ROUND_BUFFER_BPS`,
+`MIN_FUNDS_REQUEST_USD` (mirrored in TS with vectors). `withdrawFromCore` and `moveUsdc` moved from OpenVaultOps to
+OpenVaultQueue (Ops had gone 6 B over EIP-170). Tests: the review-10 to review-16 PoCs kept as regressions where the
+attack still makes sense (R10 findings 3/8/11 and 4–7 restated for the realised cost borne pro rata; R13-1/2/3;
+R14-1 to R14-5 with R14-2 restated as "the list changes nothing the leaver pays"; R15-1/2/3; A1; R16-1/2 flipped;
+R16_RoundFee); `H11`, `M9`, the closing tests and the handlers restated. Site: the ticket shows the estimate at
+today's exit price and the platform's close fee, with "If cash is not available at once, the rest is paid at the
+price when it is" and "A small fee applies to the part paid after positions are closed for it"; the queue shows the
+shares waiting, what was paid so far and the place in the queue (`useCloseList`, `needThrough`, `useWithdrawals`).
+
+**Residuals**: a payment's price is the exit price of the paying call: a mark pushed down for that block pays the
+head less (the next call pays the rest at the price then; same bound as a holder's share price, H11). A counterparty
+to the round's IOCs on a thin market can capture up to the band on the closed notional, shared by all holders pro
+rata; the controls are the narrow default band (30 bps) and the allowlist (a thin book gets its own band). The
+freed-margin estimate of a round ignores unrealised PnL and fills at the band's edge lose up to the band on what
+they close; at full margin use a round may free less than the need and the next window sends another
+(`ROUND_BUFFER_BPS` covers the fee and the rounding; the A1 test converges in 6 rounds, the falling-price A1 in 12 to
+13); a vault near liquidation may not free margin at all until the overdue stop (the falling-price A1 holds the price
+after the fourth round for that reason). A chunked strict vault's call that sends a chunk pays nothing (9). A record
+whose remaining shares are worth less than a unit of USDC is closed for nothing. A call decides its round at its
+pricing, before its payments: a payment can leave the rest short by at most the paid part's fees after a call that
+found the queue covered; no round went out, so the next call sends one without waiting for the window. The round fee
+is a lower bound of the stayers' cost (the taker fee only; a fill inside the band costs them more, a fill at the mark
+less than the band) and uses the position at the payment, not at the rounds: the owner chose the simple formula.
+
+**Checks** (2026-12-31, after the round fee counting the request's own round): `forge test --no-match-test
+invariant_`: 573 passed, 0 failed (99 suites); both default campaigns pass (32 runs each); eight ci seeds, each from a
+clean `cache/invariant/failures` (`FOUNDRY_PROFILE=ci forge test --match-path
+'test/invariant/{StrictRandomInvariants,VaultInvariants}.t.sol' --match-test invariant_ --fuzz-seed <seed>`): 0x1,
+0x3, 0x77, 0xdead, 0xbeef, 0x19fb…dd83, 0x42, 0x1234, all `invariant_vaultRules` and `invariant_strictRandom` PASS at
+128 runs, 7,680 calls each (reverts 1–7 for the Agent campaign, 0 for the strict one). Earlier seed rounds on the pay-at-fulfilment build found handler rules, not contract
+faults (the strict end check read `lockedShares` after a stop; the dust close; the Agent overdue mirror; the strict
+due-round check judged the queue after the payments); the charge removal moved the FeeRouter invariant to count the
+close fees. Sizes (`forge build --sizes`, runtime bytes / margin to EIP-170): OpenVault 23,685 / 891; OpenVaultOps
+23,644 / 932; OpenVaultQueue 22,730 / 1,846; OpenVaultHolders 22,977 / 1,599; OpenVaultStop 22,697 / 1,879;
+VaultFactory 17,026 / 7,550; CoreOrders 12,954; CoreValuation 12,561; VaultMath 3,036; every module keeps at least
+600 B. `src` lines 6,242 → 6,290. `forge fmt --check` clean; `contracts:sync`, tsc, vitest (741), eslint, prettier,
+design:check, `next build --webpack` clean; the privacy scan of the branch diff against origin/bot/review12-fixes
+finds no keys or local paths.

@@ -8,11 +8,10 @@ import {PrecompileLib} from "@hyper-evm-lib/src/PrecompileLib.sol";
 import {HLConstants} from "@hyper-evm-lib/src/common/HLConstants.sol";
 import {HLConversions} from "@hyper-evm-lib/src/common/HLConversions.sol";
 
+import {HlAccountHyperCore, HlSummaryPrecompile, HlWithdrawablePrecompile, SIM_CORE} from "../mocks/HlAccountSim.sol";
 import {VAULT_TRANSFER_DELAY} from "../mocks/LateVaultCoreWriter.sol";
-import {SpotHoldHyperCore} from "../mocks/SpotHoldSim.sol";
 
 /// @dev Addresses of the simulator pieces (fixed by hyper-evm-lib).
-address constant SIM_CORE = 0x9999999999999999999999999999999999999999;
 address constant SIM_WRITER = 0x3333333333333333333333333333333333333333;
 
 /// @notice One limit order a vault sent through the CoreWriter, as the random campaign records it: what it was, the
@@ -269,11 +268,9 @@ contract ChaosCoreWriter {
 ///         - an IOC spot order that cannot fill at once is dropped (the stock simulator rests it);
 ///         - a cancel by client id removes the resting order (the stock simulator ignores cancels);
 ///         - a perp-to-spot USD transfer above the withdrawable margin is refused;
-///         and the account value is computed as HyperCore computes it (`hlSummary`): balance plus the whole unrealised
-///         PnL. The stock simulator divides the unrealised PnL by the leverage, so its account value and realised USD
-///         jump when a position closes, which would put the simulator's arithmetic into every closing-cost
-///         measurement.
-contract SimHyperCore is SpotHoldHyperCore {
+///         and the account value is computed as HyperCore computes it (HlAccountHyperCore, test/mocks): balance plus
+///         the whole unrealised PnL.
+contract SimHyperCore is HlAccountHyperCore {
     using EnumerableSet for EnumerableSet.UintSet;
 
     function runAction(address sender, uint24 kind, bytes calldata data, uint256 rec) external {
@@ -437,67 +434,6 @@ contract SimHyperCore is SpotHoldHyperCore {
         for (uint256 i = 0; i < _pendingOrders.length; i++) {
             if (_pendingOrders[i].sender == user) n++;
         }
-    }
-
-    /// @notice HyperCore's account margin summary for `user` on `dex`: balance plus the whole unrealised PnL (longs:
-    ///         size x mark - entry notional; shorts: entry notional - size x mark), the positions' notional at the mark,
-    ///         margin at their leverage, and the realised USD (account value minus the signed notional).
-    function hlSummary(uint32 dex, address user) public returns (PrecompileLib.AccountMarginSummary memory s) {
-        int256 value = int256(uint256(_accounts[user].perpBalance[dex]));
-        int256 signedNtl;
-        uint256 n = _userPerpPositions[dex][user].length();
-        for (uint256 i = 0; i < n; i++) {
-            uint32 perp = uint32(_userPerpPositions[dex][user].at(i));
-            PrecompileLib.Position memory p = _accounts[user].positions[perp];
-            if (p.szi == 0) continue;
-            uint256 mark = readMarkPx(perp);
-            uint256 ntl = uint256(uint64(p.szi > 0 ? p.szi : -p.szi)) * mark;
-            value += p.szi > 0 ? int256(ntl) - int256(uint256(p.entryNtl)) : int256(uint256(p.entryNtl)) - int256(ntl);
-            signedNtl += p.szi > 0 ? int256(ntl) : -int256(ntl);
-            s.ntlPos += uint64(ntl);
-            s.marginUsed += uint64(ntl / (p.leverage == 0 ? 1 : p.leverage));
-        }
-        s.accountValue = int64(value);
-        s.rawUsd = int64(value - signedNtl);
-    }
-
-    /// @notice What HyperCore lets leave the perp account: the account value above the transfer margin (the larger of
-    ///         a tenth of the notional and the initial margin), and never so much that the balance falls under the
-    ///         initial margin (the stock simulator's margin arithmetic is unsigned and would underflow).
-    function hlWithdrawable(address user) public returns (uint64) {
-        PrecompileLib.AccountMarginSummary memory s = hlSummary(0, user);
-        uint256 req;
-        uint256 initial;
-        uint256 n = _userPerpPositions[0][user].length();
-        for (uint256 i = 0; i < n; i++) {
-            uint32 perp = uint32(_userPerpPositions[0][user].at(i));
-            PrecompileLib.Position memory p = _accounts[user].positions[perp];
-            if (p.szi == 0) continue;
-            uint256 ntl = uint256(uint64(p.szi > 0 ? p.szi : -p.szi)) * readMarkPx(perp);
-            uint256 im = p.entryNtl / (p.leverage == 0 ? 1 : p.leverage);
-            req += ntl / 10 > im ? ntl / 10 : im;
-            initial += im;
-        }
-        int256 a = int256(s.accountValue) - int256(req);
-        int256 b = int256(uint256(_accounts[user].perpBalance[0])) - int256(initial);
-        int256 w = a < b ? a : b;
-        return w > 0 ? uint64(uint256(w)) : 0;
-    }
-}
-
-/// @notice Account margin summary precompile (0x80F) answering from `SimHyperCore.hlSummary`.
-contract HlSummaryPrecompile {
-    fallback(bytes calldata data) external returns (bytes memory) {
-        (uint32 dex, address user) = abi.decode(data, (uint32, address));
-        return abi.encode(SimHyperCore(payable(SIM_CORE)).hlSummary(dex, user));
-    }
-}
-
-/// @notice Withdrawable precompile (0x803) answering from `SimHyperCore.hlWithdrawable`.
-contract HlWithdrawablePrecompile {
-    fallback(bytes calldata data) external returns (bytes memory) {
-        address user = abi.decode(data, (address));
-        return abi.encode(SimHyperCore(payable(SIM_CORE)).hlWithdrawable(user));
     }
 }
 

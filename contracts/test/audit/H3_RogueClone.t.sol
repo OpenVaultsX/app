@@ -30,7 +30,12 @@ contract H3CloneDeployer is ISpotAllowlist {
 
     /// @dev The clone reads its platform parameters from here too; the attacker answers the platform's defaults.
     function tunables() external pure returns (PlatformTunables memory) {
-        return PlatformTunables(10e6, 5, 180 days, 10, 0);
+        return PlatformTunables(10e6, 5, 180 days, 10, 0, 30);
+    }
+
+    /// @dev The clone reads its closing bands from here too.
+    function closeBps(uint32) external pure returns (uint16) {
+        return 30;
     }
 
     function allowSpot(uint64 spotIndex, uint32 oraclePerp) external {
@@ -302,18 +307,24 @@ contract H3RogueCloneTest is VaultTestBase {
         );
         uint256 before = usdc.balanceOf(attacker);
         uint256 shares = clone.balanceOf(attacker);
+        (, uint256 quoted) = clone.quotePrices();
         vm.prank(attacker);
-        uint256 id = clone.withdraw(shares, 0, WITHDRAW_SLIPPAGE_BPS, new uint32[](0));
+        uint256 id = clone.withdraw(shares, 0, new uint32[](0));
         // The attacker's own book "fills" the junk sale (they are both sides of it): the balance falls by the slice.
         vm.mockCall(
             HLConstants.SPOT_BALANCE_PRECOMPILE_ADDRESS,
             abi.encode(address(clone), JUNK_TOKEN),
             abi.encode(PrecompileLib.SpotBalance(0, 0, 0))
         );
-        for (uint256 i = 0; i < 3 * _creditBlocks() && !clone.withdrawal(id).paid; i++) {
+        for (uint256 i = 0; i < 3 * _creditBlocks() && !_paid(clone, id); i++) {
             _nextBlocks(1);
-            clone.processWithdrawal(id);
+            clone.processWithdrawal(id, new uint32[](0));
         }
-        assertGt(usdc.balanceOf(attacker) - before, 3000e6, "direct call, outside the site: the leader takes over 3x");
+        // The claim was fixed on the junk's value; the payment, the lesser of it and the shares at the price when
+        // paid (review 14, R14-4), is what the clone is worth once the junk is gone: the depositors' money still
+        // pays it, outside the site.
+        uint256 taken = usdc.balanceOf(attacker) - before;
+        assertGt(taken, 0, "direct call, outside the site: the leader is paid");
+        assertLt(taken, quoted * shares / 1e30, "less than the shares were worth with the junk counted");
     }
 }

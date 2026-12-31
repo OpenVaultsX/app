@@ -7,6 +7,7 @@ import { usePublicClient } from 'wagmi';
 import { chain, factories } from '@/lib/config/network';
 import { openVaultAbi, vaultFactoryAbi } from '@/lib/contracts';
 import { samplePrices } from '@/lib/hooks/vaultSamples';
+import { valueOf } from '@/lib/vaults/math';
 import type { HistoryPoint } from '@/lib/math/series';
 import type { HolderEvent } from '@/lib/math/depositors';
 import { SHARE_DECIMALS, USDC_DECIMALS } from '@/lib/utils/format';
@@ -109,12 +110,18 @@ async function readHistory(client: PublicClient, vault: Address, samples: number
         holderEvents.push({ time, kind: 'in', account: event.args.user, usd: usd(event.args.assets) });
         break;
       case 'Withdrawn':
-        activity.push({ ...base, kind: 'withdrawal', account: event.args.user, amount: event.args.assets });
-        // The amount is fixed when the withdrawal is made; it is the holder's from then on.
-        holderEvents.push({ time, kind: 'out', account: event.args.user, usd: usd(event.args.assets) });
+        // The shares wait in the queue; the amount is the estimate at the request's unit price. They leave the
+        // holder as they are paid (WithdrawalPaid).
+        activity.push({
+          ...base,
+          kind: 'withdrawal',
+          account: event.args.user,
+          amount: valueOf(event.args.shares, event.args.price),
+        });
         break;
       case 'WithdrawalPaid':
         activity.push({ ...base, kind: 'paid', account: event.args.user, amount: event.args.assets });
+        holderEvents.push({ time, kind: 'out', account: event.args.user, usd: usd(event.args.assets) });
         break;
       case 'EmergencyTriggered':
         activity.push({ ...base, kind: 'emergency', account: event.args.caller, amount: 0n });

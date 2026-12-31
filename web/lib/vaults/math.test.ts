@@ -19,20 +19,15 @@ const base = {
   isLeader: false,
   performanceFeeBps: 2000,
   closeFeeBps: 5,
-  maxSlippageBps: 50,
-  takerFeeBps: 5,
   supply: 10_000n * e18,
-  strict: true,
-  perps: [] as bigint[],
-  spots: [] as bigint[],
+  notional: 0n,
 };
 
 describe('withdrawQuote', () => {
   it('pays shares × price when the vault holds nothing to close', () => {
     const q = withdrawQuote(base);
     expect(q.assets).toBe(usd(1000));
-    expect(q.closes).toBe(false);
-    expect(q.closeCharge).toBe(0n);
+    expect(q.closeFee).toBe(0n);
     expect(q.performanceFee).toBe(0n);
   });
 
@@ -52,58 +47,30 @@ describe('withdrawQuote', () => {
     expect(leader.assets).toBe(usd(1100));
   });
 
-  it('charges band + taker fee + close fee on its share of every position, kept by the vault', () => {
-    // 1000 of 10000 shares → 10% of $20,000 = $2,000 closed: 0.5% + 0.05% + 0.05% of it is $12.
-    const q = withdrawQuote({ ...base, perps: [usd(20_000)] });
-    expect(q.closes).toBe(true);
-    expect(q.closedNotional).toBe(usd(2000));
-    expect(q.sendable).toBe(usd(2000));
-    expect(q.closeCharge).toBe(usd(12));
-    expect(q.assets).toBe(usd(988));
-    // An API vault: the same charge on the same share.
-    const api = withdrawQuote({ ...base, perps: [usd(20_000)], strict: false });
-    expect(api.closeCharge).toBe(usd(12));
-    expect(api.assets).toBe(usd(988));
+  it('takes the platform’s close fee on the shares’ part of the positions, off the payout', () => {
+    // 1000 of 10000 shares → 10% of $20,000 = $2,000 of positions: 0.05% of it is $1.
+    const q = withdrawQuote({ ...base, notional: usd(20_000) });
+    expect(q.closeFee).toBe(usd(1));
+    expect(q.assets).toBe(usd(999));
   });
 
-  it('charges a slice under the exchange’s 10 USD minimum but does not send it (public vault)', () => {
-    // 10% of $99 is $9.90: charged, not sent. 10% of $100 is sent.
-    const small = withdrawQuote({ ...base, perps: [usd(99)] });
-    expect(small.closes).toBe(false);
-    expect(small.closedNotional).toBe(usd(9.9));
-    expect(small.closeCharge).toBe(usd(0.0594));
-    const two = withdrawQuote({ ...base, perps: [usd(99), usd(100)] });
-    expect(two.closedNotional).toBe(usd(19.9));
-    expect(two.sendable).toBe(usd(10));
-    expect(two.sliceCount).toBe(1);
-    // An API vault sends its whole share of the perps; a held token's slice follows the minimum.
-    expect(withdrawQuote({ ...base, perps: [usd(99)], strict: false }).closes).toBe(true);
-    expect(withdrawQuote({ ...base, spots: [usd(99)], strict: false }).closes).toBe(false);
+  it('sizes the fee on the shares, the performance fee’s included, and takes it off the payout after it', () => {
+    // Price 1.25: a $250 gain on 1000 shares, $50 fee = 40 shares; 960 shares paid $1,200, less $1 on the slice.
+    const q = withdrawQuote({ ...base, price: (125n * e18) / 100n, notional: usd(20_000) });
+    expect(q.feeShares).toBe(40n * e18);
+    expect(q.gross).toBe(usd(1200));
+    expect(q.closeFee).toBe(usd(1));
+    expect(q.assets).toBe(usd(1199));
   });
 
-  it('the band is the withdrawer’s choice', () => {
-    const q = withdrawQuote({ ...base, perps: [usd(20_000)], maxSlippageBps: 200 });
-    expect(q.closeCharge).toBe(usd(42));
-    expect(q.assets).toBe(usd(958));
-  });
-
-  it('never charges more than the withdrawal is worth', () => {
-    const q = withdrawQuote({ ...base, maxSlippageBps: 500, perps: [usd(10_000_000)] });
-    expect(q.closeCharge).toBe(q.gross);
+  it('never charges more than the payout', () => {
+    const q = withdrawQuote({ ...base, notional: usd(10_000_000_000) });
+    expect(q.closeFee).toBe(q.gross);
     expect(q.assets).toBe(0n);
   });
 
-  it('sizes the slices on the shares burned, after the performance fee', () => {
-    // Price 1.25: a $250 gain on 1000 shares, $50 fee = 40 shares; 960 of 10,000 shares burned close 9.6% of $20,000.
-    const q = withdrawQuote({ ...base, price: (125n * e18) / 100n, perps: [usd(20_000)] });
-    expect(q.feeShares).toBe(40n * e18);
-    expect(q.closedNotional).toBe(usd(1920));
-    expect(q.closeCharge).toBe(usd(11.52));
-  });
-
-  it('uses the platform’s taker fee as set', () => {
-    const q = withdrawQuote({ ...base, perps: [usd(20_000)], takerFeeBps: 0 });
-    expect(q.closeCharge).toBe(usd(11));
+  it('charges nothing with a close fee of 0', () => {
+    expect(withdrawQuote({ ...base, notional: usd(20_000), closeFeeBps: 0 }).closeFee).toBe(0n);
   });
 });
 
@@ -246,40 +213,5 @@ describe('rules shared with the contract', () => {
     expect(emergencyBandBps(0)).toBe(50);
     expect(emergencyBandBps(3600 * 2)).toBe(150);
     expect(emergencyBandBps(3600 * 100)).toBe(500);
-  });
-});
-
-describe('pendingBurned in the minimum-share caps', () => {
-  const e18 = 10n ** 18n;
-  it('counts the burned shares of unresolved withdrawals with the supply, as the contract does', () => {
-    // Leader 600 of 10,000 shares at a 5% minimum: 2,000 unresolved burned shares may come back.
-    const base = { leaderShares: 600n * e18, supply: 10_000n * e18, minShareBps: 500, stopped: false };
-    const without = leaderWithdrawCap(base)!;
-    const withPending = leaderWithdrawCap({ ...base, pendingBurned: 2000n * e18 })!;
-    expect(withPending).toBeLessThan(without);
-    // (L − s)·BPS = (S + P − s)·m  ⇒  s = (L·BPS − (S + P)·m) / (BPS − m)
-    expect(withPending).toBe((600n * e18 * 10_000n - 12_000n * e18 * 500n) / 9500n);
-    const cap = depositCap({
-      leaderShares: 600n * e18,
-      supply: 10_000n * e18,
-      minShareBps: 500,
-      price: e18,
-      entryFeeBps: 0,
-      platformEntryFeePpm: 0,
-      isLeader: false,
-    })!;
-    const capWithPending = depositCap({
-      leaderShares: 600n * e18,
-      supply: 10_000n * e18,
-      minShareBps: 500,
-      price: e18,
-      entryFeeBps: 0,
-      platformEntryFeePpm: 0,
-      isLeader: false,
-      pendingBurned: 2000n * e18,
-    })!;
-    // Room is 12,000 − 10,000 = 2,000 shares without, none with 2,000 pending.
-    expect(cap).toBe(2000n * 10n ** 6n);
-    expect(capWithPending).toBe(0n);
   });
 });

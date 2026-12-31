@@ -5,11 +5,11 @@
 
 Library. Its functions run in the calling contract.
 
-Orders the vault sends to HyperCore by itself: closing a fraction of positions (for withdrawals and the emergency stop), the sales of `sellUntrackedSpot`, and the price band checks of strict-mode orders. CoreWriter prices and sizes are 1e8 × the human value.
+Orders the vault sends to HyperCore by itself: closing a fraction of positions (for withdrawals and the emergency stop: a withdrawal's closing rounds), the sales of `sellUntrackedSpot`, and the price band checks of strict-mode orders. CoreWriter prices and sizes are 1e8 × the human value.
 
 External library: runs via DELEGATECALL, so CoreWriter actions are sent from the vault's address.
 
-Source: `src/libraries/CoreOrders.sol:30`
+Source: `src/libraries/CoreOrders.sol:29`
 
 ## Functions
 
@@ -18,13 +18,11 @@ Source: `src/libraries/CoreOrders.sol:30`
 | `checkOrder(uint32, uint64, uint256, uint256, int256, uint256)` | read-only | Strict-mode order check: the limit within `bandBps` of `oracleAsset`'s oracle and, unless the order only reduces (`notional` 0), the notional at most `maxNotionalBps` of the NAV. Returns the cap (`maxNotionalBps` of the NAV), which the trading fee (OpenVaultOps.placeOrder) is charged on at most. |
 | `requireInHip3Band(uint32, uint64, uint256)` | read-only | HIP-3 perps: the dex deployer posts the oracle with no per-update limit (knowledge H1), so `limitPx` must be within `bandBps` of the mark (which also follows the book, H2) and the mark within `bandBps` of the oracle. Moving the price then takes both the deployer's oracle and the book. |
 | `requireInBand(uint32, uint64, uint256)` | read-only | Reverts unless `limitPx` is within `bandBps` of the perp's oracle price. |
-| `closePerp()` | — | Closes `c.num / c.den` of the vault's position in perp `asset` with a reduce-only IOC order, at no worse than `c.bandBps` past both the oracle and the mark price (the NAV values positions at the mark, so the close costs at most `c.bandBps` of what it was counted at). Records the order in `sent` when `c.record`. Returns the notional sent (6 decimals). |
-| `closeRound()` | — | One call of a withdrawal's closing round (Strict mode): closes `c.num / c.den` of each perp in `perps`, then sells the same fraction of each spot token in `spots`, in list order, from where the round's last call stopped (`walk`; a round's first call starts at the top). It stops after its `c.max`-th order or once it has looked at MARKETS_PER_CALL markets and records where (`walk`, one storage write per call); a market with nothing to send (flat, empty, or a slice under the exchange minimum) costs its reads and no order. The caller keeps one round partly sent at a time and `prune` waits for it, so the lists only grow meanwhile and each market is walked once. Every order sent is recorded in `sent` (what the withdrawal's resolution compares with the positions once the orders have landed). |
+| `closePerp()` | — | Closes `c.num / c.den` of the vault's position in perp `asset` with a reduce-only IOC order, at no worse than the market's band past both the oracle and the mark price (the NAV values positions at the mark, so the close costs at most the band of what it was counted at). Returns the notional sent (6 decimals) and the estimate of what it frees; the caller takes that off `c.need` (a memory copy here). |
+| `closeRound()` | — | One call of a closing round (Strict mode): closes `c.num / c.den` of each perp in `perps`, then sells the same fraction of each spot token in `spots`, in list order, from where the round's last call stopped (`walk`; a round's first call starts at the top). It stops after its `c.max`-th order or once it has looked at MARKETS_PER_CALL markets and records where (`walk`, one storage write per call); a market with nothing to send (flat, empty) costs its reads and no order. The caller keeps one round partly sent at a time and `prune` waits for it, so the lists only grow meanwhile and each market is walked once. |
 | `closeDue()` | — | One step of the stop (Strict mode): closes all of each perp in `perps` and sells all of each spot token in `spots` not closed within `delay` (by `closedAt`, perps by asset id, spot tokens by 10000 + spot index), with reduce-only IOCs within `c.bandBps`. It stops after its `c.max`-th order or once it has looked at MARKETS_PER_CALL due markets (a market with nothing to send costs its reads and no order); the next call goes on with the markets still due. |
-| `filled()` | read-only | What filled of the orders in `sent` (USDC, 6 decimals), read from the positions and balances now: each slice counts the part of its `part` its position or balance fell by since `before` (see VaultMath.filledOf), and `total` is what they sent. A perp whose reference price (the worse of mark and oracle for the leaver, as the close was banded) now sits outside the leaver's `bandBps` from the reference the close was sent at could not have filled it honestly: its slice counts as unfilled, whatever the position shows (review 11, R11-5). A withdrawal's resolution compares the two. |
-| `requireMarketFree()` | read-only | Reverts `MarketBusy` while a withdrawal's close of perp `asset` is out and not read yet: the round of the strict round partly out (`walkId`, id + 1; 0: none), else of the lowest unresolved withdrawal from `payHead` (everything before it is paid). The leader's orders on that market wait, so none is read as the close's fill (review 11, R11-5). Called on the vault's storage (delegatecall). |
 | `exitVaults()` | — | Withdraws `num / den` of the unlocked equity in each HyperCore vault of `vaults`. |
-| `closeRest()` | — | Sells `c.num / c.den` of every tracked spot balance (at no less than `c.bandBps` below its price; a slice under the exchange minimum grown to it with `c.grow`, see `_sellSpot`), recording each sale in `sent` when `c.record`, and withdraws the same fraction of unlocked HyperCore vault equity. Returns the spot notional sent. |
+| `closeRest()` | — | Sells `c.num / c.den` of every tracked spot balance (at no less than the market's band below its price; a slice under the exchange minimum grown to it with `c.grow` while `c.need` is not met, see `_sellSpot`) and withdraws the same fraction of unlocked HyperCore vault equity. Returns the spot notional sent and what the walk still had to free after it. |
 | `roundPrice(uint256, uint8, bool)` | read-only | Rounds a price (1e8 × human) to a valid HyperCore tick: at most 5 significant figures and at most `maxDecimals` decimals. Rounding direction is chosen so the order stays executable. |
 | `sellOffList()` | — | `OpenVault.sellUntrackedSpot`: sells UNTRACKED_STEP_BPS of spot token `token` (market `spotIndex`) on its book, at most once per EMERGENCY_STEP_DELAY per token (`closedAt`, by 10000 + spot index): an untracked token after a stop (`stoppedAt`, 0 while running), a tracked one whose perp oracle cannot be read, or any tracked one a day after the stop. Reverts `NothingToClose` if nothing was offered; returns the notional. |
 
@@ -33,7 +31,6 @@ Source: `src/libraries/CoreOrders.sol:30`
 | Error |
 |---|
 | `MarkOffOracle(uint256 markPx, uint256 oraclePx)` |
-| `MarketBusy(uint32 asset)` |
 | `NotEmergency()` |
 | `NotReady(uint256 readyAt)` |
 | `NothingToClose()` |

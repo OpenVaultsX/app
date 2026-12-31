@@ -5,6 +5,7 @@ import { useTranslations } from 'next-intl';
 import type { Address, Hex } from 'viem';
 
 import { useVault, type VaultAction, type VaultAlert, type VaultMoneyRow } from '@/lib/data';
+import { useCloseList } from '@/lib/hooks/useCloseList';
 import { useVaultActions } from '@/lib/hooks/useVaultActions';
 import { formatCoinAmount, formatDateTime, formatUsdValue, shortAddress } from '@/lib/utils/format';
 import Button from '@/ui/Button/Button';
@@ -36,6 +37,7 @@ const MoneyPanel: React.FC<Props> = ({ vault, kind, isLeader }) => {
   const t = useTranslations('MoneyPanel');
   const { record } = useVault({ address: vault, kind });
   const actions = useVaultActions(vault);
+  const closeList = useCloseList(vault);
   const money = record?.money;
   if (!money?.rows.length) return null;
 
@@ -52,7 +54,7 @@ const MoneyPanel: React.FC<Props> = ({ vault, kind, isLeader }) => {
     const p = a.params;
     switch (a.kind) {
       case 'processWithdrawal':
-        return actions.processWithdrawal(BigInt(p.id ?? '0'));
+        return actions.processWithdrawal(BigInt(p.id ?? '0'), closeList);
       case 'recover':
         return actions.recover(p.kind ?? 0, (p.args ?? '0x') as Hex);
       case 'reactivate':

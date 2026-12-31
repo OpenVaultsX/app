@@ -9,6 +9,7 @@ import {
     EMERGENCY_BAND_PER_HOUR_BPS,
     EMERGENCY_BAND_START_BPS,
     EMERGENCY_PRICE_BAND_BPS,
+    FRACTION_ONE,
     MIN_ORDER_USD,
     PPM,
     PRICE_SCALE
@@ -16,7 +17,7 @@ import {
 
 /// @title VaultMath
 /// @notice Every formula of the vault's accounting, in one place: the one asset function and its three sides, the
-///         deposit and withdrawal quotes, the fees, the closing charge and the resolution of a closing round, the
+///         deposit and withdrawal quotes, the fees, the closing charge and the closing rounds' fraction, the
 ///         distribution after a stop, the drawdown test and the emergency band. Pure: the modules read HyperCore and
 ///         their storage, pass the numbers in and write or send what comes out; they keep no arithmetic of their own.
 ///         `test/vectors/VaultMathVectors.t.sol` writes golden vectors of every function (`vectors/vault-math.json`)
@@ -27,15 +28,13 @@ import {
 library VaultMath {
     /// @notice What the one asset function reads, as of the block's start (see ARCHITECTURE.md, "One model").
     /// @param evm E: USDC the contract holds on HyperEVM. @param reserved R: unclaimed payouts and USDC set aside by
-    ///        the distribution (not the holders'). @param owed O: unpaid withdrawal records (fixed claims).
-    /// @param transit T: USDC sent to HyperCore that HyperCore does not show yet. @param core C: the HyperCore account
+    ///        the distribution (not the holders'). @param transit T: USDC sent to HyperCore that HyperCore does not show yet. @param core C: the HyperCore account
     ///        at the mark. @param unsellable U: tracked token value no order can sell.
     /// @param gapUp G⁺: what held perps are worth more at the side of mark and oracle worse for an entrant.
     /// @param gapDown G⁻: what they are worth less at the side worse for a leaver. @param supply S: the share supply.
     struct Assets {
         uint256 evm;
         uint256 reserved;
-        uint256 owed;
         uint256 transit;
         int256 core;
         uint256 unsellable;
@@ -44,26 +43,15 @@ library VaultMath {
         uint256 supply;
     }
 
-    /// @notice What a withdrawal's resolution keeps and gives back (`resolve`): the filled fraction in basis points,
-    ///         the USDC, burned shares and fee shares that stay with the withdrawal, and the burned and fee shares that
-    ///         go back to its owner.
-    struct Resolution {
-        uint256 filledBps;
-        uint256 assetsKept;
-        uint256 sharesKept;
-        uint256 feeKept;
-        uint256 sharesBack;
-        uint256 feeBack;
-    }
-
     /*//////////////////////////////////////////////////////////////
                         One asset function, one price
     //////////////////////////////////////////////////////////////*/
 
-    /// @notice A = E − R − O + T + C: what the shares are worth at the mark (signed; the share price, the drawdown,
-    ///         order sizing and the liquidity buffer read it).
+    /// @notice A = E − R + T + C: what the shares are worth at the mark (signed; the share price, the drawdown, order
+    ///         sizing and the liquidity buffer read it). The shares locked in the withdrawal queue are in the supply
+    ///         and own their part of it like any other.
     function assets(Assets memory a) public pure returns (int256) {
-        return int256(a.evm) - int256(a.reserved) - int256(a.owed) + int256(a.transit) + a.core;
+        return int256(a.evm) - int256(a.reserved) + int256(a.transit) + a.core;
     }
 
     /// @notice A − G⁻ − U: what a leaver's shares are worth (the side worse for them, without what no sale can take);
@@ -149,75 +137,48 @@ library VaultMath {
         toLeader = fee - platform;
     }
 
-    /// @notice Notional of a withdrawal's share (`num / den`) of the positions (USDC, 6 decimals): `charged`, what
-    ///         its closing charge is on, every slice; `sendable`, the slices that reach the exchange minimum, what
-    ///         its closing round sends (0: no round is needed). With `perPosition` (Strict mode) each perp's slice is
-    ///         sized in whole size units at the price its close is banded from (`perps`: size in the high 128 bits,
-    ///         raw price in the low 128, as the close sizes it); otherwise (Agent mode) its share of `perpNotional`
-    ///         counts, and the round sends whatever its owner lists. Each tracked token's value (`spots`) adds its
-    ///         share. A slice under the minimum is charged but not sent: the position stays with the holders who
-    ///         remain, paid for as if closed.
-    function closeNotional(
-        uint256[] memory perps,
-        uint256 perpNotional,
-        uint256[] memory spots,
-        bool perPosition,
-        uint256 num,
-        uint256 den
-    ) external pure returns (uint256 charged, uint256 sendable) {
-        if (perPosition) {
-            for (uint256 i = 0; i < perps.length; i++) {
-                uint256 slice_ = Math.mulDiv(perps[i] >> 128, num, den) * uint128(perps[i]);
-                charged += slice_;
-                if (slice_ >= MIN_ORDER_USD) sendable += slice_;
-            }
-        } else {
-            charged = Math.mulDiv(perpNotional, num, den);
-            sendable = charged;
-        }
-        for (uint256 i = 0; i < spots.length; i++) {
-            uint256 slice_ = Math.mulDiv(spots[i], num, den);
-            charged += slice_;
-            if (slice_ >= MIN_ORDER_USD) sendable += slice_;
-        }
-    }
-
-    /// @notice A withdrawal burning `burned` shares at exit price `pOut` whose closes send `notional`: `gross`, what
-    ///         the shares are worth; `charge`, the fixed closing charge, (the withdrawer's slippage band + the
-    ///         platform's taker fee + the vault's close fee) × `notional`, at most `gross`, kept by the vault; `paid`,
-    ///         what the withdrawal is owed.
-    function exit(uint256 burned, uint256 pOut, uint256 notional, uint16 slipBps, uint16 takerBps, uint16 closeBps)
-        external
+    /// @notice The platform's close fee on a payment of `shares` out of `supply`: `closeFeeBps` of their part of
+    ///         `notional`, the vault's positions and tracked balances at the payment (USDC, 6 decimals), at most
+    ///         `payout`, what the shares are paid. Nothing with no positions.
+    function closeFee(uint256 notional, uint16 closeFeeBps, uint256 shares, uint256 supply, uint256 payout)
+        internal
         pure
-        returns (uint256 gross, uint256 charge, uint256 paid)
+        returns (uint256)
     {
-        gross = valueOf(burned, pOut);
-        charge = Math.min(notional * (uint256(slipBps) + takerBps + closeBps) / BPS, gross);
-        paid = gross - charge;
+        if (notional == 0 || closeFeeBps == 0 || supply == 0) return 0;
+        return Math.min(payout, Math.mulDiv(notional * closeFeeBps / BPS, shares, supply));
     }
 
-    /// @notice The resolution of a withdrawal whose closes sent `sent` notional of which `filled` filled: what stays
-    ///         of its `paid`, its `burned` shares and its `feeShares`; the rest goes back to the owner, uncharged. A
-    ///         round that sent nothing resolves in full.
-    function resolve(uint256 paid, uint256 burned, uint256 feeShares, uint256 filled, uint256 sent)
-        external
+    /// @notice The round fee a payment of `shares` out of `supply` pays the vault once a closing round went out for
+    ///         it: `takerBps` (Hyperliquid's taker fee, the platform tunable) of their part of `notional` (the
+    ///         positions and tracked balances at the payment), times the stayers' part of the supply (the shares not
+    ///         in the queue, `supply - locked`), floored, at most `payout`. What the stayers bear of the rounds'
+    ///         fees for the leaver's part of the closes; the leaver's own part comes through the price. It stays
+    ///         with the holders.
+    function roundFee(uint256 notional, uint16 takerBps, uint256 shares, uint256 supply, uint256 locked, uint256 payout)
+        internal
         pure
-        returns (Resolution memory r)
+        returns (uint256)
     {
-        if (sent == 0 || filled >= sent) return Resolution(BPS, paid, burned, feeShares, 0, 0);
-        r.filledBps = Math.mulDiv(BPS, filled, sent);
-        r.assetsKept = Math.mulDiv(paid, filled, sent);
-        r.sharesKept = Math.mulDiv(burned, filled, sent);
-        r.feeKept = Math.mulDiv(feeShares, filled, sent);
-        r.sharesBack = burned - r.sharesKept;
-        r.feeBack = feeShares - r.feeKept;
+        if (notional == 0 || takerBps == 0 || supply == 0 || locked >= supply) return 0;
+        uint256 slice = Math.mulDiv(notional * takerBps / BPS, shares, supply);
+        return Math.min(payout, Math.mulDiv(slice, supply - locked, supply));
     }
 
-    /// @notice What filled of one slice (USDC, 6 decimals): its `notional` times the part of `part` the position or
-    ///         balance fell by since `before`, to `now_` (nothing if it did not fall; all of it if it fell by more).
-    function filledOf(uint64 before, uint64 part, uint64 now_, uint64 notional) internal pure returns (uint256) {
-        uint256 closed = before > now_ ? before - now_ : 0;
-        return Math.mulDiv(notional, Math.min(closed, part), part);
+    /// @notice Shares a payment of `cash` USDC covers at unit price `unit` (0 when `unit` is 0): all `unpaid` when
+    ///         they are worth no more than the cash (so a record whose worth the cash covers is paid whole, not to a
+    ///         sliver the rounding leaves), else as many as the cash buys, rounded down.
+    function payableShares(uint256 unpaid, uint256 cash, uint256 unit) internal pure returns (uint256) {
+        if (unit == 0) return 0;
+        if (valueOf(unpaid, unit) <= cash) return unpaid;
+        return Math.mulDiv(cash, PRICE_SCALE, unit);
+    }
+
+    /// @notice The fraction (FRACTION_ONE = all) of every position and balance a closing round closes: what the queue
+    ///         is short, `shortfall` (USDC owed beyond the free USDC on HyperEVM and HyperCore), over `locked`, what
+    ///         closing everything would free (the HyperCore account's value less its free USDC), at most all of it.
+    function roundFraction(uint256 shortfall, uint256 locked) internal pure returns (uint256) {
+        return Math.min(Math.mulDiv(shortfall, FRACTION_ONE, locked), FRACTION_ONE);
     }
 
     /// @notice `num / den` of a position of `size`, and its notional (part × px / unit = USD with 6 decimals). A
@@ -243,15 +204,13 @@ library VaultMath {
     ///         it times the leader's share of the vault (`leaderShares / supply`), as `fee` USDC; the leader's
     ///         `shares` worth it at the exit price (`exitAssets` over `supply`, rounded up against the leader; 0 while
     ///         the vault is worth nothing at that side); the leader's `free` shares above the vault's minimum share
-    ///         (`minShareBps` of the supply plus `pendingBurned`, the shares of unresolved withdrawals that may come
-    ///         back, which the move leaves as they are); and that `price_`.
+    ///         (`minShareBps` of the supply, which the move leaves as it is); and that `price_`.
     function tradeFee(
         uint256 notional,
         uint256 cap,
         uint16 rateBps,
         uint256 leaderShares,
         uint256 supply,
-        uint256 pendingBurned,
         uint256 exitAssets,
         uint16 minShareBps
     ) external pure returns (uint256 fee, uint256 shares, uint256 free, uint256 price_) {
@@ -260,7 +219,7 @@ library VaultMath {
             shares = Math.mulDiv(fee, supply, exitAssets, Math.Rounding.Ceil);
             price_ = price(exitAssets, supply);
         }
-        uint256 floor = Math.ceilDiv((supply + pendingBurned) * minShareBps, BPS);
+        uint256 floor = Math.ceilDiv(supply * minShareBps, BPS);
         free = minShareBps == 0 ? leaderShares : (leaderShares > floor ? leaderShares - floor : 0);
     }
 

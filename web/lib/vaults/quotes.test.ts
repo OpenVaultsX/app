@@ -32,18 +32,9 @@ describe('closeMarketsFor', () => {
 });
 
 describe('withdrawalStage', () => {
-  const stage = (over: Partial<Parameters<typeof withdrawalStage>[0]['withdrawal']>, cash = 0n, owed = 100n) =>
-    withdrawalStage({
-      withdrawal: { closes: true, sentBlock: 10n, resolved: false, ...over },
-      cash,
-      owedThrough: owed,
-    });
-
-  it('follows the record: the round, its resolution, then the payment', () => {
-    expect(stage({ sentBlock: 0n })).toBe('closing');
-    expect(stage({})).toBe('resolving');
-    expect(stage({ closes: false, sentBlock: 0n })).toBe('resolving');
-    expect(stage({ resolved: true })).toBe('coming');
-    expect(stage({ resolved: true }, 100n)).toBe('ready');
+  it('is ready once HyperEVM holds the USDC for it and every withdrawal before it, coming until then', () => {
+    expect(withdrawalStage({ cash: 0n, needThrough: 100n })).toBe('coming');
+    expect(withdrawalStage({ cash: 99n, needThrough: 100n })).toBe('coming');
+    expect(withdrawalStage({ cash: 100n, needThrough: 100n })).toBe('ready');
   });
 });

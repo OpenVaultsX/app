@@ -353,7 +353,7 @@ contract Deploy is SafeBatchWriter {
         PlatformTunables memory t = f.tunables();
         require(
             t.minWithdrawal == 10e6 && t.takerFeeBps == 5 && t.maxTraderTtl == 180 days && t.coreCreditBlocks == 10
-                && t.platformTradeFeeBps == cfg.platformTradeFeeBps,
+                && t.platformTradeFeeBps == cfg.platformTradeFeeBps && t.closeBps == 30,
             "factory tunables are not the defaults"
         );
         require(
@@ -488,7 +488,8 @@ contract Deploy is SafeBatchWriter {
             platformTradeFeeBps: _u16(
                 vm.envOr("TUNABLE_PLATFORM_TRADE_FEE_BPS", uint256(current.platformTradeFeeBps)),
                 "TUNABLE_PLATFORM_TRADE_FEE_BPS"
-            )
+            ),
+            closeBps: _u16(vm.envOr("TUNABLE_CLOSE_BPS", uint256(current.closeBps)), "TUNABLE_CLOSE_BPS")
         });
         if (keccak256(abi.encode(t)) != keccak256(abi.encode(current))) {
             bytes memory call = abi.encodeCall(VaultFactory.setTunables, (t));

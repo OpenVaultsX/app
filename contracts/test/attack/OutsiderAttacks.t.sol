@@ -129,11 +129,9 @@ contract OutsiderAttacksTest is VaultTestBase {
 
         uint256 shares = vault.balanceOf(attacker);
         vm.prank(attacker);
-        uint256 id = vault.withdraw(shares, 0, WITHDRAW_SLIPPAGE_BPS, new uint32[](0));
-        assertTrue(_closes(vault, id), "it had to close");
+        uint256 id = vault.withdraw(shares, 0, new uint32[](0));
         // (Since review 2 its round waits for the leader's order just before to land, then goes out.)
         assertTrue(_processUntilPaid(vault, id, new uint32[](0), 12), "anyone gets it paid without a market list");
-        assertTrue(vault.withdrawal(id).tried, "and it closed the vault's own market");
 
         vm.warp(block.timestamp + vault.WITHDRAWAL_GRACE());
         vm.prank(attacker);
@@ -154,9 +152,8 @@ contract OutsiderAttacksTest is VaultTestBase {
         // never reach the overdue stop (nor, by the same flag, stop a healthy vault).
         vm.prank(alice);
         vm.expectRevert(IOpenVault.NothingToClose.selector);
-        vault.withdraw(shares, 0, WITHDRAW_SLIPPAGE_BPS, new uint32[](0));
+        vault.withdraw(shares, 0, new uint32[](0));
         uint256 id = _requestWithdrawal(vault, alice, shares, _hype());
-        assertTrue(vault.withdrawal(id).tried, "listed and closed");
         assertTrue(_processUntilPaid(vault, id, _hype(), 6));
     }
 
@@ -175,23 +172,20 @@ contract OutsiderAttacksTest is VaultTestBase {
         uint256 victimShares = 900e6 * 1e30 / vault.sharePrice();
         uint256 snap = vm.snapshotState();
         vm.prank(alice);
-        uint256 idA = vault.withdraw(victimShares, 0, WITHDRAW_SLIPPAGE_BPS, _hype());
-        uint256 owedAlone = _owed(vault, idA);
-        assertTrue(_closes(vault, idA), "alone, the victim closes her share");
+        uint256 idA = vault.withdraw(victimShares, 0, _hype());
+        uint256 owedAlone = _paidAssets(vault, idA);
         vm.revertToState(snap);
 
         // Front-run: ~1,000 USDC (10% of the attacker's own position); it closes the attacker's own share.
         uint256 frontShares = 1000e6 * 1e30 / vault.sharePrice();
         vm.prank(attacker);
-        uint256 idF = vault.withdraw(frontShares, 0, WITHDRAW_SLIPPAGE_BPS, _hype());
-        assertTrue(_closes(vault, idF), "the front-runner closes its own share");
+        uint256 idF = vault.withdraw(frontShares, 0, _hype());
         vm.prank(alice);
-        uint256 idB = vault.withdraw(victimShares, 0, WITHDRAW_SLIPPAGE_BPS, _hype());
-        uint256 owedAfter = _owed(vault, idB);
+        uint256 idB = vault.withdraw(victimShares, 0, _hype());
+        uint256 owedAfter = _paidAssets(vault, idB);
         emit log_named_uint("victim owed, alone", owedAlone);
         emit log_named_uint("victim owed, front-run", owedAfter);
         assertApproxEqRel(owedAfter, owedAlone, 0.0005e18, "the front-run barely moves the victim's charge");
-        assertTrue(_closes(vault, idB), "and she closes her own share as before");
     }
 
     /*//////////////////////////////////////////////////////////////
@@ -284,7 +278,7 @@ contract OutsiderAttacksTest is VaultTestBase {
         vault.checkpoint();
 
         vm.prank(alice);
-        uint256 id = vault.withdraw(shares / 20, 0, WITHDRAW_SLIPPAGE_BPS, new uint32[](0));
+        uint256 id = vault.withdraw(shares / 20, 0, new uint32[](0));
         assertTrue(_processUntilPaid(vault, id, new uint32[](0), 4), "withdrawals go on");
 
         vm.prank(leader);

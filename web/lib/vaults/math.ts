@@ -43,17 +43,16 @@ const mulDivCeil = (a: bigint, b: bigint, c: bigint) => {
   return p / c + (p % c === 0n ? 0n : 1n);
 };
 const ceilDiv = (a: bigint, b: bigint) => a / b + (a % b === 0n ? 0n : 1n);
-const MASK_128 = (1n << 128n) - 1n;
 
 /*//////////////////////////////////////////////////////////////
                     One asset function, one price
 //////////////////////////////////////////////////////////////*/
 
-/** What the one asset function reads (VaultMath.Assets): E, R, O, T, C (signed), U, G⁺, G⁻ and the share supply. */
+/** What the one asset function reads (VaultMath.Assets): E, R, T, C (signed), U, G⁺, G⁻ and the share supply (the
+ *  shares in the withdrawal queue are in it: they own their part of the account until paid). */
 export type Assets = {
   evm: bigint;
   reserved: bigint;
-  owed: bigint;
   transit: bigint;
   core: bigint;
   unsellable: bigint;
@@ -62,9 +61,9 @@ export type Assets = {
   supply: bigint;
 };
 
-/** A = E − R − O + T + C: what the shares are worth at the mark (signed). */
+/** A = E − R + T + C: what the shares are worth at the mark (signed). */
 export function assets(a: Assets): bigint {
-  return a.evm - a.reserved - a.owed + a.transit + a.core;
+  return a.evm - a.reserved + a.transit + a.core;
 }
 
 /** A − G⁻ − U: what a leaver's shares are worth; 0 when nothing is left at that side. */
@@ -145,90 +144,54 @@ export function referralSplit(
   return [toReferrer, platform - toReferrer, fee - platform];
 }
 
-/** Notional of a withdrawal's share (`num / den`) of the positions: `charged`, what its closing charge is on, every
- *  slice; `sendable`, the slices that reach the exchange minimum, what its closing round sends. With `perPosition`
- *  (Strict mode) each perp's slice is sized in whole size units at the price its close is banded from (`perps`: size
- *  in the high 128 bits, raw price in the low 128); otherwise (Agent mode) its share of `perpNotional` counts. Each
- *  tracked token's value (`spots`) adds its share. A slice under the minimum is charged but not sent. */
-export function closeNotional(
-  perps: readonly bigint[],
-  perpNotional: bigint,
-  spots: readonly bigint[],
-  perPosition: boolean,
-  num: bigint,
-  den: bigint,
-): readonly [charged: bigint, sendable: bigint] {
-  let charged = 0n;
-  let sendable = 0n;
-  if (perPosition) {
-    for (const p of perps) {
-      const slice_ = mulDiv(p >> 128n, num, den) * (p & MASK_128);
-      charged += slice_;
-      if (slice_ >= MIN_CLOSE_SLICE) sendable += slice_;
-    }
-  } else {
-    charged = mulDiv(perpNotional, num, den);
-    sendable = charged;
-  }
-  for (const s of spots) {
-    const slice_ = mulDiv(s, num, den);
-    charged += slice_;
-    if (slice_ >= MIN_CLOSE_SLICE) sendable += slice_;
-  }
-  return [charged, sendable];
-}
-
-/** A withdrawal burning `burned` shares at exit price `pOut` whose closes send `notional`: `gross`, what the shares
- *  are worth; `charge`, the fixed closing charge, (the withdrawer's slippage band + the platform's taker fee + the
- *  vault's close fee) × `notional`, at most `gross`, kept by the vault; `paid`, what the withdrawal is owed. */
-export function exit(
-  burned: bigint,
-  pOut: bigint,
+/** The platform's close fee on a payment of `shares` out of `supply` (VaultMath.closeFee): `closeFeeBps` of their part
+ *  of `notional`, the vault's positions and tracked balances at the payment (USDC), at most `payout`. Nothing with no
+ *  positions. */
+export function closeFee(
   notional: bigint,
-  slipBps: bigint,
+  closeFeeBps: bigint,
+  shares: bigint,
+  supply: bigint,
+  payout: bigint,
+): bigint {
+  if (notional === 0n || closeFeeBps === 0n || supply === 0n) return 0n;
+  const fee = mulDiv((notional * closeFeeBps) / BPS, shares, supply);
+  return fee < payout ? fee : payout;
+}
+
+/** The round fee a payment of `shares` out of `supply` pays the vault once a closing round went out for it
+ *  (VaultMath.roundFee): `takerBps` of their part of `notional`, times the stayers' part of the supply (the shares
+ *  not in the queue, `supply - locked`), at most `payout`. It stays with the holders. */
+export function roundFee(
+  notional: bigint,
   takerBps: bigint,
-  closeBps: bigint,
-): readonly [gross: bigint, charge: bigint, paid: bigint] {
-  const gross = valueOf(burned, pOut);
-  const charge = min((notional * (slipBps + takerBps + closeBps)) / BPS, gross);
-  return [gross, charge, gross - charge];
+  shares: bigint,
+  supply: bigint,
+  locked: bigint,
+  payout: bigint,
+): bigint {
+  if (notional === 0n || takerBps === 0n || supply === 0n || locked >= supply) return 0n;
+  const slice = mulDiv((notional * takerBps) / BPS, shares, supply);
+  const fee = mulDiv(slice, supply - locked, supply);
+  return fee < payout ? fee : payout;
 }
 
-/** The resolution of a withdrawal whose closes sent `sent` notional of which `filled` filled: what stays of its
- *  `paid`, its `burned` shares and its `feeShares`; the rest goes back to the owner, uncharged. A round that sent
- *  nothing resolves in full. */
-export function resolve(
-  paid: bigint,
-  burned: bigint,
-  feeShares: bigint,
-  filled: bigint,
-  sent: bigint,
-): readonly [
-  filledBps: bigint,
-  assetsKept: bigint,
-  sharesKept: bigint,
-  feeKept: bigint,
-  sharesBack: bigint,
-  feeBack: bigint,
-] {
-  if (sent === 0n || filled >= sent) return [BPS, paid, burned, feeShares, 0n, 0n];
-  const sharesKept = mulDiv(burned, filled, sent);
-  const feeKept = mulDiv(feeShares, filled, sent);
-  return [
-    mulDiv(BPS, filled, sent),
-    mulDiv(paid, filled, sent),
-    sharesKept,
-    feeKept,
-    burned - sharesKept,
-    feeShares - feeKept,
-  ];
+/** Shares a payment of `cash` USDC covers at unit price `unit` (0 when `unit` is 0): all `unpaid` when they are worth
+ *  no more than the cash, else as many as the cash buys, rounded down (VaultMath.payableShares). */
+export function payableShares(unpaid: bigint, cash: bigint, unit: bigint): bigint {
+  if (unit === 0n) return 0n;
+  if (valueOf(unpaid, unit) <= cash) return unpaid;
+  return mulDiv(cash, PRICE_SCALE, unit);
 }
 
-/** What filled of one slice: its `notional` times the part of `part` the position or balance fell by since `before`,
- *  to `now_` (nothing if it did not fall; all of it if it fell by more). */
-export function filledOf(before: bigint, part: bigint, now_: bigint, notional: bigint): bigint {
-  const closed = before > now_ ? before - now_ : 0n;
-  return mulDiv(notional, min(closed, part), part);
+/** One, as the fraction of every position a closing round closes (Constants.FRACTION_ONE). */
+export const FRACTION_ONE = 10n ** 18n;
+
+/** The fraction (FRACTION_ONE = all) of every position and balance a closing round closes: what the queue is short,
+ *  `shortfall` (USDC owed beyond the free USDC on HyperEVM and HyperCore), over `locked`, what closing everything
+ *  would free (the HyperCore account's value less its free USDC), at most all of it. */
+export function roundFraction(shortfall: bigint, locked: bigint): bigint {
+  return min(mulDiv(shortfall, FRACTION_ONE, locked), FRACTION_ONE);
 }
 
 /** `num / den` of a position of `size`, and its notional (part × px / unit). A slice below the exchange minimum is
@@ -263,7 +226,6 @@ export function tradeFee(
   rateBps: bigint,
   leaderShares: bigint,
   supply: bigint,
-  pendingBurned: bigint,
   exitAssets: bigint,
   minShareBps: bigint,
 ): readonly [fee: bigint, shares: bigint, free: bigint, price: bigint] {
@@ -274,8 +236,7 @@ export function tradeFee(
     shares = mulDivCeil(fee, supply, exitAssets);
     price_ = price(exitAssets, supply);
   }
-  // The leader's floor counts the shares of unresolved withdrawals, which may come back (pendingBurned).
-  const floor = ceilDiv((supply + pendingBurned) * minShareBps, BPS);
+  const floor = ceilDiv(supply * minShareBps, BPS);
   const free = minShareBps === 0n ? leaderShares : leaderShares > floor ? leaderShares - floor : 0n;
   return [fee, shares, free, price_];
 }
@@ -418,16 +379,13 @@ export function performanceFeeShares(input: {
 }
 
 /**
- * What a withdrawal of `shares` pays, as OpenVaultQueue.withdraw: the performance fee on the holder's own gain is set
- * aside as shares for the leader and the platform (`perfFeeShares`), the rest is burned at `price` (the leaver's
- * side of quotePrices). Every withdrawal closes its share of every position, sized on the shares it burns
- * (`closeNotional`): its share of each perp position and held token is charged, and the slices that reach the
- * exchange's 10 USD minimum are sent (a smaller one stays with the holders who remain, paid for as if closed; an
- * API vault sends its whole share of the perps). The fixed closing charge (`exit`) is the slippage band the
- * withdrawer chose + the platform's taker fee + the vault's close fee on all of that notional, at most the gross, and
- * is kept by the vault whatever the closes cost. Amounts in USDC (6 decimals); prices 18 decimals per share. A
- * public vault's contract sizes each perp slice in whole size units, so its notional can differ from this one by a
- * size step.
+ * What a withdrawal of `shares` would be paid now, as OpenVaultQueue pays the queue: at the exit price of the call
+ * (the leaver's side of quotePrices), with the performance fee's shares (the gain above the entry price) moved to
+ * the leader first and the platform's close fee (`closeFee`: closeFeeBps of the shares' part of the vault's positions
+ * and tracked balances, `notional`) off the payout. The shares wait locked until the USDC is there and are paid at
+ * the price of that moment, so this is an estimate at today's price; a part paid after a closing round went out for
+ * it also pays the round fee (`roundFee`, a few bps at most). Amounts in USDC (6 decimals); prices 18 decimals per
+ * share.
  */
 export function withdrawQuote(input: {
   shares: bigint;
@@ -435,53 +393,25 @@ export function withdrawQuote(input: {
   /** The withdrawer's average entry price (OpenVault.entryPrice), and whether they are the leader. */
   entryPrice: bigint;
   isLeader: boolean;
-  strict: boolean;
   performanceFeeBps: number;
   closeFeeBps: number;
-  /** The band of the closes, the withdrawer's choice (withdraw's maxSlippageBps). */
-  maxSlippageBps: number;
-  /** VaultFactory.tunables().takerFeeBps. */
-  takerFeeBps: number;
   supply: bigint;
-  /** Notional (USDC) of each open perp position, and the value of each held token other than USDC. */
-  perps: readonly bigint[];
-  spots: readonly bigint[];
+  /** The vault's perp positions' notional and tracked tokens' value together (USDC). */
+  notional: bigint;
 }) {
   const { price: pOut, supply } = input;
   const feeShares = performanceFeeShares(input);
   const burned = input.shares - feeShares;
-  const perpNotional = input.perps.reduce((sum, n) => sum + n, 0n);
-  const [closedNotional, sendable] =
-    supply > 0n
-      ? input.strict
-        ? closeNotional([], 0n, [...input.perps, ...input.spots], true, burned, supply)
-        : closeNotional([], perpNotional, input.spots, false, burned, supply)
-      : [0n, 0n];
-  const sent = (notional: bigint, perp: boolean) => {
-    const slice_ = supply > 0n ? (notional * burned) / supply : 0n;
-    return perp && !input.strict ? slice_ > 0n : slice_ >= MIN_CLOSE_SLICE;
-  };
-  const sliceCount = input.perps.filter((n) => sent(n, true)).length + input.spots.filter((n) => sent(n, false)).length;
-  const [gross, closeCharge, assets] = exit(
-    burned,
-    pOut,
-    closedNotional,
-    BigInt(input.maxSlippageBps),
-    BigInt(input.takerFeeBps),
-    BigInt(input.closeFeeBps),
-  );
+  const gross = valueOf(burned, pOut);
+  const fee = closeFee(input.notional, BigInt(input.closeFeeBps), input.shares, supply, gross);
   return {
+    price: pOut,
     gross,
     feeShares,
     performanceFee: valueOf(feeShares, pOut),
-    /** Its share of every position, what the closing charge is on. */
-    closedNotional,
-    /** The slices its closing round sends (a public vault sends them over several calls past CLOSES_PER_CALL). */
-    sendable,
-    closes: sendable > 0n,
-    sliceCount,
-    closeCharge,
-    assets,
+    /** The platform's close fee on the shares' part of the positions, and what is left: an estimate at today's price. */
+    closeFee: fee,
+    assets: gross - fee,
   };
 }
 
@@ -495,13 +425,10 @@ export function leaderWithdrawCap(input: {
   supply: bigint;
   minShareBps: number;
   stopped: boolean;
-  /** Shares burned by withdrawals not resolved yet (OpenVault.pendingBurned): a cancelled part brings them back,
-   *  so the contract counts them with the supply. */
-  pendingBurned?: bigint;
 }): bigint | null {
   const m = BigInt(input.minShareBps);
   if (input.stopped || m === 0n) return null;
-  const room = input.leaderShares * BPS - (input.supply + (input.pendingBurned ?? 0n)) * m;
+  const room = input.leaderShares * BPS - input.supply * m;
   if (room <= 0n) return 0n;
   const cap = room / (BPS - m);
   return cap < input.leaderShares ? cap : input.leaderShares;
@@ -546,13 +473,11 @@ export function depositCap(input: {
   entryFeeBps: number;
   platformEntryFeePpm: number;
   isLeader: boolean;
-  /** Shares burned by withdrawals not resolved yet (OpenVault.pendingBurned), counted with the supply. */
-  pendingBurned?: bigint;
 }): bigint | null {
   const m = BigInt(input.minShareBps);
   if (input.isLeader || m === 0n) return null;
   if (input.price === 0n) return 0n;
-  const room = (input.leaderShares * BPS) / m - input.supply - (input.pendingBurned ?? 0n);
+  const room = (input.leaderShares * BPS) / m - input.supply;
   if (room <= 0n) return 0n;
   // k and f over the common denominator PPM·BPS.
   const afterPlatform = PPM - BigInt(input.platformEntryFeePpm);

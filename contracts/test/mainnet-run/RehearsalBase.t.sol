@@ -29,7 +29,7 @@ import {
 /// @notice The rehearsal's two wallets, the platform as deployed for it, and HyperCore at the prices of 2026-12-22.
 abstract contract RehearsalBase is Test {
     /// @dev The band the rehearsal's withdrawals choose for their closes (2%).
-    uint16 internal constant WITHDRAW_SLIPPAGE_BPS = 200;
+    uint16 internal constant CLOSE_BPS = 200;
     uint32 internal constant BTC = 0;
     uint32 internal constant ETH = 1;
     uint32 internal constant SOL = 5;
@@ -261,7 +261,7 @@ abstract contract RehearsalBase is Test {
 
     function _show(OpenVault v) internal view {
         int256 nav = v.netAssets();
-        console.log("   NAV %s  price %s  owed %s", _u(nav), _u(v.sharePrice() / 1e12), _u(v.totalOwed()));
+        console.log("   NAV %s  price %s  owed %s", _u(nav), _u(v.sharePrice() / 1e12), _u(v.queueNeed()));
         address a = address(v);
         console.log(
             string.concat(
@@ -285,6 +285,12 @@ abstract contract RehearsalBase is Test {
 
     function _wd(OpenVault v, uint256 id) internal view {
         Withdrawal memory w = v.withdrawal(id);
-        console.log("   withdrawal %s: assets %s paid %s", id, _u(w.assets), w.paid);
+        console.log("   withdrawal %s: paid %s of %s shares", id, _u(w.paidShares), _u(w.shares));
+    }
+
+    /// @dev Whether every share of withdrawal `id` has been paid.
+    function _paid(OpenVault vault, uint256 id) internal view returns (bool) {
+        Withdrawal memory w = vault.withdrawal(id);
+        return w.shares != 0 && w.paidShares == w.shares;
     }
 }

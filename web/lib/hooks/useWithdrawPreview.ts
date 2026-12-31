@@ -8,9 +8,9 @@ import { chain } from '@/lib/config/network';
 import { openVaultAbi } from '@/lib/contracts';
 
 export type WithdrawPreview =
-  /** `closeFee`: the fixed closing charge; `paidNow`: HyperEVM holds the USDC, so the withdrawal pays itself in its
-   *  own transaction. */
-  | { ok: true; assets: bigint; closedNotional: bigint; closeFee: bigint; paidNow: boolean }
+  /** `assets` and `fee`: what the call's own payment of the request gives and the platform's close fee on it;
+   *  `paidNow`: the request is paid whole in the call (HyperEVM held the USDC). */
+  | { ok: true; assets: bigint; fee: bigint; paidNow: boolean }
   | { ok: false; error: string; args: readonly unknown[] }
   /** The node cannot simulate (no eth_simulateV1): the caller falls back to its own estimate. */
   | null;
@@ -18,30 +18,21 @@ export type WithdrawPreview =
 type SimulatedCall = { status: Hex; logs: { topics: Hex[]; data: Hex }[]; error?: { data?: Hex; message?: string } };
 
 /**
- * Runs withdraw(shares, 0, maxSlippageBps, markets) as the user against the latest chain state without sending
- * anything (eth_simulateV1). Returns what the contract would fix as the payout (the closing charge taken off), or
+ * Runs withdraw(shares, 0, markets) as the user against the latest chain state without sending anything
+ * (eth_simulateV1). Returns what the contract would fix as the payout (the closing charge taken off), or
  * the error it would revert with.
  */
 export function useWithdrawPreview(
   vault: Address,
   user: Address | undefined,
   shares: bigint,
-  maxSlippageBps: number,
   markets: readonly number[],
   nextWithdrawalId: bigint | undefined,
 ) {
   const client = usePublicClient({ chainId: chain.id });
 
   return useQuery({
-    queryKey: [
-      'withdraw-preview',
-      vault,
-      user,
-      shares.toString(),
-      maxSlippageBps,
-      markets.join(','),
-      String(nextWithdrawalId),
-    ],
+    queryKey: ['withdraw-preview', vault, user, shares.toString(), markets.join(','), String(nextWithdrawalId)],
     enabled: Boolean(client && user && shares > 0n && nextWithdrawalId !== undefined),
     staleTime: 5_000,
     refetchInterval: 10_000,
@@ -62,7 +53,7 @@ export function useWithdrawPreview(
                       data: encodeFunctionData({
                         abi: openVaultAbi,
                         functionName: 'withdraw',
-                        args: [shares, 0n, maxSlippageBps, markets],
+                        args: [shares, 0n, markets],
                       }),
                     },
                   ],
@@ -87,9 +78,9 @@ export function useWithdrawPreview(
           return { ok: false, error: 'unknown', args: [call.error?.message ?? ''] };
         }
       }
+      // What the call's own payment of this request gives (`WithdrawalPaid`), when it pays it whole at once.
       let assets = 0n;
-      let closedNotional = 0n;
-      let closeFee = 0n;
+      let fee = 0n;
       let paidNow = false;
       for (const log of call.logs) {
         try {
@@ -97,17 +88,16 @@ export function useWithdrawPreview(
             eventName: string;
             args: Record<string, unknown>;
           };
-          if (event.eventName === 'Withdrawn' && event.args.id === nextWithdrawalId) {
-            assets = event.args.assets as bigint;
-            closedNotional = event.args.closeNotional as bigint;
-            closeFee = event.args.closeFee as bigint;
+          if (event.eventName === 'WithdrawalPaid' && event.args.id === nextWithdrawalId) {
+            assets += event.args.assets as bigint;
+            fee += event.args.fee as bigint;
+            paidNow = event.args.done as boolean;
           }
-          if (event.eventName === 'WithdrawalPaid' && event.args.id === nextWithdrawalId) paidNow = true;
         } catch {
           // Another contract's log (HyperCore system calls).
         }
       }
-      return { ok: true, assets, closedNotional, closeFee, paidNow };
+      return { ok: true, assets, fee, paidNow };
     },
   });
 }

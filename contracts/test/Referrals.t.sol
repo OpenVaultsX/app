@@ -335,17 +335,21 @@ contract ReferralsTest is VaultTestBase {
         assertEq(part, platform / 4, "25% of the platform's part");
         uint256 leaderBefore = vault.balanceOf(leader);
 
-        // No position to close: the withdrawal resolves in the call and the fee's shares move at once.
+        // No position to close: the USDC comes from HyperCore a block later and the call that pays moves the
+        // fee's shares.
+        uint256 id = _requestWithdrawal(vault, alice, shares);
+        _settle(vault);
         vm.expectEmit(true, true, false, true, address(vault));
         emit IOpenVault.ReferralSharesPaid(aliceRef, alice, part, price);
         vm.expectEmit(true, false, false, true, address(vault));
         emit IOpenVault.PerformanceFeeTaken(alice, fee - platform, platform - part, price);
-        uint256 id = _withdraw(vault, alice, shares);
+        vm.prank(keeper);
+        vault.processWithdrawal(id, new uint32[](0));
 
         assertEq(vault.balanceOf(aliceRef), part, "referrer's shares");
         assertEq(vault.balanceOf(address(feeRouter)), platform - part, "platform's shares");
         assertEq(vault.balanceOf(leader) - leaderBefore, fee - platform, "the leader's part is untouched");
-        assertEq(vault.withdrawal(id).shares, shares - fee, "the depositor pays the same fee");
+        assertEq(vault.withdrawal(id).paidShares, shares, "the depositor pays the same fee: the rest burned");
         assertEq(vault.entryPrice(aliceRef), price, "the referrer bought at this price");
         assertEq(vault.holderCount(), 4, "leader, alice, referrer, platform");
 
@@ -367,9 +371,12 @@ contract ReferralsTest is VaultTestBase {
         uint256 platform = fee * PLATFORM_FEE_SHARE_BPS / 10_000;
         assertGt(platform, 0);
         uint256 leaderBefore = vault.balanceOf(leader);
+        uint256 id = _requestWithdrawal(vault, alice, shares);
+        _settle(vault);
         vm.expectEmit(true, false, false, true, address(vault));
         emit IOpenVault.PerformanceFeeTaken(alice, fee - platform, platform, price);
-        _withdraw(vault, alice, shares);
+        vm.prank(keeper);
+        vault.processWithdrawal(id, new uint32[](0));
         assertEq(vault.balanceOf(leaderRef), 0, "the leader referrer gets nothing");
         assertEq(vault.balanceOf(aliceRef), 0);
         assertEq(vault.balanceOf(address(feeRouter)), platform, "the platform's whole part");
@@ -546,6 +553,6 @@ contract ReferralsTest is VaultTestBase {
         assertEq(vault.balanceOf(leader) - leaderBefore, fee - platform, "leader");
         assertEq(vault.balanceOf(aliceRef) + vault.balanceOf(address(feeRouter)), platform, "platform's part");
         assertEq(vault.balanceOf(aliceRef), platform * perfShare / 10_000, "referrer");
-        assertEq(vault.withdrawal(id).shares, shares - fee, "the holder's fee");
+        assertEq(vault.withdrawal(id).paidShares, shares, "all of hers paid, the fee's shares moved, the rest burned");
     }
 }

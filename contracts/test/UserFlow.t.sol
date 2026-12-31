@@ -78,11 +78,12 @@ contract UserFlowTest is VaultTestBase {
         uint256 ready = block.number + _creditBlocks() + 1;
         vm.prank(alice);
         vm.expectRevert(abi.encodeWithSelector(IOpenVault.NotReady.selector, ready));
-        vault.withdraw(shares / 2, 0, WITHDRAW_SLIPPAGE_BPS, new uint32[](0));
+        vault.withdraw(shares / 2, 0, new uint32[](0));
         _nextBlocks(_creditBlocks() + 1);
         vm.prank(alice);
-        vault.withdraw(shares / 2, 0, WITHDRAW_SLIPPAGE_BPS, new uint32[](0));
-        assertEq(vault.balanceOf(alice), shares - shares / 2);
+        vault.withdraw(shares / 2, 0, new uint32[](0));
+        assertEq(vault.balanceOf(alice), shares, "locked in the queue, still hers");
+        assertEq(vault.locked(alice), shares / 2);
     }
 
     /// @dev A vault that keeps a liquidity buffer on HyperEVM pays a small withdrawal in the same transaction.
@@ -96,7 +97,7 @@ contract UserFlowTest is VaultTestBase {
         uint256 before = usdc.balanceOf(alice);
         uint256 id = _requestWithdrawal(buffered, alice, shares / 20);
         assertTrue(_paid(buffered, id), "paid in the withdrawal itself");
-        assertEq(usdc.balanceOf(alice) - before, _owed(buffered, id));
+        assertEq(usdc.balanceOf(alice) - before, _paidAssets(buffered, id));
     }
 
     /// @dev Without a buffer the USDC comes from HyperCore: the withdrawal asks for it, and one call a block later
@@ -107,9 +108,9 @@ contract UserFlowTest is VaultTestBase {
         assertFalse(_paid(vault, id));
         _nextBlocks(2);
         uint256 before = usdc.balanceOf(alice);
-        vault.processWithdrawal(id);
+        vault.processWithdrawal(id, new uint32[](0));
         assertTrue(_paid(vault, id));
-        assertEq(usdc.balanceOf(alice) - before, _owed(vault, id));
+        assertEq(usdc.balanceOf(alice) - before, _paidAssets(vault, id));
     }
 
     /// @dev Pressing the button after someone else already paid it does not fail.
@@ -117,8 +118,8 @@ contract UserFlowTest is VaultTestBase {
         uint256 shares = _deposit(vault, alice, 1000e6);
         uint256 id = _requestWithdrawal(vault, alice, shares / 20);
         _nextBlocks(2);
-        vault.processWithdrawal(id);
-        vault.processWithdrawal(id);
+        vault.processWithdrawal(id, new uint32[](0));
+        vault.processWithdrawal(id, new uint32[](0));
         assertTrue(_paid(vault, id));
     }
 
@@ -128,8 +129,7 @@ contract UserFlowTest is VaultTestBase {
         _openHypeLong(vault, 300e8);
         vm.mockCall(HLConstants.WITHDRAWABLE_PRECOMPILE_ADDRESS, abi.encode(address(vault)), abi.encode(uint64(0)));
         vm.prank(alice);
-        uint256 id = vault.withdraw(shares / 2, 0, WITHDRAW_SLIPPAGE_BPS, _hype());
-        assertTrue(_closes(vault, id), "its share is being closed");
+        uint256 id = vault.withdraw(shares / 2, 0, _hype());
         vm.clearMockedCalls();
         assertTrue(_processUntilPaid(vault, id, _hype(), 4));
     }

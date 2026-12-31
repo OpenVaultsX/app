@@ -86,17 +86,21 @@ contract OpenVaultStop is OpenVaultBase {
         return block.timestamp >= drawdownSeenAt + PRICE_CONFIRM_DELAY;
     }
 
-    /// @dev Withdrawal `id` waited WITHDRAWAL_GRACE, is resolved (its closes landed and were read: one whose own band
-    ///      kept them from filling was cancelled, so it never counts as stuck; one still unpaid is short of USDC the
-    ///      vault cannot free), tried to close (its round sent an order, or there was no perp position to close: a
-    ///      request that listed no market cannot stop the vault), and neither HyperEVM nor free USDC on HyperCore can
-    ///      pay it and every one before it. (Paying is open to anyone, so an unclaimed payout is not overdue.)
-    function _overdue(uint256 id) internal view returns (bool) {
-        if (id >= nextWithdrawalId) return false;
-        Withdrawal storage request = withdrawals[id];
-        if (request.owner == address(0) || request.paid || !request.resolved || !request.tried) return false;
-        if (block.timestamp < request.requestedAt + WITHDRAWAL_GRACE) return false;
-        return request.cumAssets - cumPaid > _freeCash();
+    /// @dev The head of the withdrawal queue (`id` names any record with shares left; the head decides, it was
+    ///      requested first) waited WITHDRAWAL_GRACE with shares unpaid and cannot be paid now: neither HyperEVM nor
+    ///      free USDC on HyperCore holds what is left of it at this call's unit price (the closing rounds anyone could
+    ///      send for a day did not free what it needs), or that price is nothing (the vault worth nothing at the exit
+    ///      side, or less than the record's charge), so no call pays it. (Paying is open to anyone, so an unclaimed
+    ///      payout is not overdue.)
+    function _overdue(uint256 id) internal returns (bool) {
+        if (id >= nextWithdrawalId || payHead >= nextWithdrawalId) return false;
+        Withdrawal storage head = withdrawals[payHead];
+        uint256 unpaid = head.shares - head.paidShares;
+        if (unpaid == 0 || block.timestamp < head.requestedAt + WITHDRAWAL_GRACE) return false;
+        VaultMath.Assets memory a = _assetsOf(_read());
+        uint256 pOut = VaultMath.price(VaultMath.exitValue(a), a.supply);
+        // Worth nothing at the exit side, or the head's shares beyond the free USDC: never for a fee.
+        return pOut == 0 || VaultMath.valueOf(unpaid, pOut) > _freeCash();
     }
 
     /// @dev See OpenVault.emergencyClose.
@@ -128,7 +132,7 @@ contract OpenVaultStop is OpenVaultBase {
                 _trackedSpots,
                 emergencyClosedAt,
                 EMERGENCY_STEP_DELAY,
-                CloseArgs(BPS, BPS, band, true, atMark, CLOSES_PER_CALL, false)
+                CloseArgs(BPS, BPS, band, address(0), true, type(uint256).max, atMark, CLOSES_PER_CALL)
             );
             if (rest) CoreOrders.exitVaults(_coreVaults, BPS, BPS);
         } else {
@@ -139,13 +143,17 @@ contract OpenVaultStop is OpenVaultBase {
                 uint64 last = emergencyClosedAt[asset];
                 if (last != 0 && block.timestamp < last + EMERGENCY_STEP_DELAY) continue;
                 emergencyClosedAt[asset] = uint64(block.timestamp);
-                closed += CoreOrders.closePerp(asset, CloseArgs(BPS, BPS, band, true, atMark, 1, false));
+                closed += CoreOrders.closePerp(
+                    asset, CloseArgs(BPS, BPS, band, address(0), true, type(uint256).max, atMark, 1)
+                )
+                .notional;
                 stepped = true;
             }
             if (rest) {
                 closed += CoreOrders.closeRest(
-                    _trackedSpots, _coreVaults, CloseArgs(BPS, BPS, band, true, false, 0, false)
-                );
+                    _trackedSpots, _coreVaults, CloseArgs(BPS, BPS, band, address(0), true, type(uint256).max, false, 0)
+                )
+                .notional;
             }
         }
         if (rest) {
@@ -206,7 +214,9 @@ contract OpenVaultStop is OpenVaultBase {
             // A counted resting order, or an order or cancel still on its way, could fill after the walks stop
             // reading the market (if one lands later still, `reactivate` brings the market back).
             // Nor while a closing round is partly sent: its next call goes on by list position (anyone can send it).
-            if (state.resting != 0 || block.number <= state.orderBlock + window || _walk.id != 0) revert CannotPrune();
+            if (state.resting != 0 || block.number <= state.orderBlock + window || _walk.fraction != 0) {
+                revert CannotPrune();
+            }
             if (_isSpotAsset(asset)) {
                 // USDC on hold is what the vault's resting spot buys lock (perp margin not included; the owner's
                 // fact, see SECURITY_REVIEW H-2): while any rests, a cancel may have failed (W6, W8) and its fill

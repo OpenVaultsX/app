@@ -286,7 +286,8 @@ contract TradeFeeDrainTest is VaultTestBase {
         uint256 shares = vault.balanceOf(alice);
         uint256 fair = shares * nav0 / supply;
         uint256 id = _requestWithdrawal(vault, alice, shares);
-        assertLe(_owed(vault, id), fair, "Alice is owed what her shares are worth");
-        assertGe(_owed(vault, id) + 2, fair, "to the rounding");
+        assertTrue(_processUntilPaid(vault, id, new uint32[](0), 6), "paid");
+        assertLe(_paidAssets(vault, id), fair, "Alice is paid what her shares are worth");
+        assertApproxEqRel(_paidAssets(vault, id), fair, 2e15, "to the rounds' fills");
     }
 }

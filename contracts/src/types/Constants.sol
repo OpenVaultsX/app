@@ -42,16 +42,21 @@ uint256 constant INITIAL_PRICE = 1e18;
 /// @dev Lowest share price a deposit is taken at (1e-6 USDC): below it the price has too few digits, and a loss of one
 ///      unit would cost a new depositor a large part of their money.
 uint256 constant MIN_DEPOSIT_PRICE = 1e12;
-/// @dev `Slice.key` of a token sale: this bit set, the token index in the rest (a perp's key is its order asset id).
-uint64 constant SPOT_KEY = 1 << 63;
-/// @dev Slice key flag: the close is a buy (a short's). The reference its band was taken from is kept in `ref`.
-uint64 constant CLOSE_BUY_KEY = 1 << 62;
-/// @dev Narrowest band a withdrawer may choose for the closes of their share (`withdraw`'s `maxSlippageBps`); the
-///      widest is EMERGENCY_PRICE_BAND_BPS. The band is the slippage part of their fixed closing charge.
-uint16 constant MIN_WITHDRAW_SLIPPAGE_BPS = 10;
-/// @dev Most perp markets an Agent-mode withdrawal may list for its closes: what fits a small block's 2.5M gas budget
-///      with each slice's record and the list's check (review 10 finding 19, `R10_AgentWithdrawGas`), and the list
-///      is kept for a round that waits (review 11, R11-1).
+/// @dev Closing band of a market (`VaultFactory.closeBps`): the price band of the closing rounds' reduce-only IOCs on
+///      it and the slippage part of the closing charge a withdrawal pays on its share of it, in basis points. The
+///      narrowest a market may be set to, and the widest (the emergency band's widest).
+uint16 constant MIN_CLOSE_BPS = 10;
+uint16 constant MAX_CLOSE_BPS = 500;
+/// @dev One, as a fraction of the positions a closing round takes (`RoundWalk.fraction`, `CloseArgs.den`).
+uint256 constant FRACTION_ONE = 1e18;
+/// @dev What a closing round closes beyond the queue's shortfall (bps of it): the fills' own fee and the rounding of
+///      the sizes, so the round frees what the queue needs in one go rather than leaving a sliver for the next.
+uint256 constant ROUND_BUFFER_BPS = 50;
+/// @dev USDC HyperEVM keeps while shares wait in the withdrawal queue (6 decimals): a sliver the rounding of a payment
+///      leaves is paid from it rather than asked for as dust.
+uint256 constant MIN_FUNDS_REQUEST_USD = 1e6;
+/// @dev Most perp markets an Agent-mode withdrawal may list for the closing rounds: what fits a small block's 2.5M gas
+///      budget with the list's check (review 10 finding 19, `R10_AgentWithdrawGas`; review 11, R11-1).
 uint256 constant MAX_WITHDRAW_MARKETS = 10;
 /// @dev Furthest below the highest daily checkpoint a slow fall may go before the stop can be called: twice the
 ///      vault's daily limit, at most this (90%), so a wide limit still stops short of the whole peak.

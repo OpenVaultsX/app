@@ -55,16 +55,16 @@ contract R6_ReferrerExitBypassesLeaderLockTest is VaultTestBase {
     function _withdrawReverts(address who, bytes memory reason) internal {
         vm.prank(who);
         vm.expectRevert(reason);
-        vault.withdraw(1e18, 0, WITHDRAW_SLIPPAGE_BPS, new uint32[](0));
+        vault.withdraw(1e18, 0, new uint32[](0));
     }
 
     function _withdrawAndGetPaid(OpenVault v, address who, uint256 shares) internal returns (uint256 got) {
         uint256 before = usdc.balanceOf(who);
         vm.prank(who);
-        uint256 id = v.withdraw(shares, 0, WITHDRAW_SLIPPAGE_BPS, new uint32[](0));
+        uint256 id = v.withdraw(shares, 0, new uint32[](0));
         _settle(v);
         vm.prank(keeper);
-        v.processWithdrawal(id);
+        v.processWithdrawal(id, new uint32[](0));
         assertTrue(_paid(v, id), "paid");
         got = usdc.balanceOf(who) - before;
     }

@@ -52,7 +52,7 @@ contract R11_AgentQueueDoSTest is VaultTestBase {
 
     function _process(uint256 id) internal returns (bool ok, bytes memory err) {
         vm.prank(keeper);
-        (ok, err) = address(vault).call(abi.encodeCall(OpenVault.processWithdrawal, (id)));
+        (ok, err) = address(vault).call(abi.encodeCall(OpenVault.processWithdrawal, (id, new uint32[](0))));
     }
 
     function _duplicate() internal pure returns (uint32[] memory m) {
@@ -62,37 +62,34 @@ contract R11_AgentQueueDoSTest is VaultTestBase {
     }
 
     /// FIXED: the list is checked at the request (`_checkMarkets`: sorted, at most MAX_WITHDRAW_MARKETS, perps
-    /// HyperCore knows). An unsorted list is refused there, nothing is stored, and the queue moves: the first
-    /// resolves and is paid, Alice's later request waits only for her own round and is paid.
+    /// HyperCore knows). An unsorted list is refused there, nothing is stored, and the queue moves: the first is
+    /// paid, the kept list's rounds free the next ones' USDC, Alice's later request is paid.
     function test_fixed_R11_1_unsortedList_refusedAtTheRequest_queueMoves() public {
         uint256 first = _requestWithdrawal(vault, mallory2, vault.balanceOf(mallory2), _hype());
-        assertFalse(vault.withdrawal(first).resolved, "the first round is out and unread");
 
         uint256 malloryShares = vault.balanceOf(mallory);
         // (Its first entry is a perp HyperCore does not know: refused as such before the order is looked at.)
         vm.prank(mallory);
         vm.expectRevert(abi.encodeWithSelector(IOpenVault.MarketNotAllowed.selector, uint32(HYPE_PERP + 1)));
-        vault.withdraw(malloryShares, 0, WITHDRAW_SLIPPAGE_BPS, _unsorted());
+        vault.withdraw(malloryShares, 0, _unsorted());
         vm.prank(mallory);
         vm.expectRevert(IOpenVault.MarketsNotSorted.selector);
-        vault.withdraw(malloryShares, 0, WITHDRAW_SLIPPAGE_BPS, _duplicate());
+        vault.withdraw(malloryShares, 0, _duplicate());
         uint32[] memory spotList = new uint32[](1);
         spotList[0] = 10_000;
         vm.prank(mallory);
         vm.expectRevert(abi.encodeWithSelector(IOpenVault.MarketNotAllowed.selector, uint32(10_000)));
-        vault.withdraw(malloryShares, 0, WITHDRAW_SLIPPAGE_BPS, spotList);
+        vault.withdraw(malloryShares, 0, spotList);
         assertEq(vault.nextWithdrawalId(), 1, "nothing stored");
 
-        // A sorted list of known perps is kept for the round that waits, and sent by the next processing.
+        // A sorted list of known perps is kept for the rounds, and reduced by the next processing once it is first.
         uint256 queued = _requestWithdrawal(vault, mallory, malloryShares, _hype());
-        assertEq(vault.withdrawal(queued).sentBlock, 0, "waits for the first to resolve");
         _settle(vault);
         (bool ok,) = _process(first);
         assertTrue(ok);
-        assertTrue(vault.withdrawal(first).paid, "the first one is paid");
+        assertTrue(_paid(vault, first), "the first one is paid");
         (ok,) = _process(queued);
-        assertTrue(ok, "processing sends the kept round");
-        assertTrue(vault.withdrawal(queued).sentBlock != 0, "the queued round is out");
+        assertTrue(ok, "processing goes through for the kept list");
 
         uint256 aliceId = _requestWithdrawal(vault, alice, vault.balanceOf(alice), _hype());
         for (uint256 i = 0; i < 4; i++) {
@@ -100,15 +97,14 @@ contract R11_AgentQueueDoSTest is VaultTestBase {
             (ok,) = _process(aliceId);
             assertTrue(ok, "every processing goes through");
         }
-        assertTrue(vault.withdrawal(queued).paid && vault.withdrawal(aliceId).paid, "the queue moved to the end");
-        assertEq(vault.totalOwed(), 0);
+        assertTrue(_paid(vault, queued) && _paid(vault, aliceId), "the queue moved to the end");
+        assertEq(vault.lockedShares(), 0);
     }
 
     /// FIXED: a list past MAX_WITHDRAW_MARKETS is refused at the request (`TooMany`), so no kept list can outgrow a
     /// block; the cap itself fits the 2.5M budget (review10/R10_AgentWithdrawGas).
     function test_fixed_R11_1_hugeList_refusedAtTheRequest() public {
         uint256 first = _requestWithdrawal(vault, mallory2, vault.balanceOf(mallory2), _hype());
-        assertFalse(vault.withdrawal(first).resolved);
         uint256 n = vault.MAX_WITHDRAW_MARKETS() + 1;
         uint32[] memory list = new uint32[](n);
         for (uint32 i = 0; i < n; i++) {
@@ -117,7 +113,7 @@ contract R11_AgentQueueDoSTest is VaultTestBase {
         uint256 malloryShares = vault.balanceOf(mallory);
         vm.prank(mallory);
         vm.expectRevert(IOpenVault.TooMany.selector);
-        vault.withdraw(malloryShares, 0, WITHDRAW_SLIPPAGE_BPS, list);
+        vault.withdraw(malloryShares, 0, list);
         assertEq(vault.nextWithdrawalId(), 1, "nothing stored");
     }
 }

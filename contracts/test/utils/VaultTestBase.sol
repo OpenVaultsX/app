@@ -21,12 +21,14 @@ import {VaultFactory} from "../../src/VaultFactory.sol";
 import {SPOT_ASSET_OFFSET} from "../../src/types/Constants.sol";
 import {
     AssetState,
+    PlatformTunables,
     ReferralShares,
     TrackedSpot,
     TradingMode,
     VaultParams,
     Withdrawal
 } from "../../src/types/VaultTypes.sol";
+import {HlAccountHyperCore, HlSummaryPrecompile, HlWithdrawablePrecompile} from "../mocks/HlAccountSim.sol";
 import {LateVaultCoreWriter, VAULT_TRANSFER_BLOCKS} from "../mocks/LateVaultCoreWriter.sol";
 import {MockCoreDepositWallet} from "../mocks/MockCoreDepositWallet.sol";
 import {MockUSDC} from "../mocks/MockUSDC.sol";
@@ -58,7 +60,8 @@ abstract contract VaultTestBase is Test {
     uint64 internal constant BUILDER_MAX_FEE = 50;
     /// @dev The band the tests' withdrawals choose for their closes (`withdraw`'s `maxSlippageBps`): 2%, the closing
     ///      band the vaults used before it became the withdrawer's choice.
-    uint16 internal constant WITHDRAW_SLIPPAGE_BPS = 200;
+    /// @dev The closing band the tests set for every market (`VaultFactory.setTunables`).
+    uint16 internal constant CLOSE_BPS = 200;
 
     HyperCore internal hyperCore;
     IERC20 internal usdc;
@@ -77,6 +80,12 @@ abstract contract VaultTestBase is Test {
     function setUp() public virtual {
         hyperCore = CoreSimulatorLib.init();
         hyperCore.setUseRealL1Read(false);
+        // HyperCore's account value (balance plus the whole unrealised PnL, knowledge M2) and withdrawable, served by
+        // the repo's own mock (test/mocks/HlAccountSim.sol): the stock simulator divides the unrealised PnL by the
+        // leverage, so its account value and withdrawable understate every price move by the leverage.
+        vm.etch(address(hyperCore), address(new HlAccountHyperCore()).code);
+        vm.etch(HLConstants.WITHDRAWABLE_PRECOMPILE_ADDRESS, type(HlWithdrawablePrecompile).runtimeCode);
+        vm.etch(HLConstants.ACCOUNT_MARGIN_SUMMARY_PRECOMPILE_ADDRESS, type(HlSummaryPrecompile).runtimeCode);
         // Vault transfers run late, as on mainnet (issue #5).
         vm.etch(0x3333333333333333333333333333333333333333, type(LateVaultCoreWriter).runtimeCode);
 
@@ -124,6 +133,11 @@ abstract contract VaultTestBase is Test {
         );
         vm.prank(owner);
         referralRouter.setFactory(address(factory), true);
+        // The tests' closing band: every market at CLOSE_BPS (the production default is 50).
+        PlatformTunables memory t = factory.tunables();
+        t.closeBps = CLOSE_BPS;
+        vm.prank(owner);
+        factory.setTunables(t);
 
         _fund(leader, 100_000e6);
         _fund(alice, 100_000e6);
@@ -222,26 +236,26 @@ abstract contract VaultTestBase is Test {
         _nextBlocks(_creditBlocks() + 1);
     }
 
-    /// @dev Withdraws (amount fixed at once), lets its closes land and the USDC asked from HyperCore arrive, and
-    ///      processes it once (which resolves it and pays it).
+    /// @dev Withdraws (the shares locked, paid at once as far as the cash goes), lets its closing round land and the
+    ///      USDC asked from HyperCore arrive, and processes it once (which pays the rest).
     function _withdraw(OpenVault vault, address user, uint256 shares) internal returns (uint256 id) {
         id = _requestWithdrawal(vault, user, shares);
         _settle(vault);
         vm.prank(keeper);
-        vault.processWithdrawal(id);
+        vault.processWithdrawal(id, new uint32[](0));
     }
 
-    /// @dev The withdrawal call alone: amount fixed, paid if HyperEVM holds the USDC, otherwise USDC asked for.
+    /// @dev The withdrawal call alone: the shares locked, paid as far as HyperEVM holds the USDC, the rest asked for.
     function _requestWithdrawal(OpenVault vault, address user, uint256 shares) internal returns (uint256 id) {
-        // An Agent-mode request lists the perps to close (one that would close nothing while perps are open is
-        // refused, NothingToClose): the HYPE position the tests open, when there is one.
+        // An Agent-mode request lists the perps the closing rounds reduce (one that lists no position while perps
+        // are open is refused, NothingToClose): the HYPE position the tests open, when there is one.
         uint32[] memory markets;
         if (vault.mode() == TradingMode.Agent && PrecompileLib.position(address(vault), HYPE_PERP).szi != 0) {
             markets = new uint32[](1);
             markets[0] = HYPE_PERP;
         }
         vm.prank(user);
-        id = vault.withdraw(shares, 0, WITHDRAW_SLIPPAGE_BPS, markets);
+        id = vault.withdraw(shares, 0, markets);
     }
 
     /// @dev `_requestWithdrawal` with the markets an Agent-mode vault closes (sorted).
@@ -250,10 +264,10 @@ abstract contract VaultTestBase is Test {
         returns (uint256 id)
     {
         vm.prank(user);
-        id = vault.withdraw(shares, 0, WITHDRAW_SLIPPAGE_BPS, markets);
+        id = vault.withdraw(shares, 0, markets);
     }
 
-    /// @dev Transfers between HyperEVM and HyperCore land, and a withdrawal's closes can be read back (the platform's
+    /// @dev Transfers between HyperEVM and HyperCore land, and a closing round's orders have landed (the platform's
     ///      credit window and a block).
     function _settle(OpenVault) internal {
         _nextBlocks(_creditBlocks() + 2);
@@ -272,25 +286,31 @@ abstract contract VaultTestBase is Test {
         factory.setSpotMarket(spotIndex, HYPE_PERP, true);
     }
 
+    /// @dev Whether every share of withdrawal `id` has been paid (and burned).
     function _paid(OpenVault vault, uint256 id) internal view returns (bool paid) {
-        paid = vault.withdrawal(id).paid;
+        Withdrawal memory w = vault.withdrawal(id);
+        paid = w.shares != 0 && w.paidShares == w.shares;
     }
 
     function _settled(OpenVault vault, uint256 id) internal view returns (bool settled) {
         settled = vault.withdrawal(id).owner != address(0);
     }
 
-    function _owed(OpenVault vault, uint256 id) internal view returns (uint256 assets) {
-        assets = vault.withdrawal(id).assets;
+    /// @dev USDC withdrawal `id` has been paid so far.
+    function _paidAssets(OpenVault vault, uint256 id) internal view returns (uint256 assets) {
+        assets = vault.withdrawal(id).paidAssets;
     }
 
-    function _resolved(OpenVault vault, uint256 id) internal view returns (bool resolved) {
-        resolved = vault.withdrawal(id).resolved;
+    /// @dev Shares of withdrawal `id` still waiting in the queue.
+    function _unpaid(OpenVault vault, uint256 id) internal view returns (uint256 shares) {
+        Withdrawal memory w = vault.withdrawal(id);
+        shares = w.shares - w.paidShares;
     }
 
-    /// @dev Whether withdrawal `id` closes a share of the positions (a closing round of its own).
-    function _closes(OpenVault vault, uint256 id) internal view returns (bool closes) {
-        closes = vault.withdrawal(id).closeDen != 0;
+    /// @dev USDC the queue needs now at the vault's unit price: the shares locked at the withdrawal side of
+    ///      `quotePrices` less the closing charge per share, read off the vault's `queueNeed` after a pricing call.
+    function _need(OpenVault vault) internal view returns (uint256) {
+        return vault.queueNeed();
     }
 
     /// @dev Drives withdrawal `id` the way anyone can: process it (settle, pay, ask HyperCore for USDC) and, while
@@ -303,7 +323,7 @@ abstract contract VaultTestBase is Test {
             if (_paid(vault, id)) return true;
             // The one call the site sends: pay, or close its share and bring the USDC.
             vm.prank(keeper);
-            try vault.processWithdrawal(id) {} catch {}
+            try vault.processWithdrawal(id, markets) {} catch {}
             _nextBlocks(_creditBlocks() + 2);
         }
         paid = _paid(vault, id);
@@ -367,6 +387,21 @@ abstract contract VaultTestBase is Test {
 
     function _setPerpBalance(OpenVault vault, uint64 usd) internal {
         CoreSimulatorLib.forcePerpBalance(address(vault), usd);
+    }
+
+    /// @dev Puts the vault's free HyperCore margin to use: HYPE longs at 5x until under 5% of it is left (within
+    ///      the order cap each), so a withdrawal is short and a closing round goes out for it.
+    function _useAllMargin(OpenVault vault) internal {
+        for (uint256 i = 0; i < 12; i++) {
+            uint256 free = PrecompileLib.withdrawable(address(vault));
+            int256 nav = vault.netAssets();
+            if (nav <= 0 || free * 20 < uint256(nav)) break;
+            uint256 cap = uint256(nav) * vault.maxOrderNotionalBps() / 10_000;
+            uint256 notional = Math.min(free * 5 * 9 / 10, cap * 9 / 10);
+            if (notional < 20e6) break;
+            _open(vault, HYPE_PERP, HYPE_ORACLE_RAW, 26e8, uint64(notional * 1e8 / 25e6 / 1e6 * 1e6), true);
+        }
+        _nextBlocks(_creditBlocks() + 1);
     }
 
     function _mockOraclePx(uint32 perp, uint64 rawPx) internal {

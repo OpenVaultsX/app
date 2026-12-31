@@ -44,15 +44,11 @@ contract FeeRouter is Ownable2Step {
     ///         the trading fee its leader paid in shares (`IOpenVault.PlatformTradeFeePaid`). The USDC lands here at
     ///         once when the vault holds it on HyperEVM, otherwise when it is paid (anyone can call the vault's
     ///         `processWithdrawal`).
-    /// @param maxSlippageBps The band of the closes the withdrawal sends for its share, and the slippage part of its
-    ///        fixed closing charge (see OpenVault.withdraw).
-    function redeemVaultShares(
-        IOpenVaultCore vault,
-        uint256 shares,
-        uint256 minAssets,
-        uint16 maxSlippageBps,
-        uint32[] calldata markets
-    ) external onlyOwner returns (uint256 id) {
-        return vault.withdraw(shares, minAssets, maxSlippageBps, markets);
+    function redeemVaultShares(IOpenVaultCore vault, uint256 shares, uint256 minAssets, uint32[] calldata markets)
+        external
+        onlyOwner
+        returns (uint256 id)
+    {
+        return vault.withdraw(shares, minAssets, markets);
     }
 }

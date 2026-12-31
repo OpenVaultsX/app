@@ -5,7 +5,7 @@ import clsx from 'clsx';
 import { useTranslations } from 'next-intl';
 
 import { explorerUrl } from '@/lib/config/network';
-import { factoryConstants as F, vaultConstants as V } from '@/lib/contracts/generated/constants';
+import { factoryConstants as F } from '@/lib/contracts/generated/constants';
 
 import { usePlatformTunables } from '@/lib/hooks/usePlatformTunables';
 
@@ -145,11 +145,8 @@ const Terms: React.FC<Props> = ({ vault, details, stat }) => {
           )}
           {row(
             t('terms.band'),
-            t('terms.bandValue', {
-              min: formatBps(Number(V.MIN_WITHDRAW_SLIPPAGE_BPS)),
-              max: formatBps(Number(V.MAX_WITHDRAW_SLIPPAGE_BPS)),
-            }),
-            t('terms.bandHelp'),
+            tunables ? formatBps(tunables.closeBps) : '—',
+            t('terms.bandHelp', { min: formatBps(Number(F.MIN_CLOSE_BPS)), max: formatBps(Number(F.MAX_CLOSE_BPS)) }),
           )}
           {row(
             t('terms.credit'),

@@ -8,11 +8,11 @@ import {OpenVault} from "../../src/OpenVault.sol";
 import {PlatformTunables, TradingMode, VaultParams, Withdrawal} from "../../src/types/VaultTypes.sol";
 import {VaultTestBase} from "../utils/VaultTestBase.sol";
 
-/// @notice Review 11: the attacks that held under Model A, kept as passing tests (each passes when the attack fails).
-///         Setup as R10_ModelA: leader 1,000 + Bob 1,000 + Mallory 18,000, long 2,240 HYPE at 25 at 20x, strict.
-///         The simulator fills an IOC at the mark of the landing block; "the leaver fills their own close at the
-///         worst price" is the mark set at the band's edge for that block (the counterparty's gain is the vault's
-///         slippage).
+/// @notice Review 11: the attacks that held under Model A and hold under swing pricing, kept as passing tests (each
+///         passes when the attack fails). Setup as R10_ModelA: leader 1,000 + Bob 1,000 + Mallory 18,000, long 2,240
+///         HYPE at 25 at 20x, strict. The simulator fills an IOC at the mark of the landing block; "the leaver fills
+///         their own close at the worst price" is the mark set at the band's edge (the tests' 2%) for that block (the
+///         counterparty's gain is the vault's slippage).
 contract R11_HeldTest is VaultTestBase {
     uint64 internal constant PX = 25e8;
     address internal mallory = makeAddr("mallory");
@@ -49,39 +49,41 @@ contract R11_HeldTest is VaultTestBase {
         CoreSimulatorLib.setMarkPx(HYPE_PERP, HYPE_ORACLE_RAW);
     }
 
-    /// Attack 1: the leaver's other account is the only bid, at the edge of the widest band (5%). The vault's
-    /// slippage (5% of her notional) goes to her other pocket, but her charge was 5.15% of the same notional: the
-    /// stayers end ahead by the taker and close fees; she is behind by them (plus HyperCore's fees on the other side).
-    function test_held_attack1_leaverAsCounterpartyAtTheBandsEdge_stayersNeverPay() public {
+    /// Attack 1 (the residual review 16 accepted): the leaver's other account is the only bid, at the edge of the
+    /// market's band (2%). The vault's slippage (the band on her slice) goes to her other pocket and is borne by
+    /// every holder pro rata, her waiting shares included: she captures at most the band on her slice less her own
+    /// share of it, the stayers lose their share. Controls: a narrow default band (30 bps) and the allowlist.
+    function test_held_attack1_leaverAsCounterpartyAtTheBandsEdge_stayersBearTheirShare() public {
         uint256 bobBefore = _value(bob);
+        uint256 bobShares = vault.balanceOf(bob);
         uint256 shares = vault.balanceOf(mallory);
+        uint256 supply = vault.totalSupply();
         uint256 worth = shares * vault.sharePrice() / 1e30;
         vm.prank(mallory);
-        uint256 id = vault.withdraw(shares, 0, 500, new uint32[](0));
-        Withdrawal memory w = vault.withdrawal(id);
-        uint256 notional = uint256(224_000) * w.closeNum / w.closeDen * HYPE_ORACLE_RAW;
-        // Her close fills 5% under the mark: the other pocket buys 2,016 HYPE at 23.75.
-        _landAt(HYPE_ORACLE_RAW * 95 / 100);
+        uint256 id = vault.withdraw(shares, 0, new uint32[](0));
+        // The round's close fills 2% under the mark: the other pocket buys what the round closes at 24.50 (the
+        // shortfall's part of her slice: the free margin pays the rest).
+        _landAt(HYPE_ORACLE_RAW * 98 / 100);
+        uint256 closed =
+            uint256(uint64(224_000 - PrecompileLib.position(address(vault), HYPE_PERP).szi)) * HYPE_ORACLE_RAW;
+        assertGt(closed, 0, "filled");
         _nextBlocks(_creditBlocks() + 1);
-        vm.prank(keeper);
-        vault.processWithdrawal(id); // resolves, asks HyperCore for the rest
-        _nextBlocks(2);
-        vm.prank(keeper);
-        vault.processWithdrawal(id); // pays
-        assertTrue(vault.withdrawal(id).paid, "paid");
-        uint256 pocket = notional * 500 / 10_000; // what the other account gained (the vault's slippage)
-        uint256 paid = vault.withdrawal(id).assets;
+        assertTrue(_processUntilPaid(vault, id, new uint32[](0), 10), "paid");
+        uint256 pocket = closed * CLOSE_BPS / 10_000; // what the other account gained (the vault's slippage)
+        uint256 paid = vault.withdrawal(id).paidAssets;
         emit log_named_uint("her shares were worth", worth);
         emit log_named_uint("paid to her", paid);
         emit log_named_uint("gained in the other pocket", pocket);
         emit log_named_uint("Bob before / after", bobBefore);
         emit log_named_uint("Bob after", _value(bob));
-        assertLt(paid + pocket, worth, "she ends behind by the taker and close fees");
-        assertGe(_value(bob) + 2, bobBefore, "Bob is whole");
+        uint256 gain = paid + pocket > worth ? paid + pocket - worth : 0;
+        emit log_named_uint("her gain over her worth", gain);
+        assertLe(gain, pocket, "she captures at most the band on her slice");
+        assertApproxEqRel(bobBefore - _value(bob), pocket * bobShares / supply, 0.1e18, "Bob bears his share of it");
     }
 
-    /// Attack 4: a leaver whose slice is under 10 USD is charged on it and nothing is sent; paid at once; the stayers
-    /// keep the position and the charge.
+    /// Attack 4: a leaver whose slice is under 10 USD is charged on it; the round closes the exchange minimum at most
+    /// (a slice grown to it), the stayers keep the rest of the position and the charge.
     function test_held_attack4_dustSliceChargedNotSent_stayersWhole() public {
         // The platform's minimum at its lowest bound (1 USDC), so a 2 USDC holder exists: their share of the 56,000
         // USD position is 5.6 USD, under the exchange minimum.
@@ -95,13 +97,13 @@ contract R11_HeldTest is VaultTestBase {
         _deposit(vault, dusty, 2e6);
         uint256 bobBefore = _value(bob);
         uint256 shares = vault.balanceOf(dusty);
+        (, uint256 quote) = vault.quotePrices();
         vm.prank(dusty);
-        uint256 id = vault.withdraw(shares, 0, 10, new uint32[](0));
+        uint256 id = vault.withdraw(shares, 0, new uint32[](0));
         Withdrawal memory w = vault.withdrawal(id);
-        assertTrue(w.resolved && w.paid, "resolved and paid in the call: nothing to wait for");
-        assertEq(w.closeDen, 0, "no round");
-        assertGt(w.shares * w.price / 1e30, w.assets, "charged on the slice it did not close");
-        assertEq(PrecompileLib.position(address(vault), HYPE_PERP).szi, 224_000, "nothing closed");
+        assertGt(w.shares * quote / 1e30, w.paidAssets, "charged on its slice");
+        _nextBlocks(2);
+        assertGe(PrecompileLib.position(address(vault), HYPE_PERP).szi, 224_000 - 40, "at most 10 USD closed");
         assertGe(_value(bob) + 1, bobBefore, "Bob whole");
     }
 
@@ -116,39 +118,38 @@ contract R11_HeldTest is VaultTestBase {
             _deposit(vault, churner, 5000e6);
             uint256 shares = vault.balanceOf(churner);
             vm.prank(churner);
-            uint256 id = vault.withdraw(shares, 0, 10, new uint32[](0));
+            uint256 id = vault.withdraw(shares, 0, new uint32[](0));
             _nextBlocks(1);
             _nextBlocks(_creditBlocks() + 1);
             vm.prank(keeper);
-            vault.processWithdrawal(id);
-            assertTrue(vault.withdrawal(id).paid);
+            vault.processWithdrawal(id, new uint32[](0));
+            assertTrue(_paid(vault, id));
             assertGe(_value(bob) + 2, bobBefore, "Bob never falls");
         }
         emit log_named_uint("churner lost (6 dec)", before - usdc.balanceOf(churner));
         assertLt(usdc.balanceOf(churner), before, "the churner pays");
     }
 
-    /// Attack 6: `processWithdrawal(id)` with an id already paid resolves and pays nothing (the walk goes up to
-    /// `id`), but still sends a waiting round and asks for the queue's USDC: an observation, no harm (anyone calls
-    /// with a later id; the site passes the user's own).
+    /// Attack 6: `processWithdrawal(id)` with an id already paid pays nothing (the walk goes up to `id`), but still
+    /// sends a due round and asks for the queue's USDC: an observation, no harm (anyone calls with a later id; the
+    /// site passes the user's own).
     function test_held_attack6_processWithdrawalWithAnOldId_paysNothingButIsHarmless() public {
         uint256 shares = vault.balanceOf(bob);
         vm.prank(bob);
-        uint256 id = vault.withdraw(shares, 0, 200, new uint32[](0));
+        uint256 id = vault.withdraw(shares, 0, new uint32[](0));
         _nextBlocks(_creditBlocks() + 2);
         vm.prank(keeper);
-        vault.processWithdrawal(id);
-        assertTrue(vault.withdrawal(id).paid);
+        vault.processWithdrawal(id, new uint32[](0));
+        assertTrue(_paid(vault, id));
         uint256 m = vault.balanceOf(mallory) / 10;
         vm.prank(mallory);
-        uint256 id2 = vault.withdraw(m, 0, 200, new uint32[](0));
+        uint256 id2 = vault.withdraw(m, 0, new uint32[](0));
         _nextBlocks(_creditBlocks() + 2);
         vm.prank(keeper);
-        vault.processWithdrawal(id); // the old id: walks up to `id` only, so it neither resolves nor pays id2
-        assertFalse(vault.withdrawal(id2).resolved, "not resolved by a call for an earlier id");
-        assertFalse(vault.withdrawal(id2).paid, "not paid by it either");
+        vault.processWithdrawal(id, new uint32[](0)); // the old id: walks up to `id` only, so it does not pay id2
+        assertFalse(_paid(vault, id2), "not paid by it either");
         vm.prank(keeper);
-        vault.processWithdrawal(id2);
-        assertTrue(vault.withdrawal(id2).paid);
+        vault.processWithdrawal(id2, new uint32[](0));
+        assertTrue(_paid(vault, id2));
     }
 }

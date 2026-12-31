@@ -8,6 +8,7 @@ import {HLConstants} from "@hyper-evm-lib/src/common/HLConstants.sol";
 import {CoreSimulatorLib} from "@hyper-evm-lib/test/simulation/CoreSimulatorLib.sol";
 
 import {OpenVault} from "../../src/OpenVault.sol";
+import "../../src/types/Constants.sol" as Constants;
 import {TradingMode, VaultParams} from "../../src/types/VaultTypes.sol";
 import {VaultTestBase} from "./VaultTestBase.sol";
 
@@ -126,6 +127,9 @@ abstract contract ManyMarketsGasBase is VaultTestBase {
     function _build(uint32 openPerps, uint32 heldSpots) internal returns (OpenVault v) {
         VaultParams memory params = _params(TradingMode.Strict);
         params.markets = listed;
+        // The positions use most of the margin (swing pricing: a closing round goes out only while the queue is
+        // short of free USDC), so no exposure cap.
+        params.maxExposureBps = Constants.NO_EXPOSURE_CAP_BPS;
         vm.prank(leader);
         uint256 gas = gasleft();
         v = OpenVault(payable(factory.createVault{value: CREATION_FEE}(params, SEED)));
@@ -171,9 +175,10 @@ abstract contract ManyMarketsGasBase is VaultTestBase {
         }
     }
 
-    /// @dev Order size of the `i`-th perp `_build` opens (1e8 × units).
+    /// @dev Order size of the `i`-th perp `_build` opens (1e8 × units): 120 HYPE (3,000 USD, 600 of margin at 5x), so
+    ///      30 of them use most of the 20,000 USDC and a large withdrawal is short.
     function _sizeOf(uint32 i) internal view returns (uint64) {
-        return mixedSizes && i % 2 == 1 ? SMALL_SIZE : 40e8;
+        return mixedSizes && i % 2 == 1 ? SMALL_SIZE : 120e8;
     }
 
     /// @dev `count` holders deposit 1,000 USDC each and later ask to withdraw about 15 USDC each (slices under the
@@ -194,7 +199,7 @@ abstract contract ManyMarketsGasBase is VaultTestBase {
         for (uint256 i = 0; i < count; i++) {
             uint256 shares = 15e6 * 1e30 / vault.sharePrice();
             vm.prank(holders[i]);
-            vault.withdraw(shares, 0, WITHDRAW_SLIPPAGE_BPS, new uint32[](0));
+            vault.withdraw(shares, 0, new uint32[](0));
         }
         vm.clearMockedCalls();
     }

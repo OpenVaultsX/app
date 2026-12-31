@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: BUSL-1.1
 pragma solidity 0.8.28;
 
+import {Math} from "@openzeppelin/contracts/utils/math/Math.sol";
+
 import {PrecompileLib} from "@hyper-evm-lib/src/PrecompileLib.sol";
 import {CoreSimulatorLib} from "@hyper-evm-lib/test/simulation/CoreSimulatorLib.sol";
 
@@ -20,7 +22,7 @@ import {VaultTestBase} from "./utils/VaultTestBase.sol";
 contract QueueOwedTest is VaultTestBase {
     uint64 internal constant PX = 25e8;
     uint16 internal constant BAND = 200;
-    /// @dev A second listed perp: Mallory's close is out on HYPE, so the leader's orders there wait (MarketBusy).
+    /// @dev A second listed perp: the leader opens there, away from the market Mallory's close is out on.
     uint32 internal constant OTHER = HYPE_PERP + 1;
 
     address internal mallory = makeAddr("mallory");
@@ -65,10 +67,9 @@ contract QueueOwedTest is VaultTestBase {
     function _malloryLeaves() internal returns (uint256 id) {
         uint256 shares = vault.balanceOf(mallory);
         vm.prank(mallory);
-        id = vault.withdraw(shares, 0, BAND, new uint32[](0));
+        id = vault.withdraw(shares, 0, new uint32[](0));
         _nextBlocks(1);
-        assertFalse(vault.withdrawal(id).resolved, "not read yet");
-        assertGt(vault.totalOwed(), usdc.balanceOf(address(vault)), "owed USDC still on HyperCore");
+        assertGt(vault.queueNeed(), usdc.balanceOf(address(vault)), "owed USDC still on HyperCore");
     }
 
     function _open(uint64 size) internal {
@@ -84,8 +85,10 @@ contract QueueOwedTest is VaultTestBase {
 
     function test_openingOrdersStopBeforeTheyUseTheQueuesUsdc_closingAllowed() public {
         uint256 id = _malloryLeaves();
-        uint256 missing = vault.totalOwed() - usdc.balanceOf(address(vault));
-        assertGe(_coreFree(), missing, "her closes freed what she is owed");
+        uint256 missing = vault.queueNeed() - usdc.balanceOf(address(vault));
+        // The round freed what the queue was short of, less the fill's fee (0.045%); the next round takes the rest.
+        assertGe(_coreFree(), missing - missing / 1000, "the round freed what she is owed, less the fill's fee");
+        missing = Math.min(missing, _coreFree());
         // The leader opens, order after order at the cap (each 50% of the stayers' NAV, a block apart): the orders go
         // through while the free margin covers the queue and their own margin, then QueueOwed, never past it.
         bool refused;
@@ -102,58 +105,39 @@ contract QueueOwedTest is VaultTestBase {
         }
         assertTrue(refused, "the gate closed before the free margin fell under the queue's need");
         assertGe(_coreFree(), missing, "the queue's USDC is still free on HyperCore");
-        // A reduce-only order goes through (on a market no close is out on: HYPE is busy with Mallory's, R11-5).
-        vm.prank(leader);
-        vm.expectRevert(abi.encodeWithSelector(IOpenVault.MarketBusy.selector, HYPE_PERP));
-        vault.placeOrder(HYPE_PERP, false, PX, 10e8, true, 3, 0);
+        // A reduce-only order goes through, on any market (review 12: the leader is never refused).
         vm.prank(leader);
         vault.placeOrder(OTHER, false, PX, 1e8, true, 3, 0);
-        // Processing once the closes are read asks HyperCore for the USDC; an order in that block runs after the
-        // request, and a block later the queue is covered on HyperEVM.
+        // Processing once the orders have landed asks HyperCore for the USDC (and sends the next round for what the
+        // fee left short); an order in that block runs after the request, and a block later the queue is covered on
+        // HyperEVM.
         _nextBlocks(_creditBlocks());
         vm.prank(keeper);
-        vault.processWithdrawal(id);
-        assertTrue(vault.withdrawal(id).resolved, "resolved by processing");
-        _open(10e8);
-        _nextBlocks(1);
-        vm.prank(keeper);
-        vault.processWithdrawal(id);
-        assertTrue(vault.withdrawal(id).paid, "paid");
+        vault.processWithdrawal(id, new uint32[](0));
+        assertTrue(_processUntilPaid(vault, id, new uint32[](0), 16), "paid");
         _open(10e8);
     }
 
-    function test_resolutionByADeposit_asksForTheQueuesUsdc() public {
+    function test_depositAsksForTheQueuesUsdc() public {
         uint256 id = _malloryLeaves();
         _nextBlocks(_creditBlocks());
         uint256 requestBlock = block.number;
         _deposit(vault, dave, 500e6);
-        assertTrue(vault.withdrawal(id).resolved, "the deposit's payments on the side resolved it");
         assertEq(vault.lastFundsRequestBlock(), requestBlock, "and asked HyperCore for what the queue needs");
+        assertTrue(_processUntilPaid(vault, id, new uint32[](0), 16), "paid");
         _open(40e8);
-        _nextBlocks(1);
-        vm.prank(keeper);
-        vault.processWithdrawal(id);
-        assertTrue(vault.withdrawal(id).paid, "paid");
     }
 
-    function test_resolutionByAnotherLeaversWithdrawal_asksForTheQueuesUsdc() public {
+    function test_anotherLeaversWithdrawalAsksForTheQueuesUsdc() public {
         uint256 id = _malloryLeaves();
         _nextBlocks(_creditBlocks());
         uint256 requestBlock = block.number;
         uint256 bobShares = vault.balanceOf(bob);
         vm.prank(bob);
-        uint256 bobId = vault.withdraw(bobShares, 0, BAND, new uint32[](0));
-        assertTrue(vault.withdrawal(id).resolved, "Bob's request resolved Mallory's");
+        uint256 bobId = vault.withdraw(bobShares, 0, new uint32[](0));
         assertEq(vault.lastFundsRequestBlock(), requestBlock, "and asked HyperCore for what the queue needs");
-        // Bob's own round waits for Mallory's resolution; it went out in his call since hers resolved first.
-        assertTrue(vault.withdrawal(bobId).sentBlock != 0 || vault.withdrawal(bobId).resolved, "Bob's round is out");
-        _nextBlocks(1);
-        for (uint256 i = 0; i < 3; i++) {
-            _nextBlocks(_creditBlocks() + 1);
-            vm.prank(keeper);
-            vault.processWithdrawal(bobId);
-        }
-        assertTrue(vault.withdrawal(id).paid && vault.withdrawal(bobId).paid, "both paid");
-        assertEq(vault.totalOwed(), 0);
+        assertTrue(_processUntilPaid(vault, bobId, new uint32[](0), 20), "both paid");
+        assertTrue(_paid(vault, id) && _paid(vault, bobId), "both paid");
+        assertEq(vault.lockedShares(), 0);
     }
 }

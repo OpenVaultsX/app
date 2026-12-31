@@ -56,12 +56,6 @@ const DepositSide: React.FC<SideProps> = ({ vault, details, position, user, pric
   });
   // Shares burned by withdrawals not resolved yet: the contract counts them with the supply (a cancelled part
   // brings them back), so the cap does too.
-  const pendingBurned = useReadContract({
-    address: vault,
-    abi: openVaultAbi,
-    functionName: 'pendingBurned',
-    query: { refetchInterval: 15_000 },
-  });
   const now = useNow(60_000);
   const tunables = usePlatformTunables();
   // The referral code the visitor arrived with goes with their first deposit (it sets their referrer for every
@@ -77,10 +71,7 @@ const DepositSide: React.FC<SideProps> = ({ vault, details, position, user, pric
 
   const value = parseAmount(amount, USDC_DECIMALS);
   const isLeader = sameAddress(user, state.leader);
-  const cap =
-    leaderShares.data === undefined
-      ? null
-      : depositCapFor(details, leaderShares.data, isLeader, pendingBurned.data ?? 0n);
+  const cap = leaderShares.data === undefined ? null : depositCapFor(details, leaderShares.data, isLeader);
   const closed = cap !== null && cap < MIN_USEFUL_DEPOSIT;
   const balance = position?.usdcBalance ?? 0n;
   const max = cap !== null && cap < balance ? cap : balance;

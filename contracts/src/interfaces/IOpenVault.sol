@@ -13,42 +13,35 @@ interface IOpenVault {
     event BuilderApproved(address indexed builder, uint64 maxFeeRate);
     /// @notice Shares minted for a deposit (`assets` after the platform fee) at `price`.
     event Deposited(address indexed user, uint256 assets, uint256 shares, uint256 price);
-    /// @notice Shares burned for a withdrawal: `assets` owed at exit `price`, after the fixed closing charge `closeFee`
-    ///         (the withdrawer's slippage band, the platform's taker fee and the vault's close fee on `closeNotional`,
-    ///         its share of the positions), kept by the vault. Provisional until `WithdrawalResolved`.
-    event Withdrawn(
-        uint256 indexed id,
-        address indexed user,
-        uint256 shares,
-        uint256 assets,
-        uint256 closeNotional,
-        uint256 closeFee,
-        uint256 price
-    );
+    /// @notice `shares` of `user` locked in the withdrawal queue as record `id`, to be paid in request order at the
+    ///         exit price of the moment of payment less the platform's close fee; `price` is the exit price now (USDC
+    ///         per share, 18 decimals), an estimate of what they will get.
+    event Withdrawn(uint256 indexed id, address indexed user, uint256 shares, uint256 price);
     /// @notice After a stop, `notional` (USDC) of untracked spot token `token` was offered on its book.
     event UntrackedSpotSold(address indexed caller, uint64 indexed token, uint256 notional);
-    /// @notice Withdrawal `id`'s closing round sent `closedNotional` of closes (a strict round over several calls:
-    ///         one event per call; `done` once the last went out).
-    event PositionsReduced(uint256 indexed id, address indexed caller, uint256 closedNotional, bool done);
-    /// @notice Withdrawal `id`'s closes have landed: `filledBps` of what they sent filled (10,000: all). It is paid
-    ///         `assets` for that part; the rest is cancelled, `sharesReturned` go back to `owner` (the performance
-    ///         fee's shares on that part too) and no charge is taken on it. `reason` 1: the closes did not fill within
-    ///         the withdrawer's band; 2: the vault stopped before they resolved (every holder is paid by `distribute`).
-    event WithdrawalResolved(
-        uint256 indexed id,
-        address indexed owner,
-        uint256 filledBps,
-        uint256 assets,
-        uint256 sharesReturned,
-        uint8 reason
-    );
+    /// @notice A closing round went out: reduce-only IOCs for `fraction` (FRACTION_ONE = all) of every position and
+    ///         balance, the queue's shortfall over what closing everything would free, `closedNotional` of them in
+    ///         this call (a strict round over several calls: one event per call; `done` once the last went out).
+    event ClosingRound(address indexed caller, uint256 fraction, uint256 closedNotional, bool done);
     event EmergencyCloseStep(address indexed caller, uint256 closedNotional, uint256 bandBps);
     event DrawdownSeen(uint256 price);
     /// @notice The USDC contract refused a payout or refund to `owner`; it waits for them in `unclaimed`.
     event PaymentHeld(address indexed owner, uint256 amount);
     /// @notice `owner` claimed `amount` of what was held for them (`claimHeld`), sent to `to`.
     event HeldClaimed(address indexed owner, address indexed to, uint256 amount);
-    event WithdrawalPaid(uint256 indexed id, address indexed user, uint256 assets);
+    /// @notice `shares` of withdrawal `id` paid: `assets` USDC sent to `user` (the shares at the exit price of this
+    ///         call, after the performance fee on them, the platform's close fee, `fee`, sent to the FeeRouter, and
+    ///         `roundFee`, kept by the vault once a round went out for them), the rest burned; `done` once none of
+    ///         the record's shares are left.
+    event WithdrawalPaid(
+        uint256 indexed id,
+        address indexed user,
+        uint256 shares,
+        uint256 assets,
+        uint256 fee,
+        uint256 roundFee,
+        bool done
+    );
     event CoreFundsRequested(address indexed caller, uint64 usd);
     /// @notice `user`'s withdrawal paid the performance fee on their gain: shares moved to the leader and the platform
     ///         (`platformShares` after the referrer's part, see ReferralSharesPaid), at its exit `price`.
@@ -111,8 +104,6 @@ interface IOpenVault {
     error ZeroAmount();
     error BelowMinimum(uint256 minimum);
     error Slippage(uint256 received, uint256 minimum);
-    /// @notice `withdraw`'s `maxSlippageBps` is outside [MIN_WITHDRAW_SLIPPAGE_BPS, EMERGENCY_PRICE_BAND_BPS].
-    error SlippageOutOfBounds(uint16 maxSlippageBps);
     error LeaderShareTooLow(uint256 minShareBps);
     /// @dev Strict mode: an opening market order's trading fee would take `sharesNeeded` of the leader's shares, but
     ///      only `sharesFree` (above the vault's minimum leader share) may go. A closing order pays nothing instead.
@@ -121,8 +112,7 @@ interface IOpenVault {
     error NothingToClose();
     /// @notice A tracked spot token's oracle cannot be read: deposits wait, since its balance counts as zero meanwhile.
     error OracleUnavailable();
-    /// @notice After a stop: positions (above dust) are still open, or a withdrawal is not resolved yet, so the first
-    ///         distribution round cannot start.
+    /// @notice After a stop: positions (above dust) are still open, so the first distribution round cannot start.
     error PositionsOpen();
     error SharesLocked(uint256 until);
     error VaultInsolvent();
@@ -134,9 +124,6 @@ interface IOpenVault {
     /// @notice An opening order would use HyperCore margin the withdrawal queue is owed: `missing` USDC of unpaid
     ///         withdrawals is not on HyperEVM yet. Any `processWithdrawal` asks HyperCore for it; it lands a block later.
     error QueueOwed(uint256 missing);
-    /// @notice Strict mode: a withdrawal's close on `asset` is out and not read yet; the leader's orders on that market
-    ///         wait for its resolution (a few blocks), so none can be read as the close's fill.
-    error MarketBusy(uint32 asset);
     /// @notice Strict mode: a resting order that may open a position needs a client order id of its own, by which
     ///         `cancelOrder` releases it from the exposure cap.
     error CloidRequired();
@@ -168,10 +155,8 @@ interface IOpenVaultCore is IOpenVault {
 
     function activate() external;
     function deposit(uint256 assets, uint256 maxPrice) external returns (uint256 shares);
-    function withdraw(uint256 shares, uint256 minAssets, uint16 maxSlippageBps, uint32[] calldata markets)
-        external
-        returns (uint256 id);
-    function processWithdrawal(uint256 id) external;
+    function withdraw(uint256 shares, uint256 minAssets, uint32[] calldata markets) external returns (uint256 id);
+    function processWithdrawal(uint256 id, uint32[] calldata markets) external;
 
     function state() external view returns (VaultState memory);
     function netAssets() external view returns (int256);
@@ -198,4 +183,11 @@ interface IPlatformBuilder {
 /// @notice The platform parameters every vault reads from its VaultFactory when it uses them.
 interface IPlatformTunables {
     function tunables() external view returns (PlatformTunables memory);
+}
+
+/// @notice The closing band of each market, kept by the VaultFactory: the price band of a closing round's reduce-only
+///         IOCs on it (the limit off the mark).
+interface IClosingBands {
+    /// @return Basis points; the platform's default for a market the owner has not set one for.
+    function closeBps(uint32 asset) external view returns (uint16);
 }

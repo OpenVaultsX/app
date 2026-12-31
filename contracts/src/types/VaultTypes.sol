@@ -49,51 +49,38 @@ struct CloidPlaced {
 /// @notice How a closing walk (`CoreOrders.closeRound`, `closeDue`, `closePerp`, `closeRest`) sizes and prices its
 ///         orders.
 /// @param num Fraction of each position and balance to close: `num / den`.
-/// @param bandBps Price band around oracle and mark (perps) or the oracle (spot).
-/// @param grow Grow a slice under the exchange minimum to it (the minimum, or the whole position if smaller): the
-///        stop; a withdrawal's closes skip such a slice (the withdrawer is charged for it as if closed).
+/// @param bandBps Price band around oracle and mark (perps) or the oracle (spot) when `bands` is zero (the stop).
+/// @param bands The VaultFactory whose `closeBps(asset)` bands each market (a withdrawal's closing round); zero: `bandBps`.
+/// @param grow Grow a slice under the exchange minimum to it (the minimum, or the whole position if smaller) while
+///        `need` is not met; without it such a slice is dropped.
+/// @param need USDC the walk still has to free (a withdrawal's round: the queue's shortfall) before grown slices stop:
+///        each order's estimate (a perp's notional over its leverage, a sale's notional) is taken off it as it goes out,
+///        and a slice under the minimum is dropped once it is 0 (review 14, R14-5). The stop sets it to the maximum.
 /// @param atMark Price perp closes off the mark alone (a day after a stop).
 /// @param max Most orders the walk sends in this call (it stops at the last; see also CoreOrders.MARKETS_PER_CALL).
-/// @param record Record each order sent as a `Slice` of the withdrawal (what its resolution reads); the stop records
-///        nothing.
 struct CloseArgs {
     uint256 num;
     uint256 den;
     uint256 bandBps;
+    address bands;
     bool grow;
+    uint256 need;
     bool atMark;
     uint256 max;
-    bool record;
-}
-
-/// @notice One order a withdrawal's closing round sent (`OpenVaultQueue._slices`), what its resolution compares with
-///         the position or balance once the orders have landed: a slice that did not fill leaves `before` as it is.
-/// @param key A perp: its order asset id in the low 32 bits, its size decimals in bits 32–39, CLOSE_BUY_KEY for a
-///        short's close; a token sale: SPOT_KEY | its token index.
-/// @param before Position size (size units) or token balance (wei) as of the send block's start, unsigned.
-/// @param part What the order closes or sells of it (same unit).
-/// @param ref A perp: the reference price the close's band was taken from (the worse of mark and oracle for the
-///        leaver, 1e8 × price), from which its notional is part × ref / unit; a token sale: its notional (USDC, 6
-///        decimals). At the resolution a perp whose reference has moved outside the leaver's band from it could not
-///        have filled the close honestly: its slice counts as unfilled whatever the position shows (review 11,
-///        R11-5). One storage slot.
-struct Slice {
-    uint64 key;
-    uint64 before;
-    uint64 part;
-    uint64 ref;
 }
 
 /// @notice Strict mode: the one closing round partly sent (`CoreOrders.closeRound`): it walks the active perps, then
 ///         the tracked tokens, in list order, and each call goes on where the last one stopped. Only one round is
-///         partly sent at a time (every `closeFor` and `processWithdrawal` goes on with it) and `prune` waits until it
+///         partly sent at a time (every `processWithdrawal` and `withdraw` goes on with it) and `prune` waits until it
 ///         is out, so the lists only grow meanwhile and each market is walked once in the round.
-/// @param id Withdrawal id + 1 (0: no round partly sent). @param perps Perps of `_active` walked so far.
-/// @param spots Tokens of `_trackedSpots` walked so far.
+/// @param fraction The fraction of every position the round closes (FRACTION_ONE = all; 0: no round partly sent).
+/// @param perps Perps of `_active` walked so far. @param spots Tokens of `_trackedSpots` walked so far.
+/// @param need What the round still has to free (`CloseArgs.need`) when its last call stopped.
 struct RoundWalk {
-    uint128 id;
+    uint128 fraction;
     uint32 perps;
     uint32 spots;
+    uint64 need;
 }
 
 /// @notice What one call of a closing round (`CoreOrders.closeRound`) did.
@@ -102,6 +89,13 @@ struct RoundWalk {
 struct CloseResult {
     uint256 notional;
     bool done;
+}
+
+/// @notice What one closing order did (`CoreOrders.closePerp`, `closeRest`).
+/// @param notional Notional sent (6 decimals). @param freed Estimate of the USDC it frees (`CloseArgs.need`).
+struct Closed {
+    uint256 notional;
+    uint256 freed;
 }
 
 /// @notice Which side of the one asset function a call prices at (OpenVaultBase._valueAt). `Mark`: A, what the
@@ -178,7 +172,8 @@ struct VaultParams {
 struct PlatformTunables {
     /// @dev Smallest deposit or withdrawal (USDC, 6 decimals), unless the withdrawal takes all of the holder's shares.
     uint32 minWithdrawal;
-    /// @dev Taker fee a withdrawer pays on what is closed for them (part of the fixed closing charge).
+    /// @dev Hyperliquid's taker fee (bps): the round fee a queued payment pays the vault, on the stayers' part of the
+    ///      positions, once a closing round went out for it after its request (OpenVaultBase._payRecord).
     uint16 takerFeeBps;
     /// @dev Longest a strict-mode trading key may be valid when the leader sets it (seconds).
     uint32 maxTraderTtl;
@@ -191,6 +186,9 @@ struct PlatformTunables {
     ///      CoreWriter orders carry no builder code (knowledge W2), so this takes the builder fee's place; resting
     ///      orders (Gtc, Alo) and the vault's own closes for withdrawals and the stop pay none.
     uint16 platformTradeFeeBps;
+    /// @dev Closing band of a market the owner has not set one for (`VaultFactory.closeBps`): the price band of the
+    ///      closing rounds' orders on it and the slippage part of a withdrawal's charge on its share of it (bps).
+    uint16 closeBps;
 }
 
 /// @notice Bounds the factory owner sets for new vaults' parameters, each within a hard cap in VaultFactory.
@@ -257,39 +255,25 @@ enum FeeKind {
     Performance
 }
 
-/// @notice A withdrawal. Its amount is fixed when it is made (shares burned at the exit price, less the fixed closing
-///         charge on its share of the positions), its closes go out once, at the band it chose, and the next call
-///         that processes it once they have landed resolves it: paid for the part that filled, the rest cancelled and
-///         its shares returned. Then it is paid strictly in request order, at once when HyperEVM holds the USDC,
-///         otherwise as soon as the USDC asked from HyperCore lands.
+/// @notice A withdrawal: shares locked in a queue and paid at the price of the moment they are paid (ERC-7540-style,
+///         priced at fulfilment). The shares stay in the supply and in the owner's balance (`locked`), cannot be
+///         withdrawn again, and are burned as they are paid, strictly in request order, from the USDC on HyperEVM:
+///         each call that prices the vault pays the head of the queue as many shares as the cash covers at the unit
+///         price, the exit price of that call less the record's closing charge per share (`charge`: fixed at the
+///         request on the share's part of every position then, what the closing rounds close for it; swing pricing,
+///         it stays with the holders whether or not an order goes out), with the performance fee on the paid part.
+///         No cancellation (owner decision 1a). After a stop the distribution pays the shares left as any holder's.
 struct Withdrawal {
     address owner;
     uint64 requestedAt;
-    bool paid;
-    /// @dev Its closes' fills are known (or none were needed): `assets`, `shares` and the charge are final.
-    bool resolved;
-    /// @dev Its closing round sent an order, or there was no perp position to close: only then can it stop the vault
-    ///      as overdue (a request that listed no market while positions were open cannot).
-    bool tried;
-    /// @dev The band of its closes and the slippage part of its charge, the withdrawer's choice.
-    uint16 maxSlippageBps;
-    /// @dev Block its last closes went out (0: none yet, or none needed): resolved from `coreCreditBlocks` later.
-    uint64 sentBlock;
-    /// @dev Shares burned (after the performance fee), what its closes are sized on; after the resolution the part
-    ///      that stayed burned.
-    uint256 shares;
-    /// @dev Exit price it was made at.
-    uint256 price;
-    /// @dev USDC owed, after the closing charge; after the resolution, for the part that filled.
-    uint256 assets;
-    /// @dev USDC owed by this and every earlier withdrawal (payments go in this order).
-    uint256 cumAssets;
-    /// @dev Performance-fee shares held by the vault until the resolution: the filled part's go to the leader and the
-    ///      platform, the rest back to the owner.
-    uint256 feeShares;
-    /// @dev Fraction of each position and balance its closes take (0: nothing to close).
-    uint128 closeNum;
-    uint128 closeDen;
+    /// @dev The block of the request: a payment pays the round fee only once a closing round went out in that block
+    ///      or later (`lastRoundBlock >= requestedBlock`, the request's own call's round included).
+    uint64 requestedBlock;
+    /// @dev Shares locked for it, how many of them have been paid (and burned), the USDC they were paid, and the
+    ///      closing charge per share (USDC per share, 18 decimals) taken off the exit price at each payment.
+    uint128 shares;
+    uint128 paidShares;
+    uint128 paidAssets;
 }
 
 /// @notice Snapshot returned to the frontend in one call.
@@ -302,7 +286,8 @@ struct VaultState {
     uint256 totalSupply;
     uint256 checkpointPrice;
     uint256 checkpointAt;
-    uint256 totalOwed;
+    /// @dev Shares locked in the withdrawal queue and not paid yet (in `totalSupply`).
+    uint256 lockedShares;
     uint256 idleAssets;
     uint256 nextWithdrawalId;
     /// @dev When the emergency stop started (0: running).

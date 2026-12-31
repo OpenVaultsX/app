@@ -17,7 +17,7 @@ Everything runs on Hyperliquid: the contracts on HyperEVM, the trading on HyperC
 | From | To | How |
 |---|---|---|
 | Depositor | OpenVault | `deposit`; shares are minted in the same transaction |
-| OpenVault | Depositor | A deposit's USDC first pays up to 3 withdrawals waiting for theirs |
+| OpenVault | Depositor | A deposit's USDC first pays up to 2 withdrawals waiting for theirs |
 | OpenVault | Its Hyperliquid account | Bridged by each deposit, except the liquidity buffer the leader chose (up to 20% of the NAV) kept on HyperEVM; or by the leader with `deployToCore` |
 | Hyperliquid account | OpenVault | For withdrawals the vault cannot pay from HyperEVM: `withdraw` asks for free USDC at once and `processWithdrawal` asks again; the leader with `withdrawFromCore`, or anyone during a stop |
 | OpenVault | Depositor | `withdraw` or `processWithdrawal`, only the amount fixed when the withdrawal was made, in request order |

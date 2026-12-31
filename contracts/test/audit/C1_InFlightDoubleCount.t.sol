@@ -51,13 +51,13 @@ contract C1InFlightDoubleCountTest is VaultTestBase {
         return new uint32[](0);
     }
 
-    /// @dev What the vault really holds: USDC on HyperEVM not owed to withdrawers plus the HyperCore account.
+    /// @dev What the vault really holds: USDC on HyperEVM plus the HyperCore account (the shares in the withdrawal
+    ///      queue own their part of it like any other).
     function _trueNav(OpenVault vault) internal returns (uint256) {
         uint256 cash = usdc.balanceOf(address(vault));
-        uint256 owed = vault.totalOwed();
         uint256 core =
             hyperCore.readPerpBalance(address(vault), 0) + hyperCore.readSpotBalance(address(vault), 0).total / 100;
-        return cash + core - owed;
+        return cash + core;
     }
 
     /// @dev Anyone sights the drawdown (one `triggerEmergency` call).
@@ -95,31 +95,34 @@ contract C1InFlightDoubleCountTest is VaultTestBase {
         uint256 readyBlock = depositBlock + _creditBlocks() + 1;
         vm.prank(mallory);
         vm.expectRevert(abi.encodeWithSelector(IOpenVault.NotReady.selector, readyBlock));
-        vault.withdraw(shares * 60 / 100, 0, WITHDRAW_SLIPPAGE_BPS, _none());
+        vault.withdraw(shares * 60 / 100, 0, _none());
 
         // Adapted to the minimum holding time: the same withdrawal at the first block it is allowed.
         _nextBlocks(readyBlock - block.number);
         vm.prank(mallory);
-        uint256 first = vault.withdraw(shares * 60 / 100, 0, WITHDRAW_SLIPPAGE_BPS, _none());
+        uint256 first = vault.withdraw(shares * 60 / 100, 0, _none());
         assertEq(vault.pendingToCore(), 0, "the landed deposit is forgotten");
         _nextBlocks(1);
 
-        // The 60,000 has left HyperCore: the NAV counts the deposit once.
+        // The 60,000 is asked back from HyperCore for her shares in the queue (they stay in the supply until paid):
+        // the NAV counts the deposit once.
         uint256 real = _trueNav(vault);
         uint256 shown = uint256(vault.netAssets());
         emit log_named_decimal_uint("real NAV  ", real, 6);
         emit log_named_decimal_uint("vault NAV ", shown, 6);
-        assertApproxEqAbs(real, victims + stake * 40 / 100, 1e6);
+        assertApproxEqAbs(real, victims + stake, 1e6);
         assertApproxEqAbs(shown, real, 1e6, "the deposit is counted once");
+        vm.prank(keeper);
+        vault.processWithdrawal(first, new uint32[](0));
 
         // Everything she still holds, at the fair price.
         uint256 rest = vault.balanceOf(mallory);
         vm.prank(mallory);
-        uint256 second = vault.withdraw(rest, 0, WITHDRAW_SLIPPAGE_BPS, _none());
+        uint256 second = vault.withdraw(rest, 0, _none());
         assertTrue(_paid(vault, first), "the first withdrawal is paid in the same call");
         _nextBlocks(1);
         vm.prank(keeper);
-        vault.processWithdrawal(second);
+        vault.processWithdrawal(second, new uint32[](0));
         assertTrue(_paid(vault, second), "the second withdrawal is paid in full");
 
         uint256 got = usdc.balanceOf(mallory); // she held only the stake
@@ -152,7 +155,7 @@ contract C1InFlightDoubleCountTest is VaultTestBase {
         uint256 fair = vault.sharePrice();
 
         vm.startPrank(mallory);
-        vault.withdraw(shares, 0, WITHDRAW_SLIPPAGE_BPS, _none());
+        vault.withdraw(shares, 0, _none());
         vault.deposit(60_000e6, type(uint256).max);
         vm.stopPrank();
         assertEq(vault.pendingToCore(), 0, "nothing is sent to HyperCore while USDC is on its way out");
@@ -190,7 +193,7 @@ contract C1InFlightDoubleCountTest is VaultTestBase {
         _nextBlocks(2);
         uint256 fair = vault.sharePrice();
         vm.prank(alice);
-        vault.withdraw(aliceShares * 60 / 100, 0, WITHDRAW_SLIPPAGE_BPS, _none()); // block N+2: 6,000 leaves HyperCore
+        vault.withdraw(aliceShares * 60 / 100, 0, _none()); // block N+2: 6,000 leaves HyperCore
         _nextBlocks(2);
 
         uint256 shown = vault.sharePrice(); // block N+4

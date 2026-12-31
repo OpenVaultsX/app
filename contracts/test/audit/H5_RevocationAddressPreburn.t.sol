@@ -162,7 +162,7 @@ contract H5RevocationAddressPreburnTest is VaultTestBase {
             }
 
             vm.prank(alice);
-            uint256 id = vault.withdraw(aliceShares, 0, WITHDRAW_SLIPPAGE_BPS, _none());
+            uint256 id = vault.withdraw(aliceShares, 0, _none());
             assertFalse(_paid(vault, id));
             // The key's API action reaches HyperCore before the vault's CoreWriter actions: the whole perp balance
             // goes into a Hyperliquid vault, locked for a day.
@@ -172,7 +172,7 @@ contract H5RevocationAddressPreburnTest is VaultTestBase {
             );
             _nextBlocks(2);
             vm.prank(keeper);
-            vault.processWithdrawal(id);
+            vault.processWithdrawal(id, new uint32[](0));
             assertFalse(_paid(vault, id), "nothing left to pay alice with");
 
             vm.warp(block.timestamp + vault.WITHDRAWAL_GRACE() + 1);

@@ -9,12 +9,12 @@ import {IOpenVault} from "../../src/interfaces/IOpenVault.sol";
 import {TradingMode, VaultParams} from "../../src/types/VaultTypes.sol";
 import {VaultTestBase} from "../utils/VaultTestBase.sol";
 
-/// @notice Review 3: `_walk` (RoundWalk, slot 74 of OpenVaultBase) is written by OpenVaultQueue (through
+/// @notice Review 3: `_walk` (RoundWalk, slot 71 of OpenVaultBase) is written by OpenVaultQueue (through
 ///         CoreOrders.closeRound), read by OpenVaultStop (`prune` refuses while it is set) and by OpenVault itself
 ///         (`openRound`): all four contracts must agree on the slot. Reads the raw slot while a round is partly sent
 ///         and after it is out.
 contract R3WalkSlotTest is VaultTestBase {
-    uint256 internal constant WALK_SLOT = 74;
+    uint256 internal constant WALK_SLOT = 71;
 
     function test_R3_walkLivesInItsSlotForEveryModule() public {
         PrecompileLib.PerpAssetInfo memory info = PrecompileLib.PerpAssetInfo({
@@ -40,26 +40,27 @@ contract R3WalkSlotTest is VaultTestBase {
         _nextBlocks(_pruneBlocks() + 1);
         assertEq(uint256(vm.load(address(vault), bytes32(WALK_SLOT))), 0, "no round partly sent");
 
+        _useAllMargin(vault);
         uint256 shares = vault.balanceOf(alice) / 2;
         vm.prank(alice);
-        uint256 id = vault.withdraw(shares, 0, WITHDRAW_SLIPPAGE_BPS, new uint32[](0));
+        uint256 id = vault.withdraw(shares, 0, new uint32[](0));
         _nextBlocks(1);
         vm.prank(keeper);
-        vault.processWithdrawal(id);
+        vault.processWithdrawal(id, new uint32[](0));
 
         uint256 raw = uint256(vm.load(address(vault), bytes32(WALK_SLOT)));
-        assertEq(uint128(raw), id + 1, "Queue wrote the round's id + 1 into the slot");
+        assertGt(uint128(raw), 0, "Queue wrote the round's fraction into the slot");
         assertEq(uint32(raw >> 128), 8, "8 perps walked (8 orders)");
         assertEq(uint32(raw >> 160), 0, "no token walked");
         (uint256 open, uint32 perpsWalked,) = vault.openRound();
-        assertEq(open, id + 1, "OpenVault reads the same slot");
+        assertEq(open, uint128(raw), "OpenVault reads the same slot");
         assertEq(perpsWalked, 8);
         vm.prank(keeper);
         vm.expectRevert(IOpenVault.CannotPrune.selector);
         vault.prune(HYPE_PERP + 12); // Stop reads the same slot
 
         vm.prank(keeper);
-        vault.processWithdrawal(id);
+        vault.processWithdrawal(id, new uint32[](0));
         assertEq(uint256(vm.load(address(vault), bytes32(WALK_SLOT))), 0, "cleared once the round is out");
         vm.prank(keeper);
         vault.prune(HYPE_PERP + 12);

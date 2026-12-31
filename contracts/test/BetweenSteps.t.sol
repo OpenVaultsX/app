@@ -105,23 +105,33 @@ contract BetweenStepsTest is VaultTestBase {
     //////////////////////////////////////////////////////////////*/
 
     /// @dev ... the price fell under the minimum the user accepted: the withdrawal reverts, the shares stay.
+    /// @dev `minAssets` applies when the request is paid whole in its own call (owner decision 2a): with the USDC on
+    ///      HyperEVM the request reverts under it; with the USDC on HyperCore the shares queue and the floor is moot.
     function test_withdraw_belowMinimum_reverts() public {
         uint256 shares = _deposit(vault, alice, 1000e6);
         uint256 quoted = shares / 20 * vault.sharePrice() / 1e30;
         _setPerpBalance(vault, _perp() * 95 / 100);
+        uint256 snap = vm.snapshotState();
+        _keepOnEvm(vault, 500e6);
         vm.prank(alice);
         vm.expectRevert();
-        vault.withdraw(shares / 20, quoted * 995 / 1000, WITHDRAW_SLIPPAGE_BPS, new uint32[](0));
+        vault.withdraw(shares / 20, quoted * 995 / 1000, new uint32[](0));
         assertEq(vault.balanceOf(alice), shares);
+        vm.revertToState(snap);
+        vm.prank(alice);
+        uint256 id = vault.withdraw(shares / 20, quoted * 995 / 1000, new uint32[](0));
+        assertEq(vault.locked(alice), shares / 20, "queued: the floor waits for the payment");
+        assertEq(vault.withdrawal(id).paidShares, 0);
     }
 
-    /// @dev ... the price rose: paid at the live price, the amount fixed in that same transaction.
+    /// @dev ... the price rose: paid at the live price of the call that pays it (no position, no charge).
     function test_withdraw_priceRose_paidAtLivePrice() public {
         uint256 shares = _deposit(vault, alice, 1000e6);
         _setPerpBalance(vault, _perp() * 110 / 100);
         uint256 live = vault.sharePrice();
-        uint256 id = _requestWithdrawal(vault, alice, shares / 20);
-        assertApproxEqAbs(_owed(vault, id), shares / 20 * live / 1e30, 1);
+        uint256 id = _withdraw(vault, alice, shares / 20);
+        assertTrue(_paid(vault, id));
+        assertApproxEqAbs(_paidAssets(vault, id), shares / 20 * live / 1e30, 1);
     }
 
     /*//////////////////////////////////////////////////////////////
@@ -137,7 +147,7 @@ contract BetweenStepsTest is VaultTestBase {
         vm.prank(leader);
         vm.expectRevert(IOpenVault.ZeroAmount.selector);
         vault.deployToCore();
-        vault.processWithdrawal(id);
+        vault.processWithdrawal(id, new uint32[](0));
         assertTrue(_paid(vault, id));
     }
 
@@ -149,7 +159,6 @@ contract BetweenStepsTest is VaultTestBase {
     function test_withdraw_marginUsedMeanwhile_waitsForFreeUsdc() public {
         uint256 shares = _deposit(vault, alice, 1000e6);
         uint256 id = _requestWithdrawal(vault, alice, shares / 4);
-        assertTrue(_resolved(vault, id), "nothing to close: resolved at once");
         _openHypeLong(vault, 300e8);
         vm.mockCall(HLConstants.WITHDRAWABLE_PRECOMPILE_ADDRESS, abi.encode(address(vault)), abi.encode(uint64(0)));
         deal(address(usdc), address(vault), 0);
@@ -161,17 +170,22 @@ contract BetweenStepsTest is VaultTestBase {
         assertTrue(_processUntilPaid(vault, id, _hype(), 4), "paid once USDC is free");
     }
 
-    /// @dev ... the leader stopped the vault: the withdrawal is still paid as usual.
-    function test_withdraw_vaultStopped_stillPaid() public {
+    /// @dev ... the leader stopped the vault: the queue pays nothing more; the distribution pays her every share she
+    ///      holds, the locked ones among them, as any holder's.
+    function test_withdraw_vaultStopped_distributionPaysTheLockedShares() public {
         uint256 shares = _deposit(vault, alice, 1000e6);
         uint256 id = _requestWithdrawal(vault, alice, shares / 10);
         vm.prank(leader);
         vault.triggerEmergency(0, new uint32[](0), new uint32[](0), new uint64[](0));
         _settle(vault);
         uint256 before = usdc.balanceOf(alice);
-        vault.processWithdrawal(id);
-        assertTrue(_paid(vault, id));
-        assertEq(usdc.balanceOf(alice) - before, _owed(vault, id));
+        vault.processWithdrawal(id, new uint32[](0));
+        assertFalse(_paid(vault, id), "the queue stops at the stop");
+        for (uint256 i = 0; i < 12; i++) {
+            _settle(vault);
+            try vault.distribute(10) {} catch {}
+        }
+        assertApproxEqRel(usdc.balanceOf(alice) - before, 1000e6, 2e16, "paid for all her shares, the locked ones too");
     }
 
     /// @dev ... someone else's deposit paid it first: the user's own call, already sent, does nothing.
@@ -183,7 +197,7 @@ contract BetweenStepsTest is VaultTestBase {
         assertTrue(_paid(vault, id), "the deposit's USDC paid it");
         uint256 before = usdc.balanceOf(alice);
         vm.prank(alice);
-        vault.processWithdrawal(id);
+        vault.processWithdrawal(id, new uint32[](0));
         assertEq(usdc.balanceOf(alice), before, "not paid twice");
     }
 
@@ -194,10 +208,10 @@ contract BetweenStepsTest is VaultTestBase {
         uint256 first = _requestWithdrawal(vault, alice, aliceShares / 20);
         uint256 second = _requestWithdrawal(vault, bob, bobShares / 20);
         _settle(vault);
-        vault.processWithdrawal(first);
+        vault.processWithdrawal(first, new uint32[](0));
         assertTrue(_paid(vault, first));
         _settle(vault);
-        vault.processWithdrawal(second);
+        vault.processWithdrawal(second, new uint32[](0));
         assertTrue(_paid(vault, second), "the first call brought the rest");
     }
 
@@ -215,13 +229,13 @@ contract BetweenStepsTest is VaultTestBase {
         uint256 until = locked.lockedUntil(alice);
         vm.startPrank(alice);
         vm.expectRevert(abi.encodeWithSelector(IOpenVault.SharesLocked.selector, until));
-        locked.withdraw(shares, 0, WITHDRAW_SLIPPAGE_BPS, new uint32[](0));
+        locked.withdraw(shares, 0, new uint32[](0));
         vm.expectRevert(abi.encodeWithSelector(IOpenVault.SharesLocked.selector, until));
         locked.transfer(bob, shares);
         vm.stopPrank();
         vm.warp(until);
         vm.prank(alice);
-        locked.withdraw(shares, 0, WITHDRAW_SLIPPAGE_BPS, new uint32[](0));
+        locked.withdraw(shares, 0, new uint32[](0));
     }
 
     /// @dev A later deposit restarts the lock-up for that holder only.
@@ -236,10 +250,10 @@ contract BetweenStepsTest is VaultTestBase {
         vm.warp(block.timestamp + 20 minutes);
         uint256 bobShares = locked.balanceOf(bob);
         vm.prank(bob);
-        locked.withdraw(bobShares, 0, WITHDRAW_SLIPPAGE_BPS, new uint32[](0));
+        locked.withdraw(bobShares, 0, new uint32[](0));
         uint256 aliceShares = locked.balanceOf(alice);
         vm.prank(alice);
         vm.expectRevert();
-        locked.withdraw(aliceShares, 0, WITHDRAW_SLIPPAGE_BPS, new uint32[](0));
+        locked.withdraw(aliceShares, 0, new uint32[](0));
     }
 }

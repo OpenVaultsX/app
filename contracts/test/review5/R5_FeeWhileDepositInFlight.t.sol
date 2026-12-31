@@ -76,8 +76,8 @@ contract R5_FeeWhileDepositInFlightTest is VaultTestBase {
 
         // Deposits and withdrawals go through (nothing reads as unseen)...
         vm.prank(alice);
-        uint256 id = vault.withdraw(20e18, 0, WITHDRAW_SLIPPAGE_BPS, new uint32[](0));
-        assertGt(vault.withdrawal(id).assets, 0, "Alice's withdrawal is quoted and accepted");
+        uint256 id = vault.withdraw(20e18, 0, new uint32[](0));
+        assertEq(vault.withdrawal(id).shares, 20e18, "Alice's withdrawal is accepted");
 
         // ...and the next fee is priced on the true NAV: the order cap is the vault's real worth, the shares moved
         // are worth the fee at the true price, and Alice carries nothing.
@@ -86,7 +86,9 @@ contract R5_FeeWhileDepositInFlightTest is VaultTestBase {
         // Past the window Alice's price is where it started.
         _nextBlocks(_creditBlocks() + 1);
         assertGe(vault.sharePrice() + 1, price0, "Alice's price did not fall");
-        assertGe(_value(alice) + vault.withdrawal(id).assets + 2, aliceValue0, "Alice is whole, her withdrawal counted");
+        assertGe(
+            _value(alice) + vault.withdrawal(id).paidAssets + 2, aliceValue0, "Alice is whole, her withdrawal counted"
+        );
     }
 
     /// @dev One fee order with the deposit landed: the cap and the fee's shares are read off the vault's real worth.
@@ -124,6 +126,6 @@ contract R5_FeeWhileDepositInFlightTest is VaultTestBase {
     function _trueNav() internal returns (uint256) {
         uint256 core = uint256(hyperCore.readSpotBalance(address(vault), 0).total) / 100
             + hyperCore.readWithdrawable(address(vault)).withdrawable;
-        return core + usdc.balanceOf(address(vault)) - vault.totalOwed();
+        return core + usdc.balanceOf(address(vault));
     }
 }
