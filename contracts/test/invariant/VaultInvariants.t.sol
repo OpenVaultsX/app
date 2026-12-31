@@ -67,6 +67,8 @@ contract VaultHandler is Test {
     /// @dev Per withdrawal id: shares and price at request, USDC fixed at the request (final), the closing charge and
     ///      USDC received by the owner.
     mapping(uint256 id => uint256) public requestShares;
+    /// @dev Shares burned (after the performance fee): what the payment's cap is sized on (`Withdrawn`).
+    mapping(uint256 id => uint256) public burnedShares;
     mapping(uint256 id => uint256) public requestPrice;
     mapping(uint256 id => uint256) public settledAssets;
     mapping(uint256 id => uint256) public closeFee;
@@ -340,7 +342,7 @@ contract VaultHandler is Test {
     {
         (uint256 gain, uint256 minted) = _readDeposits(logs, before);
         gain += _readSettlements(logs, before);
-        _readPayouts(logs);
+        gain += _readPayouts(logs, before);
         for (uint256 i = 0; i < logs.length; i++) {
             if (logs[i].emitter == address(vault) && logs[i].topics[0] == IOpenVault.ClosingRound.selector) {
                 closeRounds++;
@@ -424,7 +426,7 @@ contract VaultHandler is Test {
         uint256 cumPaidBefore = vault.cumPaid();
         uint256 unpaidBefore = _unpaidThrough(id);
         vm.recordLogs();
-        try vault.processWithdrawal(id) {
+        try vault.processWithdrawal(id, _openMarkets()) {
             bool round = _afterQueueCall(before, stayers, vm.getRecordedLogs());
             // Paid as soon as HyperEVM held enough for it and every one before it (payment is in request order) and
             // it is within the call's payment limit (3 when the call also sent a closing round).
@@ -445,6 +447,7 @@ contract VaultHandler is Test {
                 abi.decode(logs[i].data, (uint256, uint256, uint256, uint256, uint256));
             if (assets > shares * price / 1e30 + 1 || price > livePrice + 1) overpaid = true;
             settledAssets[id] = assets;
+            burnedShares[id] = shares;
             closeFee[id] = fee;
             totalCloseFees += fee;
             // The close fee stays with the others, plus a unit of rounding.
@@ -454,15 +457,23 @@ contract VaultHandler is Test {
         }
     }
 
-    function _readPayouts(Vm.Log[] memory logs) internal {
+    /// @dev Payouts: never more than settled; a paid withdrawal got the lesser of its settled amount and its shares at
+    ///      the share price the paying call read (`before`, the price before the call) less its charge (review 14,
+    ///      R14-4); what it did not get stays with the others (returned as their allowed gain). After a stop the
+    ///      fixed amounts are paid (in parts, audit M-10).
+    function _readPayouts(Vm.Log[] memory logs, uint256 before) internal returns (uint256 left) {
         for (uint256 i = 0; i < logs.length; i++) {
             if (logs[i].emitter != address(vault) || logs[i].topics[0] != PAID) continue;
             uint256 id = uint256(logs[i].topics[1]);
             uint256 assets = abi.decode(logs[i].data, (uint256));
-            // After a stop the first unpaid withdrawal may be paid in parts (audit M-10); never more than settled.
             receivedAssets[id] += assets;
-            if (receivedAssets[id] > settledAssets[id] || (_isPaid(id) && receivedAssets[id] != settledAssets[id])) {
-                payoutMismatch = true;
+            if (receivedAssets[id] > settledAssets[id]) payoutMismatch = true;
+            if (_isPaid(id) && receivedAssets[id] != settledAssets[id]) {
+                uint256 worth = burnedShares[id] * before / 1e30;
+                uint256 due = _min(settledAssets[id], worth > closeFee[id] ? worth - closeFee[id] : 0);
+                if (vault.emergency() || _diff(receivedAssets[id], due) > 2) payoutMismatch = true;
+                left += settledAssets[id] - receivedAssets[id];
+                expectedNav += int256(settledAssets[id] - receivedAssets[id]);
             }
             paidTotal += assets;
             // Every earlier withdrawal was paid or cancelled before this one.
@@ -944,10 +955,11 @@ contract VaultHandler is Test {
         bool round;
         for (uint256 i = 0; i < ids.length; i++) {
             if (_isPaid(ids[i])) continue;
+            uint256 before = vault.sharePrice();
             vm.recordLogs();
-            try vault.processWithdrawal(ids[i]) {
+            try vault.processWithdrawal(ids[i], _openMarkets()) {
                 Vm.Log[] memory logs = vm.getRecordedLogs();
-                _readPayouts(logs);
+                _readPayouts(logs, before);
                 for (uint256 j = 0; j < logs.length; j++) {
                     if (logs[j].emitter == address(vault) && logs[j].topics[0] == IOpenVault.ClosingRound.selector) {
                         round = true;
@@ -1274,19 +1286,31 @@ contract VaultInvariantTest is VaultInvariantBase {
         assertGe(handler.leaderCounted() + required / 1e6 + 1, required);
     }
 
-    /// @notice What a withdrawal is owed never changes after settlement, it is paid exactly that, money moves only
-    ///         when it is marked paid, and payouts go strictly in request order.
+    /// @notice What a withdrawal is owed never changes after settlement, it is paid at most that (the lesser of it
+    ///         and its shares at the price when paid, less its charge, review 14 R14-4; the handler checks the amount
+    ///         at each payment), the record shows what it was paid, money moves only when it is marked paid, and
+    ///         payouts go strictly in request order.
     function _withdrawalsPaidExactlyAsSettled() internal view {
         assertFalse(handler.payoutMismatch(), "a payout differed from the settled amount");
         assertFalse(handler.paidOutOfOrder(), "a withdrawal was paid before an earlier one");
         for (uint256 i = 0; i < handler.idCount(); i++) {
             uint256 id = handler.ids(i);
             Withdrawal memory w = vault.withdrawal(id);
-            // After a stop the first unpaid one may have been paid in parts (audit M-10).
-            // After a stop the first unpaid one may have been paid in parts (audit M-10): what it was paid plus what
-            // it is still owed is what was settled.
             uint256 received = handler.receivedAssets(id);
-            assertEq(received + (w.paid ? 0 : w.assets), handler.settledAssets(id), "received != owed");
+            if (w.paid) {
+                assertLe(received, handler.settledAssets(id), "received more than owed");
+                // Paid below the settled amount (the price fell): the record shows what was paid. After a stop the
+                // first unpaid one may have been paid in parts (audit M-10): the record shows the last part.
+                if (received < handler.settledAssets(id)) {
+                    assertEq(w.assets, received, "the record shows what was paid");
+                } else {
+                    assertLe(w.assets, received, "the record shows no more than what was paid");
+                }
+            } else {
+                // After a stop the first unpaid one may have been paid in parts (audit M-10): what it was paid plus
+                // what it is still owed is what was settled.
+                assertEq(received + w.assets, handler.settledAssets(id), "received + still owed != owed");
+            }
         }
         for (uint256 id = 0; id < vault.payHead(); id++) {
             assertTrue(vault.withdrawal(id).paid, "a withdrawal before the pay head is unpaid");

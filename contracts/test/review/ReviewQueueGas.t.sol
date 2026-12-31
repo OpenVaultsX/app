@@ -38,7 +38,7 @@ contract ReviewQueueGasTest is VaultTestBase {
         // Their USDC lands on HyperEVM (asked for by the first request and the next one, a block apart).
         _nextBlocks(2);
         vm.prank(keeper);
-        vault.processWithdrawal(0);
+        vault.processWithdrawal(0, new uint32[](0));
         _nextBlocks(2);
     }
 
@@ -52,7 +52,7 @@ contract ReviewQueueGasTest is VaultTestBase {
 
         uint256 g = gasleft();
         vm.prank(keeper);
-        vault.processWithdrawal(29);
+        vault.processWithdrawal(29, new uint32[](0));
         uint256 used = g - gasleft();
         assertEq(vault.payHead(), head + 10, "ten more");
         emit log_named_uint("processWithdrawal paying 10, gas (simulator, no positions)", used);

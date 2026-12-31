@@ -37,6 +37,8 @@ interface IOpenVault {
     event PaymentHeld(address indexed owner, uint256 amount);
     /// @notice `owner` claimed `amount` of what was held for them (`claimHeld`), sent to `to`.
     event HeldClaimed(address indexed owner, address indexed to, uint256 amount);
+    /// @notice Withdrawal `id` paid `assets` USDC to `user`: the lesser of its fixed amount and its shares at the share
+    ///         price now less its charge (`VaultMath.payout`; after a stop, the fixed amount, in parts if need be).
     event WithdrawalPaid(uint256 indexed id, address indexed user, uint256 assets);
     event CoreFundsRequested(address indexed caller, uint64 usd);
     /// @notice `user`'s withdrawal paid the performance fee on their gain: shares moved to the leader and the platform
@@ -152,7 +154,7 @@ interface IOpenVaultCore is IOpenVault {
     function activate() external;
     function deposit(uint256 assets, uint256 maxPrice) external returns (uint256 shares);
     function withdraw(uint256 shares, uint256 minAssets, uint32[] calldata markets) external returns (uint256 id);
-    function processWithdrawal(uint256 id) external;
+    function processWithdrawal(uint256 id, uint32[] calldata markets) external;
 
     function state() external view returns (VaultState memory);
     function netAssets() external view returns (int256);

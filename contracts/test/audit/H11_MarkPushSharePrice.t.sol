@@ -338,7 +338,7 @@ contract H11MarkPushSharePriceTest is VaultTestBase {
         for (uint256 i = 0; i < 3; i++) {
             _nextBlocks(i == 0 ? 2 : _creditBlocks() + 1);
             vm.prank(keeper);
-            vault.processWithdrawal(id);
+            vault.processWithdrawal(id, new uint32[](0));
         }
         assertTrue(_paid(vault, id));
         uint256 got = usdc.balanceOf(second) - before;
@@ -379,7 +379,7 @@ contract H11MarkPushSharePriceTest is VaultTestBase {
         for (uint256 i = 0; i < 3; i++) {
             _nextBlocks(_creditBlocks() + 1);
             vm.prank(keeper);
-            vault.processWithdrawal(id);
+            vault.processWithdrawal(id, new uint32[](0));
         }
         assertTrue(_paid(vault, id));
         uint256 got = usdc.balanceOf(second) - before;

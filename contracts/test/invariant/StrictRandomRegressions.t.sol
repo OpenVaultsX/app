@@ -66,7 +66,7 @@ contract StrictRandomRegressionsTest is StrictRandomBase {
         handler.withdraw(3, 9000, 1);
         (uint256 open, uint32 walked,) = vault.openRound();
         vm.prank(stranger);
-        vault.processWithdrawal(1);
+        vault.processWithdrawal(1, new uint32[](0));
         (uint256 open2, uint32 walked2,) = vault.openRound();
         assertTrue(
             vault.totalOwed() == 0 || open2 == 0 || walked2 > walked || open == 0,
@@ -82,13 +82,13 @@ contract StrictRandomRegressionsTest is StrictRandomBase {
         vault.withdraw(shares, 0, new uint32[](0));
         _nextBlocks(3);
         vm.prank(stranger);
-        vault.processWithdrawal(0);
+        vault.processWithdrawal(0, new uint32[](0));
         assertGt(vault.cumPaid(), 0);
         uint256 unknown = vault.nextWithdrawalId();
 
         vm.prank(stranger);
         vm.expectRevert(IOpenVault.UnknownWithdrawal.selector);
-        vault.processWithdrawal(unknown);
+        vault.processWithdrawal(unknown, new uint32[](0));
     }
 
     /// @notice FIXED (liveness, low; griefable by anyone holding a listed token). A withdrawal was priced on the whole
@@ -129,7 +129,7 @@ contract StrictRandomRegressionsTest is StrictRandomBase {
             uint256 id = vault.withdraw(shares, 0, new uint32[](0));
             _nextBlocks(2);
             vm.prank(stranger);
-            vault.processWithdrawal(id);
+            vault.processWithdrawal(id, new uint32[](0));
             assertTrue(vault.withdrawal(id).paid, "paid in full");
         }
         assertEq(vault.totalOwed(), 0, "nothing owed");

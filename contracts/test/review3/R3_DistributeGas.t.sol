@@ -62,7 +62,7 @@ contract R3DistributeGasTest is ManyMarketsGasBase {
         uint256 id = vault.withdraw(shares, 0, new uint32[](0));
         _nextBlocks(1);
         vm.prank(keeper);
-        vault.processWithdrawal(id);
+        vault.processWithdrawal(id, new uint32[](0));
         (uint256 open, uint32 walked,) = vault.openRound();
         assertGt(open, 0, "a round partly sent");
         assertEq(walked, 8);
@@ -74,7 +74,7 @@ contract R3DistributeGasTest is ManyMarketsGasBase {
         (uint256 chain,) = _estimate(
             "processWithdrawal redirected: sends a chunk, pays 3",
             keeper,
-            abi.encodeCall(vault.processWithdrawal, (last))
+            abi.encodeCall(vault.processWithdrawal, (last, new uint32[](0)))
         );
         assertLe(vault.payHead() - head, 3, "at most ON_THE_SIDE payments");
         assertGt(vault.payHead(), head, "pays some");

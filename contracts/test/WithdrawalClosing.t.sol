@@ -86,7 +86,7 @@ contract WithdrawalClosingTest is VaultTestBase {
 
         // Within the credit window a call pays nothing and sends no round (the last one's orders are landing).
         vm.prank(keeper);
-        vault.processWithdrawal(id);
+        vault.processWithdrawal(id, markets);
         assertEq(_owed(vault, id), owed, "the claim is unchanged");
         assertFalse(_paid(vault, id));
 
@@ -94,7 +94,7 @@ contract WithdrawalClosingTest is VaultTestBase {
         _mockOraclePx(HYPE_PERP, HYPE_ORACLE_RAW);
         _nextBlocks(_creditBlocks());
         vm.prank(keeper);
-        vault.processWithdrawal(id);
+        vault.processWithdrawal(id, markets);
         _nextBlocks(2);
         assertLt(_szi(HYPE_PERP), 30_000, "her share closed by the next round");
         assertTrue(_processUntilPaid(vault, id, markets, 4), "paid");
@@ -114,7 +114,7 @@ contract WithdrawalClosingTest is VaultTestBase {
         factory.setCloseBps(HYPE_PERP, 400);
         _nextBlocks(_creditBlocks());
         vm.prank(keeper);
-        vault.processWithdrawal(id);
+        vault.processWithdrawal(id, markets);
         _nextBlocks(2);
         assertLt(_szi(HYPE_PERP), 30_000, "4%: filled");
         assertTrue(_processUntilPaid(vault, id, markets, 4), "paid");

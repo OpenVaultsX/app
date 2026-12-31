@@ -119,7 +119,7 @@ contract C1InFlightDoubleCountTest is VaultTestBase {
         assertTrue(_paid(vault, first), "the first withdrawal is paid in the same call");
         _nextBlocks(1);
         vm.prank(keeper);
-        vault.processWithdrawal(second);
+        vault.processWithdrawal(second, new uint32[](0));
         assertTrue(_paid(vault, second), "the second withdrawal is paid in full");
 
         uint256 got = usdc.balanceOf(mallory); // she held only the stake

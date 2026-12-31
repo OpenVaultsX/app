@@ -126,7 +126,7 @@ contract OpenVaultStop is OpenVaultBase {
                 _trackedSpots,
                 emergencyClosedAt,
                 EMERGENCY_STEP_DELAY,
-                CloseArgs(BPS, BPS, band, address(0), true, atMark, CLOSES_PER_CALL)
+                CloseArgs(BPS, BPS, band, address(0), true, type(uint256).max, atMark, CLOSES_PER_CALL)
             );
             if (rest) CoreOrders.exitVaults(_coreVaults, BPS, BPS);
         } else {
@@ -137,13 +137,17 @@ contract OpenVaultStop is OpenVaultBase {
                 uint64 last = emergencyClosedAt[asset];
                 if (last != 0 && block.timestamp < last + EMERGENCY_STEP_DELAY) continue;
                 emergencyClosedAt[asset] = uint64(block.timestamp);
-                closed += CoreOrders.closePerp(asset, CloseArgs(BPS, BPS, band, address(0), true, atMark, 1));
+                closed += CoreOrders.closePerp(
+                    asset, CloseArgs(BPS, BPS, band, address(0), true, type(uint256).max, atMark, 1)
+                )
+                .notional;
                 stepped = true;
             }
             if (rest) {
                 closed += CoreOrders.closeRest(
-                    _trackedSpots, _coreVaults, CloseArgs(BPS, BPS, band, address(0), true, false, 0)
-                );
+                    _trackedSpots, _coreVaults, CloseArgs(BPS, BPS, band, address(0), true, type(uint256).max, false, 0)
+                )
+                .notional;
             }
         }
         if (rest) {

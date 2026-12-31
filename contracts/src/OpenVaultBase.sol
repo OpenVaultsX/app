@@ -78,6 +78,8 @@ abstract contract OpenVaultBase is IOpenVault, ERC20, Initializable, ReentrancyG
     uint256 public constant MAX_WITHDRAW_MARKETS = Constants.MAX_WITHDRAW_MARKETS;
     /// @dev One, as the fraction of every position a closing round closes (`openRound`, `ClosingRound`).
     uint256 public constant FRACTION_ONE = Constants.FRACTION_ONE;
+    /// @dev `_payInOrder`: pay the fixed amounts (after a stop).
+    uint256 internal constant FIXED_AMOUNT = Constants.FIXED_AMOUNT;
     /// @dev During a stop, anyone's `withdrawFromCore` may run at most this often.
     uint256 public constant FUNDS_REQUEST_DELAY = 10 seconds;
     /// @dev How often the drawdown checkpoint price rolls forward.
@@ -224,7 +226,8 @@ abstract contract OpenVaultBase is IOpenVault, ERC20, Initializable, ReentrancyG
     uint256 public nextWithdrawalId;
     /// @dev First withdrawal not yet paid.
     uint256 public payHead;
-    /// @dev All USDC ever owed to withdrawers, and all paid to them.
+    /// @dev All USDC ever owed to withdrawers, and all settled for them (the fixed amounts; a payment below its fixed
+    ///      amount, `VaultMath.payout`, settles the whole of it).
     uint256 public cumOwed;
     uint256 public cumPaid;
     mapping(uint256 id => Withdrawal) internal withdrawals;
@@ -325,9 +328,6 @@ abstract contract OpenVaultBase is IOpenVault, ERC20, Initializable, ReentrancyG
     uint16 public referralPerfShareBps;
     uint64 public leaderReferrerUntil;
     uint16 public referralTradeShareBps;
-    /// @dev Agent mode: the perp markets each withdrawal listed; a closing round reduces those of the first unpaid
-    ///      withdrawal (a strict vault closes its own active set).
-    mapping(uint256 id => uint32[]) internal _marketsOf;
     /// @dev What the last funds request asked HyperCore for (USDC, 6 decimals; `_bridgeUsdcToEvm`); the order gate
     ///      reads it with `lastFundsRequestBlock` (review 11, R11-2).
     uint256 public lastFundsRequestAmount;
@@ -435,9 +435,13 @@ abstract contract OpenVaultBase is IOpenVault, ERC20, Initializable, ReentrancyG
     }
 
     /// @dev USDC that can pay withdrawals now or within a block: cash on HyperEVM, USDC on its way to HyperCore this
-    ///      block, and free USDC on HyperCore.
+    ///      block, and free USDC on HyperCore (`coreFree`, `_coreFree` read once by the caller).
     function _freeCash() internal view returns (uint256) {
-        return _cash() + (pendingToCoreBlock == block.number ? pendingToCore : 0) + _coreFree();
+        return _freeCash(_coreFree());
+    }
+
+    function _freeCash(uint256 coreFree) internal view returns (uint256) {
+        return _cash() + (pendingToCoreBlock == block.number ? pendingToCore : 0) + coreFree;
     }
 
     /// @dev One walk over the HyperCore account for this call (knowledge P2: the precompiles show the account as of
@@ -487,7 +491,12 @@ abstract contract OpenVaultBase is IOpenVault, ERC20, Initializable, ReentrancyG
     ///      set, which the first deposit gets: the account fee HyperCore took from the seed is the leader's (see
     ///      `_activate`).
     function _livePrice() internal view returns (uint256) {
-        int256 nav = _navAt(_coreValue());
+        return _priceAt(_coreValue());
+    }
+
+    /// @dev The share price with the HyperCore account worth `core` (`_livePrice` with the account read once).
+    function _priceAt(int256 core) internal view returns (uint256) {
+        int256 nav = _navAt(core);
         if (nav <= 0) return 0;
         return _priceOf(uint256(nav), totalSupply());
     }
@@ -667,9 +676,13 @@ abstract contract OpenVaultBase is IOpenVault, ERC20, Initializable, ReentrancyG
         emit PaymentHeld(to, amount);
     }
 
-    /// @dev Pays withdrawals in request order, up to `id` (at most `limit`), while HyperEVM holds their USDC. After a
-    ///      stop no more is coming for them than what is there, so the first unpaid one takes what there is.
-    function _payInOrder(uint256 id, uint256 limit) internal {
+    /// @dev Pays withdrawals in request order, up to `id` (at most `limit`), while HyperEVM holds their USDC: each
+    ///      the lesser of its fixed amount and its shares at the share price now, `price` (at the mark, as
+    ///      `sharePrice`; the walk that prices an exit would not fit a small block beside a round's orders), less its
+    ///      charge (`VaultMath.payout`; FIXED_AMOUNT: the fixed amount). What a fall of the price takes off a payment
+    ///      stays with the holders; the claim counts as settled in full (`totalOwed`, `cumPaid`). After a stop no
+    ///      more is coming for them than what is there, so the first unpaid one takes what there is.
+    function _payInOrder(uint256 id, uint256 limit, uint256 price) internal {
         uint256 balance = _cash();
         uint256 head = payHead;
         uint256 end = Math.min(_through(id, nextWithdrawalId), head + limit);
@@ -677,19 +690,21 @@ abstract contract OpenVaultBase is IOpenVault, ERC20, Initializable, ReentrancyG
             Withdrawal storage withdrawal = withdrawals[head];
             if (withdrawal.paid) continue;
             uint256 assets = withdrawal.assets;
-            if (balance < assets) {
+            uint256 paid = VaultMath.payout(assets, withdrawal.shares, withdrawal.charge, price);
+            if (balance < paid) {
                 if (!emergency || balance == 0) break;
                 assets = balance;
+                paid = balance;
                 withdrawal.assets -= assets;
             } else {
                 withdrawal.paid = true;
-                delete _marketsOf[head];
+                withdrawal.assets = paid;
             }
-            balance -= assets;
+            balance -= paid;
             totalOwed -= assets;
             cumPaid += assets;
-            _sendOrHold(withdrawal.owner, assets);
-            emit WithdrawalPaid(head, withdrawal.owner, assets);
+            _sendOrHold(withdrawal.owner, paid);
+            emit WithdrawalPaid(head, withdrawal.owner, paid);
             if (!withdrawal.paid) break;
         }
         payHead = head;
@@ -700,8 +715,9 @@ abstract contract OpenVaultBase is IOpenVault, ERC20, Initializable, ReentrancyG
         return id < next ? id + 1 : next;
     }
 
-    /// @dev Records a withdrawal of `burned` shares at exit price `price` owed `assets`, last in the payment order.
-    function _record(uint256 burned, uint256 price, uint256 assets) internal returns (uint256 id) {
+    /// @dev Records a withdrawal of `burned` shares at exit price `price` owed `assets` after the closing charge
+    ///      `charge`, last in the payment order.
+    function _record(uint256 burned, uint256 price, uint256 assets, uint256 charge) internal returns (uint256 id) {
         id = nextWithdrawalId++;
         Withdrawal storage withdrawal = withdrawals[id];
         withdrawal.owner = msg.sender;
@@ -709,6 +725,7 @@ abstract contract OpenVaultBase is IOpenVault, ERC20, Initializable, ReentrancyG
         withdrawal.shares = burned;
         withdrawal.price = price;
         withdrawal.assets = assets;
+        withdrawal.charge = charge;
         totalOwed += assets;
         cumOwed += assets;
         withdrawal.cumAssets = cumOwed;

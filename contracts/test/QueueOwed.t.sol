@@ -113,7 +113,7 @@ contract QueueOwedTest is VaultTestBase {
         // HyperEVM.
         _nextBlocks(_creditBlocks());
         vm.prank(keeper);
-        vault.processWithdrawal(id);
+        vault.processWithdrawal(id, new uint32[](0));
         assertTrue(_processUntilPaid(vault, id, new uint32[](0), 4), "paid");
         _open(10e8);
     }

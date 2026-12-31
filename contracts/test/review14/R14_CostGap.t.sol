@@ -11,8 +11,10 @@ import {VaultTestBase} from "../utils/VaultTestBase.sol";
 /// @notice Review 14, swing pricing, Strict mode: what the stayers lose when the closing cost is not the charge.
 ///         Leader 9,000 + Bob 10,000 + Alice 10,000, HYPE long at 25 with the margin in use at 5x; Alice leaves.
 ///         (R14-3) The round's close fills at the band edge: the charge covers it. (R14-4) The book moves past the band
-///         in the landing block and the market stays down: nothing fills, the next round closes at the new price, and
-///         Alice's claim, fixed at the old price, is senior to the stayers: Bob loses more than her charge gave him.
+///         in the landing block and the market stays down: nothing fills, the next round closes at the new price.
+///         Before the fix Alice's claim, fixed at the old price, was senior to the stayers and Bob lost more than her
+///         charge gave him; now she is paid the lesser of the fixed amount and her shares at the price when paid less
+///         the same charge (`VaultMath.payout`), and bears the fall as a holder would.
 contract R14_CostGapTest is VaultTestBase {
     OpenVault internal vault;
     uint64 internal constant PX0 = HYPE_ORACLE_RAW; // 25.0000
@@ -69,10 +71,12 @@ contract R14_CostGapTest is VaultTestBase {
         assertGe(bob1 + 1, bob0, "a band-edge fill is covered");
     }
 
-    /// R14-4: the book is 3% under the mark in the landing block (past the 2% band, no fill) and stays there. The next
-    /// round closes at 24.25. Alice's claim was fixed at 25: Bob pays her share of the fall on top of his own, and the
-    /// charge she left does not cover it.
-    function test_R14_4_fallingMarketDuringRoundsIsBorneByStayers() public {
+    /// R14-4 regression: the book is 3% under the mark in the landing block (past the 2% band, no fill) and stays
+    /// there. The next round closes at 24.25. Alice's claim was fixed at 25; she is paid the lesser of it and her
+    /// shares at the price when paid less the same charge: she bears the fall as a holder would (a little more: the
+    /// price she is paid at spreads it over the shares left, her claim still counted), the stayers no more than had
+    /// she stayed, and her charge still covers the close.
+    function test_R14_4_fallingMarketDuringRoundsIsBorneByTheLeaver() public {
         uint256 bob0 = _value(bob);
         int64 size0 = _szi();
         uint256 shares = vault.balanceOf(alice);
@@ -80,31 +84,47 @@ contract R14_CostGapTest is VaultTestBase {
         vm.prank(alice);
         uint256 id = vault.withdraw(shares, 0, new uint32[](0));
         uint256 owed = vault.withdrawal(id).assets;
-        uint256 gross = shares * owed / shares; // owed; the charge is gross - owed, gross = shares x P_out
         uint64 px1 = PX0 * 97 / 100;
         _setPx(px1);
         _nextBlocks(1);
         assertEq(_szi(), size0, "nothing filled in the landing block");
         assertTrue(_processUntilPaid(vault, id, new uint32[](0), 8), "paid by a later round at 24.25");
+        uint256 paid = vault.withdrawal(id).assets;
         uint256 bob1 = _value(bob);
-        // Counterfactual: Alice stays and the price falls 3%: Bob's loss would be his share of the fall only.
         uint256 notional0 = uint256(uint64(size0)) * PX0;
         uint256 fall = notional0 * 3 / 100;
         uint256 bobShareOfFall = fall * vault.balanceOf(bob) / supply0;
+        uint256 aliceShareOfFall = fall * shares / supply0;
         emit log_named_uint("Alice owed (fixed at 25)", owed);
-        emit log_named_uint("Alice's share of the 3% fall she did not bear", fall * shares / supply0);
-        emit log_named_uint("Bob before", bob0);
-        emit log_named_uint("Bob after", bob1);
+        emit log_named_uint("Alice paid (the lesser of the two amounts)", paid);
+        emit log_named_uint("Alice's share of the 3% fall had she stayed", aliceShareOfFall);
         emit log_named_uint("Bob's loss", bob0 - bob1);
         emit log_named_uint("Bob's loss had Alice stayed", bobShareOfFall);
-        assertGt(bob0 - bob1, bobShareOfFall, "Bob bears Alice's share of the fall beyond her charge");
-        gross;
+        assertLt(paid, owed, "paid less than fixed: the fall is hers");
+        assertGe(owed - paid, aliceShareOfFall, "at least her share of the fall as a holder");
+        assertLe(owed - paid, aliceShareOfFall * 3 / 2, "and not far beyond it");
+        assertLe(bob0 - bob1, bobShareOfFall, "Bob loses no more than had she stayed");
+    }
+
+    /// R14-4, the other side: the price rises between the request and the payment. Alice is paid exactly the fixed
+    /// amount, never more; the rise is the stayers'.
+    function test_R14_4_risingMarketPaysTheFixedAmount() public {
+        uint256 shares = vault.balanceOf(alice);
+        vm.prank(alice);
+        uint256 id = vault.withdraw(shares, 0, new uint32[](0));
+        uint256 owed = vault.withdrawal(id).assets;
+        _setPx(PX0 * 103 / 100);
+        _nextBlocks(1);
+        assertTrue(_processUntilPaid(vault, id, new uint32[](0), 8), "paid");
+        assertEq(vault.withdrawal(id).assets, owed, "the fixed amount, not a share of the rise");
     }
 }
 
-/// @notice (R14-5) Strict vault on 16 perps with the margin in use: a withdrawal worth 15 USD makes the round close
-///         the 10 USD exchange minimum on every market (its slice is under it everywhere, grown), 160 USD of closes for
-///         a 15 USD claim; repeated by anyone with 15 USD of shares every credit window. Bob 10,000; 16 x 2,000 USD.
+/// @notice (R14-5) Strict vault on 16 perps with the margin in use: a withdrawal worth about 15 USD makes the round
+///         grow the slice of every market to the 10 USD exchange minimum. Before the fix that closed 160 USD for a
+///         15 USD claim, repeatable by anyone with 15 USD of shares every credit window; now the slices grow only
+///         until what the round's orders are estimated to free (each notional over its leverage) covers the
+///         shortfall. Bob 10,000; 16 x 2,000 USD at 5x.
 contract R14_GrowMinimumTest is VaultTestBase {
     OpenVault internal vault;
     uint32 internal constant N = 16;
@@ -144,24 +164,31 @@ contract R14_GrowMinimumTest is VaultTestBase {
         }
     }
 
-    function test_R14_5_fifteenDollarWithdrawalCloses160() public {
+    /// R14-5 regression: the round's closes stop growing once their estimated freed margin covers the shortfall: at
+    /// 5x a 10 USD close frees 2 USD, so a shortfall under 15 USD takes under 8 grown closes (80 USD of notional),
+    /// not 16 (160 USD); the claim is still paid.
+    function test_R14_5_grownClosesStopAtTheNeed() public {
         uint256 before = _notional();
         uint256 free = PrecompileLib.withdrawable(address(vault));
         emit log_named_uint("withdrawable before", free);
-        // About 17 USD of Alice's shares (the squeeze lowered the price to ~0.58).
         vm.prank(alice);
         uint256 id = vault.withdraw(30e18, 0, new uint32[](0));
         uint256 owed = vault.withdrawal(id).assets;
-        // The round needs two more calls (8 orders per call); let them all land.
+        uint256 shortfall = owed - free;
         vm.prank(keeper);
-        vault.processWithdrawal(id);
+        vault.processWithdrawal(id, new uint32[](0));
         vm.prank(keeper);
-        vault.processWithdrawal(id);
+        vault.processWithdrawal(id, new uint32[](0));
         _nextBlocks(2);
         uint256 closed = before - _notional();
         emit log_named_uint("owed", owed);
+        emit log_named_uint("shortfall", shortfall);
         emit log_named_uint("notional closed for it", closed);
         emit log_named_uint("free margin after", PrecompileLib.withdrawable(address(vault)));
-        assertGt(closed, owed * 8, "closes many times the claim");
+        // At most the shortfall x the leverage, plus the one order that crossed the need.
+        assertLe(closed, shortfall * 5 + 10e6, "the closed notional is bounded by the need");
+        assertLt(closed, before * 2 / 1000, "a fraction of the 160 USD closed before");
+        assertGe(closed, shortfall, "and not less than the shortfall itself");
+        assertTrue(_processUntilPaid(vault, id, new uint32[](0), 6), "paid");
     }
 }

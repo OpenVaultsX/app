@@ -51,7 +51,11 @@ struct CloidPlaced {
 /// @param num Fraction of each position and balance to close: `num / den`.
 /// @param bandBps Price band around oracle and mark (perps) or the oracle (spot) when `bands` is zero (the stop).
 /// @param bands The VaultFactory whose `closeBps(asset)` bands each market (a withdrawal's closing round); zero: `bandBps`.
-/// @param grow Grow a slice under the exchange minimum to it (the minimum, or the whole position if smaller).
+/// @param grow Grow a slice under the exchange minimum to it (the minimum, or the whole position if smaller) while
+///        `need` is not met; without it such a slice is dropped.
+/// @param need USDC the walk still has to free (a withdrawal's round: the queue's shortfall) before grown slices stop:
+///        each order's estimate (a perp's notional over its leverage, a sale's notional) is taken off it as it goes out,
+///        and a slice under the minimum is dropped once it is 0 (review 14, R14-5). The stop sets it to the maximum.
 /// @param atMark Price perp closes off the mark alone (a day after a stop).
 /// @param max Most orders the walk sends in this call (it stops at the last; see also CoreOrders.MARKETS_PER_CALL).
 struct CloseArgs {
@@ -60,6 +64,7 @@ struct CloseArgs {
     uint256 bandBps;
     address bands;
     bool grow;
+    uint256 need;
     bool atMark;
     uint256 max;
 }
@@ -70,10 +75,12 @@ struct CloseArgs {
 ///         is out, so the lists only grow meanwhile and each market is walked once in the round.
 /// @param fraction The fraction of every position the round closes (FRACTION_ONE = all; 0: no round partly sent).
 /// @param perps Perps of `_active` walked so far. @param spots Tokens of `_trackedSpots` walked so far.
+/// @param need What the round still has to free (`CloseArgs.need`) when its last call stopped.
 struct RoundWalk {
     uint128 fraction;
     uint32 perps;
     uint32 spots;
+    uint64 need;
 }
 
 /// @notice What one call of a closing round (`CoreOrders.closeRound`) did.
@@ -82,6 +89,13 @@ struct RoundWalk {
 struct CloseResult {
     uint256 notional;
     bool done;
+}
+
+/// @notice What one closing order did (`CoreOrders.closePerp`, `closeRest`).
+/// @param notional Notional sent (6 decimals). @param freed Estimate of the USDC it frees (`CloseArgs.need`).
+struct Closed {
+    uint256 notional;
+    uint256 freed;
 }
 
 /// @notice Which side of the one asset function a call prices at (OpenVaultBase._valueAt). `Mark`: A, what the
@@ -240,10 +254,12 @@ enum FeeKind {
     Performance
 }
 
-/// @notice A withdrawal: a fixed claim. Its shares are burned and its amount fixed when it is made (the shares at the
-///         exit price, less the fixed closing charge on its share of the positions, swing pricing); it is paid
-///         strictly in request order from the USDC on HyperEVM, at once when that holds it, otherwise as the closing
-///         rounds and the funds requests bring it over. Nothing about it changes afterwards.
+/// @notice A withdrawal: a claim fixed when it is made. Its shares are burned and its amount fixed at the request (the
+///         shares at the exit price, less the fixed closing charge on its share of the positions, swing pricing); it
+///         is paid strictly in request order from the USDC on HyperEVM, at once when that holds it, otherwise as the
+///         closing rounds and the funds requests bring it over. It is paid the lesser of that amount and the same
+///         shares at the exit price when it is paid, less the same charge (`VaultMath.payout`): the price can only
+///         fall between the request and the payment for the leaver, never rise (review 14, R14-4).
 struct Withdrawal {
     address owner;
     uint64 requestedAt;
@@ -252,9 +268,11 @@ struct Withdrawal {
     uint256 shares;
     /// @dev Exit price it was made at.
     uint256 price;
-    /// @dev USDC owed, after the closing charge (after a stop, what is still owed once the first unpaid one took
-    ///      what there was).
+    /// @dev USDC owed, after the closing charge; once paid, what it was paid (after a stop, what is still owed once
+    ///      the first unpaid one took what there was).
     uint256 assets;
+    /// @dev The fixed closing charge taken at the request (USDC), taken again from the shares at the payment's price.
+    uint256 charge;
     /// @dev USDC owed by this and every earlier withdrawal (payments go in this order).
     uint256 cumAssets;
 }

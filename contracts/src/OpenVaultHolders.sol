@@ -130,7 +130,7 @@ contract OpenVaultHolders is OpenVaultBase {
         // The new USDC pays withdrawals waiting for theirs first, HyperCore is asked for what the queue still needs
         // (the closing rounds freed it there; asked now, before anyone trades it away), and the rest becomes margin
         // (nothing goes over in the block USDC was asked back).
-        _payInOrder(type(uint256).max, ON_THE_SIDE);
+        _payInOrder(type(uint256).max, ON_THE_SIDE, VaultMath.price(uint256(VaultMath.assets(a)), a.supply));
         _requestFunds(totalOwed, false);
         _deployIdle(r.core);
     }
@@ -164,7 +164,7 @@ contract OpenVaultHolders is OpenVaultBase {
         uint256 paidBefore = cumPaid;
         // Withdrawals requested before the stop keep their fixed amounts and are paid first (the first unpaid one
         // takes what there is).
-        _payInOrder(type(uint256).max, MAX_PER_CALL);
+        _payInOrder(type(uint256).max, MAX_PER_CALL, FIXED_AMOUNT);
         // HyperCore's free USDC comes over for them and for the rounds (it lands a block later).
         _requestFunds(type(uint256).max);
         uint256 i = distributeCursor;

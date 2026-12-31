@@ -242,7 +242,7 @@ abstract contract VaultTestBase is Test {
         id = _requestWithdrawal(vault, user, shares);
         _settle(vault);
         vm.prank(keeper);
-        vault.processWithdrawal(id);
+        vault.processWithdrawal(id, new uint32[](0));
     }
 
     /// @dev The withdrawal call alone: amount fixed, paid if HyperEVM holds the USDC, otherwise USDC asked for.
@@ -308,7 +308,7 @@ abstract contract VaultTestBase is Test {
             if (_paid(vault, id)) return true;
             // The one call the site sends: pay, or close its share and bring the USDC.
             vm.prank(keeper);
-            try vault.processWithdrawal(id) {} catch {}
+            try vault.processWithdrawal(id, markets) {} catch {}
             _nextBlocks(_creditBlocks() + 2);
         }
         paid = _paid(vault, id);

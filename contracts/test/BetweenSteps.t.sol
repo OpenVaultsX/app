@@ -137,7 +137,7 @@ contract BetweenStepsTest is VaultTestBase {
         vm.prank(leader);
         vm.expectRevert(IOpenVault.ZeroAmount.selector);
         vault.deployToCore();
-        vault.processWithdrawal(id);
+        vault.processWithdrawal(id, new uint32[](0));
         assertTrue(_paid(vault, id));
     }
 
@@ -168,7 +168,7 @@ contract BetweenStepsTest is VaultTestBase {
         vault.triggerEmergency(0, new uint32[](0), new uint32[](0), new uint64[](0));
         _settle(vault);
         uint256 before = usdc.balanceOf(alice);
-        vault.processWithdrawal(id);
+        vault.processWithdrawal(id, new uint32[](0));
         assertTrue(_paid(vault, id));
         assertEq(usdc.balanceOf(alice) - before, _owed(vault, id));
     }
@@ -182,7 +182,7 @@ contract BetweenStepsTest is VaultTestBase {
         assertTrue(_paid(vault, id), "the deposit's USDC paid it");
         uint256 before = usdc.balanceOf(alice);
         vm.prank(alice);
-        vault.processWithdrawal(id);
+        vault.processWithdrawal(id, new uint32[](0));
         assertEq(usdc.balanceOf(alice), before, "not paid twice");
     }
 
@@ -193,10 +193,10 @@ contract BetweenStepsTest is VaultTestBase {
         uint256 first = _requestWithdrawal(vault, alice, aliceShares / 20);
         uint256 second = _requestWithdrawal(vault, bob, bobShares / 20);
         _settle(vault);
-        vault.processWithdrawal(first);
+        vault.processWithdrawal(first, new uint32[](0));
         assertTrue(_paid(vault, first));
         _settle(vault);
-        vault.processWithdrawal(second);
+        vault.processWithdrawal(second, new uint32[](0));
         assertTrue(_paid(vault, second), "the first call brought the rest");
     }
 

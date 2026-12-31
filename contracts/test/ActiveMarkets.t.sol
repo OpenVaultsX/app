@@ -295,7 +295,7 @@ contract ActiveMarketsTest is VaultTestBase {
         _nextBlocks(_creditBlocks() + 1);
         _prune(vault, HYPE_PERP + 1);
         vm.prank(keeper);
-        vault.processWithdrawal(id);
+        vault.processWithdrawal(id, new uint32[](0));
         assertTrue(_paid(vault, id), "resolved in full and paid");
         assertEq(vault.nextWithdrawalId(), next + 1, "no other record");
     }
@@ -331,18 +331,18 @@ contract ActiveMarketsTest is VaultTestBase {
         assertEq(_walked(vault, start), 0, "nothing sent by the withdrawal itself (12 markets: more than one call)");
         _nextBlocks(1);
         vm.prank(keeper);
-        vault.processWithdrawal(id);
+        vault.processWithdrawal(id, new uint32[](0));
         (uint256 fraction,,) = vault.openRound();
         assertEq(_walked(vault, start), vault.CLOSES_PER_CALL(), "the first call sent 8");
         assertGt(fraction, 0);
         vm.prank(keeper);
-        vault.processWithdrawal(id);
+        vault.processWithdrawal(id, new uint32[](0));
         assertEq(_walked(vault, start), count);
         _assertOneOrderEach(vm.getRecordedLogs(), count);
         // The round has gone out: a call within the credit window sends nothing.
         vm.recordLogs();
         vm.prank(keeper);
-        vault.processWithdrawal(id);
+        vault.processWithdrawal(id, new uint32[](0));
         _assertOneOrderEach(vm.getRecordedLogs(), 0);
 
         _nextBlocks(2);
@@ -380,7 +380,7 @@ contract ActiveMarketsTest is VaultTestBase {
         uint256 id = vault.withdraw(shares, 0, new uint32[](0));
         _nextBlocks(1);
         vm.prank(keeper);
-        vault.processWithdrawal(id);
+        vault.processWithdrawal(id, new uint32[](0));
         assertEq(_walked(vault, start), vault.CLOSES_PER_CALL(), "8 closes, then it stops");
         _pruneRefused(vault, HYPE_PERP + count);
 

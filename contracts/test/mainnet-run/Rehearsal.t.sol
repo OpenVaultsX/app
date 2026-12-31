@@ -60,7 +60,7 @@ contract RehearsalA is RehearsalBase {
         _next(1);
         _show(v);
         vm.prank(w1);
-        v.processWithdrawal(id);
+        v.processWithdrawal(id, new uint32[](0));
         _wd(v, id);
         assertApproxEqAbs(usdc.balanceOf(w2), 30e6, 1, "paid in full by the next block");
         assertEq(core.refused(), 0);
@@ -83,7 +83,7 @@ contract RehearsalA is RehearsalBase {
         console.log("   closed (0.01 HYPE)", uint64(core.szi(a, HYPE) - size));
         assertGe(core.szi(a, HYPE), size, "nothing opened; the round closed part of the short when the queue was short");
         vm.prank(w1);
-        v.processWithdrawal(id);
+        v.processWithdrawal(id, new uint32[](0));
         _wd(v, id);
         _next(1);
         _payAll();
@@ -131,7 +131,7 @@ contract RehearsalA is RehearsalBase {
         while (!v.withdrawal(id).paid && calls < 5) {
             _next(11);
             vm.prank(w1);
-            v.processWithdrawal(id);
+            v.processWithdrawal(id, new uint32[](0));
             calls++;
         }
         console.log("   processWithdrawal calls until paid", calls);
@@ -204,7 +204,7 @@ contract RehearsalA is RehearsalBase {
             Withdrawal memory w = v.withdrawal(i);
             if (w.paid) continue;
             vm.prank(w1);
-            v.processWithdrawal(i);
+            v.processWithdrawal(i, new uint32[](0));
             _next(1);
         }
         for (uint256 i; i < v.nextWithdrawalId(); i++) {
@@ -296,7 +296,7 @@ contract RehearsalB is RehearsalBase {
         while (!v.withdrawal(id).paid && calls < 5) {
             _next(11);
             vm.prank(w2);
-            v.processWithdrawal(id);
+            v.processWithdrawal(id, _list(HYPE));
             calls++;
         }
         console.log("   processWithdrawal calls until paid", calls);
@@ -464,14 +464,21 @@ contract RehearsalIncidents is RehearsalBase {
         vm.prank(w2);
         uint256 id = v.withdraw(s, 0, _none());
         _next(1);
-        v.processWithdrawal(id);
+        v.processWithdrawal(id, new uint32[](0));
         assertTrue(v.withdrawal(id).paid);
         console.log("   price before %s, after the first payout %s", _u(price / 1e12), _u(v.sharePrice() / 1e12));
-        assertLt(v.sharePrice(), price - 0.005e18, "1 USD of the new-account fee");
+        // The fee fell between the request and the payment: the leaver bears their fifth of it (paid at the lower
+        // price, review 14 R14-4), the rest is the stayers'.
+        assertLt(v.sharePrice(), price - 0.004e18, "1 USD of the new-account fee");
+        assertLt(v.withdrawal(id).assets, 20e6 - 0.1e6, "the leaver's part of it");
 
         vm.prank(w1);
         v.triggerEmergency(0, _none(), _none(), new uint64[](0));
-        for (uint256 i; i < 4; i++) {
+        // The leaver's part of the fee stayed on HyperEVM: the first call distributes that; the rest is on HyperCore,
+        // which refuses the transfer without HYPE.
+        _next(1);
+        assertEq(v.distribute(25), 2, "the leftover of the capped payout, a round of its own");
+        for (uint256 i; i < 3; i++) {
             _next(1);
             assertEq(v.distribute(25), 0, "refused whole every time");
         }
@@ -510,9 +517,9 @@ contract RehearsalIncidents is RehearsalBase {
         uint256 calls;
         while (!v.withdrawal(id).paid && calls < 6) {
             vm.warp(block.timestamp + 31);
-            v.processWithdrawal(id);
+            v.processWithdrawal(id, new uint32[](0));
             _next(11);
-            v.processWithdrawal(id);
+            v.processWithdrawal(id, new uint32[](0));
             calls++;
         }
         _wd(v, id);

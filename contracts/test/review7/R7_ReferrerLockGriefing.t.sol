@@ -58,7 +58,7 @@ contract R7_ReferrerLockGriefingTest is VaultTestBase {
         uint256 id = v.withdraw(shares, 0, new uint32[](0));
         _settle(v);
         vm.prank(keeper);
-        v.processWithdrawal(id);
+        v.processWithdrawal(id, new uint32[](0));
         assertTrue(_paid(v, id), "paid");
         got = usdc.balanceOf(who) - before;
     }

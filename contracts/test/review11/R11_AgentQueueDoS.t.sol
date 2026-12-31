@@ -52,7 +52,7 @@ contract R11_AgentQueueDoSTest is VaultTestBase {
 
     function _process(uint256 id) internal returns (bool ok, bytes memory err) {
         vm.prank(keeper);
-        (ok, err) = address(vault).call(abi.encodeCall(OpenVault.processWithdrawal, (id)));
+        (ok, err) = address(vault).call(abi.encodeCall(OpenVault.processWithdrawal, (id, new uint32[](0))));
     }
 
     function _duplicate() internal pure returns (uint32[] memory m) {
