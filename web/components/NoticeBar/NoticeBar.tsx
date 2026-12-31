@@ -19,7 +19,8 @@ type Props = {
 /**
  * One thin filled line under the app's top bar, the way Hyperliquid tells you whose sub-account you trade on: one
  * sentence, dark text on the accent (or warning) fill, a link at the end when there is somewhere to go. The shell
- * stacks at most two: the sync status first, then the page's own notice.
+ * stacks at most three: the sync status first, the maintenance notice while vault creation is paused, then the
+ * page's own notice.
  */
 const NoticeBar: React.FC<Props> = ({ tone = 'accent', action, linkAs: LinkAs = 'a', children, className }) => (
   <div

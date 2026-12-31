@@ -6,17 +6,19 @@ import { useTranslations } from 'next-intl';
 import { formatEther } from 'viem';
 
 import BrandMark from '@/components/BrandMark/BrandMark';
+import MaintenanceBar from '@/components/MaintenanceBar/MaintenanceBar';
 
 import RotatingWord from './RotatingWord';
 import { Link } from '@/i18n/routing';
 import { LEGAL_CONTACT } from '@/lib/config/terms';
 import { contractsRepoUrl, docsUrl, isLocal, isTestnet } from '@/lib/config/network';
+import { useFactoryStatus } from '@/lib/hooks/useFactoryStatus';
 import { useVaultStats } from '@/lib/hooks/useVaultStats';
 import { usePlatformFees } from '@/lib/hooks/usePlatformFees';
 import { useTheme } from '@/lib/theme';
 import { MIN_SEED_USDC } from '@/lib/types/vault';
 import { formatCompactUsd, formatPpm, formatSignedUsd } from '@/lib/utils/format';
-import { buttonClass } from '@/ui/Button/Button';
+import Button, { buttonClass } from '@/ui/Button/Button';
 
 import { PricingDiagram, StopDiagram } from './Diagrams';
 import { CHECKPOINT_HOURS, CONFIRM_MINUTES, GRACE_HOURS } from './facts';
@@ -70,10 +72,12 @@ const Stats: React.FC<{ tvl: number | null; count: number | null; earned: number
  */
 const Landing: React.FC<{ fontClassName: string }> = ({ fontClassName }) => {
   const t = useTranslations('Landing');
+  const ta = useTranslations('App');
   const { icon } = useTheme();
   // Our vaults' figures through lib/data (the indexer's one `vaults` answer, else the direct reads), like every list.
   const { stats: allStats, isLoading, isDeployed } = useVaultStats();
   const fees = usePlatformFees();
+  const { creationPaused } = useFactoryStatus();
 
   const ourListed = useMemo(
     () => allStats.filter((vault) => vault.mode !== 'hyperliquid' && !vault.testCase),
@@ -129,6 +133,7 @@ const Landing: React.FC<{ fontClassName: string }> = ({ fontClassName }) => {
             {t('openApp')}
           </Link>
         </div>
+        <MaintenanceBar />
       </header>
 
       <section
@@ -321,6 +326,15 @@ const Landing: React.FC<{ fontClassName: string }> = ({ fontClassName }) => {
               >
                 {t('close.seeVault')}
               </Link>
+            ) : creationPaused ? (
+              <Button
+                theme="secondary"
+                className={styles.large}
+                disabled
+                title={ta('creationPaused')}
+              >
+                {t('close.create')}
+              </Button>
             ) : (
               <Link
                 href="/create"
@@ -330,6 +344,7 @@ const Landing: React.FC<{ fontClassName: string }> = ({ fontClassName }) => {
               </Link>
             )}
           </div>
+          {creationPaused && !byTvl[0] ? <p className={styles.paused}>{ta('creationPaused')}.</p> : null}
         </section>
       </div>
 
