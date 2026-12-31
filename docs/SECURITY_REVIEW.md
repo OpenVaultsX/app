@@ -1541,3 +1541,56 @@ VaultMath 3,073; `src` 6,445 → 6,124 lines (OpenVaultBase 1,032 → 940, OpenV
 | 0x19fb1edc…22dd83 | PASS (runs: 128, calls: 7680, reverts: 39) | PASS (runs: 128, calls: 7680, reverts: 0) |
 | 0x42 | PASS (runs: 128, calls: 7680, reverts: 46) | PASS (runs: 128, calls: 7680, reverts: 0) |
 | 0x1234 | PASS (runs: 128, calls: 7680, reverts: 75) | PASS (runs: 128, calls: 7680, reverts: 0) |
+
+### Review 14 (2026-12-31)
+
+Review 14 ran on `303c107` (swing pricing). Its PoCs are `test/review14/R14_AgentHeadList.t.sol` and
+`test/review14/R14_CostGap.t.sol`; the owner's decisions and the fixes:
+
+| # | Finding | Fix | Test |
+|---|---|---|---|
+| R14-1 (High) | **Agent mode: the closing rounds reduced only the perps the FIRST unpaid withdrawal listed, and the leaver picked that list.** `_checkMarkets` asked only that one listed perp hold a position. A small leaver listing a small held market made every round cut that market alone (to a 25 USD remnant in the PoC), was never paid, blocked everyone behind them (FIFO), and after WITHDRAWAL_GRACE anyone fired the overdue stop on a vault whose HYPE position could have paid the queue many times over. | Each round reduces the list of the call that sends it. `processWithdrawal(id, markets)` takes the list from its caller (anyone; the site lists the vault's open positions, largest first, `useCloseList`), checked as a withdrawal's list is (R11-1: at most 10, sorted, perps HyperCore knows); a withdrawal's own list serves its own call's round only, so `_marketsOf` is gone. When a round is due, a call whose list holds no position while the vault holds perps is refused (`NothingToClose`, `CoreValuation.perpNotional`): it would only spend the round's window. No completeness proof, no new machinery: a leaver's partial list cannot block others, since anyone sends the next round with a full list, and the overdue stop cannot be reached on a vault with closable positions while someone keeps sending rounds. | `R14_AgentHeadList.test_R14_1_anyonesFullListPaysTheQueue` (Alice lists TEST alone; anyone's rounds with HYPE and TEST pay her and Bob; TEST keeps over half its size; the stop reverts `EmergencyConditionNotMet` a day later), `test_R14_1_listWithoutPositionIsRefusedWhenARoundIsDue` |
+| R14-2 (Low) | **The perps an Agent-mode list leaves out are charged the platform's default band, not their market's.** With HYPE at 500 bps, a leaver who lists only TEST pays 200 bps on her HYPE slice: 294 USDC less to the stayers on a 9,812 USDC slice. | Accepted as the API-vault residual (the key is trusted; the gap is bounded by `MAX_CLOSE_BPS` less the default, and anyone's round still closes the unlisted market for her). Documented here and in PARAMETERS. | `test_R14_2_unlistedSliceChargedDefaultBand_residual` (asserts the residual as it is) |
+| R14-3 (Info) | A round's close that fills at the band edge is covered by the charge (measurement). | Unchanged. | `R14_CostGap.test_R14_3_bandEdgeFillIsCoveredByCharge` |
+| R14-4 (Medium) | **A fall of the market between the request and the payment was the stayers'.** The claim was fixed at the request's price; when the landing block's book was past the band (no fill) and the market stayed down, the next round closed at the new price and the fixed claim was senior: Bob lost 1,486 USDC where his share of the fall was 850. | Every vault: the leaver is paid the lesser of the fixed amount and `shares × P_live − the same charge` at payment (`VaultMath.payout`; `Withdrawal.charge` stored; `_payInOrder(id, limit, price)`). `P_live` is the share price at the mark of the paying call (`withdraw` and `deposit` take it from their own walk, `processWithdrawal` reads `_priceAt(core)` once HyperEVM holds the head's fixed amount; the walk that prices an exit does not fit a small block beside a round's chunk, M9). Paid in the request's own call, nothing changes (`P_live ≥ P_out`). What the leaver does not get stays with the holders; the claim counts as settled in full (`totalOwed`, `cumPaid`), the record's `assets` shows what was paid. After a stop the fixed amounts are paid (`FIXED_AMOUNT`). Gaming: the leaver cannot gain (a minimum); the payer cannot choose the moment to her harm beyond the market's own move, since payment happens in the first call that finds the cash and rounds are permissionless; a one-block mark push at that call lowers her payment by the push, the exposure a holder's share price already has (H11, the mark within HyperCore's own bounds). A deposit in the paying call does not raise the price (the deposit is priced before its USDC arrives). Because `P_live` deducts the fixed claim and spreads the fall over the shares left, a leaver bears a little more than her pre-request share of it (the PoC: 1,701 USDC on a share of 1,486; Bob loses 850, exactly his share); the difference stays with the stayers. | `test_R14_4_fallingMarketDuringRoundsIsBorneByTheLeaver` (paid 7,227 of 8,928 fixed; Bob's loss no more than had she stayed), `test_R14_4_risingMarketPaysTheFixedAmount`; `R13_SwingPricing.test_R13_1_hindsightTouchChangesNothing` rewritten (the touch changes nothing; the fall is hers); `H3_RogueClone` (the clone's leader is now paid what the clone is worth once the junk is gone, not the claim fixed on it) |
+| R14-5 (Low) | **A 15 USD claim closed the 10 USD minimum of every market.** A strict vault on 16 perps with its margin in use: every slice under the minimum was grown, 160 USD closed for a 14 USD claim, repeatable by anyone with 15 USD of shares each credit window. | Slices grow to the minimum only until what the round's orders are estimated to free covers the shortfall: `CloseArgs.need` (the shortfall, `totalOwed − free`) is taken down by each order's estimate (a perp's notional over its position's leverage, a sale's notional; `CoreOrders._free`), a slice under the minimum is dropped once it is 0, slices at or over the minimum go as before. A strict round carries what is left in `RoundWalk.need` (uint64, the walk's one slot) across its calls; the stop passes the maximum and closes everything as before. | `test_R14_5_grownClosesStopAtTheNeed` (a 9.3 USD shortfall: 50 USD closed, 5 grown orders, not 160; paid) |
+
+**Other changes with it**: the `Withdrawal` struct gains `charge` (ABI, site types synced); `processWithdrawal`'s
+signature changed in `IOpenVaultCore`, every test, the handlers, the site (`useVaultActions`, `useWithdrawFlow`,
+`WithdrawalsPanel`, `MoneyPanel`, `addGasAndFinish`), the e2e and parity scripts; `_settleQueue` takes a `Settle`
+struct and reads HyperCore's free USDC and account value once per call (`_freeCash(coreFree)`, `_priceAt(core)`), so
+the first `processWithdrawal` of a chunked strict round still fits a small block (M9: 2.46M of 2.5M with the price
+read). Campaign handlers: the Agent handler checks each payment against `min(settled, burned × price before the call −
+charge)` (`_readPayouts`) and books what the leaver did not get as the stayers' allowed gain; the strict handler the
+same in `_onPaid` (`c.priceBefore`), and its ledger allows `received ≤ owed when made` for a paid record whose
+`assets` shows what it got. `Rehearsal.test_noHypeOnCore_payoutWaitsForFundCoreGas`: the leaver's part of the new-
+account fee stays on HyperEVM and is distributed by the first call after the stop.
+
+**Residuals**: R14-2 above. The payment's price is the share price at the mark, not the exit side (`P_out`); the
+difference (the mark/oracle gap on held perps, `gapDown`) can only pay the leaver more, never above the fixed amount.
+The freed-margin estimate ignores unrealised PnL (a position in loss frees less than notional / leverage), so a round
+on such positions may stop growing a little early and the next window sends another; a round still grows at least one
+slice while the shortfall is not covered, so liveness is kept.
+
+**Checks at the end**: `forge fmt --check` clean; default suite 559 passed, 0 failed (95 suites), campaigns at
+32 × 40 both PASS; sizes (runtime B): OpenVault 23,617, OpenVaultOps 24,246 (330 B left), OpenVaultQueue 21,808,
+OpenVaultHolders 21,345, OpenVaultStop 22,447, VaultFactory 17,026; CoreOrders 12,954, CoreValuation 15,112,
+VaultMath 3,073; `src` 6,124 → 6,240 lines. `npm run contracts:sync` (twice); web `tsc`, `eslint`, `prettier
+--check`, `vitest` 742 passed, `design:check`, `next build --webpack`; anti-slop on the copy (only the pre-existing
+"leverage" tells); privacy scan of the branch diff (no addresses, keys or local paths beyond the public allowlist
+template). The eight ci seeds with `FOUNDRY_PROFILE=ci forge test --match-path
+'test/invariant/{StrictRandomInvariants,VaultInvariants}.t.sol' --match-test invariant_ --fuzz-seed <s>`, each from a
+clean `cache/invariant/failures` (a first pass without the clean between seeds replayed one seed's finding, the record
+of a withdrawal paid in parts after a stop, into the next; the handlers' check fixed, every seed rerun):
+
+| Seed | `invariant_vaultRules` | `invariant_strictRandom` |
+|---|---|---|
+| 0x1 | PASS (runs: 128, calls: 7680, reverts: 10) | PASS (runs: 128, calls: 7680, reverts: 0) |
+| 0x3 | PASS (runs: 128, calls: 7680, reverts: 39) | PASS (runs: 128, calls: 7680, reverts: 0) |
+| 0x77 | PASS (runs: 128, calls: 7680, reverts: 53) | PASS (runs: 128, calls: 7680, reverts: 0) |
+| 0xdead | PASS (runs: 128, calls: 7680, reverts: 57) | PASS (runs: 128, calls: 7680, reverts: 0) |
+| 0xbeef | PASS (runs: 128, calls: 7680, reverts: 16) | PASS (runs: 128, calls: 7680, reverts: 0) |
+| 0x19fb1edc…22dd83 | PASS (runs: 128, calls: 7680, reverts: 7) | PASS (runs: 128, calls: 7680, reverts: 0) |
+| 0x42 | PASS (runs: 128, calls: 7680, reverts: 7) | PASS (runs: 128, calls: 7680, reverts: 0) |
+| 0x1234 | PASS (runs: 128, calls: 7680, reverts: 52) | PASS (runs: 128, calls: 7680, reverts: 0) |
+

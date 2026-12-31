@@ -2225,7 +2225,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "invariant_vaultRules": {
     "file": "test/invariant/VaultInvariants.t.sol",
-    "line": 1403,
+    "line": 1409,
     "sig": "function invariant_vaultRules() public view"
   },
   "invest": {
@@ -9335,7 +9335,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "VaultInvariantTest.invariant_vaultRules": {
     "file": "test/invariant/VaultInvariants.t.sol",
-    "line": 1403,
+    "line": 1409,
     "sig": "function invariant_vaultRules() public view"
   },
   "VaultInvariantTest.test_handlerReachesAClosingWithdrawal": {

@@ -126,15 +126,20 @@ withdraw(shares, minAssets, markets)
   (VaultMath.exit) · paid = b × P_out − charge, below minAssets → revert (Slippage)
   the charge stays with the holders who remain: the realised cost of the closing rounds lands in C as it happens and
   is theirs (the design residual: a round that costs more than the band is theirs too)
-  Withdrawn(id, …, closeNotional = Σ slices, closeFee = charge, price = P_out); O += paid (cumAssets); nothing about
-  the record changes afterwards but `paid`
+  Withdrawn(id, …, closeNotional = Σ slices, closeFee = charge, price = P_out); O += paid (cumAssets); the record
+  keeps shares, price, charge; nothing about it changes afterwards but `paid` and, once paid, `assets` (what it got)
   pay withdrawals strictly in order (payHead, cumPaid) while HyperEVM cash covers them, at most ON_THE_SIDE (3)
-  queued ones before its own (1 when a round goes out in this call) · a closing round when one is due (below; a
-  strict vault's in this call only when its active set fits one call) · ask Core for the free USDC the queue needs
-  (spot minus holds + withdrawable), once per block
-processWithdrawal(id)  — anyone, a block later
-  pays in order up to id (MAX_PER_CALL, 10; ON_THE_SIDE when a round goes out) · a closing round when one is due ·
-  asks Core again for the free USDC the queue needs; a later call pays
+  queued ones before its own (1 when a round goes out in this call), each the lesser of its fixed amount and
+  shares × P_live − charge at the paying call (VaultMath.payout; P_live = A / S, the share price at the mark: the
+  leaver bears a fall since the request as a holder would, never gains from a rise; the difference stays with the
+  holders, the claim counts as settled in full) · a closing round when one is due (below; a strict vault's in this
+  call only when its active set fits one call) · ask Core for the free USDC the queue needs (spot minus holds +
+  withdrawable), once per block
+processWithdrawal(id, markets)  — anyone, a block later
+  pays in order up to id (MAX_PER_CALL, 10; ON_THE_SIDE when a round goes out), at P_live read once HyperEVM holds
+  the head's fixed amount · a closing round when one is due: Agent mode reduces `markets`, the caller's list, checked
+  as a withdrawal's (NothingToClose when none holds a position while perps are open) · asks Core again for the free
+  USDC the queue needs; a later call pays · after a stop the fixed amounts are paid
 closing round (_sendRound, VaultMath.roundFraction, CoreOrders.closeRound / closePerp / closeRest)  — the queue's,
   not a withdrawal's: due when the queue is short (totalOwed > cash + pendingToCore + free Core USDC) and no round
   went out within `coreCreditBlocks` (its orders are landing: the shortfall they leave is not known yet), or a strict
@@ -142,10 +147,12 @@ closing round (_sendRound, VaultMath.roundFraction, CoreOrders.closeRound / clos
   fraction = shortfall / locked, at most 1  (shortfall = totalOwed − free; locked = C − free Core USDC, what closing
   everything would free) · reduce-only IOCs for that fraction of every position and balance, each within its market's
   closing band (VaultFactory.closeBps: the platform's per-market parameter, default `tunables.closeBps`), a slice
-  under the 10 USD minimum grown to it (nothing stays that no order could ever close) · strict: the active set, 8
-  orders per call, the walk kept in `_walk` (fraction, perps, spots) until the last chunk; Agent: the perps the first
-  unpaid withdrawal listed, the tracked tokens, the HyperCore vaults · ClosingRound(caller, fraction, notional, done)
-  · `lastRoundBlock` once out in full
+  under the 10 USD minimum grown to it only while what the round's orders are estimated to free (a perp's notional
+  over its leverage, a sale's notional) has not covered the shortfall (CloseArgs.need; nothing stays that no order
+  could ever close, and a small claim no longer closes the minimum of every market) · strict: the active set, 8
+  orders per call, the walk kept in `_walk` (fraction, perps, spots, need) until the last chunk; Agent: the perps the
+  caller listed (a withdrawal's own list in its own call), the tracked tokens, the HyperCore vaults ·
+  ClosingRound(caller, fraction, notional, done) · `lastRoundBlock` once out in full
   nothing is read back: no payout depends on a fill. A round that did not fill leaves the queue short; the next round
   (a window later) closes again within the same bands
 ```
