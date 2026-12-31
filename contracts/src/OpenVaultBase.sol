@@ -40,8 +40,9 @@ import {
 /// @dev The accounting is one model (ARCHITECTURE.md, "One model"; the formulas in libraries/VaultMath.sol): one asset
 ///      function A = E − R − O + T + C read from one walk per call (`_read`, `_assetsOf`), priced at one of three
 ///      sides (`_valueAt`: the mark, an entrant's, a leaver's), one account of USDC in transit to HyperCore with one
-///      settle point (`_settleAt`), and withdrawals that fix their amount at the exit price, less a fixed closing
-///      charge, once and for all (swing pricing: no payout depends on what an order filled).
+///      settle point (`_settleAt`), and withdrawals paid at fulfilment: queued shares are paid at the exit price of
+///      the call that pays them, less the platform's close fee and, after a closing round, the round fee (no payout
+///      depends on what an order filled).
 abstract contract OpenVaultBase is IOpenVault, ERC20, Initializable, ReentrancyGuard {
     using SafeERC20 for IERC20;
 
@@ -109,8 +110,8 @@ abstract contract OpenVaultBase is IOpenVault, ERC20, Initializable, ReentrancyG
     /// @dev Withdrawals a deposit pays on the side, at most: its own transfers, its walk and the payments' close fee
     ///      to the FeeRouter leave room for two in 2.5M (M9, review 16).
     uint256 internal constant DEPOSIT_SIDE = 2;
-    /// @dev `processWithdrawal` and `distribute` pay at most this many queued withdrawals per call (a deposit or a
-    ///      withdrawal at most ON_THE_SIDE): each payment is a USDC transfer (~50-70k gas with Circle's proxied token),
+    /// @dev `processWithdrawal` pays at most this many queued withdrawals per call (a withdrawal at most ON_THE_SIDE,
+    ///      a deposit DEPOSIT_SIDE): each payment is a USDC transfer (~50-70k gas with Circle's proxied token),
     ///      within a small block (knowledge W9).
     uint256 public constant MAX_PER_CALL = 10;
     /// @dev Fewest blocks a market waits after its last opening order or cancel (or a HIP-3 dex after its last USDC

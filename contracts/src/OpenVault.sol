@@ -30,11 +30,12 @@ import {OpenVaultBase} from "./OpenVaultBase.sol";
 ///         funds leave HyperCore only through this contract, pro rata to shares.
 /// @dev Deployed as an EIP-1167 clone by VaultFactory. Deposits and withdrawals are priced at once from one asset
 ///      function read from HyperCore precompiles (ARCHITECTURE.md, "One model"; the formulas in VaultMath); a
-///      withdrawal closes its share of every position once, at the band its owner chose, and is paid once the USDC is
-///      on HyperEVM. Withdrawals are forwarded to OpenVaultQueue, the leader and trading functions to OpenVaultOps,
-///      the stop, recovery, `prune`, `reactivate`, `approveBuilder` and the leader's changes to what the NAV counts
-///      to OpenVaultStop, and deposits and the distribution after a stop to OpenVaultHolders (all shared by every
-///      vault), by DELEGATECALL; their code is there.
+///      withdrawal locks its shares in a queue that is paid, in request order and in parts, at the exit price of the
+///      call that pays, from the USDC on HyperEVM, closing rounds freeing what the queue is short of. Withdrawals are
+///      forwarded to OpenVaultQueue, the leader and trading functions to OpenVaultOps, the stop, recovery, `prune`,
+///      `reactivate`, `approveBuilder` and the leader's changes to what the NAV counts to OpenVaultStop, and deposits
+///      and the distribution after a stop to OpenVaultHolders (all shared by every vault), by DELEGATECALL; their code
+///      is there.
 contract OpenVault is OpenVaultBase, IOpenVaultCore {
     using SafeERC20 for IERC20;
 
@@ -433,16 +434,14 @@ contract OpenVault is OpenVaultBase, IOpenVaultCore {
         _delegate(STOP);
     }
 
-    /// @notice After a stop anyone pays the holders, in rounds. First it pays the withdrawals requested before the stop
-    ///         at their fixed amounts, in request order (the first unpaid one takes what there is); a call that paid
-    ///         any does not revert even while positions are still open before the first round (it returns 0 instead
-    ///         of `PositionsOpen`). Every call asks HyperCore for its free USDC. Once the last round has reached every
-    ///         holder, a call starts a new round with the USDC on HyperEVM nobody is owed, shared over all shares
-    ///         (`paidPerShare`); the first round waits until nothing above dust (10 USD) is left to close, later ones
-    ///         need at least 10 USDC. Each call pays up to `maxHolders` holders their part of every round so far, less
-    ///         the performance fee on their own gain (paid to the leader and the platform, `DistributionFeePaid`).
-    ///         Shares are not burned. USDC asked for lands a block later, so call again after a call that paid
-    ///         nothing.
+    /// @notice After a stop anyone pays the holders, in rounds. Shares still in the withdrawal queue are paid as any
+    ///         holder's: they are in their owner's balance. Every call asks HyperCore for its free USDC. Once the last
+    ///         round has reached every holder, a call starts a new round with the USDC on HyperEVM nobody is owed,
+    ///         shared over all shares (`paidPerShare`); the first round waits until nothing above dust (10 USD) is left
+    ///         to close, later ones need at least 10 USDC. Each call pays up to `maxHolders` holders their part of
+    ///         every round so far, less the performance fee on their own gain (paid to the leader and the platform,
+    ///         `DistributionFeePaid`). Shares are not burned. USDC asked for lands a block later, so call again after a
+    ///         call that paid nothing.
     function distribute(uint256) external returns (uint256) {
         _delegate(HOLDERS);
     }

@@ -14,14 +14,14 @@ import {OpenVaultBase} from "./OpenVaultBase.sol";
 /// @title OpenVaultQueue
 /// @notice The vault's withdrawals, paid at fulfilment (ERC-7540-style): a withdrawal locks its shares in a queue;
 ///         every call that prices the vault (a deposit, a withdrawal, anyone's `processWithdrawal`) pays the head
-///         of the queue as many shares as the USDC on HyperEVM covers at that call's unit price, the exit price less
-///         the per-share closing charge (each market's closing band + the platform's taker fee + the vault's close
-///         fee on its part of every position; swing pricing: the charge stays with the holders whether or not an
-///         order goes out), burns them and takes the performance fee on them. Nothing is fixed at the request: a
-///         fall or a rise of the vault while shares wait is theirs as any holder's. When the USDC is short, the call
-///         sends a closing round: reduce-only IOCs for the fraction of every position the queue's need beyond the
-///         free USDC is of the HyperCore account, within each market's band, and asks HyperCore for the USDC (a
-///         block later any call pays). OpenVault forwards these calls here by DELEGATECALL, so they run on the
+///         of the queue as many shares as the USDC on HyperEVM covers at that call's exit price, less the platform's
+///         close fee on their part of the positions and, once a closing round went out in the request's block or
+///         later, the round fee the vault keeps for the holders who stay; it burns them and takes the performance
+///         fee on them. Nothing is fixed at the request: a fall or a rise of the vault while shares wait is theirs as
+///         any holder's. When the USDC is short, the call sends a closing round: reduce-only IOCs for the fraction of
+///         every position the queue's need beyond the free USDC (plus ROUND_BUFFER_BPS) is of what closing
+///         everything would free, within each market's closing band, and asks HyperCore for the USDC (a block later
+///         any call pays). OpenVault forwards these calls here by DELEGATECALL, so they run on the
 ///         vault's own storage. Deposits and the distribution after a stop run in OpenVaultHolders (size).
 /// @dev Deployed once and shared by every vault. Kept apart from OpenVault for the 24 KB contract size limit.
 contract OpenVaultQueue is OpenVaultBase {
