@@ -10,8 +10,9 @@ refuses to run while `contracts/deployments/999.json` holds a platform that is n
 redeploy production.
 
 Sections 1–5 are the same steps by hand, the general flow (testnet, a rehearsal). Section 6 is the step-by-step for
-the next mainnet deploy: a new OpenVault implementation with four modules, a new VaultFactory and the first
-ReferralRouter, owned by the Safe, next to the two earlier mainnet factories, whose vaults stay listed on the site.
+a new mainnet factory: a new OpenVault implementation with four modules and a new VaultFactory, owned by the Safe,
+next to the earlier mainnet factories, whose vaults stay listed on the site. Its first paragraph says what the draft
+deploy changes and what in the section is not updated for it yet.
 
 ## 1. Prepare the deployer
 
@@ -69,10 +70,10 @@ npm run build
 ## 4. Treasury
 
 Creation fees (HYPE), the optional platform fee on deposits (USDC) and the platform's performance-fee shares
-accumulate in `FeeRouter`. The deposit fee is off (0) until the owner calls `factory.setPlatformEntryFee(bps)` (max
-100 = 1%); it applies to vaults created after the call. The owner moves the funds:
+accumulate in `FeeRouter`. The deposit fee is off (0) until the owner calls `factory.setPlatformEntryFee(ppm)` (millionths, max
+10000 = 1%); it applies to vaults created after the call. The owner moves the funds:
 `feeRouter.withdrawHype(to, amount)`, `feeRouter.withdraw(token, to, amount)`,
-`feeRouter.redeemVaultShares(vault, shares, minAssets)`.
+`feeRouter.redeemVaultShares(vault, shares, minAssets, markets)` (it queues a withdrawal; `markets` as for `withdraw`).
 
 ## 5. After deploy
 
@@ -85,7 +86,7 @@ accumulate in `FeeRouter`. The deposit fee is off (0) until the owner calls `fac
 - Allow the markets strict vaults may list and set the closing bands of the illiquid ones. `python3 -I
   scripts/allowlist.py mainnet` (or `testnet`) writes `contracts/script/allowlist/<network>.json` (the pairs, the
   HIP-3 dexes and, from the rules' `closeBps` map, `closeBpsAssets` / `closeBpsValues`: a market's closing band where
-  the platform default, 50 bps, is too narrow) and prints what it kept and skipped; review it (spot pairs must be the
+  the platform default, 30 bps, is too narrow) and prints what it kept and skipped; review it (spot pairs must be the
   same coin as their perp: knowledge X15). An EOA owner runs
   `FACTORY=<factory> ALLOWLIST=script/allowlist/mainnet.json DRY_RUN=true forge script script/Allowlist.s.sol` and
   sends the printed calls to the factory (`cast send <factory> <calldata>`; `setCloseBps` calls included). Not with
@@ -104,14 +105,23 @@ ReferralRouter and the VaultProfileRegistry, the old factory's pause) are as bel
 their code: a strict vault there still activates on anyone's first call and has no `draft()` (the site reads it with
 a fallback to false, `useVaultDraft`). The site's create flow must start each public vault (section 6.10).
 
-This deploy needs a new OpenVault implementation (referral codes on deposits, the platform entry fee in millionths,
+**Not yet updated for the draft deploy** (owner to confirm before running it): the rest of this section, the env
+example and the 6.6 checks still describe the deploy at block 55277990 (factory `0xed4B…1e12`, the first
+ReferralRouter and VaultProfileRegistry). The platform live since 31 December 2026 (block 55384611) has the FeeRouter
+`0x538e…c607`, ReferralRouter `0xee17…e163`, VaultProfileRegistry `0xc52A…c0b1` and VaultAccountFactory `0x0a95…6284`
+(`README.md`, "Deployed on HyperEVM mainnet"), while `deploy/mainnet.env.example` still names the FeeRouter
+`0x7b49…6822`, the VaultAccountFactory `0x90B9…86e8`, `REFERRAL_ROUTER=0x0` (a new router) and only the first two
+factories in `OLD_FACTORY`, and `Deploy.s.sol` always deploys a new VaultProfileRegistry (no variable to reuse one).
+The block-55277990 deploy, for reference:
+
+This deploy needed a new OpenVault implementation (referral codes on deposits, the platform entry fee in millionths,
 the trading fee on public vaults' market orders), four modules (OpenVaultHolders is new) and relinked libraries, so a
 new VaultFactory (its `implementation` is immutable), the first ReferralRouter and the first VaultProfileRegistry
 (one profile store for the vaults of every factory, this one and the two earlier ones; it replaces the per-factory
 VaultProfiles, whose profiles are imported in 6.9). FeeRouter is reused from the current platform (deployed 2026-12-26, `contracts/deployments/999.json`): the treasury
-stays in one place. Swing pricing changes `FeeRouter.redeemVaultShares` (no band argument) and Model A `VaultAccount`
-(R10-14: `withdraw` and `collect` clear `pendingTarget`), so the next deploy needs a new FeeRouter and a new
-VaultAccountFactory (its implementation is immutable); depositors' accounts in Hyperliquid's own vaults made through the
+stays in one place. `FeeRouter.redeemVaultShares` changed (the band argument gave way to `markets`) and so did
+`VaultAccount` (R10-14: `withdraw` and `collect` clear `pendingTarget`), so the 31 December deploy took a new FeeRouter and a
+new VaultAccountFactory (its implementation is immutable); depositors' accounts in Hyperliquid's own vaults made through the
 old factory stay where they are and keep working, new ones go through the new factory.
 
 | Contract                                         | Action                                | Owner        |
@@ -269,8 +279,8 @@ RR=$(jq -r .referralRouter deployments/999.json)
 cast call $RR "owner()(address)" $R                     # == SAFE
 cast call $RR "referralDuration()(uint32)" $R; cast call $RR "refereeDiscount()(uint32)" $R   # == the env's days × 86400
 cast call $RR "isFactory(address)(bool)" $F $R          # false until the owner-calls batch runs, then true
-cast call $F "tunables()((uint32,uint16,uint16,uint32,uint32,uint16,uint16))" $R   # (10000000, 5, 300, 30, 15552000, 10, 1)
-cast call $F "limits()((uint16,uint16,uint16,uint16,uint16,uint16,uint256))" $R
+cast call $F "tunables()((uint32,uint16,uint32,uint16,uint16,uint16))" $R   # (10000000, 5, 15552000, 10, 1, 30)
+cast call $F "limits()((uint16,uint16,uint16,uint16,uint16,uint256))" $R      # (5000, 100, 100, 200, 0, 100000000)
 cast call $F "creationPaused()(bool)" $R                # false
 I=$(jq -r .implementation deployments/999.json)
 cast call $I "OPS()(address)" $R; cast call $I "QUEUE()(address)" $R; cast call $I "STOP()(address)" $R   # == detail
@@ -301,7 +311,7 @@ cast call 0x90B9a305c94f06B6FbA9924DD535952ac94886e8 "owner()(address)" $R   # =
    (`0xcDe30BcF5B73AF929A0A34a5f897aeC477852CfF` of the first factory, `0xe642F9b4e35c97E032bc0e8d0b7F75777Bc3e0ce`
    of the current one; the import of 6.9 reads them), `setCreationPaused(true)` on each factory of `OLD_FACTORY`
    that `OWNER` owns; `setTunables` with raw calldata when non-default tunables were set (the description field
-   lists the five values); `setBuilder` when the builder comes after the deploy. Each call was tried as its owner
+   lists the six values); `setBuilder` when the builder comes after the deploy. Each call was tried as its owner
    in the script's simulation. Nobody can create a vault on the new factory before this batch runs, so execute it
    right after the allowlist. `deployments/safe/999-owner-calls-<owner>.json`, one per other owner: the
    `setCreationPaused(true)` of an `OLD_FACTORY` that another Safe owns (the first mainnet factory), loaded in that

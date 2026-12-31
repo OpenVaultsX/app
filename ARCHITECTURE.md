@@ -35,11 +35,11 @@ here talks to Elysium.
 | `OpenVaultQueue` | The withdrawal queue (`withdraw`, `processWithdrawal`): a withdrawal locks its shares and is paid in request order by every pricing call at the exit price of the paying call, less the platform's close fee on its part of the positions and, once a round went out for it, the round fee the vault keeps; the performance fee's shares (leader, platform, the holder's referrer) move with each payment. Also `withdrawFromCore` and `moveUsdc`, which share its bridge code (moved here from `OpenVaultOps` for the size limit). |
 | `OpenVaultOps` | Leader and trading functions (`activate` and a draft's `start` too); a strict vault's `placeOrder` charges the platform's trading fee on a market order (the factory's `tunables().platformTradeFeeBps`), paid by the leader alone in their own shares at the withdrawal price, moved to the FeeRouter (and the leader referrer) in the same call: nothing leaves the vault, the other holders' price does not move. |
 | `OpenVaultStop` | The leader's changes to what the NAV counts (`addPerpDex`, `trackSpot`, `trackCoreVault` and their reverse), the emergency stop (`triggerEmergency`, `emergencyClose`, `revokeAgent`), `recover`, `prune`, `reactivate`, `approveBuilder`. |
-| `OpenVaultHolders` | Deposits (`deposit`, `depositWithPermit`, with or without a referral code; a deposit mints its shares at once and also pays a few waiting withdrawals, `ON_THE_SIDE` 3, with the USDC it brings), the distribution after a stop (`distribute`), `claimHeld`, `checkpoint`. The four modules are deployed once and shared by every vault, and run on the calling vault's storage. All five contracts inherit `OpenVaultBase` (all storage and shared helpers) and declare no storage of their own. The split keeps each under the 24 KB limit. |
+| `OpenVaultHolders` | Deposits (`deposit`, `depositWithPermit`, with or without a referral code; a deposit mints its shares at once and also pays a few waiting withdrawals, `DEPOSIT_SIDE` 2, with the USDC it brings), the distribution after a stop (`distribute`), `claimHeld`, `checkpoint`. The four modules are deployed once and shared by every vault, and run on the calling vault's storage. All five contracts inherit `OpenVaultBase` (all storage and shared helpers) and declare no storage of their own. The split keeps each under the 24 KB limit. |
 | `CoreRecovery` | External library: `recover(kind, args)` brings money back from places on the vault's own HyperCore account that the NAV does not count (untracked Hyperliquid vault, HIP-3 dex, staking, sub-account, lending, account mode, a sub-account's HIP-3 dex). |
-| `CoreValuation` | External library: lists a strict vault's markets (`listMarkets`, at creation and for a draft) and values the HyperCore account (spot USDC, perp account value per dex, tracked spot at the same coin's perp oracle, HLP/vault equity, minus USDC owed to HyperCore lending) and the notional a withdrawal's share of positions would close. |
-| `CoreOrders` | External library: closes a fraction of a perp position (reduce-only IOC priced off the worse of oracle and mark) and of tracked spot and HyperCore vault balances, for `withdraw`, `processWithdrawal`, `closeFor` and `emergencyClose`, and sells untracked spot tokens after a stop (`sellUntrackedSpot`); oracle price-band check; HyperCore tick rounding. |
-| `VaultFactory` | Validates params (caps include `MAX_PRICE_BAND_BPS` 2%, `MAX_LOCKUP` 7 days, `MAX_LIQUIDITY_BUFFER_BPS` 20%; a strict vault's exposure cap from `MIN_EXPOSURE_BPS` 1x to `NO_EXPOSURE_CAP_BPS` 50x, which means no cap; no cap on the length of a strict market list; when the clone initializes, and at each `listMarkets` of a draft, each strict perp market is read with `perpAssetInfo`, so an unknown id reverts), takes the creation fee in HYPE, clones and initializes vaults. Owner (multisig) sets platform settings for new vaults, including the strict-mode spot allowlist (`setSpotMarket`), and the platform parameters every vault reads live (`setTunables`: smallest withdrawal, taker fee, widest closing band, wait between closing rounds, longest trading-key validity, HyperCore credit window), each within bounds fixed in the factory. |
+| `CoreValuation` | External library: lists a strict vault's markets (`listMarkets`, at creation and for a draft) and values the HyperCore account (spot USDC, perp account value per dex, tracked spot at the same coin's perp oracle, HLP/vault equity, minus USDC owed to HyperCore lending), the positions and tracked balances a payment's fees are charged on, and the tracked balances no order can sell. |
+| `CoreOrders` | External library: closes a fraction of a perp position (reduce-only IOC priced off the worse of oracle and mark) and of tracked spot and HyperCore vault balances, for the closing rounds of `withdraw` and `processWithdrawal`, the stop and `emergencyClose`, and sells untracked spot tokens after a stop (`sellUntrackedSpot`); oracle price-band check; HyperCore tick rounding. |
+| `VaultFactory` | Validates params (caps include `MAX_PRICE_BAND_BPS` 2%, `MAX_LOCKUP` 7 days, `MAX_LIQUIDITY_BUFFER_BPS` 20%; a strict vault's exposure cap from `MIN_EXPOSURE_BPS` 1x to `NO_EXPOSURE_CAP_BPS` 50x, which means no cap; no cap on the length of a strict market list; when the clone initializes, and at each `listMarkets` of a draft, each strict perp market is read with `perpAssetInfo`, so an unknown id reverts), takes the creation fee in HYPE, clones and initializes vaults. Owner (multisig) sets platform settings for new vaults, including the strict-mode spot allowlist (`setSpotMarket`), and the platform parameters every vault reads live (`setTunables`: smallest deposit or withdrawal, the round fee's taker rate, longest trading-key validity, HyperCore credit window, the trading fee on public vaults' market orders, the default closing band; `setCloseBps` per market), each within bounds fixed in the factory (`docs/PARAMETERS.md` section 2a). |
 | `FeeRouter` | Platform treasury: holds HYPE creation fees, the optional USDC fee on deposits (`setPlatformEntryFee`, in millionths, new vaults only, max 1%) and performance-fee shares, each less the referrer's part. Only the owner withdraws (`withdrawHype`, `withdraw`, `redeemVaultShares`). |
 | `ReferralRouter` | Referral codes (anyone registers one, first come first served, one per address), each address's referrer for a term (set by the user, or by a vault from the code passed with a deposit; vaults are registered by allowed factories), and the USDC/HYPE owed to code owners, credited by vaults and the factory when a platform fee is paid and claimed at will. The owner allowlists factories and sets the binding term and the referee's fee-free period (`setReferralTerms`). Reference: `gitbook/reference/contracts/ReferralRouter.md`. |
 | `VaultAccountFactory`, `VaultAccount` | One personal HyperCore account per user for depositing into Hyperliquid's own vaults. The first deposit creates the account and only arrives (HyperCore refuses actions from an account created in the same block); anyone calls `investPending()` from the next block to put it into the vault the owner chose. Later deposits go in at once. The exit takes three calls: the owner's `withdraw` (out of the vault; HyperCore runs a vault transfer seconds after the block, behind every other action, knowledge W8), the owner's `collect` once the money shows on HyperCore (perp to spot to HyperEVM), and anyone's `claim` (to the owner's wallet). |
@@ -83,7 +83,7 @@ deposit(assets, maxPrice) or depositWithPermit(assets, maxPrice, deadline, v, r,
   the deposit sets the depositor's referrer in the router if they have none · shares minted at once for the rest
   after the entry fee, priced as if the fee were already in the vault (it goes only to holders already in)
   depositor's lockedUntil = now + lockupSeconds (if set) · depositBlock = this block
-  the USDC pays a few waiting withdrawals first (ON_THE_SIDE, 3), HyperCore is asked for what the queue still needs
+  the USDC pays a few waiting withdrawals first (DEPOSIT_SIDE, 2), HyperCore is asked for what the queue still needs
   (the USDC the closing rounds freed), then the rest goes to the vault's Core perp account,
   except liquidityBufferBps of the NAV kept on HyperEVM; one send at a time (none before `pendingToCoreUntil` of the
   last, none under 10 USDC, none within `coreCreditBlocks` of USDC leaving HyperCore): the rest stays on HyperEVM
@@ -92,15 +92,14 @@ deposit(assets, maxPrice) or depositWithPermit(assets, maxPrice, deadline, v, r,
 (`CoreValuation.read` → `VaultMath`, where every formula lives; `vectors/vault-math.json` are its golden vectors):
 
 ```
-A      = E − R − O + T + C        E: USDC on HyperEVM; R: unclaimed payouts + distributionOwed; O: unpaid withdrawals;
-                                  T: USDC sent to HyperCore it does not show yet; C: the HyperCore account at the mark
+A      = E − R + T + C            E: USDC on HyperEVM; R: unclaimed payouts + distributionOwed; T: USDC sent to
+                                  HyperCore it does not show yet; C: the HyperCore account at the mark (queued
+                                  shares stay in S and own their part of A until paid)
 P      = A / S                    sharePrice, order sizing, the liquidity buffer
 P_in   = (A + G⁺) / S             a deposit (held perps at the side worth more)
 P_out  = (A − G⁻ − U) / S         a withdrawal (the side worth less, without the token value no order can sell)
 checkpoint at P_out, drawdown sighting at P_in; VaultInsolvent when A − G⁻ − U ≤ 0 (neither side trades)
 ```
-`coreValue` subtracts USDC the vault owes HyperCore lending (`borrowLendUserState`, read with a fixed 30k gas
-allowance; a failing read means no debt).
 `coreValue` subtracts USDC the vault owes HyperCore lending (`borrowLendUserState`, read with a fixed 30k gas
 allowance; a failing read means no debt).
 A failed precompile read reverts — never zero (except a tracked spot token's oracle, read with a fixed gas allowance:
@@ -179,7 +178,7 @@ owed: what unpaid withdrawals still need beyond the USDC on HyperEVM, plus the o
 the credit window's earlier opening orders the positions do not show yet, must stay free on HyperCore (a funds
 request of the block changes nothing: what it takes off HyperCore is the queue's own). Closing orders are never
 refused. Any `processWithdrawal` asks HyperCore for the queue's USDC; it lands a block later. The leader's orders
-are never recorded against a withdrawal: no payout reads a fill (swing pricing, section 3).
+are never recorded against a withdrawal: no payout reads a fill (pay at fulfilment, section 3).
 
 Strict mode (site: "Public vault", rules on-chain) is the main mode and the create form's default; Agent mode is
 shown as "API vault", only for depositors who trust the leader or the leader's own money.
@@ -196,8 +195,8 @@ shown as "API vault", only for depositors who trust the leader or the leader's o
   takes the walks past 32 assets (`MAX_WALKED`, review 18). Then it sends the order via CoreWriter
   (delayed a few seconds). A HIP-3 order also needs the mark within `priceBandBps` of the oracle (MarkOffOracle).
 - Only Strict mode keeps a market list (the whitelist), chosen at creation and, while the vault is a draft, added to by
-  the leader's `listMarkets` (several transactions, each a small block: the creation alone fits about 30 perps, and
-  MetaMask and Rabby refuse HyperCore's big-block switch); fixed for good at the leader's `start`, before which nobody
+  the leader's `listMarkets` (several transactions, each within a small block, so no wallet needs HyperCore's
+  big-block switch, which MetaMask and Rabby refuse to sign); fixed for good at the leader's `start`, before which nobody
   else can hold a share: validator-operated perps, and spot pairs the factory allows (`VaultFactory.setSpotMarket`). Each spot pair is mapped to the perp of the same coin; its orders are banded by that perp's oracle and its token is valued at that oracle only (no spot-book price). HIP-3 perps only of dexes the platform allows (`VaultFactory.setHip3Dex`, USDC collateral): their dex then counts in the NAV; orders are banded by the mark and the mark by the deployer's oracle (`CoreOrders.requireInHip3Band`); `moveDexUsdc` (leader or trading key) moves margin between the main dex and the HIP-3 dex, any amount (the platform's dex allowlist is the guard); payouts sweep a dex's free USDC back (`_sweepDexes`). The deployer can still halt a market and settle at its mark (knowledge H3): trust in the deployer remains. Agent mode trades anything.
 
 ### 5. Emergency stop
@@ -216,9 +215,8 @@ Agent-mode vault's listed ones, tracked spot, HyperCore vault balances) at a 0.5
 Afterwards anyone may `emergencyClose(markets)` what did not fill (once a minute per market, band widening 0.5% an
 hour up to 5%; from a day after the stop priced off the mark alone), `emergencyCancel`, `withdrawFromCore` and
 `sellUntrackedSpot(token, spotIndex)` (25% per step under the highest spot price seen for it; from a day after the stop
-tracked tokens too). `addPerpDex`, `trackSpot` and `trackCoreVault` are refused. Withdrawals requested before the stop
-are paid at their fixed amounts, in order; the head of the queue takes a partial payment when that is all HyperEVM
-holds. `distribute(maxHolders)` pays in rounds: a round starts when the last one has gone through the holder list (the
+tracked tokens too). `addPerpDex`, `trackSpot` and `trackCoreVault` are refused. Nothing is paid through the queue
+after a stop: shares still in it are paid by the distribution as any holder's. `distribute(maxHolders)` pays in rounds: a round starts when the last one has gone through the holder list (the
 first only once dust, < 10 USD per dex, spot token and HyperCore vault, is all that is left); every call asks
 HyperCore for
 its free USDC (`_requestFunds`; a HIP-3 dex sweep is not counted as asked for) and shares the USDC on HyperEVM that
@@ -245,7 +243,7 @@ netted between holders or skipped through the leader. See `docs/knowledge/perfor
 | Leader | trade (key or strict orders), move USDC between Core and HyperEVM, rotate key, track HLP, close the vault | withdraw depositors' funds, drop below min share (checked on the shares left after the leader's withdrawal or transfer, and on the supply after each deposit), leave a stopped vault at another price than everyone else, reuse a key address |
 | API key | trade any market at any price, move funds between the account's dexes and spot, deposit the account into any Hyperliquid vault, stake HYPE, supply to lending, change the account mode | withdraw, transfer to another address, add keys |
 | Platform owner | change settings for **new** vaults, change the live platform parameters (`setTunables`) within the factory's fixed bounds, withdraw FeeRouter funds | change an existing vault's terms (no upgrade path, no admin on vaults) |
-| Anyone | `activate` (an API vault; a public vault only by its leader's `start`), process withdrawals (chunks, resolutions, payments), checkpoint, trigger the stop when conditions hold, `emergencyClose`, `distribute`, `revokeAgent`, `sellUntrackedSpot`, `reactivate` a listed perp with a position or a listed token with ≥ 10 USD off the tracked list, `approveBuilder` at a rate no higher than the vault's (a raise is the leader's), `recover` money the key moved within the account, `VaultAccount.investPending` | anything else |
+| Anyone | `activate` (an API vault; a public vault only by its leader's `start`), process withdrawals (closing rounds and their chunks, payments), checkpoint, trigger the stop when conditions hold, `emergencyClose`, `distribute`, `revokeAgent`, `sellUntrackedSpot`, `reactivate` a listed perp with a position or a listed token with ≥ 10 USD off the tracked list, `approveBuilder` at a rate no higher than the vault's (a raise is the leader's), `recover` money the key moved within the account, `VaultAccount.investPending` | anything else |
 
 Agent mode is trust-based. The key can move money out of the account by trading against the leader: buying a
 token the leader created, or trading a thin market against the leader's other account. The contract cannot limit

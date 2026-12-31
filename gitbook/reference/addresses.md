@@ -20,4 +20,4 @@ HyperEVM mainnet (chain 999), deployed on 31 December 2026 from `main` (block 55
 | CoreRecovery (library)        | [`0xB6A8D0C8e908A52E965a8b511100F01960C3056d`](https://repo.sourcify.dev/999/0xB6A8D0C8e908A52E965a8b511100F01960C3056d) | recovery                                         |
 | VaultMath (library)           | [`0x8081Ae1aC3907A4d75aee726839184006a14b543`](https://repo.sourcify.dev/999/0x8081Ae1aC3907A4d75aee726839184006a14b543) | the vault's formulas                             |
 
-Every vault is a clone of the OpenVault implementation, created by VaultFactory; `VaultFactory.isVault(address)` says whether an address is one of them. A vault's Hyperliquid account has the same address as its contract. Vaults of the two earlier factories (24 and 26 December 2026) stay listed on the site and keep their own code.
+Every vault is a clone of the OpenVault implementation, created by VaultFactory; `VaultFactory.isVault(address)` says whether an address is one of them. A vault's Hyperliquid account has the same address as its contract. Vaults of the three earlier factories stay listed on the site and keep their own code.
