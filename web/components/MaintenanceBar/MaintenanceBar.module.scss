@@ -1,0 +1,13 @@
+@use '@/styles/variables';
+
+// One sentence on a desktop line; on a phone it wraps instead of being cut, so the bar grows past the notice
+// height the shell counts with (the terminal's full-height grid is a desktop layout).
+.bar {
+  @media (max-width: 899px) {
+    height: auto;
+    min-height: 32px;
+    padding-block: variables.$space2;
+    line-height: 1.35;
+    white-space: normal;
+  }
+}

@@ -362,6 +362,13 @@ $letterRhythm: (7.3s, -1.2s), (9.1s, -5.6s), (6.4s, -3.1s), (8.2s, -7.4s), (10.3
   margin-top: 30px;
 }
 
+// Why the create button above is disabled (the factory's creationPaused).
+.paused {
+  margin-top: variables.$space3;
+  color: variables.$textMuted;
+  font-size: variables.$textSizeS;
+}
+
 .heroStats {
   display: grid;
   grid-template-columns: repeat(3, auto);

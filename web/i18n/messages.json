@@ -2672,6 +2672,8 @@
       "compare": "Compare",
       "compareSaved": "Compare",
       "terminal": "Terminal",
+      "maintenance": "Maintenance: new vaults can't be created right now. Existing vaults work as usual: deposits, withdrawals and trading.",
+      "creationPaused": "Vault creation is paused for maintenance",
       "sync": {
         "syncing": "Syncing with HyperEVM and Hyperliquid…",
         "viaIndexer": "Synced via indexer {ago}",
