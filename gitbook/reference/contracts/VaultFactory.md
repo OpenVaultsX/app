@@ -62,9 +62,9 @@ Source: `src/VaultFactory.sol:37`
 | `MAX_MAX_TRADER_TTL` | `uint32` | — |
 | `MIN_CORE_CREDIT_BLOCKS` | `uint16` | Blocks an action or a USDC credit may take to show on HyperCore: at least 5 (5 s of small blocks, above the 0.35-0.43 s measured for a credit, X2, and "a few seconds" for actions, W5); at most 60 (a minute), since the same window delays every withdrawal after a deposit and every redeploy after a funds request. Default 10. |
 | `MAX_CORE_CREDIT_BLOCKS` | `uint16` | — |
-| `MAX_TAKER_FEE_BPS` | `uint16` | Strict mode: highest platform fee on a market order's notional (0.1%), on top of Hyperliquid's own fees and in place of the builder fee API vaults pay (knowledge V10: at most 0.1% on perps there too). Default from the deploy (1 = 0.01%). |
-| `MAX_PLATFORM_TRADE_FEE_BPS` | `uint16` | — |
-| `MIN_CLOSE_BPS` | `uint16` | Closing band of a market (`closeBps`, the default in `tunables`): the price band of a closing round's reduce-only IOCs on it, nothing else. At least 10 bps (a close at the touch still fills on a liquid book); at most the emergency band's widest (5%). Default 30. |
+| `MAX_TAKER_FEE_BPS` | `uint16` | Bound of `tunables.takerFeeBps` (the round fee rate). Default 5. |
+| `MAX_PLATFORM_TRADE_FEE_BPS` | `uint16` | Strict mode: highest platform fee on a market order's notional (0.1%), on top of Hyperliquid's own fees and in place of the builder fee API vaults pay (knowledge V10: at most 0.1% on perps there too). Default from the deploy (1 = 0.01%). |
+| `MIN_CLOSE_BPS` | `uint16` | Closing band of a market (`closeBps`, the default in `tunables`): the price band of a closing round's reduce-only IOCs on it; no payment is charged by it. At least 10 bps (a close at the touch still fills on a liquid book); at most the emergency band's widest (5%). Default 30. |
 | `MAX_CLOSE_BPS` | `uint16` | — |
 | `implementation` | `address` | — |
 | `usdc` | `address` | — |

@@ -145,7 +145,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "_delegate": {
     "file": "src/OpenVault.sol",
-    "line": 580,
+    "line": 579,
     "sig": "function _delegate(address module) private"
   },
   "_deployIdle": {
@@ -590,7 +590,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "activeMarkets": {
     "file": "src/OpenVault.sol",
-    "line": 546,
+    "line": 545,
     "sig": "function activeMarkets(uint32 asset) external view returns (uint32[] memory, AssetState memory)"
   },
   "ActiveMarketsTest": {
@@ -1450,7 +1450,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "draft": {
     "file": "src/OpenVault.sol",
-    "line": 525,
+    "line": 524,
     "sig": "function draft() external view returns (bool)"
   },
   "DraftVaultTest": {
@@ -2240,7 +2240,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "holderCount": {
     "file": "src/OpenVault.sol",
-    "line": 531,
+    "line": 530,
     "sig": "function holderCount() external view returns (uint256)"
   },
   "HypePort": {
@@ -2395,7 +2395,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "lists": {
     "file": "src/OpenVault.sol",
-    "line": 541,
+    "line": 540,
     "sig": "function lists() external view returns (uint32[] memory, uint32[] memory, TrackedSpot[] memory, address[] memory)"
   },
   "lockedShares": {
@@ -2560,7 +2560,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "netAssets": {
     "file": "src/OpenVault.sol",
-    "line": 497,
+    "line": 496,
     "sig": "function netAssets() external view returns (int256)"
   },
   "nextWithdrawalId": {
@@ -2590,232 +2590,232 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "openRound": {
     "file": "src/OpenVault.sol",
-    "line": 553,
+    "line": 552,
     "sig": "function openRound() external view returns (uint256 fraction, uint32 perpsWalked, uint32 spotsWalked)"
   },
   "OpenVault": {
     "file": "src/OpenVault.sol",
-    "line": 38,
+    "line": 39,
     "sig": "contract OpenVault is OpenVaultBase, IOpenVaultCore"
   },
   "OpenVault._delegate": {
     "file": "src/OpenVault.sol",
-    "line": 580,
+    "line": 579,
     "sig": "function _delegate(address module) private"
   },
   "OpenVault.activate": {
     "file": "src/OpenVault.sol",
-    "line": 240,
+    "line": 241,
     "sig": "function activate() external"
   },
   "OpenVault.activeMarkets": {
     "file": "src/OpenVault.sol",
-    "line": 546,
+    "line": 545,
     "sig": "function activeMarkets(uint32 asset) external view returns (uint32[] memory, AssetState memory)"
   },
   "OpenVault.addPerpDex": {
     "file": "src/OpenVault.sol",
-    "line": 377,
+    "line": 378,
     "sig": "function addPerpDex(uint32) external"
   },
   "OpenVault.approveBuilder": {
     "file": "src/OpenVault.sol",
-    "line": 252,
+    "line": 253,
     "sig": "function approveBuilder() external"
   },
   "OpenVault.cancelOrder": {
     "file": "src/OpenVault.sol",
-    "line": 332,
+    "line": 333,
     "sig": "function cancelOrder(uint32, uint128) external"
   },
   "OpenVault.checkpoint": {
     "file": "src/OpenVault.sol",
-    "line": 209,
+    "line": 210,
     "sig": "function checkpoint() external"
   },
   "OpenVault.claimHeld": {
     "file": "src/OpenVault.sol",
-    "line": 204,
+    "line": 205,
     "sig": "function claimHeld(address) external"
   },
   "OpenVault.deployToCore": {
     "file": "src/OpenVault.sol",
-    "line": 274,
+    "line": 275,
     "sig": "function deployToCore() external"
   },
   "OpenVault.distribute": {
     "file": "src/OpenVault.sol",
-    "line": 446,
+    "line": 445,
     "sig": "function distribute(uint256) external returns (uint256)"
   },
   "OpenVault.draft": {
     "file": "src/OpenVault.sol",
-    "line": 525,
+    "line": 524,
     "sig": "function draft() external view returns (bool)"
   },
   "OpenVault.emergencyCancel": {
     "file": "src/OpenVault.sol",
-    "line": 478,
+    "line": 477,
     "sig": "function emergencyCancel(uint32, uint64) external"
   },
   "OpenVault.emergencyClose": {
     "file": "src/OpenVault.sol",
-    "line": 432,
+    "line": 433,
     "sig": "function emergencyClose(uint32[] calldata) external"
   },
   "OpenVault.fundCoreGas": {
     "file": "src/OpenVault.sol",
-    "line": 284,
+    "line": 285,
     "sig": "function fundCoreGas() external payable"
   },
   "OpenVault.holderCount": {
     "file": "src/OpenVault.sol",
-    "line": 531,
+    "line": 530,
     "sig": "function holderCount() external view returns (uint256)"
   },
   "OpenVault.initialize": {
     "file": "src/OpenVault.sol",
-    "line": 71,
+    "line": 72,
     "sig": "function initialize(VaultParams calldata params, PlatformParams calldata platform, address leader_, uint256 seed)"
   },
   "OpenVault.listMarkets": {
     "file": "src/OpenVault.sol",
-    "line": 260,
+    "line": 261,
     "sig": "function listMarkets(uint32[] calldata) external"
   },
   "OpenVault.lists": {
     "file": "src/OpenVault.sol",
-    "line": 541,
+    "line": 540,
     "sig": "function lists() external view returns (uint32[] memory, uint32[] memory, TrackedSpot[] memory, address[] memory)"
   },
   "OpenVault.moveDexUsdc": {
     "file": "src/OpenVault.sol",
-    "line": 369,
+    "line": 370,
     "sig": "function moveDexUsdc(uint32, uint64, bool) external"
   },
   "OpenVault.moveUsdc": {
     "file": "src/OpenVault.sol",
-    "line": 362,
+    "line": 363,
     "sig": "function moveUsdc(uint64, bool) external"
   },
   "OpenVault.netAssets": {
     "file": "src/OpenVault.sol",
-    "line": 497,
+    "line": 496,
     "sig": "function netAssets() external view returns (int256)"
   },
   "OpenVault.openRound": {
     "file": "src/OpenVault.sol",
-    "line": 553,
+    "line": 552,
     "sig": "function openRound() external view returns (uint256 fraction, uint32 perpsWalked, uint32 spotsWalked)"
   },
   "OpenVault.placeOrder": {
     "file": "src/OpenVault.sol",
-    "line": 322,
+    "line": 323,
     "sig": "function placeOrder(uint32, bool, uint64, uint64, bool, uint8, uint128) external"
   },
   "OpenVault.processWithdrawal": {
     "file": "src/OpenVault.sol",
-    "line": 231,
+    "line": 232,
     "sig": "function processWithdrawal(uint256, uint32[] calldata) external"
   },
   "OpenVault.prune": {
     "file": "src/OpenVault.sol",
-    "line": 344,
+    "line": 345,
     "sig": "function prune(uint32) external"
   },
   "OpenVault.quotePrices": {
     "file": "src/OpenVault.sol",
-    "line": 516,
+    "line": 515,
     "sig": "function quotePrices() external view returns (uint256 depositPrice, uint256 withdrawalPrice)"
   },
   "OpenVault.reactivate": {
     "file": "src/OpenVault.sol",
-    "line": 356,
+    "line": 357,
     "sig": "function reactivate(uint32) external"
   },
   "OpenVault.recover": {
     "file": "src/OpenVault.sol",
-    "line": 486,
+    "line": 485,
     "sig": "function recover(uint8, bytes calldata) external"
   },
   "OpenVault.removePerpDex": {
     "file": "src/OpenVault.sol",
-    "line": 382,
+    "line": 383,
     "sig": "function removePerpDex(uint32) external"
   },
   "OpenVault.revokeAgent": {
     "file": "src/OpenVault.sol",
-    "line": 473,
+    "line": 472,
     "sig": "function revokeAgent() external"
   },
   "OpenVault.sellUntrackedSpot": {
     "file": "src/OpenVault.sol",
-    "line": 456,
+    "line": 455,
     "sig": "function sellUntrackedSpot(uint64 token, uint64 spotIndex) external nonReentrant"
   },
   "OpenVault.setAgent": {
     "file": "src/OpenVault.sol",
-    "line": 292,
+    "line": 293,
     "sig": "function setAgent(address) external"
   },
   "OpenVault.setTrader": {
     "file": "src/OpenVault.sol",
-    "line": 300,
+    "line": 301,
     "sig": "function setTrader(address, uint64) external payable"
   },
   "OpenVault.sharePrice": {
     "file": "src/OpenVault.sol",
-    "line": 504,
+    "line": 503,
     "sig": "function sharePrice() external view returns (uint256)"
   },
   "OpenVault.start": {
     "file": "src/OpenVault.sol",
-    "line": 268,
+    "line": 269,
     "sig": "function start() external"
   },
   "OpenVault.state": {
     "file": "src/OpenVault.sol",
-    "line": 557,
+    "line": 556,
     "sig": "function state() external view returns (VaultState memory)"
   },
   "OpenVault.trackCoreVault": {
     "file": "src/OpenVault.sol",
-    "line": 400,
+    "line": 401,
     "sig": "function trackCoreVault(address) external"
   },
   "OpenVault.trackSpot": {
     "file": "src/OpenVault.sol",
-    "line": 390,
+    "line": 391,
     "sig": "function trackSpot(uint64, uint64) external"
   },
   "OpenVault.triggerEmergency": {
     "file": "src/OpenVault.sol",
-    "line": 420,
+    "line": 421,
     "sig": "function triggerEmergency(uint256, uint32[] calldata, uint32[] calldata, uint64[] calldata) external"
   },
   "OpenVault.untrackCoreVault": {
     "file": "src/OpenVault.sol",
-    "line": 405,
+    "line": 406,
     "sig": "function untrackCoreVault(address) external"
   },
   "OpenVault.untrackSpot": {
     "file": "src/OpenVault.sol",
-    "line": 395,
+    "line": 396,
     "sig": "function untrackSpot(uint64) external"
   },
   "OpenVault.withdraw": {
     "file": "src/OpenVault.sol",
-    "line": 199,
+    "line": 200,
     "sig": "function withdraw(uint256, uint256, uint32[] calldata) external returns (uint256)"
   },
   "OpenVault.withdrawal": {
     "file": "src/OpenVault.sol",
-    "line": 536,
+    "line": 535,
     "sig": "function withdrawal(uint256 id) external view returns (Withdrawal memory)"
   },
   "OpenVault.withdrawFromCore": {
     "file": "src/OpenVault.sol",
-    "line": 279,
+    "line": 280,
     "sig": "function withdrawFromCore(uint64) external"
   },
   "OpenVaultBase": {
@@ -4055,7 +4055,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "quotePrices": {
     "file": "src/OpenVault.sol",
-    "line": 516,
+    "line": 515,
     "sig": "function quotePrices() external view returns (uint256 depositPrice, uint256 withdrawalPrice)"
   },
   "R10_AgentWithdrawGasTest": {
@@ -5520,7 +5520,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "sellUntrackedSpot": {
     "file": "src/OpenVault.sol",
-    "line": 456,
+    "line": 455,
     "sig": "function sellUntrackedSpot(uint64 token, uint64 spotIndex) external nonReentrant"
   },
   "set": {
@@ -5660,7 +5660,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "sharePrice": {
     "file": "src/OpenVault.sol",
-    "line": 504,
+    "line": 503,
     "sig": "function sharePrice() external view returns (uint256)"
   },
   "shares": {
@@ -5765,7 +5765,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "state": {
     "file": "src/OpenVault.sol",
-    "line": 557,
+    "line": 556,
     "sig": "function state() external view returns (VaultState memory)"
   },
   "StrictCancelTest": {
@@ -10355,7 +10355,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "withdrawal": {
     "file": "src/OpenVault.sol",
-    "line": 536,
+    "line": 535,
     "sig": "function withdrawal(uint256 id) external view returns (Withdrawal memory)"
   },
   "Withdrawal": {

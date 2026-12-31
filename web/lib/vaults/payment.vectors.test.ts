@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import vectors from '../../../contracts/vectors/vault-payments.json';
+import vectors from '@/lib/contracts/generated/vault-payments.json';
 
 import { payment, withdrawQuote } from './math';
 

@@ -32,13 +32,13 @@ export const CONTRACT_DOCS: DocContract[] = [
     "name": "OpenVault",
     "kind": "contract",
     "file": "src/OpenVault.sol",
-    "line": 38,
+    "line": 39,
     "notice": "A pooled trading vault whose funds live on its own HyperCore account (same address as this contract). Depositors hold ERC-20 shares. The leader can trade the account but has no way to withdraw it: funds leave HyperCore only through this contract, pro rata to shares.",
-    "details": "Deployed as an EIP-1167 clone by VaultFactory. Deposits and withdrawals are priced at once from one asset function read from HyperCore precompiles (ARCHITECTURE.md, \"One model\"; the formulas in VaultMath); a withdrawal closes its share of every position once, at the band its owner chose, and is paid once the USDC is on HyperEVM. Withdrawals are forwarded to OpenVaultQueue, the leader and trading functions to OpenVaultOps, the stop, recovery, `prune`, `reactivate`, `approveBuilder` and the leader's changes to what the NAV counts to OpenVaultStop, and deposits and the distribution after a stop to OpenVaultHolders (all shared by every vault), by DELEGATECALL; their code is there.",
+    "details": "Deployed as an EIP-1167 clone by VaultFactory. Deposits and withdrawals are priced at once from one asset function read from HyperCore precompiles (ARCHITECTURE.md, \"One model\"; the formulas in VaultMath); a withdrawal locks its shares in a queue that is paid, in request order and in parts, at the exit price of the call that pays, from the USDC on HyperEVM, closing rounds freeing what the queue is short of. Withdrawals are forwarded to OpenVaultQueue, the leader and trading functions to OpenVaultOps, the stop, recovery, `prune`, `reactivate`, `approveBuilder` and the leader's changes to what the NAV counts to OpenVaultStop, and deposits and the distribution after a stop to OpenVaultHolders (all shared by every vault), by DELEGATECALL; their code is there.",
     "functions": [
       {
         "name": "initialize",
-        "line": 71,
+        "line": 72,
         "head": "function initialize(VaultParams calldata params, PlatformParams calldata platform, address leader_, uint256 seed) external payable initializer",
         "mutability": "payable",
         "access": [
@@ -72,7 +72,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "deposit",
-        "line": 145,
+        "line": 146,
         "head": "function deposit(uint256, uint256) external returns (uint256)",
         "mutability": "nonpayable",
         "access": [],
@@ -105,7 +105,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "deposit",
-        "line": 145,
+        "line": 146,
         "head": "function deposit(uint256, uint256) external returns (uint256)",
         "mutability": "nonpayable",
         "access": [],
@@ -133,7 +133,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "depositWithPermit",
-        "line": 161,
+        "line": 162,
         "head": "function depositWithPermit(uint256, uint256, uint256, uint8, bytes32, bytes32) external returns (uint256)",
         "mutability": "nonpayable",
         "access": [],
@@ -181,7 +181,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "depositWithPermit",
-        "line": 161,
+        "line": 162,
         "head": "function depositWithPermit(uint256, uint256, uint256, uint8, bytes32, bytes32) external returns (uint256)",
         "mutability": "nonpayable",
         "access": [],
@@ -234,7 +234,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "withdraw",
-        "line": 199,
+        "line": 200,
         "head": "function withdraw(uint256, uint256, uint32[] calldata) external returns (uint256)",
         "mutability": "nonpayable",
         "access": [],
@@ -267,7 +267,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "claimHeld",
-        "line": 204,
+        "line": 205,
         "head": "function claimHeld(address) external",
         "mutability": "nonpayable",
         "access": [],
@@ -284,7 +284,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "checkpoint",
-        "line": 209,
+        "line": 210,
         "head": "function checkpoint() external",
         "mutability": "nonpayable",
         "access": [],
@@ -295,7 +295,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "processWithdrawal",
-        "line": 231,
+        "line": 232,
         "head": "function processWithdrawal(uint256, uint32[] calldata) external",
         "mutability": "nonpayable",
         "access": [],
@@ -317,7 +317,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "activate",
-        "line": 240,
+        "line": 241,
         "head": "function activate() external",
         "mutability": "nonpayable",
         "access": [],
@@ -328,7 +328,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "approveBuilder",
-        "line": 252,
+        "line": 253,
         "head": "function approveBuilder() external",
         "mutability": "nonpayable",
         "access": [
@@ -341,7 +341,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "listMarkets",
-        "line": 260,
+        "line": 261,
         "head": "function listMarkets(uint32[] calldata) external",
         "mutability": "nonpayable",
         "access": [
@@ -361,7 +361,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "start",
-        "line": 268,
+        "line": 269,
         "head": "function start() external",
         "mutability": "nonpayable",
         "access": [
@@ -374,7 +374,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "deployToCore",
-        "line": 274,
+        "line": 275,
         "head": "function deployToCore() external",
         "mutability": "nonpayable",
         "access": [
@@ -389,7 +389,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "withdrawFromCore",
-        "line": 279,
+        "line": 280,
         "head": "function withdrawFromCore(uint64) external",
         "mutability": "nonpayable",
         "access": [
@@ -408,7 +408,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "fundCoreGas",
-        "line": 284,
+        "line": 285,
         "head": "function fundCoreGas() external payable",
         "mutability": "payable",
         "access": [],
@@ -419,7 +419,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "setAgent",
-        "line": 292,
+        "line": 293,
         "head": "function setAgent(address) external",
         "mutability": "nonpayable",
         "access": [
@@ -440,7 +440,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "setTrader",
-        "line": 300,
+        "line": 301,
         "head": "function setTrader(address, uint64) external payable",
         "mutability": "payable",
         "access": [
@@ -465,7 +465,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "placeOrder",
-        "line": 322,
+        "line": 323,
         "head": "function placeOrder(uint32, bool, uint64, uint64, bool, uint8, uint128) external",
         "mutability": "nonpayable",
         "access": [
@@ -515,7 +515,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "cancelOrder",
-        "line": 332,
+        "line": 333,
         "head": "function cancelOrder(uint32, uint128) external",
         "mutability": "nonpayable",
         "access": [
@@ -539,7 +539,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "prune",
-        "line": 344,
+        "line": 345,
         "head": "function prune(uint32) external",
         "mutability": "nonpayable",
         "access": [],
@@ -556,7 +556,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "reactivate",
-        "line": 356,
+        "line": 357,
         "head": "function reactivate(uint32) external",
         "mutability": "nonpayable",
         "access": [],
@@ -573,7 +573,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "moveUsdc",
-        "line": 362,
+        "line": 363,
         "head": "function moveUsdc(uint64, bool) external",
         "mutability": "nonpayable",
         "access": [
@@ -598,7 +598,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "moveDexUsdc",
-        "line": 369,
+        "line": 370,
         "head": "function moveDexUsdc(uint32, uint64, bool) external",
         "mutability": "nonpayable",
         "access": [
@@ -628,7 +628,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "addPerpDex",
-        "line": 377,
+        "line": 378,
         "head": "function addPerpDex(uint32) external",
         "mutability": "nonpayable",
         "access": [
@@ -648,7 +648,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "removePerpDex",
-        "line": 382,
+        "line": 383,
         "head": "function removePerpDex(uint32) external",
         "mutability": "nonpayable",
         "access": [
@@ -668,7 +668,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "trackSpot",
-        "line": 390,
+        "line": 391,
         "head": "function trackSpot(uint64, uint64) external",
         "mutability": "nonpayable",
         "access": [
@@ -693,7 +693,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "untrackSpot",
-        "line": 395,
+        "line": 396,
         "head": "function untrackSpot(uint64) external",
         "mutability": "nonpayable",
         "access": [
@@ -713,7 +713,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "trackCoreVault",
-        "line": 400,
+        "line": 401,
         "head": "function trackCoreVault(address) external",
         "mutability": "nonpayable",
         "access": [
@@ -733,7 +733,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "untrackCoreVault",
-        "line": 405,
+        "line": 406,
         "head": "function untrackCoreVault(address) external",
         "mutability": "nonpayable",
         "access": [
@@ -753,7 +753,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "triggerEmergency",
-        "line": 420,
+        "line": 421,
         "head": "function triggerEmergency(uint256, uint32[] calldata, uint32[] calldata, uint64[] calldata) external",
         "mutability": "nonpayable",
         "access": [
@@ -788,7 +788,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "emergencyClose",
-        "line": 432,
+        "line": 433,
         "head": "function emergencyClose(uint32[] calldata) external",
         "mutability": "nonpayable",
         "access": [],
@@ -805,11 +805,11 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "distribute",
-        "line": 446,
+        "line": 445,
         "head": "function distribute(uint256) external returns (uint256)",
         "mutability": "nonpayable",
         "access": [],
-        "notice": "After a stop anyone pays the holders, in rounds. First it pays the withdrawals requested before the stop at their fixed amounts, in request order (the first unpaid one takes what there is); a call that paid any does not revert even while positions are still open before the first round (it returns 0 instead of `PositionsOpen`). Every call asks HyperCore for its free USDC. Once the last round has reached every holder, a call starts a new round with the USDC on HyperEVM nobody is owed, shared over all shares (`paidPerShare`); the first round waits until nothing above dust (10 USD) is left to close, later ones need at least 10 USDC. Each call pays up to `maxHolders` holders their part of every round so far, less the performance fee on their own gain (paid to the leader and the platform, `DistributionFeePaid`). Shares are not burned. USDC asked for lands a block later, so call again after a call that paid nothing.",
+        "notice": "After a stop anyone pays the holders, in rounds. Shares still in the withdrawal queue are paid as any holder's: they are in their owner's balance. Every call asks HyperCore for its free USDC. Once the last round has reached every holder, a call starts a new round with the USDC on HyperEVM nobody is owed, shared over all shares (`paidPerShare`); the first round waits until nothing above dust (10 USD) is left to close, later ones need at least 10 USDC. Each call pays up to `maxHolders` holders their part of every round so far, less the performance fee on their own gain (paid to the leader and the platform, `DistributionFeePaid`). Shares are not burned. USDC asked for lands a block later, so call again after a call that paid nothing.",
         "details": "",
         "params": [
           {
@@ -828,7 +828,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "sellUntrackedSpot",
-        "line": 456,
+        "line": 455,
         "head": "function sellUntrackedSpot(uint64 token, uint64 spotIndex) external nonReentrant",
         "mutability": "nonpayable",
         "access": [],
@@ -850,7 +850,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "revokeAgent",
-        "line": 473,
+        "line": 472,
         "head": "function revokeAgent() external",
         "mutability": "nonpayable",
         "access": [],
@@ -861,7 +861,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "emergencyCancel",
-        "line": 478,
+        "line": 477,
         "head": "function emergencyCancel(uint32, uint64) external",
         "mutability": "nonpayable",
         "access": [],
@@ -883,7 +883,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "recover",
-        "line": 486,
+        "line": 485,
         "head": "function recover(uint8, bytes calldata) external",
         "mutability": "nonpayable",
         "access": [
@@ -907,7 +907,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "netAssets",
-        "line": 497,
+        "line": 496,
         "head": "function netAssets() external view returns (int256)",
         "mutability": "view",
         "access": [],
@@ -924,7 +924,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "sharePrice",
-        "line": 504,
+        "line": 503,
         "head": "function sharePrice() external view returns (uint256)",
         "mutability": "view",
         "access": [],
@@ -941,7 +941,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "quotePrices",
-        "line": 516,
+        "line": 515,
         "head": "function quotePrices() external view returns (uint256 depositPrice, uint256 withdrawalPrice)",
         "mutability": "view",
         "access": [],
@@ -963,7 +963,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "draft",
-        "line": 525,
+        "line": 524,
         "head": "function draft() external view returns (bool)",
         "mutability": "view",
         "access": [],
@@ -980,7 +980,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "holderCount",
-        "line": 531,
+        "line": 530,
         "head": "function holderCount() external view returns (uint256)",
         "mutability": "view",
         "access": [],
@@ -997,7 +997,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "withdrawal",
-        "line": 536,
+        "line": 535,
         "head": "function withdrawal(uint256 id) external view returns (Withdrawal memory)",
         "mutability": "view",
         "access": [],
@@ -1020,7 +1020,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "lists",
-        "line": 541,
+        "line": 540,
         "head": "function lists() external view returns (uint32[] memory, uint32[] memory, TrackedSpot[] memory, address[] memory)",
         "mutability": "view",
         "access": [],
@@ -1052,7 +1052,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "activeMarkets",
-        "line": 546,
+        "line": 545,
         "head": "function activeMarkets(uint32 asset) external view returns (uint32[] memory, AssetState memory)",
         "mutability": "view",
         "access": [],
@@ -1080,7 +1080,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "openRound",
-        "line": 553,
+        "line": 552,
         "head": "function openRound() external view returns (uint256 fraction, uint32 perpsWalked, uint32 spotsWalked)",
         "mutability": "view",
         "access": [],
@@ -1107,7 +1107,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "state",
-        "line": 557,
+        "line": 556,
         "head": "function state() external view returns (VaultState memory)",
         "mutability": "view",
         "access": [],
@@ -1126,7 +1126,7 @@ export const CONTRACT_DOCS: DocContract[] = [
     "getters": [
       {
         "name": "OPS",
-        "line": 43,
+        "line": 44,
         "head": "address public immutable OPS",
         "notice": "Shared OpenVaultOps the forwarded functions run in. Immutable in the implementation's code, so every clone forwards to the same one.",
         "details": "",
@@ -1134,7 +1134,7 @@ export const CONTRACT_DOCS: DocContract[] = [
       },
       {
         "name": "QUEUE",
-        "line": 46,
+        "line": 47,
         "head": "address public immutable QUEUE",
         "notice": "Shared OpenVaultQueue the withdrawal functions run in.",
         "details": "",
@@ -1149,14 +1149,6 @@ export const CONTRACT_DOCS: DocContract[] = [
         "type": "uint256"
       },
       {
-        "name": "STOP",
-        "line": 50,
-        "head": "address public immutable STOP",
-        "notice": "Shared OpenVaultStop the stop and recovery functions (and `prune`, `reactivate`, `approveBuilder`) run in.",
-        "details": "",
-        "type": "address"
-      },
-      {
         "name": "PPM",
         "line": 51,
         "head": "uint256 public constant PPM = Constants.PPM",
@@ -1165,10 +1157,10 @@ export const CONTRACT_DOCS: DocContract[] = [
         "type": "uint256"
       },
       {
-        "name": "HOLDERS",
-        "line": 53,
-        "head": "address public immutable HOLDERS",
-        "notice": "Shared OpenVaultHolders the deposit and distribution functions run in.",
+        "name": "STOP",
+        "line": 51,
+        "head": "address public immutable STOP",
+        "notice": "Shared OpenVaultStop the stop and recovery functions (and `prune`, `reactivate`, `approveBuilder`) run in.",
         "details": "",
         "type": "address"
       },
@@ -1179,6 +1171,14 @@ export const CONTRACT_DOCS: DocContract[] = [
         "notice": "",
         "details": "Share price = USDC per whole share with 18 decimals: assets (6 dec) * PRICE_SCALE / shares (18 dec).",
         "type": "uint256"
+      },
+      {
+        "name": "HOLDERS",
+        "line": 54,
+        "head": "address public immutable HOLDERS",
+        "notice": "Shared OpenVaultHolders the deposit and distribution functions run in.",
+        "details": "",
+        "type": "address"
       },
       {
         "name": "INITIAL_PRICE",
