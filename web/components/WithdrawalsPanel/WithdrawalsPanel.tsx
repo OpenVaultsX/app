@@ -10,6 +10,7 @@ import GasNotice from '@/components/Ticket/GasNotice';
 import type { VaultDetails } from '@/lib/hooks/useVault';
 import { useNow } from '@/lib/hooks/useNow';
 import { usePayState } from '@/lib/hooks/usePayState';
+import { useCloseList } from '@/lib/hooks/useCloseList';
 import { useStopArgs } from '@/lib/hooks/useStopArgs';
 import { useVaultActions } from '@/lib/hooks/useVaultActions';
 import { GAS_TOPUP_WEI } from '@/lib/hooks/useWithdrawFlow';
@@ -34,6 +35,7 @@ const WithdrawalsPanel: React.FC<Props> = ({ vault, details, user }) => {
   const t = useTranslations('Withdrawals');
   const actions = useVaultActions(vault);
   const stop = useStopArgs(vault);
+  const closeList = useCloseList(vault);
   const now = useNow(10_000);
   const rows = useWithdrawals(vault, details.state.nextWithdrawalId);
   const unpaid = rows.filter((row) => !row.paid);
@@ -84,7 +86,9 @@ const WithdrawalsPanel: React.FC<Props> = ({ vault, details, user }) => {
                   <FinishWithGas
                     walletHype={pay.walletHype}
                     pending={actions.pending}
-                    onFinish={() => void addGasAndFinish(actions, { id: row.id, topUp: GAS_TOPUP_WEI })}
+                    onFinish={() =>
+                      void addGasAndFinish(actions, { id: row.id, topUp: GAS_TOPUP_WEI, markets: closeList })
+                    }
                   />
                 ) : overdue && !details.state.emergency ? (
                   <Confirm
@@ -109,7 +113,7 @@ const WithdrawalsPanel: React.FC<Props> = ({ vault, details, user }) => {
                   <Button
                     size="small"
                     loading={actions.pending}
-                    onClick={() => actions.processWithdrawal(row.id)}
+                    onClick={() => actions.processWithdrawal(row.id, closeList)}
                   >
                     {t('process')}
                   </Button>

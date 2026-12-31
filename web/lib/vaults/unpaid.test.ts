@@ -32,7 +32,7 @@ describe('walletCoversTopUp', () => {
 });
 
 describe('addGasAndFinish', () => {
-  const input = { id: 7n, topUp: 10n ** 16n };
+  const input = { id: 7n, topUp: 10n ** 16n, markets: [] as readonly number[] };
 
   it('processes the withdrawal only after the top-up is confirmed', async () => {
     const order: string[] = [];

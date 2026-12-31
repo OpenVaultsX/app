@@ -279,8 +279,9 @@ describe('withdrawals', () => {
     return { quote, made };
   }
 
-  /** What the page shows for withdrawal `id` now, and whether one more processWithdrawal pays it (on a copy). */
-  async function stageAndOutcome(vault: Address, id: bigint) {
+  /** What the page shows for withdrawal `id` now, and whether one more processWithdrawal (listing `markets`, the
+   *  open perps of an API vault) pays it (on a copy). */
+  async function stageAndOutcome(vault: Address, id: bigint, markets: number[] = []) {
     const row = await vaultRead<{ paid: boolean; cumAssets: bigint }>(vault, 'withdrawal', [id]);
     const cash = payoutCash(
       await pub.readContract({ address: USDC, abi: usdc, functionName: 'balanceOf', args: [vault] }),
@@ -289,7 +290,7 @@ describe('withdrawals', () => {
     const owedThrough = row.cumAssets - (await vaultRead<bigint>(vault, 'cumPaid'));
     const stage = withdrawalStage({ cash, owedThrough });
     const snapshot = await pub.request({ method: 'evm_snapshot' as never });
-    await send('bob', vault, openVaultAbi, 'processWithdrawal', [id]);
+    await send('bob', vault, openVaultAbi, 'processWithdrawal', [id, markets]);
     const paid = (await vaultRead<{ paid: boolean }>(vault, 'withdrawal', [id])).paid;
     await pub.request({ method: 'evm_revert' as never, params: [snapshot] as never });
     return { stage, paid };

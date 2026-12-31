@@ -168,6 +168,20 @@ export function exit(
   return [gross, notional, charge, gross - charge];
 }
 
+/** `VaultMath.payout`: pay a withdrawal its fixed amount, whatever the price now (after a stop; Constants.FIXED_AMOUNT). */
+export const FIXED_AMOUNT = 2n ** 256n - 1n;
+
+/** What a withdrawal owed `owed` (fixed at its request: `shares` at the exit price then, less `charge`) is paid at share
+ *  price `price_` now: the lesser of that and the same shares at `price_` less the same charge (nothing when the charge
+ *  is more than they are worth). The leaver bears a fall of the price between the request and the payment as a holder
+ *  would and gets no more than the fixed amount when it rises (review 14, R14-4). `price_` FIXED_AMOUNT: the fixed
+ *  amount. */
+export function payout(owed: bigint, shares: bigint, charge: bigint, price_: bigint): bigint {
+  if (price_ === FIXED_AMOUNT) return owed;
+  const worth = valueOf(shares, price_);
+  return min(owed, worth > charge ? worth - charge : 0n);
+}
+
 /** One, as the fraction of every position a closing round closes (Constants.FRACTION_ONE). */
 export const FRACTION_ONE = 10n ** 18n;
 

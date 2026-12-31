@@ -171,6 +171,7 @@ export const constantDocs: Record<string, Record<string, string>> = {
     "DUST_USD": "HyperCore refuses orders below 10 USD (knowledge X9): a position or balance below it is dust.",
     "MAX_WITHDRAW_MARKETS": "Most perp markets an Agent-mode withdrawal may list for the closing rounds.",
     "FRACTION_ONE": "One, as the fraction of every position a closing round closes (`openRound`, `ClosingRound`).",
+    "FIXED_AMOUNT": "`_payInOrder`: pay the fixed amounts (after a stop).",
     "FUNDS_REQUEST_DELAY": "During a stop, anyone's `withdrawFromCore` may run at most this often.",
     "DRAWDOWN_WINDOW": "How often the drawdown checkpoint price rolls forward.",
     "DRAWDOWN_PEAK_CAP_BPS": "Furthest below the highest daily checkpoint a slow fall may go before the stop can be called: twice the vault's daily limit, at most this (90%), so a wide limit still stops short of the whole peak.",
