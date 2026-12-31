@@ -1740,3 +1740,109 @@ VaultFactory 17,026 / 7,550; CoreOrders 12,954; CoreValuation 12,561; VaultMath 
 600 B. `src` lines 6,242 → 6,290. `forge fmt --check` clean; `contracts:sync`, tsc, vitest (741), eslint, prettier,
 design:check, `next build --webpack` clean; the privacy scan of the branch diff against origin/bot/review12-fixes
 finds no keys or local paths.
+
+### Draft public vaults (2026-12-31, branch `bot/draft-vault`)
+
+**Why.** A strict vault's markets were all written in the `createVault` transaction and fixed there. The creation
+must fit a small HyperEVM block (3M gas), which holds about 30 perps (a spot pair costs about two); a longer list
+needs HyperCore's big-block switch, which MetaMask and Rabby refuse to sign. So public vaults were capped at about 30
+markets in practice. The owner wants longer lists without giving up the public vault's promise that its rules do not
+change once it runs.
+
+**Design (owner-approved), as built.**
+
+- `createVault` of a strict vault creates a *draft* with the markets given (`OpenVault.initialize` →
+  `_addMarkets`). An Agent-mode vault is unchanged: no draft, anyone's first call activates it.
+- While a draft, the leader appends with `listMarkets(uint32[] markets)` (OpenVaultStop; the same asset ids as the
+  creation's list). The listing code is the creation's: `CoreValuation.listMarkets` (moved out of `OpenVaultBase`
+  into the library for size, called by both), the same checks against the factory's allowlist and oracle mapping of
+  that moment (validator perps HyperCore knows, `perpAssetInfo` read; spot pairs with `spotOracle`, stored with their
+  oracle; HIP-3 perps of allowed dexes), a market already listed skipped, all or nothing per call. Leader only
+  (`NotLeader`, the trading key too), strict only (`WrongMode`), only before the start (`AlreadyStarted`), not after a
+  stop (`notEmergency`; a draft cannot be stopped anyway). Events `MarketAdded` per market and `MarketsListed(added,
+  total)`.
+- A draft is `mode == Strict && !activated` (`draft()`); no new storage. `_whenStarted` (OpenVaultBase) reverts
+  `NotStarted` for it, run by `_whenActivated` before anything else (OpenVaultBase and OpenVaultOps' override), by
+  `activate` and by `checkpoint`. So the implicit activation of the first call never fires for a draft, and every
+  deposit, withdrawal, order, cancel, USDC move, stop, `recover`, `approveBuilder`, `checkpoint` and anyone's
+  `activate` reverts `NotStarted`.
+- `start()` (OpenVaultOps, leader only, strict only) runs the activation `activate` runs (`_activateNow`: once,
+  `CoreAccountMissing` without the account, then `_activate` with its H-9 checks: not in the creation block, not while
+  the seed is short by more than 1 USDC), and emits `Started(markets)`. `activated` is what fixes the list: from then
+  on `listMarkets` reverts and the vault behaves exactly as before.
+- Abandoning a draft needs no code: `start`, then the leader's stop and `distribute` (or a withdrawal) pay the seed
+  back as any vault pays, less HyperCore's 1 USDC account fee (`test_draft_abandon_startStopDistribute`: 998.999 of
+  1,000 back).
+
+**Decisions.**
+
+| # | Question | Chosen | Why |
+|---|---|---|---|
+| D1 | What fixes the list | `activated` (the start activates) | one flag, no new storage; nothing prices or mints before activation, so "no other holder" and "list still open" coincide |
+| D2 | The allowlist an append is checked against | the factory's at append time | the promise is "fixed at start": nobody but the leader holds a share before, so a change of the platform's allowlist between creation and an append hurts no depositor; a pair the platform removed meanwhile cannot be appended, one listed before its removal stays (as at creation) |
+| D3 | Who activates a strict vault | its leader's `start` only | otherwise anyone could freeze a half-listed draft by depositing (or `activate`) |
+| D4 | A deadline on drafts | none | no timers (owner rule); a draft holds only the leader's seed |
+| D5 | `creationPaused` / `modeEnabled` at append time | not read | they gate new vaults; a draft exists already and holds only its leader's money |
+| D6 | Abandoning a draft | start, stop, distribute | the existing paths are safe and tested; no refund code |
+| D7 | A list cap | none, as at creation | the walks read only the active set (MAX_ACTIVE 30); a call's size is the leader's (each call must fit a block) |
+
+**Why nobody but the leader holds shares before `start`.** Shares are minted only in `initialize` (the dead shares
+and the leader's seed) and `OpenVaultHolders._deposit` (after `_whenActivated`: `NotStarted`). They move only through
+`ERC20._update`: holder-to-holder transfers revert `SharesNotTransferable`; the fee moves are `_payRecord` /
+`_payPerformanceFee` (a withdrawal record, created only by `withdraw`, gated), `OpenVaultOps._chargeTradeFee`
+(`placeOrder`, gated), the activation's cut of the leader's own shares, and the distribution (needs a stop:
+`_enterEmergency` is reached only from `triggerEmergency` and `recover`, both gated). Referral codes bind on the
+router in a deposit (gated) or at creation (the leader's referrer, no shares). So before `start` the supply is the
+dead shares and the leader's, and `holderCount()` is 1 (`test_draft_rejectsEveryPricingCall`).
+
+**Attack table** (T: tested, `test/DraftVault.t.sol`):
+
+| Attack | Outcome | Test |
+|---|---|---|
+| the leader appends a market after someone else bought in (T) | impossible: nobody else can hold a share before `start` (above), and `listMarkets` reverts `AlreadyStarted` once started | `test_draft_rejectsEveryPricingCall`, `test_start_waitsForTheSeed_once`, `test_draft_listInBatches_start_tradeAppended` |
+| an outsider freezes a half-listed draft by depositing or activating (T) | every deposit form, `activate`, an order and a withdrawal revert `NotStarted` | `test_draft_rejectsEveryPricingCall` |
+| an outsider (or the trading key) appends or starts (T) | `NotLeader` | `test_draft_rejectsEveryPricingCall` |
+| an outsider blocks `start` (T) | nothing they can do lowers the NAV of a draft (no order, no key); gifts on HyperEVM, on HyperCore or in a listed token, and anyone's `reactivate` of it, only add to the leader's seed (no cut, no share to the sender) | `test_draft_giftsCannotBlockStart_noSharesToTheSender` |
+| front-running `start` | nothing to gain: a deposit before it reverts, the first deposit after it sees the final list; the leader's own `listMarkets` before `start` is the leader's list, which depositors read after the start | by construction |
+| `start` before the seed landed or in the creation block (H-9) (T) | `CoreAccountMissing` / `NotActivated`, as the activation always did | `test_start_waitsForTheSeed_once`, `audit/H9_PredictableVaultAddress` (both modes) |
+| the allowlist changes between creation and an append (T) | the append takes the factory's list of the moment (D2); a removed pair or dex reverts `MarketNotAllowed`, a pair allowed later is taken, one listed earlier stays and trades | `test_draft_appendUsesTheAllowlistOfTheMoment` |
+| an unknown perp id appended (H-10) (T) | reverts at the `perpAssetInfo` read, all or nothing per call | `test_draft_appendUsesTheAllowlistOfTheMoment` |
+| a batch too large for a block | the leader's own transaction fails or needs a big block; nobody else is affected; the site sizes batches with the creation gas model's per-market figures | `test_gas_largestBatches` |
+| Agent mode affected (T) | no: `draft()` false, `listMarkets` and `start` `WrongMode`, the first deposit activates | `test_agent_unaffected` |
+| stop or recover on a draft (T) | `NotStarted` (`triggerEmergency`, `recover` activate first) | `test_draft_rejectsEveryPricingCall` |
+
+**Gas** (simulator, the CreateGas method; `vm.cool` on the vault and the factory before each call so storage is
+cold as in a transaction of its own; the site adds 30%): `listMarkets` of 1 perp 95,275; 20 perps 814,245; 50 perps
+1,969,354 (38,246 a perp); 15 spot pairs 1,361,035; 24 spot pairs 2,133,315 (88,610 a pair); 40 HIP-3 perps on 5
+dexes 1,342,532 (31,980 each, dexes included); `start` 665,251 (its three CoreWriter actions at the simulator's
+~290k-a-queue price; the chain's ~25k each). Each × 1.3 is under 3M. The per-market cost is the creation's
+(`gas/creation.json`: perp 37,870, hip3 28,744, dex 23,903; the creation's figures moved by under 1% with the
+library call).
+
+**Sizes** (`forge build --skip test --sizes`, runtime / margin): OpenVault 22,349 / 2,227 (the listing left it);
+OpenVaultOps 23,896 / 680; OpenVaultStop 23,249 / 1,327; OpenVaultHolders 23,064 / 1,512; OpenVaultQueue 22,809 /
+1,767; CoreValuation 13,729 / 10,847. Every module keeps at least 600 B.
+
+**Tests.** `test/DraftVault.t.sol` (9): a draft of 10 perps taken to 30 perps and 15 spot pairs (60 perp-equivalents)
+in two calls, started, Alice deposits and the leader trades an appended perp and an appended spot pair; every pricing
+call of a draft rejected for an outsider, the leader and the trading key (the invariant campaigns' premise: the
+campaigns start their vaults, `VaultTestBase._start`); gifts; the allowlist of the moment; `start` once and after the
+seed; abandoning; Agent mode; the events; the largest batches' gas. Restated: `audit/H9_PredictableVaultAddress`
+(the leader's `start` takes the place of the attacker's activation for strict vaults; the attacker's `activate`
+reverts `NotStarted`), `UserFlow.test_firstOrderWaitsForStart` (was `test_firstOrderActivates`),
+`review10/R10_Misc` finding 21 (Agent mode: the first deposit at the quote activates), the rehearsals start their
+strict vaults.
+
+**Site** (minimal wiring only; the create form is being reworked on another branch): ABI synced, `useVaultActions`
+`listMarkets` / `start`, `useVaultDraft` (reads `draft()`, false for earlier factories' vaults), messages for
+`NotStarted`, `AlreadyStarted` and the two transactions. What the site still needs: a draft state on the vault page
+(no deposit form, "Not started" badge), an "add markets" step after creation that splits the rest of the list into
+small-block batches (`creationGas` per-market figures), and a "Start" button for the leader; the setup steps
+(`lib/vaults/setupSteps.ts`) say a public vault activates on the leader's first order, which is no longer so.
+
+**Checks** (2026-12-31): `forge test`: 586 passed, 0 failed (100 suites, the default campaigns included);
+`forge fmt --check` clean; eight ci seeds, each from a clean `cache/invariant/failures` (`FOUNDRY_PROFILE=ci forge
+test --match-path 'test/invariant/{StrictRandomInvariants,VaultInvariants}.t.sol' --match-test invariant_
+--fuzz-seed <seed>`): 0x1, 0x3, 0x77, 0xdead, 0xbeef, 0x19fb…dd83, 0x42, 0x1234, all `invariant_vaultRules` and
+`invariant_strictRandom` PASS at 128 runs, 7,680 calls each (reverts 1–6 for the Agent campaign, 0 for the strict
+one). `contracts:sync`, tsc, vitest (744), eslint, prettier, `next build --webpack` clean.

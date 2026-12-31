@@ -95,6 +95,15 @@ accumulate in `FeeRouter`. The deposit fee is off (0) until the owner calls `fac
 
 ## 6. New factory on mainnet
 
+**Draft public vaults (branch `bot/draft-vault`) need a new factory.** `listMarkets`, `start`, `draft()` and the
+draft rule (`NotStarted`) are new OpenVault code: a new implementation with new OpenVaultOps, OpenVaultStop,
+OpenVaultHolders and OpenVaultQueue (every module inherits the changed `OpenVaultBase`), a relinked CoreValuation
+(the listing moved there, `CoreValuation.listMarkets`), so a new VaultFactory (its `implementation` is immutable).
+The factory's own code is unchanged; its constructor arguments, the Safe batches (allowlist, `setFactory` on the
+ReferralRouter and the VaultProfileRegistry, the old factory's pause) are as below. Vaults of earlier factories keep
+their code: a strict vault there still activates on anyone's first call and has no `draft()` (the site reads it with
+a fallback to false, `useVaultDraft`). The site's create flow must start each public vault (section 6.10).
+
 This deploy needs a new OpenVault implementation (referral codes on deposits, the platform entry fee in millionths,
 the trading fee on public vaults' market orders), four modules (OpenVaultHolders is new) and relinked libraries, so a
 new VaultFactory (its `implementation` is immutable), the first ReferralRouter and the first VaultProfileRegistry
@@ -354,7 +363,9 @@ files in a follow-up: the site then reads the registry only.
 
 After 6.6, 6.7 and 6.9 pass: build, then check on the live site that the admin page shows the new factory, builder,
 tunables and 15 + 3 markets, that creating a vault prices the creation fee + `MIN_CORE_GAS`, and that an imported
-showcase (`/vault/<address>/welcome`) reads as before. Then the mainnet test cases (6.11).
+showcase (`/vault/<address>/welcome`) reads as before. On the new factory a public vault is a draft until its leader
+starts it: create one, add markets in a second transaction (`listMarkets`), check that a deposit reverts
+`NotStarted`, start it (`start`) and deposit. Then the mainnet test cases (6.11).
 
 ### 6.11 Mainnet test cases
 
