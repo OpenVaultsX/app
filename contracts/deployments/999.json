@@ -1,10 +1,10 @@
 {
-  "accountFactory": "0x90B9a305c94f06B6FbA9924DD535952ac94886e8",
+  "accountFactory": "0x0a95e14C8Ef7B5b22d88F94499Bea6C51F5E6284",
   "chainId": 999,
-  "factory": "0xed4Bb420CD02F9681863203eAf3F6CfB66951e12",
-  "feeRouter": "0x7b49c12fb4A92ADAB613eF0C7C99345c05606822",
-  "implementation": "0x5aDf10fbaF6ec2b0Cbfd630fc81BE32ab73F5A18",
-  "profileRegistry": "0x5d6fcD6555e7cee8207fA248B742c0c0Ff2B81e6",
+  "factory": "0x42504c975C205Ce1846a9f86F684e1C6A7dbAdaD",
+  "feeRouter": "0x538e520f4f4c73309c2940c097f98335736dc607",
+  "implementation": "0x45eDE8b33b635Bf12862AcCBF0fcb1d08AF54554",
+  "profileRegistry": "0xc52A9273ADb81051019d9416647D665bf284c0b1",
   "referralRouter": "0xee17b3C005d02c1D0257BE80794BCed68f93e163",
-  "startBlock": 55277990
+  "startBlock": 55384611
 }
