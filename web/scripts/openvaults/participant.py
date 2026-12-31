@@ -141,26 +141,28 @@ class Participant(Wallet):
 
     def settle(self, vault: Vault, requests: Sequence[Request], *, settled_by: "Participant | None" = None,
                markets: Sequence[Market] = ()) -> list[Payout]:
-        """`settled_by` (this participant by default) calls `processWithdrawal` until every request is paid (an
+        """`settled_by` (this participant by default) calls `processWithdrawal` until every request is paid whole (an
         Agent-mode vault's rounds reduce the perps of `markets` it holds; a public vault's walk its own active set).
-        Returns a payout per request, in order; the platform's `on_payout` hook sees each."""
+        Returns a payout per request, in order, with every payment of the record (the request's own call's included);
+        the platform's `on_payout` hook sees each."""
         chain = self.platform.chain
         calls, rounds, seen = vault.settle((settled_by or self).account, [r.id for r in requests], markets)
-        # A request's own call may have sent a round, paid the request itself (the vault's USDC on HyperEVM covered
-        # it) or paid an earlier one.
+        # A request's own call may have sent a round, paid the request itself (whole, from the vault's USDC on
+        # HyperEVM, or a part of it) or paid an earlier one.
         rounds = sorted({(r.tx, r.block): r for r in [*rounds, *(x for q in requests for x in q.rounds)]}.values(), key=lambda r: r.block)
         for q in requests:
             for p in vault.payments_of(q.receipt):
-                seen.setdefault(p.id, p)
+                seen.setdefault(p.id, []).append(p)
         out = []
         for r in requests:
-            if r.id not in seen:
-                raise ChainError(f"withdrawal {r.id} is paid but no WithdrawalPaid was seen for it")
+            payments = tuple(sorted({(p.tx, p.index): p for p in seen.get(r.id, [])}.values(), key=lambda p: (p.block, p.index)))
+            if not payments or not payments[-1].done:
+                raise ChainError(f"withdrawal {r.id} is paid but no WithdrawalPaid with done was seen for it ({len(payments)} payment(s))")
             # What arrived since the request was made; several requests of one owner share the owner's balance change,
-            # so each of those is told what its payment said.
+            # so each of those is told what its payments said.
             received = chain.usdc(r.owner) - r.usdc_before if sum(1 for q in requests if q.owner.lower() == r.owner.lower()) == 1 \
-                else seen[r.id].assets
-            payout = Payout(r, received, seen[r.id], tuple(rounds), calls)
+                else sum(p.assets for p in payments)
+            payout = Payout(r, received, payments, tuple(rounds), calls)
             out.append(payout)
             if self.platform.on_payout:
                 self.platform.on_payout(vault, payout, r.id)
@@ -253,6 +255,15 @@ class Participant(Wallet):
         vault.move_usdc(self.account, need - vault.spot_usdc() + U, to_perp=False)
         if not poll(lambda: vault.spot_usdc() >= need):
             raise ChainError(f"USDC did not reach the spot account ({vault.spot_usdc() / U:.4f} of {need / U:.2f})")
+
+    def bring_cash(self, vault: Vault, usd: int) -> int:
+        """The leader brings `usd` USDC of free perp margin to HyperEVM (`withdrawFromCore`) and waits for it to land.
+        Returns the vault's cash on HyperEVM then."""
+        before = vault.cash()
+        vault.withdraw_from_core(self.account, usd)
+        if not poll(lambda: vault.cash() >= before + usd):
+            raise ChainError(f"the USDC asked from HyperCore did not land on HyperEVM ({vault.cash() / U:.4f} of {(before + usd) / U:.4f})")
+        return vault.cash()
 
     def fund_dex(self, vault: Vault, dex: int, usd: int) -> bool:
         """Moves `usd` to a HIP-3 dex and waits for it to show."""

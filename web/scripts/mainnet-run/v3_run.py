@@ -53,6 +53,7 @@ class Step(Enum):
     TWO_LEAVERS = "twoLeavers"
     ROUND_SIZE = "roundSize"
     LEADER_REDUCE = "leaderReduce"
+    FREE_CASH = "freeCash"
     FULL_EXIT = "fullExit"
     MARKETS_B = "marketsB"
     STOP_B = "stopB"
@@ -295,23 +296,30 @@ class Run:
             raise ChainError("the VaultProfileRegistry does not allow this factory")
         if self.platform.factory.creation_paused():
             raise ChainError("vault creation is paused on the factory")
-        # The platform must be the vault model this script is written for (swing pricing): `tunables()` has six fields
-        # (the sixth the default closing band), the factory answers `closeBps(asset)` and the implementation
-        # `openRound()`; an earlier platform's file would fail at the first withdrawal.
+        # The platform must be the vault model this script is written for (paid at fulfilment, docs/SECURITY_REVIEW.md):
+        # `tunables()` has six fields (the sixth the rounds' default band), the factory answers `closeBps(asset)`, the
+        # implementation `lockedShares()`, `queueNeed()` and `openRound()`; an earlier platform's file would fail at the
+        # first withdrawal.
         if len(chain.call(d.factory, abi.signature("VaultFactory", "tunables"))) != 6:
-            raise ChainError(f"the factory at {d.factory} is not a swing-pricing platform (tunables has another shape): check the deployments file")
+            raise ChainError(f"the factory at {d.factory} is not a pay-at-fulfilment platform (tunables has another shape): check the deployments file")
         if chain.refusal(ZERO_ADDRESS, d.factory, abi.signature("VaultFactory", "closeBps"), 0) != "":
-            raise ChainError(f"the factory at {d.factory} has no closeBps(asset): not a swing-pricing platform; check the deployments file")
-        if chain.refusal(ZERO_ADDRESS, d.implementation, abi.signature("OpenVault", "openRound")) != "":
-            raise ChainError(f"the implementation at {d.implementation} has no openRound(): check the deployments file")
-        # The forge artifacts and the platform must take `processWithdrawal(id, markets)` (review 14): older artifacts
-        # would send calls the platform refuses, an older platform would refuse the calls the client sends.
+            raise ChainError(f"the factory at {d.factory} has no closeBps(asset): check the deployments file")
+        for view in ("lockedShares", "queueNeed", "openRound"):
+            if chain.refusal(ZERO_ADDRESS, d.implementation, abi.signature("OpenVault", view)) != "":
+                raise ChainError(f"the implementation at {d.implementation} has no {view}(): not a pay-at-fulfilment platform; check the deployments file")
+        # The forge artifacts must be the platform's: `processWithdrawal(id, markets)` (review 14), `WithdrawalPaid` with
+        # the two fees and `Withdrawn(id, user, shares, price)`; older artifacts would decode the events wrongly.
         if abi.signature("OpenVault", "processWithdrawal") != "processWithdrawal(uint256,uint32[])":
             raise ChainError("the forge artifacts in contracts/out are of an earlier platform (processWithdrawal without a market list): run `forge build` in contracts/")
+        paid = [i["name"] for i in next(x for x in abi.load("OpenVault") if x["type"] == "event" and x["name"] == "WithdrawalPaid")["inputs"]]
+        if paid != ["id", "user", "shares", "assets", "fee", "roundFee", "done"]:
+            raise ChainError(f"the forge artifacts' WithdrawalPaid is {paid}, not the pay-at-fulfilment one: run `forge build` in contracts/ on this commit")
+        if len(abi.outputs("OpenVault", "withdrawal")) != 1 or abi.outputs("OpenVault", "withdrawal")[0] != "(address,uint64,uint64,uint128,uint128,uint128)":
+            raise ChainError(f"the forge artifacts' Withdrawal record is {abi.outputs('OpenVault', 'withdrawal')}: run `forge build` in contracts/ on this commit")
         refused = chain.refusal(ZERO_ADDRESS, d.implementation, abi.signature("OpenVault", "processWithdrawal"), 0, "[]")
         if "UnknownWithdrawal" not in refused:
             raise ChainError(f"the implementation at {d.implementation} does not answer processWithdrawal(id, markets) with UnknownWithdrawal ({refused[:60]}): "
-                             "not a review-14 platform; check the deployments file")
+                             "check the deployments file")
 
     # ---- the record
 

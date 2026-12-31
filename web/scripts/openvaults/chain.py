@@ -211,6 +211,14 @@ class Chain:
             raise ChainError(f"{name} reverted: {tx_hash}")
         return receipt
 
+    def receipt(self, tx_hash: str) -> Receipt:
+        """A mined transaction's receipt by hash (ChainError when it is not in a block)."""
+        got = self.rpc("eth_getTransactionReceipt", tx_hash)
+        if not got:
+            raise ChainError(f"{tx_hash} is not in a block")
+        r: dict = got  # type: ignore[assignment]
+        return Receipt(tx_hash, int(r["blockNumber"], 16), int(r["gasUsed"], 16), r["status"] == "0x1", r["logs"])
+
     def _receipt(self, tx_hash: str, name: str) -> Receipt:
         for _ in range(90):
             time.sleep(1)
@@ -219,6 +227,18 @@ class Chain:
                 r: dict = got  # type: ignore[assignment]
                 return Receipt(tx_hash, int(r["blockNumber"], 16), int(r["gasUsed"], 16), r["status"] == "0x1", r["logs"])
         raise ChainError(f"{name}: {tx_hash} is not in a block after 90 s")
+
+
+TRANSFER_TOPIC = "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef"  # keccak("Transfer(address,address,uint256)")
+
+
+def transfers(receipt: Receipt, token: str = USDC) -> list[tuple[str, str, int]]:
+    """The ERC-20 `Transfer`s of `token` in a receipt, in order: (from, to, amount)."""
+    out = []
+    for log in receipt.logs:
+        if log["address"].lower() == token.lower() and log["topics"][0] == TRANSFER_TOPIC and len(log["topics"]) == 3:
+            out.append((f"0x{int(log['topics'][1], 16):040x}", f"0x{int(log['topics'][2], 16):040x}", int(log["data"], 16)))
+    return out
 
 
 def events(receipt: Receipt, contract: str, event: str, address: str | None = None) -> list[dict]:

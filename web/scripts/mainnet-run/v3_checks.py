@@ -117,21 +117,23 @@ def round_orders(run: Run, vault: Vault, markets: list[Market], fraction: int, n
 
 def round_check(run: Run, vault: Vault, markets: list[Market], rounds: list[Round], before: dict[str, int], fraction_expected: tuple[int, int, int],
                 exact: bool) -> None:
-    """A closing round against the formula and the positions: its fraction is min(shortfall / (C − free Core USDC), 1)
-    from the chain's state (`fraction_expected`: fraction, shortfall, locked), within rounding (or within 3% when the
-    state could only be read before the request); each market fell by at most what the round's walk sized for it
-    (`round_orders`: the fraction of what it held, a slice under 10 USD grown to the minimum only while the orders
-    before it were estimated to free less than the shortfall, dropped once they covered it); a dropped slice's market
-    did not move; the notional sent is at most the orders' sum. A second round (after the credit window) is allowed
-    the fraction or the minimum on every market, as before."""
+    """A closing round against the formula and the positions: its fraction is min(shortfall × 1.005 / (C − free Core
+    USDC), 1), the shortfall the queue's need (lockedShares × P_out after the call's own payments) beyond the free
+    cash, from the chain's state (`fraction_expected`: fraction, the buffered shortfall, locked), within rounding (or
+    within 3% when the state could only be read before the request); each market fell by at most what the round's
+    walk sized for it (`round_orders`: the fraction of what it held, a slice under 10 USD grown to the minimum only
+    while the orders before it were estimated to free less than the buffered shortfall, dropped once they covered it);
+    a dropped slice's market did not move; the notional sent is at most the orders' sum. A second round (after the
+    credit window) is allowed the fraction or the minimum on every market, as before."""
     if not rounds:
         run.expect(False, "a closing round went out")
         return
     first = rounds[0]
     want, short, locked = fraction_expected
     room = max(want // 1000, 10**12) if exact else want * 3 // 100 + 10**12
-    run.expect(abs(first.fraction - want) <= room, f"the round's fraction is min(shortfall / (C − free Core USDC), 1) from the chain's state{'' if exact else ' (within 3%: read before the request)'}",
-               f"{first.share * 100:.4f}% against {want / 10**16:.4f}% = {Usd(short)} / {Usd(locked)}")
+    run.expect(abs(first.fraction - want) <= room, f"the round's fraction is min(shortfall × 1.005 / (C − free Core USDC), 1), the shortfall the need beyond the free cash, "
+               f"from the chain's state{'' if exact else ' (within 3%: read before the request)'}",
+               f"{first.share * 100:.4f}% against {want / 10**16:.4f}% = {Usd(short)} (buffered) / {Usd(locked)}")
     run.expect(all(r.done for r in rounds), "every round walked the whole active set in one call", f"{len(rounds)} round(s)")
     # The first round as its call saw the chain (the end of the block before it), with the shortfall to free.
     try:
@@ -139,7 +141,7 @@ def round_check(run: Run, vault: Vault, markets: list[Market], rounds: list[Roun
     except ChainError:
         orders, left = round_orders(run, vault, markets, first.fraction, short, "latest", before)
         exact = False
-    run.say(f"  the round's orders in walk order, need {Usd(short)}: " + "; ".join(f"{o.market.name} {o.how} {o.lots} lots {Usd(o.notional)} (frees about {Usd(o.freed)})" for o in orders)
+    run.say(f"  the round's orders in walk order, need {Usd(short)} (the shortfall with the 0.5% buffer): " + "; ".join(f"{o.market.name} {o.how} {o.lots} lots {Usd(o.notional)} (frees about {Usd(o.freed)})" for o in orders)
             + f"; need left {Usd(left)}")
     sized = {o.market.name: o for o in orders}
     later = sum(r.fraction for r in rounds[1:])  # a second round (after the window) closes its fraction, or the minimum, of every market
@@ -380,8 +382,9 @@ class Budget:
                 "spent": [{"what": w, "how": h, "usd": round(x, 2)} for w, h, x in self.spent]}
 
 
-def budget(run: Run, give: dict[str, tuple[int, int]], seed: int, reserve_usdc: int, reserve_hype: int) -> Budget:
-    """What W1 needs on HyperEVM and what the run spends for good, from the live factory and the snapshot's prices."""
+def budget(run: Run, give: dict[str, tuple[int, int]], seed: int, reserve_usdc: int, reserve_hype: int, close_fee_bps: int = 0) -> Budget:
+    """What W1 needs on HyperEVM and what the run spends for good, from the live factory and the snapshot's prices;
+    `close_fee_bps` is the run's vaults' close fee."""
     with open(MARKETS_FILE) as f:
         snap = json.load(f)
     factory = run.platform.factory
@@ -393,21 +396,25 @@ def budget(run: Run, give: dict[str, tuple[int, int]], seed: int, reserve_usdc: 
     # Orders sent, USD: each spot pair bought and sold back (11 + 11), the three HIP-3 perps the same, BTC, ETH and SOL
     # opened and closed (12 + 12), the dust step's four orders (19 + 10.5 + 11 + 20), vault B's positions (the HYPE
     # short 120, the BTC long 12, about 190 of a spot token so that the withdrawals are short of cash), the closing
-    # rounds (what the queue is short of, about 15 + 40 + 20 + 20 + 10, with slices under 10 USD grown to it: about
-    # 150), the leader's own reduce-only order (12), the stops (A: a HIP-3 long and two tokens, 34; B: three longs,
-    # 36, and what is left of B's positions, about 140).
-    closes = 150
-    turnover = len(spots) * 22 + 3 * 22 + 3 * 24 + 60 + 322 + closes + 12 + 34 + 34 + 36 + 140
+    # rounds (what the queue is short of plus 0.5%, about 15 + 40 + 12 + 12 + 8, with slices under 10 USD grown to
+    # it: about 140), the leader's own reduce-only order (12) and the 14 USD sale that brings cash for the freeCash
+    # step, the stops (A: a HIP-3 long and two tokens, 34; B: three longs, 36, and what is left of B's positions,
+    # about 130).
+    closes = 140
+    turnover = len(spots) * 22 + 3 * 22 + 3 * 24 + 60 + 322 + closes + 12 + 14 + 34 + 34 + 36 + 130
     rows = (("HyperCore's fee for a new account", "two vaults, 1 USD each", 2.0),
             ("HYPE that stays on the vaults' HyperCore accounts", f"2 × ({to_hype(core_gas):g} HYPE less the account fee)", 2 * (to_hype(core_gas) * hype_usd - 1)),
             ("creation fees", f"2 × {to_hype(fee):g} HYPE, 75% to the platform (R's 25% comes back)", 2 * to_hype(fee) * hype_usd * 0.75),
             ("spot dust that cannot be sold back", f"up to one lot of each of {len(spots)} tokens (XMR2, HTAO, HYPE and UBTC are most of it)", dust),
             ("trading fees and spread", f"about {turnover:.0f} USD of orders at about 0.2% (the taker fee is 4.5 bps; the spread and the closing bands the rest)", turnover * 0.002),
-            ("closing charges", f"(each market's closing band, {run.platform.factory.tunables().close_bps} bps by default, + {run.platform.factory.tunables().taker_fee_bps} bps taker) "
-             "on the leavers' share of every position, about 300 USD of slices: about 1.7 USD, kept by the vault, so W1 gets it back at the distribution", 0.0),
+            ("platform close fees", f"{close_fee_bps} bps (the run's vaults' closeFeeBps) of the leavers' part of the positions at each payment, about 150 USD of slices, "
+             "to the FeeRouter", 150 * close_fee_bps / 10_000),
+            ("round fees", f"{run.platform.factory.tunables().taker_fee_bps} bps taker on the slices paid after a closing round, times the stayers' part: a few cents, "
+             "kept by the vault, so W1 gets them back at the distribution", 0.0),
             ("platform fees", "entry fees on D1's deposits, the trading fee's platform part", 0.05),
             ("gas", "about 260 transactions, 0.1 gwei (two or three processWithdrawal calls per withdrawal that needs a closing round)", 160e6 * 0.1e-9 * hype_usd),
-            ("price moves", "about 320 USD of positions in vault B (190 of a spot token, the HYPE short, the BTC long) open for some ten minutes; the stops' 36 USD for a minute", 0.0))
+            ("price moves", "about 320 USD of positions in vault B (190 of a spot token, the HYPE short, the BTC long) open for some ten minutes; the stops' 36 USD for a minute; "
+             "a leaver's queued shares bear the moves until paid, as any holder's", 0.0))
     b = Budget(seed + give_usdc + reserve_usdc, creation + give_hype + gas + reserve_hype, hype_usd, rows)
     run.record.meta["budget"] = b.to_json()
     return b
