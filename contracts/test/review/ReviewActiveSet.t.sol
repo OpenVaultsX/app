@@ -7,7 +7,8 @@ import {CoreSimulatorLib} from "@hyper-evm-lib/test/simulation/CoreSimulatorLib.
 import {OpenVault} from "../../src/OpenVault.sol";
 import {IOpenVault} from "../../src/interfaces/IOpenVault.sol";
 import {AssetState, PlatformTunables, TradingMode, VaultParams} from "../../src/types/VaultTypes.sol";
-import {SpotHoldHyperCore, SpotHoldPrecompile} from "../mocks/SpotHoldSim.sol";
+import {HlAccountHyperCore} from "../mocks/HlAccountSim.sol";
+import {SpotHoldPrecompile} from "../mocks/SpotHoldSim.sol";
 import {VaultTestBase} from "../utils/VaultTestBase.sol";
 import {LateOrderCoreWriter} from "./LateOrderCoreWriter.sol";
 
@@ -125,10 +126,11 @@ contract ReviewActiveSetTest is VaultTestBase {
         CoreSimulatorLib.setMarkPx(OTHER_PERP, HYPE_ORACLE_RAW);
         _nextBlocks(1);
 
-        // A withdrawal closes its share of it.
+        // A withdrawal while the margin is in use: the closing round reads it and cuts part of it.
+        _useAllMargin(vault);
         uint256 quarter = vault.balanceOf(alice) / 4;
         vm.prank(alice);
-        vault.withdraw(quarter, 0, WITHDRAW_SLIPPAGE_BPS, new uint32[](0));
+        vault.withdraw(quarter, 0, new uint32[](0));
         _nextBlocks(2);
         assertLt(PrecompileLib.position(address(vault), OTHER_PERP).szi, held, "its share closed");
 
@@ -200,9 +202,10 @@ contract ReviewActiveSetTest is VaultTestBase {
         assertGt(depositPrice, vault.sharePrice(), "read again");
         CoreSimulatorLib.setMarkPx(OTHER_PERP, HYPE_ORACLE_RAW);
         _nextBlocks(1);
+        _useAllMargin(vault);
         uint256 quarter = vault.balanceOf(alice) / 4;
         vm.prank(alice);
-        vault.withdraw(quarter, 0, WITHDRAW_SLIPPAGE_BPS, new uint32[](0));
+        vault.withdraw(quarter, 0, new uint32[](0));
         _nextBlocks(2);
         assertLt(PrecompileLib.position(address(vault), OTHER_PERP).szi, hidden, "its share closed");
     }
@@ -273,7 +276,7 @@ contract ReviewActiveSetTest is VaultTestBase {
     ///      H-2 tests etch the focused mock in test/mocks/SpotHoldSim.sol (resting spot orders hold their quote or
     ///      base token; cancels still do not take effect unless `dropPending` says so).
     function _modelSpotHolds() internal {
-        vm.etch(address(hyperCore), address(new SpotHoldHyperCore()).code);
+        vm.etch(address(hyperCore), address(new HlAccountHyperCore()).code);
         vm.etch(SPOT_BALANCE, type(SpotHoldPrecompile).runtimeCode);
         vm.allowCheatcodes(SPOT_BALANCE);
     }
@@ -398,7 +401,7 @@ contract ReviewActiveSetTest is VaultTestBase {
         _nextBlocks(_pruneBlocks() + 1);
         vm.prank(leader);
         vault.cancelOrder(HYPE_SPOT_ASSET, 7);
-        SpotHoldHyperCore(payable(address(hyperCore))).dropPending(address(vault), 7);
+        HlAccountHyperCore(payable(address(hyperCore))).dropPending(address(vault), 7);
         _nextBlocks(_pruneBlocks() + 1);
         assertEq(_usdcHold(vault), 0);
         vm.prank(keeper);
@@ -445,7 +448,7 @@ contract ReviewActiveSetTest is VaultTestBase {
         vm.prank(keeper);
         vm.expectRevert(IOpenVault.CannotPrune.selector);
         vault.prune(HYPE_SPOT_ASSET);
-        SpotHoldHyperCore(payable(address(hyperCore))).dropPending(address(vault), 9);
+        HlAccountHyperCore(payable(address(hyperCore))).dropPending(address(vault), 9);
         vm.prank(keeper);
         vault.prune(HYPE_SPOT_ASSET);
     }

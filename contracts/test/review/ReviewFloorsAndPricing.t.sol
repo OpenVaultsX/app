@@ -122,6 +122,6 @@ contract ReviewFloorsAndPricingTest is VaultTestBase {
         uint256 shares = vault.balanceOf(alice) / 10;
         vm.prank(alice);
         vm.expectRevert(IOpenVault.VaultInsolvent.selector);
-        vault.withdraw(shares, 0, WITHDRAW_SLIPPAGE_BPS, new uint32[](0));
+        vault.withdraw(shares, 0, new uint32[](0));
     }
 }

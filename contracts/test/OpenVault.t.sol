@@ -159,17 +159,16 @@ contract OpenVaultTest is VaultTestBase {
         hype[0] = HYPE_PERP;
 
         vm.prank(alice);
-        uint256 id = vault.withdraw(shares, 0, WITHDRAW_SLIPPAGE_BPS, hype);
+        uint256 id = vault.withdraw(shares, 0, hype);
         // The fixed closing charge: its band, the taker fee and the close fee on its share of the 500 USD position.
-        uint256 fee = 500e6 * shares / supply * (WITHDRAW_SLIPPAGE_BPS + 5 + 10) / 10_000;
+        uint256 fee = 500e6 * shares / supply * (CLOSE_BPS + 5 + 10) / 10_000;
         assertApproxEqAbs(_owed(vault, id), shares * price / 1e30 - fee, 2, "share of NAV less the closing charge");
-        assertTrue(_closes(vault, id), "its share is closed");
         _nextBlocks(2);
-        assertEq(
-            PrecompileLib.position(address(vault), HYPE_PERP).szi,
-            2000 - int64(int256(2000 * shares / supply)),
-            "its share of the position sold"
-        );
+        // The round (sent when the queue is short) takes the shortfall over what closing everything would free: at
+        // most her share of the position.
+        int64 left = PrecompileLib.position(address(vault), HYPE_PERP).szi;
+        assertLe(left, 2000, "nothing opened");
+        assertGe(left, 2000 - int64(int256(2000 * shares / supply)), "no more than its share of the position sold");
         assertTrue(_processUntilPaid(vault, id, hype, 3), "paid");
     }
 
@@ -194,21 +193,21 @@ contract OpenVaultTest is VaultTestBase {
         twice[0] = HYPE_PERP;
         vm.prank(alice);
         vm.expectRevert(IOpenVault.MarketsNotSorted.selector);
-        vault.withdraw(shares, 0, WITHDRAW_SLIPPAGE_BPS, twice);
+        vault.withdraw(shares, 0, twice);
         uint32[] memory both = new uint32[](2);
         both[0] = 0;
         both[1] = HYPE_PERP;
         uint256 id = _requestWithdrawal(vault, alice, shares, both);
-        assertTrue(_closes(vault, id));
         uint256 closable = 2000e6 + 4500e6;
         // The fixed closing charge on her share of both positions, once.
-        uint256 fee = closable * shares / supply * (WITHDRAW_SLIPPAGE_BPS + 5 + 10) / 10_000;
+        uint256 fee = closable * shares / supply * (CLOSE_BPS + 5 + 10) / 10_000;
         assertApproxEqAbs(_owed(vault, id), shares * price / 1e30 - fee, 2, "band + taker + close fee");
         _nextBlocks(2);
         uint256 hypeCut = uint256(int256(hypeBefore - PrecompileLib.position(address(vault), HYPE_PERP).szi));
         uint256 btcCut = uint256(int256(btcBefore - PrecompileLib.position(address(vault), 0).szi));
-        assertEq(hypeCut, uint256(int256(hypeBefore)) * shares / supply, "Alice's share of HYPE, once");
-        assertEq(btcCut, uint256(int256(btcBefore)) * shares / supply, "Alice's share of BTC");
+        assertGt(hypeCut, 0, "HYPE cut by the round");
+        assertLe(hypeCut, uint256(int256(hypeBefore)) * shares / supply, "no more than Alice's share of HYPE");
+        assertLe(btcCut, uint256(int256(btcBefore)) * shares / supply, "no more than Alice's share of BTC");
 
         uint256 owed = _owed(vault, id);
         uint32[] memory all = new uint32[](2);
@@ -245,7 +244,7 @@ contract OpenVaultTest is VaultTestBase {
         uint256 minimum = factory.tunables().minWithdrawal;
         vm.prank(alice);
         vm.expectRevert(abi.encodeWithSelector(IOpenVault.BelowMinimum.selector, minimum));
-        vault.withdraw(shares / 20, 0, WITHDRAW_SLIPPAGE_BPS, new uint32[](0));
+        vault.withdraw(shares / 20, 0, new uint32[](0));
 
         _withdraw(vault, alice, shares);
         assertEq(vault.balanceOf(alice), 0);
@@ -404,7 +403,7 @@ contract OpenVaultTest is VaultTestBase {
         uint256 leaderShares = capped.balanceOf(leader);
         vm.prank(leader);
         vm.expectRevert(abi.encodeWithSelector(IOpenVault.LeaderShareTooLow.selector, uint256(1000)));
-        capped.withdraw(leaderShares / 2, 0, WITHDRAW_SLIPPAGE_BPS, new uint32[](0));
+        capped.withdraw(leaderShares / 2, 0, new uint32[](0));
 
         vm.prank(leader);
         vm.expectRevert(IOpenVault.SharesNotTransferable.selector);

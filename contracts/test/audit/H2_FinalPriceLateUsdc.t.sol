@@ -145,7 +145,7 @@ contract H2FinalPriceLateUsdcTest is VaultTestBase {
         uint256 leaderBefore = usdc.balanceOf(leader);
         uint256 leaderShares = vault.balanceOf(leader);
         vm.prank(leader);
-        uint256 own = vault.withdraw(leaderShares, 0, WITHDRAW_SLIPPAGE_BPS, _none());
+        uint256 own = vault.withdraw(leaderShares, 0, _none());
         _nextBlocks(2);
         vault.processWithdrawal(own);
         assertApproxEqAbs(usdc.balanceOf(leader) - leaderBefore, 999e6, 1e6, "the leader is out, whole");

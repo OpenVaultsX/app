@@ -88,7 +88,7 @@ contract H9PredictableVaultAddressTest is VaultTestBase {
     function _exit(OpenVault vault, uint256 shares) internal {
         _nextBlocks(_creditBlocks() + 1);
         vm.prank(attacker);
-        uint256 id = vault.withdraw(shares, 0, WITHDRAW_SLIPPAGE_BPS, new uint32[](0));
+        uint256 id = vault.withdraw(shares, 0, new uint32[](0));
         _nextBlocks(2);
         vault.processWithdrawal(id);
         assertTrue(_paid(vault, id));
@@ -187,7 +187,7 @@ contract H9PredictableVaultAddressTest is VaultTestBase {
         _nextBlocks(_creditBlocks() + 1);
         vm.prank(attacker);
         vm.expectRevert();
-        vault.withdraw(shares, 0, WITHDRAW_SLIPPAGE_BPS, new uint32[](0));
+        vault.withdraw(shares, 0, new uint32[](0));
 
         // The leader stops the vault: the distribution pays pro rata.
         _stop(vault);

@@ -29,7 +29,7 @@ import {
 /// @notice The rehearsal's two wallets, the platform as deployed for it, and HyperCore at the prices of 2026-12-22.
 abstract contract RehearsalBase is Test {
     /// @dev The band the rehearsal's withdrawals choose for their closes (2%).
-    uint16 internal constant WITHDRAW_SLIPPAGE_BPS = 200;
+    uint16 internal constant CLOSE_BPS = 200;
     uint32 internal constant BTC = 0;
     uint32 internal constant ETH = 1;
     uint32 internal constant SOL = 5;

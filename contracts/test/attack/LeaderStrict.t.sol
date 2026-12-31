@@ -62,24 +62,22 @@ contract LeaderStrictAttackTest is VaultTestBase {
         // Leader takes ~9.9% of their stake out first (it closes the leader's own share).
         uint256 leaderShares = vault.balanceOf(leader) * 990 / 1000;
         vm.prank(leader);
-        vault.withdraw(leaderShares, 0, WITHDRAW_SLIPPAGE_BPS, new uint32[](0));
+        vault.withdraw(leaderShares, 0, new uint32[](0));
 
         // Alice wants 500 USDC: she closes her own share and pays for exactly that.
         uint256 aliceShares = 500e6 * 1e30 / vault.sharePrice();
         uint256 gross = aliceShares * vault.sharePrice() / 1e30;
         uint256 notional = _notional(vault, aliceShares);
         // The fixed closing charge: her 2% band + 5 bps taker + the 1% close fee on her share, at most her gross.
-        uint256 charge =
-            Math.min(notional * (WITHDRAW_SLIPPAGE_BPS + factory.tunables().takerFeeBps + 100) / 10_000, gross);
+        uint256 charge = Math.min(notional * (CLOSE_BPS + factory.tunables().takerFeeBps + 100) / 10_000, gross);
         uint32[] memory markets = _markets(vault);
         vm.prank(alice);
-        uint256 id = vault.withdraw(aliceShares, 0, WITHDRAW_SLIPPAGE_BPS, markets);
+        uint256 id = vault.withdraw(aliceShares, 0, markets);
         uint256 owed = vault.withdrawal(id).assets;
         emit log_named_uint("alice gross 500, owed (USDC)", owed);
         // (Tolerance 0.01 USDC: the charge is on the slices the closes send, whole size units at the close's price; was
         // 0.001 while the 5% cap hid most of the rounding of the 3.05% worst case.)
         assertApproxEqAbs(owed, gross - charge, 10_000, "her own share's closing charge, nothing more");
-        assertTrue(_closes(vault, id), "her share is closed");
     }
 
     /// @notice F2 fixed: a strict vault cannot count, nor move USDC to, a HIP-3 dex it has no market on.

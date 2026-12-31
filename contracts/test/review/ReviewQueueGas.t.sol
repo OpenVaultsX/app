@@ -32,7 +32,7 @@ contract ReviewQueueGasTest is VaultTestBase {
         for (uint256 i = 0; i < 30; i++) {
             uint256 shares = vault.balanceOf(holders[i]);
             vm.prank(holders[i]);
-            vault.withdraw(shares, 0, WITHDRAW_SLIPPAGE_BPS, new uint32[](0));
+            vault.withdraw(shares, 0, new uint32[](0));
         }
         assertEq(vault.payHead(), 0, "none paid yet");
         // Their USDC lands on HyperEVM (asked for by the first request and the next one, a block apart).
@@ -62,7 +62,7 @@ contract ReviewQueueGasTest is VaultTestBase {
         uint256 shares = vault.balanceOf(holders[30]);
         vm.prank(holders[30]);
         g = gasleft();
-        vault.withdraw(shares, 0, WITHDRAW_SLIPPAGE_BPS, new uint32[](0));
+        vault.withdraw(shares, 0, new uint32[](0));
         used = g - gasleft();
         assertEq(vault.payHead(), head + 13, "a withdrawal pays at most 3 queued ones");
         emit log_named_uint("withdraw paying 3, gas (simulator, no positions)", used);

@@ -13,7 +13,7 @@ import {VaultAccountFactory} from "../src/VaultAccountFactory.sol";
 import {VaultFactory} from "../src/VaultFactory.sol";
 import {IOpenVault} from "../src/interfaces/IOpenVault.sol";
 import {CoreRecovery} from "../src/libraries/CoreRecovery.sol";
-import {TradingMode, VaultParams} from "../src/types/VaultTypes.sol";
+import {TradingMode, VaultParams, Withdrawal} from "../src/types/VaultTypes.sol";
 import {VaultTestBase} from "./utils/VaultTestBase.sol";
 
 /// @notice One test per finding of the review of the rewritten vault: each reproduces the attack and shows it fails.
@@ -47,32 +47,6 @@ contract ReviewFixesTest is VaultTestBase {
         vault.deposit(10e6, type(uint256).max);
         assertGt(vault.pendingToCore(), 0);
         uint256 id = _requestWithdrawal(vault, alice, shares / 10); // ~100 USDC, ~5% of the vault
-        assertTrue(_closes(vault, id), "closes its share although the in-flight USDC covers it");
-    }
-
-    /// @dev H2. A tiny withdrawal behind a large shortfall closes only its own part, not the whole shortfall.
-    function test_tinyWithdrawalClosesOnlyItsOwnPart() public {
-        uint256 shares = _deposit(vault, alice, 1000e6);
-        uint256 bobShares = _deposit(vault, bob, 30e6);
-        _openHypeLong(vault, 300e8);
-        vm.mockCall(HLConstants.WITHDRAWABLE_PRECOMPILE_ADDRESS, abi.encode(address(vault)), abi.encode(uint64(0)));
-        uint256 big = _requestWithdrawal(vault, alice, shares);
-        // Closes go out in request order: Bob's round waits for Alice's to be read, then goes out with the next
-        // processing and cuts his own share of what is left, not the shortfall of the big one in front of him.
-        uint256 small = _requestWithdrawal(vault, bob, bobShares / 2, _hype());
-        _nextBlocks(_creditBlocks() + 1);
-        vm.prank(keeper);
-        vault.processWithdrawal(big);
-        assertTrue(vault.withdrawal(big).resolved, "Alice's round read");
-        int64 before = PrecompileLib.position(address(vault), HYPE_PERP).szi;
-        vm.prank(keeper);
-        vault.processWithdrawal(small);
-        assertTrue(vault.withdrawal(small).sentBlock != 0, "Bob's round out");
-        _nextBlocks(2);
-        int64 cut = before - PrecompileLib.position(address(vault), HYPE_PERP).szi;
-        assertGt(uint64(cut), 0, "his own share");
-        assertLt(uint64(cut), uint64(before) * 2 / 100, "its own share, not the whole shortfall");
-        assertGt(_owed(vault, big), 0);
     }
 
     /// @dev H3. Listing a market twice cannot close it twice in one step, and an empty call cannot use up the step.
@@ -148,9 +122,9 @@ contract ReviewFixesTest is VaultTestBase {
         assertEq(vault.balanceOf(alice), 0);
     }
 
-    /// @dev M4. Splitting a large withdrawal into pieces does not avoid closing. Was: the first pieces under 10% of the
-    ///      holder's position in a day closed nothing and the window added them up. Rule changed 2026-12-25 (no
-    ///      unclosed allowance): every piece closes its own share.
+    /// @dev M4. Splitting a large withdrawal into pieces does not avoid the charge. Was: the first pieces under 10% of
+    ///      the holder's position in a day closed nothing and the window added them up. Rule changed 2026-12-25 (no
+    ///      unclosed allowance): every piece is charged on its own share.
     function test_splitWithdrawalsStillClose() public {
         uint256 shares = _deposit(vault, alice, 1000e6);
         _openHypeLong(vault, 40e8); // a position, but plenty of free margin
@@ -161,8 +135,8 @@ contract ReviewFixesTest is VaultTestBase {
         _settle(vault);
         vault.processWithdrawal(ids[3]);
         for (uint256 i = 0; i < 4; i++) {
-            assertTrue(_closes(vault, ids[i]), "every piece closes its share");
-            assertGt(vault.withdrawal(ids[i]).closeNum, 0);
+            Withdrawal memory w = vault.withdrawal(ids[i]);
+            assertLt(w.assets, w.shares * w.price / 1e30, "every piece pays the closing charge on its share");
         }
     }
 

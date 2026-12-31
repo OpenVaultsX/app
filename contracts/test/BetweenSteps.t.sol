@@ -111,7 +111,7 @@ contract BetweenStepsTest is VaultTestBase {
         _setPerpBalance(vault, _perp() * 95 / 100);
         vm.prank(alice);
         vm.expectRevert();
-        vault.withdraw(shares / 20, quoted * 995 / 1000, WITHDRAW_SLIPPAGE_BPS, new uint32[](0));
+        vault.withdraw(shares / 20, quoted * 995 / 1000, new uint32[](0));
         assertEq(vault.balanceOf(alice), shares);
     }
 
@@ -149,7 +149,6 @@ contract BetweenStepsTest is VaultTestBase {
     function test_withdraw_marginUsedMeanwhile_waitsForFreeUsdc() public {
         uint256 shares = _deposit(vault, alice, 1000e6);
         uint256 id = _requestWithdrawal(vault, alice, shares / 4);
-        assertTrue(_resolved(vault, id), "nothing to close: resolved at once");
         _openHypeLong(vault, 300e8);
         vm.mockCall(HLConstants.WITHDRAWABLE_PRECOMPILE_ADDRESS, abi.encode(address(vault)), abi.encode(uint64(0)));
         deal(address(usdc), address(vault), 0);
@@ -215,13 +214,13 @@ contract BetweenStepsTest is VaultTestBase {
         uint256 until = locked.lockedUntil(alice);
         vm.startPrank(alice);
         vm.expectRevert(abi.encodeWithSelector(IOpenVault.SharesLocked.selector, until));
-        locked.withdraw(shares, 0, WITHDRAW_SLIPPAGE_BPS, new uint32[](0));
+        locked.withdraw(shares, 0, new uint32[](0));
         vm.expectRevert(abi.encodeWithSelector(IOpenVault.SharesLocked.selector, until));
         locked.transfer(bob, shares);
         vm.stopPrank();
         vm.warp(until);
         vm.prank(alice);
-        locked.withdraw(shares, 0, WITHDRAW_SLIPPAGE_BPS, new uint32[](0));
+        locked.withdraw(shares, 0, new uint32[](0));
     }
 
     /// @dev A later deposit restarts the lock-up for that holder only.
@@ -236,10 +235,10 @@ contract BetweenStepsTest is VaultTestBase {
         vm.warp(block.timestamp + 20 minutes);
         uint256 bobShares = locked.balanceOf(bob);
         vm.prank(bob);
-        locked.withdraw(bobShares, 0, WITHDRAW_SLIPPAGE_BPS, new uint32[](0));
+        locked.withdraw(bobShares, 0, new uint32[](0));
         uint256 aliceShares = locked.balanceOf(alice);
         vm.prank(alice);
         vm.expectRevert();
-        locked.withdraw(aliceShares, 0, WITHDRAW_SLIPPAGE_BPS, new uint32[](0));
+        locked.withdraw(aliceShares, 0, new uint32[](0));
     }
 }

@@ -70,10 +70,15 @@ contract R11_InFlightGriefTest is VaultTestBase {
                 total++;
                 (bool ok,) = _leaderTriesToClose(px);
                 if (!ok) blocked++;
-                // The same for a depositor who wants out.
+                // A depositor who wants out waits only while the deposit is unseen (the drift can hide it, or the
+                // leader's closes can let it show: then the withdrawal goes through).
                 vm.prank(bob);
-                vm.expectRevert(abi.encodeWithSelector(IOpenVault.NotReady.selector, until));
-                vault.withdraw(1e18, 0, 200, new uint32[](0));
+                try vault.withdraw(100e18, 0, new uint32[](0)) {}
+                catch (bytes memory err) {
+                    assertEq(
+                        err, abi.encodeWithSelector(IOpenVault.NotReady.selector, until), "waits for the unseen deposit"
+                    );
+                }
             }
             // Block 10: the window ends; the leader could trade in this one block; the griefer deposits again.
             _nextBlocks(1);

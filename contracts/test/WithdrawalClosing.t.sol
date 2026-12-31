@@ -11,8 +11,8 @@ import {VAULT_TRANSFER_BLOCKS} from "./mocks/LateVaultCoreWriter.sol";
 import {VaultTestBase} from "./utils/VaultTestBase.sol";
 
 /// @notice What a withdrawal closes when free margin is short: shorts, spot, HLP, HIP-3, dust, and what happens when a
-///         closing order does not fill within the withdrawer's band (the withdrawal is cancelled and the shares come
-///         back). No performance fee, so forced balances do not mint fee shares.
+///         closing round does not fill within the market's band (the claim stays fixed; the next round, a credit
+///         window later, closes again). No performance fee, so forced balances do not mint fee shares.
 contract WithdrawalClosingTest is VaultTestBase {
     uint32 internal constant BTC_PERP = 0;
     uint64 internal constant TOKEN = 200;
@@ -63,70 +63,70 @@ contract WithdrawalClosingTest is VaultTestBase {
         return PrecompileLib.position(address(vault), perp).szi;
     }
 
-    /// @dev Requests Alice's full withdrawal, which sends its one closing round over `markets` in the call.
+    /// @dev Requests Alice's full withdrawal, which sends a closing round over `markets` in the call.
     function _requestAndClose(uint32[] memory markets) internal returns (uint256 id) {
         id = _requestWithdrawal(vault, alice, aliceShares, markets);
-        assertTrue(_closes(vault, id), "Alice's share of positions is to be closed");
         _nextBlocks(2);
     }
 
-    /// @notice A close that does not fill within the band cancels the withdrawal once it has landed: Alice's shares
-    ///         come back, nothing is charged, nothing is owed (I7), and she withdraws again once the book is back.
-    function test_unfilledClose_isCancelledAndTheSharesComeBack() public {
+    /// @notice Swing pricing: a closing round that does not fill changes nothing for the leaver. Alice's claim stays
+    ///         what it was fixed at, no shares come back, and once the book is back the next round (a credit window
+    ///         after the last) closes her share and she is paid.
+    function test_unfilledRound_claimUnchanged_nextRoundCloses() public {
         _useMostMargin(true);
         uint32[] memory markets = _markets(HYPE_PERP);
 
         // Oracle at 30 puts the closing sell (2% under the higher of oracle and mark) above the 25 book: no fill.
         _mockOraclePx(HYPE_PERP, 300_000);
         uint256 id = _requestAndClose(markets);
+        uint256 owed = _owed(vault, id);
         assertEq(_szi(HYPE_PERP), 30_000, "nothing filled");
         assertEq(vault.balanceOf(alice), 0, "shares burned at the request");
-        uint256 supplyWhilePending = vault.totalSupply();
+        assertGt(owed, 0, "owed what was fixed");
 
-        // Not resolved before the orders had time to land: processing pays nothing and cancels nothing.
+        // Within the credit window a call pays nothing and sends no round (the last one's orders are landing).
         vm.prank(keeper);
         vault.processWithdrawal(id);
-        assertFalse(_resolved(vault, id), "waits for the credit window");
+        assertEq(_owed(vault, id), owed, "the claim is unchanged");
+        assertFalse(_paid(vault, id));
 
-        _nextBlocks(_creditBlocks());
-        vm.expectEmit(true, true, false, true, address(vault));
-        emit IOpenVault.WithdrawalResolved(id, alice, 0, 0, aliceShares, vault.RESOLVED_UNFILLED());
-        vm.prank(keeper);
-        vault.processWithdrawal(id);
-        assertTrue(_resolved(vault, id) && _paid(vault, id), "resolved to nothing: done");
-        assertEq(_owed(vault, id), 0, "nothing owed");
-        assertEq(vault.balanceOf(alice), aliceShares, "her shares are back");
-        assertEq(vault.totalSupply(), supplyWhilePending + aliceShares);
-        assertEq(vault.totalOwed(), 0);
-
-        // The book back where the oracle is: a new request fills and is paid.
+        // The book back where the oracle is: the next round closes her share and she is paid.
         _mockOraclePx(HYPE_PERP, HYPE_ORACLE_RAW);
-        id = _requestAndClose(markets);
-        assertLt(_szi(HYPE_PERP), 30_000, "her share closed");
+        _nextBlocks(_creditBlocks());
+        vm.prank(keeper);
+        vault.processWithdrawal(id);
+        _nextBlocks(2);
+        assertLt(_szi(HYPE_PERP), 30_000, "her share closed by the next round");
         assertTrue(_processUntilPaid(vault, id, markets, 4), "paid");
+        assertEq(vault.balanceOf(alice), 0, "no shares back");
     }
 
-    /// @notice The band is the withdrawer's choice: at 2% the sell (25.75 x 0.98 = 25.235) sits above the 25 book and
-    ///         the withdrawal is cancelled; at 4% (24.72) it fills. The charge follows the band chosen.
-    function test_widerBandFillsWhereTheNarrowOneDidNot() public {
+    /// @notice The band is the market's (the platform's `closeBps`), not the leaver's: at 2% the sell (25.75 x 0.98 =
+    ///         25.235) sits above the 25 book and nothing fills; with the market's band set to 4% (24.72) the next
+    ///         round fills. The charge follows the market's band at the request.
+    function test_marketBandDecidesTheFill() public {
         _useMostMargin(true);
         uint32[] memory markets = _markets(HYPE_PERP);
         _mockOraclePx(HYPE_PERP, 257_500);
         uint256 id = _requestAndClose(markets);
         assertEq(_szi(HYPE_PERP), 30_000, "2%: did not fill");
+        vm.prank(owner);
+        factory.setCloseBps(HYPE_PERP, 400);
         _nextBlocks(_creditBlocks());
         vm.prank(keeper);
         vault.processWithdrawal(id);
-        assertEq(vault.balanceOf(alice), aliceShares, "cancelled: shares back");
-
-        uint256 gross = aliceShares * vault.sharePrice() / 1e30;
-        uint256 notional = 7500e6 * aliceShares / vault.totalSupply();
-        vm.prank(alice);
-        id = vault.withdraw(aliceShares, 0, 400, markets);
         _nextBlocks(2);
         assertLt(_szi(HYPE_PERP), 30_000, "4%: filled");
-        assertApproxEqAbs(_owed(vault, id), gross - notional * (400 + 5 + 10) / 10_000, 3, "charged at 4%");
         assertTrue(_processUntilPaid(vault, id, markets, 4), "paid");
+
+        // A new request is charged at the market's band now.
+        uint256 shares = _deposit(vault, bob, 1000e6);
+        _nextBlocks(_creditBlocks() + 1);
+        uint256 gross = shares * vault.sharePrice() / 1e30;
+        uint256 notional = uint256(uint64(_szi(HYPE_PERP))) * HYPE_ORACLE_RAW * shares / vault.totalSupply();
+        vm.prank(bob);
+        id = vault.withdraw(shares, 0, markets);
+        assertApproxEqAbs(_owed(vault, id), gross - notional * (400 + 5 + 10) / 10_000, 3, "charged at 4%");
     }
 
     function test_shortIsClosedByBuying() public {
@@ -136,11 +136,15 @@ contract WithdrawalClosingTest is VaultTestBase {
 
         uint256 id = _requestAndClose(_markets(HYPE_PERP));
 
-        assertEq(_szi(HYPE_PERP), -30_000 + int64(int256(30_000 * aliceShares / supply)), "Alice's share bought back");
+        int64 left = _szi(HYPE_PERP);
+        assertGt(left, -30_000, "part of the short bought back");
+        assertLe(left, -30_000 + int64(int256(30_000 * aliceShares / supply)) + 1, "no more than Alice's share");
         assertTrue(_processUntilPaid(vault, id, _markets(HYPE_PERP), 4));
     }
 
-    function test_slicesBelowTenDollarsAreLeftOpen() public {
+    /// @notice A slice under the 10 USD exchange minimum is grown to it (the whole position when that is smaller):
+    ///         the round closes the 9 USD of BTC whole rather than leave a remnant no order could ever close.
+    function test_slicesBelowTenDollarsAreClosedWhole() public {
         _useMostMargin(true);
         // 0.0001 BTC at 90,000 = 9 USD; Alice's half of it is far below the 10 USD order minimum.
         _openLong(vault, BTC_PERP, 900_000, 91_000e8, 10_000);
@@ -148,7 +152,7 @@ contract WithdrawalClosingTest is VaultTestBase {
 
         uint256 id = _requestAndClose(markets);
 
-        assertEq(_szi(BTC_PERP), 10, "BTC dust untouched");
+        assertEq(_szi(BTC_PERP), 0, "BTC closed whole: the slice grown to the minimum");
         assertLt(_szi(HYPE_PERP), 30_000, "HYPE reduced");
         assertTrue(_processUntilPaid(vault, id, markets, 4));
     }
@@ -171,15 +175,15 @@ contract WithdrawalClosingTest is VaultTestBase {
         // A vault transfer runs a few seconds after its block (LateVaultCoreWriter).
         _nextBlocks(VAULT_TRANSFER_BLOCKS);
 
-        uint256 lot = 1e6; // weiDecimals 8 − szDecimals 2
-        uint256 soldTkn = 100e8 * aliceShares / supply / lot * lot;
-        assertEq(PrecompileLib.spotBalance(address(vault), TOKEN).total, 100e8 - soldTkn, "Alice's share of TKN sold");
-        assertApproxEqAbs(
-            PrecompileLib.userVaultEquity(address(vault), hlp).equity,
-            400e6 - 400e6 * aliceShares / supply,
-            1,
-            "Alice's share of HLP withdrawn"
-        );
+        // The round takes the same fraction of every position and balance: the shortfall over what closing
+        // everything would free, at most Alice's share.
+        uint256 maxTkn = 100e8 * aliceShares / supply;
+        uint256 tokens = PrecompileLib.spotBalance(address(vault), TOKEN).total;
+        assertLt(tokens, 100e8, "TKN sold");
+        assertGe(tokens, 100e8 - maxTkn, "no more than Alice's share of TKN");
+        uint256 equity = PrecompileLib.userVaultEquity(address(vault), hlp).equity;
+        assertLt(equity, 400e6, "HLP withdrawn");
+        assertGe(equity + 1, 400e6 - 400e6 * aliceShares / supply, "no more than Alice's share of HLP");
         assertTrue(_processUntilPaid(vault, id, _markets(HYPE_PERP), 4));
     }
 
@@ -220,23 +224,25 @@ contract WithdrawalClosingTest is VaultTestBase {
         // Both markets in the one request (sorted); the dex's USDC is read with the main one.
         _requestAndClose(_markets(HYPE_PERP, HIP3_ASSET));
 
-        assertEq(_szi(HIP3_PERP), 1000 - int64(int256(1000 * aliceShares / supply)), "TSLA cut by Alice's share");
-        assertEq(_szi(HYPE_PERP), 30_000 - int64(int256(30_000 * aliceShares / supply)), "HYPE cut by Alice's share");
+        assertLt(_szi(HIP3_PERP), 1000, "TSLA cut");
+        assertGe(_szi(HIP3_PERP), 1000 - int64(int256(1000 * aliceShares / supply)), "by no more than Alice's share");
+        assertLt(_szi(HYPE_PERP), 30_000, "HYPE cut");
+        assertGe(_szi(HYPE_PERP), 30_000 - int64(int256(30_000 * aliceShares / supply)), "by no more than her share");
     }
 
     function test_minAssetsCoversTheCloseFee() public {
         _useMostMargin(true);
         uint256 gross = aliceShares * vault.sharePrice() / 1e30;
         // Alice's share of 7500 USD of HYPE, at her 2% band + the 0.05% taker + 0.1% close fee.
-        uint256 fee = 7500e6 * aliceShares / vault.totalSupply() * (WITHDRAW_SLIPPAGE_BPS + 15) / 10_000;
+        uint256 fee = 7500e6 * aliceShares / vault.totalSupply() * (CLOSE_BPS + 15) / 10_000;
 
         vm.prank(alice);
         vm.expectRevert();
-        vault.withdraw(aliceShares, gross - fee + 3, WITHDRAW_SLIPPAGE_BPS, _hypeList());
+        vault.withdraw(aliceShares, gross - fee + 3, _hypeList());
         assertEq(vault.balanceOf(alice), aliceShares, "reverted, shares stay");
 
         vm.prank(alice);
-        uint256 id = vault.withdraw(aliceShares, gross - fee - 3, WITHDRAW_SLIPPAGE_BPS, _hypeList());
+        uint256 id = vault.withdraw(aliceShares, gross - fee - 3, _hypeList());
         assertApproxEqAbs(_owed(vault, id), gross - fee, 3);
     }
 

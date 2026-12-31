@@ -25,10 +25,8 @@ contract VaultMathVectorsTest is Test {
         _blendedEntry();
         _perfFeeShares();
         _referralSplit();
-        _closeNotional();
         _exit();
-        _resolve();
-        _filledOf();
+        _roundFraction();
         _slice();
         _tradeFee();
         _orderCapAndExposure();
@@ -163,114 +161,68 @@ contract VaultMathVectorsTest is Test {
         _add("referralSplit", inputs, outputs);
     }
 
-    function _closeNotional() internal {
-        uint256[] memory perps = new uint256[](2);
-        perps[0] = (uint256(224_000) << 128) | 250_000; // 2,240 HYPE at 25
-        perps[1] = (uint256(10) << 128) | 900_000_000; // 0.0001 BTC at 90,000 (9 USD: under the minimum)
-        uint256[] memory spots = new uint256[](1);
-        spots[0] = 2500e6;
-        _closeCase(perps, 0, spots, true, 1e18, 10e18);
-        _closeCase(perps, 0, spots, true, 1, 1e27);
-        _closeCase(new uint256[](0), 56_000e6, spots, false, 9e18, 10e18);
-        _closeCase(new uint256[](0), 0, new uint256[](0), true, 1e18, 1e18);
-        for (uint256 i = 0; i < RANDOM_CASES; i++) {
-            uint256 n = _rand(0, 4);
-            uint256[] memory rp = new uint256[](n);
-            for (uint256 j = 0; j < n; j++) {
-                rp[j] = (_rand(1, 1e12) << 128) | _rand(1, 1e10);
-            }
-            uint256 m = _rand(0, 3);
-            uint256[] memory rs = new uint256[](m);
-            for (uint256 j = 0; j < m; j++) {
-                rs[j] = _rand(0, 1e12);
-            }
-            uint256 den = _rand(1e15, 1e27);
-            _closeCase(rp, _rand(0, 1e15), rs, _rand(0, 2) == 0, _rand(1, den), den);
-        }
-    }
-
-    function _closeCase(
-        uint256[] memory perps,
-        uint256 perpNotional,
-        uint256[] memory spots,
-        bool perPosition,
-        uint256 num,
-        uint256 den
-    ) internal {
-        (uint256 charged, uint256 sendable) = VaultMath.closeNotional(perps, perpNotional, spots, perPosition, num, den);
-        string[] memory inputs = new string[](6);
-        (inputs[0], inputs[1], inputs[2], inputs[3], inputs[4], inputs[5]) =
-        (_list(perps), _u(perpNotional), _list(spots), _b(perPosition), _u(num), _u(den));
-        _add("closeNotional", inputs, _two(_u(charged), _u(sendable)));
-    }
-
     function _exit() internal {
-        _exitCase(1000e18, 1e18, 5000e6, 200, 5, 10);
-        _exitCase(1000e18, 1e18, 1_000_000e6, 500, 20, 100); // the charge capped at the gross
-        _exitCase(1000e18, 1e18, 0, 10, 0, 0);
-        _exitCase(1, 1e12, 1, 500, 20, 100);
+        uint256[] memory n1 = new uint256[](2);
+        (n1[0], n1[1]) = (5000e6, 2500e6);
+        uint256[] memory b1 = new uint256[](2);
+        (b1[0], b1[1]) = (200, 50);
+        _exitCase(1000e18, 1e18, n1, b1, 5, 10);
+        uint256[] memory n2 = new uint256[](1);
+        n2[0] = 1_000_000e6;
+        uint256[] memory b2 = new uint256[](1);
+        b2[0] = 500;
+        _exitCase(1000e18, 1e18, n2, b2, 20, 100); // the charge capped at the gross
+        _exitCase(1000e18, 1e18, new uint256[](0), new uint256[](0), 0, 0);
+        uint256[] memory n3 = new uint256[](1);
+        n3[0] = 1;
+        uint256[] memory b3 = new uint256[](1);
+        b3[0] = 500;
+        _exitCase(1, 1e12, n3, b3, 20, 100);
         for (uint256 i = 0; i < RANDOM_CASES; i++) {
-            _exitCase(
-                _rand(1, 1e27),
-                _rand(1e12, 1e22),
-                _rand(0, 1e15),
-                uint16(_rand(10, 500)),
-                uint16(_rand(0, 20)),
-                uint16(_rand(0, 100))
-            );
+            uint256 k = _rand(0, 4);
+            uint256[] memory n = new uint256[](k);
+            uint256[] memory b = new uint256[](k);
+            for (uint256 j = 0; j < k; j++) {
+                n[j] = _rand(0, 1e15);
+                b[j] = _rand(10, 500);
+            }
+            _exitCase(_rand(1, 1e27), _rand(1e12, 1e22), n, b, uint16(_rand(0, 20)), uint16(_rand(0, 100)));
         }
     }
 
-    function _exitCase(uint256 burned, uint256 pOut, uint256 notional, uint16 slip, uint16 taker, uint16 close)
-        internal
-    {
-        (uint256 gross, uint256 charge, uint256 paid) = VaultMath.exit(burned, pOut, notional, slip, taker, close);
+    function _exitCase(
+        uint256 burned,
+        uint256 pOut,
+        uint256[] memory notionals,
+        uint256[] memory bands,
+        uint16 taker,
+        uint16 close
+    ) internal {
+        (uint256 gross, uint256 notional, uint256 charge, uint256 paid) =
+            VaultMath.exit(burned, pOut, notionals, bands, taker, close);
         string[] memory inputs = new string[](6);
         (inputs[0], inputs[1], inputs[2], inputs[3], inputs[4], inputs[5]) =
-        (_u(burned), _u(pOut), _u(notional), _u(slip), _u(taker), _u(close));
-        string[] memory outputs = new string[](3);
-        (outputs[0], outputs[1], outputs[2]) = (_u(gross), _u(charge), _u(paid));
+        (_u(burned), _u(pOut), _list(notionals), _list(bands), _u(taker), _u(close));
+        string[] memory outputs = new string[](4);
+        (outputs[0], outputs[1], outputs[2], outputs[3]) = (_u(gross), _u(notional), _u(charge), _u(paid));
         _add("exit", inputs, outputs);
     }
 
-    function _resolve() internal {
-        _resolveCase(900e6, 1000e18, 100e18, 500e6, 1000e6);
-        _resolveCase(900e6, 1000e18, 100e18, 0, 1000e6);
-        _resolveCase(900e6, 1000e18, 100e18, 1000e6, 1000e6);
-        _resolveCase(900e6, 1000e18, 100e18, 0, 0);
-        _resolveCase(900e6, 1000e18, 100e18, 2000e6, 1000e6); // more than sent: in full
+    function _roundFraction() internal {
+        _fractionCase(500e6, 10_000e6);
+        _fractionCase(10_000e6, 10_000e6);
+        _fractionCase(20_000e6, 10_000e6); // more than the account: all of it
+        _fractionCase(0, 10_000e6);
+        _fractionCase(1, 1e15);
         for (uint256 i = 0; i < RANDOM_CASES; i++) {
-            uint256 sent = _rand(0, 1e15);
-            _resolveCase(_rand(0, 1e15), _rand(0, 1e27), _rand(0, 1e26), _rand(0, sent + 1), sent);
+            _fractionCase(_rand(0, 1e15), _rand(1, 1e15));
         }
     }
 
-    function _resolveCase(uint256 paid, uint256 burned, uint256 feeShares, uint256 filled, uint256 sent) internal {
-        VaultMath.Resolution memory r = VaultMath.resolve(paid, burned, feeShares, filled, sent);
-        string[] memory inputs = new string[](5);
-        (inputs[0], inputs[1], inputs[2], inputs[3], inputs[4]) =
-        (_u(paid), _u(burned), _u(feeShares), _u(filled), _u(sent));
-        string[] memory outputs = new string[](6);
-        (outputs[0], outputs[1], outputs[2]) = (_u(r.filledBps), _u(r.assetsKept), _u(r.sharesKept));
-        (outputs[3], outputs[4], outputs[5]) = (_u(r.feeKept), _u(r.sharesBack), _u(r.feeBack));
-        _add("resolve", inputs, outputs);
-    }
-
-    function _filledOf() internal {
-        _filledCase(224_000, 201_600, 22_400, 50_400e6);
-        _filledCase(224_000, 201_600, 224_000, 50_400e6);
-        _filledCase(224_000, 201_600, 0, 50_400e6);
-        _filledCase(224_000, 201_600, 300_000, 50_400e6);
-        for (uint256 i = 0; i < RANDOM_CASES; i++) {
-            uint64 before = uint64(_rand(1, 1e15));
-            _filledCase(before, uint64(_rand(1, before)), uint64(_rand(0, 2e15)), uint64(_rand(0, 1e14)));
-        }
-    }
-
-    function _filledCase(uint64 before, uint64 part, uint64 now_, uint64 notional) internal {
-        string[] memory inputs = new string[](4);
-        (inputs[0], inputs[1], inputs[2], inputs[3]) = (_u(before), _u(part), _u(now_), _u(notional));
-        _add("filledOf", inputs, _one(_u(VaultMath.filledOf(before, part, now_, notional))));
+    function _fractionCase(uint256 shortfall, uint256 core) internal {
+        string[] memory inputs = new string[](2);
+        (inputs[0], inputs[1]) = (_u(shortfall), _u(core));
+        _add("roundFraction", inputs, _one(_u(VaultMath.roundFraction(shortfall, core))));
     }
 
     function _slice() internal {
@@ -322,12 +274,11 @@ contract VaultMathVectorsTest is Test {
         uint256 exitAssets,
         uint16 minShareBps
     ) internal {
-        uint256 pendingBurned = supply / 7;
         (uint256 fee, uint256 shares, uint256 free, uint256 price) =
-            VaultMath.tradeFee(notional, cap, rate, leaderShares, supply, pendingBurned, exitAssets, minShareBps);
-        string[] memory inputs = new string[](8);
+            VaultMath.tradeFee(notional, cap, rate, leaderShares, supply, exitAssets, minShareBps);
+        string[] memory inputs = new string[](7);
         (inputs[0], inputs[1], inputs[2], inputs[3]) = (_u(notional), _u(cap), _u(rate), _u(leaderShares));
-        (inputs[4], inputs[5], inputs[6], inputs[7]) = (_u(supply), _u(pendingBurned), _u(exitAssets), _u(minShareBps));
+        (inputs[4], inputs[5], inputs[6]) = (_u(supply), _u(exitAssets), _u(minShareBps));
         string[] memory outputs = new string[](4);
         (outputs[0], outputs[1], outputs[2], outputs[3]) = (_u(fee), _u(shares), _u(free), _u(price));
         _add("tradeFee", inputs, outputs);

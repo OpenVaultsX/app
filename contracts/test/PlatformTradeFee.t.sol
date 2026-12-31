@@ -332,7 +332,7 @@ contract PlatformTradeFeeTest is VaultTestBase {
         uint64 until = v.lockedUntil(leader);
         vm.prank(leader);
         vm.expectRevert(abi.encodeWithSelector(IOpenVault.SharesLocked.selector, until));
-        v.withdraw(1e18, 0, WITHDRAW_SLIPPAGE_BPS, new uint32[](0));
+        v.withdraw(1e18, 0, new uint32[](0));
     }
 
     /// @notice With a rate of 0 nothing moves. The fee goes to the FeeRouter, not the builder: a factory without a
@@ -390,7 +390,7 @@ contract PlatformTradeFeeTest is VaultTestBase {
         uint256 router = vault.balanceOf(address(feeRouter));
         uint256 shares = vault.balanceOf(alice);
         vm.prank(alice);
-        vault.withdraw(shares, 0, WITHDRAW_SLIPPAGE_BPS, new uint32[](0));
+        vault.withdraw(shares, 0, new uint32[](0));
         assertEq(vault.balanceOf(address(feeRouter)), router, "a withdrawal's closes: no fee");
         _nextBlocks(1);
         _stop(vault);
@@ -407,9 +407,7 @@ contract PlatformTradeFeeTest is VaultTestBase {
         _nextBlocks(_creditBlocks() + 1);
         uint256 usdcBefore = usdc.balanceOf(address(feeRouter));
         vm.prank(owner);
-        uint256 id = feeRouter.redeemVaultShares(
-            IOpenVaultCore(address(vault)), shares, 0, WITHDRAW_SLIPPAGE_BPS, new uint32[](0)
-        );
+        uint256 id = feeRouter.redeemVaultShares(IOpenVaultCore(address(vault)), shares, 0, new uint32[](0));
         assertTrue(_processUntilPaid(vault, id, new uint32[](0), 3), "paid once HyperCore's USDC landed");
         assertEq(vault.balanceOf(address(feeRouter)), 0, "redeemed");
         assertApproxEqAbs(usdc.balanceOf(address(feeRouter)) - usdcBefore, fee, 1, "the fee, in USDC");
@@ -506,7 +504,7 @@ contract PlatformTradeFeeTest is VaultTestBase {
         assertEq(withdrawalQuote, 0, "worth nothing at the leaver's side");
         vm.prank(alice);
         vm.expectRevert(IOpenVault.VaultInsolvent.selector);
-        v.withdraw(1e18, 0, WITHDRAW_SLIPPAGE_BPS, new uint32[](0));
+        v.withdraw(1e18, 0, new uint32[](0));
 
         // A spot buy may open: refused. A reduce-only perp order and a spot sell close: through, for nothing.
         vm.prank(leader);

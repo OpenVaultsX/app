@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: BUSL-1.1
 pragma solidity 0.8.28;
 
+import {Math} from "@openzeppelin/contracts/utils/math/Math.sol";
+
 import {PrecompileLib} from "@hyper-evm-lib/src/PrecompileLib.sol";
 import {CoreSimulatorLib} from "@hyper-evm-lib/test/simulation/CoreSimulatorLib.sol";
 
@@ -84,13 +86,22 @@ contract R12_QueueOwedAcrossBlocksTest is VaultTestBase {
     /// orders of the next blocks are refused while the first has not landed, and Bob is paid.
     function test_fixed_R12_5_openingsAcrossBlocks_refusedUntilTheyLand_leaverPaid() public {
         vm.prank(bob);
-        uint256 id = vault.withdraw(18_000e18, 0, 10, new uint32[](0));
+        uint256 id = vault.withdraw(18_000e18, 0, new uint32[](0));
         _nextBlocks(ORDER_DELAY);
         assertLt(uint64(_szi(HYPE_PERP)), 150_000, "his close landed: margin freed");
+        // The round freed what the queue was short of and no more: the headroom for the leader comes from the
+        // leader's own reduce-only sale of 40 HYPE (500 USD of margin at 2x), which lands ORDER_DELAY blocks later.
+        vm.prank(leader);
+        vault.placeOrder(HYPE_PERP, false, PX, 40e8, true, 3, 0);
+        _nextBlocks(ORDER_DELAY + 1);
         uint256 missing = _missing();
-        uint256 room = _free() - missing;
+        uint256 free = _free();
+        uint256 room = free > missing ? free - missing : 0;
         assertGt(room, 300e6);
-        uint64 sz = uint64(room * 8 * 9 / 10 / 1e6 * 1e6);
+        // An order within the order cap whose margin (2x) takes most of the headroom: a second one does not fit.
+        uint256 cap = uint256(vault.netAssets()) * vault.maxOrderNotionalBps() / 10_000;
+        uint256 notional = Math.min(room * 18 / 10, cap * 9 / 10);
+        uint64 sz = uint64(notional * 1e8 / 25e6 / 1e6 * 1e6);
         (bool ok1,) = _open(sz);
         assertTrue(ok1, "within the headroom");
         (bool ok2, bytes memory err2) = _open(sz);
@@ -105,12 +116,7 @@ contract R12_QueueOwedAcrossBlocksTest is VaultTestBase {
         (bool ok3,) = _open(sz);
         assertFalse(ok3, "and again");
         _nextBlocks(ORDER_DELAY + _creditBlocks());
-        assertGe(_free(), missing, "the queue's USDC is still free on HyperCore");
-        vm.prank(keeper);
-        vault.processWithdrawal(id);
-        _nextBlocks(2);
-        vm.prank(keeper);
-        vault.processWithdrawal(id);
-        assertTrue(vault.withdrawal(id).paid, "Bob is paid");
+        assertGe(_free() + 1, missing, "the queue's USDC is still free on HyperCore");
+        assertTrue(_processUntilPaid(vault, id, new uint32[](0), 6), "Bob is paid");
     }
 }

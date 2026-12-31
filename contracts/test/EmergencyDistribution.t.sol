@@ -191,32 +191,29 @@ contract EmergencyDistributionTest is VaultTestBase {
         _deposit(vault, alice, 1000e6);
         _openHypeLong(vault, 60e8);
         vm.prank(bob);
-        uint256 id = vault.withdraw(bobShares / 20, 0, WITHDRAW_SLIPPAGE_BPS, new uint32[](0));
+        uint256 id = vault.withdraw(bobShares / 20, 0, new uint32[](0));
         assertFalse(vault.withdrawal(id).paid, "waits for its USDC");
-        assertFalse(vault.withdrawal(id).resolved, "its closes have not been read yet");
-        uint256 bobShares20 = bobShares / 20;
-        // Bob's withdrawal closes its share; let that close land, then the leader stops the vault before the
-        // withdrawal resolved: the stop cancels it (the stop's closes take over) and Bob is paid with everyone.
+        uint256 owed = vault.withdrawal(id).assets;
+        // Bob's claim is fixed; the leader stops the vault before it is paid: it keeps its amount and is paid first,
+        // then Bob's remaining shares are paid with everyone's.
         _nextBlocks(2);
         _stop(vault);
 
         vm.prank(alice);
         vm.expectRevert(IOpenVault.EmergencyActive.selector);
-        vault.withdraw(1, 0, WITHDRAW_SLIPPAGE_BPS, new uint32[](0));
+        vault.withdraw(1, 0, new uint32[](0));
 
         uint256 bobBefore = usdc.balanceOf(bob);
         _distributeAll(vault, 10);
         Withdrawal memory w = vault.withdrawal(id);
-        assertTrue(w.resolved && w.paid && w.assets == 0, "cancelled by the stop");
-        assertEq(vault.balanceOf(bob), bobShares, "his shares are back");
-        assertEq(vault.pendingWithdrawals(), 0);
+        assertTrue(w.paid, "paid its fixed amount first");
+        assertEq(vault.balanceOf(bob), bobShares - bobShares / 20, "the shares stay burned");
         assertApproxEqAbs(
             usdc.balanceOf(bob) - bobBefore,
-            bobShares * vault.paidPerShare() / 1e30,
+            owed + vault.balanceOf(bob) * vault.paidPerShare() / 1e30,
             3,
-            "all his shares' part of each round, like everyone's"
+            "his claim, then his remaining shares' part of each round, like everyone's"
         );
-        bobShares20;
     }
 
     function test_distribute_crystallisesThePerformanceFee() public {

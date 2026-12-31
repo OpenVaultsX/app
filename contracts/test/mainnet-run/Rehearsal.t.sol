@@ -56,7 +56,7 @@ contract RehearsalA is RehearsalBase {
         _step("A3 W2 withdraws 20 from a flat vault");
         s = _sharesFor(v, 20e6);
         vm.prank(w2);
-        id = v.withdraw(s, 0, WITHDRAW_SLIPPAGE_BPS, _none());
+        id = v.withdraw(s, 0, _none());
         _next(1);
         _show(v);
         vm.prank(w1);
@@ -73,15 +73,15 @@ contract RehearsalA is RehearsalBase {
         assertLt(core.szi(a, HYPE), 0, "filled");
         _next(15);
 
-        _step("A5 W2 withdraws 40: closes its share");
+        _step("A5 W2 withdraws 40: the round closes what the queue is short of");
         int64 size = core.szi(a, HYPE);
         s = _sharesFor(v, 40e6);
         vm.prank(w2);
-        id = v.withdraw(s, 0, WITHDRAW_SLIPPAGE_BPS, _none());
+        id = v.withdraw(s, 0, _none());
         _wd(v, id);
         _next(1);
         console.log("   closed (0.01 HYPE)", uint64(core.szi(a, HYPE) - size));
-        assertGt(core.szi(a, HYPE), size, "its share was closed");
+        assertGe(core.szi(a, HYPE), size, "nothing opened; the round closed part of the short when the queue was short");
         vm.prank(w1);
         v.processWithdrawal(id);
         _wd(v, id);
@@ -125,7 +125,7 @@ contract RehearsalA is RehearsalBase {
         _step("A8 W2 withdraws the rest: three markets, two dexes");
         s = v.balanceOf(w2);
         vm.prank(w2);
-        id = v.withdraw(s, 0, WITHDRAW_SLIPPAGE_BPS, _none());
+        id = v.withdraw(s, 0, _none());
         console.log("   CoreWriter actions in the transaction", core.queued());
         uint256 calls;
         while (!v.withdrawal(id).paid && calls < 5) {
@@ -290,7 +290,7 @@ contract RehearsalB is RehearsalBase {
         uint256 w1Before = usdc.balanceOf(w1);
         uint256 s = _sharesFor(v, 40e6);
         vm.prank(w1);
-        uint256 id = v.withdraw(s, 0, WITHDRAW_SLIPPAGE_BPS, _list(HYPE));
+        uint256 id = v.withdraw(s, 0, _list(HYPE));
         _wd(v, id);
         uint256 calls;
         while (!v.withdrawal(id).paid && calls < 5) {
@@ -462,7 +462,7 @@ contract RehearsalIncidents is RehearsalBase {
         uint256 price = v.sharePrice();
         uint256 s = _sharesFor(v, 20e6);
         vm.prank(w2);
-        uint256 id = v.withdraw(s, 0, WITHDRAW_SLIPPAGE_BPS, _none());
+        uint256 id = v.withdraw(s, 0, _none());
         _next(1);
         v.processWithdrawal(id);
         assertTrue(v.withdrawal(id).paid);
@@ -503,7 +503,7 @@ contract RehearsalIncidents is RehearsalBase {
         core.setDepth(HYPE, 10);
         uint256 s = v.balanceOf(w2);
         vm.prank(w2);
-        uint256 id = v.withdraw(s, 0, WITHDRAW_SLIPPAGE_BPS, _none());
+        uint256 id = v.withdraw(s, 0, _none());
         _next(1);
         _show(v);
         core.setDepth(HYPE, type(uint64).max);
