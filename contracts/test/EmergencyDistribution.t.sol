@@ -192,10 +192,9 @@ contract EmergencyDistributionTest is VaultTestBase {
         _openHypeLong(vault, 60e8);
         vm.prank(bob);
         uint256 id = vault.withdraw(bobShares / 20, 0, new uint32[](0));
-        assertFalse(vault.withdrawal(id).paid, "waits for its USDC");
-        uint256 owed = vault.withdrawal(id).assets;
-        // Bob's claim is fixed; the leader stops the vault before it is paid: it keeps its amount and is paid first,
-        // then Bob's remaining shares are paid with everyone's.
+        assertFalse(_paid(vault, id), "waits for its USDC");
+        // Bob's shares wait in the queue; the leader stops the vault before they are paid: the distribution pays
+        // them with the rest of his, as any holder's (the queue pays nothing after a stop).
         _nextBlocks(2);
         _stop(vault);
 
@@ -206,13 +205,13 @@ contract EmergencyDistributionTest is VaultTestBase {
         uint256 bobBefore = usdc.balanceOf(bob);
         _distributeAll(vault, 10);
         Withdrawal memory w = vault.withdrawal(id);
-        assertTrue(w.paid, "paid its fixed amount first");
-        assertEq(vault.balanceOf(bob), bobShares - bobShares / 20, "the shares stay burned");
+        assertEq(w.paidShares, 0, "the queue paid nothing after the stop");
+        assertEq(vault.balanceOf(bob), bobShares, "every share still his, the locked ones too");
         assertApproxEqAbs(
             usdc.balanceOf(bob) - bobBefore,
-            owed + vault.balanceOf(bob) * vault.paidPerShare() / 1e30,
+            vault.balanceOf(bob) * vault.paidPerShare() / 1e30,
             3,
-            "his claim, then his remaining shares' part of each round, like everyone's"
+            "his shares' part of each round, the locked ones among them, like everyone's"
         );
     }
 

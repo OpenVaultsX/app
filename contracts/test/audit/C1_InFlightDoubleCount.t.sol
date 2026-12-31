@@ -51,13 +51,13 @@ contract C1InFlightDoubleCountTest is VaultTestBase {
         return new uint32[](0);
     }
 
-    /// @dev What the vault really holds: USDC on HyperEVM not owed to withdrawers plus the HyperCore account.
+    /// @dev What the vault really holds: USDC on HyperEVM plus the HyperCore account (the shares in the withdrawal
+    ///      queue own their part of it like any other).
     function _trueNav(OpenVault vault) internal returns (uint256) {
         uint256 cash = usdc.balanceOf(address(vault));
-        uint256 owed = vault.totalOwed();
         uint256 core =
             hyperCore.readPerpBalance(address(vault), 0) + hyperCore.readSpotBalance(address(vault), 0).total / 100;
-        return cash + core - owed;
+        return cash + core;
     }
 
     /// @dev Anyone sights the drawdown (one `triggerEmergency` call).
@@ -104,13 +104,16 @@ contract C1InFlightDoubleCountTest is VaultTestBase {
         assertEq(vault.pendingToCore(), 0, "the landed deposit is forgotten");
         _nextBlocks(1);
 
-        // The 60,000 has left HyperCore: the NAV counts the deposit once.
+        // The 60,000 is asked back from HyperCore for her shares in the queue (they stay in the supply until paid):
+        // the NAV counts the deposit once.
         uint256 real = _trueNav(vault);
         uint256 shown = uint256(vault.netAssets());
         emit log_named_decimal_uint("real NAV  ", real, 6);
         emit log_named_decimal_uint("vault NAV ", shown, 6);
-        assertApproxEqAbs(real, victims + stake * 40 / 100, 1e6);
+        assertApproxEqAbs(real, victims + stake, 1e6);
         assertApproxEqAbs(shown, real, 1e6, "the deposit is counted once");
+        vm.prank(keeper);
+        vault.processWithdrawal(first, new uint32[](0));
 
         // Everything she still holds, at the fair price.
         uint256 rest = vault.balanceOf(mallory);

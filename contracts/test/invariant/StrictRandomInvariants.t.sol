@@ -310,7 +310,7 @@ contract StrictRandomInvariantTest is StrictRandomBase {
         _logStats();
         assertEq(handler.violations(), 0, handler.firstViolation());
         assertTrue(handler.distributionDone(), "distribution done");
-        assertEq(vault.totalOwed(), 0, "nothing owed");
+        assertEq(vault.lockedShares(), 0, "nothing owed");
     }
 
     /// @notice A seeded walk of 150 random actions through the same handler (all of them, in random order), then the
@@ -379,13 +379,13 @@ contract StrictRandomInvariantTest is StrictRandomBase {
         handler.advance(40);
         handler.process(1, 0);
         assertTrue(
-            handler.chunkedRounds() + handler.rounds() > 0 || vault.totalOwed() == 0, "a round went out or all paid"
+            handler.chunkedRounds() + handler.rounds() > 0 || vault.lockedShares() == 0, "a round went out or all paid"
         );
         handler.settleAll();
         _logStats();
         assertEq(handler.violations(), 0, handler.firstViolation());
         assertTrue(handler.distributionDone(), "distribution done");
-        assertTrue(vault.withdrawal(0).paid, "the withdrawal was paid");
+        assertTrue(_paid(vault, 0), "the withdrawal was paid");
     }
 
     /// @notice A withdrawal while the marks sit 3% off their oracles: the round's closes (a 2% band) cannot fill, the
@@ -403,14 +403,14 @@ contract StrictRandomInvariantTest is StrictRandomBase {
         uint256 left = vault.balanceOf(alice);
         handler.advance(_creditBlocks() + 2);
         handler.process(1, 0);
-        assertEq(vault.withdrawal(id).assets, w.assets, "the claim is unchanged");
+        assertEq(vault.withdrawal(id).paidAssets, w.paidAssets, "the claim is unchanged");
         assertEq(vault.balanceOf(alice), left, "no shares back");
         handler.settleHeal();
-        for (uint256 i = 0; i < 8 && !vault.withdrawal(id).paid; i++) {
+        for (uint256 i = 0; i < 8 && !_paid(vault, id); i++) {
             handler.settlePayRound(i);
         }
         _logStats();
         assertEq(handler.violations(), 0, handler.firstViolation());
-        assertTrue(vault.withdrawal(id).paid, "paid once the marks were back");
+        assertTrue(_paid(vault, id), "paid once the marks were back");
     }
 }

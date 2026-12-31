@@ -25,9 +25,10 @@ contract R3DistributeGasTest is ManyMarketsGasBase {
         uint256 head = vault.payHead();
         assertGe(vault.nextWithdrawalId() - head, 10, "ten or more wait");
 
+        // (The queue pays nothing after the stop: the shares in it are paid as their holders', round by round.)
         (uint256 chain,) =
-            _estimate("distribute(1): 10 payments, first round", keeper, abi.encodeCall(vault.distribute, (1)));
-        assertEq(vault.payHead(), head + 10, "ten paid");
+            _estimate("distribute(1): first round, one holder", keeper, abi.encodeCall(vault.distribute, (1)));
+        assertEq(vault.payHead(), head, "the queue stands");
         assertGt(vault.paidPerShare(), 0, "first round started");
         emit log_named_uint("first distribute, chain gas (estimate)", chain);
         assertLe(chain, CHAIN_BUDGET, "within the 2.5M budget the M9 tests hold every call to");
@@ -47,7 +48,7 @@ contract R3DistributeGasTest is ManyMarketsGasBase {
         uint256 head = vault.payHead();
         (uint256 chain,) =
             _estimate("distribute(1): 10 payments, 7 sweeps", keeper, abi.encodeCall(vault.distribute, (1)));
-        assertEq(vault.payHead(), head + 10, "ten paid");
+        assertEq(vault.payHead(), head, "the queue stands: its shares are paid as their holders'");
         emit log_named_uint("worst distribute, chain gas (estimate)", chain);
         assertLe(chain, CHAIN_BUDGET, "within 2.5M");
     }
@@ -68,16 +69,17 @@ contract R3DistributeGasTest is ManyMarketsGasBase {
         assertEq(walked, 8);
         uint256 head = vault.payHead();
         uint256 last = vault.nextWithdrawalId() - 1;
-        // Enough on HyperEVM for nine of the ten: the tenth is short, so the call closes (redirected to Alice's round).
-        uint256 nine = vault.withdrawal(last - 1).cumAssets - vault.cumPaid();
+        // Enough on HyperEVM for nine of the ten (equal records): the tenth is short, so the call closes too.
+        uint256 nine = vault.queueNeed() * 9 / 10;
         deal(address(usdc), address(vault), nine);
         (uint256 chain,) = _estimate(
             "processWithdrawal redirected: sends a chunk, pays 3",
             keeper,
             abi.encodeCall(vault.processWithdrawal, (last, new uint32[](0)))
         );
-        assertLe(vault.payHead() - head, 3, "at most ON_THE_SIDE payments");
-        assertGt(vault.payHead(), head, "pays some");
+        // (A strict call that sends a chunk prices nothing and pays nothing: the walk and the chunk would not fit a
+        // small block together; the call after the round pays.)
+        assertEq(vault.payHead(), head, "pays nothing with the chunk");
         (open, walked,) = vault.openRound();
         assertTrue(open != 0 && walked > 8, "and sent the round's next chunk");
         emit log_named_uint("redirected processWithdrawal, chain gas (estimate)", chain);
@@ -93,7 +95,7 @@ contract R3DistributeGasTest is ManyMarketsGasBase {
             vault.withdraw(shares, 0, new uint32[](0));
         }
         _queue(10);
-        deal(address(usdc), address(vault), vault.totalOwed() + 5000e6);
+        deal(address(usdc), address(vault), vault.queueNeed() + 5000e6);
 
         _stop(vault);
         for (uint256 step = 0; step < 6; step++) {

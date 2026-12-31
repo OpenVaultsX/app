@@ -38,7 +38,7 @@ contract M9MarketsFitASmallBlockTest is ManyMarketsGasBase {
     ///      side.
     function _queue(uint256 count) internal {
         _queueWithdrawals(count);
-        deal(address(usdc), address(vault), vault.totalOwed());
+        deal(address(usdc), address(vault), vault.queueNeed());
         assertEq(vault.payHead(), 0, "every queued withdrawal waits");
         _nextBlocks(_creditBlocks() + 1);
     }
@@ -143,7 +143,10 @@ contract M9MarketsFitASmallBlockTest is ManyMarketsGasBase {
             assertLe(calls, 20, "round ends");
         }
         assertEq(calls, expectedCalls, "calls of the round");
-        assertGe(vault.payHead(), 4, "queued withdrawals paid on the side meanwhile");
+        // The chunk calls pay nothing (the walk and a chunk do not fit together); the call after the round does.
+        _nextBlocks(2);
+        _call("processWithdrawal", keeper, abi.encodeCall(vault.processWithdrawal, (id, new uint32[](0))));
+        assertGe(vault.payHead(), 4, "queued withdrawals paid once the round is out");
 
         // Once the orders have landed the next call pays what they freed and sends the next round if still short.
         _nextBlocks(_creditBlocks() + 1);

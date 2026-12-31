@@ -173,7 +173,7 @@ contract OutsiderAttacksTest is VaultTestBase {
         uint256 snap = vm.snapshotState();
         vm.prank(alice);
         uint256 idA = vault.withdraw(victimShares, 0, _hype());
-        uint256 owedAlone = _owed(vault, idA);
+        uint256 owedAlone = _paidAssets(vault, idA);
         vm.revertToState(snap);
 
         // Front-run: ~1,000 USDC (10% of the attacker's own position); it closes the attacker's own share.
@@ -182,7 +182,7 @@ contract OutsiderAttacksTest is VaultTestBase {
         uint256 idF = vault.withdraw(frontShares, 0, _hype());
         vm.prank(alice);
         uint256 idB = vault.withdraw(victimShares, 0, _hype());
-        uint256 owedAfter = _owed(vault, idB);
+        uint256 owedAfter = _paidAssets(vault, idB);
         emit log_named_uint("victim owed, alone", owedAlone);
         emit log_named_uint("victim owed, front-run", owedAfter);
         assertApproxEqRel(owedAfter, owedAlone, 0.0005e18, "the front-run barely moves the victim's charge");

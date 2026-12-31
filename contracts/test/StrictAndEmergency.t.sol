@@ -294,7 +294,7 @@ contract EmergencyTest is VaultTestBase {
         vault.processWithdrawal(id, new uint32[](0));
         if (!_paid(vault, id)) {
             _nextBlocks(2);
-            deal(address(usdc), address(vault), usdc.balanceOf(address(vault)) + _owed(vault, id));
+            deal(address(usdc), address(vault), usdc.balanceOf(address(vault)) + _paidAssets(vault, id));
         }
         vm.warp(block.timestamp + vault.WITHDRAWAL_GRACE() + 1);
         vm.prank(keeper);

@@ -41,7 +41,7 @@ contract R12_AgentNothingToCloseTrapTest is VaultTestBase {
         uint256 bobShares = vault.balanceOf(bob);
         vm.prank(bob);
         uint256 id = vault.withdraw(bobShares, 0, _hype());
-        assertGt(vault.withdrawal(id).assets, 0, "owed in full");
+        assertEq(vault.withdrawal(id).shares, bobShares, "queued in full");
         assertTrue(_processUntilPaid(vault, id, _hype(), 4), "paid");
         vm.prank(alice);
         uint256 id2 = vault.withdraw(1000e18, 0, _hype());

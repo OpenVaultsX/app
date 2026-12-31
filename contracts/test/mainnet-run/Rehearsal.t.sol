@@ -128,7 +128,7 @@ contract RehearsalA is RehearsalBase {
         id = v.withdraw(s, 0, _none());
         console.log("   CoreWriter actions in the transaction", core.queued());
         uint256 calls;
-        while (!v.withdrawal(id).paid && calls < 5) {
+        while (!_paid(v, id) && calls < 5) {
             _next(11);
             vm.prank(w1);
             v.processWithdrawal(id, new uint32[](0));
@@ -202,13 +202,13 @@ contract RehearsalA is RehearsalBase {
         _next(11);
         for (uint256 i; i < v.nextWithdrawalId(); i++) {
             Withdrawal memory w = v.withdrawal(i);
-            if (w.paid) continue;
+            if (w.paidShares == w.shares) continue;
             vm.prank(w1);
             v.processWithdrawal(i, new uint32[](0));
             _next(1);
         }
         for (uint256 i; i < v.nextWithdrawalId(); i++) {
-            assertTrue(v.withdrawal(i).paid, "every record paid");
+            assertTrue(_paid(v, i), "every record paid");
         }
     }
 
@@ -293,7 +293,7 @@ contract RehearsalB is RehearsalBase {
         uint256 id = v.withdraw(s, 0, _list(HYPE));
         _wd(v, id);
         uint256 calls;
-        while (!v.withdrawal(id).paid && calls < 5) {
+        while (!_paid(v, id) && calls < 5) {
             _next(11);
             vm.prank(w2);
             v.processWithdrawal(id, _list(HYPE));
@@ -465,12 +465,12 @@ contract RehearsalIncidents is RehearsalBase {
         uint256 id = v.withdraw(s, 0, _none());
         _next(1);
         v.processWithdrawal(id, new uint32[](0));
-        assertTrue(v.withdrawal(id).paid);
+        assertTrue(_paid(v, id));
         console.log("   price before %s, after the first payout %s", _u(price / 1e12), _u(v.sharePrice() / 1e12));
         // The fee fell between the request and the payment: the leaver bears their fifth of it (paid at the lower
         // price, review 14 R14-4), the rest is the stayers'.
         assertLt(v.sharePrice(), price - 0.004e18, "1 USD of the new-account fee");
-        assertLt(v.withdrawal(id).assets, 20e6 - 0.1e6, "the leaver's part of it");
+        assertLt(v.withdrawal(id).paidAssets, 20e6 - 0.1e6, "the leaver's part of it");
 
         vm.prank(w1);
         v.triggerEmergency(0, _none(), _none(), new uint64[](0));
@@ -515,7 +515,7 @@ contract RehearsalIncidents is RehearsalBase {
         _show(v);
         core.setDepth(HYPE, type(uint64).max);
         uint256 calls;
-        while (!v.withdrawal(id).paid && calls < 6) {
+        while (!_paid(v, id) && calls < 6) {
             vm.warp(block.timestamp + 31);
             v.processWithdrawal(id, new uint32[](0));
             _next(11);
@@ -524,6 +524,6 @@ contract RehearsalIncidents is RehearsalBase {
         }
         _wd(v, id);
         console.log("   rounds of 31 s", calls);
-        assertTrue(v.withdrawal(id).paid);
+        assertTrue(_paid(v, id));
     }
 }

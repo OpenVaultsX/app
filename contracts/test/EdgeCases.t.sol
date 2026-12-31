@@ -49,11 +49,13 @@ contract VaultEdgeCasesTest is VaultTestBase {
 
     function test_withdraw_belowMinAssets_revertsAndSharesStay() public {
         uint256 shares = _deposit(vault, alice, 1000e6);
+        // The USDC on HyperEVM: the request is paid whole in its own call, so `minAssets` applies (owner decision 2a).
+        _keepOnEvm(vault, 1000e6);
         vm.prank(alice);
         vm.expectRevert(abi.encodeWithSelector(IOpenVault.Slippage.selector, 1000e6, 1001e6));
         vault.withdraw(shares, 1001e6, new uint32[](0));
         assertEq(vault.balanceOf(alice), shares);
-        assertEq(vault.totalOwed(), 0);
+        assertEq(vault.lockedShares(), 0);
     }
 
     function test_insolventVaultRefusesToPrice() public {
@@ -168,7 +170,7 @@ contract VaultEdgeCasesTest is VaultTestBase {
         assertTrue(s.activated);
         assertFalse(s.emergency);
         assertEq(s.totalSupply, vault.totalSupply());
-        assertEq(s.totalOwed, vault.totalOwed());
+        assertEq(s.lockedShares, vault.lockedShares());
         assertEq(s.idleAssets, vault.idleAssets());
         assertEq(s.nextWithdrawalId, 1);
         assertEq(vault.symbol(), "hvALPHA");
@@ -520,6 +522,6 @@ contract FactoryEdgeCasesTest is VaultTestBase {
         uint256 id = feeRouter.redeemVaultShares(vault, platformShares, 0, new uint32[](0));
         assertTrue(_processUntilPaid(vault, id, new uint32[](0), 3), "free margin on Core covers it");
         assertEq(vault.withdrawal(id).owner, address(feeRouter));
-        assertEq(usdc.balanceOf(address(feeRouter)), _owed(vault, id));
+        assertEq(usdc.balanceOf(address(feeRouter)), _paidAssets(vault, id));
     }
 }

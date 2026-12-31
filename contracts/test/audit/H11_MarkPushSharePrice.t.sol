@@ -275,8 +275,8 @@ contract H11MarkPushSharePriceTest is VaultTestBase {
         vm.prank(second);
         uint256 id = vault.withdraw(secondShares, 0, markets);
         Withdrawal memory w = vault.withdrawal(id);
-        assertEq(w.price, withdrawalPrice, "priced as quoted");
-        assertLe(Math.mulDiv(w.shares, w.price, SCALE), fairSecond, "owed no more than the fair worth");
+        assertLe(w.paidAssets, Math.mulDiv(w.shares, withdrawalPrice, SCALE), "paid under the quote");
+        assertLe(Math.mulDiv(w.shares, withdrawalPrice, SCALE), fairSecond, "owed no more than the fair worth");
         // What it is owed (and the worst case held back for its closes) is out of the NAV from the request on.
         _setMark(vault, 10_000);
         assertGe(uint256(vault.netAssets()) + 2, fairStayers, "the holders who stay keep their fair worth");
@@ -389,9 +389,9 @@ contract H11MarkPushSharePriceTest is VaultTestBase {
         // the stayers keep (less the exchange's fee on the sale). (The slice is priced at the close's reference, the
         // higher of mark and oracle: the pushed mark.)
         uint256 charge = uint256(uint64(size)) / 5 * _markRaw(10_100) * (CLOSE_BPS + 5 + vault.closeFeeBps()) / 10_000;
-        assertApproxEqRel(got + charge, fairSecond, 0.001e18, "paid at the fair price less the charge");
+        assertApproxEqRel(got + charge, fairSecond, 0.003e18, "paid at the fair price less the charge, when paid");
         assertApproxEqAbs(
-            uint256(vault.netAssets()), nav0 - fairSecond + 14e6 + charge, 1e6, "the sale's 14 and the charge stay"
+            uint256(vault.netAssets()), nav0 - fairSecond + 14e6 + charge, 5e6, "the sale's 14 and the charge stay"
         );
         assertGe(_worth(vault, aliceShares), fairAlice, "alice keeps at least her worth");
     }

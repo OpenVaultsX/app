@@ -90,7 +90,7 @@ contract OpenVaultHolders is OpenVaultBase {
         // counted, as the holders already in own it), and reverts while the vault is worth nothing at the leaver's
         // side, like a withdrawal (review 6: a vault worth its dust alone took deposits priced on the dust).
         Reading memory r = _read();
-        (VaultMath.Assets memory a,) = _sync(r);
+        (VaultMath.Assets memory a, uint256 exit) = _sync(r);
         // The platform's fee: nothing while the depositor is within the router's `refereeDiscount` of their referral
         // binding (then no referrer's part either).
         (address referrer, uint64 discountUntil) = _referralOf(msg.sender);
@@ -107,9 +107,7 @@ contract OpenVaultHolders is OpenVaultBase {
         // The smallest deposit is the smallest withdrawal: a holding too small to withdraw lengthens every
         // distribution round for nothing (outside finding #23).
         if (assets < _tunables().minWithdrawal) revert BelowMinimum(_tunables().minWithdrawal);
-        if (msg.sender != leader && balanceOf(leader) * BPS < (a.supply + shares) * minLeaderShareBps) {
-            revert LeaderShareTooLow(minLeaderShareBps);
-        }
+        if (msg.sender != leader) _requireLeaderShare(shares);
 
         usdc.safeTransferFrom(msg.sender, address(this), assets);
         // The platform's fee, less the part of it that goes to the depositor's own referrer (the leader referrer's
@@ -130,9 +128,11 @@ contract OpenVaultHolders is OpenVaultBase {
         // The new USDC pays withdrawals waiting for theirs first, HyperCore is asked for what the queue still needs
         // (the closing rounds freed it there; asked now, before anyone trades it away), and the rest becomes margin
         // (nothing goes over in the block USDC was asked back).
-        _payInOrder(type(uint256).max, ON_THE_SIDE, VaultMath.price(uint256(VaultMath.assets(a)), a.supply));
-        _requestFunds(totalOwed, false);
-        _deployIdle(r.core);
+        uint256 pOut = VaultMath.price(exit, a.supply);
+        _payInOrder(type(uint256).max, ON_THE_SIDE, pOut);
+        uint256 need = _need(pOut);
+        _requestFunds(need, false);
+        _deployIdle(r.core, need);
     }
 
     /*//////////////////////////////////////////////////////////////
@@ -161,15 +161,11 @@ contract OpenVaultHolders is OpenVaultBase {
     /// @dev See OpenVault.distribute.
     function distribute(uint256 maxHolders) external nonReentrant returns (uint256 paid) {
         if (!emergency) revert NotEmergency();
-        uint256 paidBefore = cumPaid;
-        // Withdrawals requested before the stop keep their fixed amounts and are paid first (the first unpaid one
-        // takes what there is).
-        _payInOrder(type(uint256).max, MAX_PER_CALL, FIXED_AMOUNT);
-        // HyperCore's free USDC comes over for them and for the rounds (it lands a block later).
+        // HyperCore's free USDC comes over for the rounds (it lands a block later). The shares locked in the
+        // withdrawal queue are paid here as any holder's: they are in their owner's balance.
         _requestFunds(type(uint256).max);
         uint256 i = distributeCursor;
-        // A call that paid withdrawals keeps that even while positions still hold the first round.
-        if ((paidPerShare == 0 || i >= _holders.length) && !_newRound(paidBefore != cumPaid)) return 0;
+        if ((paidPerShare == 0 || i >= _holders.length) && !_newRound()) return 0;
         i = distributeCursor;
         uint256 index = paidPerShare;
         uint256 end = Math.min(i + maxHolders, _holders.length);
@@ -208,13 +204,9 @@ contract OpenVaultHolders is OpenVaultBase {
     /// @dev Starts a distribution round when the last one has gone through every holder: the USDC on HyperEVM that
     ///      nobody is owed, shared over all shares. The first waits until nothing above dust is left to close; what is
     ///      freed or arrives later is paid in a later round. Returns whether a round started.
-    /// @param progressed The call paid something: returns false rather than reverting `PositionsOpen`, so that stands.
-    function _newRound(bool progressed) internal returns (bool) {
+    function _newRound() internal returns (bool) {
         bool first = paidPerShare == 0;
-        if (first && !CoreValuation.onlyDust(_perpDexes, _trackedSpots, _coreVaults, DUST_USD)) {
-            if (progressed) return false;
-            revert PositionsOpen();
-        }
+        if (first && !CoreValuation.onlyDust(_perpDexes, _trackedSpots, _coreVaults, DUST_USD)) revert PositionsOpen();
         uint256 idle = idleAssets();
         (uint256 add, uint256 setAside) = VaultMath.distributionRound(idle, totalSupply());
         if (add == 0 || (!first && idle < DUST_USD)) return false;

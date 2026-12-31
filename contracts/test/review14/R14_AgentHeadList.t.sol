@@ -133,20 +133,20 @@ contract R14_AgentHeadListTest is VaultTestBase {
         uint256 snap = vm.snapshotState();
         vm.prank(alice);
         uint256 idA = vault.withdraw(shares, 0, _list(HYPE_PERP, TEST_PERP));
-        uint256 paidListed = vault.withdrawal(idA).assets;
+        uint256 chargeListed = shares * vault.withdrawal(idA).charge / 1e30;
         vm.revertToState(snap);
 
         vm.prank(alice);
         uint256 idB = vault.withdraw(shares, 0, _list(TEST_PERP));
-        uint256 paidUnlisted = vault.withdrawal(idB).assets;
+        uint256 chargeUnlisted = shares * vault.withdrawal(idB).charge / 1e30;
 
         uint256 hypeNotional = uint256(uint64(_szi(HYPE_PERP))) * PrecompileLib.markPx(HYPE_PERP);
-        uint256 slice = hypeNotional * shares / (vault.totalSupply() + shares);
+        uint256 slice = hypeNotional * shares / vault.totalSupply();
         emit log_named_uint("Alice's HYPE slice (USDC)", slice);
-        emit log_named_uint("owed when HYPE listed (500 bps)", paidListed);
-        emit log_named_uint("owed when HYPE unlisted (default 200 bps)", paidUnlisted);
-        emit log_named_uint("stayers' lost charge", paidUnlisted - paidListed);
-        assertGt(paidUnlisted, paidListed, "leaving the wide-band market off the list pays more");
-        assertApproxEqAbs(paidUnlisted - paidListed, slice * 300 / 10_000, 2, "exactly the band difference");
+        emit log_named_uint("her charge when HYPE listed (500 bps)", chargeListed);
+        emit log_named_uint("her charge when HYPE unlisted (default 200 bps)", chargeUnlisted);
+        emit log_named_uint("stayers' lost charge", chargeListed - chargeUnlisted);
+        assertGt(chargeListed, chargeUnlisted, "leaving the wide-band market off the list charges less");
+        assertApproxEqRel(chargeListed - chargeUnlisted, slice * 300 / 10_000, 1e15, "the band difference");
     }
 }

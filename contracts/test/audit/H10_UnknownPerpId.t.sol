@@ -196,8 +196,8 @@ contract H10UnknownPerpIdTest is VaultTestBase {
         _leaderOpensLong(vault);
         uint32[] memory markets = _markets(vault);
         vm.prank(alice);
-        vault.withdraw(aliceShares / 2, 0, markets); // closes her share: accepted
-        _nextBlocks(_creditBlocks() + 1);
+        uint256 id = vault.withdraw(aliceShares / 2, 0, markets); // closes her share: accepted
+        assertTrue(_processUntilPaid(vault, id, markets, 6), "paid");
         _priceFalls25(vault);
         vm.prank(keeper);
         vault.triggerEmergency(0, new uint32[](0), new uint32[](0), new uint64[](0));

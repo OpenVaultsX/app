@@ -49,8 +49,12 @@ uint16 constant MIN_CLOSE_BPS = 10;
 uint16 constant MAX_CLOSE_BPS = 500;
 /// @dev One, as a fraction of the positions a closing round takes (`RoundWalk.fraction`, `CloseArgs.den`).
 uint256 constant FRACTION_ONE = 1e18;
-/// @dev `VaultMath.payout`: pay a withdrawal its fixed amount, whatever the price now (after a stop).
-uint256 constant FIXED_AMOUNT = type(uint256).max;
+/// @dev What a closing round closes beyond the queue's shortfall (bps of it): the fills' own fee and the rounding of
+///      the sizes, so the round frees what the queue needs in one go rather than leaving a sliver for the next.
+uint256 constant ROUND_BUFFER_BPS = 50;
+/// @dev USDC HyperEVM keeps while shares wait in the withdrawal queue (6 decimals): a sliver the rounding of a payment
+///      leaves is paid from it rather than asked for as dust.
+uint256 constant MIN_FUNDS_REQUEST_USD = 1e6;
 /// @dev Most perp markets an Agent-mode withdrawal may list for the closing rounds: what fits a small block's 2.5M gas
 ///      budget with the list's check (review 10 finding 19, `R10_AgentWithdrawGas`; review 11, R11-1).
 uint256 constant MAX_WITHDRAW_MARKETS = 10;

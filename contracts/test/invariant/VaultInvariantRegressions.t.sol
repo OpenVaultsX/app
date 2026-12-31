@@ -36,7 +36,7 @@ contract VaultInvariantRegressionsTest is VaultInvariantBase {
         _navConserved();
         handler.settleAll();
         _clear();
-        assertEq(vault.totalOwed(), 0, "a withdrawal is stuck");
+        assertEq(vault.lockedShares(), 0, "a withdrawal is stuck");
     }
 
     /// @notice 16:17, `withdrawalsPaidExactlyAsSettled`: the leader's withdrawal closed part of the position; a later
@@ -223,7 +223,7 @@ contract VaultInvariantRegressionsTest is VaultInvariantBase {
         assertEq(handler.idCount(), 3, "three requests accepted back to back");
         _end();
         for (uint256 i = 0; i < 3; i++) {
-            assertTrue(vault.withdrawal(handler.ids(i)).paid, "each paid once");
+            assertTrue(_paid(vault, handler.ids(i)), "each paid once");
         }
     }
 
@@ -283,7 +283,7 @@ contract VaultInvariantRegressionsTest is VaultInvariantBase {
         handler.deposit(97, 45);
         handler.openLong(10_000_000);
         _end();
-        assertTrue(vault.withdrawal(handler.ids(0)).paid, "paid");
+        assertTrue(_paid(vault, handler.ids(0)), "paid");
         assertFalse(vault.emergency(), "paid without the backstop: the deposit pulled the USDC first");
     }
 }

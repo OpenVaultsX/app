@@ -73,11 +73,11 @@ contract LeaderStrictAttackTest is VaultTestBase {
         uint32[] memory markets = _markets(vault);
         vm.prank(alice);
         uint256 id = vault.withdraw(aliceShares, 0, markets);
-        uint256 owed = vault.withdrawal(id).assets;
-        emit log_named_uint("alice gross 500, owed (USDC)", owed);
-        // (Tolerance 0.01 USDC: the charge is on the slices the closes send, whole size units at the close's price; was
-        // 0.001 while the 5% cap hid most of the rounding of the 3.05% worst case.)
-        assertApproxEqAbs(owed, gross - charge, 10_000, "her own share's closing charge, nothing more");
+        assertTrue(_processUntilPaid(vault, id, markets, 6), "paid");
+        uint256 owed = vault.withdrawal(id).paidAssets;
+        emit log_named_uint("alice gross 500, paid (USDC)", owed);
+        // (The exit price moves a little with the rounds' fills between the request and the payment.)
+        assertApproxEqRel(owed, gross - charge, 2e16, "her own share's closing charge, nothing more");
     }
 
     /// @notice F2 fixed: a strict vault cannot count, nor move USDC to, a HIP-3 dex it has no market on.

@@ -55,7 +55,7 @@ contract R14_CostGapTest is VaultTestBase {
         uint256 shares = vault.balanceOf(alice);
         vm.prank(alice);
         uint256 id = vault.withdraw(shares, 0, new uint32[](0));
-        uint256 owed = vault.withdrawal(id).assets;
+        uint256 owed = vault.withdrawal(id).paidAssets;
         // The landing block's book is at the band edge: the IOC fills there.
         CoreSimulatorLib.setMarkPx(HYPE_PERP, PX0 * 9801 / 10_000);
         _nextBlocks(1);
@@ -72,51 +72,49 @@ contract R14_CostGapTest is VaultTestBase {
     }
 
     /// R14-4 regression: the book is 3% under the mark in the landing block (past the 2% band, no fill) and stays
-    /// there. The next round closes at 24.25. Alice's claim was fixed at 25; she is paid the lesser of it and her
-    /// shares at the price when paid less the same charge: she bears the fall as a holder would (a little more: the
-    /// price she is paid at spreads it over the shares left, her claim still counted), the stayers no more than had
-    /// she stayed, and her charge still covers the close.
+    /// there. The next round closes at 24.25 and Alice is paid at the exit price of that call less her charge: she
+    /// bears the fall as a holder would, the stayers no more than had she stayed.
     function test_R14_4_fallingMarketDuringRoundsIsBorneByTheLeaver() public {
         uint256 bob0 = _value(bob);
         int64 size0 = _szi();
         uint256 shares = vault.balanceOf(alice);
         uint256 supply0 = vault.totalSupply();
+        (, uint256 quote0) = vault.quotePrices();
         vm.prank(alice);
         uint256 id = vault.withdraw(shares, 0, new uint32[](0));
-        uint256 owed = vault.withdrawal(id).assets;
+        uint256 atRequest = shares * (quote0 - vault.withdrawal(id).charge) / 1e30;
         uint64 px1 = PX0 * 97 / 100;
         _setPx(px1);
         _nextBlocks(1);
         assertEq(_szi(), size0, "nothing filled in the landing block");
-        assertTrue(_processUntilPaid(vault, id, new uint32[](0), 8), "paid by a later round at 24.25");
-        uint256 paid = vault.withdrawal(id).assets;
+        assertTrue(_processUntilPaid(vault, id, new uint32[](0), 10), "paid by a later round at 24.25");
+        uint256 paid = vault.withdrawal(id).paidAssets;
         uint256 bob1 = _value(bob);
-        uint256 notional0 = uint256(uint64(size0)) * PX0;
-        uint256 fall = notional0 * 3 / 100;
+        uint256 fall = uint256(uint64(size0)) * PX0 * 3 / 100;
         uint256 bobShareOfFall = fall * vault.balanceOf(bob) / supply0;
         uint256 aliceShareOfFall = fall * shares / supply0;
-        emit log_named_uint("Alice owed (fixed at 25)", owed);
-        emit log_named_uint("Alice paid (the lesser of the two amounts)", paid);
-        emit log_named_uint("Alice's share of the 3% fall had she stayed", aliceShareOfFall);
+        emit log_named_uint("Alice at the request's price less her charge", atRequest);
+        emit log_named_uint("Alice paid (at the price when paid)", paid);
+        emit log_named_uint("Alice's share of the 3% fall as a holder", aliceShareOfFall);
         emit log_named_uint("Bob's loss", bob0 - bob1);
         emit log_named_uint("Bob's loss had Alice stayed", bobShareOfFall);
-        assertLt(paid, owed, "paid less than fixed: the fall is hers");
-        assertGe(owed - paid, aliceShareOfFall, "at least her share of the fall as a holder");
-        assertLe(owed - paid, aliceShareOfFall * 3 / 2, "and not far beyond it");
-        assertLe(bob0 - bob1, bobShareOfFall, "Bob loses no more than had she stayed");
+        assertLt(paid, atRequest, "paid less than at the request: the fall is hers");
+        assertApproxEqRel(atRequest - paid, aliceShareOfFall, 0.1e18, "her share of the fall as a holder");
+        assertLe(bob0 - bob1, bobShareOfFall + 1e6, "Bob loses no more than had she stayed");
     }
 
-    /// R14-4, the other side: the price rises between the request and the payment. Alice is paid exactly the fixed
-    /// amount, never more; the rise is the stayers'.
-    function test_R14_4_risingMarketPaysTheFixedAmount() public {
+    /// R14-4, the other side: the price rises between the request and the payment. Alice is paid at the price when
+    /// paid: the rise is hers as a holder's, like the fall.
+    function test_R14_4_risingMarketPaysThePriceWhenPaid() public {
         uint256 shares = vault.balanceOf(alice);
+        (, uint256 quote0) = vault.quotePrices();
         vm.prank(alice);
         uint256 id = vault.withdraw(shares, 0, new uint32[](0));
-        uint256 owed = vault.withdrawal(id).assets;
+        uint256 atRequest = shares * (quote0 - vault.withdrawal(id).charge) / 1e30;
         _setPx(PX0 * 103 / 100);
         _nextBlocks(1);
-        assertTrue(_processUntilPaid(vault, id, new uint32[](0), 8), "paid");
-        assertEq(vault.withdrawal(id).assets, owed, "the fixed amount, not a share of the rise");
+        assertTrue(_processUntilPaid(vault, id, new uint32[](0), 10), "paid");
+        assertGt(vault.withdrawal(id).paidAssets, atRequest, "more than at the request: the rise is hers too");
     }
 }
 
@@ -173,8 +171,8 @@ contract R14_GrowMinimumTest is VaultTestBase {
         emit log_named_uint("withdrawable before", free);
         vm.prank(alice);
         uint256 id = vault.withdraw(30e18, 0, new uint32[](0));
-        uint256 owed = vault.withdrawal(id).assets;
-        uint256 shortfall = owed - free;
+        uint256 owed = vault.queueNeed() + vault.withdrawal(id).paidAssets;
+        uint256 shortfall = vault.queueNeed() > free ? vault.queueNeed() - free : 0;
         vm.prank(keeper);
         vault.processWithdrawal(id, new uint32[](0));
         vm.prank(keeper);

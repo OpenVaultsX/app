@@ -13,18 +13,10 @@ interface IOpenVault {
     event BuilderApproved(address indexed builder, uint64 maxFeeRate);
     /// @notice Shares minted for a deposit (`assets` after the platform fee) at `price`.
     event Deposited(address indexed user, uint256 assets, uint256 shares, uint256 price);
-    /// @notice Shares burned for a withdrawal: `assets` owed at exit `price`, after the fixed closing charge `closeFee`
-    ///         (each market's closing band, the platform's taker fee and the vault's close fee on `closeNotional`, the
-    ///         withdrawal's share of the positions), kept by the vault. Final: paid exactly this, in request order.
-    event Withdrawn(
-        uint256 indexed id,
-        address indexed user,
-        uint256 shares,
-        uint256 assets,
-        uint256 closeNotional,
-        uint256 closeFee,
-        uint256 price
-    );
+    /// @notice `shares` of `user` locked in the withdrawal queue as record `id`, to be paid in request order at the
+    ///         exit price of the moment of payment less `charge`, the closing charge per share fixed now (USDC per
+    ///         share, 18 decimals); `unitPrice` is that unit price now, an estimate of what they will get.
+    event Withdrawn(uint256 indexed id, address indexed user, uint256 shares, uint256 unitPrice, uint256 charge);
     /// @notice After a stop, `notional` (USDC) of untracked spot token `token` was offered on its book.
     event UntrackedSpotSold(address indexed caller, uint64 indexed token, uint256 notional);
     /// @notice A closing round went out: reduce-only IOCs for `fraction` (FRACTION_ONE = all) of every position and
@@ -37,9 +29,9 @@ interface IOpenVault {
     event PaymentHeld(address indexed owner, uint256 amount);
     /// @notice `owner` claimed `amount` of what was held for them (`claimHeld`), sent to `to`.
     event HeldClaimed(address indexed owner, address indexed to, uint256 amount);
-    /// @notice Withdrawal `id` paid `assets` USDC to `user`: the lesser of its fixed amount and its shares at the share
-    ///         price now less its charge (`VaultMath.payout`; after a stop, the fixed amount, in parts if need be).
-    event WithdrawalPaid(uint256 indexed id, address indexed user, uint256 assets);
+    /// @notice `shares` of withdrawal `id` paid: burned and `assets` USDC sent to `user` (the shares at the unit price
+    ///         of this call, after the performance fee on them); `done` once none of the record's shares are left.
+    event WithdrawalPaid(uint256 indexed id, address indexed user, uint256 shares, uint256 assets, bool done);
     event CoreFundsRequested(address indexed caller, uint64 usd);
     /// @notice `user`'s withdrawal paid the performance fee on their gain: shares moved to the leader and the platform
     ///         (`platformShares` after the referrer's part, see ReferralSharesPaid), at its exit `price`.

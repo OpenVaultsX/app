@@ -63,9 +63,9 @@ contract R11_HeldTest is VaultTestBase {
         // The round's close fills 2% under the mark: the other pocket buys her share at 24.50.
         _landAt(HYPE_ORACLE_RAW * 98 / 100);
         _nextBlocks(_creditBlocks() + 1);
-        assertTrue(_processUntilPaid(vault, id, new uint32[](0), 6), "paid");
+        assertTrue(_processUntilPaid(vault, id, new uint32[](0), 10), "paid");
         uint256 pocket = notional * CLOSE_BPS / 10_000; // what the other account gained (the vault's slippage)
-        uint256 paid = vault.withdrawal(id).assets;
+        uint256 paid = vault.withdrawal(id).paidAssets;
         emit log_named_uint("her shares were worth", worth);
         emit log_named_uint("paid to her", paid);
         emit log_named_uint("gained in the other pocket", pocket);
@@ -90,10 +90,11 @@ contract R11_HeldTest is VaultTestBase {
         _deposit(vault, dusty, 2e6);
         uint256 bobBefore = _value(bob);
         uint256 shares = vault.balanceOf(dusty);
+        (, uint256 quote) = vault.quotePrices();
         vm.prank(dusty);
         uint256 id = vault.withdraw(shares, 0, new uint32[](0));
         Withdrawal memory w = vault.withdrawal(id);
-        assertGt(w.shares * w.price / 1e30, w.assets, "charged on its slice");
+        assertGt(w.shares * quote / 1e30, w.paidAssets, "charged on its slice");
         _nextBlocks(2);
         assertGe(PrecompileLib.position(address(vault), HYPE_PERP).szi, 224_000 - 40, "at most 10 USD closed");
         assertGe(_value(bob) + 1, bobBefore, "Bob whole");
@@ -115,7 +116,7 @@ contract R11_HeldTest is VaultTestBase {
             _nextBlocks(_creditBlocks() + 1);
             vm.prank(keeper);
             vault.processWithdrawal(id, new uint32[](0));
-            assertTrue(vault.withdrawal(id).paid);
+            assertTrue(_paid(vault, id));
             assertGe(_value(bob) + 2, bobBefore, "Bob never falls");
         }
         emit log_named_uint("churner lost (6 dec)", before - usdc.balanceOf(churner));
@@ -132,16 +133,16 @@ contract R11_HeldTest is VaultTestBase {
         _nextBlocks(_creditBlocks() + 2);
         vm.prank(keeper);
         vault.processWithdrawal(id, new uint32[](0));
-        assertTrue(vault.withdrawal(id).paid);
+        assertTrue(_paid(vault, id));
         uint256 m = vault.balanceOf(mallory) / 10;
         vm.prank(mallory);
         uint256 id2 = vault.withdraw(m, 0, new uint32[](0));
         _nextBlocks(_creditBlocks() + 2);
         vm.prank(keeper);
         vault.processWithdrawal(id, new uint32[](0)); // the old id: walks up to `id` only, so it does not pay id2
-        assertFalse(vault.withdrawal(id2).paid, "not paid by it either");
+        assertFalse(_paid(vault, id2), "not paid by it either");
         vm.prank(keeper);
         vault.processWithdrawal(id2, new uint32[](0));
-        assertTrue(vault.withdrawal(id2).paid);
+        assertTrue(_paid(vault, id2));
     }
 }

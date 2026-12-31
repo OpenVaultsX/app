@@ -261,7 +261,7 @@ abstract contract RehearsalBase is Test {
 
     function _show(OpenVault v) internal view {
         int256 nav = v.netAssets();
-        console.log("   NAV %s  price %s  owed %s", _u(nav), _u(v.sharePrice() / 1e12), _u(v.totalOwed()));
+        console.log("   NAV %s  price %s  owed %s", _u(nav), _u(v.sharePrice() / 1e12), _u(v.queueNeed()));
         address a = address(v);
         console.log(
             string.concat(
@@ -285,6 +285,12 @@ abstract contract RehearsalBase is Test {
 
     function _wd(OpenVault v, uint256 id) internal view {
         Withdrawal memory w = v.withdrawal(id);
-        console.log("   withdrawal %s: assets %s paid %s", id, _u(w.assets), w.paid);
+        console.log("   withdrawal %s: paid %s of %s shares", id, _u(w.paidShares), _u(w.shares));
+    }
+
+    /// @dev Whether every share of withdrawal `id` has been paid.
+    function _paid(OpenVault vault, uint256 id) internal view returns (bool) {
+        Withdrawal memory w = vault.withdrawal(id);
+        return w.shares != 0 && w.paidShares == w.shares;
     }
 }

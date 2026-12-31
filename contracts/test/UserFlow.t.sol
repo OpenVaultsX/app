@@ -82,7 +82,8 @@ contract UserFlowTest is VaultTestBase {
         _nextBlocks(_creditBlocks() + 1);
         vm.prank(alice);
         vault.withdraw(shares / 2, 0, new uint32[](0));
-        assertEq(vault.balanceOf(alice), shares - shares / 2);
+        assertEq(vault.balanceOf(alice), shares, "locked in the queue, still hers");
+        assertEq(vault.locked(alice), shares / 2);
     }
 
     /// @dev A vault that keeps a liquidity buffer on HyperEVM pays a small withdrawal in the same transaction.
@@ -96,7 +97,7 @@ contract UserFlowTest is VaultTestBase {
         uint256 before = usdc.balanceOf(alice);
         uint256 id = _requestWithdrawal(buffered, alice, shares / 20);
         assertTrue(_paid(buffered, id), "paid in the withdrawal itself");
-        assertEq(usdc.balanceOf(alice) - before, _owed(buffered, id));
+        assertEq(usdc.balanceOf(alice) - before, _paidAssets(buffered, id));
     }
 
     /// @dev Without a buffer the USDC comes from HyperCore: the withdrawal asks for it, and one call a block later
@@ -109,7 +110,7 @@ contract UserFlowTest is VaultTestBase {
         uint256 before = usdc.balanceOf(alice);
         vault.processWithdrawal(id, new uint32[](0));
         assertTrue(_paid(vault, id));
-        assertEq(usdc.balanceOf(alice) - before, _owed(vault, id));
+        assertEq(usdc.balanceOf(alice) - before, _paidAssets(vault, id));
     }
 
     /// @dev Pressing the button after someone else already paid it does not fail.

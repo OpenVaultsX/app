@@ -155,7 +155,8 @@ contract PlatformTunablesTest is VaultTestBase {
         _set(_with(0, 1e6));
         vm.prank(alice);
         uint256 id = vault.withdraw(shares / 200, 0, new uint32[](0));
-        assertGt(vault.withdrawal(id).assets, 4e6);
+        assertTrue(_processUntilPaid(vault, id, new uint32[](0), 4), "paid");
+        assertGt(vault.withdrawal(id).paidAssets, 4e6);
     }
 
     /// @notice `takerFeeBps`: an Agent-mode withdrawal that closes pays the taker fee as it is now.
@@ -170,9 +171,10 @@ contract PlatformTunablesTest is VaultTestBase {
         uint32[] memory hype = _hype();
         vm.prank(alice);
         uint256 id = vault.withdraw(shares, 0, hype);
+        assertTrue(_processUntilPaid(vault, id, hype, 6), "paid");
         // 500 USD of HYPE: her 2% band, the 10 bps close fee and the 20 bps taker fee on her share of it.
         uint256 fee = 500e6 * shares / supply * (CLOSE_BPS + 10 + 20) / 10_000;
-        assertApproxEqAbs(vault.withdrawal(id).assets, shares * price / 1e30 - fee, 2);
+        assertApproxEqRel(vault.withdrawal(id).paidAssets, shares * price / 1e30 - fee, 3e15);
     }
 
     /// @notice `maxTraderTtl`: lowered to a day, an existing vault's leader cannot give a trading key two days.
@@ -269,14 +271,13 @@ contract PlatformTunablesTest is VaultTestBase {
 
         vm.prank(alice);
         uint256 id = vault.withdraw(shares, 0, new uint32[](0));
-        Withdrawal memory w = vault.withdrawal(id);
-        // The charge: 200 bps band + 5 bps taker + 10 bps close fee on the slice, kept by the vault.
-        assertApproxEqAbs(w.assets, gross - notional * 215 / 10_000, 2);
         _nextBlocks(_creditBlocks() + 1);
         int64 left = PrecompileLib.position(address(vault), HYPE_PERP).szi;
         assertGe(left, before - int64(int256(uint256(uint64(before)) * shares / supply)), "no more than its share sold");
         vault.processWithdrawal(id, new uint32[](0));
         assertTrue(_paid(vault, id), "resolved in full and paid");
+        // The charge: 200 bps band + 5 bps taker + 10 bps close fee on the slice, off the price when paid.
+        assertApproxEqRel(vault.withdrawal(id).paidAssets, gross - notional * 215 / 10_000, 3e15, "the charge");
         assertEq(vault.nextWithdrawalId(), next + 1, "no other record");
     }
 
@@ -296,18 +297,11 @@ contract PlatformTunablesTest is VaultTestBase {
         uint256 slice = uint256(uint64(before)) * shares / vault.totalSupply() * HYPE_ORACLE_RAW;
         assertLt(slice, 10e6, "under the minimum");
 
-        vm.recordLogs();
         vm.prank(alice);
         uint256 id = vault.withdraw(shares, 0, new uint32[](0));
-        assertApproxEqAbs(vault.withdrawal(id).assets, gross - slice * 215 / 10_000, 2, "charged as if closed");
-        Vm.Log[] memory logs = vm.getRecordedLogs();
-        for (uint256 i = 0; i < logs.length; i++) {
-            if (logs[i].topics[0] != IOpenVault.Withdrawn.selector) continue;
-            (,, uint256 closeNotional, uint256 closeFee,) =
-                abi.decode(logs[i].data, (uint256, uint256, uint256, uint256, uint256));
-            assertEq(closeNotional, slice);
-            assertEq(closeFee, slice * 215 / 10_000);
-        }
+        assertTrue(_processUntilPaid(vault, id, new uint32[](0), 4), "paid");
+        // The charge: 200 bps band + 5 bps taker + 10 bps close fee on the slice, off the price when paid.
+        assertApproxEqRel(vault.withdrawal(id).paidAssets, gross - slice * 215 / 10_000, 2e15, "charged as if closed");
         _nextBlocks(2);
         assertEq(PrecompileLib.position(address(vault), HYPE_PERP).szi, before, "no close sent");
     }

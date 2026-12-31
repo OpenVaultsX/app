@@ -172,43 +172,38 @@ library CoreValuation {
         }
     }
 
-    /// @notice How `exitQuote` prices a withdrawal: `num / den` of every position and balance (the shares burned over
-    ///         the supply), the closing bands from `bands` (the VaultFactory), `defaultBand` for positions no market
-    ///         names (Agent mode), the platform's taker fee and the vault's close fee, and the exit price `pOut`.
+    /// @notice How `closingCharge` reads the account: the closing bands from `bands` (the VaultFactory), `defaultBand`
+    ///         for positions no market names (Agent mode), the platform's taker fee and the vault's close fee.
     struct SliceArgs {
         address bands;
         uint16 defaultBand;
         uint16 takerBps;
         uint16 closeFeeBps;
-        uint256 num;
-        uint256 den;
-        uint256 pOut;
     }
 
-    /// @notice A withdrawal's exit (VaultMath.exit) from its share of every position and balance, one slice per
-    ///         market (USDC, 6 decimals) at the market's closing band. Strict mode (`strict`): each active perp's
-    ///         slice in whole size units at the price its close is banded from (`r.perps`, as `read` packs them).
-    ///         Agent mode: each listed perp's slice at its mark, then what is left of the share of the whole perp
-    ///         notional (positions on markets the list leaves out) at the default band. Then each tracked token's
-    ///         share of its value (`r.spots`). Called on the vault's storage.
-    function exitQuote(
+    /// @notice The closing charge of the whole account (VaultMath.closingCharge): every position and balance at its
+    ///         market's closing band. Strict mode: each active perp's position at its mark (`r.perps`). Agent mode:
+    ///         each listed perp's position at its mark, then what is left of the whole perp notional (positions on
+    ///         markets the list leaves out) at the default band. Then each tracked token's value (`r.spots`). Called
+    ///         on the vault's storage.
+    function closingCharge(
         Reading memory r,
         uint32[] storage active,
         TrackedSpot[] storage spots,
         uint32[] memory markets,
         bool strict,
         SliceArgs memory a
-    ) external view returns (uint256 gross, uint256 notional, uint256 charge, uint256 paid) {
+    ) external view returns (uint256 notional, uint256 charge) {
         uint256 nPerps = strict ? active.length : markets.length + 1;
         uint256[] memory notionals = new uint256[](nPerps + spots.length);
         uint256[] memory bandsBps = new uint256[](nPerps + spots.length);
         if (strict) _strictSlices(r, active, a, notionals, bandsBps);
         else _agentSlices(r, markets, a, notionals, bandsBps);
         for (uint256 i = 0; i < spots.length; i++) {
-            notionals[nPerps + i] = Math.mulDiv(r.spots[i], a.num, a.den);
+            notionals[nPerps + i] = r.spots[i];
             bandsBps[nPerps + i] = IClosingBands(a.bands).closeBps(uint32(SPOT_ASSET_OFFSET + spots[i].spotIndex));
         }
-        return VaultMath.exit(a.num, a.pOut, notionals, bandsBps, a.takerBps, a.closeFeeBps);
+        return VaultMath.closingCharge(notionals, bandsBps, a.takerBps, a.closeFeeBps);
     }
 
     function _strictSlices(
@@ -219,7 +214,7 @@ library CoreValuation {
         uint256[] memory bandsBps
     ) private view {
         for (uint256 i = 0; i < active.length; i++) {
-            notionals[i] = Math.mulDiv(r.perps[i] >> 128, a.num, a.den) * uint128(r.perps[i]);
+            notionals[i] = (r.perps[i] >> 128) * uint128(r.perps[i]);
             bandsBps[i] = IClosingBands(a.bands).closeBps(active[i]);
         }
     }
@@ -236,12 +231,11 @@ library CoreValuation {
             uint32 perp = perpIndex(markets[i]);
             int64 szi = PrecompileLib.position(address(this), perp).szi;
             uint256 size = uint64(szi < 0 ? -szi : szi);
-            notionals[i] = Math.mulDiv(size * PrecompileLib.markPx(perp), a.num, a.den);
+            notionals[i] = size * PrecompileLib.markPx(perp);
             bandsBps[i] = IClosingBands(a.bands).closeBps(markets[i]);
             listed += notionals[i];
         }
-        uint256 share = Math.mulDiv(r.perpNotional, a.num, a.den);
-        notionals[markets.length] = share > listed ? share - listed : 0;
+        notionals[markets.length] = r.perpNotional > listed ? r.perpNotional - listed : 0;
         bandsBps[markets.length] = a.defaultBand;
     }
 

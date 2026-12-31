@@ -49,15 +49,14 @@ contract R13_SwingPricingTest is VaultTestBase {
     }
 
     /// Alice leaves; her round's close fills; the price then falls 1.5% inside the window and the leader sends the
-    /// R13-1 touch (a reduce-only GTC that cannot fill). Her claim is what it was fixed at; she is paid the lesser of
-    /// it and her shares at the price when paid (review 14, R14-4: the fall is hers as a holder's, not the stayers'),
-    /// the same with the touch as without it; her shares never come back.
+    /// R13-1 touch (a reduce-only GTC that cannot fill). She is paid at the exit price of the paying call less her
+    /// charge, the same with the touch as without it (a resting order moves no price); the fall is hers as a holder's.
     function test_R13_1_hindsightTouchChangesNothing() public {
         int64 _sizeBefore = _szi();
         uint256 shares = vault.balanceOf(alice);
+        (, uint256 quote0) = vault.quotePrices();
         vm.prank(alice);
         uint256 id = vault.withdraw(shares, 0, new uint32[](0));
-        Withdrawal memory w = vault.withdrawal(id);
         _nextBlocks(1);
         assertLt(_szi(), _sizeBefore, "the round's close filled");
         uint64 px = PX0 - PX0 * 15 / 1000;
@@ -65,27 +64,27 @@ contract R13_SwingPricingTest is VaultTestBase {
         _nextBlocks(1);
         uint256 snap = vm.snapshotState();
         assertTrue(_processUntilPaid(vault, id, new uint32[](0), 6), "paid without the touch");
-        uint256 untouched = vault.withdrawal(id).assets;
+        uint256 untouched = vault.withdrawal(id).paidAssets;
         vm.revertToState(snap);
         vm.prank(leader);
         vault.placeOrder(HYPE_PERP, false, uint64(px) * 1e4 * 1009 / 1000, 1e8, true, 2, 0); // the touch: rests above
         _nextBlocks(_creditBlocks());
         assertTrue(_processUntilPaid(vault, id, new uint32[](0), 6), "paid");
-        assertEq(vault.withdrawal(id).assets, untouched, "the touch changes nothing");
-        assertLt(untouched, w.assets, "paid at the lower price: the fall is hers");
-        assertEq(vault.balanceOf(alice), 0, "no shares back");
+        assertApproxEqRel(vault.withdrawal(id).paidAssets, untouched, 1e14, "the touch changes nothing");
+        assertLt(untouched, shares * quote0 / 1e30, "paid under the quote at the request: the fall is hers");
+        assertEq(vault.balanceOf(alice), 0, "burned as paid");
     }
 
     /// R13-1b / R13-2: the round's close does not fill (the book dipped under the band for that block), the price
-    /// recovers and the leader touches the market. Alice's claim is unchanged either way; the next round closes at
-    /// the recovered price and she is paid the same fixed amount; the stayers keep her charge.
+    /// recovers and the leader touches the market. The next round closes at the recovered price and she is paid at
+    /// the exit price of that call less her charge; the stayers keep her charge.
     function test_R13_2_touchToPayChangesNothing() public {
         int64 sizeBefore = _szi();
         uint256 bobBefore = _value(bob);
         uint256 shares = vault.balanceOf(alice);
         vm.prank(alice);
         uint256 id = vault.withdraw(shares, 0, new uint32[](0));
-        Withdrawal memory w = vault.withdrawal(id);
+        uint256 charge = vault.withdrawal(id).charge;
         CoreSimulatorLib.setMarkPx(HYPE_PERP, PX0 * 97 / 100); // under the 2% band for the landing block
         _nextBlocks(1);
         CoreSimulatorLib.setMarkPx(HYPE_PERP, PX0);
@@ -93,26 +92,30 @@ contract R13_SwingPricingTest is VaultTestBase {
         vm.prank(leader);
         vault.placeOrder(HYPE_PERP, false, 2522e6, 1e8, true, 2, 0); // the touch
         _nextBlocks(_creditBlocks());
+        (, uint256 quote) = vault.quotePrices();
         assertTrue(_processUntilPaid(vault, id, new uint32[](0), 6), "paid by the next round");
-        assertEq(vault.withdrawal(id).assets, w.assets, "the same fixed amount");
+        assertApproxEqRel(
+            vault.withdrawal(id).paidAssets, shares * (quote - charge) / 1e30, 3e15, "the exit price less her charge"
+        );
         assertGe(_value(bob) + 2, bobBefore, "the stayers keep her charge");
     }
 
-    /// R13-3: a leader order in the same block ahead of the request, and one right after it: the request's amount
+    /// R13-3: a leader order in the same block ahead of the request, and one right after it: the request's charge
     /// is fixed on the positions as they are at the request (the order ahead counts, the one after does not), and
-    /// that amount is paid, whatever lands later.
+    /// she is paid at the exit price of the paying call less it, whatever lands later.
     function test_R13_3_sameBlockOrdersChangeNoPayout() public {
         vm.prank(leader);
         vault.placeOrder(HYPE_PERP, false, 2480e6, 100e8, true, 3, 0); // ahead of the request, lands later
         uint256 shares = vault.balanceOf(alice);
         vm.prank(alice);
         uint256 id = vault.withdraw(shares, 0, new uint32[](0));
-        Withdrawal memory w = vault.withdrawal(id);
+        uint256 charge = vault.withdrawal(id).charge;
         vm.prank(leader);
         vault.placeOrder(HYPE_PERP, false, 2480e6, 100e8, true, 3, 0); // right after it
         _nextBlocks(_creditBlocks() + 1);
+        assertEq(vault.withdrawal(id).charge, charge, "the charge is fixed at the request");
         assertTrue(_processUntilPaid(vault, id, new uint32[](0), 6), "paid");
-        assertEq(vault.withdrawal(id).assets, w.assets, "the amount fixed at the request");
-        assertEq(vault.balanceOf(alice), 0, "no shares back");
+        assertGt(vault.withdrawal(id).paidAssets, 0);
+        assertEq(vault.balanceOf(alice), 0, "burned as paid");
     }
 }
