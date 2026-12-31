@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import { factoryConstants } from '@/lib/contracts/generated/constants';
 import type { Market } from '@/lib/types/market';
 import { createDraftSchema, TradingMode, type CreateDraft } from '@/lib/types/vault';
 
@@ -17,6 +18,8 @@ import {
   riskLimits,
   riskOf,
   symbolFrom,
+  lockupStop,
+  lockupStops,
   termMarks,
   TOP_MARKETS,
   topMarkets,
@@ -169,11 +172,23 @@ describe('limits', () => {
 
 describe('terms', () => {
   it('names the ends of what the platform allows and the usual values between them', () => {
-    expect(termMarks('lockupHours', limit)).toEqual([0, 24, 72, 168]);
+    expect(termMarks('lockupHours', limit)).toEqual([0, 1, 6, 24, 168]);
     expect(termMarks('minLeaderSharePct', limit)).toEqual([0, 10, 25, 50, 90]);
     // Too close to an end to be read.
     expect(termMarks('minLeaderSharePct', { ...limit, minShare: 7 })).toEqual([7, 25, 50, 90]);
     expect(termMarks('closeFeePct', { ...limit, close: 0.1 })).toEqual([0, 0.1]);
+  });
+
+  it('offers a lock-up from an hour to the contract’s 7 days, in hours and days', () => {
+    const stops = lockupStops(limit);
+    expect(stops[0]).toBe(0);
+    expect(stops).toContain(1);
+    expect(stops).toContain(6);
+    expect(stops.at(-1)).toBe(Number(factoryConstants.MAX_LOCKUP) / 3600);
+    expect([...stops].sort((a, b) => a - b)).toEqual(stops);
+    // A kept draft between two stops stands at the nearer one.
+    expect(stops[lockupStop(stops, 5)]).toBe(6);
+    expect(stops[lockupStop(stops, 24)]).toBe(24);
   });
 
   it("does not count the platform's floor as a change", () => {

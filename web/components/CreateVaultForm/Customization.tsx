@@ -4,7 +4,16 @@ import React from 'react';
 import clsx from 'clsx';
 import { useTranslations } from 'next-intl';
 
-import { changedTerms, TERM_KEYS, TERMS, termMarks, usualTerm, type TermKey } from '@/lib/create/draft';
+import {
+  changedTerms,
+  lockupStop,
+  lockupStops,
+  TERM_KEYS,
+  TERMS,
+  termMarks,
+  usualTerm,
+  type TermKey,
+} from '@/lib/create/draft';
 import { ranges } from '@/lib/create/formMath';
 import { spotId } from '@/lib/create/pointTo';
 import { inDollars, leaderYear, roomForOthers, type Year } from '@/lib/math/forecast';
@@ -69,6 +78,33 @@ const Customization: React.FC<Props> = ({ draft, set, limit, text, state, year, 
     closeFeePct: draft.closeFeePct
       ? t('terms.closeFeePct.on', { fee: of1000(draft.closeFeePct) })
       : t('terms.closeFeePct.off'),
+  };
+
+  /** Where each term's slider stands and what it sets. The lock-up moves through its stops (an hour to a week), the
+   *  others along their own values. */
+  const stops = lockupStops(limit);
+  const scale = (key: TermKey) => {
+    const mark = (at: number) => ({
+      text: key === 'lockupHours' ? (at ? text.time(at) : '0') : percent(at),
+      value: key === 'lockupHours' ? lockupStop(stops, at) : at,
+    });
+    const marks = termMarks(key, limit).map(mark);
+    return key === 'lockupHours'
+      ? {
+          min: 0,
+          max: stops.length - 1,
+          step: TERMS[key].step,
+          value: lockupStop(stops, draft[key]),
+          marks,
+          onChange: (at: number) => set({ [key]: stops[at] }),
+        }
+      : {
+          ...ranges(limit)[key],
+          step: TERMS[key].step,
+          value: draft[key],
+          marks,
+          onChange: (next: number) => set({ [key]: next }),
+        };
   };
 
   /** What one term takes from the leader's year or adds to it, next to its usual value. */
@@ -147,14 +183,7 @@ const Customization: React.FC<Props> = ({ draft, set, limit, text, state, year, 
             id={spotId(key)}
             label={t(`terms.${key}.title`)}
             text={value(key, draft[key])}
-            {...ranges(limit)[key]}
-            step={TERMS[key].step}
-            value={draft[key]}
-            marks={termMarks(key, limit).map((at) => ({
-              value: at,
-              text: key === 'lockupHours' ? (at ? text.time(at) : '0') : percent(at),
-            }))}
-            onChange={(next) => set({ [key]: next })}
+            {...scale(key)}
             effect={effect(key)}
             note={notes[key]}
             {...picture(key)}

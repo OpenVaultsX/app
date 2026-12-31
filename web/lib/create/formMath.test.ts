@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 
 import { SMALL_BLOCK_GAS } from '@/lib/config/constants';
-import { creationGas as measured } from '@/lib/contracts/generated/constants';
+import { creationGas as measured, factoryConstants } from '@/lib/contracts/generated/constants';
 import { hip3Asset, spotAsset } from '@/lib/types/market';
 
-import { creationGas, exposureLevel, perpRoom, SMALL_BLOCK_PERPS } from './formMath';
+import { creationGas, exposureLevel, perpRoom, readLimits, SMALL_BLOCK_PERPS } from './formMath';
 
 /** So many markets of each kind, the HIP-3 perps spread evenly over so many dexes. */
 const list = (perps: number, spot = 0, hip3 = 0, dexes = 1) => [
@@ -83,4 +83,12 @@ describe('room for more perps', () => {
 
 it('grades an exposure cap in four steps', () => {
   expect([1, 2, 3, 5, 10, 15, 20, 50].map(exposureLevel)).toEqual([1, 1, 2, 2, 3, 3, 4, 4]);
+});
+
+it('falls back to the factory’s hard caps before its limits are read', () => {
+  const limit = readLimits(undefined);
+  expect(limit.performance).toBe(Number(factoryConstants.MAX_PERFORMANCE_FEE_BPS) / 100);
+  expect(limit.entry).toBe(Number(factoryConstants.MAX_ENTRY_FEE_BPS) / 100);
+  expect(limit.close).toBe(Number(factoryConstants.MAX_CLOSE_FEE_BPS) / 100);
+  expect(limit.band).toBe(Number(factoryConstants.MAX_PRICE_BAND_BPS) / 100);
 });
