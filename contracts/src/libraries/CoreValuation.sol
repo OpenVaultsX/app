@@ -227,27 +227,25 @@ library CoreValuation {
     }
 
     /// @notice Value of a tracked spot token balance in USDC (6 decimals), at its perp's oracle price; zero while that
-    ///         oracle cannot be read (deposits wait meanwhile, see `spotOraclesOk`).
-    function spotValue(TrackedSpot memory spot) public view returns (uint256) {
-        // Every tracked token has a perp oracle (factory-allowed pairs only); one without would not be priced.
-        if (spot.oracle == 0) return 0;
-        uint64 balance = PrecompileLib.spotBalance(address(this), spot.token).total;
-        if (balance == 0) return 0;
-        // The price is 1e8 × USD per whole token; dividing by 1e2 more brings the value to USDC's 6 decimals.
-        return Math.mulDiv(balance, spotPriceE8(spot), 10 ** (spot.weiDecimals + 2));
+    ///         oracle cannot be read (deposits wait meanwhile, see `spotOraclesOk`). The NAV's own figure
+    ///         (`_spotValues`).
+    function spotValue(TrackedSpot memory spot) public view returns (uint256 total) {
+        (total,) = _spotValues(spot);
     }
 
-    /// @dev The value at their oracles of what no sale can take of the tracked spot balances (USDC, 6 decimals): a
-    ///      balance whose whole lots are worth less than the exchange minimum in full (`CoreOrders._sellSpot` sends no
-    ///      order for it), and the sub-lot rest of any other. A withdrawal is priced without it (`Reading.unsellable`:
-    ///      a leaver can be paid only out of what the vault can sell; it stays with the holders who remain, anyone's
-    ///      gift included), a deposit with it. Zero for a token whose oracle cannot be read, as `spotValue`.
-    /// @dev `spotValue` of `spot` and the part of it that is `unsellable`, from one balance read.
+    /// @dev `spotValue` of `spot` and the part of it that is unsellable, from one balance read: the value at its
+    ///      oracle of what no sale can take of the balance (USDC, 6 decimals), all of it when its whole lots are worth
+    ///      less than the exchange minimum in full (`CoreOrders._sellSpot` sends no order for it), else the sub-lot
+    ///      rest. A withdrawal is priced without it (`Reading.unsellable`: a leaver can be paid only out of what the
+    ///      vault can sell; it stays with the holders who remain, anyone's gift included), a deposit with it. Both
+    ///      zero for a token whose oracle cannot be read.
     function _spotValues(TrackedSpot memory spot) private view returns (uint256 total, uint256 stuck) {
+        // Every tracked token has a perp oracle (factory-allowed pairs only); one without would not be priced.
         if (spot.oracle == 0) return (0, 0);
         uint256 balance = PrecompileLib.spotBalance(address(this), spot.token).total;
         if (balance == 0) return (0, 0);
         uint256 px = spotPriceE8(spot);
+        // The price is 1e8 × USD per whole token; dividing by 1e2 more brings the value to USDC's 6 decimals.
         uint256 unit = 10 ** (spot.weiDecimals + 2);
         total = Math.mulDiv(balance, px, unit);
         uint256 lot = 10 ** (spot.weiDecimals - spot.szDecimals);

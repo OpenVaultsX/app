@@ -17,7 +17,7 @@ import {
 
 /// @title VaultMath
 /// @notice Every formula of the vault's accounting, in one place: the one asset function and its three sides, the
-///         deposit and withdrawal quotes, the fees, the closing charge and the closing rounds' fraction, the
+///         deposit and withdrawal quotes, the fees, the close and round fees and the closing rounds' fraction, the
 ///         distribution after a stop, the drawdown test and the emergency band. Pure: the modules read HyperCore and
 ///         their storage, pass the numbers in and write or send what comes out; they keep no arithmetic of their own.
 ///         `test/vectors/VaultMathVectors.t.sol` writes golden vectors of every function (`vectors/vault-math.json`)

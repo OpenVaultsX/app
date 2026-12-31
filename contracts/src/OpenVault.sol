@@ -217,7 +217,7 @@ contract OpenVault is OpenVaultBase, IOpenVaultCore {
     /// @notice Pays the queue as far as it can; anyone can call it, no signature of the withdrawer's needed. It prices
     ///         the vault and pays records in request order up to `id` while HyperEVM holds the USDC (MAX_PER_CALL of
     ///         them, 3 when the call also sends a closing round; the head as many shares as the cash covers at this
-    ///         call's unit price, see `withdraw`); when the queue needs more than the free USDC it sends a closing
+    ///         call's exit price, see `withdraw`); when the queue needs more than the free USDC it sends a closing
     ///         round (unless one went out within `coreCreditBlocks`: its orders are landing): reduce-only IOCs for the
     ///         fraction of every position and balance that the need beyond the free USDC is of what closing
     ///         everything would free (the HyperCore account's value less its free USDC), each within its market's

@@ -43,8 +43,8 @@ uint256 constant INITIAL_PRICE = 1e18;
 ///      unit would cost a new depositor a large part of their money.
 uint256 constant MIN_DEPOSIT_PRICE = 1e12;
 /// @dev Closing band of a market (`VaultFactory.closeBps`): the price band of the closing rounds' reduce-only IOCs on
-///      it and the slippage part of the closing charge a withdrawal pays on its share of it, in basis points. The
-///      narrowest a market may be set to, and the widest (the emergency band's widest).
+///      it, in basis points (no payment is charged by it). The narrowest a market may be set to, and the widest (the
+///      emergency band's widest).
 uint16 constant MIN_CLOSE_BPS = 10;
 uint16 constant MAX_CLOSE_BPS = 500;
 /// @dev One, as a fraction of the positions a closing round takes (`RoundWalk.fraction`, `CloseArgs.den`).

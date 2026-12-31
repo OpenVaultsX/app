@@ -102,16 +102,15 @@ contract VaultFactory is Ownable2Step, ISpotAllowlist, IClosingBands {
     ///      10.
     uint16 public constant MIN_CORE_CREDIT_BLOCKS = 5;
     uint16 public constant MAX_CORE_CREDIT_BLOCKS = 60;
+    /// @dev Bound of `tunables.takerFeeBps` (the round fee rate). Default 5.
+    uint16 public constant MAX_TAKER_FEE_BPS = 20;
     /// @dev Strict mode: highest platform fee on a market order's notional (0.1%), on top of Hyperliquid's own fees
     ///      and in place of the builder fee API vaults pay (knowledge V10: at most 0.1% on perps there too). Default
     ///      from the deploy (1 = 0.01%).
-    /// @dev Bound of `tunables.takerFeeBps` (the round fee rate).
-    uint16 public constant MAX_TAKER_FEE_BPS = 20;
     uint16 public constant MAX_PLATFORM_TRADE_FEE_BPS = 10;
     /// @dev Closing band of a market (`closeBps`, the default in `tunables`): the price band of a closing round's
-    ///      reduce-only IOCs on it and the slippage part of a withdrawal's fixed charge on its share of it. At least
-    ///      10 bps (a close at the touch still fills on a liquid book); at most the emergency band's widest (5%).
-    ///      Default 50.
+    ///      reduce-only IOCs on it; no payment is charged by it. At least 10 bps (a close at the touch still fills on
+    ///      a liquid book); at most the emergency band's widest (5%). Default 30.
     uint16 public constant MIN_CLOSE_BPS = Constants.MIN_CLOSE_BPS;
     uint16 public constant MAX_CLOSE_BPS = Constants.MAX_CLOSE_BPS;
 

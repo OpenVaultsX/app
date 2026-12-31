@@ -133,7 +133,7 @@ contract OpenVaultOps is OpenVaultBase {
     }
 
     /// @dev An opening order never uses margin the queue needs: what the shares locked in the withdrawal queue are
-    ///      worth at this call's exit price less their charges (`_need`, from the order's walk) beyond the USDC on HyperEVM
+    ///      worth at this call's exit price (`_need`, from the order's walk) beyond the USDC on HyperEVM
     ///      (freed on HyperCore by their closes) must stay free there after this order's margin and the margin of
     ///      the credit window's earlier opening orders that the positions do not show yet
     ///      (`CoreValuation.requireQueueCovered`; review 11 R11-2, review 12 R12-5). A funds request of the block

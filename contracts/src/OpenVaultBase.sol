@@ -38,10 +38,10 @@ import {
 ///         runs on the vault's storage through DELEGATECALL. Storage is append-only once an implementation is
 ///         deployed: a new variable goes after the last one.
 /// @dev The accounting is one model (ARCHITECTURE.md, "One model"; the formulas in libraries/VaultMath.sol): one asset
-///      function A = E − R − O + T + C read from one walk per call (`_read`, `_assetsOf`), priced at one of three
+///      function A = E − R + T + C read from one walk per call (`_read`, `_assetsOf`), priced at one of three
 ///      sides (`_valueAt`: the mark, an entrant's, a leaver's), one account of USDC in transit to HyperCore with one
-///      settle point (`_settleAt`), and withdrawals that fix their amount at the exit price, less a fixed closing
-///      charge, once and for all (swing pricing: no payout depends on what an order filled).
+///      settle point (`_settleAt`), and withdrawals whose shares wait locked in a queue and are paid in parts at the
+///      exit price of the call that pays them, less the platform's close fee and the round fee (`_paymentFees`).
 abstract contract OpenVaultBase is IOpenVault, ERC20, Initializable, ReentrancyGuard {
     using SafeERC20 for IERC20;
 
@@ -712,13 +712,13 @@ abstract contract OpenVaultBase is IOpenVault, ERC20, Initializable, ReentrancyG
     }
 
     /// @dev Pays the queue in request order, up to record `id` (at most `limit` records), with the USDC on HyperEVM at
-    ///      the call's exit price `pOut`: the head gets as many of its shares as the cash covers at its unit price
-    ///      (`pOut` less the record's charge per share; `VaultMath.payableShares`), the performance fee on them (their
+    ///      the call's exit price `pOut`: the head gets as many of its shares as the cash covers at `pOut`
+    ///      (`VaultMath.payableShares`), the performance fee on them (their
     ///      gain at the exit price above the owner's entry, moved to the leader and the platform as shares,
     ///      `_payPerformanceFee`), the rest burned and their worth sent; the next record once the head is done. No
     ///      record is closed with shares left, and nothing is paid 0 but a record whose shares left are worth less
-    ///      than a unit of USDC (closed for it, so a sliver the rounding left never blocks the queue); a record whose
-    ///      charge is more than the exit price waits. The burn goes past the holder's lock-up (a later deposit's) and
+    ///      than a unit of USDC (closed for it, so a sliver the rounding left never blocks the queue); a part whose
+    ///      fees take its whole payout waits. The burn goes past the holder's lock-up (a later deposit's) and
     ///      the leader's minimum (locked shares count as gone). Nothing after a stop: the distribution pays the shares
     ///      left as any holder's. Returns what record `id` got in this call and whether it is done.
     function _payInOrder(uint256 id, uint256 limit, uint256 pOut, uint256 notional)

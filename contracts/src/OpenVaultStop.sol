@@ -94,11 +94,10 @@ contract OpenVaultStop is OpenVaultBase {
 
     /// @dev The head of the withdrawal queue (`id` names any record with shares left; the head decides, it was
     ///      requested first) waited WITHDRAWAL_GRACE with shares unpaid and cannot be paid now: neither HyperEVM nor
-    ///      free USDC on HyperCore holds what is left of it at this call's unit price (the closing rounds anyone could
+    ///      free USDC on HyperCore holds what is left of it at this call's exit price (the closing rounds anyone could
     ///      send for a day did not free what it needs), or that price is nothing (the vault worth nothing at the exit
-    ///      side, or less than the record's charge), so no call pays it. (Paying is open to anyone, so an unclaimed
-    ///      payout is not overdue.)
-    function _overdue(uint256 id) internal returns (bool) {
+    ///      side), so no call pays it. (Paying is open to anyone, so an unclaimed payout is not overdue.)
+    function _overdue(uint256 id) internal view returns (bool) {
         if (id >= nextWithdrawalId || payHead >= nextWithdrawalId) return false;
         Withdrawal storage head = withdrawals[payHead];
         uint256 unpaid = head.shares - head.paidShares;
