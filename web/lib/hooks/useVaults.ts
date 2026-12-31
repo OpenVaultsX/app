@@ -19,7 +19,7 @@ export type VaultStateResult = {
   totalSupply: bigint;
   checkpointPrice: bigint;
   checkpointAt: bigint;
-  totalOwed: bigint;
+  lockedShares: bigint;
   idleAssets: bigint;
   nextWithdrawalId: bigint;
   /** Deposited USDC whose shares are not minted yet (kept apart on HyperEVM, not in the NAV). */

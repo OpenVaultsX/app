@@ -11,6 +11,7 @@ import { chain } from '@/lib/config/network';
 import { TERM_KEYS, type BlockKey, type TermKey } from '@/lib/create/draft';
 import { hypeAmount } from '@/lib/create/formMath';
 import { pointTo, spotId } from '@/lib/create/pointTo';
+import { useFactoryStatus } from '@/lib/hooks/useFactoryStatus';
 import { usePlatformTunables } from '@/lib/hooks/usePlatformTunables';
 import { useCodeOwner } from '@/lib/hooks/useReferrals';
 import { EXPOSURE_NONE_X, TradingMode } from '@/lib/types/vault';
@@ -71,6 +72,7 @@ const Row: React.FC<{ name: string; value: string; note?: string; block: BlockKe
 const Review: React.FC<Props> = (props) => {
   const { draft, set, limit, text, seed, balances, gas, creationFee, cost, steps } = props;
   const t = useTranslations('CreateVault');
+  const ta = useTranslations('App');
   const { address, chainId } = useAccount();
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
@@ -82,6 +84,8 @@ const Review: React.FC<Props> = (props) => {
   const hype = gas + creationFee;
   // What the platform charges a public vault's leader per market order, read live; and who the referral code is.
   const tunables = usePlatformTunables();
+  // The factory's pause (maintenance): the create button stays, disabled, with the reason next to it.
+  const { creationPaused } = useFactoryStatus();
   const referral = useCodeOwner(draft.referralCode);
   const wallet = {
     usdc: balances.usdc === undefined ? null : Number(formatUnits(balances.usdc, USDC_DECIMALS)),
@@ -121,7 +125,8 @@ const Review: React.FC<Props> = (props) => {
     ) : (
       <Button
         className={styles.main}
-        disabled={!props.ready}
+        disabled={!props.ready || creationPaused}
+        title={creationPaused ? ta('creationPaused') : undefined}
         onClick={props.onCreate}
       >
         {t('next.create')}
@@ -346,14 +351,18 @@ const Review: React.FC<Props> = (props) => {
             hype={hypeAmount(hype)}
           />
           <div className={styles.wideOnly}>{main('down')}</div>
-          <p className={styles.after}>{t('review.undo', { cost: cost.short })}</p>
+          <p className={styles.after}>
+            {creationPaused ? `${ta('creationPaused')}.` : t('review.undo', { cost: cost.short })}
+          </p>
         </aside>
       </div>
 
       <div className={styles.bar}>
         <p>
           {text.rows.seed}
-          <small>{t('next.barReview', { cost: cost.short, count: steps.length })}</small>
+          <small>
+            {creationPaused ? ta('creationPaused') : t('next.barReview', { cost: cost.short, count: steps.length })}
+          </small>
         </p>
         {main('up')}
       </div>

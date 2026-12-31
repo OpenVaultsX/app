@@ -172,7 +172,8 @@ struct VaultParams {
 struct PlatformTunables {
     /// @dev Smallest deposit or withdrawal (USDC, 6 decimals), unless the withdrawal takes all of the holder's shares.
     uint32 minWithdrawal;
-    /// @dev Taker fee a withdrawer pays on their share of the positions (part of the fixed closing charge).
+    /// @dev Hyperliquid's taker fee (bps): the round fee a queued payment pays the vault, on the stayers' part of the
+    ///      positions, once a closing round went out for it after its request (OpenVaultBase._payRecord).
     uint16 takerFeeBps;
     /// @dev Longest a strict-mode trading key may be valid when the leader sets it (seconds).
     uint32 maxTraderTtl;
@@ -254,27 +255,25 @@ enum FeeKind {
     Performance
 }
 
-/// @notice A withdrawal: a claim fixed when it is made. Its shares are burned and its amount fixed at the request (the
-///         shares at the exit price, less the fixed closing charge on its share of the positions, swing pricing); it
-///         is paid strictly in request order from the USDC on HyperEVM, at once when that holds it, otherwise as the
-///         closing rounds and the funds requests bring it over. It is paid the lesser of that amount and the same
-///         shares at the exit price when it is paid, less the same charge (`VaultMath.payout`): the price can only
-///         fall between the request and the payment for the leaver, never rise (review 14, R14-4).
+/// @notice A withdrawal: shares locked in a queue and paid at the price of the moment they are paid (ERC-7540-style,
+///         priced at fulfilment). The shares stay in the supply and in the owner's balance (`locked`), cannot be
+///         withdrawn again, and are burned as they are paid, strictly in request order, from the USDC on HyperEVM:
+///         each call that prices the vault pays the head of the queue as many shares as the cash covers at the unit
+///         price, the exit price of that call less the record's closing charge per share (`charge`: fixed at the
+///         request on the share's part of every position then, what the closing rounds close for it; swing pricing,
+///         it stays with the holders whether or not an order goes out), with the performance fee on the paid part.
+///         No cancellation (owner decision 1a). After a stop the distribution pays the shares left as any holder's.
 struct Withdrawal {
     address owner;
     uint64 requestedAt;
-    bool paid;
-    /// @dev Shares burned (after the performance fee).
-    uint256 shares;
-    /// @dev Exit price it was made at.
-    uint256 price;
-    /// @dev USDC owed, after the closing charge; once paid, what it was paid (after a stop, what is still owed once
-    ///      the first unpaid one took what there was).
-    uint256 assets;
-    /// @dev The fixed closing charge taken at the request (USDC), taken again from the shares at the payment's price.
-    uint256 charge;
-    /// @dev USDC owed by this and every earlier withdrawal (payments go in this order).
-    uint256 cumAssets;
+    /// @dev The block of the request: a payment pays the round fee only once a closing round went out in that block
+    ///      or later (`lastRoundBlock >= requestedBlock`, the request's own call's round included).
+    uint64 requestedBlock;
+    /// @dev Shares locked for it, how many of them have been paid (and burned), the USDC they were paid, and the
+    ///      closing charge per share (USDC per share, 18 decimals) taken off the exit price at each payment.
+    uint128 shares;
+    uint128 paidShares;
+    uint128 paidAssets;
 }
 
 /// @notice Snapshot returned to the frontend in one call.
@@ -287,7 +286,8 @@ struct VaultState {
     uint256 totalSupply;
     uint256 checkpointPrice;
     uint256 checkpointAt;
-    uint256 totalOwed;
+    /// @dev Shares locked in the withdrawal queue and not paid yet (in `totalSupply`).
+    uint256 lockedShares;
     uint256 idleAssets;
     uint256 nextWithdrawalId;
     /// @dev When the emergency stop started (0: running).

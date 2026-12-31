@@ -11,20 +11,16 @@ import { openVaultAbi } from '@/lib/contracts';
 export type WithdrawalRow = {
   id: bigint;
   owner: Address;
+  /** Unix seconds. */
   requestedAt: number;
+  /** Every share paid (and burned). */
   paid: boolean;
-  /** Shares burned (after the performance fee). */
+  /** Shares locked for it, the shares paid so far, and what those were paid (USDC). */
   shares: bigint;
-  /** Exit price it was made at. */
-  price: bigint;
-  /** USDC owed after the closing charge; once paid, what it was paid: the lower of that and the shares at the share
-   *  price when paid, less the same charge (after a stop: what is still owed once the first unpaid one took what
-   *  there was). */
-  assets: bigint;
-  /** The fixed closing charge taken at the request, taken again from the shares at the payment's price. */
-  charge: bigint;
-  /** USDC owed to this and every earlier withdrawal (payouts go in this order). */
-  cumAssets: bigint;
+  paidShares: bigint;
+  paidAssets: bigint;
+  /** Shares still waiting. */
+  unpaid: bigint;
 };
 
 /** How many of the most recent withdrawals the UI scans for unpaid ones. */
@@ -57,12 +53,11 @@ export function useWithdrawals(vault: Address, nextWithdrawalId: bigint | undefi
             id: ids[i],
             owner: w.owner,
             requestedAt: Number(w.requestedAt),
-            paid: w.paid,
+            paid: w.shares !== 0n && w.paidShares === w.shares,
             shares: w.shares,
-            price: w.price,
-            assets: w.assets,
-            charge: w.charge,
-            cumAssets: w.cumAssets,
+            paidShares: w.paidShares,
+            paidAssets: w.paidAssets,
+            unpaid: w.shares - w.paidShares,
           },
         ];
       }),

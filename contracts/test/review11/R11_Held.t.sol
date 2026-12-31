@@ -49,30 +49,37 @@ contract R11_HeldTest is VaultTestBase {
         CoreSimulatorLib.setMarkPx(HYPE_PERP, HYPE_ORACLE_RAW);
     }
 
-    /// Attack 1: the leaver's other account is the only bid, at the edge of the market's band (2%). The vault's
-    /// slippage (2% of her notional) goes to her other pocket, but her charge was 2.15% of the same notional: the
-    /// stayers end ahead by the taker and close fees; she is behind by them (plus HyperCore's fees on the other side).
-    function test_held_attack1_leaverAsCounterpartyAtTheBandsEdge_stayersNeverPay() public {
+    /// Attack 1 (the residual review 16 accepted): the leaver's other account is the only bid, at the edge of the
+    /// market's band (2%). The vault's slippage (the band on her slice) goes to her other pocket and is borne by
+    /// every holder pro rata, her waiting shares included: she captures at most the band on her slice less her own
+    /// share of it, the stayers lose their share. Controls: a narrow default band (30 bps) and the allowlist.
+    function test_held_attack1_leaverAsCounterpartyAtTheBandsEdge_stayersBearTheirShare() public {
         uint256 bobBefore = _value(bob);
+        uint256 bobShares = vault.balanceOf(bob);
         uint256 shares = vault.balanceOf(mallory);
         uint256 supply = vault.totalSupply();
         uint256 worth = shares * vault.sharePrice() / 1e30;
         vm.prank(mallory);
         uint256 id = vault.withdraw(shares, 0, new uint32[](0));
-        uint256 notional = uint256(224_000) * shares / supply * HYPE_ORACLE_RAW;
-        // The round's close fills 2% under the mark: the other pocket buys her share at 24.50.
+        // The round's close fills 2% under the mark: the other pocket buys what the round closes at 24.50 (the
+        // shortfall's part of her slice: the free margin pays the rest).
         _landAt(HYPE_ORACLE_RAW * 98 / 100);
+        uint256 closed =
+            uint256(uint64(224_000 - PrecompileLib.position(address(vault), HYPE_PERP).szi)) * HYPE_ORACLE_RAW;
+        assertGt(closed, 0, "filled");
         _nextBlocks(_creditBlocks() + 1);
-        assertTrue(_processUntilPaid(vault, id, new uint32[](0), 6), "paid");
-        uint256 pocket = notional * CLOSE_BPS / 10_000; // what the other account gained (the vault's slippage)
-        uint256 paid = vault.withdrawal(id).assets;
+        assertTrue(_processUntilPaid(vault, id, new uint32[](0), 10), "paid");
+        uint256 pocket = closed * CLOSE_BPS / 10_000; // what the other account gained (the vault's slippage)
+        uint256 paid = vault.withdrawal(id).paidAssets;
         emit log_named_uint("her shares were worth", worth);
         emit log_named_uint("paid to her", paid);
         emit log_named_uint("gained in the other pocket", pocket);
         emit log_named_uint("Bob before / after", bobBefore);
         emit log_named_uint("Bob after", _value(bob));
-        assertLt(paid + pocket, worth, "she ends behind by the taker and close fees");
-        assertGe(_value(bob) + 2, bobBefore, "Bob is whole");
+        uint256 gain = paid + pocket > worth ? paid + pocket - worth : 0;
+        emit log_named_uint("her gain over her worth", gain);
+        assertLe(gain, pocket, "she captures at most the band on her slice");
+        assertApproxEqRel(bobBefore - _value(bob), pocket * bobShares / supply, 0.1e18, "Bob bears his share of it");
     }
 
     /// Attack 4: a leaver whose slice is under 10 USD is charged on it; the round closes the exchange minimum at most
@@ -90,10 +97,11 @@ contract R11_HeldTest is VaultTestBase {
         _deposit(vault, dusty, 2e6);
         uint256 bobBefore = _value(bob);
         uint256 shares = vault.balanceOf(dusty);
+        (, uint256 quote) = vault.quotePrices();
         vm.prank(dusty);
         uint256 id = vault.withdraw(shares, 0, new uint32[](0));
         Withdrawal memory w = vault.withdrawal(id);
-        assertGt(w.shares * w.price / 1e30, w.assets, "charged on its slice");
+        assertGt(w.shares * quote / 1e30, w.paidAssets, "charged on its slice");
         _nextBlocks(2);
         assertGe(PrecompileLib.position(address(vault), HYPE_PERP).szi, 224_000 - 40, "at most 10 USD closed");
         assertGe(_value(bob) + 1, bobBefore, "Bob whole");
@@ -115,7 +123,7 @@ contract R11_HeldTest is VaultTestBase {
             _nextBlocks(_creditBlocks() + 1);
             vm.prank(keeper);
             vault.processWithdrawal(id, new uint32[](0));
-            assertTrue(vault.withdrawal(id).paid);
+            assertTrue(_paid(vault, id));
             assertGe(_value(bob) + 2, bobBefore, "Bob never falls");
         }
         emit log_named_uint("churner lost (6 dec)", before - usdc.balanceOf(churner));
@@ -132,16 +140,16 @@ contract R11_HeldTest is VaultTestBase {
         _nextBlocks(_creditBlocks() + 2);
         vm.prank(keeper);
         vault.processWithdrawal(id, new uint32[](0));
-        assertTrue(vault.withdrawal(id).paid);
+        assertTrue(_paid(vault, id));
         uint256 m = vault.balanceOf(mallory) / 10;
         vm.prank(mallory);
         uint256 id2 = vault.withdraw(m, 0, new uint32[](0));
         _nextBlocks(_creditBlocks() + 2);
         vm.prank(keeper);
         vault.processWithdrawal(id, new uint32[](0)); // the old id: walks up to `id` only, so it does not pay id2
-        assertFalse(vault.withdrawal(id2).paid, "not paid by it either");
+        assertFalse(_paid(vault, id2), "not paid by it either");
         vm.prank(keeper);
         vault.processWithdrawal(id2, new uint32[](0));
-        assertTrue(vault.withdrawal(id2).paid);
+        assertTrue(_paid(vault, id2));
     }
 }

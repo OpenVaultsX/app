@@ -295,8 +295,7 @@ contract ActiveMarketsTest is VaultTestBase {
         _nextBlocks(_creditBlocks() + 1);
         _prune(vault, HYPE_PERP + 1);
         vm.prank(keeper);
-        vault.processWithdrawal(id, new uint32[](0));
-        assertTrue(_paid(vault, id), "resolved in full and paid");
+        assertTrue(_processUntilPaid(vault, id, new uint32[](0), 4), "paid in full");
         assertEq(vault.nextWithdrawalId(), next + 1, "no other record");
     }
 

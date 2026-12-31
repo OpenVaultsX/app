@@ -7,6 +7,7 @@ import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
 import {SafeERC20} from "@openzeppelin/contracts/token/ERC20/utils/SafeERC20.sol";
 import {ReentrancyGuard} from "@openzeppelin/contracts/utils/ReentrancyGuard.sol";
 import {Math} from "@openzeppelin/contracts/utils/math/Math.sol";
+import {SafeCast} from "@openzeppelin/contracts/utils/math/SafeCast.sol";
 
 import {CoreWriterLib} from "@hyper-evm-lib/src/CoreWriterLib.sol";
 import {PrecompileLib} from "@hyper-evm-lib/src/PrecompileLib.sol";
@@ -78,8 +79,8 @@ abstract contract OpenVaultBase is IOpenVault, ERC20, Initializable, ReentrancyG
     uint256 public constant MAX_WITHDRAW_MARKETS = Constants.MAX_WITHDRAW_MARKETS;
     /// @dev One, as the fraction of every position a closing round closes (`openRound`, `ClosingRound`).
     uint256 public constant FRACTION_ONE = Constants.FRACTION_ONE;
-    /// @dev `_payInOrder`: pay the fixed amounts (after a stop).
-    uint256 internal constant FIXED_AMOUNT = Constants.FIXED_AMOUNT;
+    uint256 internal constant ROUND_BUFFER_BPS = Constants.ROUND_BUFFER_BPS;
+    uint256 internal constant MIN_FUNDS_REQUEST_USD = Constants.MIN_FUNDS_REQUEST_USD;
     /// @dev During a stop, anyone's `withdrawFromCore` may run at most this often.
     uint256 public constant FUNDS_REQUEST_DELAY = 10 seconds;
     /// @dev How often the drawdown checkpoint price rolls forward.
@@ -99,12 +100,15 @@ abstract contract OpenVaultBase is IOpenVault, ERC20, Initializable, ReentrancyG
     uint256 public constant EMERGENCY_BAND_PER_HOUR_BPS = Constants.EMERGENCY_BAND_PER_HOUR_BPS;
     /// @dev Widest emergency price band.
     uint256 public constant EMERGENCY_PRICE_BAND_BPS = Constants.EMERGENCY_PRICE_BAND_BPS;
-    /// @dev Withdrawals a deposit or a withdrawal pays on the side, at most, before its own work (a withdrawal that
-    ///      sends a closing round in the call: 1); also what `processWithdrawal` pays when it sends a closing round.
-    ///      Their walks over 30 active assets and every perp dex leave room for about this many payments in 2.5M
-    ///      (measured in test/audit/M9_MarketsFitASmallBlock.t.sol, review 2: with 5 and 8 perp dexes a one-call
-    ///      round reached 2.56M).
+    /// @dev Withdrawals a withdrawal pays on the side, at most, before its own work (one that sends a closing round
+    ///      in the call: 1); also what `processWithdrawal` pays when it sends a closing round. Their walks over 30
+    ///      active assets and every perp dex leave room for about this many payments in 2.5M (measured in
+    ///      test/audit/M9_MarketsFitASmallBlock.t.sol, review 2: with 5 and 8 perp dexes a one-call round reached
+    ///      2.56M).
     uint256 internal constant ON_THE_SIDE = 3;
+    /// @dev Withdrawals a deposit pays on the side, at most: its own transfers, its walk and the payments' close fee
+    ///      to the FeeRouter leave room for two in 2.5M (M9, review 16).
+    uint256 internal constant DEPOSIT_SIDE = 2;
     /// @dev `processWithdrawal` and `distribute` pay at most this many queued withdrawals per call (a deposit or a
     ///      withdrawal at most ON_THE_SIDE): each payment is a USDC transfer (~50-70k gas with Circle's proxied token),
     ///      within a small block (knowledge W9).
@@ -221,15 +225,16 @@ abstract contract OpenVaultBase is IOpenVault, ERC20, Initializable, ReentrancyG
     int256 internal _pendingPerpBase;
     uint64 public pendingToCoreUntil;
 
-    /// @dev O: USDC owed to withdrawals made but not yet paid.
-    uint256 public totalOwed;
+    /// @dev Shares locked in the withdrawal queue and not paid yet (they stay in the supply): all records together,
+    ///      and per holder (`locked`; a holder's shares free to withdraw are their balance less these).
+    uint256 public lockedShares;
+    mapping(address holder => uint256) public locked;
+    /// @dev USDC the queue needed at the last call that priced it (`_need`): what a call that sends a strict round's
+    ///      chunk, and does not price, sizes the round and the funds request on.
+    uint256 public queueNeed;
     uint256 public nextWithdrawalId;
-    /// @dev First withdrawal not yet paid.
+    /// @dev First withdrawal with shares not yet paid.
     uint256 public payHead;
-    /// @dev All USDC ever owed to withdrawers, and all settled for them (the fixed amounts; a payment below its fixed
-    ///      amount, `VaultMath.payout`, settles the whole of it).
-    uint256 public cumOwed;
-    uint256 public cumPaid;
     mapping(uint256 id => Withdrawal) internal withdrawals;
     /// @dev Block the last closing round went out in full (`OpenVaultQueue._sendRound`): the next waits for its
     ///      orders to land (`coreCreditBlocks`), so the shortfall it is sized on is what the last one left.
@@ -420,10 +425,9 @@ abstract contract OpenVaultBase is IOpenVault, ERC20, Initializable, ReentrancyG
                       One asset function, one price
     //////////////////////////////////////////////////////////////*/
 
-    /// @notice USDC on HyperEVM that is not owed to withdrawers (E − R − O, at least 0).
+    /// @notice USDC on HyperEVM the holders own (E − R): what pays the withdrawal queue first, the rest margin.
     function idleAssets() public view returns (uint256) {
-        uint256 cash = _cash();
-        return cash > totalOwed ? cash - totalOwed : 0;
+        return _cash();
     }
 
     /// @dev E − R: the vault's USDC on HyperEVM, without payouts held for owners the USDC contract refused or set
@@ -459,7 +463,6 @@ abstract contract OpenVaultBase is IOpenVault, ERC20, Initializable, ReentrancyG
         a = VaultMath.Assets({
             evm: usdc.balanceOf(address(this)),
             reserved: totalUnclaimed + distributionOwed,
-            owed: totalOwed,
             transit: _inFlight(r.core),
             core: r.core,
             unsellable: r.unsellable,
@@ -630,15 +633,19 @@ abstract contract OpenVaultBase is IOpenVault, ERC20, Initializable, ReentrancyG
     function _requestFunds(uint256 target, bool sweep) internal returns (uint256) {
         if (lastFundsRequestBlock == block.number) return 0;
         uint256 balance = _cash();
-        if (target <= balance || _settle()) return 0;
+        // While shares wait in the queue, HyperEVM keeps at least MIN_FUNDS_REQUEST_USD: a sliver the rounding of a
+        // payment leaves is paid from it, not asked for as dust.
+        uint256 goal = Math.max(target, lockedShares != 0 ? MIN_FUNDS_REQUEST_USD : 0);
+        if (goal <= balance || _settle()) return 0;
         uint256 spotFree = _spotFree();
-        uint256 amount = Math.min(target - balance, spotFree + PrecompileLib.withdrawable(address(this)));
+        uint256 want = goal - balance;
+        uint256 amount = Math.min(want, spotFree + PrecompileLib.withdrawable(address(this)));
         uint256 fromPerp = amount - Math.min(amount, spotFree);
         if (amount > 0) _bridgeUsdcToEvm(uint64(fromPerp), uint64(amount));
         emit CoreFundsRequested(msg.sender, uint64(amount));
         // Still short: free USDC on HIP-3 dexes goes to the main perp dex, for the next request a block later. Not
         // counted as asked for: HyperCore moves nothing out of a dex whose collateral is not USDC.
-        if (sweep && amount < target - balance) _sweepDexes(target - balance - amount);
+        if (sweep && amount < want) _sweepDexes(want - amount);
         return amount;
     }
 
@@ -649,12 +656,14 @@ abstract contract OpenVaultBase is IOpenVault, ERC20, Initializable, ReentrancyG
     ///      every block cannot keep the queue's funds requests waiting on an unseen credit, outside finding #12), nor
     ///      within `coreCreditBlocks` of USDC leaving HyperCore (the account would show the credit against the
     ///      debit): the USDC stays on HyperEVM, where the NAV counts it, until a later deposit or `deployToCore`.
-    ///      `core` is the HyperCore account's worth (read once by the caller).
-    function _deployIdle(int256 core) internal returns (uint256 idle) {
+    ///      `core` is the HyperCore account's worth (read once by the caller); `need` what the withdrawal queue needs
+    ///      (USDC), which stays on HyperEVM.
+    function _deployIdle(int256 core, uint256 need) internal returns (uint256 idle) {
         uint256 out = lastFundsRequestBlock;
         uint256 window = _creditBlocks();
         if (block.number < pendingToCoreUntil || (out != 0 && block.number < out + window)) return 0;
-        idle = VaultMath.deployable(idleAssets(), _navAt(core), liquidityBufferBps);
+        uint256 cash = _cash();
+        idle = VaultMath.deployable(cash > need ? cash - need : 0, _navAt(core), liquidityBufferBps);
         if (idle < DUST_USD) return 0;
         CoreWriterLib.bridgeUsdcToCoreFor(address(this), idle, HLConstants.DEFAULT_PERP_DEX);
         (pendingToCore, pendingToCoreBlock, pendingCoreBase, _pendingPerpBase) =
@@ -676,38 +685,120 @@ abstract contract OpenVaultBase is IOpenVault, ERC20, Initializable, ReentrancyG
         emit PaymentHeld(to, amount);
     }
 
-    /// @dev Pays withdrawals in request order, up to `id` (at most `limit`), while HyperEVM holds their USDC: each
-    ///      the lesser of its fixed amount and its shares at the share price now, `price` (at the mark, as
-    ///      `sharePrice`; the walk that prices an exit would not fit a small block beside a round's orders), less its
-    ///      charge (`VaultMath.payout`; FIXED_AMOUNT: the fixed amount). What a fall of the price takes off a payment
-    ///      stays with the holders; the claim counts as settled in full (`totalOwed`, `cumPaid`). After a stop no
-    ///      more is coming for them than what is there, so the first unpaid one takes what there is.
-    function _payInOrder(uint256 id, uint256 limit, uint256 price) internal {
+    /// @dev USDC the queue needs at exit price `pOut`: the shares locked at it. Written to `queueNeed` for the calls
+    ///      that do not price.
+    function _need(uint256 pOut) internal returns (uint256 need) {
+        need = VaultMath.valueOf(lockedShares, pOut);
+        queueNeed = need;
+    }
+
+    /// @dev What the platform's close fee is charged on (USDC, 6 decimals): the perp positions and the tracked token
+    ///      balances the walk `r` read, what the closing rounds close.
+    function _closeBase(Reading memory r) internal pure returns (uint256 notional) {
+        notional = r.perpNotional;
+        for (uint256 i = 0; i < r.spots.length; i++) {
+            notional += r.spots[i];
+        }
+    }
+
+    /// @dev Pays the queue in request order, up to record `id` (at most `limit` records), with the USDC on HyperEVM at
+    ///      the call's exit price `pOut`: the head gets as many of its shares as the cash covers at its unit price
+    ///      (`pOut` less the record's charge per share; `VaultMath.payableShares`), the performance fee on them (their
+    ///      gain at the exit price above the owner's entry, moved to the leader and the platform as shares,
+    ///      `_payPerformanceFee`), the rest burned and their worth sent; the next record once the head is done. No
+    ///      record is closed with shares left, and nothing is paid 0 but a record whose shares left are worth less
+    ///      than a unit of USDC (closed for it, so a sliver the rounding left never blocks the queue); a record whose
+    ///      charge is more than the exit price waits. The burn goes past the holder's lock-up (a later deposit's) and
+    ///      the leader's minimum (locked shares count as gone). Nothing after a stop: the distribution pays the shares
+    ///      left as any holder's. Returns what record `id` got in this call and whether it is done.
+    function _payInOrder(uint256 id, uint256 limit, uint256 pOut, uint256 notional)
+        internal
+        returns (uint256 paidTo, bool doneTo)
+    {
+        if (emergency || pOut == 0) return (0, false);
         uint256 balance = _cash();
         uint256 head = payHead;
         uint256 end = Math.min(_through(id, nextWithdrawalId), head + limit);
+        PayCtx memory ctx = PayCtx(pOut, notional, _tunables().takerFeeBps, 0, 0);
+        uint256 fees;
         for (; head < end; head++) {
-            Withdrawal storage withdrawal = withdrawals[head];
-            if (withdrawal.paid) continue;
-            uint256 assets = withdrawal.assets;
-            uint256 paid = VaultMath.payout(assets, withdrawal.shares, withdrawal.charge, price);
-            if (balance < paid) {
-                if (!emergency || balance == 0) break;
-                assets = balance;
-                paid = balance;
-                withdrawal.assets -= assets;
-            } else {
-                withdrawal.paid = true;
-                withdrawal.assets = paid;
-            }
-            balance -= paid;
-            totalOwed -= assets;
-            cumPaid += assets;
-            _sendOrHold(withdrawal.owner, paid);
-            emit WithdrawalPaid(head, withdrawal.owner, paid);
-            if (!withdrawal.paid) break;
+            (uint256 assets, bool done, bool any) = _payRecord(head, ctx, balance);
+            if (!any) break;
+            balance -= assets + ctx.closeFee;
+            fees += ctx.closeFee;
+            if (head == id) (paidTo, doneTo) = (assets, done);
+            if (!done) break;
         }
         payHead = head;
+        // The call's close fees to the FeeRouter in one transfer.
+        if (fees != 0) _sendOrHold(feeRouter, fees);
+    }
+
+    /// @dev What a call's payments are priced on: its exit price, the positions and tracked balances the fees are
+    ///      charged on, and the platform's taker fee rate (the round fee's); `closeFee` and `roundFee` are the last
+    ///      payment's (`_paymentFees`).
+    struct PayCtx {
+        uint256 pOut;
+        uint256 notional;
+        uint16 takerBps;
+        uint256 closeFee;
+        uint256 roundFee;
+    }
+
+    /// @dev One record's payment in `_payInOrder` (see there): record `id` at exit price `ctx.pOut` from `balance`
+    ///      USDC, less the platform's close fee on the paid shares' part of `ctx.notional` (`VaultMath.closeFee`, off
+    ///      the payout; the caller sends the call's fees to the FeeRouter in one transfer) and, once a closing round
+    ///      went out in the request's block or later (`lastRoundBlock >= requestedBlock`, the request's own call's
+    ///      round included), the round fee (`VaultMath.roundFee`: the taker fee on the paid part's slice, for the stayers' part of the
+    ///      supply), which stays with the holders. Returns what the owner was paid, the close fee, whether the
+    ///      record is done, and whether anything was done for it (a record already done counts as such: the walk
+    ///      moves on).
+    function _payRecord(uint256 id, PayCtx memory ctx, uint256 balance)
+        private
+        returns (uint256 assets, bool done, bool any)
+    {
+        (ctx.closeFee, ctx.roundFee) = (0, 0);
+        Withdrawal storage w = withdrawals[id];
+        uint256 unpaid = w.shares - w.paidShares;
+        if (unpaid == 0) return (0, true, true);
+        uint256 shares = VaultMath.payableShares(unpaid, balance, ctx.pOut);
+        if (shares == 0) return (0, false, false);
+        address owner = w.owner;
+        uint256 fee = VaultMath.perfFeeShares(
+            shares, entryPrice[owner], ctx.pOut, performanceFeeBps, owner == leader || owner == feeRouter
+        );
+        assets = _paymentFees(ctx, w.requestedBlock, shares, VaultMath.valueOf(shares - fee, ctx.pOut));
+        if (assets == 0 && shares != unpaid) return (0, false, false);
+        if (fee != 0) _payPerformanceFee(owner, fee, ctx.pOut);
+        ERC20._update(owner, address(0), shares - fee);
+        locked[owner] -= shares;
+        lockedShares -= shares;
+        w.paidShares += uint128(shares);
+        w.paidAssets += SafeCast.toUint128(assets);
+        done = shares == unpaid;
+        any = true;
+        _sendOrHold(owner, assets);
+        emit WithdrawalPaid(id, owner, shares, assets, ctx.closeFee, ctx.roundFee, done);
+    }
+
+    /// @dev The fees off a payment of `shares` worth `payout`: the platform's close fee (`VaultMath.closeFee`) and,
+    ///      once a closing round went out in the request's block or later (`lastRoundBlock >= requestedBlock`: the
+    ///      request's own call's round counts, so does one another call sent earlier in the same block, block
+    ///      granularity being what the vault keeps), the round fee (`VaultMath.roundFee`), written to `ctx`. Returns
+    ///      what is left for the owner.
+    function _paymentFees(PayCtx memory ctx, uint64 requestedBlock, uint256 shares, uint256 payout)
+        private
+        view
+        returns (uint256)
+    {
+        uint256 supply = totalSupply();
+        ctx.closeFee = VaultMath.closeFee(ctx.notional, closeFeeBps, shares, supply, payout);
+        payout -= ctx.closeFee;
+        if (lastRoundBlock >= requestedBlock) {
+            ctx.roundFee = VaultMath.roundFee(ctx.notional, ctx.takerBps, shares, supply, lockedShares, payout);
+            payout -= ctx.roundFee;
+        }
+        return payout;
     }
 
     /// @dev One past `id`, at most `next`: the end of a range "up to and including `id`".
@@ -715,20 +806,16 @@ abstract contract OpenVaultBase is IOpenVault, ERC20, Initializable, ReentrancyG
         return id < next ? id + 1 : next;
     }
 
-    /// @dev Records a withdrawal of `burned` shares at exit price `price` owed `assets` after the closing charge
-    ///      `charge`, last in the payment order.
-    function _record(uint256 burned, uint256 price, uint256 assets, uint256 charge) internal returns (uint256 id) {
+    /// @dev Locks `shares` of the caller in the withdrawal queue, last in the payment order.
+    function _record(uint256 shares) internal returns (uint256 id) {
         id = nextWithdrawalId++;
-        Withdrawal storage withdrawal = withdrawals[id];
-        withdrawal.owner = msg.sender;
-        withdrawal.requestedAt = uint64(block.timestamp);
-        withdrawal.shares = burned;
-        withdrawal.price = price;
-        withdrawal.assets = assets;
-        withdrawal.charge = charge;
-        totalOwed += assets;
-        cumOwed += assets;
-        withdrawal.cumAssets = cumOwed;
+        Withdrawal storage w = withdrawals[id];
+        w.owner = msg.sender;
+        w.requestedAt = uint64(block.timestamp);
+        w.requestedBlock = uint64(block.number);
+        w.shares = SafeCast.toUint128(shares);
+        locked[msg.sender] += shares;
+        lockedShares += shares;
     }
 
     /// @dev Moves `fee` performance-fee shares of `holder`'s withdrawal at exit `price` from the holder to the leader
@@ -871,7 +958,16 @@ abstract contract OpenVaultBase is IOpenVault, ERC20, Initializable, ReentrancyG
         // another holder's gain, or hand shares to the leader (who pays no fee) to skip it.
         if (from != address(0) && to != address(0)) revert SharesNotTransferable();
         super._update(from, to, value);
-        if (from == leader && minLeaderShareBps > 0 && balanceOf(leader) * BPS < totalSupply() * minLeaderShareBps) {
+        if (from == leader) _requireLeaderShare(0);
+    }
+
+    /// @dev Reverts unless the leader holds at least the minimum share of the vault once the shares locked in the
+    ///      withdrawal queue are gone (theirs and everyone's: a queued share leaves at the next payment) and `minted`
+    ///      more shares are out (a deposit's).
+    function _requireLeaderShare(uint256 minted) internal view {
+        if (minLeaderShareBps == 0) return;
+        uint256 own = balanceOf(leader) - locked[leader];
+        if (own * BPS < (totalSupply() - lockedShares + minted) * minLeaderShareBps) {
             revert LeaderShareTooLow(minLeaderShareBps);
         }
     }

@@ -87,7 +87,7 @@ contract R11_AgentQueueDoSTest is VaultTestBase {
         _settle(vault);
         (bool ok,) = _process(first);
         assertTrue(ok);
-        assertTrue(vault.withdrawal(first).paid, "the first one is paid");
+        assertTrue(_paid(vault, first), "the first one is paid");
         (ok,) = _process(queued);
         assertTrue(ok, "processing goes through for the kept list");
 
@@ -97,8 +97,8 @@ contract R11_AgentQueueDoSTest is VaultTestBase {
             (ok,) = _process(aliceId);
             assertTrue(ok, "every processing goes through");
         }
-        assertTrue(vault.withdrawal(queued).paid && vault.withdrawal(aliceId).paid, "the queue moved to the end");
-        assertEq(vault.totalOwed(), 0);
+        assertTrue(_paid(vault, queued) && _paid(vault, aliceId), "the queue moved to the end");
+        assertEq(vault.lockedShares(), 0);
     }
 
     /// FIXED: a list past MAX_WITHDRAW_MARKETS is refused at the request (`TooMany`), so no kept list can outgrow a

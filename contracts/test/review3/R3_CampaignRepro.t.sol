@@ -44,6 +44,6 @@ contract R3CampaignReproTest is StrictRandomBase {
         assertGt(handler.payRoundsMax(), 0, "the drive paid the queue");
         assertEq(handler.violations(), 0, handler.firstViolation());
         assertTrue(handler.distributionDone(), "distribution done");
-        assertEq(vault.totalOwed(), 0, "nothing owed");
+        assertEq(vault.lockedShares(), 0, "nothing owed");
     }
 }

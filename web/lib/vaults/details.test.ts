@@ -13,7 +13,7 @@ const state = {
   totalSupply: 0n,
   checkpointPrice: 0n,
   checkpointAt: 0n,
-  totalOwed: 0n,
+  lockedShares: 0n,
   idleAssets: 0n,
   nextWithdrawalId: 0n,
   emergencyAt: 0n,

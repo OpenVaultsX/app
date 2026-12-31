@@ -38,7 +38,7 @@ contract M9MarketsFitASmallBlockTest is ManyMarketsGasBase {
     ///      side.
     function _queue(uint256 count) internal {
         _queueWithdrawals(count);
-        deal(address(usdc), address(vault), vault.totalOwed());
+        deal(address(usdc), address(vault), vault.queueNeed());
         assertEq(vault.payHead(), 0, "every queued withdrawal waits");
         _nextBlocks(_creditBlocks() + 1);
     }
@@ -48,10 +48,11 @@ contract M9MarketsFitASmallBlockTest is ManyMarketsGasBase {
     //////////////////////////////////////////////////////////////*/
 
     /// @notice A deposit reads the NAV (22 positions on the main dex, 7 HIP-3 dexes, 8 tokens) and the position, mark
-    ///         and oracle of the 22 held perps (the worse side of each), and pays 3 queued withdrawals on the side.
+    ///         and oracle of the 22 held perps (the worse side of each), and pays 2 queued withdrawals on the side
+    ///         (DEPOSIT_SIDE; the payments' close fee to the FeeRouter is one more transfer, review 16).
     function test_fixed_depositFitsWithManyMarketsHeld() public {
         _call("deposit", bob, abi.encodeWithSignature("deposit(uint256,uint256)", 1000e6, type(uint256).max));
-        assertEq(vault.payHead(), 3, "three paid on the side");
+        assertEq(vault.payHead(), 2, "two paid on the side");
     }
 
     /// @notice Alice's whole exit closes her share of 22 perps and 8 tokens. The withdrawal itself sends none of the
@@ -143,7 +144,10 @@ contract M9MarketsFitASmallBlockTest is ManyMarketsGasBase {
             assertLe(calls, 20, "round ends");
         }
         assertEq(calls, expectedCalls, "calls of the round");
-        assertGe(vault.payHead(), 4, "queued withdrawals paid on the side meanwhile");
+        // The chunk calls pay nothing (the walk and a chunk do not fit together); the call after the round does.
+        _nextBlocks(2);
+        _call("processWithdrawal", keeper, abi.encodeCall(vault.processWithdrawal, (id, new uint32[](0))));
+        assertGe(vault.payHead(), 4, "queued withdrawals paid once the round is out");
 
         // Once the orders have landed the next call pays what they freed and sends the next round if still short.
         _nextBlocks(_creditBlocks() + 1);

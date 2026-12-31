@@ -39,7 +39,7 @@ contract R4CampaignReproTest is StrictRandomBase {
         handler.settleAll();
         emit log_named_uint("pay rounds the drive needed", handler.payRoundsMax());
         assertEq(handler.violations(), 0, handler.firstViolation());
-        assertEq(vault.totalOwed(), 0, "nothing owed");
+        assertEq(vault.lockedShares(), 0, "nothing owed");
         assertLe(handler.payRoundsMax(), 2, "paid at once, no retry round");
         assertEq(PrecompileLib.spotBalance(address(vault), FIRST_SPOT).total, 20_000_000, "the dust stays");
     }

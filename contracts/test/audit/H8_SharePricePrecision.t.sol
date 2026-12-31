@@ -90,7 +90,7 @@ contract H8SharePricePrecisionTest is VaultTestBase {
         uint256 all = vault.balanceOf(who);
         vm.prank(who);
         uint256 id = vault.withdraw(all, 0, new uint32[](0));
-        assertTrue(_processUntilPaid(vault, id, new uint32[](0), 8), "paid");
+        assertTrue(_processUntilPaid(vault, id, new uint32[](0), 12), "paid");
         got = usdc.balanceOf(who) - before;
     }
 
@@ -182,7 +182,7 @@ contract H8SharePricePrecisionTest is VaultTestBase {
         emit log_named_decimal_uint("left in the contract             ", usdc.balanceOf(address(vault)), 6);
         assertApproxEqAbs(aliceGot, NET - 0.6e6, 0.01e6, "19,990 less her share of the 0.60 of fills");
         assertLt(usdc.balanceOf(address(vault)), vault.DUST_USD(), "under a round's worth left");
-        assertEq(vault.totalOwed(), 0);
+        assertEq(vault.lockedShares(), 0);
         assertEq(vault.distributeCursor(), vault.holderCount());
     }
 
@@ -257,7 +257,7 @@ contract H8SharePricePrecisionTest is VaultTestBase {
         vm.prank(carol);
         uint256 id = agentVault.withdraw(shares, 0, markets);
         Withdrawal memory w = agentVault.withdrawal(id);
-        assertFalse(w.paid);
+        assertLt(w.paidShares, w.shares);
         _nextBlocks(2);
         int64 sziAfter = PrecompileLib.position(address(agentVault), HYPE_PERP).szi;
         uint256 closedBps = uint256(uint64(sziBefore - sziAfter)) * BPS / uint256(uint64(sziBefore));

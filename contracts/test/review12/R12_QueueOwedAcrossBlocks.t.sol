@@ -72,7 +72,7 @@ contract R12_QueueOwedAcrossBlocksTest is VaultTestBase {
 
     function _missing() internal view returns (uint256) {
         uint256 cash = usdc.balanceOf(address(vault));
-        return vault.totalOwed() > cash ? vault.totalOwed() - cash : 0;
+        return vault.queueNeed() > cash ? vault.queueNeed() - cash : 0;
     }
 
     /// The leader's opening IOC on the other perp (HYPE is busy with the leaver's round).
@@ -117,6 +117,6 @@ contract R12_QueueOwedAcrossBlocksTest is VaultTestBase {
         assertFalse(ok3, "and again");
         _nextBlocks(ORDER_DELAY + _creditBlocks());
         assertGe(_free() + 1, missing, "the queue's USDC is still free on HyperCore");
-        assertTrue(_processUntilPaid(vault, id, new uint32[](0), 6), "Bob is paid");
+        assertTrue(_processUntilPaid(vault, id, new uint32[](0), 10), "Bob is paid");
     }
 }

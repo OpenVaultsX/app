@@ -11,6 +11,7 @@ import { productFonts } from '@/app/fonts';
 import BrandMark from '@/components/BrandMark/BrandMark';
 import ConnectButton from '@/components/ConnectButton/ConnectButton';
 import FaucetButton from '@/components/FaucetButton/FaucetButton';
+import MaintenanceBar from '@/components/MaintenanceBar/MaintenanceBar';
 import NoticeBar from '@/components/NoticeBar/NoticeBar';
 import Sparkline from '@/components/Sparkline/Sparkline';
 import { isStudioTab, STUDIO_TABS, studioHref } from '@/components/Studio/tabs';
@@ -18,6 +19,7 @@ import { SyncBar, SyncStatusProvider, useSyncReport, useSyncStatus } from '@/com
 import InkDot from '@/components/VaultArt/InkDot';
 import { Link } from '@/i18n/routing';
 import { buildCommit, contractsRepoUrl } from '@/lib/config/network';
+import { useFactoryStatus } from '@/lib/hooks/useFactoryStatus';
 import { useHydrated } from '@/lib/hooks/useHydrated';
 import { useSavedVaults } from '@/lib/hooks/useStored';
 import { useNow } from '@/lib/hooks/useNow';
@@ -48,7 +50,7 @@ type Props = {
   prerendered?: boolean;
   /** The page fills the surface edge to edge (the terminal), without the content column's width and padding. */
   wide?: boolean;
-  /** The page's notice, shown as a second bar under the sync status. */
+  /** The page's notice, shown as the last bar under the sync status and the maintenance notice. */
   notice?: ShellNotice | null;
   children: React.ReactNode;
 };
@@ -75,6 +77,7 @@ const Shell: React.FC<Props> = ({ title, parent, middle, prerendered = false, wi
   const address = hydrated ? account.address : undefined;
   const { stats } = useVaultStats();
   const sync = useSyncStatus();
+  const { creationPaused } = useFactoryStatus();
   // Phones: "Your vaults" opens the studio of the first vault the wallet leads, else the create flow.
   const firstLed = ledBy(stats, address)[0];
   const tabs: { href: string; key: string; label: string; icon: PixelGlyph }[] = [
@@ -100,8 +103,9 @@ const Shell: React.FC<Props> = ({ title, parent, middle, prerendered = false, wi
         : href === '/docs'
           ? pathname.startsWith('/docs')
           : pathname === href;
-  // At most two bars: the sync status first, then the page's own notice.
-  const bars = (sync.phase !== 'synced' ? 1 : 0) + (notice ? 1 : 0);
+  // At most three bars: the sync status first, the maintenance notice while the factory is paused, then the page's
+  // own notice.
+  const bars = (sync.phase !== 'synced' ? 1 : 0) + (creationPaused ? 1 : 0) + (notice ? 1 : 0);
 
   return (
     <div className={clsx(styles.shell, productFonts)}>
@@ -154,6 +158,7 @@ const Shell: React.FC<Props> = ({ title, parent, middle, prerendered = false, wi
           <ConnectButton />
         </header>
         <SyncBar />
+        <MaintenanceBar />
         {notice ? (
           <NoticeBar
             action={notice.action}

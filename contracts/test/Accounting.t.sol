@@ -31,23 +31,19 @@ contract AccountingTest is VaultTestBase {
         uint256 bobId = _withdraw(vault, bob, bobShares);
         assertApproxEqRel(vault.sharePrice(), priceAfterAlice, 1e12, "an exit does not move the price for others");
 
-        uint256 aliceOwed = _owed(vault, aliceId);
-        uint256 bobOwed = _owed(vault, bobId);
-        assertEq(vault.totalOwed() + _paidAmount(aliceId, aliceOwed) + _paidAmount(bobId, bobOwed), aliceOwed + bobOwed);
+        // What the queue still needs is the unpaid shares at the price now, less their charges: nothing once both are
+        // paid, something while shares wait.
+        assertEq(vault.queueNeed() == 0, vault.lockedShares() == 0, "the need goes with the shares waiting");
 
         // Keepers bring USDC back until both are paid.
-        for (uint256 round = 0; round < 4 && vault.totalOwed() > 0; round++) {
+        for (uint256 round = 0; round < 4 && vault.lockedShares() > 0; round++) {
             _process(aliceId);
             _process(bobId);
             _nextBlocks(2);
             vm.warp(block.timestamp + vault.FUNDS_REQUEST_DELAY());
         }
-        assertEq(vault.totalOwed(), 0, "everyone paid");
+        assertEq(vault.lockedShares(), 0, "everyone paid");
         assertGe(vault.netAssets(), 0, "remaining holders are not short");
-    }
-
-    function _paidAmount(uint256 id, uint256 owed) internal view returns (uint256) {
-        return _paid(vault, id) ? owed : 0;
     }
 
     function _process(uint256 id) internal {

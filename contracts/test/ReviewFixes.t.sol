@@ -81,13 +81,13 @@ contract ReviewFixesTest is VaultTestBase {
         vault.processWithdrawal(second, new uint32[](0));
         vm.clearMockedCalls();
         assertTrue(_paid(vault, first) && _paid(vault, second), "Bob is not held up by Alice");
-        assertEq(vault.unclaimed(alice), _owed(vault, first));
+        assertEq(vault.unclaimed(alice), _paidAssets(vault, first));
         assertEq(vault.idleAssets(), 0, "held USDC is not the vault's");
 
         address other = makeAddr("aliceOther");
         vm.prank(alice);
         vault.claimHeld(other);
-        assertEq(usdc.balanceOf(other), _owed(vault, first));
+        assertEq(usdc.balanceOf(other), _paidAssets(vault, first));
     }
 
     /// @dev M2. A drawdown seen once is forgotten when a later sync finds the price back above the limit.
@@ -133,10 +133,12 @@ contract ReviewFixesTest is VaultTestBase {
             ids[i] = _requestWithdrawal(vault, alice, shares * 3 / 100); // 3% of her own position each
         }
         _settle(vault);
-        vault.processWithdrawal(ids[3], new uint32[](0));
+        assertTrue(_processUntilPaid(vault, ids[3], new uint32[](0), 6), "all paid");
+        (, uint256 px) = vault.quotePrices();
         for (uint256 i = 0; i < 4; i++) {
             Withdrawal memory w = vault.withdrawal(ids[i]);
-            assertLt(w.assets, w.shares * w.price / 1e30, "every piece pays the closing charge on its share");
+            assertTrue(_paid(vault, ids[i]), "paid");
+            assertLt(w.paidAssets, w.shares * px / 1e30, "every piece pays the closing charge on its share");
         }
     }
 

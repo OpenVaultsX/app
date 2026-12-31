@@ -6,7 +6,7 @@ $sideColumn: 300px;
 $bookColumn: 290px;
 
 // Inside the app shell's surface (AppShell `wide`): fills it edge to edge under the 56px top bar and the shell's
-// notice bars (--shell-notices, set by AppShell: 32px each, at most two).
+// notice bars (--shell-notices, set by AppShell: 32px each, at most three).
 .terminal {
   display: grid;
   grid-template-columns: minmax(0, 1fr) $bookColumn $sideColumn;

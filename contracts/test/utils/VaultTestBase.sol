@@ -236,8 +236,8 @@ abstract contract VaultTestBase is Test {
         _nextBlocks(_creditBlocks() + 1);
     }
 
-    /// @dev Withdraws (amount fixed at once), lets its closing round land and the USDC asked from HyperCore arrive,
-    ///      and processes it once (which pays it).
+    /// @dev Withdraws (the shares locked, paid at once as far as the cash goes), lets its closing round land and the
+    ///      USDC asked from HyperCore arrive, and processes it once (which pays the rest).
     function _withdraw(OpenVault vault, address user, uint256 shares) internal returns (uint256 id) {
         id = _requestWithdrawal(vault, user, shares);
         _settle(vault);
@@ -245,7 +245,7 @@ abstract contract VaultTestBase is Test {
         vault.processWithdrawal(id, new uint32[](0));
     }
 
-    /// @dev The withdrawal call alone: amount fixed, paid if HyperEVM holds the USDC, otherwise USDC asked for.
+    /// @dev The withdrawal call alone: the shares locked, paid as far as HyperEVM holds the USDC, the rest asked for.
     function _requestWithdrawal(OpenVault vault, address user, uint256 shares) internal returns (uint256 id) {
         // An Agent-mode request lists the perps the closing rounds reduce (one that lists no position while perps
         // are open is refused, NothingToClose): the HYPE position the tests open, when there is one.
@@ -286,16 +286,31 @@ abstract contract VaultTestBase is Test {
         factory.setSpotMarket(spotIndex, HYPE_PERP, true);
     }
 
+    /// @dev Whether every share of withdrawal `id` has been paid (and burned).
     function _paid(OpenVault vault, uint256 id) internal view returns (bool paid) {
-        paid = vault.withdrawal(id).paid;
+        Withdrawal memory w = vault.withdrawal(id);
+        paid = w.shares != 0 && w.paidShares == w.shares;
     }
 
     function _settled(OpenVault vault, uint256 id) internal view returns (bool settled) {
         settled = vault.withdrawal(id).owner != address(0);
     }
 
-    function _owed(OpenVault vault, uint256 id) internal view returns (uint256 assets) {
-        assets = vault.withdrawal(id).assets;
+    /// @dev USDC withdrawal `id` has been paid so far.
+    function _paidAssets(OpenVault vault, uint256 id) internal view returns (uint256 assets) {
+        assets = vault.withdrawal(id).paidAssets;
+    }
+
+    /// @dev Shares of withdrawal `id` still waiting in the queue.
+    function _unpaid(OpenVault vault, uint256 id) internal view returns (uint256 shares) {
+        Withdrawal memory w = vault.withdrawal(id);
+        shares = w.shares - w.paidShares;
+    }
+
+    /// @dev USDC the queue needs now at the vault's unit price: the shares locked at the withdrawal side of
+    ///      `quotePrices` less the closing charge per share, read off the vault's `queueNeed` after a pricing call.
+    function _need(OpenVault vault) internal view returns (uint256) {
+        return vault.queueNeed();
     }
 
     /// @dev Drives withdrawal `id` the way anyone can: process it (settle, pay, ask HyperCore for USDC) and, while

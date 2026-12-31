@@ -21,17 +21,7 @@ const toValue = (v: unknown): Value => {
   throw new Error(`unexpected vector value ${JSON.stringify(v)}`);
 };
 
-const ASSET_FIELDS = [
-  'evm',
-  'reserved',
-  'owed',
-  'transit',
-  'core',
-  'unsellable',
-  'gapUp',
-  'gapDown',
-  'supply',
-] as const;
+const ASSET_FIELDS = ['evm', 'reserved', 'transit', 'core', 'unsellable', 'gapUp', 'gapDown', 'supply'] as const;
 const OVER_ASSETS = new Set(['assets', 'exitValue', 'entryValue']);
 
 const cases = (vectors as Vector[]).reduce((map, v) => {

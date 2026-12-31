@@ -157,7 +157,8 @@ contract R5_LateFeeSendTest is VaultTestBase {
         // The leader withdraws everything at that price: owed exactly what their shares were worth.
         vm.prank(leader);
         uint256 id = vault.withdraw(s1.leaderShares, 0, new uint32[](0));
-        uint256 owed = vault.withdrawal(id).assets;
+        assertTrue(_processUntilPaid(vault, id, new uint32[](0), 4), "paid");
+        uint256 owed = vault.withdrawal(id).paidAssets;
         uint256 fair = s1.leaderShares * s0.price / vault.PRICE_SCALE();
         assertLe(owed, fair, "the leader is owed no more than their shares were worth");
         assertGe(owed + 2, fair, "and no less");

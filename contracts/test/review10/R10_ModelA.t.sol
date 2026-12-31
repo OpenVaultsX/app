@@ -22,7 +22,7 @@ import {VaultTestBase} from "../utils/VaultTestBase.sol";
 contract R10_ModelATest is VaultTestBase {
     uint64 internal constant PX = 25e8;
     /// @dev The band + the taker fee + the close fee, basis points: what a withdrawal here is charged on its share.
-    uint256 internal constant K = 200 + 5 + 10;
+    uint256 internal constant K = 10; // the platform's close fee (bps), the only fee off a payout
 
     address internal mallory = makeAddr("mallory");
     address internal dave = makeAddr("dave");
@@ -90,24 +90,36 @@ contract R10_ModelATest is VaultTestBase {
     //////////////////////////////////////////////////////////////*/
 
     /// Was: Mallory's first round (2%) did not fill, and the retry round, widened to the 3% cap, closed at the band's
-    /// edge: about 800 USD none of it hers. Now (swing pricing) her claim is fixed at the request with the 2% band in
-    /// her charge, which the stayers keep: a round that does not fill leaves the positions as they were, and the
-    /// next round, within the same band, closes when the book is back. The stayers never pay more than she paid.
+    /// edge: about 800 USD none of it hers. Now a round that does not fill leaves the positions as they were (the
+    /// band never widens: it is the market's), and the next round, within the same band, closes when the book is
+    /// back; what that fill costs is every holder's pro rata, Mallory's waiting shares included (review 16).
     function test_finding3_byConstruction_unfilledRoundLeavesTheStayersWhole() public {
         uint256 bobBefore = _value(bob);
+        uint256 bobShares = vault.balanceOf(bob);
+        uint256 supply0 = vault.totalSupply();
         uint256 id = _malloryLeaves(300); // the mark 3% under for the landing block: the 2% sell does not fill
         assertEq(_szi(), 224_000, "nothing filled");
-        uint256 owed = vault.withdrawal(id).assets;
         _resolve(id);
-        assertEq(vault.withdrawal(id).assets, owed, "her claim is what it was");
-        assertEq(vault.balanceOf(mallory), 0, "no shares back");
-        assertGe(_value(bob), bobBefore, "the stayers keep her charge");
+        Withdrawal memory w = vault.withdrawal(id);
+        assertGt(w.shares, 0, "the record is what it was: the unfilled round changed nothing");
+        assertEq(vault.locked(mallory), w.shares - w.paidShares, "what is not paid waits, locked");
+        assertGe(_value(bob) + 2, bobBefore, "the stayers lost nothing");
 
-        // The next round fills in a block whose mark is 1% under (inside the 2% band she paid): Bob gained.
+        // The next round fills in a block whose mark is 1% under (inside the 2% band): the slippage is everyone's.
+        uint256 supply1 = vault.totalSupply();
+        emit log_named_uint("Bob after the unfilled round", _value(bob));
+        emit log_named_int("NAV before the fill", vault.netAssets());
         _landWithSlippage(100);
         assertLt(_szi(), 224_000, "filled");
+        uint256 cost = uint256(uint64(224_000 - _szi())) * HYPE_ORACLE_RAW / 100;
+        emit log_named_int("NAV after the fill", vault.netAssets());
+        emit log_named_uint("closed x 1%", cost);
+        emit log_named_uint("Bob after the fill", _value(bob));
         _resolve(id);
-        assertGe(_value(bob) + 2, bobBefore, "the stayers never pay a leaver's slippage");
+        emit log_named_uint("Bob after the payment", _value(bob));
+        emit log_named_uint("supply before / at the fill", supply0);
+        emit log_named_uint("supply at the fill", supply1);
+        assertApproxEqRel(bobBefore - _value(bob), cost * bobShares / supply1, 0.1e18, "Bob bears his share");
     }
 
     /*//////////////////////////////////////////////////////////////
@@ -116,17 +128,19 @@ contract R10_ModelATest is VaultTestBase {
 
     /// Was: her closes' cost had left the account while her hold was still counted as owed, so the stayers' price
     /// read 25% under for a few blocks: the next leaver was priced low (4), a deposit paid for the hold (5), the
-    /// drawdown read it (6, 7). Now the charge is fixed at the request and the realised cost lands in the account as
-    /// it happens: the stayers' price never falls below the pre-request price, a deposit between the fill and the
-    /// resolution is priced no lower, and a sighting finds no drawdown.
+    /// drawdown read it (6, 7). Now nothing is owed but the shares themselves and the realised cost lands in the
+    /// account as it happens, every holder's pro rata: the stayers' price never falls below the post-fill price, a
+    /// deposit between the fill and the payment is priced no lower, and a sighting finds no drawdown.
     function test_findings4to7_byConstruction_nothingUnsettledInThePrice() public {
         uint256 priceBefore = vault.sharePrice();
         uint256 bobBefore = _value(bob);
+        uint256 bobShares = vault.balanceOf(bob);
+        uint256 supply0 = vault.totalSupply();
         uint256 id = _malloryLeaves(100); // fills at the edge of her 2% band: 1% under the mark
         assertLt(_szi(), 224_000, "filled");
         uint256 priceAfterFill = vault.sharePrice();
-        assertGe(priceAfterFill + 2, priceBefore, "the stayers' price did not fall on the fill");
-        assertGe(_value(bob) + 2, bobBefore, "Bob's value did not fall");
+        uint256 cost = uint256(uint64(224_000 - _szi())) * HYPE_ORACLE_RAW / 100;
+        // (The fill's cost is everyone's: her shares are still in the supply when it lands, and stay so until paid.)
 
         // 7: a sighting between the fill and the resolution finds no drawdown.
         vm.prank(keeper);
@@ -140,9 +154,10 @@ contract R10_ModelATest is VaultTestBase {
         vault.deposit(1000e6, type(uint256).max);
         assertGe(vault.sharePrice() + 2, priceAfterFill, "the deposit did not lower the stayers' price");
 
-        // 4: the resolution changes nothing for the stayers (what was kept was kept at the request).
+        // 4: her payment moves no price: Bob is where the fill left him, his share of its cost down, no more.
         _resolve(id);
-        assertGe(vault.sharePrice() + 2, priceAfterFill, "the resolution moved nothing");
+        assertGe(vault.sharePrice() + 2, priceAfterFill, "the payment did not lower the stayers' price");
+        assertApproxEqRel(bobBefore - _value(bob), cost * bobShares / supply0, 0.1e18, "Bob bears his share");
     }
 
     /*//////////////////////////////////////////////////////////////
@@ -150,8 +165,8 @@ contract R10_ModelATest is VaultTestBase {
     //////////////////////////////////////////////////////////////*/
 
     /// Was: the leaver paid the gap in the price and, when the close filled nearer the oracle than the mark, once more
-    /// in the measured cost. Now the charge is fixed from the request's notional at the close's own reference price:
-    /// the same whether the fill lands at the mark or at the oracle.
+    /// in the measured cost. Now no payout reads a fill: the gap is in the exit price once, and the fill price moves
+    /// the vault for everyone.
     function test_finding8_byConstruction_gapInThePriceOnce_chargeIndependentOfTheFill() public {
         // The mark 1% over the oracle: a long is priced at the oracle for a leaver (the gap off the price).
         CoreSimulatorLib.setMarkPx(HYPE_PERP, HYPE_ORACLE_RAW * 101 / 100);
@@ -162,11 +177,10 @@ contract R10_ModelATest is VaultTestBase {
 
         vm.prank(mallory);
         uint256 id = vault.withdraw(shares, 0, new uint32[](0));
-        uint256 assetsAtMark = vault.withdrawal(id).assets;
-        assertEq(vault.withdrawal(id).price, quote, "priced at the quote: the oracle side");
         _nextBlocks(1); // lands at the mark (1% over)
         _resolve(id);
-        uint256 paidAtMark = vault.withdrawal(id).assets;
+        uint256 paidAtMark = vault.withdrawal(id).paidAssets;
+        assertLe(paidAtMark, shares * quote / 1e30, "under the quote: the oracle side less the fee");
         vm.revertToState(snap);
 
         vm.prank(mallory);
@@ -175,8 +189,11 @@ contract R10_ModelATest is VaultTestBase {
         _nextBlocks(1);
         CoreSimulatorLib.setMarkPx(HYPE_PERP, HYPE_ORACLE_RAW * 101 / 100);
         _resolve(id);
-        assertEq(vault.withdrawal(id).assets, assetsAtMark, "the same amount whatever the fill price");
-        assertEq(vault.withdrawal(id).assets, paidAtMark);
+        // Paid at the exit price of the paying call less the close fee, in both: the fill price moves the vault
+        // (everyone's), the gap in the price is paid once.
+        assertApproxEqRel(
+            vault.withdrawal(id).paidAssets, paidAtMark, 2e16, "paid near the same, at the price when paid"
+        );
     }
 
     /*//////////////////////////////////////////////////////////////
@@ -188,10 +205,10 @@ contract R10_ModelATest is VaultTestBase {
     //////////////////////////////////////////////////////////////*/
 
     /// Was: each small part's slice of each position was under the exchange minimum, so nothing was closed and no
-    /// fee paid: leaving in many parts left the leverage to the others for free. Now a slice under the minimum is
-    /// not sent but charged as if it were: leaving in parts costs no less than one withdrawal, and the position they
-    /// leave with the stayers (bounded by 10 USD per market per exit) is paid for.
-    function test_finding11_byConstruction_smallPartsPayTheSameCharge() public {
+    /// fee paid: leaving in many parts left the leverage to the others for free. Now the platform's close fee is on
+    /// each payment's part of the positions whether or not an order goes out: leaving in parts costs no less than one
+    /// withdrawal.
+    function test_finding11_byConstruction_smallPartsPayTheSameFee() public {
         OpenVault small = _createVault(_params(TradingMode.Strict));
         _deposit(small, alice, 1000e6);
         _openLong(small, HYPE_PERP, HYPE_ORACLE_RAW, 26e8, 20e8); // 500 USD, 25% of the vault
@@ -199,18 +216,19 @@ contract R10_ModelATest is VaultTestBase {
         int64 before = PrecompileLib.position(address(small), HYPE_PERP).szi;
         uint256 all = small.balanceOf(alice);
         uint256 supply = small.totalSupply();
-        // One withdrawal of everything: its slice of the position at K.
+        // One withdrawal of everything: the close fee on its slice of the position.
         uint256 oneCharge = uint256(uint64(before)) * all / supply * HYPE_ORACLE_RAW * K / 10_000;
 
         // Sixty parts of about 16.7 USDC (over the 10 USDC minimum), each a slice of 4 to 8 USD of the position.
         uint256 part = all / 60;
         uint256 charged;
         for (uint256 i = 0; i < 60; i++) {
+            (, uint256 quote) = small.quotePrices();
             vm.prank(alice);
             uint256 id = small.withdraw(part, 0, new uint32[](0));
             Withdrawal memory w = small.withdrawal(id);
-            uint256 charge = part * w.price / 1e30 - w.assets;
-            assertGt(charge, 0, "charged on the slice it leaves");
+            uint256 charge = part * quote / 1e30 - w.paidAssets;
+            assertGt(charge, 0, "the fee on the slice it leaves");
             charged += charge;
             _nextBlocks(1);
         }
@@ -237,7 +255,7 @@ contract R10_ModelATest is VaultTestBase {
         hype[0] = HYPE_PERP;
         vm.prank(alice);
         uint256 id = agentVault.withdraw(shares, 0, hype);
-        uint256 owed = agentVault.withdrawal(id).assets;
+        uint256 owed = agentVault.withdrawal(id).paidAssets;
         // A stranger's calls within the window: nothing happens, nothing changes.
         address stranger = makeAddr("stranger");
         for (uint256 i = 0; i < 3; i++) {
@@ -248,8 +266,9 @@ contract R10_ModelATest is VaultTestBase {
         _nextBlocks(_creditBlocks());
         vm.prank(stranger);
         agentVault.processWithdrawal(id, hype);
-        assertEq(agentVault.withdrawal(id).assets, owed, "the claim is unchanged");
-        assertEq(agentVault.balanceOf(alice), 0, "no shares back");
+        assertEq(agentVault.withdrawal(id).shares, shares, "the record is unchanged");
+        assertGe(agentVault.withdrawal(id).paidAssets, owed, "the stranger's calls pay what the cash covers, no less");
+        assertEq(agentVault.locked(alice), shares - agentVault.withdrawal(id).paidShares, "the rest waits, locked");
     }
 
     /// Was (13): a deposit of one unit was bridged and counted as in flight for the whole window. Now a deposit below

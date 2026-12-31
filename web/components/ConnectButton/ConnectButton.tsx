@@ -8,6 +8,7 @@ import { useAccount, useConnect, useDisconnect, useSwitchChain, type Connector }
 
 import { Link } from '@/i18n/routing';
 import { chain, explorerUrl } from '@/lib/config/network';
+import { useFactoryStatus } from '@/lib/hooks/useFactoryStatus';
 import { useHydrated } from '@/lib/hooks/useHydrated';
 import { useHyperEvmBalances } from '@/lib/hooks/useHyperEvmBalances';
 import { formatCoinAmount, formatUsd, shortAddress } from '@/lib/utils/format';
@@ -37,6 +38,8 @@ type Props = {
 
 const ConnectButton: React.FC<Props> = ({ main }) => {
   const t = useTranslations('Wallet');
+  const ta = useTranslations('App');
+  const { creationPaused } = useFactoryStatus();
   const look = main ? ({ size: 'medium', fullwidth: true } as const) : ({ size: 'small' } as const);
   const rootClass = clsx(styles.root, main && styles.main, main === 'up' && styles.up);
   // While React hydrates, the wallet the server saw (none): wagmi may already have restored it from localStorage.
@@ -258,14 +261,26 @@ const ConnectButton: React.FC<Props> = ({ main }) => {
               <b>{hype !== undefined ? formatCoinAmount(Number(formatEther(hype)), 4) : '—'}</b>
             </dd>
           </dl>
-          <Link
-            href="/create"
-            role="menuitem"
-            className={styles.menuLink}
-            onClick={() => setOpen(false)}
-          >
-            {t('createVault')}
-          </Link>
+          {creationPaused ? (
+            <button
+              type="button"
+              role="menuitem"
+              className={styles.menuLink}
+              disabled
+            >
+              {t('createVault')}
+              <small>{ta('creationPaused')}</small>
+            </button>
+          ) : (
+            <Link
+              href="/create"
+              role="menuitem"
+              className={styles.menuLink}
+              onClick={() => setOpen(false)}
+            >
+              {t('createVault')}
+            </Link>
+          )}
           <button
             type="button"
             role="menuitem"

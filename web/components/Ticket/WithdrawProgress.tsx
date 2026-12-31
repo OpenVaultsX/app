@@ -6,7 +6,7 @@ import { useTranslations } from 'next-intl';
 
 import type { useWithdrawFlow, WithdrawItem } from '@/lib/hooks/useWithdrawFlow';
 import { useNow } from '@/lib/hooks/useNow';
-import { formatUsd } from '@/lib/utils/format';
+import { formatUsd, formatShares } from '@/lib/utils/format';
 import Button from '@/ui/Button/Button';
 import DotBar from '@/ui/DotBar/DotBar';
 import Spinner from '@/ui/Spinner/Spinner';
@@ -23,9 +23,9 @@ type Props = {
 /**
  * The wallet's unpaid withdrawals of this vault, each with its place in the queue and what its payment waits for:
  * the closing rounds the vault sends while it is short (a public vault: a chunk of closes per call, with its
- * progress), the USDC on its way from Hyperliquid, the payment. The amount was fixed at the request (the payment is
- * the lower of it and the shares at the share price when paid, less the same charge) and never
- * changes. Read from the contract, so after a reload the same list comes back with Resume.
+ * progress), the USDC on its way from Hyperliquid, the payment. The shares wait in the queue and are paid at the
+ * share price of the call that pays them, less the closing charge fixed at the request; the amount shown is what
+ * they would get today. Read from the contract, so after a reload the same list comes back with Resume.
  */
 const WithdrawProgress: React.FC<Props> = ({ flow }) => {
   const t = useTranslations('Ticket');
@@ -53,36 +53,44 @@ const Item: React.FC<{ item: WithdrawItem; flow: Flow }> = ({ item, flow }) => {
   const now = useNow(1_000);
   const { row, step } = item;
   const status =
-    step.kind === 'done'
-      ? t('flow.done')
-      : step.kind === 'wait'
-        ? step.reason === 'credit'
-          ? t('flow.waitCredit', { secs: Math.max(0, step.until - now) })
-          : t('flow.waitLanding')
-        : step.reason === 'pay'
-          ? t('flow.pay')
-          : item.roundOpen
-            ? t('flow.chunk')
-            : t('flow.process');
+    item.stopped && !row.paid
+      ? t('flow.stopped')
+      : step.kind === 'done'
+        ? t('flow.done')
+        : step.kind === 'wait'
+          ? step.reason === 'credit'
+            ? t('flow.waitCredit', { secs: Math.max(0, step.until - now) })
+            : t('flow.waitLanding')
+          : step.reason === 'pay'
+            ? t('flow.pay')
+            : item.roundOpen
+              ? t('flow.chunk')
+              : t('flow.process');
   // What the payment waits for, in one line the depositor cannot miss; the gas case gets its own action below.
   const pay =
-    item.pay === 'paid'
-      ? t('pay.paid')
-      : item.pay === 'covered'
-        ? t('pay.covered')
-        : item.pay === 'gas'
-          ? t('pay.gas')
-          : t('pay.transit');
+    item.stopped && !row.paid
+      ? t('pay.stopped')
+      : item.pay === 'paid'
+        ? t('pay.paid')
+        : item.pay === 'covered'
+          ? t('pay.covered')
+          : item.pay === 'gas'
+            ? t('pay.gas')
+            : t('pay.transit');
   return (
     <div className={styles.flowItem}>
       <div className={styles.flowHead}>
-        <b>{formatUsd(row.assets)}</b>
+        <b>{formatUsd(row.paid ? row.paidAssets : item.estimate + row.paidAssets)}</b>
         <span>
           {row.paid ? t('flow.paid') : item.ahead > 0 ? t('flow.ahead', { count: item.ahead }) : t('flow.unpaid')}
         </span>
       </div>
       <p className={clsx(styles.pay, item.pay === 'gas' && styles.payWarn)}>{pay}</p>
-      {row.paid ? null : <p className={styles.fixed}>{t('pay.fixed', { amount: formatUsd(row.assets) })}</p>}
+      {row.paid || item.stopped ? null : (
+        <p className={styles.fixed}>
+          {t('pay.waiting', { shares: formatShares(row.unpaid), paid: formatUsd(row.paidAssets) })}
+        </p>
+      )}
       <ul className={styles.steps}>
         <li className={styles.done}>
           <i aria-hidden="true" />

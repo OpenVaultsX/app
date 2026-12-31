@@ -69,7 +69,7 @@ contract StrictRandomRegressionsTest is StrictRandomBase {
         vault.processWithdrawal(1, new uint32[](0));
         (uint256 open2, uint32 walked2,) = vault.openRound();
         assertTrue(
-            vault.totalOwed() == 0 || open2 == 0 || walked2 > walked || open == 0,
+            vault.lockedShares() == 0 || open2 == 0 || walked2 > walked || open == 0,
             "the call for the second id paid, went on with the round or sent one"
         );
         assertEq(handler.violations(), 0, handler.firstViolation());
@@ -83,7 +83,7 @@ contract StrictRandomRegressionsTest is StrictRandomBase {
         _nextBlocks(3);
         vm.prank(stranger);
         vault.processWithdrawal(0, new uint32[](0));
-        assertGt(vault.cumPaid(), 0);
+        assertGt(vault.withdrawal(0).paidAssets, 0);
         uint256 unknown = vault.nextWithdrawalId();
 
         vm.prank(stranger);
@@ -129,13 +129,14 @@ contract StrictRandomRegressionsTest is StrictRandomBase {
             uint256 id = vault.withdraw(shares, 0, new uint32[](0));
             _nextBlocks(2);
             vm.prank(stranger);
-            vault.processWithdrawal(id, new uint32[](0));
-            assertTrue(vault.withdrawal(id).paid, "paid in full");
+            assertTrue(_processUntilPaid(vault, id, new uint32[](0), 4), "paid in full");
         }
-        assertEq(vault.totalOwed(), 0, "nothing owed");
+        assertEq(vault.lockedShares(), 0, "nothing owed");
         assertEq(vault.balanceOf(leader), 0, "everyone left");
         assertEq(PrecompileLib.spotBalance(address(vault), token).total, 20_000_000, "the dust stays on HyperCore");
-        assertLt(usdc.balanceOf(address(vault)), 10, "no USDC left behind");
+        // What is left on HyperEVM is dust of the payments' rounding (a thousandth of a USDC), the dead shares' of
+        // creation now: every leaver was paid in full at the price.
+        assertLt(usdc.balanceOf(address(vault)), 2000, "only rounding dust left behind");
     }
 
     /// @notice Control for the fix above: a tracked balance whose whole lots reach the minimum is priced to the leaver

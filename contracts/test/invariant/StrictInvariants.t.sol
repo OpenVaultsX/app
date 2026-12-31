@@ -273,7 +273,7 @@ contract StrictHandler is Test {
         cash = cash > reserved ? cash - reserved : 0;
         int256 core = int256(uint256(PrecompileLib.spotBalance(address(vault), 0).total) / 100)
             + PrecompileLib.accountMarginSummary(0, address(vault)).accountValue;
-        return int256(cash) - int256(vault.totalOwed()) + core;
+        return int256(cash) - int256(vault.queueNeed()) + core;
     }
 
     /// @dev Oracle price as 1e8 × USD (HYPE has 2 size decimals: raw × 10^4).

@@ -69,7 +69,7 @@ contract QueueOwedTest is VaultTestBase {
         vm.prank(mallory);
         id = vault.withdraw(shares, 0, new uint32[](0));
         _nextBlocks(1);
-        assertGt(vault.totalOwed(), usdc.balanceOf(address(vault)), "owed USDC still on HyperCore");
+        assertGt(vault.queueNeed(), usdc.balanceOf(address(vault)), "owed USDC still on HyperCore");
     }
 
     function _open(uint64 size) internal {
@@ -85,7 +85,7 @@ contract QueueOwedTest is VaultTestBase {
 
     function test_openingOrdersStopBeforeTheyUseTheQueuesUsdc_closingAllowed() public {
         uint256 id = _malloryLeaves();
-        uint256 missing = vault.totalOwed() - usdc.balanceOf(address(vault));
+        uint256 missing = vault.queueNeed() - usdc.balanceOf(address(vault));
         // The round freed what the queue was short of, less the fill's fee (0.045%); the next round takes the rest.
         assertGe(_coreFree(), missing - missing / 1000, "the round freed what she is owed, less the fill's fee");
         missing = Math.min(missing, _coreFree());
@@ -114,7 +114,7 @@ contract QueueOwedTest is VaultTestBase {
         _nextBlocks(_creditBlocks());
         vm.prank(keeper);
         vault.processWithdrawal(id, new uint32[](0));
-        assertTrue(_processUntilPaid(vault, id, new uint32[](0), 4), "paid");
+        assertTrue(_processUntilPaid(vault, id, new uint32[](0), 16), "paid");
         _open(10e8);
     }
 
@@ -124,7 +124,7 @@ contract QueueOwedTest is VaultTestBase {
         uint256 requestBlock = block.number;
         _deposit(vault, dave, 500e6);
         assertEq(vault.lastFundsRequestBlock(), requestBlock, "and asked HyperCore for what the queue needs");
-        assertTrue(_processUntilPaid(vault, id, new uint32[](0), 4), "paid");
+        assertTrue(_processUntilPaid(vault, id, new uint32[](0), 16), "paid");
         _open(40e8);
     }
 
@@ -136,8 +136,8 @@ contract QueueOwedTest is VaultTestBase {
         vm.prank(bob);
         uint256 bobId = vault.withdraw(bobShares, 0, new uint32[](0));
         assertEq(vault.lastFundsRequestBlock(), requestBlock, "and asked HyperCore for what the queue needs");
-        assertTrue(_processUntilPaid(vault, bobId, new uint32[](0), 6), "both paid");
-        assertTrue(vault.withdrawal(id).paid && vault.withdrawal(bobId).paid, "both paid");
-        assertEq(vault.totalOwed(), 0);
+        assertTrue(_processUntilPaid(vault, bobId, new uint32[](0), 20), "both paid");
+        assertTrue(_paid(vault, id) && _paid(vault, bobId), "both paid");
+        assertEq(vault.lockedShares(), 0);
     }
 }

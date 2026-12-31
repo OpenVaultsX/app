@@ -314,6 +314,23 @@
   &:hover {
     background: variables.$surface;
   }
+
+  // Create a vault while the factory is paused: the item stays, greyed, with the reason under it.
+  &:disabled {
+    color: variables.$textMuted;
+    cursor: default;
+
+    &:hover {
+      background: none;
+    }
+
+    small {
+      display: block;
+      margin-top: 2px;
+      font-size: variables.$textSize2XS;
+      font-weight: variables.$weightRegular;
+    }
+  }
 }
 
 .disconnect {

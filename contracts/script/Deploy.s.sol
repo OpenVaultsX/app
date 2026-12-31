@@ -353,7 +353,7 @@ contract Deploy is SafeBatchWriter {
         PlatformTunables memory t = f.tunables();
         require(
             t.minWithdrawal == 10e6 && t.takerFeeBps == 5 && t.maxTraderTtl == 180 days && t.coreCreditBlocks == 10
-                && t.platformTradeFeeBps == cfg.platformTradeFeeBps && t.closeBps == 50,
+                && t.platformTradeFeeBps == cfg.platformTradeFeeBps && t.closeBps == 30,
             "factory tunables are not the defaults"
         );
         require(

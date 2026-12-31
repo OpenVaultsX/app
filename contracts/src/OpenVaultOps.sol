@@ -42,24 +42,7 @@ contract OpenVaultOps is OpenVaultBase {
 
     /// @dev See OpenVault.deployToCore.
     function deployToCore() external nonReentrant onlyLeader notEmergency whenActivated {
-        if (_deployIdle(_coreValue()) == 0) revert ZeroAmount();
-    }
-
-    /// @dev See OpenVault.withdrawFromCore.
-    /// @param usd Amount in perp USD units (6 decimals).
-    function withdrawFromCore(uint64 usd) external nonReentrant whenActivated {
-        if (msg.sender != leader) {
-            if (!emergency) revert NotLeader();
-            // Each transfer costs the vault HYPE on HyperCore: outsiders share the funds-request pace.
-            uint256 readyAt = lastFundsRequestAt + FUNDS_REQUEST_DELAY;
-            if (lastFundsRequestAt != 0 && block.timestamp < readyAt) revert NotReady(readyAt);
-            lastFundsRequestAt = uint64(block.timestamp);
-        }
-        if (usd == 0) revert ZeroAmount();
-        // No USDC leaves while a deposit is on its way in: HyperCore's value would fall under it and count it twice.
-        if (_settle()) revert NotReady(pendingToCoreUntil);
-        _bridgeUsdcToEvm(usd, usd);
-        emit CoreFundsRequested(msg.sender, usd);
+        if (_deployIdle(_coreValue(), queueNeed) == 0) revert ZeroAmount();
     }
 
     /// @dev See OpenVault.fundCoreGas.
@@ -117,7 +100,7 @@ contract OpenVaultOps is OpenVaultBase {
         else _settleAt(r.core);
         VaultMath.Assets memory a = _assetsOf(r);
         (uint256 notional, uint256 maxNotional) = _checkOrder(asset, perp, limitPx, sz, reduceOnly, tif, a);
-        if (opening) _requireQueueCovered(asset, perp, notional);
+        if (opening) _requireQueueCovered(asset, perp, notional, a);
         // A client id is used once: a cancel by it can never reach another order than the one it was given to.
         if (cloid != 0) {
             if (cloidPlaced[cloid].blockNumber != 0) revert CloidRequired();
@@ -136,18 +119,20 @@ contract OpenVaultOps is OpenVaultBase {
         _chargeTradeFee(asset, uint256(sz) * limitPx / 1e10, tif, perp ? reduceOnly : !isBuy, maxNotional, a);
     }
 
-    /// @dev An opening order never uses margin the queue is owed: what unpaid withdrawals still need beyond the USDC
-    ///      on HyperEVM (freed on HyperCore by their closes) must stay free there after this order's margin and the
-    ///      margin of the credit window's earlier opening orders that the positions do not show yet
+    /// @dev An opening order never uses margin the queue needs: what the shares locked in the withdrawal queue are
+    ///      worth at this call's exit price less their charges (`_need`, from the order's walk) beyond the USDC on HyperEVM
+    ///      (freed on HyperCore by their closes) must stay free there after this order's margin and the margin of
+    ///      the credit window's earlier opening orders that the positions do not show yet
     ///      (`CoreValuation.requireQueueCovered`; review 11 R11-2, review 12 R12-5). A funds request of the block
     ///      changes nothing: what it takes off HyperCore is the queue's own. Closing orders are never refused.
-    function _requireQueueCovered(uint32 asset, bool perp, uint256 notional) internal {
+    function _requireQueueCovered(uint32 asset, bool perp, uint256 notional, VaultMath.Assets memory a) internal {
+        if (lockedShares == 0) return;
+        uint256 need = _need(VaultMath.price(VaultMath.exitValue(a), a.supply));
         uint256 cash = _cash();
-        if (totalOwed <= cash) return;
+        if (need <= cash) return;
         if (block.number > openMarginBlock + _creditBlocks()) (openMarginInBlock, openMarginBase) = (0, 0);
-        (uint256 margin, uint256 free) = CoreValuation.requireQueueCovered(
-            asset, perp, notional, totalOwed - cash, openMarginInBlock, openMarginBase
-        );
+        (uint256 margin, uint256 free) =
+            CoreValuation.requireQueueCovered(asset, perp, notional, need - cash, openMarginInBlock, openMarginBase);
         if (openMarginInBlock == 0) (openMarginBase, openMarginBlock) = (free, uint64(block.number));
         openMarginInBlock += margin;
     }
@@ -179,8 +164,15 @@ contract OpenVaultOps is OpenVaultBase {
         uint16 rate = _tunables().platformTradeFeeBps;
         if (rate == 0) return;
         uint256 exit = VaultMath.exitValue(a);
-        (uint256 fee, uint256 shares, uint256 free, uint256 price) =
-            VaultMath.tradeFee(notional, maxNotional, rate, balanceOf(leader), a.supply, exit, minLeaderShareBps);
+        (
+            uint256 fee,
+            uint256 shares,
+            uint256 free,
+            uint256 price
+            // (The leader's shares free of the withdrawal queue: the fee can move no share that waits to be paid.)
+        ) = VaultMath.tradeFee(
+            notional, maxNotional, rate, balanceOf(leader) - locked[leader], a.supply, exit, minLeaderShareBps
+        );
         if (fee == 0) return;
         if (exit == 0 || shares > free) {
             if (closing) return;
@@ -320,11 +312,5 @@ contract OpenVaultOps is OpenVaultBase {
         (uint32 from, uint32 to) = toDex ? (uint32(0), dex) : (dex, uint32(0));
         CoreWriterLib.sendAsset(address(this), address(0), from, to, USDC_TOKEN, usd * 100);
         emit DexUsdcMoved(dex, usd, toDex);
-    }
-
-    /// @dev See OpenVault.moveUsdc.
-    function moveUsdc(uint64 usd, bool toPerp) external notEmergency whenActivated {
-        _onlyTrader();
-        CoreWriterLib.transferUsdClass(usd, toPerp);
     }
 }

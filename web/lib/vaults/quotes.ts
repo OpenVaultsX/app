@@ -2,7 +2,7 @@ import type { VaultDetails } from '@/lib/hooks/useVault';
 import type { CoreAccountView } from '@/lib/types/core';
 import type { Market } from '@/lib/types/market';
 
-import { depositCap, withdrawQuote } from './math';
+import { depositCap, valueOf, withdrawQuote } from './math';
 
 /**
  * What the vault page derives from on-chain reads, as plain functions: the page and the parity tests against the
@@ -12,28 +12,13 @@ import { depositCap, withdrawQuote } from './math';
 /** A HyperCore USD amount the page holds as a number, back in USDC units. */
 const toUsdc = (usd: number) => BigInt(Math.round(usd * 1e6));
 
-/** The vault's open perp positions (notional, USDC) and held tokens other than USDC (value at the cost basis
- *  Hyperliquid keeps; the devnet keeps none: 0), each with its market's closing band (`bandOf`: VaultFactory.closeBps
- *  by order asset id; a position whose market the page cannot name gets the platform's default). */
-export function closableSlices(
-  core: CoreAccountView | undefined,
-  markets: readonly Pick<Market, 'kind' | 'coin' | 'asset'>[],
-  bandOf: (asset: number | undefined) => number,
-): { label: string; notional: bigint; closeBps: number }[] {
-  if (!core) return [];
-  const perps = core.positions.map((p) => ({
-    label: p.coin,
-    notional: toUsdc(Math.abs(p.positionValue)),
-    closeBps: bandOf(markets.find((m) => m.kind === 'perp' && m.coin === p.coin)?.asset),
-  }));
-  const spots = core.spot
-    .filter((b) => b.coin !== 'USDC')
-    .map((b) => ({
-      label: b.coin,
-      notional: toUsdc(b.entryNtl ?? 0),
-      closeBps: bandOf(markets.find((m) => m.kind === 'spot' && m.coin === b.coin)?.asset),
-    }));
-  return [...perps, ...spots];
+/** The vault's perp positions' notional and held tokens' value other than USDC (at the cost basis Hyperliquid
+ *  keeps; the devnet keeps none: 0), together (USDC): what the close fee and the round fee are charged on. */
+export function closableNotional(core: CoreAccountView | undefined): bigint {
+  if (!core) return 0n;
+  const perps = core.positions.reduce((sum, p) => sum + toUsdc(Math.abs(p.positionValue)), 0n);
+  const spots = core.spot.filter((b) => b.coin !== 'USDC').reduce((sum, b) => sum + toUsdc(b.entryNtl ?? 0), 0n);
+  return perps + spots;
 }
 
 /** What a withdrawal of `shares` pays at the leaver's price (quotePrices), with the inputs the contract will use. */
@@ -46,10 +31,6 @@ export function withdrawQuoteFor(input: {
   isLeader: boolean;
   details: VaultDetails;
   core: CoreAccountView | undefined;
-  markets: readonly Pick<Market, 'kind' | 'coin' | 'asset'>[];
-  /** Each market's closing band (VaultFactory.closeBps) and the platform's taker fee. */
-  bandOf: (asset: number | undefined) => number;
-  takerFeeBps: number;
 }) {
   const { details } = input;
   return withdrawQuote({
@@ -59,9 +40,8 @@ export function withdrawQuoteFor(input: {
     isLeader: input.isLeader,
     performanceFeeBps: details.performanceFeeBps,
     closeFeeBps: details.closeFeeBps,
-    takerFeeBps: input.takerFeeBps,
     supply: details.state.totalSupply,
-    markets: closableSlices(input.core, input.markets, input.bandOf),
+    notional: closableNotional(input.core),
   });
 }
 
@@ -85,23 +65,37 @@ export function payoutCash(vaultUsdc: bigint, totalUnclaimed: bigint): bigint {
 }
 
 /**
- * Where an unpaid withdrawal stands (its amount is fixed already):
- * - `ready`: HyperEVM holds the USDC for it and every one before it; one processWithdrawal pays it;
+ * Where an unpaid withdrawal stands (paid at fulfilment: its shares wait, priced when paid):
+ * - `ready`: HyperEVM holds the USDC for it and every one before it at today's price; one processWithdrawal pays it;
  * - `coming`: its USDC is on its way from HyperCore (a block or two), or a closing round frees it first.
  */
 export function withdrawalStage(input: {
-  /** payoutCash, and what this and every earlier withdrawal are still owed (cumAssets − cumPaid). */
+  /** payoutCash, and what this and every earlier withdrawal need at today's unit price (`needThrough`). */
   cash: bigint;
-  owedThrough: bigint;
+  needThrough: bigint;
 }): 'ready' | 'coming' {
-  return input.cash >= input.owedThrough ? 'ready' : 'coming';
+  return input.cash >= input.needThrough ? 'ready' : 'coming';
+}
+
+/** A queued record as the stage reads it: its id and the shares still waiting. */
+export type QueuedRecord = { id: bigint; unpaid: bigint };
+
+/** What record `id` and every record before it still need at exit price `pOut` (USDC): each one's unpaid shares at
+ *  `pOut` (OpenVaultBase._need). */
+export function needThrough(rows: readonly QueuedRecord[], id: bigint, pOut: bigint): bigint {
+  let need = 0n;
+  for (const row of rows) {
+    if (row.id > id || row.unpaid === 0n) continue;
+    need += valueOf(row.unpaid, pOut);
+  }
+  return need;
 }
 
 /**
  * The perp markets an API vault's withdrawal lists for the closing rounds (the contract cannot list its own
  * positions): the markets with positions, the largest notional first, at most `max` of them (past about ten the call
  * outgrows a small block), given back in increasing asset order as the contract requires. `left` counts the positions
- * not listed: the rounds leave them alone; the withdrawer's share of them is charged at the platform's default band.
+ * not listed: this call's round leaves them alone (a later call's list can close them).
  */
 export function closeMarketsFor(
   core: CoreAccountView | undefined,
