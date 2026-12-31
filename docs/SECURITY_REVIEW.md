@@ -1594,3 +1594,104 @@ of a withdrawal paid in parts after a stop, into the next; the handlers' check f
 | 0x42 | PASS (runs: 128, calls: 7680, reverts: 7) | PASS (runs: 128, calls: 7680, reverts: 0) |
 | 0x1234 | PASS (runs: 128, calls: 7680, reverts: 52) | PASS (runs: 128, calls: 7680, reverts: 0) |
 
+### Pay at fulfilment (2026-12-31)
+
+The owner dropped the fixed-amount claim (swing pricing's fixed amount and review 14's lesser-of rule, review 15's
+findings against it) for payment at fulfilment, ERC-7540-style. A withdrawal locks its shares in a queue
+(`Withdrawal{owner, requestedAt, shares, paidShares, paidAssets, charge}`, `locked[owner]`, `lockedShares`); the
+shares stay in the supply and in the owner's balance (non-transferable, not withdrawable again), and are paid in
+request order by every call that prices the vault (`deposit`, `withdraw`, anyone's `processWithdrawal`): the head
+gets as many shares as the USDC on HyperEVM covers at the call's unit price, the exit price of the call less the
+record's closing charge per share (fixed at the request on the share's part of every position, `VaultMath.unitPrice`,
+`CoreValuation.closingCharge`; swing pricing: paid whether or not an order goes out, the vault keeps it), the
+performance fee on the paid part (`perfFeeShares` at the exit price, moved as shares), the rest burned and their
+worth sent (`WithdrawalPaid(id, owner, shares, assets, done)`). Nothing is fixed at the request: a move of the vault
+while shares wait is theirs as any holder's. No cancellation (owner decision 1a). `minAssets` applies to a request
+paid whole in its own call; what waits is paid at the price of the moment (owner decision 2a). The closing rounds are
+sized on the queue's need at the call's price (`lockedShares` at the exit price less the records' charges, `_need`;
+plus ROUND_BUFFER_BPS so the fills' fee and the sizes' rounding leave no sliver for a round of its own), with the R14-5
+cap on grown slices; a strict vault that closes in chunks does not price in a call that sends one (`_chunkDue`; the
+two do not fit a small block together, M9) and sizes it on `queueNeed`, the need at the last pricing. The order gate
+(`QueueOwed`) uses the same need from the order's own walk. The overdue stop fires when the head of the queue waited
+WITHDRAWAL_GRACE and cannot be paid now (its remaining shares at the unit price beyond the free USDC, or a unit price
+of 0). After a stop the distribution pays the locked shares as any holder's (they are in the owner's balance); the records
+stay as they were at the stop (`lockedShares` too: nothing reads it after the stop), and the site shows a queued
+withdrawal of a stopped vault as paid with the distribution.
+HyperEVM keeps at least MIN_FUNDS_REQUEST_USD (1 USDC) while shares wait, so a sliver the rounding of a payment
+leaves is paid from it, not asked for as dust.
+
+**Decision table** (the owner's):
+
+| # | Decision | Chosen | Why |
+|---|---|---|---|
+| 1a | Cancellation of a queued request | none | a cancel is a free option on the price while the shares wait; the queue is a commitment |
+| 2a | `minAssets` | the request's own call only | what waits is paid at the price of the moment it is paid; a floor on that would be a fixed claim again |
+| 3 | What a payment is priced at | the exit price of the paying call less the record's charge per share | every share is paid what it is worth when the USDC is there: a fall or a rise meanwhile is everyone's pro rata, the leaver's included |
+| 4 | The closing charge | per share, fixed at the request, off each payment | what the rounds close for the share, whatever they cost; the charge of a request made at a wider band stays with it |
+| 5 | Leader's minimum share | locked shares count as gone | the leader cannot queue below the minimum and keep trading on a stake that is leaving |
+| 6 | After a stop | the distribution pays locked shares as any holder's | one rule for everyone once nothing is closed by the queue |
+| 7 | Strict chunks | a chunk call pays nothing | the walk and a chunk of 8 closes do not fit a 2.5M small block together; the next call pays |
+
+**Attack table** (T: tested):
+
+| Attack | Outcome | Test |
+|---|---|---|
+| A1 a large leaver on a thin market (T) | her charge (band + taker + close fee on her share) covers the fills at the band's edge; the stayers bear only their pro-rata share of what it does not cover (nothing in the test: 1,279 of charge against 1,091 of extra cost over 6 rounds) | `review15/A1_LargeLeaverThinMarket` |
+| R14-4 escape a fall (T) | none: paid at the price when paid, in both directions | `review14/R14_CostGap.test_R14_4_*` |
+| R15 amplification, 0 paid, order dependence (T) | a fall is pro rata over the whole supply; nothing is paid 0 (a record whose shares are worth less than a unit is closed for nothing, by design); one call pays every record the same unit price; paid in separate calls, a later record gets the earlier one's charge spread over the shares left (the remaining holders', the queue among them) | `review15/R15_PayoutAmplification` |
+| a mark push at payment (H11 worse side) | the exit price is the side worse for a leaver (longs at the lower of mark and oracle); a push down at the paying block pays the head less, the same exposure a holder's share price has; the next call pays the rest at the price then | `audit/H11_MarkPushSharePrice.test_control_*` |
+| the leader delays | rounds, payments and the stop are permissionless; a deposit pays the queue; after WITHDRAWAL_GRACE anyone stops the vault on the head | campaigns' liveness (`settleAll`, `afterInvariant`) |
+| the leader opens on the queue's margin (gate) (T) | `QueueOwed`: an opening order must leave the queue's need free on HyperCore (R11-2, R12-5), the need from the order's own walk | `QueueOwed`, `review11/R11_QueueOwedBypass`, `review12/R12_QueueOwedAcrossBlocks` |
+| churn (T) | a request and a re-deposit cost the churner the charge and the entry fee; the stayers' price never falls | `review11/R11_Held.test_held_attack2_*` |
+| small requests forcing rounds (T) | grown slices stop at the need (R14-5); a 9 USD shortfall closes 50 USD of 16 markets, not 160 | `review14/R14_CostGap.test_R14_5_*` |
+| request-to-grief (no cancel) | a request is a commitment: the shares are paid as the cash comes, the requester cannot take them back | by construction (1a) |
+| gas: long queue, many markets (T) | 30 markets: the deposit, a withdrawal, a chunk and the paying call each within 2.5M; the distribution's first call too | `audit/M9_MarketsFitASmallBlock`, `review3/R3_DistributeGas` |
+
+**Invariants** (the campaigns, rewritten): conservation in a call and across blocks (`_post`, `navIsConserved`: a
+request moves nothing, a payment takes what it paid); every payment is for something and at the call's price (never
+above the shares at the exit price before the call; one call, one unit price per record; `_onPaid`, `_readPayouts`);
+the records agree with the events and the locked shares with the records and the holders (`_checkLedger`,
+`_lockedMatchesUnpaid`, `_paymentsAtTheCallsPrice`); no holder loses more than their pro-rata share of the NAV's
+moves plus the paid part's charge (`price fell for stayers`, `entryAndExitKeepSharePrice`); liveness (`settleAll`:
+every queued share paid or the stop and the distribution done; I8: a due round is sent); emergency final; the
+performance fee only on new profit (`_checkPaymentFees`, on the shares paid in the call at the exit price before it).
+
+**Changes with it**: `Withdrawal` (new fields), `Withdrawn(id, user, shares, unitPrice, charge)`,
+`WithdrawalPaid(id, user, shares, assets, done)`, `lockedShares`, `locked`, `queueNeed`, `queuedCharge`,
+`VaultState.lockedShares` (for `totalOwed`); removed `totalOwed`, `cumOwed`, `cumPaid`, `Withdrawal.assets/price/
+cumAssets/payPrice`, `VaultMath.exit`, `payout`, `FIXED_AMOUNT`, `Assets.owed`; `VaultMath.closingCharge`,
+`unitPrice`, `payableShares` (mirrored in TS with vectors). Tests: the review-10 to review-15 PoCs kept as regressions
+where the attack still makes sense (R10 findings 3/8/12 and 4–7 restated for the price when paid; R13-1/2/3; R14-1
+to R14-5; R15-1/2/3 and the new A1); `H3_RogueClone`, `H11`, `C1`, `H10`, `EmergencyDistribution` and the gas tests
+restated. Site: the ticket shows the per-market charge and the estimate at today's price with "If cash is not
+available at once, the rest is paid at the price when it is"; the queue shows the shares waiting, what was paid so far
+and the place in the queue (`useCloseList`, `needThrough`, `useWithdrawals`).
+
+**Residuals**: a payment's price is the exit price of the paying call: a mark pushed down for that block pays the
+head less (the next call pays the rest at the price then; same bound as a holder's share price, H11). A later record
+paid in a later call gets the earlier records' charges spread over the shares left (the charge is the remaining
+holders', the queue among them): the order of calls moves a unit price by at most the earlier charge over the
+remaining supply, never below what one call would have paid. The freed-margin estimate of a round ignores unrealised
+PnL and fills at the band's edge lose up to the band on what they close; at full margin use a round may free less
+than the need and the next window sends another (`ROUND_BUFFER_BPS` covers the fee and the rounding; the A1 test
+converges in 6 rounds); a vault near liquidation may not free margin at all until the overdue stop. A chunked strict
+vault's call that sends a chunk pays nothing (7). A record whose remaining shares are worth less than a unit of USDC
+is closed for nothing. A call decides its round at its pricing, before its payments: a payment's charge raises the
+price of the shares left (the queue's among them), so the rest can come out short by at most the paid part's charge
+after a call that found the queue covered (seen in the strict campaign: a leaver of 89% of a vault paid in part,
+the rest short by 5 USD of 1,143); no round went out, so the next call sends one without waiting for the window.
+
+**Checks** (2026-12-31): `forge test --no-match-test invariant_`: 564 passed, 0 failed (97 suites); both default
+campaigns pass (32 runs each); eight ci seeds, each from a clean `cache/invariant/failures`
+(`FOUNDRY_PROFILE=ci forge test --match-path 'test/invariant/{StrictRandomInvariants,VaultInvariants}.t.sol'
+--match-test invariant_ --fuzz-seed <seed>`): 0x1, 0x3, 0x77, 0xdead, 0xbeef, 0x19fb…dd83, 0x42, 0x1234 all
+`invariant_vaultRules` and `invariant_strictRandom` PASS at 128 runs, 7,680 calls each (reverts 1–9 for the Agent
+campaign, 0 for the strict one). Two earlier seed rounds found handler rules, not contract faults: the strict end
+check and done rule read `lockedShares` after a stop (the records stay); both handlers flagged a remainder closed for
+nothing; the Agent overdue mirror used `queueNeed`; the strict due-round check judged the queue after the payments.
+Sizes (runtime bytes): OpenVault 23,625; OpenVaultOps 24,582 (994 B headroom); OpenVaultQueue 22,463; OpenVaultHolders
+22,587; OpenVaultStop 22,792; VaultFactory 17,026; CoreOrders 12,954; CoreValuation 14,899; VaultMath 3,036. `src`
+lines 6,242 → 6,314. `forge fmt --check` clean; `contracts:sync`, tsc, vitest (743), eslint, prettier, design:check,
+`next build --webpack` clean; the privacy scan of the branch diff against origin/bot/review12-fixes finds no keys or
+local paths (the allowlist JSONs it lists are the earlier commits' public factory addresses).
+

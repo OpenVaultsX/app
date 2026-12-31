@@ -8,13 +8,13 @@ Every fee has a ceiling written into the contracts. The values for a vault are f
 |---|---|---|
 | Performance fee | On your own gain, when you withdraw, as part of your shares | The leader; part of it to the platform |
 | Entry fee | On deposits, when the shares are minted | Stays in the vault, for those already in |
-| Close fee | Part of the fixed closing charge a withdrawal pays on its share of the positions | Stays in the vault |
+| Close fee | Part of the closing charge a withdrawal pays on its share of the positions (per share, fixed at the request) | Stays in the vault |
 
 The platform's share is taken from the leader's performance fee, not added on top of it.
 
 The performance fee: Each depositor pays it on their own gain, when they withdraw, as on Hyperliquid's vaults: the leader's percentage of the gain above the average price they paid per share (`entryPrice`), taken as shares moved to the leader and the platform before the rest is burned. Nothing is charged while you stay, nothing on a loss, and nothing for gains made before you joined. The leader pays none on their own shares. A short spike earns the leader nothing unless you choose to withdraw during it, at the same price.
 
-Every withdrawal pays one fixed closing charge, kept by the vault for the holders who stay (swing pricing): on your share of each position and tracked token, the market's closing band (set by the platform per market: 0.5% unless a market got its own, between 0.1% and 5%) plus the platform's taker fee (0.05% by default) plus the leader's close fee. The site shows it per market and in total before you sign. Nothing is held back and nothing is measured afterwards: the charge is what closing your share is expected to cost the others, and it is paid whether or not an order goes out for it. When the vault is short of free USDC it closes what it is short of, within each market's band; what that costs is the stayers', covered by the charges collected. Public and API vaults charge the same.
+Every withdrawal pays one closing charge, fixed per share when it is made and kept by the vault for the holders who stay (swing pricing): on your share of each position and tracked token, the market's closing band (set by the platform per market: 0.5% unless a market got its own, between 0.1% and 5%) plus the platform's taker fee (0.05% by default) plus the leader's close fee. The site shows it per market and in total before you sign. Nothing is held back and nothing is measured afterwards: the charge is what closing your share is expected to cost the others, and it is paid whether or not an order goes out for it. When the vault is short of free USDC it closes what it is short of, within each market's band; what that costs is the stayers', covered by the charges collected. Public and API vaults charge the same.
 
 ## Platform
 
