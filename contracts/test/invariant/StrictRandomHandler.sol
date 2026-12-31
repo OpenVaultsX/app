@@ -156,6 +156,9 @@ contract StrictRandomHandler is Test {
         bool reduced;
         /// @dev Before the call: a closing round was due (one partly out, or none within the credit window).
         bool roundDue;
+        /// @dev Before the call: the queue needed more than the free USDC on HyperEVM and HyperCore could pay (the
+        ///      locked shares at the exit price less their charges), the contract's rule for sending a round.
+        bool shortBefore;
     }
 
     /// @dev Share balances of the leader and the depositors before the call, and what the call's events move for each
@@ -370,10 +373,13 @@ contract StrictRandomHandler is Test {
     }
 
     /// @dev After a successful `processWithdrawal`: when a round was due before the call (`c.roundDue`, set by `_pre`)
-    ///      and the queue is still short of what HyperEVM and HyperCore's free USDC can pay, with something on
-    ///      HyperCore to close, the call must have sent a round or a chunk of one.
+    ///      with the queue short then (`c.shortBefore`: the contract decides a round at its pricing, before its
+    ///      payments; a payment can leave the rest short by at most the paid part's charge, which raised the price of
+    ///      the shares left, and the next call sends the round at once since none went out) and the queue is still
+    ///      short of what HyperEVM and HyperCore's free USDC can pay, with something on HyperCore to close, the call
+    ///      must have sent a round or a chunk of one.
     function _checkProcessed() internal {
-        if (vault.emergency() || !c.roundDue || c.reduced) return;
+        if (vault.emergency() || !c.roundDue || !c.shortBefore || c.reduced) return;
         if (vault.queueNeed() <= _cash() + _coreFree()) return;
         if (_nav() <= 0 || core.hlSummary(0, address(vault)).accountValue <= 0) return;
         _fail("the queue is short and a due round was not sent");
@@ -865,6 +871,11 @@ contract StrictRandomHandler is Test {
         c.roundDue = fraction != 0 || block.number > vault.lastRoundBlock() + factory.tunables().coreCreditBlocks;
         try vault.quotePrices() returns (uint256 d, uint256 w) {
             (c.quoteDeposit, c.quoteWithdraw) = (d, w);
+            uint256 gross = Math.mulDiv(vault.lockedShares(), w, PRICE_SCALE);
+            uint256 charge = vault.queuedCharge();
+            uint256 free =
+                _cash() + _coreFree() + (vault.pendingToCoreBlock() == block.number ? vault.pendingToCore() : 0);
+            c.shortBefore = fraction != 0 || (gross > charge ? gross - charge : 0) > free;
         } catch {}
         if (c.outsider) c.balancesBefore = _balancesHash();
         c.trackedBefore = _trackedMask();
