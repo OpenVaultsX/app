@@ -748,8 +748,8 @@ abstract contract OpenVaultBase is IOpenVault, ERC20, Initializable, ReentrancyG
     /// @dev One record's payment in `_payInOrder` (see there): record `id` at exit price `ctx.pOut` from `balance`
     ///      USDC, less the platform's close fee on the paid shares' part of `ctx.notional` (`VaultMath.closeFee`, off
     ///      the payout; the caller sends the call's fees to the FeeRouter in one transfer) and, once a closing round
-    ///      went out after the request (`lastRoundBlock > requestedBlock`; not the request's own call's round), the
-    ///      round fee (`VaultMath.roundFee`: the taker fee on the paid part's slice, for the stayers' part of the
+    ///      went out in the request's block or later (`lastRoundBlock >= requestedBlock`, the request's own call's
+    ///      round included), the round fee (`VaultMath.roundFee`: the taker fee on the paid part's slice, for the stayers' part of the
     ///      supply), which stays with the holders. Returns what the owner was paid, the close fee, whether the
     ///      record is done, and whether anything was done for it (a record already done counts as such: the walk
     ///      moves on).
@@ -782,8 +782,10 @@ abstract contract OpenVaultBase is IOpenVault, ERC20, Initializable, ReentrancyG
     }
 
     /// @dev The fees off a payment of `shares` worth `payout`: the platform's close fee (`VaultMath.closeFee`) and,
-    ///      once a closing round went out after the request (`lastRoundBlock > requestedBlock`), the round fee
-    ///      (`VaultMath.roundFee`), written to `ctx`. Returns what is left for the owner.
+    ///      once a closing round went out in the request's block or later (`lastRoundBlock >= requestedBlock`: the
+    ///      request's own call's round counts, so does one another call sent earlier in the same block, block
+    ///      granularity being what the vault keeps), the round fee (`VaultMath.roundFee`), written to `ctx`. Returns
+    ///      what is left for the owner.
     function _paymentFees(PayCtx memory ctx, uint64 requestedBlock, uint256 shares, uint256 payout)
         private
         view
@@ -792,7 +794,7 @@ abstract contract OpenVaultBase is IOpenVault, ERC20, Initializable, ReentrancyG
         uint256 supply = totalSupply();
         ctx.closeFee = VaultMath.closeFee(ctx.notional, closeFeeBps, shares, supply, payout);
         payout -= ctx.closeFee;
-        if (lastRoundBlock > requestedBlock) {
+        if (lastRoundBlock >= requestedBlock) {
             ctx.roundFee = VaultMath.roundFee(ctx.notional, ctx.takerBps, shares, supply, lockedShares, payout);
             payout -= ctx.roundFee;
         }

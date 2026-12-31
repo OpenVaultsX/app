@@ -135,7 +135,7 @@ paying the queue (_payInOrder, _payRecord)  — every call that prices the vault
   leader, the platform and the owner's referrer as shares) · the rest burned (past the lock-up and the leader's
   minimum, which counts locked shares as gone) · (k − fee) × P_out less the platform's close fee (closeFeeBps of k's
   part of the positions, at most the payout, to the FeeRouter once per call; VaultMath.closeFee) and, once a round
-  went out after the request (lastRoundBlock > requestedBlock), the round fee (takerFeeBps on that part, times the
+  went out for the request, in its own call or later (lastRoundBlock >= requestedBlock), the round fee (takerFeeBps on that part, times the
   stayers' part of the supply, kept by the vault; VaultMath.roundFee) sent · WithdrawalPaid(id, owner, k, assets,
   fee, roundFee, done) · the next record once the head is done; nothing paid 0 but a record whose shares left are
   worth less than a unit (closed for it); after a stop nothing: the distribution pays the locked shares as any

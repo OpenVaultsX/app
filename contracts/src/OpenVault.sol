@@ -177,8 +177,8 @@ contract OpenVault is OpenVaultBase, IOpenVaultCore {
     ///         worse for a leaver, longs at the lower of mark and oracle, shorts at the higher, without the tracked
     ///         token value no sale can take; `quotePrices`), less the platform's close fee: `closeFeeBps` of the paid
     ///         shares' part of the positions and tracked balances at the payment, at most the payout, sent to the
-    ///         FeeRouter (nothing with no positions), and, once a closing round went out after the request (not the
-    ///         request's own call's), the round fee: the platform's `takerFeeBps` on the paid part's slice of the
+    ///         FeeRouter (nothing with no positions), and, once a closing round went out for the request (in its own
+    ///         call or later), the round fee: the platform's `takerFeeBps` on the paid part's slice of the
     ///         positions, for the part of the supply not in the queue, kept by the vault for the holders (what they
     ///         bear of the rounds' fees for the leaver; nothing when the cash was there without a round). What the
     ///         closing rounds' fills cost or earn is the account's,

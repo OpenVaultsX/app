@@ -14,12 +14,13 @@ import {TradingMode, VaultParams} from "../../src/types/VaultTypes.sol";
 import {VaultTestBase} from "../utils/VaultTestBase.sol";
 
 /// @notice Review 16, the round fee: a queued payment pays the vault the platform's taker fee on the paid part's slice
-///         of the positions, for the stayers' part of the supply, only once a closing round went out after the
-///         request (`lastRoundBlock > requestedBlock`). Strict vault, HYPE long, 200 bps band; Alice 80%, Bob 13%,
+///         of the positions, for the stayers' part of the supply, only once a closing round went out for it, in the
+///         request's own call or later (`lastRoundBlock >= requestedBlock`). Strict vault, HYPE long, 200 bps band; Alice 80%, Bob 13%,
 ///         the leader 7%. Performance fee 0, close fee 10 bps (the test base's).
 ///
 ///  Attack table (SECURITY_REVIEW, "Round fee"):
 ///   - a request split to be paid from free cash pays no round fee (intended);
+///   - a request whose own call sends the round, paid by the next call: the round fee;
 ///   - a deposit that brings the cash without a round: no round fee;
 ///   - the leader closes the positions himself after a request, no round: no fee for him to capture;
 ///   - no double charge (A1): the leaver's whole cost is her share of the path, the platform fee and a round fee a
@@ -50,21 +51,19 @@ contract R16_RoundFeeTest is VaultTestBase {
         return uint256(uint64(PrecompileLib.position(address(vault), HYPE_PERP).szi));
     }
 
-    /// @dev The round fees the call's payments kept for the vault (`WithdrawalPaid.roundFee`).
+    /// @dev The round fees the call's payments kept for the vault (`WithdrawalPaid.roundFee`), all records.
     function _roundFees(Vm.Log[] memory logs) internal view returns (uint256 fees) {
+        return _roundFeesOf(logs, type(uint256).max);
+    }
+
+    /// @dev The round fees of record `id`'s payments in the call (every record's with `type(uint256).max`).
+    function _roundFeesOf(Vm.Log[] memory logs, uint256 id) internal view returns (uint256 fees) {
         for (uint256 i = 0; i < logs.length; i++) {
             if (logs[i].emitter != address(vault) || logs[i].topics[0] != IOpenVault.WithdrawalPaid.selector) continue;
+            if (id != type(uint256).max && uint256(logs[i].topics[1]) != id) continue;
             (,,, uint256 roundFee,) = abi.decode(logs[i].data, (uint256, uint256, uint256, uint256, bool));
             fees += roundFee;
         }
-    }
-
-    /// @dev `processWithdrawal` by the keeper, returning the round fees its payments kept.
-    function _process(uint256 id) internal returns (uint256 fees) {
-        vm.recordLogs();
-        vm.prank(keeper);
-        vault.processWithdrawal(id, new uint32[](0));
-        return _roundFees(vm.getRecordedLogs());
     }
 
     /// A request paid from free cash (the vault's HyperEVM buffer), split in two quarters so each is paid whole in
@@ -83,32 +82,78 @@ contract R16_RoundFeeTest is VaultTestBase {
         assertEq(vault.balanceOf(alice), quarter * 2, "two quarters paid");
     }
 
-    /// Alice's request is short: its own call sends a round (the request's block, which does not count). Next block
-    /// Bob's deposit brings the cash and pays her: no round went out after her request, no round fee.
-    function test_depositBringsTheCash_noRoundFee() public {
+    /// Alice's request is short: its own call sends a round. Bob requests a block later, within the credit window, so
+    /// his call sends none. Carol's deposit then brings the cash and pays both: Alice's shares pay the round fee (a
+    /// round went out for her request, in its own call), Bob's pay none (no round went out in his block or later).
+    function test_depositBringsTheCash_feeOnlyWhereARoundWentOut() public {
         _useAllMargin(vault);
-        uint256 shares = vault.balanceOf(alice) / 4;
+        uint256 shares = vault.balanceOf(alice) / 8;
         vm.prank(alice);
-        uint256 id = vault.withdraw(shares, 0, new uint32[](0));
+        uint256 idA = vault.withdraw(shares, 0, new uint32[](0));
         assertEq(vault.lastRoundBlock(), block.number, "the request's own round went out");
-        assertFalse(_paid(vault, id), "short: waits");
+        assertFalse(_paid(vault, idA), "short: waits");
         _nextBlocks(1);
-        _fund(bob, 20_000e6);
-        vm.recordLogs();
+        uint256 bobShares = vault.balanceOf(bob) / 4;
         vm.prank(bob);
-        vault.deposit(5000e6, type(uint256).max);
-        assertTrue(_paid(vault, id), "the deposit paid her");
-        assertEq(_roundFees(vm.getRecordedLogs()), 0, "no round after the request: no round fee");
+        uint256 idB = vault.withdraw(bobShares, 0, new uint32[](0));
+        assertLt(vault.lastRoundBlock(), block.number, "no round in Bob's block: within the window");
+        _nextBlocks(1);
+        address carol = makeAddr("carol");
+        _fund(carol, 20_000e6);
+        _approveVault(vault, carol);
+        vm.recordLogs();
+        vm.prank(carol);
+        vault.deposit(10_000e6, type(uint256).max);
+        Vm.Log[] memory logs = vm.getRecordedLogs();
+        assertTrue(_paid(vault, idA) && _paid(vault, idB), "the deposit paid both");
+        assertGt(_roundFeesOf(logs, idA), 0, "Alice: a round went out for her request");
+        assertEq(_roundFeesOf(logs, idB), 0, "Bob: no round in his block or later, no round fee");
     }
 
-    /// Alice requests; the leader closes the whole position himself the next block at the mark; the free margin pays
-    /// her with no round after her request: no round fee, so the leader cannot capture one by closing for her.
+    /// A request whose own call sends the round, paid by the next `processWithdrawal` once the closes landed: the
+    /// round fee, the formula's to the unit.
+    function test_ownCallsRound_paidByTheNextCall_paysTheRoundFee() public {
+        _useAllMargin(vault);
+        uint256 shares = vault.balanceOf(alice) / 8;
+        vm.prank(alice);
+        uint256 id = vault.withdraw(shares, 0, new uint32[](0));
+        uint64 requestBlock = uint64(block.number);
+        assertEq(vault.lastRoundBlock(), requestBlock, "the request's own round went out");
+        _nextBlocks(_creditBlocks() + 1);
+        // The next calls: the first asks HyperCore for the freed USDC, the one a block later pays (each payment's
+        // fee from the state at its call).
+        uint256 fees;
+        uint256 expected;
+        for (uint256 i = 0; i < 4 && !_paid(vault, id); i++) {
+            uint256 stayers = vault.totalSupply() - vault.lockedShares();
+            vm.recordLogs();
+            vm.prank(keeper);
+            vault.processWithdrawal(id, new uint32[](0));
+            Vm.Log[] memory logs = vm.getRecordedLogs();
+            fees += _roundFeesOf(logs, id);
+            expected += _expectedFee(logs, 0, stayers, vault.totalSupply() + _paidIn(logs));
+            _nextBlocks(2);
+        }
+        assertTrue(_paid(vault, id), "paid by the next calls");
+        assertEq(vault.lastRoundBlock(), requestBlock, "no other round");
+        assertGt(expected, 0, "a fee is due");
+        assertApproxEqAbs(fees, expected, 4, "the round fee as defined");
+    }
+
+    /// Bob's small request sends a round; Alice requests a block later, within the window, so hers sends none. The
+    /// leader then closes the whole position himself at the mark and the free margin pays her: no round went out in
+    /// her block or later, no round fee for her, so the leader cannot capture one by closing for her.
     function test_leaderClosesHimself_noRoundFee() public {
         _useAllMargin(vault);
+        uint256 bobShares = vault.balanceOf(bob) / 10;
+        vm.prank(bob);
+        vault.withdraw(bobShares, 0, new uint32[](0));
+        _nextBlocks(1);
         uint256 shares = vault.balanceOf(alice);
         vm.prank(alice);
         uint256 id = vault.withdraw(shares, 0, new uint32[](0));
         uint64 requestBlock = uint64(block.number);
+        assertLt(vault.lastRoundBlock(), requestBlock, "no round in her block: within the window of Bob's");
         _nextBlocks(1);
         for (uint256 i = 0; i < 30 && _szi() != 0; i++) {
             uint256 capSzi = uint256(vault.netAssets()) * vault.maxOrderNotionalBps() / 10_000 * 9 / 10 / PX0;
@@ -121,12 +166,15 @@ contract R16_RoundFeeTest is VaultTestBase {
         _nextBlocks(_creditBlocks() + 2);
         uint256 fees;
         for (uint256 i = 0; i < 6 && !_paid(vault, id); i++) {
-            fees += _process(id);
+            vm.recordLogs();
+            vm.prank(keeper);
+            vault.processWithdrawal(id, new uint32[](0));
+            fees += _roundFeesOf(vm.getRecordedLogs(), id);
             _nextBlocks(_creditBlocks() + 2);
         }
         assertTrue(_paid(vault, id), "paid");
-        assertEq(vault.lastRoundBlock(), requestBlock, "no round after the request");
-        assertEq(fees, 0, "no round fee");
+        assertLt(vault.lastRoundBlock(), requestBlock, "no round in her block or later");
+        assertEq(fees, 0, "no round fee for her");
     }
 
     struct Run {
@@ -173,15 +221,13 @@ contract R16_RoundFeeTest is VaultTestBase {
             // What this call's payment should keep: the taker fee on the paid part's slice of the position, for the
             // stayers' part of the supply (every round so far went out after her request).
             uint256 stayers = vault.totalSupply() - vault.lockedShares();
-            // (The first call pays before any round went out after the request: the request's own round does not
-            // count, so that payment pays no round fee.)
-            bool roundSince = vault.lastRoundBlock() > vault.withdrawal(r.id).requestedBlock;
+            // (The request's own round counts: every payment of the run pays the round fee.)
             vm.recordLogs();
             vm.prank(keeper);
             vault.processWithdrawal(r.id, new uint32[](0));
             Vm.Log[] memory logs = vm.getRecordedLogs();
             r.roundFees += _roundFees(logs);
-            if (roundSince) r.expectedFees += _expectedFee(logs, before, stayers, vault.totalSupply() + _paidIn(logs));
+            r.expectedFees += _expectedFee(logs, before, stayers, vault.totalSupply() + _paidIn(logs));
             r.platformFees += _platformFees(logs);
         }
         assertTrue(_paid(vault, r.id), "paid over the rounds");

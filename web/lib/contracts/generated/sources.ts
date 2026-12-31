@@ -10,12 +10,12 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "_activatePerp": {
     "file": "src/OpenVaultBase.sol",
-    "line": 880,
+    "line": 882,
     "sig": "function _activatePerp(uint32 asset) internal"
   },
   "_activeLeaderReferrer": {
     "file": "src/OpenVaultBase.sol",
-    "line": 1003,
+    "line": 1005,
     "sig": "function _activeLeaderReferrer() internal view returns (address)"
   },
   "_addExposure": {
@@ -25,12 +25,12 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "_addHolder": {
     "file": "src/OpenVaultBase.sol",
-    "line": 974,
+    "line": 976,
     "sig": "function _addHolder(address holder) internal"
   },
   "_addMarket": {
     "file": "src/OpenVaultBase.sol",
-    "line": 858,
+    "line": 860,
     "sig": "function _addMarket(uint32 asset) internal"
   },
   "_assetsOf": {
@@ -45,12 +45,12 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "_blendedEntry": {
     "file": "src/OpenVaultBase.sol",
-    "line": 981,
+    "line": 983,
     "sig": "function _blendedEntry(address holder, uint256 shares, uint256 price) internal view returns (uint256)"
   },
   "_bridgeHypeForGas": {
     "file": "src/OpenVaultBase.sol",
-    "line": 938,
+    "line": 940,
     "sig": "function _bridgeHypeForGas(uint256 amount) internal"
   },
   "_bridgeUsdcToEvm": {
@@ -135,7 +135,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "_creditReferral": {
     "file": "src/OpenVaultBase.sol",
-    "line": 1011,
+    "line": 1013,
     "sig": "function _creditReferral(address referrer, address payer, FeeKind kind, uint256 amount) internal returns (uint256)"
   },
   "_delegate": {
@@ -155,7 +155,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "_dexOf": {
     "file": "src/OpenVaultBase.sol",
-    "line": 892,
+    "line": 894,
     "sig": "function _dexOf(uint32 asset) internal pure returns (uint32)"
   },
   "_drawdownConfirmed": {
@@ -170,12 +170,12 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "_emergencyBand": {
     "file": "src/OpenVaultBase.sol",
-    "line": 1023,
+    "line": 1025,
     "sig": "function _emergencyBand() internal view returns (uint256)"
   },
   "_enterEmergency": {
     "file": "src/OpenVaultBase.sol",
-    "line": 1028,
+    "line": 1030,
     "sig": "function _enterEmergency(uint8 reason) internal"
   },
   "_exitVault": {
@@ -200,7 +200,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "_isSpotAsset": {
     "file": "src/OpenVaultBase.sol",
-    "line": 897,
+    "line": 899,
     "sig": "function _isSpotAsset(uint32 asset) internal pure returns (bool)"
   },
   "_known": {
@@ -285,12 +285,12 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "_paymentFees": {
     "file": "src/OpenVaultBase.sol",
-    "line": 787,
+    "line": 789,
     "sig": "function _paymentFees(PayCtx memory ctx, uint64 requestedBlock, uint256 shares, uint256 payout)"
   },
   "_payPerformanceFee": {
     "file": "src/OpenVaultBase.sol",
-    "line": 824,
+    "line": 826,
     "sig": "function _payPerformanceFee(address holder, uint256 fee, uint256 price) internal"
   },
   "_payRecord": {
@@ -330,22 +330,22 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "_referralOf": {
     "file": "src/OpenVaultBase.sol",
-    "line": 991,
+    "line": 993,
     "sig": "function _referralOf(address payer) internal view returns (address referrer, uint64 discountUntil)"
   },
   "_referrerFor": {
     "file": "src/OpenVaultBase.sol",
-    "line": 998,
+    "line": 1000,
     "sig": "function _referrerFor(address payer) internal view returns (address referrer)"
   },
   "_registerAgent": {
     "file": "src/OpenVaultBase.sol",
-    "line": 846,
+    "line": 848,
     "sig": "function _registerAgent(address newAgent) internal"
   },
   "_requireLeaderShare": {
     "file": "src/OpenVaultBase.sol",
-    "line": 965,
+    "line": 967,
     "sig": "function _requireLeaderShare(uint256 minted) internal view"
   },
   "_requireQueueCovered": {
@@ -355,7 +355,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "_requireRoom": {
     "file": "src/OpenVaultBase.sol",
-    "line": 927,
+    "line": 929,
     "sig": "function _requireRoom() internal view"
   },
   "_resolveReferrer": {
@@ -365,7 +365,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "_revokeAgent": {
     "file": "src/OpenVaultBase.sol",
-    "line": 1039,
+    "line": 1041,
     "sig": "function _revokeAgent() internal"
   },
   "_scan": {
@@ -465,7 +465,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "_sweepDexes": {
     "file": "src/OpenVaultBase.sol",
-    "line": 913,
+    "line": 915,
     "sig": "function _sweepDexes(uint256 need) internal returns (uint256 sent)"
   },
   "_sync": {
@@ -480,17 +480,17 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "_through": {
     "file": "src/OpenVaultBase.sol",
-    "line": 803,
+    "line": 805,
     "sig": "function _through(uint256 id, uint256 next) internal pure returns (uint256)"
   },
   "_trackPerpDex": {
     "file": "src/OpenVaultBase.sol",
-    "line": 902,
+    "line": 904,
     "sig": "function _trackPerpDex(uint32 dex) internal"
   },
   "_trackSpot": {
     "file": "src/OpenVaultBase.sol",
-    "line": 932,
+    "line": 934,
     "sig": "function _trackSpot(TrackedSpot memory spot) internal"
   },
   "_tryOracleRaw": {
@@ -505,7 +505,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "_update": {
     "file": "src/OpenVaultBase.sol",
-    "line": 953,
+    "line": 955,
     "sig": "function _update(address from, address to, uint256 value) internal override"
   },
   "_url": {
@@ -2735,22 +2735,22 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "OpenVaultBase._activatePerp": {
     "file": "src/OpenVaultBase.sol",
-    "line": 880,
+    "line": 882,
     "sig": "function _activatePerp(uint32 asset) internal"
   },
   "OpenVaultBase._activeLeaderReferrer": {
     "file": "src/OpenVaultBase.sol",
-    "line": 1003,
+    "line": 1005,
     "sig": "function _activeLeaderReferrer() internal view returns (address)"
   },
   "OpenVaultBase._addHolder": {
     "file": "src/OpenVaultBase.sol",
-    "line": 974,
+    "line": 976,
     "sig": "function _addHolder(address holder) internal"
   },
   "OpenVaultBase._addMarket": {
     "file": "src/OpenVaultBase.sol",
-    "line": 858,
+    "line": 860,
     "sig": "function _addMarket(uint32 asset) internal"
   },
   "OpenVaultBase._assetsOf": {
@@ -2760,12 +2760,12 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "OpenVaultBase._blendedEntry": {
     "file": "src/OpenVaultBase.sol",
-    "line": 981,
+    "line": 983,
     "sig": "function _blendedEntry(address holder, uint256 shares, uint256 price) internal view returns (uint256)"
   },
   "OpenVaultBase._bridgeHypeForGas": {
     "file": "src/OpenVaultBase.sol",
-    "line": 938,
+    "line": 940,
     "sig": "function _bridgeHypeForGas(uint256 amount) internal"
   },
   "OpenVaultBase._bridgeUsdcToEvm": {
@@ -2800,7 +2800,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "OpenVaultBase._creditReferral": {
     "file": "src/OpenVaultBase.sol",
-    "line": 1011,
+    "line": 1013,
     "sig": "function _creditReferral(address referrer, address payer, FeeKind kind, uint256 amount) internal returns (uint256)"
   },
   "OpenVaultBase._deployIdle": {
@@ -2810,17 +2810,17 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "OpenVaultBase._dexOf": {
     "file": "src/OpenVaultBase.sol",
-    "line": 892,
+    "line": 894,
     "sig": "function _dexOf(uint32 asset) internal pure returns (uint32)"
   },
   "OpenVaultBase._emergencyBand": {
     "file": "src/OpenVaultBase.sol",
-    "line": 1023,
+    "line": 1025,
     "sig": "function _emergencyBand() internal view returns (uint256)"
   },
   "OpenVaultBase._enterEmergency": {
     "file": "src/OpenVaultBase.sol",
-    "line": 1028,
+    "line": 1030,
     "sig": "function _enterEmergency(uint8 reason) internal"
   },
   "OpenVaultBase._inFlight": {
@@ -2830,7 +2830,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "OpenVaultBase._isSpotAsset": {
     "file": "src/OpenVaultBase.sol",
-    "line": 897,
+    "line": 899,
     "sig": "function _isSpotAsset(uint32 asset) internal pure returns (bool)"
   },
   "OpenVaultBase._livePrice": {
@@ -2870,12 +2870,12 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "OpenVaultBase._paymentFees": {
     "file": "src/OpenVaultBase.sol",
-    "line": 787,
+    "line": 789,
     "sig": "function _paymentFees(PayCtx memory ctx, uint64 requestedBlock, uint256 shares, uint256 payout)"
   },
   "OpenVaultBase._payPerformanceFee": {
     "file": "src/OpenVaultBase.sol",
-    "line": 824,
+    "line": 826,
     "sig": "function _payPerformanceFee(address holder, uint256 fee, uint256 price) internal"
   },
   "OpenVaultBase._payRecord": {
@@ -2905,37 +2905,37 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "OpenVaultBase._record": {
     "file": "src/OpenVaultBase.sol",
-    "line": 808,
+    "line": 810,
     "sig": "function _record(uint256 shares) internal returns (uint256 id)"
   },
   "OpenVaultBase._referralOf": {
     "file": "src/OpenVaultBase.sol",
-    "line": 991,
+    "line": 993,
     "sig": "function _referralOf(address payer) internal view returns (address referrer, uint64 discountUntil)"
   },
   "OpenVaultBase._referrerFor": {
     "file": "src/OpenVaultBase.sol",
-    "line": 998,
+    "line": 1000,
     "sig": "function _referrerFor(address payer) internal view returns (address referrer)"
   },
   "OpenVaultBase._registerAgent": {
     "file": "src/OpenVaultBase.sol",
-    "line": 846,
+    "line": 848,
     "sig": "function _registerAgent(address newAgent) internal"
   },
   "OpenVaultBase._requireLeaderShare": {
     "file": "src/OpenVaultBase.sol",
-    "line": 965,
+    "line": 967,
     "sig": "function _requireLeaderShare(uint256 minted) internal view"
   },
   "OpenVaultBase._requireRoom": {
     "file": "src/OpenVaultBase.sol",
-    "line": 927,
+    "line": 929,
     "sig": "function _requireRoom() internal view"
   },
   "OpenVaultBase._revokeAgent": {
     "file": "src/OpenVaultBase.sol",
-    "line": 1039,
+    "line": 1041,
     "sig": "function _revokeAgent() internal"
   },
   "OpenVaultBase._sendOrHold": {
@@ -2965,7 +2965,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "OpenVaultBase._sweepDexes": {
     "file": "src/OpenVaultBase.sol",
-    "line": 913,
+    "line": 915,
     "sig": "function _sweepDexes(uint256 need) internal returns (uint256 sent)"
   },
   "OpenVaultBase._sync": {
@@ -2975,17 +2975,17 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "OpenVaultBase._through": {
     "file": "src/OpenVaultBase.sol",
-    "line": 803,
+    "line": 805,
     "sig": "function _through(uint256 id, uint256 next) internal pure returns (uint256)"
   },
   "OpenVaultBase._trackPerpDex": {
     "file": "src/OpenVaultBase.sol",
-    "line": 902,
+    "line": 904,
     "sig": "function _trackPerpDex(uint32 dex) internal"
   },
   "OpenVaultBase._trackSpot": {
     "file": "src/OpenVaultBase.sol",
-    "line": 932,
+    "line": 934,
     "sig": "function _trackSpot(TrackedSpot memory spot) internal"
   },
   "OpenVaultBase._tunables": {
@@ -2995,7 +2995,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "OpenVaultBase._update": {
     "file": "src/OpenVaultBase.sol",
-    "line": 953,
+    "line": 955,
     "sig": "function _update(address from, address to, uint256 value) internal override"
   },
   "OpenVaultBase._valueAt": {
@@ -4255,37 +4255,42 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "R16_RoundFeeTest": {
     "file": "test/review16/R16_RoundFee.t.sol",
-    "line": 28,
+    "line": 29,
     "sig": "contract R16_RoundFeeTest is VaultTestBase"
   },
   "R16_RoundFeeTest.test_A1_leaverPaysHerShareAndTheRoundFee_noDoubleCharge": {
     "file": "test/review16/R16_RoundFee.t.sol",
-    "line": 150,
+    "line": 198,
     "sig": "function test_A1_leaverPaysHerShareAndTheRoundFee_noDoubleCharge() public"
   },
-  "R16_RoundFeeTest.test_depositBringsTheCash_noRoundFee": {
+  "R16_RoundFeeTest.test_depositBringsTheCash_feeOnlyWhereARoundWentOut": {
     "file": "test/review16/R16_RoundFee.t.sol",
     "line": 88,
-    "sig": "function test_depositBringsTheCash_noRoundFee() public"
+    "sig": "function test_depositBringsTheCash_feeOnlyWhereARoundWentOut() public"
   },
   "R16_RoundFeeTest.test_leaderClosesHimself_noRoundFee": {
     "file": "test/review16/R16_RoundFee.t.sol",
-    "line": 106,
+    "line": 146,
     "sig": "function test_leaderClosesHimself_noRoundFee() public"
+  },
+  "R16_RoundFeeTest.test_ownCallsRound_paidByTheNextCall_paysTheRoundFee": {
+    "file": "test/review16/R16_RoundFee.t.sol",
+    "line": 115,
+    "sig": "function test_ownCallsRound_paidByTheNextCall_paysTheRoundFee() public"
   },
   "R16_RoundFeeTest.test_roundFee_againstThePayoutAtTheLeverage": {
     "file": "test/review16/R16_RoundFee.t.sol",
-    "line": 257,
+    "line": 303,
     "sig": "function test_roundFee_againstThePayoutAtTheLeverage() public pure"
   },
   "R16_RoundFeeTest.test_splitRequestPaidFromFreeCash_noRoundFee": {
     "file": "test/review16/R16_RoundFee.t.sol",
-    "line": 72,
+    "line": 71,
     "sig": "function test_splitRequestPaidFromFreeCash_noRoundFee() public"
   },
   "R16_RoundFeeTest.testFuzz_roundFeeBounded": {
     "file": "test/review16/R16_RoundFee.t.sol",
-    "line": 238,
+    "line": 284,
     "sig": "function testFuzz_roundFeeBounded("
   },
   "R2BuilderRateTest": {
@@ -5880,7 +5885,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "test_A1_leaverPaysHerShareAndTheRoundFee_noDoubleCharge": {
     "file": "test/review16/R16_RoundFee.t.sol",
-    "line": 150,
+    "line": 198,
     "sig": "function test_A1_leaverPaysHerShareAndTheRoundFee_noDoubleCharge() public"
   },
   "test_accent_mustBeInThePalette": {
@@ -6378,10 +6383,10 @@ export const SOURCES: Record<string, SourceRef> = {
     "line": 121,
     "sig": "function test_depositAsksForTheQueuesUsdc() public"
   },
-  "test_depositBringsTheCash_noRoundFee": {
+  "test_depositBringsTheCash_feeOnlyWhereARoundWentOut": {
     "file": "test/review16/R16_RoundFee.t.sol",
     "line": 88,
-    "sig": "function test_depositBringsTheCash_noRoundFee() public"
+    "sig": "function test_depositBringsTheCash_feeOnlyWhereARoundWentOut() public"
   },
   "test_depositPricedWithTheDustWhenTheVaultHasValueBesideIt": {
     "file": "test/review6/R6_DepositOnDustOnlyVault.t.sol",
@@ -7475,7 +7480,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "test_leaderClosesHimself_noRoundFee": {
     "file": "test/review16/R16_RoundFee.t.sol",
-    "line": 106,
+    "line": 146,
     "sig": "function test_leaderClosesHimself_noRoundFee() public"
   },
   "test_leaderExitsBelowMinShareInEmergency": {
@@ -7742,6 +7747,11 @@ export const SOURCES: Record<string, SourceRef> = {
     "file": "test/Hip3.t.sol",
     "line": 85,
     "sig": "function test_orderBandedByMarkAndMarkByOracle() public"
+  },
+  "test_ownCallsRound_paidByTheNextCall_paysTheRoundFee": {
+    "file": "test/review16/R16_RoundFee.t.sol",
+    "line": 115,
+    "sig": "function test_ownCallsRound_paidByTheNextCall_paysTheRoundFee() public"
   },
   "test_owner_pausesDepositsButNeverWithdrawals": {
     "file": "test/VaultAccount.t.sol",
@@ -8110,7 +8120,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "test_roundFee_againstThePayoutAtTheLeverage": {
     "file": "test/review16/R16_RoundFee.t.sol",
-    "line": 257,
+    "line": 303,
     "sig": "function test_roundFee_againstThePayoutAtTheLeverage() public pure"
   },
   "test_rounding_againstTheLeader_neverTheHolders": {
@@ -8265,7 +8275,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "test_splitRequestPaidFromFreeCash_noRoundFee": {
     "file": "test/review16/R16_RoundFee.t.sol",
-    "line": 72,
+    "line": 71,
     "sig": "function test_splitRequestPaidFromFreeCash_noRoundFee() public"
   },
   "test_splitWithdrawalsStillClose": {
@@ -8675,7 +8685,7 @@ export const SOURCES: Record<string, SourceRef> = {
   },
   "testFuzz_roundFeeBounded": {
     "file": "test/review16/R16_RoundFee.t.sol",
-    "line": 238,
+    "line": 284,
     "sig": "function testFuzz_roundFeeBounded("
   },
   "testFuzz_scanMatchesByteByByte": {

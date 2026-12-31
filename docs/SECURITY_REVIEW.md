@@ -1615,12 +1615,14 @@ assets, fee, roundFee, done)`):
 - the platform's close fee, `fee`: `closeFeeBps` of the paid shares' part of the positions and tracked balances at
   the payment (`VaultMath.closeFee`; the account's `ntlPos` summed over the dexes plus the tracked tokens' value,
   `_closeBase`), at most the payout, sent to the FeeRouter once per call; nothing with no positions;
-- the round fee, `roundFee`, only once a closing round went out after the request (`lastRoundBlock >
-  requestedBlock`; the request's own call's round does not count): the platform's `takerFeeBps` on the paid part's
-  slice of the same notional, times the stayers' part of the supply (`1 − lockedShares / supply`), floored, at most
-  the payout (`VaultMath.roundFee`). It stays with the holders: what they bear of the rounds' taker fees for the
-  leaver's part of the closes. Shares paid in the request's own call, or paid when no round went out since the
-  request (a deposit brought the cash, the leader closed himself), pay none.
+- the round fee, `roundFee`, only once a closing round went out for the request: in its own call or later
+  (`lastRoundBlock >= requestedBlock`; a round another call sent earlier in the same block counts too, the vault
+  keeping block granularity and the two-queue-calls-in-one-small-block case being rare and the fee a few bps): the
+  platform's `takerFeeBps` on the paid part's slice of the same notional, times the stayers' part of the supply
+  (`1 − lockedShares / supply`), floored, at most the payout (`VaultMath.roundFee`). It stays with the holders: what
+  they bear of the rounds' taker fees for the leaver's part of the closes. Shares paid with no round in the request's
+  block or later (paid in the request's own call from free cash, a request within another round's window paid by a
+  deposit's cash or after the leader closed himself) pay none.
 
 Nothing is fixed at the request: a move of the vault while shares wait is theirs as any holder's, and the realised
 cost of the closing rounds (fills within the band, taker fees) is every holder's pro rata, the queued shares'
@@ -1649,7 +1651,7 @@ and `processWithdrawal` three (ON_THE_SIDE) when a round goes out, `processWithd
 | 2a | `minAssets` | the request's own call only | what waits is paid at the price of the moment it is paid; a floor on that would be a fixed claim again |
 | 3 | What a payment is priced at | the exit price of the paying call | every share is paid what it is worth when the USDC is there: a fall or a rise meanwhile is everyone's pro rata, the leaver's included |
 | 4 | The closing charge (review 16) | removed: only the platform's close fee at payment | the charge fixed at the request double-paid the leaver (R16-1: the realised cost of her rounds landed on every share, hers included, while her charge was taken in full; the stayers gained) and was taken with no round (R16-2); the band and taker parts had no cost behind them |
-| 5 | The round fee | taker fee × the paid part's slice × the stayers' fraction, only after a round went out for the request | the stayers' part of the rounds' taker fees is the one cost the leaver's exit puts on them; the leaver's own part comes through the price; no round, no fee |
+| 5 | The round fee | taker fee × the paid part's slice × the stayers' fraction, only once a round went out for the request (its own call's or later) | the stayers' part of the rounds' taker fees is the one cost the leaver's exit puts on them; the leaver's own part comes through the price; no round, no fee |
 | 6 | `closeBps` | the rounds' price band only, default 30 bps | a narrow default limits what a counterparty at the band's edge can capture; a thin market gets its own band |
 | 7 | Leader's minimum share | locked shares count as gone | the leader cannot queue below the minimum and keep trading on a stake that is leaving |
 | 8 | After a stop | the distribution pays locked shares as any holder's | one rule for everyone once nothing is closed by the queue |
@@ -1677,8 +1679,9 @@ and `processWithdrawal` three (ON_THE_SIDE) when a round goes out, `processWithd
 | Case | Outcome | Test |
 |---|---|---|
 | a request split to be paid from free cash (T) | no round, no round fee (intended: the fee is for the rounds' cost) | `test_splitRequestPaidFromFreeCash_noRoundFee` |
-| a deposit makes the cash available without a round (T) | no round fee | `test_depositBringsTheCash_noRoundFee` |
-| the leader closes the positions himself after a request (T) | no round, no fee: nothing for him to capture | `test_leaderClosesHimself_noRoundFee` |
+| a request whose own call sends the round, paid by the next call (T) | the round fee, the formula's to the unit | `test_ownCallsRound_paidByTheNextCall_paysTheRoundFee` |
+| a deposit makes the cash available (T) | a request whose own call sent a round pays the fee on what the deposit pays; one made within the window (no round in its block or later) pays none | `test_depositBringsTheCash_feeOnlyWhereARoundWentOut` |
+| the leader closes the positions himself after a request made within a round's window (T) | no round in her block or later, no fee: nothing for him to capture | `test_leaderClosesHimself_noRoundFee` |
 | no double charge, the A1 scenario (T) | the leaver's whole cost is her share of the path plus the platform fee plus the round fee, under the realised cost of her rounds plus her share (not 1.8x as with the charge); the round fee is the formula's to the unit, a twentieth of the realised cost | `test_A1_leaverPaysHerShareAndTheRoundFee_noDoubleCharge` |
 | the fee against the payout (T) | never above the payout nor the taker fee on the paid part's whole slice; against the payout at most the taker fee times the leverage times the stayers' part: 25 bps at 5x with the 5 bps default and 90% staying, 9% at 50x with the 20 bps cap | `testFuzz_roundFeeBounded`, `test_roundFee_againstThePayoutAtTheLeverage` |
 | a friend's request raises `lockedShares` | only another exit in the queue, paid at the price like any other: the fee the first request pays falls, but the friend's shares leave at the price and pay the fees themselves; no gain | by construction |
@@ -1723,16 +1726,16 @@ found the queue covered; no round went out, so the next call sends one without w
 is a lower bound of the stayers' cost (the taker fee only; a fill inside the band costs them more, a fill at the mark
 less than the band) and uses the position at the payment, not at the rounds: the owner chose the simple formula.
 
-**Checks** (2026-12-31, after the round fee): `forge test --no-match-test invariant_`: 572 passed, 0 failed (99
-suites); both default campaigns pass (32 runs each); eight ci seeds, each from a clean `cache/invariant/failures`
-(`FOUNDRY_PROFILE=ci forge test --match-path 'test/invariant/{StrictRandomInvariants,VaultInvariants}.t.sol'
---match-test invariant_ --fuzz-seed <seed>`): 0x1, 0x3, 0x77, 0xdead, 0xbeef, 0x19fb…dd83, 0x42, 0x1234, all
-`invariant_vaultRules` and `invariant_strictRandom` PASS at 128 runs, 7,680 calls each (reverts 4–11 for the Agent
-campaign, 0 for the strict one). Earlier seed rounds on the pay-at-fulfilment build found handler rules, not contract
+**Checks** (2026-12-31, after the round fee counting the request's own round): `forge test --no-match-test
+invariant_`: 573 passed, 0 failed (99 suites); both default campaigns pass (32 runs each); eight ci seeds, each from a
+clean `cache/invariant/failures` (`FOUNDRY_PROFILE=ci forge test --match-path
+'test/invariant/{StrictRandomInvariants,VaultInvariants}.t.sol' --match-test invariant_ --fuzz-seed <seed>`): 0x1,
+0x3, 0x77, 0xdead, 0xbeef, 0x19fb…dd83, 0x42, 0x1234, all `invariant_vaultRules` and `invariant_strictRandom` PASS at
+128 runs, 7,680 calls each (reverts 1–7 for the Agent campaign, 0 for the strict one). Earlier seed rounds on the pay-at-fulfilment build found handler rules, not contract
 faults (the strict end check read `lockedShares` after a stop; the dust close; the Agent overdue mirror; the strict
 due-round check judged the queue after the payments); the charge removal moved the FeeRouter invariant to count the
 close fees. Sizes (`forge build --sizes`, runtime bytes / margin to EIP-170): OpenVault 23,685 / 891; OpenVaultOps
-23,644 / 932; OpenVaultQueue 22,731 / 1,845; OpenVaultHolders 22,978 / 1,598; OpenVaultStop 22,697 / 1,879;
+23,644 / 932; OpenVaultQueue 22,730 / 1,846; OpenVaultHolders 22,977 / 1,599; OpenVaultStop 22,697 / 1,879;
 VaultFactory 17,026 / 7,550; CoreOrders 12,954; CoreValuation 12,561; VaultMath 3,036; every module keeps at least
 600 B. `src` lines 6,242 → 6,290. `forge fmt --check` clean; `contracts:sync`, tsc, vitest (741), eslint, prettier,
 design:check, `next build --webpack` clean; the privacy scan of the branch diff against origin/bot/review12-fixes
