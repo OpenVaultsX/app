@@ -19,5 +19,11 @@ export function useVaultDraft(vault: Address | undefined) {
     chainId: chain.id,
     query: { enabled: Boolean(vault), retry: false },
   });
-  return { draft: read.data === true, loading: read.isPending && !read.isError, refetch: read.refetch };
+  return {
+    draft: read.data === true,
+    loading: read.isPending && !read.isError,
+    /** The vault answered: it is of a factory with drafts. */
+    known: read.isSuccess,
+    refetch: read.refetch,
+  };
 }

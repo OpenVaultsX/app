@@ -9,8 +9,12 @@
  *             until the RPC's eth_usingBigBlocks says true. Skipped when the wallet is already on big blocks.
  *   create    VaultFactory.createVault
  *   funded    no signature: HyperEVM hands the seed to the vault's Hyperliquid account
+ *   markets   public vault, only before it exists and only for a list longer than the creation holds: the draft's
+ *             `listMarkets` calls (lib/create/draftPlan), each sized to a small block
+ *   start     public vault of a factory with drafts: OpenVault.start fixes the market list and activates the vault;
+ *             until then it takes no deposit or order (NotStarted)
  *   activate  API-key mode only: OpenVault.activate opens the account for trading and registers the API key (the
- *             first deposit, order or withdrawal does it too). A public vault activates on the leader's first order.
+ *             first deposit, order or withdrawal does it too). A public vault activates at its leader's start.
  *   key       API-key mode only: the key shows on Hyperliquid. No signature, unless the vault has no key at all, when
  *             the leader sets one (setAgent).
  *   referral  API-key mode only, when the site has a referral code: the code is set on the vault's Hyperliquid account
@@ -19,7 +23,17 @@
  *             puts it back on normal blocks. Optional: a wallet may stay on big blocks.
  */
 export type SetupKey =
-  'terms' | 'approve' | 'bigBlocks' | 'create' | 'funded' | 'activate' | 'key' | 'referral' | 'bigBlocksOff';
+  | 'terms'
+  | 'approve'
+  | 'bigBlocks'
+  | 'create'
+  | 'markets'
+  | 'funded'
+  | 'start'
+  | 'activate'
+  | 'key'
+  | 'referral'
+  | 'bigBlocksOff';
 
 export type SetupStep = {
   key: SetupKey;
@@ -59,6 +73,11 @@ export type SetupFacts = {
   /** The creator's wallet is set to big blocks on HyperEVM (eth_usingBigBlocks); undefined when not read (another
    *  wallet's vault, the devnet). */
   bigBlocksOn?: boolean;
+  /** Only before the vault exists: the draft's `listMarkets` calls after the creation (lib/create/draftPlan). */
+  batches?: number;
+  /** Public vault: `draft()` reads false, the leader has started it. Undefined: a vault of a factory without drafts
+   *  (activated by its first order), or not read; no start step then. */
+  started?: boolean;
 };
 
 export function setupSteps(facts: SetupFacts): SetupStep[] {
@@ -80,7 +99,16 @@ export function setupSteps(facts: SetupFacts): SetupStep[] {
     created && (facts.bigBlocksOn === true || (facts.bigBlock && facts.bigBlocksOn === false))
       ? [{ key: 'bigBlocksOff', done: facts.bigBlocksOn === false, wallet: true, optional: true }]
       : [];
-  if (strict) return [...before, ...after];
+  if (strict) {
+    // A new public vault always has the start; one that exists has it when its factory has drafts.
+    const start: SetupStep[] =
+      !created || facts.started !== undefined
+        ? [{ key: 'start', done: created && Boolean(facts.started), wallet: true }]
+        : [];
+    const markets: SetupStep[] = !created && facts.batches ? [{ key: 'markets', done: false, wallet: true }] : [];
+    // The batches go right after the creation; the start waits for the seed on Hyperliquid (`funded`).
+    return [...before.slice(0, -1), ...markets, ...before.slice(-1), ...start, ...after];
+  }
   const keyLive = activated && Boolean(facts.keyLive);
   return [
     ...before,
@@ -117,13 +145,22 @@ export type FactReads = {
   referralOn: boolean;
   /** The connected wallet is the leader: its big-blocks setting is read. */
   leaderHere: boolean;
-  settled: { account: boolean; localAgent: boolean; liveAgents: boolean; referral: boolean; bigBlocks: boolean };
+  settled: {
+    account: boolean;
+    localAgent: boolean;
+    liveAgents: boolean;
+    referral: boolean;
+    bigBlocks: boolean;
+    /** Public vault: `draft()` has answered (or failed: a factory without drafts). */
+    draft?: boolean;
+  };
 };
 
 export function readinessPending(facts: FactReads): boolean {
   if (!facts.details) return true;
   // The seed's arrival is read from the account, unless activation already proves it.
   if (!facts.activated && !facts.settled.account) return true;
+  if (facts.strict && facts.settled.draft === false) return true;
   if (!facts.strict) {
     if (facts.hasAgent && !(facts.local ? facts.settled.localAgent : facts.settled.liveAgents)) return true;
     if (facts.referralOn && !facts.settled.referral) return true;

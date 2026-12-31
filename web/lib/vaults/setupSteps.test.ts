@@ -18,7 +18,7 @@ describe('setupSteps', () => {
       'activate',
       'key',
     ]);
-    expect(keys({ strict: true, created: false })).toEqual(['terms', 'approve', 'create', 'funded']);
+    expect(keys({ strict: true, created: false })).toEqual(['terms', 'approve', 'create', 'funded', 'start']);
   });
 
   it('before the vault exists, follows the create flow', () => {
@@ -74,19 +74,61 @@ describe('setupSteps', () => {
     expect(signaturesLeft(setupSteps({ strict: true, created: true, funded: true }))).toBe(0);
   });
 
+  describe('a public vault’s draft', () => {
+    it('lists the batches after the creation and the start before it exists', () => {
+      expect(keys({ strict: true, created: false, batches: 2 })).toEqual([
+        'terms',
+        'approve',
+        'create',
+        'markets',
+        'funded',
+        'start',
+      ]);
+      expect(signaturesLeft(setupSteps({ strict: true, created: false, batches: 2 }))).toBe(5);
+      // A list the creation holds: no batches, the start right after.
+      expect(keys({ strict: true, created: false, batches: 0 })).not.toContain('markets');
+    });
+
+    it('waits for the start once the vault exists, and is done when it started', () => {
+      const draft = setupSteps({ strict: true, created: true, funded: true, started: false });
+      expect(nextSetupStep(draft)).toEqual({ key: 'start', done: false, wallet: true });
+      expect(tradeReady(draft)).toBe(false);
+      expect(nextSetupStep(setupSteps({ strict: true, created: true, funded: true, started: true }))).toBeNull();
+    });
+
+    it('has no start for a vault of a factory without drafts', () => {
+      expect(keys({ strict: true, created: true, funded: true })).toEqual(['terms', 'approve', 'create', 'funded']);
+    });
+
+    it('waits for the draft read of a public vault', () => {
+      const facts = {
+        details: true,
+        strict: true,
+        activated: false,
+        hasAgent: false,
+        local: false,
+        referralOn: false,
+        leaderHere: false,
+        settled: { account: true, localAgent: true, liveAgents: true, referral: true, bigBlocks: true },
+      };
+      expect(readinessPending({ ...facts, settled: { ...facts.settled, draft: false } })).toBe(true);
+      expect(readinessPending({ ...facts, settled: { ...facts.settled, draft: true } })).toBe(false);
+    });
+  });
+
   describe('big blocks', () => {
     const long = { strict: true, created: false, termsSigned: true, approved: true, bigBlock: true };
 
     it('is not mentioned while the list fits a normal block', () => {
-      expect(keys({ strict: true, created: false })).toEqual(['terms', 'approve', 'create', 'funded']);
+      expect(keys({ strict: true, created: false })).toEqual(['terms', 'approve', 'create', 'funded', 'start']);
       expect(keys({ strict: true, created: false, bigBlock: false, bigBlocksOn: false })).not.toContain('bigBlocks');
     });
 
     it('asks the wallet to switch to big blocks before the creation when the list needs them', () => {
       const steps = setupSteps({ ...long, bigBlocksOn: false });
-      expect(steps.map((s) => s.key)).toEqual(['terms', 'approve', 'bigBlocks', 'create', 'funded']);
+      expect(steps.map((s) => s.key)).toEqual(['terms', 'approve', 'bigBlocks', 'create', 'funded', 'start']);
       expect(nextSetupStep(steps)).toEqual({ key: 'bigBlocks', done: false, wallet: true });
-      expect(signaturesLeft(steps)).toBe(2);
+      expect(signaturesLeft(steps)).toBe(3);
       // Not read yet: still to do, so the create flow never sends a big creation into a normal block.
       expect(nextSetupStep(setupSteps(long))?.key).toBe('bigBlocks');
     });

@@ -13,6 +13,7 @@ import { getInfoClient } from '@/lib/hyperliquid/clients';
 import { TradingMode } from '@/lib/types/vault';
 import { sameAddress } from '@/lib/utils/address';
 import { referralEnabled, useReferral } from '@/lib/hooks/useReferral';
+import { useVaultDraft } from '@/lib/hooks/useVaultDraft';
 import { nextSetupStep, readinessPending, setupSteps, tradeReady, type SetupStep } from '@/lib/vaults/setupSteps';
 
 export type ReadinessStep = SetupStep;
@@ -49,6 +50,8 @@ export function useVaultReadiness(vault: Address, details: VaultDetails | null) 
   });
 
   const referral = useReferral(vault, Boolean(details) && !strict);
+  // A public vault of a factory with drafts waits for its leader's start; an earlier factory's has no `draft()`.
+  const draft = useVaultDraft(details && strict ? vault : undefined);
   // The leader's own wallet only: while it is still on big blocks (a long market list at creation), the list offers
   // the switch back to normal blocks as an optional last step.
   const { address } = useAccount();
@@ -71,6 +74,7 @@ export function useVaultReadiness(vault: Address, details: VaultDetails | null) 
       liveAgents: settled(liveAgents),
       referral: settled(referral),
       bigBlocks: settled(bigBlocks),
+      draft: !draft.loading,
     },
   });
   if (!details || pending)
@@ -89,6 +93,7 @@ export function useVaultReadiness(vault: Address, details: VaultDetails | null) 
     keyLive,
     referral: !strict && referralEnabled && referral.isSuccess ? referral.data : undefined,
     bigBlocksOn: leaderHere ? bigBlocks.data : undefined,
+    started: strict && draft.known ? !draft.draft : undefined,
   });
   const next = nextSetupStep(steps);
   return { ready: next === null, tradeReady: tradeReady(steps), steps, next, loading: false, referral };

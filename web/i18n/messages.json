@@ -101,7 +101,9 @@
         "count": "{count, plural, =0 {No markets yet} one {# market} other {# markets}}",
         "countLong": "{count} markets, too many for a normal block",
         "close": "Close",
-        "done": "Done"
+        "done": "Done",
+        "split": "A list this long is set up in {count} transactions: the vault, the rest of its markets, then the start.",
+        "countSplit": "set up in {count} transactions"
       },
       "marketPicker": {
         "kind": "Market type",
@@ -114,7 +116,7 @@
         "clear": "Clear",
         "addMajors": "Add BTC, ETH, SOL, HYPE",
         "addFill": "Add the top {count} perps by volume",
-        "addAllSpot": "Add all {count} allowed pairs",
+        "addAllSpot": "Select all spot pairs ({count})",
         "addDex": "Add all of {dex} ({count})",
         "market": "Market",
         "dex": "Deployed by",
@@ -124,7 +126,10 @@
         "openInterest": "Open interest",
         "pricing": "Priced by",
         "none": "No markets.",
-        "noMatch": "No market matches."
+        "noMatch": "No market matches.",
+        "addAllPerps": "Select all perps ({count})",
+        "addAllHip3": "Select all HIP-3 ({count})",
+        "addAll": "Select all markets ({count})"
       },
       "risk": {
         "title": "How much risk is allowed?",
@@ -368,7 +373,16 @@
         },
         "create": {
           "title": "Create the vault",
-          "note": "Sends {seed} USDC and {hype} HYPE"
+          "note": "Sends {seed} USDC and {hype} HYPE",
+          "noteWith": "Sends {seed} USDC and {hype} HYPE, lists {count} markets"
+        },
+        "markets": {
+          "title": "Add markets, {n} of {total}",
+          "note": "{count, plural, one {# market} other {# markets}}, in a block of its own"
+        },
+        "start": {
+          "title": "Start the vault",
+          "note": "Fixes the list, opens deposits"
         },
         "activate": {
           "title": "Open the trading account",
@@ -406,7 +420,8 @@
         "wallets": "Open the wallet again",
         "again": "Try again",
         "back": "Back to review",
-        "later": "Do it later"
+        "later": "Do it later",
+        "draftStopped": "Created, not started yet"
       },
       "bigBlocks": {
         "noAccount": "Your wallet has no Hyperliquid account yet, so it cannot sign the switch to a bigger block. Send any USDC or HYPE to this wallet’s address on Hyperliquid first, or list {max} perps or fewer; a spot pair counts as two.",
@@ -420,6 +435,15 @@
         "none": "None",
         "hint": "Optional. The code of whoever sent you here: its owner gets part of the platform’s fees on this vault, out of the platform’s share. You pay the same.",
         "note": "A code is written into the vault for good. Clear the field to create the vault without one."
+      },
+      "plan": {
+        "split": "Your vault is set up in {count} transactions: {path}, then start.",
+        "short": "Your vault is set up in 2 transactions, one right after the other: create, then start.",
+        "create": "create with {count} markets",
+        "add": "add {count}",
+        "gas": "Network fee for all of them: about {gas} gas.",
+        "gasHype": "Network fee for all of them: about {gas} gas, {hype} HYPE at the current gas price.",
+        "bundled": "Your wallet can confirm the additions in one go."
       }
     },
     "VaultOverview": {
@@ -3308,7 +3332,11 @@
         "stopped": "stopped",
         "new": "new"
       },
-      "allTerms": "All contract terms"
+      "allTerms": "All contract terms",
+      "draft": "Draft",
+      "draftTitle": "Not started",
+      "draftNote": "Draft: deposits open after the leader starts it.",
+      "draftLeader": "Your draft takes no deposits until you start it. The steps are at the top of this page."
     },
     "Positions": {
       "market": "Market",
@@ -3669,7 +3697,9 @@
         "approve": "Allow the deposit",
         "bigBlocks": "Use a bigger block",
         "create": "Create the vault",
+        "markets": "Add the remaining markets",
         "funded": "Deposit arrives on Hyperliquid",
+        "start": "Start the vault",
         "activate": "Open the trading account",
         "key": "API key live on Hyperliquid",
         "referral": "Set the referral code",
@@ -3688,7 +3718,9 @@
         "approve": "Lets the factory take your deposit in the next step. Skipped if it already may.",
         "bigBlocks": "Your market list needs more gas than a normal HyperEVM block holds, so the creation goes in a big block. One signed message to Hyperliquid, no fee, sets your wallet to big blocks; the site waits until the network confirms it, then creates. Skipped if the wallet is already on big blocks.",
         "create": "Deploys the vault and sends your deposit and the HYPE for gas with it.",
+        "markets": "Lists the markets the creation could not hold, one small block at a time.",
         "funded": "No signature needed. HyperEVM passes the deposit to the vault's Hyperliquid account, usually within a few seconds.",
+        "start": "Fixes the market list for good and opens the vault to deposits and orders. Until then nobody but you holds a share.",
         "activate": "Opens the vault's Hyperliquid account for trading and registers your API key there. The first deposit would do it too, but then you cannot trade before someone deposits.",
         "key": "No signature needed. Hyperliquid lists the key a few seconds after activation.",
         "keyMissing": "This vault has no API key yet. Create one here: one transaction, the key stays in this browser.",
@@ -3831,7 +3863,9 @@
       "trade": {
         "title": "Make the first trade",
         "note": "On the vault’s trading screen"
-      }
+      },
+      "titleDraft": "{name} is created",
+      "draft": "It takes deposits once you start it, and Discover shows it from then."
     },
     "Preview": {
       "brand": "OpenVaults",
@@ -3952,6 +3986,46 @@
         "empty": "Nothing credited yet.",
         "unavailable": "The RPC did not return the event log. Balances above are read from the router itself."
       }
+    },
+    "Draft": {
+      "listed": "Your draft: {listed} of {total} markets listed.",
+      "listedHere": "Your draft: {listed, plural, one {# market} other {# markets}} listed. The rest of your list was chosen in another browser; from here you can start with these.",
+      "continue": "{count, plural, one {Continue: # step left.} other {Continue: # steps left.}}",
+      "batch": "Add markets, {n} of {total}",
+      "batchDone": "Markets {n} of {total} added",
+      "batchNote": "{count, plural, one {# market} other {# markets}}",
+      "start": {
+        "title": "Start the vault",
+        "note": "Fixes the list for good and opens deposits and orders",
+        "button": "Start"
+      },
+      "addRest": "Add the remaining markets",
+      "again": "Try again",
+      "remove": "Remove it and continue",
+      "startNow": {
+        "button": "Start with what’s listed now",
+        "title": "Start with {listed} markets?",
+        "fixed": "The list is fixed at the {listed} markets listed now, for good.",
+        "left": "{left, plural, =0 {Nothing you chose is left out.} one {# market you chose is left out.} other {# markets you chose are left out.}}",
+        "open": "Deposits and orders open right away.",
+        "confirm": "Start the vault",
+        "cancel": "Not yet"
+      },
+      "halt": {
+        "notAllowed": "The platform no longer allows {market}, so the batch with it can’t be listed.",
+        "declined": "You declined in the wallet. The vault stays a draft and nothing was lost.",
+        "failed": "This step did not go through: {reason}"
+      },
+      "waits": {
+        "check": "Checking the markets with the platform",
+        "wallet": "Confirm in your wallet",
+        "network": "Waiting for the block",
+        "deposit": "Waiting for your deposit to reach Hyperliquid. The start opens once it is there."
+      },
+      "bundled": "Your wallet takes several of these in one confirmation.",
+      "switched": "The wallet is on another account now. Switch back to {address}, the vault’s leader.",
+      "resume": "{name} is still a draft: {count, plural, one {# step left} other {# steps left}}.",
+      "resumeLink": "Continue"
     }
   }
 }
