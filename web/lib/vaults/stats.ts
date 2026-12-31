@@ -62,6 +62,9 @@ export type VaultStats = {
   /** Hyperliquid's `relationship.type` ('parent' for HLP, 'normal' for a leader's vault); null for ours. */
   relationship?: string | null;
   stopped: boolean;
+  /** Ours, public: a draft its leader has not started (`draft()`). Kept only for its leader's own lists; Discover
+   *  and the ranked lists leave it out. */
+  draft?: boolean;
   /** A deposit would be refused now. Ours: the contract (stopped, or the leader at their minimum share).
    *  Hyperliquid: `allowDeposits` is false. Only a flag: `depositState` is the verdict every Deposit control reads. */
   depositsClosed: boolean;

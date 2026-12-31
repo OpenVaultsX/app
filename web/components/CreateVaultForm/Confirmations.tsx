@@ -5,11 +5,15 @@ import { useTranslations } from 'next-intl';
 
 import Steps from '@/ui/Steps/Steps';
 
-import type { Confirmation } from './useConfirmations';
+import { confirmationLines, type Confirmation } from './useConfirmations';
 
 type Props = {
   steps: readonly Confirmation[];
-  /** How many of them are done, once the creation has begun. */
+  /** A public vault's draft batches after the creation, by their number of markets: `markets` is a line for each. */
+  batches?: readonly number[];
+  /** How many markets the creation itself lists, when the batches take the rest. */
+  created?: number;
+  /** How many lines are done, once the creation has begun. */
   done?: number;
   /** The creation stands still at the next one. */
   halted?: boolean;
@@ -19,18 +23,26 @@ type Props = {
 };
 
 /** What the wallet will ask, in order (ui/Steps); the same list shows how far a creation has come. */
-const Confirmations: React.FC<Props> = ({ steps, done, halted, seed, hype }) => {
+const Confirmations: React.FC<Props> = ({ steps, batches = [], created, done, halted, seed, hype }) => {
   const t = useTranslations('CreateVault.confirm');
   const state = (i: number) =>
     done === undefined || i > done ? undefined : i < done ? 'done' : halted ? 'halted' : 'now';
 
   return (
     <Steps
-      steps={steps.map((step, i) => ({
-        key: step,
+      steps={confirmationLines(steps, batches).map((line, i) => ({
+        key: line.step === 'markets' ? `markets-${line.batch}` : line.step,
         state: state(i),
-        title: t(`${step}.title`),
-        note: t(`${step}.note`, { seed, hype }),
+        title:
+          line.step === 'markets'
+            ? t('markets.title', { n: line.batch + 1, total: batches.length })
+            : t(`${line.step}.title`),
+        note:
+          line.step === 'markets'
+            ? t('markets.note', { count: line.count })
+            : line.step === 'create' && created !== undefined && batches.length
+              ? t('create.noteWith', { seed, hype, count: created })
+              : t(`${line.step}.note`, { seed, hype }),
       }))}
     />
   );

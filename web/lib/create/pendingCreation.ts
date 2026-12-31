@@ -22,6 +22,9 @@ const pendingSchema = z.object({
   sentAt: z.number().optional(),
   /** The vault, once it is there. */
   vault: hex(20).optional(),
+  /** A public vault: the whole list chosen, and the draft's batches after the creation (lib/create/draftPlan). */
+  markets: z.array(z.number().int().min(0)).optional(),
+  batches: z.array(z.array(z.number().int().min(0))).optional(),
   /** Nobody waits for it any more, so the wallet may be asked for another. With a vault, its own page has taken over.
    *  Without one, the wallet answered with an error, the leader says it has no such request, or the network never heard
    *  of the transaction: any of these can be wrong, so its vault is still looked for. */

@@ -3,25 +3,27 @@
 import React, { useEffect, useRef } from 'react';
 import { useTranslations } from 'next-intl';
 import { formatUnits, type Address } from 'viem';
-import { useAccount } from 'wagmi';
+import { useAccount, useGasPrice } from 'wagmi';
 
 import ConnectButton from '@/components/ConnectButton/ConnectButton';
 import FundWallet from '@/components/FundWallet/FundWallet';
 import { chain } from '@/lib/config/network';
 import { TERM_KEYS, type BlockKey, type TermKey } from '@/lib/create/draft';
+import { planGas, planTransactions } from '@/lib/create/draftPlan';
 import { hypeAmount } from '@/lib/create/formMath';
 import { pointTo, spotId } from '@/lib/create/pointTo';
+import { useBundling } from '@/lib/hooks/useBundling';
 import { useFactoryStatus } from '@/lib/hooks/useFactoryStatus';
 import { usePlatformTunables } from '@/lib/hooks/usePlatformTunables';
 import { useCodeOwner } from '@/lib/hooks/useReferrals';
 import { EXPOSURE_NONE_X, TradingMode } from '@/lib/types/vault';
-import { formatBps, shortAddress, USDC_DECIMALS } from '@/lib/utils/format';
+import { formatBps, NUMBER_LOCALE, shortAddress, USDC_DECIMALS } from '@/lib/utils/format';
 import Button from '@/ui/Button/Button';
 
 import Confirmations from './Confirmations';
 import Hero from './Hero';
 import type { Cost, Part } from './Settings';
-import type { Confirmation } from './useConfirmations';
+import { confirmationLines, planOf, type Confirmation } from './useConfirmations';
 import { percent, usdcAmount } from './useDraftText';
 import styles from './CreateVaultForm.module.scss';
 import review from './Review.module.scss';
@@ -82,6 +84,31 @@ const Review: React.FC<Props> = (props) => {
 
   const strict = draft.mode === TradingMode.Strict;
   const hype = gas + creationFee;
+  // A public vault's list in small blocks: the creation, the draft's batches, the start (lib/create/draftPlan).
+  const plan = planOf(draft);
+  const lines = confirmationLines(
+    steps,
+    plan?.batches.map((batch) => batch.length),
+  ).length;
+  const gasPrice = useGasPrice({ chainId: chain.id });
+  const bundling = useBundling();
+  const planText = (() => {
+    if (!plan) return null;
+    const used = planGas(plan, Boolean(draft.referralCode));
+    const cost = gasPrice.data
+      ? t('plan.gasHype', {
+          gas: Number(used).toLocaleString(NUMBER_LOCALE),
+          hype: hypeAmount(used * gasPrice.data),
+        })
+      : t('plan.gas', { gas: Number(used).toLocaleString(NUMBER_LOCALE) });
+    if (!plan.batches.length) return `${t('plan.short')} ${cost}`;
+    const path = [
+      t('plan.create', { count: plan.create.length }),
+      ...plan.batches.map((batch) => t('plan.add', { count: batch.length })),
+    ].join(', ');
+    const fewer = bundling === 'none' ? '' : ` ${t('plan.bundled')}`;
+    return `${t('plan.split', { count: planTransactions(plan), path })} ${cost}${fewer}`;
+  })();
   // What the platform charges a public vault's leader per market order, read live; and who the referral code is.
   const tunables = usePlatformTunables();
   // The factory's pause (maintenance): the create button stays, disabled, with the reason next to it.
@@ -344,9 +371,12 @@ const Review: React.FC<Props> = (props) => {
               />
             </div>
           ) : null}
-          <h2>{t('review.confirmations', { count: steps.length })}</h2>
+          <h2>{t('review.confirmations', { count: lines })}</h2>
+          {planText ? <p className={styles.after}>{planText}</p> : null}
           <Confirmations
             steps={steps}
+            batches={plan?.batches.map((batch) => batch.length)}
+            created={plan?.create.length}
             seed={usdcAmount(draft.seedUsdc)}
             hype={hypeAmount(hype)}
           />
@@ -361,7 +391,7 @@ const Review: React.FC<Props> = (props) => {
         <p>
           {text.rows.seed}
           <small>
-            {creationPaused ? ta('creationPaused') : t('next.barReview', { cost: cost.short, count: steps.length })}
+            {creationPaused ? ta('creationPaused') : t('next.barReview', { cost: cost.short, count: lines })}
           </small>
         </p>
         {main('up')}

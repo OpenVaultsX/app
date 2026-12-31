@@ -86,13 +86,14 @@ export const ledBy = (vaults: readonly VaultStats[], address: string | undefined
 export const pickVaults = (vaults: readonly VaultStats[], addresses: readonly string[]) =>
   addresses.flatMap((a) => vaults.find((v) => v.address.toLowerCase() === a) ?? []);
 
-/** Vaults Discover lists at all: every vault but the mainnet test cases (they have their own tab) and Hyperliquid
- *  vaults that refuse deposits (nobody can put money in; our own stay listed, stopped or not, for their holders). */
+/** Vaults Discover lists at all: every vault but the mainnet test cases (they have their own tab), drafts (nobody can
+ *  deposit before the leader's start) and Hyperliquid vaults that refuse deposits (nobody can put money in; our own
+ *  stay listed, stopped or not, for their holders). */
 export const discoverable = (vaults: readonly VaultStats[]) =>
-  vaults.filter((v) => !v.testCase && !(v.mode === 'hyperliquid' && depositsRefused(v.depositState)));
+  vaults.filter((v) => !v.testCase && !v.draft && !(v.mode === 'hyperliquid' && depositsRefused(v.depositState)));
 
-/** Vaults that compete in the ranked lists: ours and Hyperliquid's, running, not test cases. */
-export const listable = (vaults: readonly VaultStats[]) => vaults.filter((v) => !v.stopped && !v.testCase);
+/** Vaults that compete in the ranked lists: ours and Hyperliquid's, running, not test cases, not drafts. */
+export const listable = (vaults: readonly VaultStats[]) => vaults.filter((v) => !v.stopped && !v.testCase && !v.draft);
 
 /** A VaultStats as the ranking rules read it, with the stats kept to map the result back. */
 const rankable = (v: VaultStats): Rankable & { stats: VaultStats } => ({ ...rankableOf(v), stats: v });

@@ -25,6 +25,7 @@ import { chain, deployment, usdcAddress } from '@/lib/config/network';
 import { erc20Abi, openVaultAbi, vaultFactoryAbi } from '@/lib/contracts';
 import { decodeRevert } from '@/lib/contracts/revert';
 import { writeContract } from '@/lib/contracts/write';
+import { keepDraft } from '@/lib/create/draftStore';
 import { findMade } from '@/lib/create/findMade';
 import { coreGasWei, creationGas, SMALL_BLOCK_PERPS } from '@/lib/create/formMath';
 import {
@@ -58,7 +59,7 @@ import { referralKey } from '@/lib/referrals/code';
 import { sameAddress } from '@/lib/utils/address';
 import { shortAddress, USDC_DECIMALS } from '@/lib/utils/format';
 
-import { needsBigBlock, type Confirmation } from './useConfirmations';
+import { needsBigBlock, planOf, type Confirmation } from './useConfirmations';
 
 /** How long to wait for the deposit to reach the vault's Hyperliquid account; it takes a few seconds. */
 const FUNDED_TIMEOUT_MS = 90_000;
@@ -101,6 +102,10 @@ export type Making = {
   halt: Halt | null;
   /** The vault, once it exists. */
   vault: Address | null;
+  /** A public vault's draft batches after the creation, by their number of markets (lib/create/draftPlan). */
+  batches: number[];
+  /** How many markets the creation itself lists. */
+  created?: number;
 };
 
 /** A creation the wallet was asked for, by this page or by one before. */
@@ -254,6 +259,14 @@ export function useCreateVault({
     router.push(`/vault/${vault}/created`);
   };
 
+  /** Public vault: the creation is in, the draft's steps follow on this screen. The creation itself is over: a page
+   *  opened later finds the draft by its kept list (lib/create/draftStore) and the vault's own page. */
+  const toDraft = (vault: Address, batches: number) => {
+    begin();
+    if (arrived.current) note(arrived.current, { over: true });
+    update({ at: batches ? 'markets' : 'start', waits: 'wallet', halt: null, vault });
+  };
+
   /** API vault: turns the key on. The vault refuses it until its deposit is on Hyperliquid, so that is waited for
    *  without asking the wallet; a deposit that takes too long is followed on the vault's own page. Anybody may send
    *  this one, so it goes from whichever account the wallet is on. */
@@ -291,7 +304,9 @@ export function useCreateVault({
 
   /** The vault is there: its key goes to it, unless the vault's own page has registered another one since. */
   const record = (creation: Creation, vault: Address) => {
-    const { agent, vault: known } = latest(creation);
+    const { agent, vault: known, name, markets, batches } = latest(creation);
+    // A public vault's whole list, for the batches still to list and its start (lib/hooks/useDraftSetup).
+    if (!agent && markets && batches) keepDraft(creation.from, { vault, name, markets, batches });
     if (known) return;
     if (agent && !loadAgentAddress(vault)) claimAgentKey(vault, agent);
     // Until its page takes over: after a reload before the last signature the leader is taken there.
@@ -313,6 +328,7 @@ export function useCreateVault({
             waits: 'network',
             halt: null,
             vault: null,
+            batches: [],
           },
     );
   };
@@ -325,8 +341,10 @@ export function useCreateVault({
     arrived.current = creation;
     clearTimeout(current.current?.late);
     show(creation);
-    // A public vault activates itself on its first deposit, order or withdrawal: nothing is left to sign.
+    // A public vault is a draft until its leader starts it: the batches left and the start go on here
+    // (useDraftSetup, driven by the form); an API vault has its activation.
     if (agent && creation.isHere) await activate(vault);
+    else if (!agent && creation.isHere && creation.pending.batches) toDraft(vault, creation.pending.batches.length);
     else leave(vault);
   };
 
@@ -478,7 +496,18 @@ export function useCreateVault({
     const from = making?.from ?? address;
     if (!factory || !from || arrived.current) return;
     const isOn = begin();
-    setMaking({ from, name: input.name, steps, at: 'terms', waits: 'wallet', halt: null, vault: null });
+    const plan = planOf(input);
+    setMaking({
+      from,
+      name: input.name,
+      steps,
+      at: 'terms',
+      waits: 'wallet',
+      halt: null,
+      vault: null,
+      batches: plan?.batches.map((batch) => batch.length) ?? [],
+      created: plan?.create.length,
+    });
     // That vault may be there already: never a second one instead of it.
     if (await resume(from, isOn)) return;
     current.current = null;
@@ -528,7 +557,12 @@ export function useCreateVault({
     // API-key mode with no key given: one made here, so the new vault can trade from this browser right away.
     const isAgent = input.mode === TradingMode.Agent;
     const key = isAgent && !input.initialAgent ? createAgentKey() : null;
-    const values = key ? { ...input, initialAgent: key.address } : input;
+    // A public vault's creation lists what fits a small block; the draft's batches list the rest.
+    const values = {
+      ...input,
+      ...(key ? { initialAgent: key.address } : {}),
+      ...(plan ? { markets: plan.create } : {}),
+    };
     const call = {
       address: factory,
       abi: vaultFactoryAbi,
@@ -550,7 +584,13 @@ export function useCreateVault({
       });
       if (!isOn() || openOnes(from).some(({ pending }) => !pending.over)) return undefined;
       const agent = isAgent ? (values.initialAgent as Address) : null;
-      const pending = { name: values.name, agent, before: Number(before), at: Date.now() };
+      const pending = {
+        name: values.name,
+        agent,
+        before: Number(before),
+        at: Date.now(),
+        ...(plan ? { markets: [...new Set(input.markets)], batches: plan.batches } : {}),
+      };
       if (key) keepMadeKey(key);
       keepPending(from, pending);
       return { from, pending, isHere: true, isAwaited: true };

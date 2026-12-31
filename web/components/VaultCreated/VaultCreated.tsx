@@ -13,6 +13,7 @@ import { useNarrow } from '@/lib/hooks/useNarrow';
 import { useRoleSettled } from '@/lib/hooks/useRoleSettled';
 import { useShowcaseNumbers } from '@/lib/hooks/useShowcaseNumbers';
 import { useVault, type VaultDetails } from '@/lib/hooks/useVault';
+import { useVaultDraft } from '@/lib/hooks/useVaultDraft';
 import { useVaultProfile } from '@/lib/hooks/useVaultProfile';
 import { useVaultReadiness } from '@/lib/hooks/useVaultReadiness';
 import { useVaultStats } from '@/lib/hooks/useVaultStats';
@@ -44,6 +45,8 @@ const Created: React.FC<CreatedProps> = ({ vault, details, numbers, profile, pro
   const narrow = useNarrow();
   const { byAddress, settled } = useVaultStats();
   const readiness = useVaultReadiness(vault, details);
+  // A public vault before its leader's start: created, closed to deposits.
+  const { draft: isDraft } = useVaultDraft(vault);
   const profileForm = useProfileForm(vault, toFormValues(profile));
   const draft = profileForm.form.watch();
 
@@ -71,9 +74,10 @@ const Created: React.FC<CreatedProps> = ({ vault, details, numbers, profile, pro
     <div className={styles.page}>
       <section className={styles.share}>
         <header className={styles.head}>
-          <h1>{t('title', { name: titleOf(card) })}</h1>
+          <h1>{t(isDraft ? 'titleDraft' : 'title', { name: titleOf(card) })}</h1>
           <p>
-            {stat ? t('listed') : t('open')} {left > 0 ? t('left', { count: left }) : null}
+            {isDraft ? t('draft') : stat ? t('listed') : t('open')}{' '}
+            {left > 0 && !isDraft ? t('left', { count: left }) : null}
           </p>
         </header>
         <ShareCard

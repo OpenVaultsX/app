@@ -1833,12 +1833,21 @@ reverts `NotStarted`), `UserFlow.test_firstOrderWaitsForStart` (was `test_firstO
 `review10/R10_Misc` finding 21 (Agent mode: the first deposit at the quote activates), the rehearsals start their
 strict vaults.
 
-**Site** (minimal wiring only; the create form is being reworked on another branch): ABI synced, `useVaultActions`
-`listMarkets` / `start`, `useVaultDraft` (reads `draft()`, false for earlier factories' vaults), messages for
-`NotStarted`, `AlreadyStarted` and the two transactions. What the site still needs: a draft state on the vault page
-(no deposit form, "Not started" badge), an "add markets" step after creation that splits the rest of the list into
-small-block batches (`creationGas` per-market figures), and a "Start" button for the leader; the setup steps
-(`lib/vaults/setupSteps.ts`) say a public vault activates on the leader's first order, which is no longer so.
+**Site.** The create flow splits a public vault's list by gas (`lib/create/draftPlan.ts`, the creation gas model's
+per-market figures, a `listMarkets` call's own 80,000 and `start`'s 690,000, each transaction × 1.3 within 3M): the
+creation takes as many markets as fit, the rest go in `listMarkets` batches, each the most that fits, then `start`;
+the review shows the plan, its gas and HYPE before anything is signed, and a list the creation holds is just create and
+start, back to back. The market picker has no cap. After the creation the same screen sends the batches and the start
+(`lib/hooks/useDraftSetup.ts`), each batch first simulated against the platform's allowlist of the moment (a delisted
+market is named, with "Remove it and continue"); a wallet with EIP-5792 gets bundles (`lib/contracts/bundles.ts`:
+atomic ones packed to fit a small block together, the start with the last; non-atomic ones carry the listings only,
+the start follows on its own), any other wallet one transaction per step. Every tick is read back from the chain
+(`draft()`, `lists()`), the chosen list is kept per leader in the browser (`lib/create/draftStore.ts`), so a closed tab
+or a declined signature resumes from the vault's page or the create page's "Continue" line; "Start with what's listed
+now" fixes the list as it is. Vault page of a draft: the leader's setup list ends with the start and the batches left;
+anyone else sees "Draft: deposits open after the leader starts it" instead of the deposit form. Drafts are left out of
+Discover, the landing and the ranked lists (a `draft()` multicall over the public vaults that may be one), and show in
+their leader's own lists only. Agent vaults are unchanged.
 
 **Checks** (2026-12-31): `forge test`: 586 passed, 0 failed (100 suites, the default campaigns included);
 `forge fmt --check` clean; eight ci seeds, each from a clean `cache/invariant/failures` (`FOUNDRY_PROFILE=ci forge

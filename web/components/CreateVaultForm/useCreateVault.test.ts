@@ -21,6 +21,8 @@ import { createConfig, createConnector, custom } from 'wagmi';
 import { chain as network } from '@/lib/config/network';
 import { erc20Abi, openVaultAbi, vaultFactoryAbi } from '@/lib/contracts';
 import { EMPTY_DRAFT } from '@/lib/create/draft';
+import { splitMarkets } from '@/lib/create/draftPlan';
+import { loadDraft } from '@/lib/create/draftStore';
 import { keepPending, loadPending, notePending, type PendingCreation } from '@/lib/create/pendingCreation';
 import { agentStorageKey, createAgentKey, MADE_KEEP_MS, madeStorageKey } from '@/lib/hyperliquid/agentKey';
 import { TradingMode, type CreateVaultFormValues } from '@/lib/types/vault';
@@ -328,6 +330,27 @@ const holdClock = () => vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'
 const pass = (ms: number) => vi.advanceTimersByTimeAsync(ms);
 const until = (isSo: () => boolean) => vi.waitUntil(() => pass(1).then(isSo));
 
+describe('a public vault with a long list', () => {
+  it('creates with what fits a small block and keeps the rest for the draft’s batches on this screen', async () => {
+    const markets = Array.from({ length: 120 }, (_, i) => i);
+    const plan = splitMarkets(markets);
+    expect(plan.batches.length).toBeGreaterThan(0);
+    const { create, making } = await open();
+    await create({ ...values(TradingMode.Strict), markets }, steps);
+    expect(calls()).toEqual(['approve', 'createVault']);
+    expect(paramsOf(sent[1].data).markets).toEqual(plan.create);
+    expect(loadDraft(ME, VAULT)).toEqual({ vault: VAULT, name: 'Desk', markets, batches: plan.batches });
+    expect(making()).toMatchObject({
+      vault: VAULT,
+      at: 'markets',
+      halt: null,
+      batches: plan.batches.map((batch) => batch.length),
+      created: plan.create.length,
+    });
+    expect(page.opened).toEqual([]);
+  });
+});
+
 describe('a creation that was sent', () => {
   it('is kept with its key until the vault is known, and is never sent twice', async () => {
     await leaveUnanswered(TradingMode.Agent);
@@ -378,7 +401,9 @@ describe('a creation that was sent', () => {
     known = true;
     receipt = created;
     await waiting;
-    expect(page.opened).toEqual([`/vault/${VAULT}/created`]);
+    // A public vault made from this page goes on with its draft here: the start (useDraftSetup) is next.
+    expect(making()).toMatchObject({ vault: VAULT, at: 'start', halt: null });
+    expect(page.opened).toEqual([]);
   });
 
   it('leaves the vault of a creation that took its place alone, and its own key where it is', async () => {
@@ -588,14 +613,17 @@ describe('a creation the wallet was asked for', () => {
   });
 
   it.each([TradingMode.Agent, TradingMode.Strict])('has a vault and a key of its own (mode %i)', async (mode) => {
-    const { resume, startOver, create } = await askAndReload(mode);
+    const { resume, startOver, create, making } = await askAndReload(mode);
     await resume(ME);
     startOver();
     void create(values(mode), steps);
     await until(() => requests.length === 2);
     vaults.push(madeBy(requests[1].data, VAULT_2), madeBy(requests[0].data));
     await pass(5_000);
-    const [first] = page.opened;
+    // A public vault made from this page stays on it for its start; any other vault's page opens.
+    const here = making();
+    const [first = `/vault/${here?.vault}/created`] = page.opened;
+    if (mode === TradingMode.Strict) expect(here).toMatchObject({ at: 'start', halt: null });
 
     // The other one has its turn on the next visit.
     const { resume: next } = await open();
