@@ -1432,3 +1432,112 @@ seeds, each with `FOUNDRY_PROFILE=ci forge test --match-path 'test/invariant/{St
 | 0x19fb1edc…22dd83 | PASS (runs: 128, calls: 7680, reverts: 18) | PASS (runs: 128, calls: 7680, reverts: 0) |
 | 0x42 | PASS (runs: 128, calls: 7680, reverts: 108) | PASS (runs: 128, calls: 7680, reverts: 0) |
 | 0x1234 | PASS (runs: 128, calls: 7680, reverts: 38) | PASS (runs: 128, calls: 7680, reverts: 0) |
+
+### Swing pricing (2026-12-31): the owner's decision after review 13
+
+Three outside reviews (11, 12, 13) found holes in the same place: whose order reduced the position while a
+withdrawal's closes were out. Review 11 read fills from the positions (R11-5) and patched the leader's orders out of
+the window (`MarketBusy`); review 12 recorded the leader's orders on the slice and let the band decide the touched
+ones (R12-1..R12-7); review 13 showed the leader can still choose, after the fact, whether a leaver's honest fill is
+paid or cancelled (R13-1, a free reduce-only GTC flips a touched slice out of band), can pay an unfilled slice at the
+old price after a recovery (R13-2), and that an order ahead of the request in the same block is never recorded
+(R13-3). The class cannot be closed by attribution: the precompiles show one position and HyperCore does not say
+which order moved it. The owner replaced the mechanism.
+
+**What was removed** (and why): the fill reading (`CoreOrders.filled`, `VaultMath.filledOf`), the resolution
+(`VaultMath.resolve`, `Resolution`, `WithdrawalResolved`, partial and cancelled outcomes, the mint-back of burned and
+fee shares), `pendingBurned` and its place in the minimum-share checks, `Slice` and its keys (`SPOT_KEY`,
+`CLOSE_BUY_KEY`, `LEADER_TOUCHED_KEY`), `noteLeaderOrder`, the band check at the read, the leaver's own band
+(`withdraw`'s `maxSlippageBps`, `MIN_/MAX_WITHDRAW_SLIPPAGE_BPS`, `SlippageOutOfBounds`), the stored per-withdrawal
+round (`closeNum/closeDen`, `sentBlock`, `tried`, `resolved`, `feeShares`, `_slices`, `pendingWithdrawals`,
+`_resolveCursor`, `resolveHead`), the closes-in-order rule (MA-2: it existed only so two rounds would not be read as
+each other's; rounds now free cash for the queue as a whole and nothing orders them but the credit window), the
+fee shares held by the vault until the resolution (paid at the request now), `distribute`'s cancellation of
+unresolved withdrawals, and the site's Auto slippage, band presets and cancelled / partly filled / queued states.
+Every payout now depends on the request alone.
+
+**What stands**:
+
+```
+withdraw(shares, minAssets, markets)
+  fee = perfFeeShares(shares, entry, P_out)        paid to the leader, the platform, the holder's referrer at once
+  b = shares − fee                                 burned
+  slice_m = (b / S) × notional_m                   every market m the vault holds (strict: the active set at the price
+                                                   its close is banded from; Agent: the listed perps at their mark, the
+                                                   rest of the perp notional at the default band; the tracked tokens)
+  charge = Σ_m slice_m × (closeBps_m + takerFeeBps + closeFeeBps) / BPS, at most b × P_out      VaultMath.exit
+  amount = b × P_out − charge                      fixed; totalOwed += amount; paid in request order from cash
+closing round (any withdraw or processWithdrawal while the queue is short)
+  shortfall = totalOwed − (cash + pendingToCore + free Core USDC)
+  locked = C − free Core USDC                      what closing everything would free
+  fraction = min(shortfall / locked, 1)            VaultMath.roundFraction
+  reduce-only IOCs for `fraction` of every position and balance, each within closeBps_m; a slice under 10 USD grown
+  to the minimum; strict: 8 orders per call (`openRound`); one round per coreCreditBlocks (`lastRoundBlock`)
+```
+
+`closeBps_m` is the platform's per-market parameter (`VaultFactory.setCloseBps`, `closeBps(asset)`, default
+`tunables.closeBps` = 50 bps, bounds 10 – 500), set with the allowlist through the Safe. The owner's brief wrote the
+fraction as `shortfall / accountValue`; the denominator used is the account value less its free USDC, since closing
+every position frees exactly that (with no free USDC the two are the same): with `accountValue` alone a round at 50%
+margin use freed half the shortfall and the queue converged over many rounds (seen in `QueueOwed.t.sol`: 12,834 of
+14,260 USDC freed by the first round).
+
+**Residual (the design's, not a bug)**: closing cost beyond the charge is borne by the holders who stay; closing cost
+under it is theirs too. The band per market is the control: a thin book gets a wider band in the allowlist batch
+(`closeBpsAssets` / `closeBpsValues`). What the campaigns measured (stock simulator fills at the mark, fees only;
+reported, not forced): the Agent campaign logs the charges collected against the NAV fall over the rounds' landing
+blocks; the strict campaign logs the charges collected against the simulator's cost of the rounds' orders against
+their reference (slippage plus fee). Under swing pricing a leaver gets exactly the quoted amount, never more (I2), a
+round that does not fill changes nothing (the next one closes again), and the leader's alt free option is gone:
+`R13_SwingPricing` sends the review-13 touches (hindsight GTC, touch to pay, same-block order ahead of the request)
+and the payout is the fixed amount in every case; `R11_Held`, `R11_AgentQueueDoS`, `R11_QueueOwedBypass`,
+`R11_InFlightGrief`, `R12_AgentNothingToCloseTrap` (a dust-only request is accepted and paid), `R12_QueueOwedAcrossBlocks`
+(the gate's window sums) are kept as regressions; the fill-attribution PoCs of reviews 11, 12 and 13 are deleted
+(moot). Other residuals: a leaver whose share of a market is under 10 USD pays the charge on it while the round, if
+one is needed, closes the minimum (the stayers' leverage drops by at most 10 USD per market per round); an Agent
+withdrawal's list is the only thing the rounds reduce (a key holding positions off it leaves the queue to the
+overdue stop; the key is trusted); the stop and its distribution are unchanged.
+
+**Invariants** (I1–I6 as the campaigns check them now): conservation in a call and across blocks (`_post`,
+`_checkLedger`, `navIsConserved`); a leaver gets exactly the quoted amount, never more (`paid + still owed == owed when
+made`, `withdrawalsPaidExactlyAsSettled`); entry and exit do not lower the stayers' price (`price fell for stayers`,
+`entryAndExitKeepSharePrice`), with the closing cost against the charge reported as a distribution, not forced; the
+queue is paid or the overdue stop fires (`settleAll`, `afterInvariant`: nothing owed, or the stop and the
+distribution done); emergency final (`emergencyIsFinal`); the performance fee only on new profit
+(`performanceFeeOnlyOnNewProfit`, the fee shares checked in the withdraw call's own events now). New liveness check
+(I8): a `processWithdrawal` while the queue is short and a round is due must send one (`_checkProcessed`).
+
+**Mock fidelity** (review 13's remark): the stock simulator's margin summary (`lib/hyper-evm-lib`,
+`CoreExecution._updateMarginSummary`) is `balance − entryNtl / leverage + notional / leverage`: the unrealised PnL
+divided by the leverage, so its account value and withdrawable understate every price move by the leverage and jump
+when a position closes and the whole PnL is realised. The knowledge base states the direction, not the formula:
+M2 (the mark is "used for margining ... and computing unrealized pnl", so the account value moves with the mark);
+the repo's own corrected mock (`SimHyperCore.hlSummary`, "balance plus the whole unrealised PnL") served only the
+strict campaign. The submodule is upstream (hyperliquid-dev/hyper-evm-lib), so the fix lives in the repo's mock:
+`test/mocks/HlAccountSim.sol` (`HlAccountHyperCore`, `HlSummaryPrecompile`, `HlWithdrawablePrecompile`), etched by
+`VaultTestBase.setUp` for every test and campaign. Tests that changed with it: `R11_InFlightGrief` (the 10 USDC
+deposit under a 0.1%-a-block drift now shows landed once the leader's closes have cut the position, so the
+depositor's withdrawal goes through instead of waiting: the test accepts either), `ReviewActiveSet` (its own etch of
+the spot-hold mock replaced by the account mock, so the precompiles keep answering), and the new `R13_SwingPricing`
+(written on it). Everything else passed unchanged; the Agent campaign's rounds now land with HyperCore's arithmetic.
+
+**Checks at the end**: `forge fmt --check` clean; default suite 552 passed, 0 failed (92 suites, campaigns
+included at 32 × 40); sizes (runtime B): OpenVault 23,501, OpenVaultOps 24,246 (330 B left), OpenVaultQueue 20,828,
+OpenVaultHolders 21,161, OpenVaultStop 22,337, VaultFactory 17,026; CoreOrders 12,593, CoreValuation 15,112,
+VaultMath 3,073; `src` 6,445 → 6,124 lines (OpenVaultBase 1,032 → 940, OpenVaultQueue 222 → 185, CoreOrders 569 →
+420, VaultMath 345 → 292, VaultTypes 311 → 277; CoreValuation 359 → 433 for the per-market quote, VaultFactory 524 →
+552 for the closing bands). `npm run contracts:sync`; web `tsc`, `eslint`, `prettier --check`, `vitest` 741 passed,
+`design:check`, `next build --webpack`. The eight ci seeds with `FOUNDRY_PROFILE=ci forge test --match-path
+'test/invariant/{StrictRandomInvariants,VaultInvariants}.t.sol' --match-test invariant_ --fuzz-seed <s>` from a clean
+`cache/invariant/failures`:
+
+| Seed | `invariant_vaultRules` | `invariant_strictRandom` |
+|---|---|---|
+| 0x1 | PASS (runs: 128, calls: 7680, reverts: 31) | PASS (runs: 128, calls: 7680, reverts: 0) |
+| 0x3 | PASS (runs: 128, calls: 7680, reverts: 87) | PASS (runs: 128, calls: 7680, reverts: 0) |
+| 0x77 | PASS (runs: 128, calls: 7680, reverts: 2) | PASS (runs: 128, calls: 7680, reverts: 0) |
+| 0xdead | PASS (runs: 128, calls: 7680, reverts: 50) | PASS (runs: 128, calls: 7680, reverts: 0) |
+| 0xbeef | PASS (runs: 128, calls: 7680, reverts: 10) | PASS (runs: 128, calls: 7680, reverts: 0) |
+| 0x19fb1edc…22dd83 | PASS (runs: 128, calls: 7680, reverts: 39) | PASS (runs: 128, calls: 7680, reverts: 0) |
+| 0x42 | PASS (runs: 128, calls: 7680, reverts: 46) | PASS (runs: 128, calls: 7680, reverts: 0) |
+| 0x1234 | PASS (runs: 128, calls: 7680, reverts: 75) | PASS (runs: 128, calls: 7680, reverts: 0) |

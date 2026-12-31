@@ -78,7 +78,7 @@ deposit(assets, maxPrice) or depositWithPermit(assets, maxPrice, deadline, v, r,
   after the entry fee, priced as if the fee were already in the vault (it goes only to holders already in)
   depositor's lockedUntil = now + lockupSeconds (if set) · depositBlock = this block
   the USDC pays a few waiting withdrawals first (ON_THE_SIDE, 3), HyperCore is asked for what the queue still needs
-  (the USDC a resolved withdrawal's closes freed), then the rest goes to the vault's Core perp account,
+  (the USDC the closing rounds freed), then the rest goes to the vault's Core perp account,
   except liquidityBufferBps of the NAV kept on HyperEVM; one send at a time (none before `pendingToCoreUntil` of the
   last, none under 10 USDC, none within `coreCreditBlocks` of USDC leaving HyperCore): the rest stays on HyperEVM
 ```
@@ -111,62 +111,59 @@ requests wait, `withdrawFromCore` reverts `NotReady`), and `_deployIdle` sends n
 USDC leaving HyperCore (`lastFundsRequestBlock`) nor before `pendingToCoreUntil` of its last send: one transit window
 at a time, so deposits every block cannot keep the queue's funds requests waiting.
 
-### 3. Withdrawal (amount fixed at once, one closing attempt, paid in order)
+### 3. Withdrawal (swing pricing: the amount fixed at once, paid in order; rounds free cash for the queue)
 ```
-withdraw(shares, minAssets, maxSlippageBps, markets)
+withdraw(shares, minAssets, markets)
   reverts while the shares are locked (SharesLocked), within `coreCreditBlocks` of the holder's latest deposit
-  (NotReady), while another withdrawal's closing round is partly out (NotReady; anyone's processWithdrawal sends its
-  rest), below the platform's `minWithdrawal` unless it takes every share left (BelowMinimum), and with a band
-  outside [MIN_WITHDRAW_SLIPPAGE_BPS, MAX_WITHDRAW_SLIPPAGE_BPS] = [10, 500] bps (SlippageOutOfBounds)
-  one walk · exit price P_out · performance fee in shares on the gain above the holder's entry price, held by the
-  vault until the withdrawal resolves (VaultMath.perfFeeShares) · b = shares − fee burned
-  N_b = the notional of b/S of every position and token (VaultMath.closeNotional: slices under HyperCore's 10 USD
-  minimum included; Agent mode: b/S of the perp notional) · charge = (maxSlippageBps + takerFeeBps + closeFeeBps) × N_b,
-  at most the gross (VaultMath.exit) · paid = b × P_out − charge, below minAssets → revert (Slippage)
-  the charge stays with the holders who remain: the realised slippage of the closes lands in C as it happens and is
-  theirs; the first round's cost is at most the band + the taker fee on what it sends (I2)
-  Withdrawn(id, …, closeNotional = N_b, closeFee = charge, price = P_out); O += paid (cumAssets)
-  its one closing round: reduce-only IOCs for b/S of every position at `maxSlippageBps` off the worse of mark and
-  oracle (CoreOrders.closeRound; strict: the active set, 8 per call, in this call when it holds at most 8 assets;
-  Agent: the sorted `markets`, in this call), token sales and HyperCore vault exits with the last chunk; every order
-  sent is recorded as a Slice (key, size before, part, notional) · nothing to send → resolved at once · closes go
-  out in request order, one withdrawal's at a time: the round waits while an earlier withdrawal is unresolved (its
-  fills are read from the positions) and the next processWithdrawal or withdraw sends it once that one resolved
-  (an Agent request's market list is kept for it)
+  (NotReady), below the platform's `minWithdrawal` unless it takes every share left (BelowMinimum); Agent mode: the
+  list checked (at most MAX_WITHDRAW_MARKETS, sorted, perps HyperCore knows; one holding a position while perps are
+  open, else NothingToClose)
+  one walk · exit price P_out · performance fee in shares on the gain above the holder's entry price, moved to the
+  leader, the platform and the holder's referrer at once (VaultMath.perfFeeShares) · b = shares − fee burned
+  slices: b/S of every position and token, one per market (CoreValuation.exitQuote; strict: the active set at the
+  price each close is banded from; Agent: the listed perps at their mark, the rest of the perp notional at the
+  default band, the tracked tokens) · charge = Σ slice × (closeBps_m + takerFeeBps + closeFeeBps), at most the gross
+  (VaultMath.exit) · paid = b × P_out − charge, below minAssets → revert (Slippage)
+  the charge stays with the holders who remain: the realised cost of the closing rounds lands in C as it happens and
+  is theirs (the design residual: a round that costs more than the band is theirs too)
+  Withdrawn(id, …, closeNotional = Σ slices, closeFee = charge, price = P_out); O += paid (cumAssets); nothing about
+  the record changes afterwards but `paid`
   pay withdrawals strictly in order (payHead, cumPaid) while HyperEVM cash covers them, at most ON_THE_SIDE (3)
-  queued ones before its own (1 when it sends its whole round in this call) · ask Core for the free USDC the queue
-  needs (spot minus holds + withdrawable), once per block
+  queued ones before its own (1 when a round goes out in this call) · a closing round when one is due (below; a
+  strict vault's in this call only when its active set fits one call) · ask Core for the free USDC the queue needs
+  (spot minus holds + withdrawable), once per block
 processWithdrawal(id)  — anyone, a block later
-  sends the next chunk of a strict round partly out (any withdrawal's), else the round of the lowest unresolved
-  withdrawal if it has not gone out yet · pays in order: a
-  withdrawal at the head whose closes went out `coreCreditBlocks` blocks ago or more is resolved first (one with
-  orders to read per call) · asks Core again for the free USDC the queue needs; a later call pays
-resolution (_resolve, VaultMath.resolve)  — once its closes have landed
-  filled = Σ over its slices of notional × (size before − size now, at most part) / part  (CoreOrders.filled)
-  f = filled / sent (nothing sent: 1) · keeps paid × f, burned × f and the fee's shares × f (moved to the leader, the
-  platform and the holder's referrer at P_out); the rest is cancelled: O −= paid × (1 − f) (booked as paid), the
-  burned shares × (1 − f) are minted back to the owner, the fee's rest returned · WithdrawalResolved(id, owner,
-  filledBps, assets, sharesReturned, reason 0 full / 1 not filled within the band / 2 the vault stopped)
-  after a stop every unresolved withdrawal is cancelled in full (distribute does it, 10 ids per call): the stop's
-  closes take over and the owner is paid by the distribution with everyone
+  pays in order up to id (MAX_PER_CALL, 10; ON_THE_SIDE when a round goes out) · a closing round when one is due ·
+  asks Core again for the free USDC the queue needs; a later call pays
+closing round (_sendRound, VaultMath.roundFraction, CoreOrders.closeRound / closePerp / closeRest)  — the queue's,
+  not a withdrawal's: due when the queue is short (totalOwed > cash + pendingToCore + free Core USDC) and no round
+  went out within `coreCreditBlocks` (its orders are landing: the shortfall they leave is not known yet), or a strict
+  round is partly out
+  fraction = shortfall / locked, at most 1  (shortfall = totalOwed − free; locked = C − free Core USDC, what closing
+  everything would free) · reduce-only IOCs for that fraction of every position and balance, each within its market's
+  closing band (VaultFactory.closeBps: the platform's per-market parameter, default `tunables.closeBps`), a slice
+  under the 10 USD minimum grown to it (nothing stays that no order could ever close) · strict: the active set, 8
+  orders per call, the walk kept in `_walk` (fraction, perps, spots) until the last chunk; Agent: the perps the first
+  unpaid withdrawal listed, the tracked tokens, the HyperCore vaults · ClosingRound(caller, fraction, notional, done)
+  · `lastRoundBlock` once out in full
+  nothing is read back: no payout depends on a fill. A round that did not fill leaves the queue short; the next round
+  (a window later) closes again within the same bands
 ```
-There are no retry rounds for withdrawals: one attempt at the owner's band, then paid, cancelled or partly paid.
-The owner withdraws again, with a wider band, if they want. A slice under the exchange minimum is not sent and
-stays with the holders who remain, charged as if closed (bounded by 10 USD per market per exit). The overdue stop
-(section 5) is the backstop for a resolved withdrawal the vault cannot pay: free USDC the leader used meanwhile,
-or a round that filled while the vault was short of it; a withdrawal cancelled for its own band never counts.
+Removed with swing pricing (review 13): the fill attribution (`CoreOrders.filled`, `VaultMath.resolve`, `Slice`,
+the band check at the resolution, `LEADER_TOUCHED_KEY`, `MarketBusy`), partial and cancelled resolutions with their
+mint-back (`pendingBurned`), the leaver's own band (`maxSlippageBps`), the stored per-withdrawal round and the
+closes-in-order rule (MA-2): rounds free cash for the queue as a whole, so two rounds are never read as each other's
+and nothing orders them but the credit window. The overdue stop (section 5) is the backstop for a withdrawal the
+rounds cannot pay: free USDC the leader used meanwhile, an Agent key holding positions off the list, a book that
+never fills within the band.
 
 ### 4. Trading
 A strict vault's opening order is refused (`QueueOwed`) while it would use HyperCore margin the withdrawal queue is
 owed: what unpaid withdrawals still need beyond the USDC on HyperEVM, plus the order's own margin and the margin of
 the credit window's earlier opening orders the positions do not show yet, must stay free on HyperCore (a funds
 request of the block changes nothing: what it takes off HyperCore is the queue's own). Closing orders are never
-refused. Any `processWithdrawal` asks HyperCore for the queue's USDC; it lands a block later. While a withdrawal's
-close on a market is out and not yet read, the leader's orders on that market (perp or spot, through `placeOrder`)
-are recorded on the slice (`LEADER_TOUCHED_KEY`): that slice then resolves from the band alone (the reference at the
-read within the leaver's band: paid; outside: cancelled), since the position's change cannot be told from the
-leader's order; a slice the leader left alone resolves from the position's fall, with no band check. An Agent key's
-orders are not seen: its slices resolve from the fall gated by the band.
+refused. Any `processWithdrawal` asks HyperCore for the queue's USDC; it lands a block later. The leader's orders
+are never recorded against a withdrawal: no payout reads a fill (swing pricing, section 3).
 
 Strict mode (site: "Public vault", rules on-chain) is the main mode and the create form's default; Agent mode is
 shown as "API vault", only for depositors who trust the leader or the leader's own money.
@@ -183,8 +180,8 @@ shown as "API vault", only for depositors who trust the leader or the leader's o
 - Only Strict mode keeps a market list (the whitelist), chosen at creation and never changed afterwards: validator-operated perps, and spot pairs the factory allows (`VaultFactory.setSpotMarket`). Each spot pair is mapped to the perp of the same coin; its orders are banded by that perp's oracle and its token is valued at that oracle only (no spot-book price). HIP-3 perps only of dexes the platform allows (`VaultFactory.setHip3Dex`, USDC collateral): their dex then counts in the NAV; orders are banded by the mark and the mark by the deployer's oracle (`CoreOrders.requireInHip3Band`); `moveDexUsdc` (leader or trading key) moves margin between the main dex and the HIP-3 dex, any amount (the platform's dex allowlist is the guard); payouts sweep a dex's free USDC back (`_sweepDexes`). The deployer can still halt a market and settle at its mark (knowledge H3): trust in the deployer remains. Agent mode trades anything.
 
 ### 5. Emergency stop
-Triggers: leader closes the vault · a resolved withdrawal unpaid for 1 day that tried to close (or found no perp
-position) and that neither HyperEVM cash nor free Core USDC can pay with every one before it · the entry-side price
+Triggers: leader closes the vault · a withdrawal unpaid for 1 day that neither HyperEVM cash nor free Core USDC can
+pay with every one before it (the closing rounds anyone could send did not free it) · the entry-side price
 below the daily checkpoint (taken at the exit side) × (1 − maxDrawdownBps), or below the highest daily checkpoint by
 2 × maxDrawdownBps (capped at 90%), seen for
 PRICE_CONFIRM_DELAY (10 min) by sightings (`triggerEmergency` calls, anyone's) at most PRICE_CONFIRM_DELAY / 4 apart;
@@ -200,10 +197,9 @@ hour up to 5%; from a day after the stop priced off the mark alone), `emergencyC
 `sellUntrackedSpot(token, spotIndex)` (25% per step under the highest spot price seen for it; from a day after the stop
 tracked tokens too). `addPerpDex`, `trackSpot` and `trackCoreVault` are refused. Withdrawals requested before the stop
 are paid at their fixed amounts, in order; the head of the queue takes a partial payment when that is all HyperEVM
-holds; one not resolved by the stop is cancelled (its shares go back, its owner is paid here with everyone).
-`distribute(maxHolders)` pays in rounds: a round starts when the last one has gone through the holder list (the first
-only once dust, < 10 USD per dex, spot token and HyperCore vault, is all that is left, and no withdrawal is
-unresolved); every call asks HyperCore for
+holds. `distribute(maxHolders)` pays in rounds: a round starts when the last one has gone through the holder list (the
+first only once dust, < 10 USD per dex, spot token and HyperCore vault, is all that is left); every call asks
+HyperCore for
 its free USDC (`_requestFunds`; a HIP-3 dex sweep is not counted as asked for) and shares the USDC on HyperEVM that
 nobody is owed over all shares: `paidPerShare` grows by idle / supply and `distributionOwed` keeps that USDC out of
 `_cash`. Each call pays the holder list (`_holders`, kept on mint since shares cannot be transferred) from
