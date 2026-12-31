@@ -147,7 +147,9 @@ abstract contract OpenVaultBase is IOpenVault, ERC20, Initializable, ReentrancyG
     /// @dev Agent mode: most perp dexes (main and HIP-3) the NAV counts. A strict vault counts the dexes it holds
     ///      USDC on, of those its markets list (the platform's dex allowlist bounds them).
     uint256 public constant MAX_PERP_DEXES = 8;
-    /// @dev Agent mode: most spot tokens the NAV counts. A strict vault counts the listed tokens it holds.
+    /// @dev Most spot tokens the NAV counts at once, in either mode (a strict vault: of its listed ones). A token costs
+    ///      every walk ~57k of chain gas against a perp's ~34k, so a strict vault's walks stay within a small block
+    ///      however many pairs a draft lists (review 18 R18-1).
     uint256 public constant MAX_TRACKED_SPOTS = 8;
     /// @dev Most Hyperliquid vaults (such as HLP) the NAV counts.
     uint256 public constant MAX_CORE_VAULTS = 4;
@@ -920,11 +922,9 @@ abstract contract OpenVaultBase is IOpenVault, ERC20, Initializable, ReentrancyG
         if (_active.length + _trackedSpots.length >= MAX_ACTIVE) revert TooManyOpen(MAX_ACTIVE);
     }
 
-    /// @dev Counts a spot token in the NAV; a strict vault's list is bounded by its markets, not MAX_TRACKED_SPOTS.
+    /// @dev Counts a spot token in the NAV, at most MAX_TRACKED_SPOTS of them (`TooMany`), in either mode.
     function _trackSpot(TrackedSpot memory spot) internal {
-        CoreValuation.trackSpot(
-            _trackedSpots, _isTrackedSpot, spot, mode == TradingMode.Agent ? MAX_TRACKED_SPOTS : type(uint256).max
-        );
+        CoreValuation.trackSpot(_trackedSpots, _isTrackedSpot, spot, MAX_TRACKED_SPOTS);
     }
 
     function _bridgeHypeForGas(uint256 amount) internal {

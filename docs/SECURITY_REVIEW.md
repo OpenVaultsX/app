@@ -1784,7 +1784,7 @@ change once it runs.
 | D4 | A deadline on drafts | none | no timers (owner rule); a draft holds only the leader's seed |
 | D5 | `creationPaused` / `modeEnabled` at append time | not read | they gate new vaults; a draft exists already and holds only its leader's money |
 | D6 | Abandoning a draft | start, stop, distribute | the existing paths are safe and tested; no refund code |
-| D7 | A list cap | none, as at creation | the walks read only the active set (MAX_ACTIVE 30); a call's size is the leader's (each call must fit a block) |
+| D7 | A list cap | none, as at creation; the walk is capped instead (R18-1) | the walks read only the active set (MAX_ACTIVE 30, of it at most 8 tokens, and never past 32 by `reactivate`); a call's size is the leader's (each call must fit a block) |
 
 **Why nobody but the leader holds shares before `start`.** Shares are minted only in `initialize` (the dead shares
 and the leader's seed) and `OpenVaultHolders._deposit` (after `_whenActivated`: `NotStarted`). They move only through
@@ -1810,6 +1810,7 @@ dead shares and the leader's, and `holderCount()` is 1 (`test_draft_rejectsEvery
 | a batch too large for a block | the leader's own transaction fails or needs a big block; nobody else is affected; the site sizes batches with the creation gas model's per-market figures | `test_gas_largestBatches` |
 | Agent mode affected (T) | no: `draft()` false, `listMarkets` and `start` `WrongMode`, the first deposit activates | `test_agent_unaffected` |
 | stop or recover on a draft (T) | `NotStarted` (`triggerEmergency`, `recover` activate first) | `test_draft_rejectsEveryPricingCall` |
+| R18-1 (review 18, Low): a draft lists any number of spot pairs; an outsider's gifts (just over 1% of the NAV each) and `reactivate` track every one past MAX_ACTIVE, and every walk reads them (120 pairs: `start` 3.21M, a deposit 3.30M) (T) | fixed: at most `MAX_TRACKED_SPOTS` (8) tokens tracked in either mode (`TooMany`; the leader's 9th buy too) and `reactivate` never takes a token past `MAX_WALKED` (32) assets walked (`TooManyOpen(32)`); a refused token stays off the walks, its gift uncounted, sellable (after a stop `sellUntrackedSpot`). A cap on listed pairs could not do it: 30 perps at MAX_ACTIVE and any listed token past it are walked together (measured: a token ~57k of chain gas a walk, a perp ~34k; 30 perps + 0 tokens deposit 2.22M, + 4 tokens 2.45M, + 12 2.90M; 32 tokens alone 3.01M). The worst walk now, 24 perps + 8 tokens: deposit 2.470M, withdrawal 2.319M, `processWithdrawal` 2.312M, order 1.716M, stop 1.045M; 30 + 2: deposit 2.334M; 22 + 8: 2.404M; 0 + 8: 1.662M (chain estimates, budget 2.5M of 3M). Perps and HIP-3 perps stay uncapped on the list (their walk is bounded by MAX_ACTIVE). Residual: vaults of earlier factories keep the old rule | `review18/R18_DraftWalk.test_R18_1_fixed_trackedTokensCapped`, `review18/R18_SpotCapGas` (4 scenarios), `review18/R18_DraftHeld` (held) |
 
 **Gas** (simulator, the CreateGas method; `vm.cool` on the vault and the factory before each call so storage is
 cold as in a transaction of its own; the site adds 30%): `listMarkets` of 1 perp 95,275; 20 perps 814,245; 50 perps
@@ -1855,3 +1856,17 @@ test --match-path 'test/invariant/{StrictRandomInvariants,VaultInvariants}.t.sol
 --fuzz-seed <seed>`): 0x1, 0x3, 0x77, 0xdead, 0xbeef, 0x19fb…dd83, 0x42, 0x1234, all `invariant_vaultRules` and
 `invariant_strictRandom` PASS at 128 runs, 7,680 calls each (reverts 1–6 for the Agent campaign, 0 for the strict
 one). `contracts:sync`, tsc, vitest (744), eslint, prettier, `next build --webpack` clean.
+
+**Review 18, R18-1 fix** (2026-12-31): `MAX_TRACKED_SPOTS` (8) now caps a strict vault's tracked tokens too
+(`OpenVaultBase._trackSpot`: the leader's 9th token buy and anyone's 9th `reactivate` revert `TooMany`), and
+`OpenVaultStop.reactivate` never takes a token past `MAX_WALKED` (32) assets walked (`TooManyOpen(32)`). Measured
+(chain estimates, `review18/R18_SpotCapGas`, 10 queued withdrawals, 7 HIP-3 dexes): a token costs a walk ~57k, a perp
+~34k; worst walk 24 perps + 8 tokens: deposit 2,470,407, withdrawal 2,318,702, `processWithdrawal` 2,312,252, order
+1,715,578, stop 1,045,117; 30 perps + 2 tokens: deposit 2,333,955; 22 + 8: 2,403,640; 0 + 8: 1,661,565 (all within
+the 2.5M budget). Before: 30 perps + 4 tokens 2,446,848, + 12 2,898,770, + 20 3,451,838 (`processWithdrawal`); 32
+tokens alone 3,013,606. The PoC is now `test_R18_1_fixed_trackedTokensCapped` (120 listed pairs, 8 tracked, the 9th
+gift refused; `start` 827k, a deposit 720k on the simulator). A campaign rule found on the way (seed 0x42): an
+outsider's `processWithdrawal` that closes a record worth less than a unit for nothing burns its shares with a
+payment of 0; the handler counts the burned shares (`c.burned`), the contract was right. Sizes: OpenVaultStop
+23,253 / 1,323; OpenVaultOps 23,846 / 730; OpenVault 22,349 / 2,227; OpenVaultHolders 23,064 / 1,512;
+OpenVaultQueue 22,809 / 1,767.

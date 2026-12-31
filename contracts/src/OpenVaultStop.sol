@@ -30,6 +30,12 @@ contract OpenVaultStop is OpenVaultBase {
     /// @dev Past MAX_ACTIVE anyone's `reactivate` takes back a listed token only if its balance is worth at least this
     ///      share of the NAV (1%).
     uint256 internal constant REACTIVATE_PAST_MAX_BPS = 100;
+    /// @dev The hard maximum of assets the walks read (active perps and tracked tokens) that `reactivate` takes a
+    ///      token to: MAX_ACTIVE and two more. With at most MAX_TRACKED_SPOTS tokens, the worst walk is 24 perps and 8
+    ///      tokens (review 18 R18-1; R18_SpotCapGas measures every walking call of it within 2.5M). A token past it
+    ///      stays off the walks (its gift uncounted) until room is made; it can be sold, and after a stop
+    ///      `sellUntrackedSpot` sells it.
+    uint256 internal constant MAX_WALKED = 32;
 
     /*//////////////////////////////////////////////////////////////
                                  Stop
@@ -181,7 +187,9 @@ contract OpenVaultStop is OpenVaultBase {
             TrackedSpot memory spot = _listedSpot[asset];
             uint256 value = CoreValuation.spotValue(spot);
             if (state.active || value < DUST_USD) revert NothingToClose();
-            if (_active.length + _trackedSpots.length >= MAX_ACTIVE) {
+            uint256 walked = _active.length + _trackedSpots.length;
+            if (walked >= MAX_WALKED) revert TooManyOpen(MAX_WALKED);
+            if (walked >= MAX_ACTIVE) {
                 int256 nav = _navAt(_coreValue());
                 if (nav > 0 && value * BPS < uint256(nav) * REACTIVATE_PAST_MAX_BPS) revert TooManyOpen(MAX_ACTIVE);
             }

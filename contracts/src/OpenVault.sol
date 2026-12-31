@@ -349,8 +349,8 @@ contract OpenVault is OpenVaultBase, IOpenVaultCore {
     ///         it that the walks do not read: a perp position (an order HyperCore ran after the market was pruned), or
     ///         a token balance worth at least 10 USD at its oracle (a buy that filled after a prune, or tokens sent to
     ///         the account), so the NAV, withdrawals, the stop and the worse-side pricing see it again. Works after a
-    ///         stop and past MAX_ACTIVE (a token past MAX_ACTIVE only if worth at least 1% of the NAV, otherwise
-    ///         `TooManyOpen`: anyone can send tokens); waits (`NotReady`) while a deposit HyperCore does not show yet
+    ///         stop and past MAX_ACTIVE (a token past MAX_ACTIVE only if worth at least 1% of the NAV, and never past
+    ///         32 assets walked, otherwise `TooManyOpen`: anyone can send tokens); waits (`NotReady`) while a deposit HyperCore does not show yet
     ///         is in flight. Reverts `MarketNotAllowed`
     ///         for an unlisted market, `NothingToClose` if it is active, flat or dust.
     function reactivate(uint32) external {

@@ -67,43 +67,48 @@ contract R18DraftWalkTest is VaultTestBase {
         }
     }
 
-    /// @dev Anyone: sends each listed token worth just over max(DUST_USD, 1% of the NAV) and `reactivate`s it.
-    ///      Returns what the gifts cost (USD, 6 decimals).
-    function _giftAll(OpenVault vault, uint32 n) internal returns (uint256 cost) {
-        for (uint32 i = 0; i < n; i++) {
-            int256 nav = vault.netAssets();
-            uint256 usd = uint256(nav) / 99; // a bit over 1%
-            if (usd < 11e6) usd = 11e6;
-            // 1 token (1e8 wei) = 25 USD at the HYPE oracle.
-            uint64 wei_ = uint64(usd * 1e8 / 25e6) + 1;
-            CoreSimulatorLib.forceSpotBalance(address(vault), FIRST_SPOT + i, wei_);
-            cost += uint256(wei_) * 25e6 / 1e8;
-            _mockOraclePx(HYPE_PERP, HYPE_ORACLE_RAW);
-            vm.prank(griefer);
-            vault.reactivate(10_000 + uint32(FIRST_SPOT) + i);
-        }
+    /// @dev Anyone: sends listed token `i` worth just over max(DUST_USD, 1% of the NAV) and `reactivate`s it;
+    ///      expects `err` (0: none).
+    function _gift(OpenVault vault, uint32 i, bytes memory err) internal {
+        int256 nav = vault.netAssets();
+        uint256 usd = uint256(nav) / 99; // a bit over 1%
+        if (usd < 11e6) usd = 11e6;
+        // 1 token (1e8 wei) = 25 USD at the HYPE oracle.
+        CoreSimulatorLib.forceSpotBalance(address(vault), FIRST_SPOT + i, uint64(usd * 1e8 / 25e6) + 1);
+        _mockOraclePx(HYPE_PERP, HYPE_ORACLE_RAW);
+        vm.prank(griefer);
+        if (err.length != 0) vm.expectRevert(err);
+        vault.reactivate(10_000 + uint32(FIRST_SPOT) + i);
     }
 
-    /// @notice A draft lists 120 spot pairs in five small batches (valid input, each fits a small block); an outsider
-    ///         pushes all 120 into the tracked list (gifts to the leader of about 1% of the NAV each); `start` and
-    ///         every later deposit then walk 120 tokens. Before this feature a strict vault could list at most the
-    ///         ~15 pairs that fit the creation block, so the tracked list (and every walk) was bounded by that.
-    function test_R18_1_unboundedSpotList_walkPastSmallBlock() public {
+    /// @notice Fixed (R18-1): a draft still lists 120 spot pairs in five small batches, but an outsider's gifts and
+    ///         `reactivate` track at most MAX_TRACKED_SPOTS (8) tokens: the 9th reverts `TooMany` and stays off the
+    ///         walks (its gift uncounted, sellable). `start` and a deposit fit a small block. (Before the fix every
+    ///         one of the 120 was tracked: `start` 3.21M, a deposit 3.30M.) The bound is on what is walked, not on
+    ///         the list: a cap on listed pairs could not bound it, since 30 perps at MAX_ACTIVE and any listed token
+    ///         past it are walked together (R18_SpotCapGas: 30 perps and 2 tokens 2.33M, 0 perps and 32 tokens
+    ///         3.01M before the token cap).
+    function test_R18_1_fixed_trackedTokensCapped() public {
         uint32 n = 120;
         _setupSpots(n);
         OpenVault vault = _draft(n, 24);
         assertEq(_markets(vault).length, n + 1);
-        uint256 cost = _giftAll(vault, n);
-        emit log_named_decimal_uint("gifts (USD)", cost, 6);
-        assertEq(_trackedSpots(vault).length, n, "all tracked, past MAX_ACTIVE");
+        for (uint32 i = 0; i < 8; i++) {
+            _gift(vault, i, "");
+        }
+        for (uint32 i = 8; i < 16; i++) {
+            _gift(vault, i, abi.encodeWithSelector(IOpenVault.TooMany.selector));
+        }
+        assertEq(_trackedSpots(vault).length, 8, "capped at MAX_TRACKED_SPOTS");
         _nextBlocks(1);
 
         vm.cool(address(vault));
         vm.prank(leader);
         uint256 g = gasleft();
         vault.start();
-        g = gasleft() > g ? 0 : g - gasleft();
+        g = g - gasleft();
         emit log_named_uint("start gas (simulator)", g);
+        assertLt(g, SMALL_BLOCK, "start fits a small block");
 
         _fund(alice, 1000e6);
         vm.cool(address(vault));
@@ -112,6 +117,6 @@ contract R18DraftWalkTest is VaultTestBase {
         vault.deposit(1000e6, type(uint256).max);
         d = d - gasleft();
         emit log_named_uint("deposit gas (simulator)", d);
-        assertGt(d, SMALL_BLOCK, "a deposit no longer fits a small block");
+        assertLt(d, SMALL_BLOCK, "a deposit fits a small block");
     }
 }

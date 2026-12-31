@@ -198,7 +198,7 @@ export const constantDocs: Record<string, Record<string, string>> = {
     "SPOT_ASSET_OFFSET": "Order asset ids: perps below 10000, spot pairs 10000 + spot index, HIP-3 perps from 100000.",
     "HIP3_ASSET_OFFSET": "HIP-3 perps have order asset ids 100000 + dex * 10000 + index.",
     "MAX_PERP_DEXES": "Agent mode: most perp dexes (main and HIP-3) the NAV counts. A strict vault counts the dexes it holds USDC on, of those its markets list (the platform's dex allowlist bounds them).",
-    "MAX_TRACKED_SPOTS": "Agent mode: most spot tokens the NAV counts. A strict vault counts the listed tokens it holds.",
+    "MAX_TRACKED_SPOTS": "Most spot tokens the NAV counts at once, in either mode (a strict vault: of its listed ones). A token costs every walk ~57k of chain gas against a perp's ~34k, so a strict vault's walks stay within a small block however many pairs a draft lists (review 18 R18-1).",
     "MAX_CORE_VAULTS": "Most Hyperliquid vaults (such as HLP) the NAV counts.",
     "EMERGENCY_LEADER": "Emergency reason: the leader stopped the vault.",
     "EMERGENCY_DRAWDOWN": "Emergency reason: a drawdown past the limit held for PRICE_CONFIRM_DELAY.",

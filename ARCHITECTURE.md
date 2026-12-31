@@ -191,7 +191,9 @@ shown as "API vault", only for depositors who trust the leader or the leader's o
   oracle and size within `maxOrderNotionalBps` of NAV, and for an opening perp order the vault's total perp notional
   with it (positions, opening IOCs not landed yet, counted resting orders) within the vault's `maxExposureBps`, set
   at creation (1x to 50x NAV; 50x skips the check). An order that would add an asset past `MAX_ACTIVE` (30 perps and
-  spot tokens held at once) reverts `TooManyOpen`; `prune` frees a slot. Then it sends the order via CoreWriter
+  spot tokens held at once) reverts `TooManyOpen`, a buy that would track a 9th token `TooMany` (`MAX_TRACKED_SPOTS`, both
+  modes: a token costs a walk ~57k against a perp's ~34k); `prune` frees a slot. Anyone's `reactivate` of a token never
+  takes the walks past 32 assets (`MAX_WALKED`, review 18). Then it sends the order via CoreWriter
   (delayed a few seconds). A HIP-3 order also needs the mark within `priceBandBps` of the oracle (MarkOffOracle).
 - Only Strict mode keeps a market list (the whitelist), chosen at creation and, while the vault is a draft, added to by
   the leader's `listMarkets` (several transactions, each a small block: the creation alone fits about 30 perps, and

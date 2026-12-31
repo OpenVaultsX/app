@@ -110,7 +110,9 @@ contract R18DraftHeldTest is VaultTestBase {
         vm.prank(leader);
         vault.placeOrder(HYPE_PERP, true, 25.25e8, 10e8, false, 3, 0);
         _nextBlocks(3);
-        assertTrue(PrecompileLib.position(address(vault), uint16(HYPE_PERP)).szi != 0, "a position on the appended perp");
+        assertTrue(
+            PrecompileLib.position(address(vault), uint16(HYPE_PERP)).szi != 0, "a position on the appended perp"
+        );
         _withdraw(vault, alice, shares / 2);
         _stop(vault);
         _distributeAll(vault, 10);
