@@ -3,7 +3,7 @@
 [![CI](https://github.com/OpenVaultsX/app/actions/workflows/ci.yml/badge.svg)](https://github.com/OpenVaultsX/app/actions/workflows/ci.yml)
 [![Pages](https://github.com/OpenVaultsX/app/actions/workflows/pages.yml/badge.svg)](https://github.com/OpenVaultsX/app/actions/workflows/pages.yml)
 [![License: BUSL-1.1](https://img.shields.io/badge/license-BUSL--1.1-blue)](LICENSE)
-[![Factory](https://img.shields.io/endpoint?url=https%3A%2F%2Findexer.openvaults.io%2Fv1%2Fstatus%2Ffactory)](https://openvaults.io)
+[![Factory](https://img.shields.io/endpoint?url=https%3A%2F%2Findexer.openvaults.io%2Fv1%2Fstatus%2Ffactory&cacheSeconds=300)](https://openvaults.io)
 
 Trading vaults on [Hyperliquid](https://hyperliquid.xyz), held by HyperEVM contracts as
 [Hyperliquid's vault docs](https://hyperliquid.gitbook.io/hyperliquid-docs/hypercore/vaults) describe: spot and perps,
