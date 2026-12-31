@@ -32,7 +32,7 @@ here talks to Elysium.
 | Contract | Role |
 |---|---|
 | `OpenVault` | One vault. Shares, `initialize`, `sellUntrackedSpot`, views (`state`, `withdrawal(id)`, `lists()`). EIP-1167 clone. Every other function is a one-line stub forwarded by DELEGATECALL: the withdrawal queue to `OpenVaultQueue`; the leader and trading functions to `OpenVaultOps`; `triggerEmergency`, `emergencyClose`, `emergencyCancel`, `revokeAgent`, `recover`, `prune`, `reactivate` and `approveBuilder` to `OpenVaultStop`; `deposit`, `depositWithPermit`, `distribute`, `claimHeld` and `checkpoint` to `OpenVaultHolders`. The constructor takes the four module addresses `(ops, queue, stop, holders)`. |
-| `OpenVaultQueue` | The withdrawal queue (`withdraw`, `processWithdrawal`): a withdrawal locks its shares with its closing charge per share and is paid in request order by every pricing call at the exit price of the paying call less that charge, as far as the USDC on HyperEVM goes; the performance fee's shares (leader, platform, the holder's referrer) move with each payment. Also `withdrawFromCore` and `moveUsdc`, which share its bridge code (moved here from `OpenVaultOps` for the size limit). |
+| `OpenVaultQueue` | The withdrawal queue (`withdraw`, `processWithdrawal`): a withdrawal locks its shares and is paid in request order by every pricing call at the exit price of the paying call, less the platform's close fee on its part of the positions and, once a round went out for it, the round fee the vault keeps; the performance fee's shares (leader, platform, the holder's referrer) move with each payment. Also `withdrawFromCore` and `moveUsdc`, which share its bridge code (moved here from `OpenVaultOps` for the size limit). |
 | `OpenVaultOps` | Leader and trading functions; a strict vault's `placeOrder` charges the platform's trading fee on a market order (the factory's `tunables().platformTradeFeeBps`), paid by the leader alone in their own shares at the withdrawal price, moved to the FeeRouter (and the leader referrer) in the same call: nothing leaves the vault, the other holders' price does not move. |
 | `OpenVaultStop` | The leader's changes to what the NAV counts (`addPerpDex`, `trackSpot`, `trackCoreVault` and their reverse), the emergency stop (`triggerEmergency`, `emergencyClose`, `revokeAgent`), `recover`, `prune`, `reactivate`, `approveBuilder`. |
 | `OpenVaultHolders` | Deposits (`deposit`, `depositWithPermit`, with or without a referral code; a deposit mints its shares at once and also pays a few waiting withdrawals, `ON_THE_SIDE` 3, with the USDC it brings), the distribution after a stop (`distribute`), `claimHeld`, `checkpoint`. The four modules are deployed once and shared by every vault, and run on the calling vault's storage. All five contracts inherit `OpenVaultBase` (all storage and shared helpers) and declare no storage of their own. The split keeps each under the 24 KB limit. |
@@ -119,27 +119,29 @@ withdraw(shares, minAssets, markets)
   platform's `minWithdrawal` unless it takes every free share (BelowMinimum); Agent mode: the list checked (at most
   MAX_WITHDRAW_MARKETS, sorted, perps HyperCore knows; one holding a position while perps are open, else
   NothingToClose); the leader below the minimum share once the queue is paid (LeaderShareTooLow)
-  one walk · exit price P_out · the closing charge per share c = Σ_m notional_m × (closeBps_m + takerFeeBps +
-  closeFeeBps) / S over every position and balance (CoreValuation.closingCharge; strict: the active set at the mark;
-  Agent: the listed perps at their band, the rest of the perp notional at the default band; the tracked tokens),
-  fixed for the record (Withdrawal.charge)
+  one walk · exit price P_out · the positions and tracked balances the fees are charged on (_closeBase: ntlPos over
+  the dexes + the tokens' value)
   the shares are locked, not burned: locked[owner] += shares, lockedShares += shares, the record
-  {owner, requestedAt, shares, paidShares, paidAssets, charge} last in the queue; Withdrawn(id, owner, shares,
-  P_out − c, c)
+  {owner, requestedAt, requestedBlock, shares, paidShares, paidAssets} last in the queue; Withdrawn(id, owner, shares,
+  P_out)
   pay the queue (below) up to this record, at most ON_THE_SIDE (3) records before it (1 when a round goes out in this
   call); `minAssets` applies when the request is paid whole in this call (Slippage), what waits is paid at the price
   of the moment it is paid (owner decision 2a); no cancellation (1a)
   a closing round when one is due (below; a strict vault's in this call only when its active set fits one call) ·
   ask Core for the free USDC the queue needs (spot minus holds + withdrawable), once per block
 paying the queue (_payInOrder, _payRecord)  — every call that prices the vault: deposit, withdraw, processWithdrawal
-  the head record: k = min(unpaid, cash / (P_out − c_record)) shares (all of them when their worth fits the cash,
+  the head record: k = min(unpaid, cash / P_out) shares (all of them when their worth fits the cash,
   VaultMath.payableShares) · the performance fee on k at P_out above the owner's entry (perfFeeShares, moved to the
   leader, the platform and the owner's referrer as shares) · the rest burned (past the lock-up and the leader's
-  minimum, which counts locked shares as gone) · (k − fee) × (P_out − c) sent · WithdrawalPaid(id, owner, k, assets,
-  done) · the next record once the head is done; nothing paid 0 but a record whose shares left are worth less than
-  a unit (closed for it); after a stop nothing: the distribution pays the locked shares as any holder's
-  the need N = lockedShares × P_out − Σ record shares × c (queuedCharge), kept in `queueNeed` for the calls that do
-  not price; while shares wait HyperEVM keeps MIN_FUNDS_REQUEST_USD (1 USDC) for the slivers
+  minimum, which counts locked shares as gone) · (k − fee) × P_out less the platform's close fee (closeFeeBps of k's
+  part of the positions, at most the payout, to the FeeRouter once per call; VaultMath.closeFee) and, once a round
+  went out after the request (lastRoundBlock > requestedBlock), the round fee (takerFeeBps on that part, times the
+  stayers' part of the supply, kept by the vault; VaultMath.roundFee) sent · WithdrawalPaid(id, owner, k, assets,
+  fee, roundFee, done) · the next record once the head is done; nothing paid 0 but a record whose shares left are
+  worth less than a unit (closed for it); after a stop nothing: the distribution pays the locked shares as any
+  holder's
+  the need N = lockedShares × P_out, kept in `queueNeed` for the calls that do not price; while shares wait HyperEVM
+  keeps MIN_FUNDS_REQUEST_USD (1 USDC) for the slivers
 processWithdrawal(id, markets)  — anyone
   prices the vault (one walk) and pays records in order up to id (MAX_PER_CALL, 10; ON_THE_SIDE when a round goes out;
   a strict vault that closes in chunks: ON_THE_SIDE, and nothing in a call that sends a chunk, sized on queueNeed:
@@ -153,16 +155,16 @@ closing round (_sendRound, VaultMath.roundFraction, CoreOrders.closeRound / clos
   shortfall = (N − free) × (1 + ROUND_BUFFER_BPS) (the fills' fee and the sizes' rounding leave no sliver for a round
   of its own) · fraction = shortfall / locked, at most 1 (locked = C − free Core USDC, what closing everything would
   free) · reduce-only IOCs for that fraction of every position and balance, each within its market's closing band
-  (VaultFactory.closeBps: the platform's per-market parameter, default `tunables.closeBps`), a slice under the 10 USD
-  minimum grown to it only while what the round's orders are estimated to free has not covered the shortfall
-  (CloseArgs.need) · strict: the active set, 8 orders per call, the walk kept in `_walk` (fraction, perps, spots,
-  need) until the last chunk; Agent: the perps the caller listed, the tracked tokens, the HyperCore vaults ·
+  (VaultFactory.closeBps: the platform's per-market parameter, default `tunables.closeBps`, 30 bps), a slice under
+  the 10 USD minimum grown to it only while what the round's orders are estimated to free has not covered the
+  shortfall (CloseArgs.need) · strict: the active set, 8 orders per call, the walk kept in `_walk` (fraction, perps,
+  spots, need) until the last chunk; Agent: the perps the caller listed, the tracked tokens, the HyperCore vaults ·
   ClosingRound(caller, fraction, notional, done) · `lastRoundBlock` once out in full
   nothing is read back: no payout depends on a fill; what a fill cost or earned is the account's, everyone's pro rata
-  (the queued shares' included until paid)
+  (the queued shares' included until paid); the round fee gives the stayers back the taker fee on the leaver's part
 overdue stop (OpenVaultStop._overdue)  — the head of the queue waited WITHDRAWAL_GRACE with shares unpaid and cannot
-  be paid now: its remaining shares at (P_out − c) beyond cash + free Core USDC, or P_out − c = 0; anyone stops the
-  vault; the distribution pays everyone, the locked shares as their holders'
+  be paid now: its remaining shares at P_out beyond cash + free Core USDC, or P_out = 0 (never for a fee); anyone
+  stops the vault; the distribution pays everyone, the locked shares as their holders'
 ```
 
 ### 4. Trading
