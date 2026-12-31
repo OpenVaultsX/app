@@ -35,20 +35,22 @@ Each line: what to do, then what should happen.
 
 **A public vault (every order checked on-chain)**
 
-3. Create vault → Public, pick up to 6 markets, for example HYPE-PERP, BTC-PERP and HYPE/USDC. Creation costs 0.0015
-   HYPE plus your first deposit.
-4. Activate it on the vault page. The share price starts at 1.00.
+3. Create vault → Public, pick markets, for example HYPE-PERP, BTC-PERP and HYPE/USDC (any number; a long list is
+   set up in a few transactions). Creation costs 0.0015 HYPE plus your first deposit.
+4. Start it (the create screen asks right after the creation; otherwise the vault page). Until then it is a draft and
+   takes no deposit. The share price starts at 1.00.
 5. Open the terminal from the vault page. Move some USDC to spot, buy HYPE spot, open a small HYPE perp long.
    - Positions lists spot tokens first, then perps.
    - Trade history shows Buy and Sell for spot, Open Long and Close Long for perps, with prices in dollars.
-6. Try an order larger than 3x the vault's value, or a limit price more than 1% from the oracle. The contract refuses
-   both.
+6. Try an order that takes the positions past the vault's exposure cap (3x with the form's balanced preset), or a
+   limit price outside the vault's price band (1% in that preset). The contract refuses both.
 
 **A depositor (use a second wallet)**
 
 7. Deposit into the vault. The platform fee is 0.01% of the deposit; shares are minted at the current share price.
 8. Withdraw right after depositing. The contract makes it wait about 10 blocks, then it goes through.
-9. Withdraw half. Half of every position is closed and the USDC arrives in the wallet.
+9. Withdraw half. What the vault's free USDC covers is paid at once; for the rest a closing round sells part of every
+   position, and the USDC arrives in the wallet in one or more payments, each at the share price of that moment.
 
 **Stop**
 
