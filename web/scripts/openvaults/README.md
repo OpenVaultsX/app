@@ -6,9 +6,12 @@ keystore the user unlocks. It needs Python 3.10+, Foundry on `PATH` and the forg
 `contracts/`: the ABIs, event topics and error names come from there, nothing is copied by hand). No other
 dependency.
 
-It is written for the vault model on `main` since 2026-12-30 ("Model A", docs/SECURITY_REVIEW.md): a withdrawal
-fixes its amount at the request, sends one closing round at the band its owner chose and is resolved once the closes
-have landed. The mainnet run (`web/scripts/mainnet-run/run_v3.py`, docs/MAINNET_RUN.md section 10) is written on it.
+It is written for the vault model on `main` since 2026-12-31 ("Swing pricing", docs/SECURITY_REVIEW.md;
+ARCHITECTURE.md section 3): a withdrawal burns its shares and fixes its amount at the request, the shares at the exit
+price less a closing charge on its share of every market at that market's band, and is paid exactly that, in request
+order, from the vault's cash; when the queue is short of cash, any call sends a closing round for the shortfall's
+fraction of every position. The mainnet run (`web/scripts/mainnet-run/run_v3.py`, docs/MAINNET_RUN.md section 10) is
+written on it.
 
 ## Units
 
@@ -28,9 +31,9 @@ vault = platform.vault("0x...")
 print(to_usd(vault.nav()), to_shares(vault.share_price()))
 quote = vault.quote()                             # Quote(deposit, withdrawal), 1e18 per USDC
 print(vault.leader(), vault.leader_referrer(), vault.stopped())
-print(vault.total_owed(), vault.pending_burned(), vault.open_round())
-for w in vault.unresolved():                      # withdrawal records whose closes are out or waiting
-    print(w.id, w.owner, to_usd(w.assets), w.max_slippage_bps, w.sent_block, w.waiting)
+print(vault.total_owed(), vault.free_cash(), vault.shortfall(), vault.last_round_block())
+for w in vault.owed():                            # withdrawal records not paid yet, in payment order
+    print(w.id, w.owner, to_usd(w.assets), w.cum_assets)
 ```
 
 `Deployments.load()` reads the platform's addresses (factory, implementation, FeeRouter, VaultAccountFactory, the
@@ -46,6 +49,8 @@ markets = load_markets("web/scripts/mainnet-run/markets_v3.json")
 hype = markets["HYPE/USDC"]
 print(vault.position(hype))                       # Position(market, lots, wei, hold)
 oracle, spot_mid = Pricer(platform.core).prices(hype)   # 1e8 × the human price
+print(vault.close_bps(hype), vault.charge_rate(hype))   # the market's closing band; band + taker fee + close fee (bps)
+print(vault.core_value(markets.values()), vault.core_free(), vault.locked(markets.values()))   # C, the free Core USDC, C − free
 ```
 
 ## Act as a participant
@@ -60,8 +65,8 @@ from openvaults import Account, Band, Participant, Side, usd
 me = Participant(platform, Account.named("my-key", password_file="/path/to/password"))
 
 me.deposit(vault, usd(50))                        # approves and deposits; code=referral_key("friend") binds a referrer
-payout = me.withdraw(vault, usd(20))              # withdraws at the Auto band, then processWithdrawal until paid
-print(payout.request.charge, payout.resolution, payout.received, payout.as_quoted)
+payout = me.withdraw(vault, usd(20))              # withdraws, then processWithdrawal until paid
+print(payout.request.charge, payout.received, payout.as_quoted, payout.rounds, payout.calls)
 fill = me.trade(vault, hype, Side.BUY, 11)        # a market order worth 11 USD, waited for: Fill(filled, size, fee, ...)
 resting = me.rest(vault, hype, Side.BUY, 11, cloid=1)   # a GTC 1.5% under the oracle; cancel with me.cancel(vault, hype, 1)
 print(fill.filled, fill.size, fill.fee)           # the trading fee the leader paid, as PlatformTradeFeePaid said
@@ -70,34 +75,46 @@ print(me.order_refused(vault, me.order(vault, hype, Side.BUY, 1000)))   # the co
 
 ### Withdrawals
 
-`withdraw(shares, minAssets, maxSlippageBps, markets)`: the band of the closes is `Band.AUTO` (the site's rule: the
-worst market's book impact × 1.5 + 5 bps, from the info API's books; 1% when a book cannot be read; 10 bps with no
-position to close), `Band.NARROWEST` (10 bps), `Band.WIDEST` (500 bps) or a number of bps. The fixed closing charge
-is `(band + taker fee + the vault's close fee) × the share of the positions`, kept by the vault; what is owed is fixed at
-the request (`Request`, from `Withdrawn`). `markets` is left empty for a public vault; an Agent-mode vault lists the
-perps its closes should take, which the client sorts and checks as the contract does (at most 10, perps only).
+`withdraw(shares, minAssets, markets)`: the shares are burned and the amount fixed at once: `gross = shares × P_out`
+less the closing charge, `Σ_m slice_m × (closeBps_m + takerFeeBps + closeFeeBps)` over every market the vault holds,
+where `slice_m` is the withdrawer's share of the position or balance and `closeBps_m` the market's closing band
+(`VaultFactory.closeBps(asset)`, the platform's default of 50 bps unless the owner set one for the market). The
+charge is kept by the vault; nothing about the withdrawal changes afterwards but `paid` (`Withdrawn`, `Request`).
+`markets` is left empty for a public vault; an Agent-mode vault lists the perps its closing rounds should take, which
+the client sorts and checks as the contract does (at most 10, perps only). `minAssets` defaults to `Vault.least_for`.
+
+`Vault.slices(markets, burned, supply, block)` prices a withdrawal's share of every market as `CoreValuation.exitQuote`
+does (a perp's `floor(size × burned / supply)` lots at the raw price its close is banded from, a tracked token's share
+of its value at the oracle), and `Vault.exit_of(slices, burned, price)` is `VaultMath.exit` on them: a run checks a
+`Withdrawn` event against the chain's state with these two.
+
+Payment is in request order from the vault's USDC on HyperEVM: at once when it holds enough, otherwise after any
+`processWithdrawal`, which asks HyperCore for the free USDC the queue needs (it lands a block later) and, when the queue
+is short of it (`totalOwed > free cash`, `Vault.shortfall`) and `coreCreditBlocks` have passed since the last one
+(`lastRoundBlock`), sends a closing round: reduce-only IOCs for `fraction = min(shortfall / (C − free Core USDC), 1)`
+of every position and balance, each within its market's band, a slice under 10 USD grown to it (`ClosingRound`,
+`Round`; `Vault.expected_fraction` gives the fraction from the chain's state, `Vault.round_fraction` is the formula).
+No payout depends on what a round filled: a round that does not fill leaves the queue short, and the next window's
+round closes again.
 
 `me.withdraw` is `request_withdrawal` followed by `settle`: `settle` calls `processWithdrawal` until the request is
-paid, sending a round that waits for the one ahead, resolving one whose closes landed `coreCreditBlocks` ago, and
-letting the USDC asked from HyperCore land. It returns a `Payout` with the `Request`, the `Resolution`
-(`WithdrawalResolved`: `filled_bps`, `assets`, `shares_returned`, `reason` as `Resolved.FULL`, `UNFILLED` or
-`STOPPED`), what arrived and how many calls it took. A request whose closes did not fill within its band resolves
-cancelled: nothing paid, every share back, nothing charged. Two requests settle together:
+paid, waiting while a round's closes land. It returns a `Payout` with the `Request`, the `Payment` (`WithdrawalPaid`:
+the amount, the block, the log's place in it), what arrived, every `Round` seen and how many calls it took. Two
+requests settle together, and are paid in request order:
 
 ```python
 first = d1.request_withdrawal(vault, usd(25))
-second = d2.request_withdrawal(vault, usd(20))   # accepted at once; its closes wait for the first to resolve
+second = d2.request_withdrawal(vault, usd(20))   # accepted at once; paid after the first
 p1, p2 = d1.settle(vault, [first, second])
+assert p1.as_quoted and p2.as_quoted and (p1.payment.block, p1.payment.index) < (p2.payment.block, p2.payment.index)
 ```
 
 An opening order that would use margin the queue is owed reverts `QueueOwed`; closing orders are never refused for
-the queue (`me.order_refused` shows a revert without sending). The review-11 build also refused the leader's orders on
-a market whose close was out and unread (`MarketBusy`); the follow-up lets the leader trade and attributes fills to
-the leaver first, so a run treats that refusal as a property of the platform it finds, not as a rule.
+the queue, and no market is held while a round is out on it (`me.order_refused` shows a revert without sending).
 
 `Platform.on_fill`, `Platform.on_request` and `Platform.on_payout` are hooks a script can set to check every fill,
 request and payout in one place; `Platform.roles` names the addresses `Vault.holders()` reports by, and
-`Platform.markets` (by order asset id) is how the Auto band finds a vault's positions when a call names no markets.
+`Platform.markets` (by order asset id) the markets a run knows.
 
 Creating a vault, the referral router and the profile registry:
 

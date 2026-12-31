@@ -28,40 +28,45 @@ class Core:
     def __init__(self, chain: Chain, info_url: str = MAINNET_INFO) -> None:
         self.chain, self.info_url = chain, info_url
 
-    def _one(self, number: int, *args: int | str) -> list[int]:
-        got = self.chain.read([precompile(number, *args)])[0]
+    def _one(self, number: int, *args: int | str, block: str = "latest") -> list[int]:
+        got = self.chain.read([precompile(number, *args)], block)[0]
         if got is None:
             raise ChainError(f"precompile {number:#x} failed for {args}")
         return got
 
-    def mark_px(self, perp: int) -> int:
-        return self._one(_MARK, perp)[0]
+    def mark_px(self, perp: int, block: str = "latest") -> int:
+        return self._one(_MARK, perp, block=block)[0]
 
-    def oracle_px(self, perp: int) -> int:
-        return self._one(_ORACLE, perp)[0]
+    def oracle_px(self, perp: int, block: str = "latest") -> int:
+        return self._one(_ORACLE, perp, block=block)[0]
 
-    def spot_px(self, pair: int) -> int:
-        return self._one(_SPOT_PX, pair)[0]
+    def spot_px(self, pair: int, block: str = "latest") -> int:
+        return self._one(_SPOT_PX, pair, block=block)[0]
 
-    def position(self, user: str, perp: int) -> int:
+    def position(self, user: str, perp: int, block: str = "latest") -> int:
         """Signed size in lots."""
-        return signed(self._one(_POSITION, user, perp)[0])
+        return signed(self._one(_POSITION, user, perp, block=block)[0])
 
-    def spot_balance(self, user: str, token: int) -> tuple[int, int]:
+    def leverage(self, user: str, perp: int) -> int:
+        """The leverage HyperCore margins `user`'s position on `perp` at (the position precompile's fourth word)."""
+        return self._one(_POSITION, user, perp)[3]
+
+    def spot_balance(self, user: str, token: int, block: str = "latest") -> tuple[int, int]:
         """(total, hold) in the token's wei units (USDC: 1e8)."""
-        got = self._one(_SPOT_BALANCE, user, token)
+        got = self._one(_SPOT_BALANCE, user, token, block=block)
         return got[0], got[1]
 
     def spot_usdc(self, user: str) -> int:
         """Spot USDC with 6 decimals."""
         return self.spot_balance(user, USDC_TOKEN)[0] // 100
 
-    def withdrawable(self, user: str) -> int:
-        return self._one(_WITHDRAWABLE, user)[0]
+    def withdrawable(self, user: str, block: str = "latest") -> int:
+        """USDC (6 decimals) the perp account can send away now."""
+        return self._one(_WITHDRAWABLE, user, block=block)[0]
 
-    def margin_summary(self, dex: int, user: str) -> tuple[int, int, int]:
+    def margin_summary(self, dex: int, user: str, block: str = "latest") -> tuple[int, int, int]:
         """(account value, margin used, notional) of a perp dex, 6 decimals."""
-        got = self._one(_MARGIN, dex, user)
+        got = self._one(_MARGIN, dex, user, block=block)
         return signed(got[0]), got[1], got[2]
 
     # ---- the info API

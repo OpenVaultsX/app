@@ -40,7 +40,11 @@ class Factory:
 
     def tunables(self) -> Tunables:
         w = self.chain.call(self.address, abi.signature(C, "tunables"))
-        return Tunables(*w[:5])
+        return Tunables(*w[:6])
+
+    def close_bps(self, asset: int) -> int:
+        """The closing band of a market (`closeBps(asset)`): the owner's setting for it, else `tunables().close_bps`."""
+        return self._get("closeBps", asset)
 
     def referral_shares(self) -> ReferralShares:
         w = self.chain.call(self.address, abi.signature(C, "referralShares"))

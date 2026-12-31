@@ -10,12 +10,12 @@ from . import abi
 from .chain import USDC, Account, Chain, ChainError, Receipt, cast, events, signed, word
 from .core import Core
 from .markets import Pricer
-from .types import (MAX_WITHDRAW_MARKETS, Market, MarketKind, Mode, Order, Position, Quote, Request, Resolution, Resolved, TradeFee,
-                    Tunables, Withdrawal)
+from .types import (FRACTION_ONE, MAX_CLOSE_BPS, MAX_WITHDRAW_MARKETS, Market, MarketKind, Mode, Order, Payment, Position, Quote, Request,
+                    Round, Slice, TradeFee, Tunables, Withdrawal)
 from .units import BPS, SHARE, usd
 
 C = "OpenVault"
-WITHDRAWAL_WORDS = 14  # the fields of the `Withdrawal` struct, in order
+WITHDRAWAL_WORDS = 7  # the fields of the `Withdrawal` struct, in order
 
 
 class Vault:
@@ -80,25 +80,106 @@ class Vault:
         """USDC owed to withdrawals not paid yet."""
         return self._get("totalOwed")
 
-    def pending_burned(self) -> int:
-        """Shares burned by withdrawals not resolved yet (counted on the supply's side of the leader-share checks)."""
-        return self._get("pendingBurned")
+    def last_round_block(self) -> int:
+        """`lastRoundBlock`: the block the last closing round went out in full; the next one waits `coreCreditBlocks`
+        after it (the last one's orders are landing and the shortfall they leave is not known yet)."""
+        return self._get("lastRoundBlock")
 
     def open_round(self) -> tuple[int, int, int]:
-        """`openRound()`: (withdrawal id + 1 of the strict closing round partly out, or 0; perps walked; tokens
-        walked). Only a vault holding more than 8 assets ever has one."""
+        """`openRound()`: (the fraction of every position the strict closing round partly out closes, FRACTION_ONE =
+        all, 0 for none; active perps walked; tokens walked). Only a vault holding more than 8 assets ever has one."""
         w = self._call("openRound")
         return w[0], w[1], w[2]
 
+    def _lists(self, block: str = "latest") -> tuple[list[int], list[int], list[tuple[int, int, int, int, int]], list[int]]:
+        """`lists()`: (the public vault's market list, its perp dexes, the tracked spot tokens as (token, spot index,
+        oracle perp + 1, size decimals, wei decimals), the HyperCore vaults)."""
+        w = self._call("lists", block=block)
+
+        def array(i: int, width: int = 1) -> list:
+            at = w[i] // 32
+            n = w[at]
+            items = w[at + 1:at + 1 + n * width]
+            return items if width == 1 else [tuple(items[k:k + width]) for k in range(0, len(items), width)]
+
+        return array(0), array(1), array(2, 5), array(3)
+
     def listed_assets(self) -> list[int]:
         """A public vault's market list (`lists()`'s first array): the order asset ids it may trade."""
-        w = self._call("lists")
-        at = w[0] // 32
-        return w[at + 1:at + 1 + w[at]]
+        return self._lists()[0]
+
+    def perp_dexes(self, block: str = "latest") -> list[int]:
+        """The perp dexes the NAV counts (the main one and the HIP-3 dexes added by trading)."""
+        return self._lists(block)[1]
+
+    def tracked_spots(self, block: str = "latest") -> list[tuple[int, int, int, int, int]]:
+        """The spot tokens the NAV counts and the closing rounds sell: (token, spot index, oracle perp + 1, size
+        decimals, wei decimals)."""
+        return self._lists(block)[2]
 
     def idle(self) -> int:
         """USDC on HyperEVM nobody is owed (`idleAssets()`)."""
         return self._get("idleAssets")
+
+    # ---- the queue's cash (what decides whether a closing round is due, and its size)
+
+    def cash(self, block: str = "latest") -> int:
+        """E − R: the vault's USDC on HyperEVM less what is held for owners the USDC contract refused and what the
+        distribution set aside (`OpenVaultBase._cash`)."""
+        balance = self.chain.get(USDC, "balanceOf(address)", self.address, block=block)
+        reserved = self._get("totalUnclaimed", block=block) + self._get("distributionOwed", block=block)
+        return max(balance - reserved, 0)
+
+    def core_free(self, block: str = "latest") -> int:
+        """Free USDC on HyperCore (6 decimals): spot USDC not held by resting orders plus the withdrawable perp
+        margin (`_coreFree`): what a funds request can bring to HyperEVM."""
+        total, hold = self.core.spot_balance(self.address, 0, block=block)
+        return max(total - hold, 0) // 100 + self.core.withdrawable(self.address, block=block)
+
+    def free_cash(self, block: str = "latest") -> int:
+        """`_freeCash`: what can pay withdrawals now or within a block: the cash on HyperEVM and the free USDC on
+        HyperCore (USDC on its way to HyperCore in this very block, counted by the contract, is left out: a call that
+        reads this is never in the block of a deposit)."""
+        return self.cash(block) + self.core_free(block)
+
+    def core_value(self, markets: Iterable[Market], block: str = "latest") -> int:
+        """C, the HyperCore account at the mark (`CoreValuation.coreValue`, 6 decimals): spot USDC, every perp dex's
+        account value, the tracked tokens at their oracles (`markets` names the spot pairs they are traded on)."""
+        total = self.core.spot_balance(self.address, 0, block=block)[0] // 100
+        for dex in self.perp_dexes(block):
+            total += self.core.margin_summary(dex, self.address, block=block)[0]
+        by_token = {m.token: m for m in markets if m.kind is MarketKind.SPOT}
+        for token, _spot_index, _oracle, _sz, _wei in self.tracked_spots(block):
+            m = by_token.get(token)
+            if m is None:
+                raise ChainError(f"the vault tracks token {token}, which none of the markets given is traded on")
+            total += self.token_value(m, block=block)[0]
+        return total
+
+    def shortfall(self, block: str = "latest") -> int:
+        """What the queue is short: USDC owed beyond the free cash (0 when the free cash covers it); a closing round is
+        due when it is not 0 and the credit window since `lastRoundBlock` has passed."""
+        return max(self.total_owed_at(block) - self.free_cash(block), 0)
+
+    def total_owed_at(self, block: str = "latest") -> int:
+        return self._get("totalOwed", block=block)
+
+    def locked(self, markets: Iterable[Market], block: str = "latest") -> int:
+        """C − free Core USDC: what closing every position and balance would free."""
+        return self.core_value(markets, block) - self.core_free(block)
+
+    @staticmethod
+    def round_fraction(shortfall: int, locked: int) -> int:
+        """`VaultMath.roundFraction`: the fraction (FRACTION_ONE = all) of every position a closing round closes."""
+        if locked <= 0:
+            return 0
+        return min(shortfall * FRACTION_ONE // locked, FRACTION_ONE)
+
+    def expected_fraction(self, markets: Iterable[Market], block: str = "latest") -> tuple[int, int, int]:
+        """(the fraction a closing round sent from the state at `block` would close, the shortfall, what is locked),
+        from the chain alone: `min(shortfall / (C − free Core USDC), 1)`."""
+        short, lock = self.shortfall(block), self.locked(markets, block)
+        return self.round_fraction(short, lock), short, lock
 
     def price_band_bps(self) -> int:
         return self._get("priceBandBps")
@@ -127,20 +208,26 @@ class Vault:
 
     def tunables(self) -> Tunables:
         w = self.chain.call(self.factory(), abi.signature("VaultFactory", "tunables"))
-        return Tunables(*w[:5])
+        return Tunables(*w[:6])
 
     def credit_blocks(self) -> int:
-        """`coreCreditBlocks`: how long a HyperCore action may take to show; a closing round resolves after it."""
+        """`coreCreditBlocks`: how long a HyperCore action may take to show; one closing round per window."""
         return self.tunables().core_credit_blocks
 
-    def charge_bps(self, band_bps: int) -> int:
-        """The rate of the fixed closing charge for a withdrawal at `band_bps`: the band, the platform's taker fee and
-        the vault's close fee."""
-        return band_bps + self.tunables().taker_fee_bps + self.close_fee_bps()
+    def close_bps(self, market: Market) -> int:
+        """The market's closing band (`VaultFactory.closeBps(asset)`): the price band of a closing round's orders on
+        it and the slippage part of a withdrawal's charge on its share of it; the platform's default unless the owner
+        set one for the market."""
+        return self.chain.get(self.factory(), abi.signature("VaultFactory", "closeBps"), market.asset)
+
+    def charge_rate(self, market: Market) -> int:
+        """The rate (bps) of the fixed closing charge on a withdrawal's share of `market`: its closing band, the
+        platform's taker fee and the vault's close fee."""
+        return self.close_bps(market) + self.tunables().taker_fee_bps + self.close_fee_bps()
 
     @staticmethod
     def _withdrawal(id_: int, w: Sequence[int]) -> Withdrawal:
-        return Withdrawal(id_, f"0x{w[0]:040x}", w[1], bool(w[2]), bool(w[3]), bool(w[4]), w[5], w[6], w[7], w[8], w[9], w[10], w[11], w[12], w[13])
+        return Withdrawal(id_, f"0x{w[0]:040x}", w[1], bool(w[2]), w[3], w[4], w[5], w[6])
 
     def withdrawal(self, id_: int) -> Withdrawal:
         return self._withdrawal(id_, self._call("withdrawal", id_))
@@ -153,11 +240,8 @@ class Vault:
         return [self._withdrawal(i, w) for i, w in enumerate(rows) if w]
 
     def owed(self) -> list[Withdrawal]:
-        """The withdrawal records not paid yet."""
+        """The withdrawal records not paid yet, in payment order."""
         return [w for w in self.withdrawals() if not w.paid]
-
-    def unresolved(self) -> list[Withdrawal]:
-        return [w for w in self.withdrawals() if not w.resolved]
 
     def active_market(self, market: Market) -> tuple[bool, int, int]:
         """`activeMarkets(asset)`'s state: (active, resting orders counted, block of the last order)."""
@@ -169,12 +253,12 @@ class Vault:
         w = self._call("cloidPlaced", cloid)
         return w[0], w[1]
 
-    def position(self, market: Market) -> Position:
+    def position(self, market: Market, block: str = "latest") -> Position:
         """What the vault holds on `market`: a perp's lots, or a spot token's balance."""
         if market.kind is MarketKind.SPOT:
-            total, hold = self.core.spot_balance(self.address, market.token)
+            total, hold = self.core.spot_balance(self.address, market.token, block=block)
             return Position(market, total // market.lot_wei, total, hold)
-        return Position(market, self.core.position(self.address, market.perp_index))
+        return Position(market, self.core.position(self.address, market.perp_index, block=block))
 
     def positions(self, markets: Iterable[Market]) -> list[Position]:
         return [p for p in (self.position(m) for m in markets) if p.is_open]
@@ -186,11 +270,47 @@ class Vault:
         """Account value of a perp dex (6 decimals)."""
         return self.core.margin_summary(dex, self.address)[0]
 
-    def token_value(self, market: Market, oracle_e8: int | None = None) -> tuple[int, int]:
-        """(value of the whole balance, value of its whole lots) of a spot token at its oracle, 6 decimals."""
-        oracle_e8 = oracle_e8 if oracle_e8 is not None else self.pricer.prices(market)[0]
-        p = self.position(market)
+    def token_value(self, market: Market, oracle_e8: int | None = None, block: str = "latest") -> tuple[int, int]:
+        """(value of the whole balance, value of its whole lots) of a spot token at its oracle, 6 decimals
+        (`CoreValuation.spotValue`)."""
+        oracle_e8 = oracle_e8 if oracle_e8 is not None else self.pricer.prices(market, block)[0]
+        p = self.position(market, block)
         return p.wei * oracle_e8 // 10 ** (market.wei_decimals + 2), p.lots * oracle_e8 // 10 ** (market.sz_decimals + 2)
+
+    def slices(self, markets: Iterable[Market], burned: int, supply: int, block: str = "latest") -> list[Slice]:
+        """A withdrawal's share of every position and balance as `CoreValuation.exitQuote` prices it for a public
+        vault, one slice per market with its closing band: a perp's `floor(size × burned / supply)` lots at the raw
+        price its close is banded from (min of mark and oracle for a short, max for a long), a tracked token's
+        `floor(value × burned / supply)`. Slices under 10 USD included (charged, not sent). Markets the vault holds
+        nothing on give no slice."""
+        out = []
+        tracked = {t[0] for t in self.tracked_spots(block)}
+        for m in markets:
+            if m.kind is MarketKind.SPOT:
+                if m.token not in tracked:
+                    continue
+                value = self.token_value(m, block=block)[0]
+                if value:
+                    out.append(Slice(m, value * burned // supply, self.close_bps(m)))
+                continue
+            lots = self.core.position(self.address, m.perp_index, block=block)
+            if lots == 0:
+                continue
+            oracle, mark = self.core.oracle_px(m.perp_index, block=block), self.core.mark_px(m.perp_index, block=block)
+            px = min(oracle, mark) if lots < 0 else max(oracle, mark)
+            out.append(Slice(m, abs(lots) * burned // supply * px, self.close_bps(m)))
+        return out
+
+    def exit_of(self, slices: Sequence[Slice], burned: int, price: int) -> tuple[int, int, int, int]:
+        """`VaultMath.exit`: (gross, closeNotional, charge, paid) of a withdrawal burning `burned` shares at exit
+        `price` with these slices: the charge is the sum over the slices of notional × (band + taker fee + close fee)
+        / BPS, at most the gross."""
+        t = self.tunables()
+        fee = self.close_fee_bps()
+        gross = burned * price // 10**30
+        notional = sum(s.notional for s in slices)
+        charge = min(sum(s.charge(t.taker_fee_bps, fee) for s in slices), gross)
+        return gross, notional, charge, gross - charge
 
     def dust(self, market: Market) -> int:
         """USD (6 decimals) of a token balance no sale can take: all of it when its whole lots are under 10 USD, else the
@@ -221,10 +341,9 @@ class Vault:
 
     def floor_deposit(self, leader: str) -> tuple[int, int]:
         """The largest deposit (USDC) that keeps `leader` at or above the vault's minimum leader share, and the shares
-        it buys when no fee comes off (shares = deposit × supply / NAV). The shares of unresolved withdrawals count
-        on the supply's side, as the contract counts them."""
+        it buys when no fee comes off (shares = deposit × supply / NAV)."""
         s, l, n = self.supply(), self.balance_of(leader), self.nav()
-        most = l * BPS // self.min_leader_share_bps() - s - self.pending_burned()
+        most = l * BPS // self.min_leader_share_bps() - s
         d = most * n // s
         while d * s // n > most:
             d -= 1
@@ -232,7 +351,7 @@ class Vault:
 
     def leader_free_shares(self, leader: str) -> int:
         """The leader's shares above the vault's minimum leader share of the supply."""
-        return self.balance_of(leader) - -(-(self.supply() + self.pending_burned()) * self.min_leader_share_bps() // BPS)
+        return self.balance_of(leader) - -(-self.supply() * self.min_leader_share_bps() // BPS)
 
     def leader_share_bps(self, leader: str) -> float:
         return self.balance_of(leader) * BPS / self.supply()
@@ -316,54 +435,74 @@ class Vault:
             raise ValueError(f"an Agent-mode withdrawal lists at most {MAX_WITHDRAW_MARKETS} markets, not {len(assets)}")
         return json.dumps(assets)
 
-    def withdraw(self, by: Account, shares: int, band_bps: int, min_assets: int | None = None, markets: Sequence[Market] = ()) -> Request:
-        """Burns `shares` with the closes banded at `band_bps`; returns what the request fixed. `min_assets` defaults
-        to the shares at the withdrawal price less the widest charge (5.5% of the share of the positions) and 1%."""
+    def withdraw(self, by: Account, shares: int, min_assets: int | None = None, markets: Sequence[Market] = ()) -> Request:
+        """`withdraw(shares, minAssets, markets)`: burns `shares` and fixes what they are owed; returns what the request
+        fixed, the closing round the call sent if the queue was short, and the payment if the vault's USDC on HyperEVM
+        covered it at once. `min_assets` defaults to `least_for`."""
         least = min_assets if min_assets is not None else self.least_for(shares)
-        receipt = self._send(by, "withdraw", shares, least, band_bps, self.market_list(self.mode(), markets))
+        receipt = self._send(by, "withdraw", shares, least, self.market_list(self.mode(), markets))
         return self.request_of(receipt)
 
     def least_for(self, shares: int) -> int:
         """A `minAssets` that only a moved price trips: the shares at the withdrawal price, less 1% and less the
-        widest closing charge the request could fix (the widest band plus the fees on the whole NAV's share)."""
+        widest closing charge the request could fix (the widest band plus the fees on the whole share)."""
         gross = shares * self.quote().withdrawal // 10**30
-        return max(0, gross * 99 // 100 - gross * self.charge_bps(500) // BPS)
+        widest = MAX_CLOSE_BPS + self.tunables().taker_fee_bps + self.close_fee_bps()
+        return max(0, gross * 99 // 100 - gross * widest // BPS)
 
     def request_of(self, receipt: Receipt) -> Request:
-        """The `Withdrawn` of a receipt with the `PositionsReduced` of the same call, if any."""
+        """The `Withdrawn` of a receipt with the `ClosingRound` and the `WithdrawalPaid` of the same call, if any."""
         w = events(receipt, C, "Withdrawn", self.address)[0]
-        sent = [e for e in events(receipt, C, "PositionsReduced", self.address) if int(e["id"]) == int(w["id"])]
+        payment = next((p for p in self.payments_of(receipt) if p.id == int(w["id"])), None)
         return Request(int(w["id"]), str(w["user"]), int(w["shares"]), int(w["assets"]), int(w["closeNotional"]), int(w["closeFee"]), int(w["price"]),
-                       self.withdrawal(int(w["id"])).max_slippage_bps, receipt, sum(int(e["closedNotional"]) for e in sent), any(bool(e["done"]) for e in sent))
+                       receipt, tuple(self.rounds_of(receipt)), payment)
 
-    def resolutions_of(self, receipt: Receipt) -> list[Resolution]:
-        return [Resolution(int(e["id"]), str(e["owner"]), int(e["filledBps"]), int(e["assets"]), int(e["sharesReturned"]), Resolved(int(e["reason"])),
-                           receipt.block, receipt.tx) for e in events(receipt, C, "WithdrawalResolved", self.address)]
+    def rounds_of(self, receipt: Receipt) -> list[Round]:
+        return [Round(str(e["caller"]), int(e["fraction"]), int(e["closedNotional"]), bool(e["done"]), receipt.block, receipt.tx)
+                for e in events(receipt, C, "ClosingRound", self.address)]
+
+    def payments_of(self, receipt: Receipt) -> list[Payment]:
+        """The `WithdrawalPaid` of a receipt, in the order they went out."""
+        topic = abi.topic(C, "WithdrawalPaid")
+        out = []
+        for log in receipt.logs:
+            if log["topics"][0] == topic and log["address"].lower() == self.address.lower():
+                e = abi.decode_event(C, "WithdrawalPaid", log)
+                out.append(Payment(int(e["id"]), str(e["user"]), int(e["assets"]), receipt.block, receipt.tx, int(log["logIndex"], 16)))
+        return out
 
     def process_withdrawal(self, by: Account, id_: int) -> Receipt:
         return self._send(by, "processWithdrawal", id_)
 
-    def settle(self, by: Account, ids: Iterable[int], calls: int = 30) -> tuple[int, dict[int, Resolution]]:
-        """`processWithdrawal` until every withdrawal of `ids` is paid: a round that waits for the one ahead is sent,
-        one whose closes are out is resolved once `coreCreditBlocks` have passed, and the USDC HyperCore is asked for
-        lands a block later. Returns (calls made, the resolutions seen by id)."""
-        made, seen = 0, dict[int, Resolution]()
+    def settle(self, by: Account, ids: Iterable[int], calls: int = 30) -> tuple[int, list[Round], dict[int, Payment]]:
+        """`processWithdrawal` until every withdrawal of `ids` is paid: each call pays what the USDC on HyperEVM
+        covers, in request order; sends a closing round when the queue is short and the credit window since the last
+        one has passed; and asks HyperCore for the free USDC the queue needs, which lands a block later. While a
+        round's closes are landing the next call waits until they freed what the queue is short of, or until the
+        window has passed (then the call sends the next round). Returns (calls made, the rounds seen, the payments
+        seen by id)."""
+        made, rounds, seen = 0, list[Round](), dict[int, Payment]()
         wanted = set(ids)
         credit = self.credit_blocks()
         for _ in range(calls):
             records = self.withdrawals()
             if all(records[i].paid for i in wanted):
-                break
-            head = next((w for w in records if not w.resolved), None)
-            if head and head.sent_block and self.chain.block_number() <= head.sent_block + credit:
-                self.chain.wait_blocks(head.sent_block + credit + 1 - self.chain.block_number())
+                return made, rounds, seen
+            last = self.last_round_block()
+            if last and self.chain.block_number() <= last + credit and self.shortfall():
+                while self.chain.block_number() <= last + credit and self.shortfall():
+                    time.sleep(2)
             else:
                 time.sleep(2)  # the USDC asked from HyperCore lands a block later
-            receipt = self.process_withdrawal(by, min(i for i in wanted if not records[i].paid))
+            receipt = self.process_withdrawal(by, max(i for i in wanted if not records[i].paid))
             made += 1
-            for r in self.resolutions_of(receipt):
-                seen[r.id] = r
-        return made, seen
+            rounds.extend(self.rounds_of(receipt))
+            for p in self.payments_of(receipt):
+                seen[p.id] = p
+        if not all(w.paid for w in self.withdrawals() if w.id in wanted):
+            raise ChainError(f"withdrawals {sorted(wanted)} are not all paid after {made} processWithdrawal calls: {len(rounds)} rounds, "
+                             f"owed {self.total_owed() / 10**6:.6f}, free cash {self.free_cash() / 10**6:.6f}")
+        return made, rounds, seen
 
     def place_order(self, by: Account, order: Order) -> Receipt:
         return self._send(by, "placeOrder", order.market.asset, str(order.side.is_buy).lower(), order.price, order.size_e8,

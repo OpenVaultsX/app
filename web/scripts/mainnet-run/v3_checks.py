@@ -11,7 +11,7 @@ import subprocess
 import sys
 from dataclasses import dataclass
 
-from openvaults import ChainError, Fill, Market, MarketKind, Side, Vault, VaultParams
+from openvaults import ChainError, Fill, Market, MarketKind, Round, Side, Vault, VaultParams
 from openvaults.core import HYPE_TOKEN
 from openvaults.units import BPS, HYPE, SHARE, U, Hype, Usd, to_hype, to_shares, to_usd, usd
 
@@ -25,8 +25,67 @@ HEADLINE = "Platform test run: a scripted check of the deployed factory, not a v
 
 
 def local_model(*args: object) -> None:
-    """A command of local.py's HyperCore model (the depth of a book, for partial fills)."""
+    """A command of local.py's HyperCore model (`spread`, `depth`)."""
     subprocess.run([sys.executable, os.path.join(HERE, "local.py"), *map(str, args)], check=True)
+
+
+# ---------------------------------------------------------------- the queue's cash
+
+
+def lock_free_cash(run: Run, vault: Vault, token: Market, keep: int) -> int:
+    """The leader buys `token` with the vault's free USDC on HyperCore down to about `keep` (6 decimals), so that a
+    withdrawal over that is short of cash and needs a closing round (a spot balance is locked whole; a perp at
+    HyperCore's leverage locks only its margin). Nothing when the excess is under the exchange minimum. Returns the
+    free cash left."""
+    leader = run.leader
+    free = vault.free_cash()
+    excess = free - keep - 2 * U  # the taker fee and the limit's room
+    if excess >= usd(11):
+        order = leader.order(vault, token, Side.BUY, to_usd(excess), pct=0.5)  # close to the book: little USDC left over
+        leader.fund_spot(vault, order.notional + U)
+        bought = leader.place(vault, order)
+        run.expect(bought.filled, f"{token.name}: bought {Usd(excess)} of it to lock the vault's free cash", f"{vault.position(token)}")
+    left = vault.free_cash()
+    run.say(f"  free cash {Usd(left)} (HyperEVM {Usd(vault.cash())}, free on HyperCore {Usd(vault.core_free())}); "
+            f"HyperCore account {Usd(vault.core_value(run.vault_markets('B')))}")
+    return left
+
+
+def round_check(run: Run, vault: Vault, markets: list[Market], rounds: list[Round], before: dict[str, int], fraction_expected: tuple[int, int, int],
+                exact: bool) -> None:
+    """A closing round against the formula and the positions: its fraction is min(shortfall / (C − free Core USDC), 1)
+    from the chain's state (`fraction_expected`: fraction, shortfall, locked), within rounding (or within 3% when the
+    state could only be read before the request); no market fell by more than the fraction of what it held, but for a
+    slice under 10 USD grown to the minimum; the notional sent is the fraction of the positions, grown slices
+    included."""
+    if not rounds:
+        run.expect(False, "a closing round went out")
+        return
+    first = rounds[0]
+    want, short, locked = fraction_expected
+    room = max(want // 1000, 10**12) if exact else want * 3 // 100 + 10**12
+    run.expect(abs(first.fraction - want) <= room, f"the round's fraction is min(shortfall / (C − free Core USDC), 1) from the chain's state{'' if exact else ' (within 3%: read before the request)'}",
+               f"{first.share * 100:.4f}% against {want / 10**16:.4f}% = {Usd(short)} / {Usd(locked)}")
+    run.expect(all(r.done for r in rounds), "every round walked the whole active set in one call", f"{len(rounds)} round(s)")
+    f = sum(r.fraction for r in rounds)  # several rounds (a second one after the window) close their fractions each
+    sent, allowed = 0, 0
+    for m in markets:
+        held = before.get(m.name, 0)
+        if not held:
+            continue
+        now = vault.position(m)
+        size_now = abs(now.lots) if m.kind is not MarketKind.SPOT else now.lots
+        closed = held - size_now
+        lot_usd = run.platform.pricer.lot_value(m)
+        slice_lots = held * f // 10**18
+        minimum = max(slice_lots, -(-usd(10) // max(int(lot_usd * U), 1)))  # a slice under 10 USD is grown to it
+        most = min(minimum + 1, held)
+        run.expect(0 <= closed <= most, f"{m.name}: fell by at most the fraction of what it held (or the 10 USD minimum)",
+                   f"{closed} of {held} lots, fraction {slice_lots}, minimum {minimum}")
+        allowed += most * lot_usd
+        sent += closed * lot_usd
+    run.expect(sum(r.closed_notional for r in rounds) <= usd(allowed) + usd(0.5), "the notional sent is at most the fraction of every position, grown slices included",
+               f"{Usd(sum(r.closed_notional for r in rounds))} of at most {allowed:.4f} USD")
 
 
 # ---------------------------------------------------------------- vaults
@@ -105,8 +164,15 @@ def buy_and_sell_back(run: Run, vault: Vault, m: Market, band_edge: bool = False
             if lots * run.platform.pricer.lot_value(m) < 10.2:
                 run.note(f"{m.name}: the whole lots left ({lots}) are under HyperCore's 10 USD minimum, not sold back")
             else:
-                sold = leader.place(vault, leader.order(vault, m, Side.SELL, lots=lots))
-                rec["orders"].append(order_json(sold))
+                # A balance the vault held already (the token that holds vault B's cash) is sold within the order cap.
+                cap_lots = max(1, int(max(vault.nav(), 0) * vault.max_order_notional_bps() // BPS * 0.9 / U / run.platform.pricer.lot_value(m)))
+                while lots > 0:
+                    sold = leader.place(vault, leader.order(vault, m, Side.SELL, lots=min(lots, cap_lots)))
+                    rec["orders"].append(order_json(sold))
+                    left = vault.position(m).lots
+                    if not sold.filled or left >= lots:
+                        break
+                    lots = left if left * run.platform.pricer.lot_value(m) >= 10.2 else 0
                 rec["closed"], rec["dustLeft"] = vault.position(m).lots < 1, to_usd(vault.token_value(m)[0])
                 run.market_result(rec["closed"], f"{m.name}: sold back, under one lot left", f"{rec['dustLeft']:.4f} USD left")
     else:
@@ -245,21 +311,23 @@ def budget(run: Run, give: dict[str, tuple[int, int]], seed: int, reserve_usdc: 
     spots = [s for s in snap["spots"] if s["pair"] not in run.skip]
     dust = sum((s["mid"] or s["oracleMid"]) / 10**s["szDecimals"] for s in spots)
     # Orders sent, USD: each spot pair bought and sold back (11 + 11), the three HIP-3 perps the same, BTC, ETH and SOL
-    # opened and closed (12 + 12), the dust step's four orders (19 + 10.5 + 11 + 20), the HYPE short and the BTC long
-    # (120 + 12), the withdrawals' closes (D1 40: 21; D1 25 and D2 20: 25; the 10-bps request 13 when it fills; the
-    # full exit up to 13), the stops (A: a HIP-3 long and two tokens, 34, closed by the stop; B: three longs, 36, and
-    # the rest of the short, about 60).
-    closes = 21 + 25 + 13 + 13
-    turnover = len(spots) * 22 + 3 * 22 + 3 * 24 + 60 + 132 + closes + 2 * 34 + 2 * 36 + 2 * 60
+    # opened and closed (12 + 12), the dust step's four orders (19 + 10.5 + 11 + 20), vault B's positions (the HYPE
+    # short 120, the BTC long 12, about 190 of a spot token so that the withdrawals are short of cash), the closing
+    # rounds (what the queue is short of, about 15 + 40 + 20 + 20 + 10, with slices under 10 USD grown to it: about
+    # 150), the leader's own reduce-only order (12), the stops (A: a HIP-3 long and two tokens, 34; B: three longs,
+    # 36, and what is left of B's positions, about 140).
+    closes = 150
+    turnover = len(spots) * 22 + 3 * 22 + 3 * 24 + 60 + 322 + closes + 12 + 34 + 34 + 36 + 140
     rows = (("HyperCore's fee for a new account", "two vaults, 1 USD each", 2.0),
             ("HYPE that stays on the vaults' HyperCore accounts", f"2 × ({to_hype(core_gas):g} HYPE less the account fee)", 2 * (to_hype(core_gas) * hype_usd - 1)),
             ("creation fees", f"2 × {to_hype(fee):g} HYPE, 75% to the platform (R's 25% comes back)", 2 * to_hype(fee) * hype_usd * 0.75),
             ("spot dust that cannot be sold back", f"up to one lot of each of {len(spots)} tokens (XMR2, HTAO, HYPE and UBTC are most of it)", dust),
-            ("trading fees and spread", f"about {turnover:.0f} USD of orders at about 0.2% (the taker fee is 4.5 bps; the spread and the band the rest)", turnover * 0.002),
-            ("closing charges", f"band + {run.platform.factory.tunables().taker_fee_bps} bps on about {closes} USD of closes; they stay with the holders, so W1 gets them back at the distribution", 0.0),
+            ("trading fees and spread", f"about {turnover:.0f} USD of orders at about 0.2% (the taker fee is 4.5 bps; the spread and the closing bands the rest)", turnover * 0.002),
+            ("closing charges", f"(each market's closing band, {run.platform.factory.tunables().close_bps} bps by default, + {run.platform.factory.tunables().taker_fee_bps} bps taker) "
+             "on the leavers' share of every position, about 300 USD of slices: about 1.7 USD, kept by the vault, so W1 gets it back at the distribution", 0.0),
             ("platform fees", "entry fees on D1's deposits, the trading fee's platform part", 0.05),
-            ("gas", "about 240 transactions, 0.1 gwei (the queue takes two or three processWithdrawal calls per withdrawal with closes)", 150e6 * 0.1e-9 * hype_usd),
-            ("price moves", "at most about 130 USD of perp positions (the HYPE short and the BTC long) open for minutes; the stops' 36 USD for a minute", 0.0))
+            ("gas", "about 260 transactions, 0.1 gwei (two or three processWithdrawal calls per withdrawal that needs a closing round)", 160e6 * 0.1e-9 * hype_usd),
+            ("price moves", "about 320 USD of positions in vault B (190 of a spot token, the HYPE short, the BTC long) open for some ten minutes; the stops' 36 USD for a minute", 0.0))
     b = Budget(seed + give_usdc + reserve_usdc, creation + give_hype + gas + reserve_hype, hype_usd, rows)
     run.record.meta["budget"] = b.to_json()
     return b

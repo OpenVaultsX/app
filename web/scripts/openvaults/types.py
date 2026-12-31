@@ -10,12 +10,14 @@ SPOT_ASSET_OFFSET = 10_000
 HIP3_ASSET_OFFSET = 100_000
 HIP3_DEX_ASSETS = 10_000
 
-# The withdrawal band's bounds (Constants.sol MIN_WITHDRAW_SLIPPAGE_BPS, EMERGENCY_PRICE_BAND_BPS) and the most perp
-# markets an Agent-mode withdrawal may list (MAX_WITHDRAW_MARKETS).
-MIN_BAND_BPS = 10
-MAX_BAND_BPS = 500
+# The bounds of a market's closing band (Constants.sol MIN_CLOSE_BPS, MAX_CLOSE_BPS: `VaultFactory.closeBps(asset)` is
+# within them), the most perp markets an Agent-mode withdrawal may list (MAX_WITHDRAW_MARKETS), and one as the fraction
+# of every position a closing round closes (FRACTION_ONE).
+MIN_CLOSE_BPS = 10
+MAX_CLOSE_BPS = 500
 MAX_WITHDRAW_MARKETS = 10
-# HyperCore refuses orders under 10 USD; a withdrawal's slice under it is charged but not sent (MIN_ORDER_USD).
+FRACTION_ONE = 10**18
+# HyperCore refuses orders under 10 USD; a round's slice under it is grown to it (MIN_ORDER_USD).
 MIN_ORDER_USD = 10 * 10**6
 
 
@@ -53,25 +55,6 @@ class FeeKind(IntEnum):
     CREATION = 0
     ENTRY = 1
     PERFORMANCE = 2
-
-
-class Band(Enum):
-    """How a withdrawer picks the band of their closes (`withdraw`'s `maxSlippageBps`): the site's Auto (what the
-    books would cost now, with room on top), the narrowest the contract takes (10 bps) or the widest (5%). A number
-    of bps does as well wherever a `Band` is taken."""
-
-    AUTO = "auto"
-    NARROWEST = "narrowest"
-    WIDEST = "widest"
-
-
-class Resolved(IntEnum):
-    """Why a withdrawal resolved as it did (`WithdrawalResolved.reason`): its closes filled in full, they did not fill
-    within its band (the unfilled part is cancelled), or the vault stopped before they landed."""
-
-    FULL = 0
-    UNFILLED = 1
-    STOPPED = 2
 
 
 class MarketKind(Enum):
@@ -221,44 +204,76 @@ class Position:
 
 @dataclass(frozen=True)
 class Withdrawal:
-    """A withdrawal record (`withdrawal(id)`): its amount is fixed at the request (shares burned at the exit price
-    less the fixed closing charge), its one closing round goes out at `max_slippage_bps`, and the next call once the
-    closes have landed resolves it (`resolved`): paid for the part that filled, the rest cancelled. `shares` and
-    `assets` are the request's until then, the kept part after."""
+    """A withdrawal record (`withdrawal(id)`): a fixed claim. Its shares were burned and its amount fixed at the
+    request (the shares at the exit price less the fixed closing charge on its share of the positions); it is paid in
+    request order from the vault's USDC on HyperEVM. Nothing about it changes afterwards but `paid`."""
 
     id: int
     owner: str
     requested_at: int
     paid: bool
-    resolved: bool
-    tried: bool
-    max_slippage_bps: int
-    sent_block: int
     shares: int
     price: int
     assets: int
-    cum_assets: int
-    fee_shares: int
-    close_num: int
-    close_den: int
+    cum_assets: int  # what this and every earlier withdrawal are owed together: payments go in this order
+
+
+@dataclass(frozen=True)
+class Slice:
+    """A withdrawal's share of one market, as `CoreValuation.exitQuote` prices it: the notional (USDC, 6 decimals) and
+    the market's closing band (`VaultFactory.closeBps`), so the charge on it is `notional × (band + taker fee + close
+    fee) / BPS`."""
+
+    market: Market
+    notional: int
+    band_bps: int
+
+    def charge(self, taker_bps: int, close_fee_bps: int) -> int:
+        return self.notional * (self.band_bps + taker_bps + close_fee_bps) // 10_000
+
+
+@dataclass(frozen=True)
+class Round:
+    """`ClosingRound`: the queue's closing round that went out in a call: reduce-only IOCs for `fraction`
+    (FRACTION_ONE = all) of every position and balance, the queue's shortfall over what closing everything would free,
+    `closed_notional` of them in this call (`done` once the whole active set was walked; a strict round over several
+    calls has one event per call)."""
+
+    caller: str
+    fraction: int
+    closed_notional: int
+    done: bool
+    block: int
+    tx: str
 
     @property
-    def closes(self) -> bool:
-        """Whether it has a closing round at all (a slice of its share reached the exchange minimum)."""
-        return self.close_den != 0
+    def share(self) -> float:
+        return self.fraction / FRACTION_ONE
 
-    @property
-    def waiting(self) -> bool:
-        """Whether its round has not gone out yet: it waits for an earlier withdrawal to resolve."""
-        return self.closes and not self.resolved and self.sent_block == 0
+    def __str__(self) -> str:
+        return f"round for {self.share * 100:.3f}% of every position, {self.closed_notional / 10**6:.4f} USD sent{'' if self.done else ' (more to walk)'}"
+
+
+@dataclass(frozen=True)
+class Payment:
+    """`WithdrawalPaid`: a withdrawal paid in full (after a stop, in part) with `assets` USDC, in `block` (`index` is the
+    log's place in the block: payments of one call go out in request order)."""
+
+    id: int
+    owner: str
+    assets: int
+    block: int
+    tx: str
+    index: int
 
 
 @dataclass(frozen=True)
 class Request:
     """What `withdraw` fixed, from its `Withdrawn` event: the shares burned (after the performance fee), what they
-    were worth at the exit price (`gross`), the notional of the withdrawer's share of every position (`close_notional`,
-    slices under 10 USD included), the fixed closing charge on it and what is owed (`assets` = gross − charge); and
-    what its closing round sent in the same call (`PositionsReduced`: `closed_notional`, `done`)."""
+    were worth at the exit price (`gross`), the notional of the withdrawer's share of every position and balance
+    (`close_notional`, slices under 10 USD included), the fixed closing charge on it and what is owed (`assets` =
+    gross − charge, paid exactly); the closing round the same call sent, if the queue was short (`rounds`), and the
+    payment, if the vault's USDC on HyperEVM covered it at once (`payment`)."""
 
     id: int
     owner: str
@@ -267,11 +282,10 @@ class Request:
     close_notional: int
     charge: int
     price: int
-    band_bps: int
     receipt: Receipt
-    closed_notional: int = 0
-    done: bool = False
-    usdc_before: int = 0  # the owner's USDC on HyperEVM before the request (a request may be paid in its own call)
+    rounds: tuple[Round, ...] = ()
+    payment: Payment | None = None
+    usdc_before: int = 0  # the owner's USDC on HyperEVM before the request
 
     @property
     def gross(self) -> int:
@@ -279,49 +293,20 @@ class Request:
 
     @property
     def sent(self) -> bool:
-        """Whether its closes went out in the request's own call."""
-        return self.done
-
-
-@dataclass(frozen=True)
-class Resolution:
-    """`WithdrawalResolved`: `filled_bps` of what the closes sent filled; `assets` is paid for that part, the rest is
-    cancelled and `shares_returned` (burned and fee shares) go back to the owner, uncharged."""
-
-    id: int
-    owner: str
-    filled_bps: int
-    assets: int
-    shares_returned: int
-    reason: Resolved
-    block: int
-    tx: str
-
-    @property
-    def filled(self) -> bool:
-        return self.filled_bps == 10_000
-
-    @property
-    def cancelled(self) -> bool:
-        return self.filled_bps == 0
-
-    @property
-    def partial(self) -> bool:
-        return 0 < self.filled_bps < 10_000
-
-    def __str__(self) -> str:
-        what = "filled in full" if self.filled else "cancelled, shares back" if self.cancelled else f"filled {self.filled_bps / 100:.2f}%"
-        return f"{what} ({self.reason.name.lower()})"
+        """Whether the request's own call sent a closing round."""
+        return bool(self.rounds)
 
 
 @dataclass(frozen=True)
 class Payout:
-    """A withdrawal from the request to the payment: what was fixed, how it resolved, what the withdrawer received on
-    HyperEVM and how many `processWithdrawal` calls it took (0: paid in the request's own call)."""
+    """A withdrawal from the request to the payment: what was fixed, what the withdrawer received on HyperEVM, the
+    payment's event, every closing round seen on the way (the request's own and those of the `processWithdrawal`
+    calls) and how many `processWithdrawal` calls it took (0: paid in the request's own call)."""
 
     request: Request
-    resolution: Resolution
     received: int
+    payment: Payment
+    rounds: tuple[Round, ...]
     calls: int
 
     @property
@@ -330,8 +315,11 @@ class Payout:
 
     @property
     def as_quoted(self) -> bool:
-        """Paid exactly what the request fixed: the closes filled in full."""
-        return self.resolution.filled and self.received == self.request.assets
+        """Paid exactly what the request fixed (the only outcome swing pricing has)."""
+        return self.received == self.request.assets == self.payment.assets
+
+    def __str__(self) -> str:
+        return f"{self.received / 10**6:.6f} USDC received for {self.request.assets / 10**6:.6f} owed, {len(self.rounds)} closing round(s), {self.calls} call(s)"
 
 
 @dataclass(frozen=True)
@@ -404,6 +392,7 @@ class Tunables:
     max_trader_ttl: int
     core_credit_blocks: int
     platform_trade_fee_bps: int
+    close_bps: int  # the closing band of a market the owner has not set one for (`VaultFactory.closeBps`)
 
 
 @dataclass(frozen=True)

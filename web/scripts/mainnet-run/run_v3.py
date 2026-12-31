@@ -24,7 +24,9 @@ fresh wallets whose keystores stay in ~/.openvaults-run-v3 (RUN_V3_HOME). The ru
 this script (git-ignored). Everything printed also goes to run_v3.log.
 
 The platform's addresses (factory, FeeRouter, VaultAccountFactory, routers, registry) are read from the deployments
-file alone; the script refuses a platform that is not the vault model it is written for (Model A, docs/SECURITY_REVIEW.md).
+file alone; the script refuses a platform that is not the vault model it is written for (swing pricing,
+docs/SECURITY_REVIEW.md: a withdrawal's amount fixed at the request with a charge per market, paid in order from cash,
+closing rounds sized on the queue's shortfall).
 """
 from __future__ import annotations
 
@@ -37,7 +39,7 @@ from typing import Any
 
 sys.path.insert(0, os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")))
 
-from openvaults import MIN_ORDER_USD, Band, ChainError, Market, MarketKind, Mode, Payout, Resolved, Side, Vault, VaultParams, hype, usd  # noqa: E402
+from openvaults import ChainError, Market, MarketKind, Mode, Payout, Request, Side, Vault, VaultParams, hype, usd  # noqa: E402
 from openvaults.core import MAINNET_INFO  # noqa: E402
 from openvaults.units import Percent, Shares, Usd  # noqa: E402
 from openvaults.wallets import new_keystore  # noqa: E402
@@ -54,12 +56,18 @@ GIVE = {"D1": (usd(100), hype(0.01)), "D2": (usd(40), hype(0.01)), "R": (0, hype
 RESERVE_USDC, RESERVE_HYPE = usd(10), hype(0.03)
 MIN_LEADER_A, LOCKUP_B = 6000, 90  # vault A keeps W1 at 60% of the vault at least; B has a 90-second lock-up
 ATTACK_SIZE = 2.0  # a reduce-only order worth this many NAVs, with no position
-# Vault B's positions: the HYPE short every withdrawal closes its share of, sized so that each leaver's slice stays
-# above HyperCore's 10 USD minimum (D1 40 of about 230: 21 USD; D1 25 and D2 20 of about 190: 13 and 12; D1 25 of
-# about 145: 13), and a small BTC long whose slice (about 2 USD) is charged but never sent.
+# Vault B's positions: a HYPE short (120 USD) and a small BTC long (12 USD) at HyperCore's leverage, and a spot token
+# bought with the vault's free USDC down to FREE_KEEP, so that every withdrawal over that is short of cash and needs a
+# closing round (a spot balance is locked whole; a perp at 10x locks a tenth of its notional, so perps alone would
+# leave over 200 USD free). The rounds close the shortfall's fraction of every position: the token's and the short's
+# slices mostly above HyperCore's 10 USD minimum, the BTC slice (about 2 USD) always under it, charged all the same and
+# grown to the minimum when a round closes it.
 SHORT_USD, BTC_LONG_USD = 120, 12
-D1_CLOSE, D1_LEAVE, D2_LEAVE = usd(40), usd(25), usd(20)
-LOCAL_SPREAD_BPS, LOCAL_DEPTH_LOTS = 50, 10  # the model's book for the 10-bps request, and for the partial fill
+FREE_KEEP = usd(15)
+# D1 (100 in): 30 (withdrawClose), 20 (twoLeavers), 20 (roundSize), 20 (leaderReduce), the rest (fullExit); D2 (30 in
+# after depositsB): 20 (twoLeavers), the rest at the stop.
+D1_CLOSE, D1_LEAVE, D2_LEAVE, D1_ROUND, D1_REDUCE = usd(30), usd(20), usd(20), usd(20), usd(20)
+LOCK_PREFER = ("USOL/USDC", "UBTC/USDC", "UETH/USDC", "HYPE/USDC")  # liquid pairs a round's sale of 10-40 USD fills on
 MARKETS = __import__("openvaults").load_markets(MARKETS_FILE) if os.path.exists(MARKETS_FILE) else {}
 BTC, ETH, SOL, HYPE = (MARKETS.get(c) for c in ("BTC", "ETH", "SOL", "HYPE"))
 HYPE_USDC = MARKETS.get("HYPE/USDC")
@@ -72,8 +80,9 @@ def HYPE_USDC_PRICE(run: Run) -> float:  # noqa: N802
 
 
 def test_vault(name: str, symbol: str, markets: list[Market], min_leader_bps: int = 0, lockup: int = 0) -> VaultParams:
-    """A public vault with a 10% performance fee, no entry or close fee, the drawdown stop off, a 1% close band, the
-    widest price band (2%), an order up to the whole NAV (so the order cap never binds the fee) and a 3x exposure cap."""
+    """A public vault with a 10% performance fee, no entry or close fee (the closing charge is each market's band plus
+    the taker fee), the drawdown stop off, the widest price band (2%), an order up to the whole NAV (so the order cap
+    never binds the fee) and a 3x exposure cap."""
     return VaultParams(TECH_PREFIX + name, TECH_PREFIX + symbol, Mode.PUBLIC, tuple(markets), min_leader_share_bps=min_leader_bps, lockup_seconds=lockup)
 
 
@@ -155,8 +164,8 @@ def scenario(run: Run) -> None:
         run.platform.chain.wait_blocks(run.platform.factory.tunables().core_credit_blocks + 1, run.record.vaults["A"].extra["depositBlockD2"])
         payout = d2.withdraw(a, usd(16), settled_by=leader)
         expect(abs(payout.received - usd(16)) < usd(0.01), "D2 received 16 USDC from a vault without positions", Usd(payout.received))
-        expect(payout.request.charge == 0 and payout.as_quoted, "nothing to close: no closing charge, resolved in the request's call, paid as quoted",
-               f"{payout.resolution}, {payout.calls} processWithdrawal call(s) until the USDC asked from HyperCore landed")
+        expect(payout.request.charge == 0 and payout.as_quoted and not payout.rounds, "nothing to close: no closing charge, no closing round, paid as quoted",
+               f"{payout.calls} processWithdrawal call(s) until the USDC asked from HyperCore landed")
         expect(a.leader_share_bps(leader.address) > MIN_LEADER_A + 1, "W1 is above its floor again", Percent(a.leader_share_bps(leader.address) / 100))
 
     @run.step(Step.PRICES)
@@ -225,10 +234,12 @@ def scenario(run: Run) -> None:
                f"NAV {Usd(a.nav())}, priced {Usd(a.priced_assets())}, unsellable {Usd(a.unsellable(markets_a))}")
         worth = a.balance_of(d1.address) * a.quote().withdrawal // 10**30
         payout = d1.withdraw(a, shares=a.balance_of(d1.address), settled_by=leader)
-        # D1's share of the dust is under 10 USD: charged (band + fees on a few cents) but not sent, so nothing waits.
+        # D1's share of the dust is charged (the pair's band + the taker fee on a few cents); the free USDC covers the
+        # withdrawal, so no round goes out for it.
         expect(a.balance_of(d1.address) == 0 and payout.as_quoted and abs(payout.received - worth) <= worth // 500 + 1,
-               "D1 left whole, paid what the price said less the charge on its share of the dust",
+               "D1 left whole, paid what the price said less the charge on its share of the dust, exactly",
                f"{Usd(payout.received)} of {Usd(worth)}, charge {Usd(payout.request.charge)} on {Usd(payout.request.close_notional)}")
+        expect(not payout.rounds, "no closing round: the free USDC covered it", f"{payout.calls} call(s)")
         # The dust is bought up to a saleable balance and sold, so the run does not leave it behind.
         leader.fund_spot(a, usd(13))
         leader.trade(a, m, Side.BUY, 11)
@@ -265,189 +276,167 @@ def scenario(run: Run) -> None:
         expect(router.referrer_of(d2.address).lower() == referrer.address.lower(), "D2 is still referred by R (no code needed)")
         chain.wait_blocks(run.platform.factory.tunables().core_credit_blocks + 1)
         expect("SharesLocked" in d2.withdraw_refused(b, usd(10)), "after coreCreditBlocks the lock-up still holds")
-        refused = d2.withdraw_refused(b, usd(10), band=5)
-        expect("SlippageOutOfBounds" in refused or "SharesLocked" in refused, "a band under 10 bps reverts SlippageOutOfBounds (once the lock-up is over)", refused[:60])
         b.wait_for_unlock(d2.address)
-        refused = d2.withdraw_refused(b, usd(10), band=5)
-        expect("SlippageOutOfBounds" in refused, "a band under 10 bps reverts SlippageOutOfBounds", refused[:60])
-        refused = d2.withdraw_refused(b, usd(10), band=501)
-        expect("SlippageOutOfBounds" in refused, "a band over 500 bps reverts SlippageOutOfBounds", refused[:60])
+        expect(d2.withdraw_refused(b, usd(10)) == "", "after the lock-up the withdrawal passes")
         payout = d2.withdraw(b, usd(10), settled_by=referrer)
-        expect(abs(payout.received - usd(10)) < usd(0.01) and payout.as_quoted, "after the lock-up D2 takes 10 USDC out, no closing charge without positions",
-               f"{Usd(payout.received)}, {payout.resolution}")
+        expect(abs(payout.received - usd(10)) < usd(0.01) and payout.as_quoted and payout.request.charge == 0 and not payout.rounds,
+               "after the lock-up D2 takes 10 USDC out: no closing charge and no closing round without positions", str(payout))
 
     @run.step(Step.POSITION)
     def position() -> None:
-        "The leader shorts 120 USD of the HYPE perp and longs 12 USD of BTC"
+        "The leader shorts 120 USD of the HYPE perp, longs 12 USD of BTC and buys a spot token with the free USDC but 15"
         b = vaults.b
         fill = leader.trade(b, HYPE, Side.SELL, SHORT_USD)
         expect(fill.filled and b.position(HYPE).size == -fill.size, "the short filled whole", b.position(HYPE))
         fill = leader.trade(b, BTC, Side.BUY, BTC_LONG_USD)
         expect(fill.filled and b.position(BTC).size == fill.size, "the BTC long filled whole", b.position(BTC))
+        lev = {m.name: run.platform.core.leverage(b.address, m.perp_index) for m in (HYPE, BTC)}
+        run.say(f"  HyperCore margins the perps at {lev}: locked {Usd(b.locked(markets_b))} of a {Usd(b.core_value(markets_b))} account, free {Usd(b.free_cash())}")
+        token = lock_token()
+        left = do.lock_free_cash(run, b, token, FREE_KEEP)
+        expect(usd(10) < left < D1_CLOSE - usd(3), f"the vault's free cash is under the next withdrawal ({Usd(D1_CLOSE)}): it will need a closing round", Usd(left))
+        run.record.vaults["B"].extra["lockToken"] = token.name
 
-    def share_of_short(vault: Vault, amount: int) -> tuple[float, int]:
-        """(HYPE of the short a withdrawal of `amount` closes, the USD of that slice) at the live prices, before fees."""
-        short = abs(vault.position(HYPE).size)
-        part = short * amount / vault.nav()
-        return part, usd(part * HYPE_USDC_PRICE(run))
+    def lock_token() -> Market:
+        """The spot pair of vault B whose token holds the vault's cash (a liquid one, so a round's sale fills)."""
+        spots = {m.name: m for m in markets_b if m.kind is MarketKind.SPOT}
+        name = next((n for n in LOCK_PREFER if n in spots), None)
+        if not name:
+            raise ChainError(f"vault B lists none of {LOCK_PREFER}: no liquid spot pair to hold its cash in (its spot pairs: {sorted(spots)})")
+        return spots[name]
+
+    def held_lots(vault: Vault) -> dict[str, int]:
+        """Every position of vault B in lots (a token's whole lots), by market name."""
+        return {p.market.name: (abs(p.lots) if p.market.kind is not MarketKind.SPOT else p.lots) for p in vault.positions(markets_b)}
+
+    def expected_round(vault: Vault, request: Request, pre: tuple[int, int, int, int]) -> tuple[tuple[int, int, int], bool]:
+        """What the round sent by `request`'s call should close: min(shortfall / (C − free Core USDC), 1) from the chain
+        at the end of the block before the request (what the call read: HyperCore as of the block's start, the queue
+        with the request added), or, when the RPC gives no past block, from `pre` = (owed, free cash, C, free Core
+        USDC) read just before the request. ((fraction, shortfall, locked), exact)."""
+        try:
+            block = hex(request.receipt.block - 1)
+            owed, free, locked = vault.total_owed_at(block) + request.assets, vault.free_cash(block), vault.locked(markets_b, block)
+            exact = True
+        except ChainError:
+            owed, free, locked = pre[0] + request.assets, pre[1], pre[2] - pre[3]
+            exact = False
+        short = max(owed - free, 0)
+        return (vault.round_fraction(short, locked), short, locked), exact
+
+    def queue_state(vault: Vault) -> tuple[int, int, int, int]:
+        """(owed, free cash, C, free Core USDC) now."""
+        return vault.total_owed(), vault.free_cash(), vault.core_value(markets_b), vault.core_free()
 
     def record_payout(name: str, payout: Payout) -> None:
-        r = payout.resolution
-        run.record.vaults["B"].extra[name] = {"id": payout.id, "band": payout.request.band_bps, "charge": payout.request.charge, "owed": payout.request.assets,
-                                              "closeNotional": payout.request.close_notional, "filledBps": r.filled_bps, "paid": r.assets,
-                                              "sharesReturned": r.shares_returned, "reason": r.reason.name, "received": payout.received, "calls": payout.calls}
+        run.record.vaults["B"].extra[name] = {"id": payout.id, "charge": payout.request.charge, "owed": payout.request.assets,
+                                              "closeNotional": payout.request.close_notional, "received": payout.received, "paidBlock": payout.payment.block,
+                                              "requestBlock": payout.request.receipt.block, "calls": payout.calls,
+                                              "rounds": [{"block": r.block, "fraction": r.share, "closedNotional": r.closed_notional / 1e6, "done": r.done} for r in payout.rounds]}
 
     @run.step(Step.WITHDRAW_CLOSE)
     def withdraw_close() -> None:
-        "D1 withdraws 40 at the Auto band: its share of the short is closed and paid as quoted; while the close settles, W1's reduce-only order goes through"
+        "D1 withdraws 30: the charge is fixed per market at the request; the queue is short, a closing round goes out, and the payment arrives after it, exactly as quoted"
         b = vaults.b
-        short_before = abs(b.position(HYPE).size)
-        share, slice_usd = share_of_short(b, D1_CLOSE)
-        btc_slice = usd(abs(b.position(BTC).size) * run.platform.pricer.prices(BTC)[1] / 1e8 * D1_CLOSE / b.nav())
-        expect(slice_usd >= MIN_ORDER_USD > btc_slice, "D1's slice of the short reaches the 10 USD minimum, its slice of the BTC long does not",
-               f"{Usd(slice_usd)} and {Usd(btc_slice)}")
-        request = d1.request_withdrawal(b, D1_CLOSE, band=Band.AUTO)
-        expect(request.sent and MIN_ORDER_USD <= request.closed_notional < request.close_notional,
-               "the request sent its one closing round in the same call: the HYPE slice, not the BTC slice (charged all the same)",
-               f"sent {Usd(request.closed_notional)} of {Usd(request.close_notional)} charged")
-        expect(b.pending_burned() == request.shares and b.total_owed() == request.assets, "pendingBurned and totalOwed hold the request",
-               f"{Shares(b.pending_burned())}, {Usd(b.total_owed())}")
-        # The leader keeps trading while the leaver's close settles: a reduce-only order is never refused for the
-        # queue's USDC (QueueOwed), and a closing order on the very market the close is out on goes through, its fill
-        # attributed to the leaver first. (The review-11 build refused orders on that market with MarketBusy; the
-        # platform that does is noted and the reduce-only order goes out on BTC instead.)
-        cut = leader.order(b, HYPE, Side.BUY, 12, reduce_only=True)
-        refused = leader.order_refused(b, cut)
-        leader_closed = 0.0
-        if "MarketBusy" in refused:
-            note("this platform refuses the leader's orders on a market whose close is out and unread (review 11, MarketBusy); the reduce-only order goes out on BTC")
-        else:
-            expect(refused == "", "a reduce-only order on HYPE is accepted while D1's close settles on it", refused[:60] or "accepted")
-            fill = leader.place(b, cut)
-            expect(fill.filled, "the reduce-only order on HYPE went through and filled", fill)
-            leader_closed = fill.size
-        refused = leader.order_refused(b, leader.order(b, ETH, Side.BUY, 12))
-        expect(refused == "" or "QueueOwed" in refused, "an opening order on another market passes (or QueueOwed while the queue's USDC is on its way)", refused[:60] or "passes")
-        closed = leader.close(b, BTC)
-        expect(closed.filled and b.position(BTC).lots == 0, "a reduce-only order on BTC goes through while D1's close settles", closed)
+        pre, before = queue_state(b), held_lots(b)
+        expect(pre[1] < D1_CLOSE - usd(3), "the vault's free cash is under the withdrawal: a closing round will be due", f"free {Usd(pre[1])}, owed {Usd(pre[0])}")
+        request = d1.request_withdrawal(b, D1_CLOSE)
+        slices = b.slices(markets_b, request.shares, b.supply() + request.shares)
+        expect(len(slices) == 3 and {s.market.name for s in slices} == set(before), "the request was charged on every market the vault holds (per market, at its own band)",
+               ", ".join(f"{s.market.name} {Usd(s.notional)} at {s.band_bps} bps" for s in slices))
+        expect(request.sent and request.payment is None, "the request's call sent a closing round (the queue is short) and could not pay it yet",
+               f"{request.rounds[0]}" if request.rounds else "no round")
+        expect(b.total_owed() == request.assets, "totalOwed holds the fixed amount", Usd(b.total_owed()))
         payout = d1.settle(b, [request], settled_by=referrer)[0]
-        r = payout.resolution
-        expect(payout.received == r.assets, f"D1 paid for the part of its close that filled: {r}", f"{Usd(payout.received)} of {Usd(request.assets)} owed")
-        if r.filled:
-            expect(payout.as_quoted, "the close filled within the Auto band: paid as quoted, no shares back", Usd(payout.received))
-        else:
-            note(f"the close {r}: the leaver's resolution depends on the live book and on what the leader's own order took of it; "
-                 f"{Shares(r.shares_returned)} went back to D1")
-        closed_hype = short_before - abs(b.position(HYPE).size)
-        want = share * r.filled_bps / 10_000 + leader_closed
-        expect(abs(closed_hype - want) <= 1.5 / 10**HYPE.sz_decimals, "the short fell by the filled part of D1's share plus the leader's own close, to the lot",
-               f"{closed_hype:g} of about {want:.3f} HYPE")
-        expect(b.pending_burned() == 0 and b.total_owed() == 0, "pendingBurned and totalOwed are back to 0")
+        expect(payout.as_quoted and payout.payment.block > request.receipt.block, "D1 was paid exactly the fixed amount, in a later block than the request: after the round",
+               str(payout))
+        do.round_check(run, b, markets_b, list(payout.rounds), before, *expected_round(b, request, pre))
+        expect(b.total_owed() == 0 and not b.owed(), "nothing is owed any more")
         record_payout("withdrawClose", payout)
 
     @run.step(Step.TWO_LEAVERS)
     def two_leavers() -> None:
-        "D1 (25) and D2 (20) withdraw back to back: D2's closes wait for D1's to resolve, then go out; each paid as quoted"
-        b, chain = vaults.b, run.platform.chain
-        for who, amount in ((d1, D1_LEAVE), (d2, D2_LEAVE)):
-            expect(share_of_short(b, amount)[1] >= MIN_ORDER_USD, f"{who.name}'s slice of the short reaches the 10 USD minimum", Usd(share_of_short(b, amount)[1]))
-        # D2's band and shares are read before D1's request, so that D2's request is mined within coreCreditBlocks of
-        # D1's closes (the Auto band reads every market's position) and the queue can be seen waiting.
-        band2, shares2 = d2.band_bps(b, (), Band.AUTO), b.shares_for(D2_LEAVE)
-        first = d1.request_withdrawal(b, D1_LEAVE, band=Band.AUTO)
-        second = d2.request_withdrawal(b, shares=shares2, band=band2)
+        "D1 (20) and D2 (20) withdraw back to back: both accepted at once, both paid in request order, each exactly as quoted"
+        b = vaults.b
+        pre = queue_state(b)
+        shares2 = b.shares_for(D2_LEAVE)  # read before D1's request, so that D2's is mined right after it
+        first = d1.request_withdrawal(b, D1_LEAVE)
+        second = d2.request_withdrawal(b, shares=shares2)
         w1, w2 = b.withdrawal(first.id), b.withdrawal(second.id)
-        if w2.waiting and not w1.resolved:
-            expect(not second.sent and w2.closes, "D2's request was accepted at once (shares burned, charge fixed) but its closes wait for D1's to resolve",
-                   f"D1 sent {Usd(first.closed_notional)}, D2 sent nothing yet")
+        expect(second.id == first.id + 1 and w2.shares == second.shares and w2.assets == second.assets and w2.cum_assets == w1.cum_assets + second.assets,
+               "D2's request was accepted at once: its shares burned, its amount fixed, queued after D1's", f"owed {Usd(first.assets)} then {Usd(second.assets)}")
+        note(f"D1's call {'sent a closing round' if first.sent else 'sent no round'} (free cash before: {Usd(pre[1])}); D2's call "
+             f"{'sent one too' if second.sent else 'sent none: within the credit window of the last one, or nothing short'}")
+        if not w1.paid:
             refused = leader.order_refused(b, leader.order(b, HYPE, Side.SELL, 12))
-            note("an opening order on HYPE meanwhile: " + (f"refused ({refused[:40]})" if refused else "accepted: the leader keeps trading while the closes settle"))
-        else:
-            note(f"D1's closes had landed before D2's request was mined ({chain.block_number() - first.receipt.block} blocks later): D2's call resolved D1 "
-                 f"and sent its own round at once; the queue was not seen waiting")
-        payouts = d1.settle(b, [first, second], settled_by=referrer)
-        p1, p2 = payouts
-        expect(p1.as_quoted and p2.as_quoted, "both paid as quoted", f"D1 {p1.resolution}, {Usd(p1.received)}; D2 {p2.resolution}, {Usd(p2.received)}")
-        expect(p2.resolution.block > p1.resolution.block, "D2 resolved after D1, in request order", f"blocks {p1.resolution.block} then {p2.resolution.block}")
-        expect(b.withdrawal(second.id).sent_block > first.receipt.block, "D2's closes went out after D1's request", f"block {b.withdrawal(second.id).sent_block}")
-        expect(b.pending_burned() == 0 and b.total_owed() == 0, "nothing pending, nothing owed")
+            note("an opening order on HYPE while the queue is owed: " + (f"refused ({refused[:40]})" if refused else "accepted (the free USDC covers the queue)"))
+        p1, p2 = d1.settle(b, [first, second], settled_by=referrer)
+        expect(p1.as_quoted and p2.as_quoted, "both paid exactly as quoted", f"D1 {Usd(p1.received)} of {Usd(first.assets)}; D2 {Usd(p2.received)} of {Usd(second.assets)}")
+        expect((p1.payment.block, p1.payment.index) < (p2.payment.block, p2.payment.index), "D1 was paid before D2: payments go in request order",
+               f"blocks {p1.payment.block} and {p2.payment.block}")
+        note(f"{len(p2.rounds)} closing round(s) in all: " + "; ".join(f"block {r.block} {r.share * 100:.3f}%" for r in p2.rounds))
+        expect(b.total_owed() == 0 and not b.owed(), "nothing is owed any more")
         record_payout("twoLeavers.D1", p1)
         record_payout("twoLeavers.D2", p2)
 
-    @run.step(Step.NARROW_BAND)
-    def narrow_band() -> None:
-        "D1 withdraws 25 with the narrowest band (10 bps): cancelled with the shares back when the book is further than that, else filled"
+    @run.step(Step.ROUND_SIZE)
+    def round_size() -> None:
+        "D1 withdraws 20, short of cash: the round's fraction is the shortfall over what closing everything would free, and no market falls by more"
         b = vaults.b
-        before = b.balance_of(d1.address)
-        expect(share_of_short(b, D1_LEAVE)[1] >= MIN_ORDER_USD, "D1's slice of the short reaches the 10 USD minimum", Usd(share_of_short(b, D1_LEAVE)[1]))
-        if run.local:
-            do.local_model("spread", HYPE.perp_index, LOCAL_SPREAD_BPS)  # the model's book 50 bps either side: a 10-bps close cannot cross it
-        try:
-            payout = d1.withdraw(b, D1_LEAVE, band=Band.NARROWEST, settled_by=referrer)
-        finally:
-            if run.local:
-                do.local_model("spread", HYPE.perp_index, 3)
-        r = payout.resolution
-        expect(payout.request.band_bps == 10 and payout.request.sent, "the request went out at 10 bps with its close", f"band {payout.request.band_bps} bps")
-        if r.cancelled:
-            expect(r.assets == 0 and payout.received == 0 and b.balance_of(d1.address) == before
-                   and r.shares_returned == payout.request.shares + b.withdrawal(payout.id).fee_shares,
-                   "the close did not fill within 10 bps: cancelled, every share (burned and fee) back, nothing paid and nothing charged",
-                   f"{Shares(r.shares_returned)} back, D1 holds {Shares(b.balance_of(d1.address))} as before")
-            note("on mainnet this outcome depends on the live book: the close is a reduce-only IOC at min(mark, oracle) + 10 bps for a short; it is cancelled "
-                 "when the ask sits further than that, filled when it does not. Locally the model's book was set 50 bps away, so the cancel is certain")
-        elif r.filled:
-            expect(payout.as_quoted and b.balance_of(d1.address) < before, "the close filled within 10 bps: paid as quoted", Usd(payout.received))
-            note("the live book was within 10 bps of the reference at the fill: the narrow band filled. The cancelled path is covered by the local run")
-        else:
-            expect(b.balance_of(d1.address) == before - payout.request.shares + r.shares_returned, "a partial fill: paid for the part that filled, the rest of the shares back",
-                   f"{r}, {Usd(payout.received)}")
-        record_payout("narrowBand", payout)
+        token = lock_token()
+        left = do.lock_free_cash(run, b, token, usd(3))
+        expect(left < D1_ROUND - usd(3), "the vault's free cash is under the withdrawal: a closing round will be due", Usd(left))
+        pre, before = queue_state(b), held_lots(b)
+        request = d1.request_withdrawal(b, D1_ROUND)
+        expect(request.sent, "the request's call sent a closing round", f"{request.rounds[0]}" if request.rounds else "no round")
+        payout = d1.settle(b, [request], settled_by=referrer)[0]
+        expect(payout.as_quoted, "paid exactly as quoted", str(payout))
+        (want, short, locked), exact = expected_round(b, request, pre)
+        run.say(f"  shortfall {Usd(short)} over locked {Usd(locked)} (C less the free Core USDC){'' if exact else ', read before the request'}")
+        do.round_check(run, b, markets_b, list(payout.rounds), before, (want, short, locked), exact)
+        record_payout("roundSize", payout)
 
-    @run.step(Step.PARTIAL_CLOSE)
-    def partial_close() -> None:
-        "Locally: the book fills 10 lots of D1's 25 USD close; paid for that part, the rest of the shares back. On mainnet this cannot be forced: not run"
+    @run.step(Step.LEADER_REDUCE)
+    def leader_reduce() -> None:
+        "D1 withdraws 20 and a round goes out; meanwhile the leader's reduce-only order on the HYPE short goes through; D1 is paid as quoted"
         b = vaults.b
-        if not run.local:
-            note("a partly filled close cannot be produced on mainnet without taking the other side of the book: covered by the local run only "
-                 "(local.py depth); the resolution arithmetic is checked on every withdrawal all the same (v3_rules.check_payout)")
-            return
-        before, short = b.balance_of(d1.address), abs(b.position(HYPE).size)
-        share, slice_usd = share_of_short(b, D1_LEAVE)
-        expect(slice_usd >= MIN_ORDER_USD and share * 10**HYPE.sz_decimals > LOCAL_DEPTH_LOTS, "the slice is above the minimum and more than the book's depth",
-               f"{share:.3f} HYPE against {LOCAL_DEPTH_LOTS} lots")
-        do.local_model("depth", HYPE.perp_index, LOCAL_DEPTH_LOTS)
-        try:
-            payout = d1.withdraw(b, D1_LEAVE, band=Band.AUTO, settled_by=referrer)
-        finally:
-            do.local_model("depth", HYPE.perp_index, 0)
-        r = payout.resolution
-        expect(r.partial and r.reason is Resolved.UNFILLED, "the close filled in part", str(r))
-        expect(abs(short - abs(b.position(HYPE).size) - LOCAL_DEPTH_LOTS / 10**HYPE.sz_decimals) < 1e-9, "the short fell by the 10 lots the book filled", b.position(HYPE))
-        expect(b.balance_of(d1.address) == before - payout.request.shares + r.shares_returned and payout.received == r.assets,
-               "D1 got the unfilled part's shares back and the filled part's USDC", f"{Shares(r.shares_returned)} back, {Usd(payout.received)} of {Usd(payout.request.assets)}")
-        record_payout("partialClose", payout)
+        token = lock_token()
+        left = do.lock_free_cash(run, b, token, usd(3))
+        expect(left < D1_REDUCE - usd(3), "the vault's free cash is under the withdrawal: a closing round will be due", Usd(left))
+        short_before = abs(b.position(HYPE).size)
+        request = d1.request_withdrawal(b, D1_REDUCE)
+        expect(request.sent, "the request's call sent a closing round", f"{request.rounds[0]}" if request.rounds else "no round")
+        # The leader keeps trading while the round's closes land: a closing order is never refused for the queue
+        # (QueueOwed is for opening orders), and no market is held for a round (there is no MarketBusy any more).
+        cut = leader.order(b, HYPE, Side.BUY, 12, reduce_only=True)
+        refused = leader.order_refused(b, cut)
+        expect(refused == "", "a reduce-only order on HYPE is accepted while the round is out on it", refused[:60] or "accepted")
+        fill = leader.place(b, cut)
+        expect(fill.filled, "the reduce-only order on HYPE went through and filled", fill)
+        refused = leader.order_refused(b, leader.order(b, ETH, Side.BUY, 12))
+        expect(refused == "" or "QueueOwed" in refused, "an opening order on another market passes, or is refused QueueOwed while the queue's USDC is on its way",
+               refused[:60] or "passes")
+        payout = d1.settle(b, [request], settled_by=referrer)[0]
+        expect(payout.as_quoted, "D1 was paid exactly as quoted, whatever the leader did meanwhile", str(payout))
+        closed = short_before - abs(b.position(HYPE).size)
+        expect(closed >= fill.size - 1.5 / 10**HYPE.sz_decimals, "the short fell by the leader's own close at least (plus the round's slice)",
+               f"{closed:g} HYPE; the leader closed {fill.size:g}")
+        expect(b.total_owed() == 0, "nothing is owed any more")
+        record_payout("leaderReduce", payout)
 
     @run.step(Step.FULL_EXIT)
     def full_exit() -> None:
-        "D1 withdraws everything at the Auto band"
+        "D1 withdraws everything: paid exactly what the request fixed"
         b = vaults.b
         if b.balance_of(d1.address) == 0:
             note("D1 left vault B in an earlier attempt of this step (see run_v3.log for its checks); nothing to do again")
             return
-        short, worth = abs(b.position(HYPE).size), b.balance_of(d1.address) * b.quote().withdrawal // 10**30
-        _, slice_usd = share_of_short(b, worth)
+        worth = b.balance_of(d1.address) * b.quote().withdrawal // 10**30
         payout = d1.withdraw(b, shares=b.balance_of(d1.address), settled_by=referrer)
-        r = payout.resolution
-        expect(b.balance_of(d1.address) == r.shares_returned, "D1 has no shares left but what a cancelled part returned", Shares(b.balance_of(d1.address)))
-        expect(payout.received == r.assets and payout.received <= worth and (not r.filled or payout.received >= worth * 94 // 100),
-               "paid its shares' value less the fixed charge, for the filled part", f"{Usd(payout.received)} of {Usd(worth)}, {r}")
-        if slice_usd >= MIN_ORDER_USD:
-            expect(payout.request.sent and (abs(b.position(HYPE).size) < short or r.cancelled), "its share of the short was closed (or the close cancelled)",
-                   f"{b.position(HYPE)} after {short:g}")
-        else:
-            note(f"D1's share of the short was worth {Usd(slice_usd)}, under HyperCore's 10 USD minimum: charged, not sent, resolved at once "
-                 f"(position {b.position(HYPE)} after {short:g})")
+        expect(b.balance_of(d1.address) == 0, "D1 has no shares left")
+        expect(payout.as_quoted and payout.received <= worth and payout.received >= worth * 94 // 100,
+               "paid its shares' value less the fixed charge (at most 5.05% of its share of the positions), exactly", f"{Usd(payout.received)} of {Usd(worth)}, charge {Usd(payout.request.charge)}")
+        note(f"{len(payout.rounds)} closing round(s): " + ("; ".join(str(r) for r in payout.rounds) or "the free cash covered it"))
         record_payout("fullExit", payout)
 
     @run.step(Step.MARKETS_B)

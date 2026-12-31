@@ -14,7 +14,7 @@ from .factory import Factory
 from .markets import Pricer
 from .profiles import ProfileRegistry
 from .referrals import ReferralRouter
-from .types import Balances, Band, Fill, Market, MarketKind, Order, OrderContext, Payout, Request, Side, Tif, VaultParams
+from .types import Balances, Fill, Market, MarketKind, Order, OrderContext, Payout, Request, Side, Tif, VaultParams
 from .units import BPS, U
 from .vault import Vault
 from .wallets import balances, fund, sweep
@@ -127,60 +127,51 @@ class Participant(Wallet):
 
     # ---- withdrawals
 
-    def band_bps(self, vault: Vault, markets: Sequence[Market], band: Band | int) -> int:
-        """The band of a withdrawal's closes in bps: a number as given, `Band.AUTO` from the books (the site's rule)
-        over the vault's positions on `markets` (its own list, among the platform's known markets, when none are
-        given), the narrowest or the widest the contract takes."""
-        if isinstance(band, int):
-            return band
-        markets = markets or [self.platform.markets[a] for a in vault.listed_assets() if a in self.platform.markets]
-        return self.platform.pricer.band_bps(band, vault.positions(markets))
-
-    def request_withdrawal(self, vault: Vault, usd: int | None = None, *, shares: int | None = None, band: Band | int = Band.AUTO,
-                           markets: Sequence[Market] = ()) -> Request:
-        """`withdraw` alone: shares worth `usd` (or `shares`) at `band`, nothing settled. Returns what the request
-        fixed; the platform's `on_request` hook sees it first. `markets` are the vault's (an Agent-mode vault lists
-        them for its closes; a public vault's closes walk its own active set)."""
+    def request_withdrawal(self, vault: Vault, usd: int | None = None, *, shares: int | None = None, markets: Sequence[Market] = ()) -> Request:
+        """`withdraw` alone: shares worth `usd` (or `shares`), nothing settled. Returns what the request fixed (and the
+        closing round or the payment its call made, if any); the platform's `on_request` hook sees it first. `markets`
+        is left empty for a public vault (its rounds walk its own active set); an Agent-mode vault lists the perps its
+        rounds should close."""
         burn = shares if shares is not None else vault.shares_for(usd or 0)
         before = self.platform.chain.usdc(self.address)
-        request = replace(vault.withdraw(self.account, burn, self.band_bps(vault, markets, band), markets=markets), usdc_before=before)
+        request = replace(vault.withdraw(self.account, burn, markets=markets), usdc_before=before)
         if self.platform.on_request:
             self.platform.on_request(vault, request)
         return request
 
     def settle(self, vault: Vault, requests: Sequence[Request], *, settled_by: "Participant | None" = None) -> list[Payout]:
         """`settled_by` (this participant by default) calls `processWithdrawal` until every request is paid. Returns a
-        payout per request, in order; the platform's `on_payout` hook sees each (with the index of the first record
-        the run should look at)."""
+        payout per request, in order; the platform's `on_payout` hook sees each."""
         chain = self.platform.chain
-        calls, seen = vault.settle((settled_by or self).account, [r.id for r in requests])
-        # A request's own call may have resolved it (nothing to close), or an earlier one in the same list.
+        calls, rounds, seen = vault.settle((settled_by or self).account, [r.id for r in requests])
+        # A request's own call may have sent a round, paid the request itself (the vault's USDC on HyperEVM covered
+        # it) or paid an earlier one.
+        rounds = sorted({(r.tx, r.block): r for r in [*rounds, *(x for q in requests for x in q.rounds)]}.values(), key=lambda r: r.block)
         for q in requests:
-            for r in vault.resolutions_of(q.receipt):
-                seen.setdefault(r.id, r)
+            for p in vault.payments_of(q.receipt):
+                seen.setdefault(p.id, p)
         out = []
         for r in requests:
             if r.id not in seen:
-                raise ChainError(f"withdrawal {r.id} was paid but no WithdrawalResolved was seen for it")
-            resolution = seen[r.id]
+                raise ChainError(f"withdrawal {r.id} is paid but no WithdrawalPaid was seen for it")
             # What arrived since the request was made; several requests of one owner share the owner's balance change,
-            # so each of those is told what the records say it got.
+            # so each of those is told what its payment said.
             received = chain.usdc(r.owner) - r.usdc_before if sum(1 for q in requests if q.owner.lower() == r.owner.lower()) == 1 \
-                else vault.withdrawal(r.id).assets
-            payout = Payout(r, resolution, received, calls)
+                else seen[r.id].assets
+            payout = Payout(r, received, seen[r.id], tuple(rounds), calls)
             out.append(payout)
             if self.platform.on_payout:
                 self.platform.on_payout(vault, payout, r.id)
         return out
 
-    def withdraw(self, vault: Vault, usd: int | None = None, *, shares: int | None = None, band: Band | int = Band.AUTO,
-                 markets: Sequence[Market] = (), settled_by: "Participant | None" = None) -> Payout:
-        """Withdraws shares worth `usd` (or `shares`) at `band`, then settles it (`settle`). Returns the payout."""
-        return self.settle(vault, [self.request_withdrawal(vault, usd, shares=shares, band=band, markets=markets)], settled_by=settled_by)[0]
+    def withdraw(self, vault: Vault, usd: int | None = None, *, shares: int | None = None, markets: Sequence[Market] = (),
+                 settled_by: "Participant | None" = None) -> Payout:
+        """Withdraws shares worth `usd` (or `shares`), then settles it (`settle`). Returns the payout."""
+        return self.settle(vault, [self.request_withdrawal(vault, usd, shares=shares, markets=markets)], settled_by=settled_by)[0]
 
-    def withdraw_refused(self, vault: Vault, usd: int, band: Band | int = Band.WIDEST, markets: Sequence[Market] = ()) -> str:
+    def withdraw_refused(self, vault: Vault, usd: int, markets: Sequence[Market] = ()) -> str:
         """The error a withdrawal of `usd` would revert with now ("" if it would pass)."""
-        return vault.refusal(self.account, "withdraw", vault.shares_for(usd), 0, self.band_bps(vault, markets, band), vault.market_list(vault.mode(), markets))
+        return vault.refusal(self.account, "withdraw", vault.shares_for(usd), 0, vault.market_list(vault.mode(), markets))
 
     # ---- orders
 

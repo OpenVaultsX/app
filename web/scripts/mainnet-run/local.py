@@ -3,9 +3,10 @@
 
   python3 local.py            starts it and keeps it running (Ctrl+C stops everything)
   python3 local.py day        a day passes: Hyperliquid's lock in part C ends
-  python3 local.py depth P N  the model fills at most N lots of perp P per order (0: no limit): a partial fill
-  python3 local.py spread P B the book of perp P sits B bps either side of its mid (3 by default): a close banded
-                              under B cannot cross it and is cancelled
+  python3 local.py depth P N  the model fills at most N lots of perp P per order (0: no limit): a round's close fills
+                              in part and the queue stays short until the next round
+  python3 local.py spread P B the book of perp P sits B bps either side of its mid (3 by default): a round's close
+                              banded under B does not cross it, and the next round (a credit window later) tries again
 
 Then in another terminal:  python3 run.py --local day1   or   python3 run_v3.py --local run
 
@@ -240,7 +241,8 @@ class Info(BaseHTTPRequestHandler):
         elif asked["type"] == "userFills":
             answer = []  # the model keeps no fill history
         elif asked["type"] == "l2Book":
-            # The best bid and ask the model fills at, so a run's Auto band sees the spread `spread` set.
+            # The best bid and ask the model fills at (`spread`), for a run that wants to compare the book with a
+            # market's closing band.
             asset = next((a for a, coin in COINS.items() if coin == asked["coin"]), None)
             if asset is None or asset >= 10_000 and asset < 100_000:
                 answer = {"levels": [[], []]}

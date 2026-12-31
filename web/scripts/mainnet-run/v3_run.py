@@ -51,8 +51,8 @@ class Step(Enum):
     POSITION = "position"
     WITHDRAW_CLOSE = "withdrawClose"
     TWO_LEAVERS = "twoLeavers"
-    NARROW_BAND = "narrowBand"
-    PARTIAL_CLOSE = "partialClose"
+    ROUND_SIZE = "roundSize"
+    LEADER_REDUCE = "leaderReduce"
     FULL_EXIT = "fullExit"
     MARKETS_B = "marketsB"
     STOP_B = "stopB"
@@ -211,7 +211,7 @@ class Run:
             self.file = os.path.join(RUNS, self.flag("--run") or (runs[-1] if runs else f"v3-{time.strftime('%Y%m%d')}.json"))
         self.record = RunRecord.from_json(json.load(open(self.file))) if os.path.exists(self.file) else RunRecord()
         self.markets: dict[str, Market] = load_markets(MARKETS_FILE) if os.path.exists(MARKETS_FILE) else {}
-        self.platform.markets = {m.asset: m for m in self.markets.values()}  # the Auto band reads a vault's positions by them
+        self.platform.markets = {m.asset: m for m in self.markets.values()}
         self.pricer = Pricer(self.platform.core)
         self.participants: dict[str, Participant] = {}
         self.vaults = Vaults(self)
@@ -295,12 +295,15 @@ class Run:
             raise ChainError("the VaultProfileRegistry does not allow this factory")
         if self.platform.factory.creation_paused():
             raise ChainError("vault creation is paused on the factory")
-        # The platform must be the vault model this script is written for (Model A): `tunables()` has five fields and
-        # the implementation answers `openRound()`; an earlier platform's file would fail at the first withdrawal.
-        if len(chain.call(d.factory, abi.signature("VaultFactory", "tunables"))) != 5:
-            raise ChainError(f"the factory at {d.factory} is not a Model A platform (tunables has another shape): check the deployments file")
-        if not chain.refusal(ZERO_ADDRESS, d.implementation, abi.signature("OpenVault", "openRound")) == "":
-            raise ChainError(f"the implementation at {d.implementation} has no openRound(): not a Model A platform; check the deployments file")
+        # The platform must be the vault model this script is written for (swing pricing): `tunables()` has six fields
+        # (the sixth the default closing band), the factory answers `closeBps(asset)` and the implementation
+        # `openRound()`; an earlier platform's file would fail at the first withdrawal.
+        if len(chain.call(d.factory, abi.signature("VaultFactory", "tunables"))) != 6:
+            raise ChainError(f"the factory at {d.factory} is not a swing-pricing platform (tunables has another shape): check the deployments file")
+        if chain.refusal(ZERO_ADDRESS, d.factory, abi.signature("VaultFactory", "closeBps"), 0) != "":
+            raise ChainError(f"the factory at {d.factory} has no closeBps(asset): not a swing-pricing platform; check the deployments file")
+        if chain.refusal(ZERO_ADDRESS, d.implementation, abi.signature("OpenVault", "openRound")) != "":
+            raise ChainError(f"the implementation at {d.implementation} has no openRound(): check the deployments file")
 
     # ---- the record
 
