@@ -69,6 +69,7 @@ export type CoreAccountView = {
   openOrders: CoreOrderView[];
   /** Each perp dex read on its own (Hyperliquid only; absent on the devnet). */
   dexes?: PerDexView[];
-  /** Spot balances; `entryNtl` is Hyperliquid's cost basis in USDC (null on the devnet, which does not keep one). */
-  spot: { coin: string; total: number; entryNtl: number | null }[];
+  /** Spot balances: the token's index (what OpenVault.lists' tracked spots name), the balance in whole tokens, and
+   *  `entryNtl`, Hyperliquid's cost basis in USDC (null on the devnet, which does not keep one). */
+  spot: { coin: string; token: number; total: number; entryNtl: number | null }[];
 };

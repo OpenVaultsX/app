@@ -38,4 +38,10 @@ describe('depositExample', () => {
     expect(result.closeFee).toBeCloseTo(result.grown * 0.002, 6);
     expect(result.received).toBeCloseTo(result.grown - result.closeFee, 6);
   });
+
+  it('charges the close fee on every share paid, the performance fee’s included (1x positions)', () => {
+    const result = depositExample(base);
+    expect(result.closeFee).toBeCloseTo(result.grown * 0.002, 6);
+    expect(result.received).toBeCloseTo(result.grown - result.performanceFee - result.closeFee, 6);
+  });
 });

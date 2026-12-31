@@ -2,9 +2,10 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { parseEther, parseEventLogs, type Address, type TransactionReceipt } from 'viem';
-import { useBlockNumber, useReadContract } from 'wagmi';
+import { useBlockNumber, useReadContract, useReadContracts } from 'wagmi';
 
 import { chain } from '@/lib/config/network';
+import { useCloseBase } from '@/lib/hooks/useCloseBase';
 import { useCloseList } from '@/lib/hooks/useCloseList';
 import { openVaultAbi } from '@/lib/contracts';
 import { vaultConstants } from '@/lib/contracts/generated/constants';
@@ -17,7 +18,7 @@ import { useWithdrawals, type WithdrawalRow } from '@/lib/hooks/useWithdrawals';
 import { spotAsset } from '@/lib/types/market';
 import { sameAddress } from '@/lib/utils/address';
 import { GAS_TOPUP_HYPE } from '@/lib/vaults/leader';
-import { valueOf } from '@/lib/vaults/math';
+import { payment, valueOf } from '@/lib/vaults/math';
 import { needThrough } from '@/lib/vaults/quotes';
 import { addGasAndFinish, type PayState } from '@/lib/vaults/unpaid';
 import { nextWithdrawStep, roundCalls, type WithdrawStep } from '@/lib/vaults/withdrawSteps';
@@ -27,7 +28,8 @@ export type WithdrawItem = {
   step: WithdrawStep;
   /** The vault is stopped: the shares still waiting are paid with the distribution, as every holder's. */
   stopped: boolean;
-  /** What the shares still waiting would be paid at today's unit price (USDC): an estimate, paid at the price when paid. */
+  /** What the shares still waiting would be paid at today's exit price (USDC), after the performance fee, the close
+   *  fee and the round fee once a round went out for it (`payment`): an estimate, paid at the price when paid. */
   estimate: bigint;
   /** What its payment waits for (lib/vaults/unpaid): paid, covered by the vault's free USDC, gas, or in transit. */
   pay: PayState;
@@ -55,15 +57,22 @@ export const GAS_TOPUP_WEI = parseEther(String(GAS_TOPUP_HYPE));
  * number), so a closed tab finds the same place again and offers Resume. A withdrawal started on this page, or
  * resumed, moves on by itself: the page asks the wallet for each processWithdrawal as it falls due (one prompt per
  * call; no server, no keeper). A withdrawal waiting for the vault's HyperCore gas is finished in two calls
- * (`finishWithGas`): HYPE in, then the process call once it is confirmed. The amount owed is fixed at the request
- * (swing pricing) and the payment is the lower of it and the shares at the share price when paid, less the same
- * charge: no outcome to read, only the payment to wait for. Each process call lists the vault's open perps for the
- * round it may send (`useCloseList`; a public vault closes its own).
+ * (`finishWithGas`): HYPE in, then the process call once it is confirmed. Nothing is fixed at the request: the shares
+ * wait locked and each part is paid at the exit price of the call that pays it, less the platform's close fee and,
+ * once a closing round went out for it, the round fee. Each process call lists the vault's open perps for the round
+ * it may send (`useCloseList`; a public vault closes its own).
  */
 export function useWithdrawFlow(vault: Address, nextWithdrawalId: bigint | undefined, user: Address | undefined) {
   const actions = useVaultActions(vault);
   const closeList = useCloseList(vault);
-  const tunables = usePlatformTunables();
+  // The vault's own factory's tunables (an earlier platform's vault reads its own).
+  const factory = useReadContract({
+    address: vault,
+    abi: openVaultAbi,
+    functionName: 'factory',
+    query: { staleTime: Infinity },
+  });
+  const tunables = usePlatformTunables(factory.data);
   const rows = useWithdrawals(vault, nextWithdrawalId);
   const now = useNow(1_000);
   const [auto, setAuto] = useState<ReadonlySet<string>>(new Set());
@@ -128,9 +137,27 @@ export function useWithdrawFlow(vault: Address, nextWithdrawalId: bigint | undef
   // The vault's free USDC, its exit price, its HyperCore gas and the wallet's HYPE: what each payment waits for.
   const pay = usePayState(vault, live);
   const { cash, pOut, stateOf } = pay;
+  // What a payment's fees depend on: the vault's terms, the owner's entry price, the supply and the queue, and the
+  // positions and tracked balances the fees are charged on.
+  const terms = useReadContracts({
+    contracts: [
+      { address: vault, abi: openVaultAbi, functionName: 'performanceFeeBps' },
+      { address: vault, abi: openVaultAbi, functionName: 'closeFeeBps' },
+      { address: vault, abi: openVaultAbi, functionName: 'leader' },
+      { address: vault, abi: openVaultAbi, functionName: 'feeRouter' },
+      { address: vault, abi: openVaultAbi, functionName: 'totalSupply' },
+      { address: vault, abi: openVaultAbi, functionName: 'lockedShares' },
+      { address: vault, abi: openVaultAbi, functionName: 'entryPrice', args: [user ?? vault] },
+    ],
+    query: { enabled: live && Boolean(user), refetchInterval: 5_000 },
+  });
+  const notional = useCloseBase(vault, live);
 
   const items = useMemo<WithdrawItem[]>(() => {
     if (pOut === undefined || !tunables) return [];
+    const read = <T>(i: number, fallback: T) =>
+      terms.data?.[i]?.status === 'success' ? (terms.data[i].result as T) : fallback;
+    const exempt = sameAddress(user, read<string>(2, '')) || sameAddress(user, read<string>(3, ''));
     const [fraction, perpsWalked, spotsWalked] = round.data ?? [0n, 0, 0];
     const roundOpen = fraction !== 0n;
     return open
@@ -157,7 +184,23 @@ export function useWithdrawFlow(vault: Address, nextWithdrawalId: bigint | undef
           row,
           step,
           stopped,
-          estimate: valueOf(row.unpaid, pOut),
+          // Until the vault's terms are read: the shares at the exit price, before fees.
+          estimate: !terms.data
+            ? valueOf(row.unpaid, pOut)
+            : payment({
+                unpaid: row.unpaid,
+                cash: valueOf(row.unpaid, pOut),
+                pOut,
+                entryPrice: read(6, 0n),
+                exempt,
+                performanceFeeBps: BigInt(read(0, 0)),
+                closeFeeBps: BigInt(read(1, 0)),
+                takerFeeBps: BigInt(tunables.takerFeeBps),
+                notional,
+                supply: read(4, 0n),
+                locked: read(5, 0n),
+                roundOut: (lastRound.data ?? 0n) >= row.requestedBlock,
+              }).assets,
           pay: stateOf(row, need) ?? 'transit',
           roundOpen,
           sent,
@@ -167,7 +210,24 @@ export function useWithdrawFlow(vault: Address, nextWithdrawalId: bigint | undef
           auto: auto.has(key),
         };
       });
-  }, [open, rows, now, block.data, cash, pOut, stateOf, tunables, round.data, lastRound.data, total, auto, stopped]);
+  }, [
+    open,
+    rows,
+    now,
+    block.data,
+    cash,
+    pOut,
+    stateOf,
+    tunables,
+    round.data,
+    lastRound.data,
+    total,
+    auto,
+    stopped,
+    terms.data,
+    user,
+    notional,
+  ]);
 
   const send = useCallback(
     async (item: WithdrawItem) => {

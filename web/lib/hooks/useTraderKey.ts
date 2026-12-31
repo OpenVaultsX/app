@@ -9,6 +9,7 @@ import { sendTransaction, waitForTransactionReceipt } from 'wagmi/actions';
 
 import { chain } from '@/lib/config/network';
 import { openVaultAbi } from '@/lib/contracts';
+import { usePlatformTunables } from '@/lib/hooks/usePlatformTunables';
 import { useTermsAcceptance } from '@/lib/hooks/useTermsAcceptance';
 import { useVaultActions } from '@/lib/hooks/useVaultActions';
 import {
@@ -18,6 +19,7 @@ import {
   traderStorageKey,
   type AgentKey,
 } from '@/lib/hyperliquid/agentKey';
+import { traderTtl } from '@/lib/vaults/leader';
 
 export { ORDER_GAS, TRADER_GAS_HYPE, TRADER_TTL_S } from '@/lib/config/constants';
 import { ORDER_GAS, TRADER_GAS_HYPE, TRADER_TTL_S } from '@/lib/config/constants';
@@ -66,9 +68,12 @@ export function useTraderKey(vault: Address, enabled: boolean) {
     contracts: [
       { address: vault, abi: openVaultAbi, functionName: 'trader' },
       { address: vault, abi: openVaultAbi, functionName: 'traderExpiry' },
+      { address: vault, abi: openVaultAbi, functionName: 'factory' },
     ],
     query: { enabled, refetchInterval: 30_000 },
   });
+  // The vault's own platform bounds the key's life (`maxTraderTtl`).
+  const tunables = usePlatformTunables(reads.data?.[2]?.result as Address | undefined);
   const onChain = reads.data?.[0]?.result as Address | undefined;
   const expiry = Number((reads.data?.[1]?.result as bigint | undefined) ?? 0n);
   const balance = useBalance({ address: key?.address, chainId: chain.id, query: { enabled: enabled && !!key } });
@@ -93,21 +98,23 @@ export function useTraderKey(vault: Address, enabled: boolean) {
   const ordersLeft = orderCost && balance.data ? Number(balance.data.value / orderCost) : null;
 
   /**
-   * One transaction: a new key for this browser, allowed for TRADER_TTL_S, with HYPE for its gas. Returns the key once
+   * One transaction: a new key for this browser, allowed for TRADER_TTL_S (at most the platform's maxTraderTtl,
+   * `traderTtl`), with HYPE for its gas. Returns the key once
    * the vault accepted it, or null if the wallet refused.
    */
   const enable = useCallback(async (): Promise<TraderKeyRef | null> => {
     await requireAccepted();
     const next = createAgentKey();
     const chainTime = (await client!.getBlock()).timestamp;
-    const receipt = await actions.setTrader(next.address, chainTime + BigInt(TRADER_TTL_S), TRADER_GAS_HYPE);
+    const ttl = traderTtl(TRADER_TTL_S, tunables?.maxTraderTtl);
+    const receipt = await actions.setTrader(next.address, chainTime + BigInt(ttl), TRADER_GAS_HYPE);
     if (!receipt) return null;
     localStorage.setItem(storageKey(vault), next.privateKey);
     const ref: TraderKeyRef = { address: next.address };
     queryClient.setQueryData(['trader-key', chain.id, vault.toLowerCase()], ref);
     await reads.refetch();
     return ref;
-  }, [actions, client, queryClient, reads, vault, requireAccepted]);
+  }, [actions, client, queryClient, reads, vault, requireAccepted, tunables?.maxTraderTtl]);
 
   const disable = useCallback(async () => {
     await requireAccepted();

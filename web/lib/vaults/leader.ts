@@ -77,3 +77,13 @@ export function keyExpiry(
   const daysLeft = Math.floor((mine.validUntil - nowMs) / 86_400_000);
   return { status: 'live', expiresAt: mine.validUntil, daysLeft, soon: daysLeft < KEY_EXPIRY_WARN_DAYS };
 }
+
+/**
+ * How long a new trading key is allowed for (seconds): TRADER_TTL_S, but never past the platform's `maxTraderTtl`
+ * (OpenVaultOps.setTrader refuses an expiry later than the chain's time plus it), less a margin for the blocks between
+ * reading the chain's time and the transaction landing: a day, or half the maximum when that is shorter.
+ */
+export function traderTtl(siteTtl: number, maxTraderTtl: number | undefined): number {
+  if (maxTraderTtl === undefined) return siteTtl;
+  return Math.max(0, Math.min(siteTtl, maxTraderTtl - Math.min(86_400, Math.floor(maxTraderTtl / 2))));
+}

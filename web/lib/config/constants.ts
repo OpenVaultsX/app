@@ -23,8 +23,8 @@ export const DEPOSIT_PRICE_ROOM_BPS = 100n;
 /** A withdrawal reverts if it would pay more than this below the quote (minAssets), in bps. */
 export const WITHDRAW_SLIPPAGE_BPS = 50n;
 /** Most perp markets an API vault's withdrawal lists for the closing rounds: the contract's cap (MAX_WITHDRAW_MARKETS,
- *  what fits a small block, finding #19; review 11, R11-1). The largest positions go first; the rounds leave the rest
- *  alone (the withdrawer's share of them is charged at the platform's default band). */
+ *  what fits a small block, finding #19; review 11, R11-1). The largest positions go first; the round leaves the rest
+ *  alone (a later call's list can close them). */
 export const AGENT_WITHDRAW_MARKETS = Number(vaultConstants.MAX_WITHDRAW_MARKETS);
 /** How long a deposit permit signature stays valid, in seconds. */
 export const PERMIT_TTL_S = 30n * 60n;
@@ -39,8 +39,9 @@ export const SMALL_TVL_USD = 10_000;
 /** A market order is an IOC limit at most this far from the mid (strict vaults: also within 80% of their band). */
 export const MARKET_SLIPPAGE = 0.01;
 
-/** Strict mode trading key: how long it stays valid (the contract allows MAX_TRADER_TTL, 180 days; a day less leaves
- *  room for the blocks between reading the chain's time and the transaction landing), in seconds. */
+/** Strict mode trading key: how long it stays valid, in seconds (the platform's `maxTraderTtl` is at most 180 days,
+ *  MAX_MAX_TRADER_TTL; a day less leaves room for the blocks between reading the chain's time and the transaction
+ *  landing). Never past the vault's platform's own `maxTraderTtl` (lib/vaults/leader `traderTtl`). */
 export const TRADER_TTL_S = 179 * 86_400;
 /** HYPE sent to the trading key with Enable trading and with each top-up. */
 export const TRADER_GAS_HYPE = parseEther('0.02');

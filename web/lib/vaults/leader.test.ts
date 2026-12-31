@@ -8,6 +8,7 @@ import {
   gasState,
   KEY_EXPIRY_WARN_DAYS,
   keyExpiry,
+  traderTtl,
   TRANSFER_GAS_HYPE,
   transfersCovered,
 } from './leader';
@@ -90,5 +91,19 @@ describe('keyExpiry', () => {
       daysLeft: null,
       soon: false,
     });
+  });
+});
+
+describe('traderTtl', () => {
+  const DAY = 86_400;
+  it('is the site’s 179 days under the platform’s 180-day maximum', () => {
+    expect(traderTtl(179 * DAY, 180 * DAY)).toBe(179 * DAY);
+  });
+  it('stays a day under a lower maximum, half of it when the maximum is a day', () => {
+    expect(traderTtl(179 * DAY, 30 * DAY)).toBe(29 * DAY);
+    expect(traderTtl(179 * DAY, DAY)).toBe(DAY / 2);
+  });
+  it('is the site’s value until the maximum is read', () => {
+    expect(traderTtl(179 * DAY, undefined)).toBe(179 * DAY);
   });
 });

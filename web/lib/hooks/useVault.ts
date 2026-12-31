@@ -36,10 +36,15 @@ export type VaultDetails = {
   liquidityBufferBps: number;
   /** What this vault's implementation supports (a vault of an earlier factory lacks the referral platform's). */
   features: VaultFeatures;
+  /** The VaultFactory it was created on (whose platform tunables it reads); null until read. */
+  factory: Address | null;
 };
 
 export type UserPosition = {
+  /** The wallet's share balance, and the part of it locked in the withdrawal queue (`locked`, 0 on a vault that keeps
+   *  none): a new withdrawal may take only the rest (OpenVaultQueue._quoteRequest). */
   shares: bigint;
+  locked: bigint;
   /** Average price paid per share (18 decimals): the performance fee is due on the gain above it. */
   entryPrice: bigint;
   usdcBalance: bigint;
@@ -63,6 +68,7 @@ export function useVault(vault: Address) {
       { address: usdcAddress, abi: erc20Abi, functionName: 'balanceOf', args: [account] },
       { address: usdcAddress, abi: erc20Abi, functionName: 'allowance', args: [account, vault] },
       { ...contract, functionName: 'entryPrice', args: [account] },
+      { ...contract, functionName: 'locked', args: [account] },
     ],
     query: { enabled: Boolean(user), refetchInterval: 10_000 },
   });
@@ -76,9 +82,11 @@ export function useVault(vault: Address) {
 
   let position: UserPosition | null = null;
   const u = userReads.data;
-  if (u && u.every((read) => read.status === 'success')) {
+  // `locked` may fail on a vault of an earlier implementation: nothing locked then.
+  if (u && u.slice(0, 4).every((read) => read.status === 'success')) {
     position = {
       shares: u[0].result as bigint,
+      locked: u[4]?.status === 'success' ? (u[4].result as bigint) : 0n,
       usdcBalance: u[1].result as bigint,
       usdcAllowance: u[2].result as bigint,
       entryPrice: u[3].result as bigint,

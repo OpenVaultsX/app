@@ -55,6 +55,7 @@ export function localAccountView(view: LocalAccount, orders: LocalOrders): CoreA
     })),
     spot: view.spotBalances.map((b) => ({
       coin: b.coin,
+      token: Number(b.token),
       total: Number(b.total) / 10 ** b.weiDecimals,
       entryNtl: null,
     })),

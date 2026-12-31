@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
 
 import {
-  accountFigures,
   depositCap,
   depositQuote,
   emergencyBandBps,
   leaderWithdrawCap,
   pastDrawdownLimit,
+  payment,
   withdrawQuote,
 } from './math';
 
@@ -90,40 +90,6 @@ describe('leaderWithdrawCap', () => {
 
   it('is zero when the leader is already at or under the minimum', () => {
     expect(cap(5n * e18, 100n * e18, 500)).toBe(0n);
-  });
-});
-
-describe('accountFigures', () => {
-  const position = (size: number, value: number, pnl: number, leverage = 5, liq: number | null = null, mark = 100) => ({
-    coin: 'X',
-    size,
-    entryPx: mark,
-    positionValue: value,
-    unrealizedPnl: pnl,
-    liquidationPx: liq,
-    leverage,
-    leverageType: 'cross' as const,
-    markPx: mark,
-    roe: 0,
-    funding: null,
-  });
-
-  it('splits long and short, nets them, and measures leverage on the account value', () => {
-    const f = accountFigures([position(1, 6000, 100), position(-1, 4000, -50)], 2000, 2000);
-    expect(f.long).toBe(6000);
-    expect(f.short).toBe(4000);
-    expect(f.net).toBe(2000);
-    expect(f.leverage).toBe(5);
-    expect(f.usage).toBe(1);
-    expect(f.unrealized).toBe(50);
-    expect(f.roe).toBeCloseTo(50 / 2000);
-    expect(f.inProfit).toBe(1);
-  });
-
-  it('takes the nearest liquidation and has no leverage on an empty account', () => {
-    const f = accountFigures([position(1, 100, 0, 5, 80, 100), position(1, 100, 0, 5, 95, 100)], 0, 0);
-    expect(f.nearestLiquidation).toBeCloseTo(0.05);
-    expect(f.leverage).toBeNull();
   });
 });
 
@@ -213,5 +179,67 @@ describe('rules shared with the contract', () => {
     expect(emergencyBandBps(0)).toBe(50);
     expect(emergencyBandBps(3600 * 2)).toBe(150);
     expect(emergencyBandBps(3600 * 100)).toBe(500);
+  });
+});
+
+describe('payment', () => {
+  const base = {
+    unpaid: 1000n * e18,
+    cash: usd(10_000),
+    pOut: e18,
+    entryPrice: e18,
+    exempt: false,
+    performanceFeeBps: 0n,
+    closeFeeBps: 10n,
+    takerFeeBps: 4n,
+    notional: usd(20_000),
+    supply: 10_000n * e18,
+    locked: 4000n * e18,
+    roundOut: false,
+  };
+
+  it('takes the close fee and, once a round went out for the request, the round fee for the stayers', () => {
+    // 10% of $20,000: $2 close fee at 10 bps; the round fee is 4 bps of it ($0.80) times the stayers' 60%: $0.48.
+    expect(payment(base)).toMatchObject({ shares: 1000n * e18, closeFee: usd(2), roundFee: 0n, assets: usd(998) });
+    expect(payment({ ...base, roundOut: true })).toMatchObject({ roundFee: usd(0.48), assets: usd(997.52) });
+  });
+
+  it('pays the part the cash covers, and nothing when the cash covers no share', () => {
+    expect(payment({ ...base, cash: usd(100) }).shares).toBe(100n * e18);
+    expect(payment({ ...base, cash: 0n })).toMatchObject({ shares: 0n, assets: 0n });
+  });
+
+  it('pays nothing for a part whose fees take all of it (the record waits)', () => {
+    expect(payment({ ...base, cash: 1n, notional: usd(1_000_000_000) })).toMatchObject({ shares: 0n, assets: 0n });
+  });
+});
+
+describe('caps with shares in the withdrawal queue', () => {
+  it('the leader keeps the minimum of the shares outside the queue', () => {
+    // Leader 60 of 100 shares, 10 of the leader's and 30 in all queued: (50 − s) ≥ 0.1·(70 − s) ⇒ s ≤ 47.77…
+    const cap = leaderWithdrawCap({
+      leaderShares: 60n * e18,
+      supply: 100n * e18,
+      minShareBps: 1000,
+      stopped: false,
+      leaderLocked: 10n * e18,
+      lockedShares: 30n * e18,
+    });
+    expect(cap).toBe(47777777777777777777n);
+  });
+
+  it('a deposit may bring the shares outside the queue up to what keeps the leader at the minimum', () => {
+    // Leader 10 of 100 shares at 5%, 20 others queued: up to 200 − 80 = 120 more shares → $120 at price 1.
+    const cap = depositCap({
+      leaderShares: 10n * e18,
+      supply: 100n * e18,
+      minShareBps: 500,
+      price: e18,
+      entryFeeBps: 0,
+      platformEntryFeePpm: 0,
+      isLeader: false,
+      lockedShares: 20n * e18,
+    });
+    expect(cap).toBe(usd(120));
   });
 });

@@ -1,5 +1,6 @@
 'use client';
 
+import type { Address } from 'viem';
 import { useReadContract } from 'wagmi';
 
 import { chain, deployment } from '@/lib/config/network';
@@ -18,20 +19,31 @@ export type PlatformTunables = {
    *  with their own shares and sent to the platform's HyperCore account with the order. */
   platformTradeFeeBps: number;
   /** The closing band of a market the platform has not set one for (bps): the price band of the closing rounds'
-   *  orders on it and the slippage part of a withdrawal's charge on its share of it (VaultFactory.closeBps). */
+   *  reduce-only IOCs on it, nothing a payment is charged (VaultFactory.closeBps). */
   closeBps: number;
 };
 
-/** The platform tunables as the factory holds them now; undefined until read. */
-export function usePlatformTunables(): PlatformTunables | undefined {
-  const read = useReadContract({
-    address: deployment?.factory,
+/** The platform tunables as a factory holds them now: `factory`, the one a vault was created on (each vault reads its
+ *  own: `minWithdrawal`, `takerFeeBps` and `coreCreditBlocks` of an earlier platform's vault are that factory's), or
+ *  the current one; the current one's when the vault's factory cannot be read. Undefined until read. */
+export function usePlatformTunables(factory?: Address): PlatformTunables | undefined {
+  const current = deployment?.factory;
+  const query = { staleTime: 60_000, refetchInterval: 60_000 } as const;
+  const own = useReadContract({
+    address: factory ?? current,
     abi: vaultFactoryAbi,
     functionName: 'tunables',
     chainId: chain.id,
-    query: { enabled: Boolean(deployment?.factory), staleTime: 60_000, refetchInterval: 60_000 },
+    query: { ...query, enabled: Boolean(factory ?? current) },
   });
-  const t = read.data;
+  const fallback = useReadContract({
+    address: current,
+    abi: vaultFactoryAbi,
+    functionName: 'tunables',
+    chainId: chain.id,
+    query: { ...query, enabled: Boolean(current && factory && own.isError) },
+  });
+  const t = own.data ?? (own.isError ? fallback.data : undefined);
   if (!t) return undefined;
   return {
     minWithdrawal: BigInt(t.minWithdrawal),

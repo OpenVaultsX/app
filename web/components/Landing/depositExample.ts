@@ -1,7 +1,9 @@
 /**
  * The landing page's worked example: what a deposit pays out under a vault's terms, in the order the contract charges
- * (OpenVaultQueue._deposit and withdraw). Illustrative: it assumes the vault holds positions worth 1x its value, so a
- * withdrawal closes positions worth what it takes, and leaves out the taker fee and slippage of those closes.
+ * (OpenVaultHolders._deposit, then the queue's payment, OpenVaultBase._payRecord). Illustrative: it assumes the vault
+ * holds positions worth 1x its value, so the close fee is charged on what the leaver's shares are worth (the
+ * performance fee's shares included, as VaultMath.closeFee sizes it on every share paid), and leaves out the round
+ * fee and the price the closes move.
  */
 export type ExampleTerms = {
   /** USD deposited. */
@@ -44,7 +46,8 @@ export function depositExample(terms: ExampleTerms): ExampleResult {
   const performanceFee = (gain * terms.performancePct) / 100;
   const toPlatform = (performanceFee * terms.platformSharePct) / 100;
   const afterFee = grown - performanceFee;
-  const closeFee = (afterFee * terms.closePct) / 100;
+  // On the shares' part of the positions (1x: what all of them are worth), at most what is paid.
+  const closeFee = Math.min((grown * terms.closePct) / 100, afterFee);
   return {
     platformFee,
     entryFee,

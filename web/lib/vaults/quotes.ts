@@ -12,12 +12,25 @@ import { depositCap, valueOf, withdrawQuote } from './math';
 /** A HyperCore USD amount the page holds as a number, back in USDC units. */
 const toUsdc = (usd: number) => BigInt(Math.round(usd * 1e6));
 
-/** The vault's perp positions' notional and held tokens' value other than USDC (at the cost basis Hyperliquid
- *  keeps; the devnet keeps none: 0), together (USDC): what the close fee and the round fee are charged on. */
-export function closableNotional(core: CoreAccountView | undefined): bigint {
+/** A token the vault's NAV counts (OpenVault.lists' tracked spots) and the oracle price it is valued at: the perp
+ *  `oracle - 1`'s oracle in USD per whole token, null while it is not read. */
+export type TrackedValue = { token: number; oraclePx: number | null };
+
+/**
+ * What the platform's close fee and the round fee are charged on (OpenVaultBase._closeBase): the perp notional of
+ * every dex the account reads (`ntlPos`, what the account view's `exposure` sums) and the tracked tokens' balances at
+ * their perp's oracle (CoreValuation.spotValue). Tokens the vault does not track count for nothing, as on the
+ * chain; a tracked token whose oracle the page has not read yet counts at Hyperliquid's cost basis (the devnet keeps
+ * none: 0) until it is.
+ */
+export function closableNotional(core: CoreAccountView | undefined, tracked: readonly TrackedValue[] = []): bigint {
   if (!core) return 0n;
-  const perps = core.positions.reduce((sum, p) => sum + toUsdc(Math.abs(p.positionValue)), 0n);
-  const spots = core.spot.filter((b) => b.coin !== 'USDC').reduce((sum, b) => sum + toUsdc(b.entryNtl ?? 0), 0n);
+  const perps = toUsdc(core.exposure);
+  const spots = tracked.reduce((sum, t) => {
+    const balance = core.spot.find((b) => b.token === t.token);
+    if (!balance) return sum;
+    return sum + toUsdc(t.oraclePx !== null ? balance.total * t.oraclePx : (balance.entryNtl ?? 0));
+  }, 0n);
   return perps + spots;
 }
 
@@ -30,7 +43,11 @@ export function withdrawQuoteFor(input: {
   entryPrice: bigint;
   isLeader: boolean;
   details: VaultDetails;
-  core: CoreAccountView | undefined;
+  /** What the fees are charged on (`closableNotional`). */
+  notional: bigint;
+  /** The platform's taker fee and whether a closing round goes out for the request (the simulated call sent one). */
+  takerFeeBps?: number;
+  roundOut?: boolean;
 }) {
   const { details } = input;
   return withdrawQuote({
@@ -41,25 +58,39 @@ export function withdrawQuoteFor(input: {
     performanceFeeBps: details.performanceFeeBps,
     closeFeeBps: details.closeFeeBps,
     supply: details.state.totalSupply,
-    notional: closableNotional(input.core),
+    notional: input.notional,
+    takerFeeBps: input.takerFeeBps,
+    locked: details.state.lockedShares,
+    roundOut: input.roundOut,
   });
 }
 
-/** Most USDC `isLeader` (or anyone else) can deposit now, null when unlimited. */
-export function depositCapFor(details: VaultDetails, leaderShares: bigint, isLeader: boolean) {
+/** Most USDC `isLeader` (or anyone else) can deposit now, null when unlimited. `leaderShares` is the leader's
+ *  balance and `leaderLocked` the part of it in the withdrawal queue (`locked(leader)`); `price` the deposit side of
+ *  quotePrices, what the contract prices the deposit at (the share price where the page has not read it). */
+export function depositCapFor(
+  details: VaultDetails,
+  leaderShares: bigint,
+  isLeader: boolean,
+  leaderLocked = 0n,
+  price = details.sharePrice ?? 0n,
+) {
   return depositCap({
     leaderShares,
     supply: details.state.totalSupply,
     minShareBps: details.minLeaderShareBps,
-    price: details.sharePrice ?? 0n,
+    price,
     entryFeeBps: details.entryFeeBps,
     platformEntryFeePpm: details.platformEntryFeePpm,
     isLeader,
+    leaderLocked,
+    lockedShares: details.state.lockedShares,
   });
 }
 
-/** USDC on HyperEVM that can pay withdrawals: payouts held for owners the USDC contract refused are kept apart
- *  (OpenVault._cash). */
+/** USDC on HyperEVM that can pay withdrawals from the balance and the payouts held for owners the USDC contract
+ *  refused (OpenVault._cash, which also keeps apart what the distribution after a stop set aside; the page reads
+ *  `idleAssets`, the same figure, where it can). */
 export function payoutCash(vaultUsdc: bigint, totalUnclaimed: bigint): bigint {
   return vaultUsdc > totalUnclaimed ? vaultUsdc - totalUnclaimed : 0n;
 }

@@ -1,9 +1,11 @@
 import { hexToString, stringToHex, type Hex } from 'viem';
 
 import { TERMS_SITE } from '@/lib/config/terms';
+import { referralConstants as R } from '@/lib/contracts/generated/constants';
 
-/** What ReferralRouter.register accepts: 3 to 32 characters of a-z, 0-9 and "-" (upper case is folded). */
-export const REFERRAL_CODE_RE = /^[a-z0-9-]{3,32}$/;
+/** What ReferralRouter.register accepts: MIN_CODE_LENGTH to MAX_CODE_LENGTH characters of a-z, 0-9 and "-" (upper
+ *  case is folded). */
+export const REFERRAL_CODE_RE = new RegExp(`^[a-z0-9-]{${R.MIN_CODE_LENGTH},${R.MAX_CODE_LENGTH}}$`);
 /** The query parameter a referral link carries: /app?ref=CODE. */
 export const REFERRAL_PARAM = 'ref';
 export const ZERO_KEY: Hex = `0x${'0'.repeat(64)}`;

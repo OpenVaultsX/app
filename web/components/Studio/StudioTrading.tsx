@@ -52,7 +52,9 @@ const StudioTrading: React.FC<StudioProps> = ({ vault, details, stat }) => {
   const positions = account.data?.positions ?? [];
   const notional = positions.reduce((sum, p) => sum + p.positionValue, 0);
   const nav = usdcToNumber(details.netAssets ?? 0n);
-  const exposure = exposureNow(notional, strict ? resting : 0, nav);
+  // As OpenVaultOps._addExposure: the perp notional of every dex the vault reads (ntlPos) and the counted resting
+  // opening orders, over the NAV at the mark.
+  const exposure = exposureNow(account.data?.exposure ?? notional, strict ? resting : 0, nav);
   const cap = stat ? exposureCap(stat) : strict ? null : 'offchain';
   const capX = typeof cap === 'number' ? cap : null;
   const label = (asset: number) => marketLabel(markets.data, asset);

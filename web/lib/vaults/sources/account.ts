@@ -93,7 +93,13 @@ export function ordersView(openOrders: OpenOrders): CoreOrderView[] {
 export function spotView(spot: SpotState): CoreAccountView['spot'] {
   return spot.balances
     .filter((b) => Number(b.total) !== 0)
-    .map((b) => ({ coin: b.coin, total: Number(b.total), entryNtl: Number(b.entryNtl) }));
+    .map((b) => ({
+      coin: b.coin,
+      // Outcome-token balances carry no token index; no vault tracks one.
+      token: 'token' in b ? b.token : -1,
+      total: Number(b.total),
+      entryNtl: Number(b.entryNtl),
+    }));
 }
 
 /**

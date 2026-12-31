@@ -20,7 +20,7 @@ export enum TradingMode {
 export const MIN_ORDER_NOTIONAL_PCT =
   (Number(factoryConstants.MIN_ORDER_USD) / Number(factoryConstants.MIN_SEED)) * 100;
 
-const BPS = 10_000;
+const BPS = Number(vaultConstants.BPS);
 const pct = (bps: bigint) => Number(bps) / 100;
 
 /** VaultFactory._validate's literal limits: name and symbol lengths in bytes, and the drawdown floor (3%; 100% turns
