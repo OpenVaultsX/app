@@ -1,12 +1,66 @@
 # Security review, December 2026
 
-This file is the chronological log of reviews, findings and fixes (sections in the order they happened; review #1 by 0xKube is "Audit #1"). The current status of every risk, with the test that covers it, is one row of `docs/knowledge/open-risks.md`; where the two differ, that table is current. The invariant suite and the fuzz campaigns pass on every "done" item (the last run is in "Third review", Campaign results). The end-to-end run on a local devnet was not repeated after review #1; the mainnet rehearsal is `docs/MAINNET_RUN.md`.
+This file is the chronological log of reviews, findings and fixes (sections in the order they happened, indexed in "Reviews in order" below; review #1 by 0xKube is "Audit #1"). The current status of every risk, with the test that covers it, is one row of `docs/knowledge/open-risks.md`; where the two differ, that table is current. The invariant suite and the fuzz campaigns pass on every "done" item (the last run is in "Draft public vaults", Checks). The end-to-end run on a local devnet was not repeated after review #1; the mainnet rehearsal is `docs/MAINNET_RUN.md`.
 
 Audit: the public, checkable record of what is deployed (fingerprint of the audited version, bytecode match against the chain, tests, static analysis, AI reviews, attested by the workflow) is `contracts/audit/`; how to verify it is [contracts/audit/README.md](../contracts/audit/README.md).
 
 Internal review of `contracts/src`: two independent passes (economic attacks; HyperCore semantics), checked against
 the code and the Hyperliquid docs. Each item lists the fix that keeps the no-backend rule (no keepers, relayers or
 servers; anyone-callable functions are fine). Status: **done**, **open**, or **decision** (needs a product choice).
+
+## Where things stand (2026-12-31, `bot/draft-vault`)
+
+The sections below are history in the order it happened; several describe mechanisms that were removed later (the
+closing-cost holds and their measurement, `closeFor` and retry rounds, Model A's fixed closing charge, swing pricing,
+the lesser-of rule, `MAX_MARKETS`). Where a section and the code differ, the code wins, then the latest section. The
+current model, in one place:
+
+| Area | Rule now | Section |
+|---|---|---|
+| Withdrawals | Pay at fulfilment: `withdraw` locks shares in a FIFO queue; every pricing call (deposit, withdrawal, anyone's `processWithdrawal`) pays the head as many shares as the USDC on HyperEVM covers, at that call's exit price, less the platform's close fee (`closeFeeBps` of the paid part of the positions) and, only if `lastRoundBlock >= requestedBlock`, the round fee (taker fee × the paid part's slice × the stayers' fraction). Nothing is fixed at the request; no cancellation; `minAssets` only for a request paid whole in its own call. | "Pay at fulfilment" |
+| Closing rounds | The queue's, not a withdrawal's: when the queue needs more than the free USDC, fraction = shortfall × 1.005 / (C − free Core USDC) of every position and balance, at most once per `coreCreditBlocks`; a strict vault's active set 8 orders per call. `closeBps` is the rounds' IOC band only (default 30 bps, 10–500, per market by `setCloseBps`). There is no closing charge. | "Pay at fulfilment" |
+| Stops | The leader's; the drawdown stop (`maxDrawdownBps`, off at 100%); the overdue stop (the head of the queue a day unpaid and not payable from free USDC); `recover` in Agent mode. After a stop `distribute` pays every share the same per round, queued shares as any holder's. | §4, "Audit #1" H-2, "Pay at fulfilment" |
+| Draft public vaults | A strict vault is created as a draft; its leader adds markets with `listMarkets` and activates it with `start()`; before that every pricing call reverts `NotStarted`, after it `listMarkets` reverts `AlreadyStarted`. | "Draft public vaults" |
+| Spot | At most 8 tokens tracked at once in either mode (`MAX_TRACKED_SPOTS`, `TooMany`); `reactivate` never takes the walks past 32 assets (`MAX_WALKED`); a slice under the 10 USD order minimum is grown to it only until the round covers the shortfall (R14-5); balances no order can sell are left out of the exit price (`unsellable`). | "Draft public vaults" (R18-1), "Review 14" |
+| API (Agent-mode) vaults | Trusted to their key and outside the reviews' scope; their residuals are accepted once (R11-1, R14-1, R14-2). | "Pay at fulfilment", Scope |
+
+Every number is in `docs/PARAMETERS.md`; the status of every risk, with its test, in `docs/knowledge/open-risks.md`.
+
+What it costs a user now: a deposit is one transaction (plus a free permit signature the first time); a withdrawal
+is one transaction when HyperEVM holds the USDC, otherwise anyone's later `processWithdrawal` pays it, in parts if
+the cash comes in parts, each part at the price of its payment; off each part come the close fee and, after a
+closing round, the round fee; shares wait out the lock-up and `coreCreditBlocks` after the holder's latest deposit;
+in a public vault a deposit and a withdrawal value held perps at the side of mark and oracle worse for the person
+trading shares.
+
+### Reviews in order
+
+| # | Date | Kind, code reviewed | Section | Findings | Status now |
+|---|---|---|---|---|---|
+| 1 | 2026-12 | Internal review, two passes (economic attacks, HyperCore semantics) | §1–§7, "Found while fixing", "Second review", "Third pass", "Fourth pass" | 1.1–8.4 | done; 5.2 open (HYPE for gas: anyone tops up with `fundCoreGas`, no automatic top-up); §3's closing items superseded by pay at fulfilment (note under §3); §6 options decided (strict mode with a trading key; API vaults trusted, owner 2026-12-27) |
+| Audit #1 | 2026-12 | 0xKube, team member, `066aded`, issue #1 | "Audit #1" | C-1, H-1–H-12, M-1–M-13 | fixed or accepted per row (`test/audit/`); H-6, H-7, M-1, M-7, M-10, M-11 superseded (note under the table) |
+| — | 2026-12-25 | Design and owner decisions, `feat/no-market-caps` | "No caps on a strict vault's markets", "Owner decisions of 2026-12-25" | NC-1–NC-9, OD-1–OD-9 | `MAX_MARKETS` gone, `MAX_ACTIVE` 30; NC-5, NC-6 superseded (no measurement); the token cap is back (R18-1) |
+| branch | 2026-12-25 | Independent review of `feat/no-market-caps` | "Independent review of the branch" | H-1–H-3, M-1, L-1, L-2 | fixed (`test/review/`) |
+| — | 2026-12-25 | Follow-up fixes | "Follow-up fixes" | H-2, cancel release, builder re-approval | fixed |
+| 2 | 2026-12-25 | Second independent review | "Second independent review" | R2-1–R2-7 | fixed or accepted per row (`test/review2/`) |
+| RA | 2026-12-25 | Random-action campaign | "Random-action campaign", "RA-6 fix" | RA-1–RA-6 | fixed (`StrictRandomRegressions`) |
+| 3 | 2026-12-26 | Third review | "Third review" | R3-1, R3-2, R3-F | fixed (`test/review3/`) |
+| 4 | 2026-12-29 | CI campaign seed | "Fourth pass" | R4-1 | fixed (`test/review4/`) |
+| 5 | 2026-12-29 | PR #61, trading fee | "Fifth pass" | R5-1, R5-1b, R5-2, R5-3 | fixed (`test/review5/`) |
+| 6 | 2026-12-29 | PR #61 after the fifth pass | "Sixth pass" | R6-1–R6-4 | fixed (`test/review6/`) |
+| 7 | 2026-12-29 | PR #61 after the sixth pass | "Seventh pass" | R7-1–R7-3 | fixed (`test/review7/`) |
+| 8 | 2026-12-29 | Campaign seed 0xdead | "Eighth pass" | R8-1, R8-2 | fixed |
+| 9 | 2026-12-30 | PR #61 after the eighth pass | "Ninth pass" | R9-1–R9-4 | R9-1 fixed; R9-2–R9-4 checks kept as tests |
+| 10 | 2026-12-30 | Model A rewrite | "Model A" | findings 1–21 | Model A itself superseded by swing pricing, then pay at fulfilment; its PoCs restated where the attack still applies |
+| 11 | 2026-12-30 | Outside review, `f577285` | "Review 11" | R11-1–R11-5 | R11-1 to R11-3 fixed and kept (`test/review11/`); R11-5's patches replaced in review 12, then removed with fill reading |
+| 12 | 2026-12-30 | Outside review, `2078e6d` | "Review 12" | R12-1–R12-7 | R12-1 (the leader is never refused) and R12-5 (queue gate) kept; the rest went with the recorded leader orders, removed by swing pricing |
+| 13 | 2026-12-31 | Outside review | "Swing pricing" | R13-1–R13-3 | closed by removing fill attribution (swing pricing, since superseded) |
+| 14 | 2026-12-31 | Review of swing pricing, `303c107` | "Review 14" | R14-1–R14-5 | R14-1, R14-5 fixed; R14-2 accepted (API vaults; nothing is charged for a left-out perp now); R14-3 moot (no charge); R14-4 closed by pay at fulfilment, the lesser-of rule removed |
+| 15 | 2026-12-31 | Review of the fixed-amount claim | "Pay at fulfilment" | R15-1–R15-3, A1 | led to pay at fulfilment; tests `review15/` kept as regressions |
+| 16 | 2026-12-31 | Review of the closing charge | "Pay at fulfilment" (decision 4) | R16-1, R16-2 | charge removed, round fee added (`review16/`) |
+| 17 | 2026-12-31 | Review of `c8fc303`, strict fees | "Pay at fulfilment" (Residuals) | R17-1 band-edge counterparty; R17-2 same-block round fee; R17-3 moved functions' access (info) | R17-1, R17-2 accepted (residuals: the narrow default band; block granularity); R17-3 sound. PoCs `test/review17/R17_StrictFees.t.sol` are on commit `cbc9655`, not on this branch |
+| 18 | 2026-12-31 | Review of draft public vaults | "Draft public vaults" | R18-1 | fixed in `00ea23c` (`review18/R18_DraftWalk.test_R18_1_fixed_trackedTokensCapped`, `R18_SpotCapGas`, `R18_DraftHeld`) |
+
 
 ## 1. NAV sources
 
@@ -36,6 +90,13 @@ servers; anyone-callable functions are fine). Status: **done**, **open**, or **d
 | 3.5 | Withdrawals paid from free margin close nothing: the first out leaves the rest at higher leverage; later ones pay the closes.                                                                                                                          | Close pro rata whenever the withdrawal raises the remaining leverage.                                   | done: since 2026-12-25 every withdrawal closes its share (slices under 10 USD skipped); before, only those over free USDC or over 10% of the holder's position in a day                                                                                                                                                                                                                                                              |
 | 3.6 | Closing every listed market in one transaction does not fit a 3M-gas small block beyond ~15 markets; an API key can open dust in 20.                                                                                                                   | Record the withdrawal first, close in chunks.                                                           | done: closeFor closes market by market, as many per call as fit; a strict vault lists any number of markets and closes the ones it holds `CLOSES_PER_CALL` (8) per call (was: all in one call, at most 6 listed, audit M-9; see "No caps on a strict vault's markets" below)                                                                                                                                                                                                                         |
 | 3.7 | The freed-margin transfer is sent behind the closing orders in the same transaction; CoreWriter delays orders (and maybe all actions), so the transfer can run first and fail, taking the bridge of free USDC with it. Spot `hold` is counted as free. | Send only what is free now (`total - hold`); pull freed margin on a later call.                         | done: only free USDC (spot minus holds, withdrawable) is sent; freed margin is picked up by a later call                                                                                                                                                                                                                                                                               |
+
+Status now (pay at fulfilment, 2026-12-31): 3.1 superseded: nothing is charged at the request; a payment pays the
+platform's close fee and, after a closing round, the round fee, and the rounds' fills are every holder's pro rata.
+3.2 and 3.3 superseded: no retry rounds; the queue sends a new round, sized on what it still needs, at most once per
+`coreCreditBlocks`. 3.4 holds (`payHead`, request order). 3.5 superseded: rounds are the queue's, sized on its
+shortfall, not a withdrawal's share. 3.6 holds without `closeFor`: anyone's `processWithdrawal` sends the next
+`CLOSES_PER_CALL` (8) closes. 3.7 holds (`_requestFunds` asks only for free USDC).
 
 ## 4. Emergency stop
 
@@ -78,8 +139,8 @@ gossip bids or deploy auctions, and a referrer code the key sets first.
 
 | Option | What it means                                                                                                | Status                                                                               |
 | ------ | ------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------ |
-| A      | Strict mode only, with an EVM session key for the leader's bot.                                              | decision                                                                             |
-| C      | Key on a separate desk account capped at the leader's own stake; desk losses burn the leader's shares first. | decision; a capped desk only works if positions are sized to the desk, not the vault |
+| A      | Strict mode only, with an EVM session key for the leader's bot.                                              | done: strict mode is the main mode, with a trading key (`setTrader`)                   |
+| C      | Key on a separate desk account capped at the leader's own stake; desk losses burn the leader's shares first. | not taken: API vaults are trusted to their key (owner decision 2026-12-27)           |
 
 ## 7. Other
 
@@ -106,6 +167,9 @@ the $10 minimum (a reduce-only order that closes the whole position is exempt, w
 | 8.2 | A deposit's USDC was margin before its shares existed: a loss in those seconds was paid partly by the newcomer, and with NAV at zero the deposit could be neither settled nor refunded. | Was: deposits waited on HyperEVM apart from the vault's money. Now shares are minted in the deposit transaction, before the USDC becomes margin, and a deposit into a vault with nothing left reverts (`VaultInsolvent`). | done   |
 | 8.3 | Cancelling an escrowed withdrawal (below its minAssets) could put the leader under their minimum share.                                                                                 | No escrow and no cancel any more: `withdraw` burns at once and reverts below `minAssets`; the leader's minimum share is checked on the shares left after the burn.                                                        | done   |
 | 8.4 | The deposit mock in tests credited HyperCore at once; HyperCore credits after the EVM block.                                                                                            | Mock queues credits to the end of the block, as on HyperCore; tests activate vaults a block after creation.                                                                                                               | done   |
+
+Status now: 8.1 and 8.3 superseded by pay at fulfilment (no `closeFor`, no burn at the request: shares are locked and
+paid at the price of each payment; the leader's minimum share counts locked shares as gone).
 
 ## Second review (of the rewritten code)
 
@@ -154,6 +218,9 @@ The settlement delay was removed (item 2.1). Fixes for risks in `docs/knowledge/
 
 ## Costs this puts on users
 
+History: the state after the fourth pass. The closing-cost hold described here was removed (Model A, then pay at
+fulfilment); what a user pays now is under "Where things stand" at the top.
+
 - A deposit is one transaction (plus a free permit signature when the vault has no allowance); its shares are minted in it.
 - A withdrawal is one transaction when HyperEVM holds the USDC; otherwise a second transaction a few seconds later (`processWithdrawal`, which anyone can send), unless another transaction paid it first. One whose closes do not free enough USDC may need more.
 - Shares in a vault with a lock-up cannot be withdrawn until it ends (shares are never transferable); each deposit restarts the depositor's lock.
@@ -198,13 +265,18 @@ fixed behaviour. Medium findings have no file of their own.
 | M-12 | The leader's entry fee was shared with the depositor who paid it                                                                                                      | Shares are priced as if the fee were already in the vault, so it goes only to existing holders. Accepted residual (2026-12-23): a deposit just in front of a large one still takes its pro-rata share of that one's entry fee                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          | —                                                               |
 | M-13 | Which margin summary 0x80F returns with isolated positions is undocumented                                                                                            | Nothing to fix: a mainnet read on 2026-12-23 (knowledge P7, testnet item 48) shows 0x80F returns cross and isolated together, equal to the API's `marginSummary`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       | —                                                               |
 
+Status now (2026-12-31): H-6, H-7 and M-1 went with the closing-cost holds (Model A); M-7 is superseded by the
+queue's closing rounds (the leader's withdrawal waits in the queue like any other, and the leader's minimum share counts
+it as gone); M-10 by the distribution, which pays queued shares as any holder's after a stop; M-11 went with
+`closeFor`. The others hold as written.
+
 New structure: the stop, distribution and recovery moved to a third shared module, `OpenVaultStop`; the `OpenVault`
 constructor takes `(ops, queue, stop)`. Low and Info items are tracked in a separate issue.
 
 ## No caps on a strict vault's markets (2026-12-25, branch `feat/no-market-caps`)
 
 Design: `docs/design/NO_LIST_CAPS.md`. Needs a new OpenVault implementation, new modules and libraries and a new
-VaultFactory (its `implementation` is immutable); existing vaults keep the caps. Not yet reviewed by a second person.
+VaultFactory (its `implementation` is immutable); existing vaults keep the caps. (Reviewed afterwards: see "Reviews in order" at the top.)
 
 What changed (Strict mode; Agent mode only gains the untracks in the last row):
 
@@ -283,7 +355,7 @@ Interface changes (web ABIs to sync): new `prune(uint32)`, `untrackSpot(uint64)`
 
 ### Owner decisions of 2026-12-25 (second pass, same branch)
 
-Design: `docs/design/NO_LIST_CAPS.md`, "Owner decisions, 2026-12-25". Not yet reviewed by a second person.
+Design: `docs/design/NO_LIST_CAPS.md`, "Owner decisions, 2026-12-25". (Reviewed afterwards: see "Reviews in order" at the top.)
 
 What changed:
 
@@ -372,7 +444,7 @@ the live tunables from the factory (the generated constants in `web/lib/vaults/m
 ### Independent review of the branch (2026-12-25) and fixes
 
 Findings of the independent review of `feat/no-market-caps` (PoCs in `contracts/test/review/`), and what was done.
-Not yet reviewed by a second person.
+(Reviewed afterwards: see "Reviews in order" at the top.)
 
 | # | Finding | Fix | Status | Tests |
 |---|---|---|---|---|
@@ -457,7 +529,7 @@ test_opsModule_calledDirectly_doesNothing` (module split).
 
 ### Follow-up fixes (2026-12-25): H-2, exposure release on cancel, builder re-approval
 
-Not yet reviewed by a second person.
+(Reviewed afterwards: see "Reviews in order" at the top.)
 
 | # | Issue | Fix | Status | Tests |
 |---|---|---|---|---|
@@ -517,7 +589,7 @@ client id costs one more storage write (~22k); a strict token `prune` one more p
 ### Second independent review (2026-12-25) and fixes
 
 Findings of the second review of `feat/no-market-caps` (PoCs in `contracts/test/review2/`, now regressions named
-`test_fixed_*`), and what was done. Not yet reviewed by a second person.
+`test_fixed_*`), and what was done. (Reviewed afterwards: see "Reviews in order" at the top.)
 
 | # | Finding | Fix | Status | Tests (`test/review2/`) |
 |---|---|---|---|---|
@@ -638,7 +710,7 @@ Sizes: OpenVault 23,680 B, OpenVaultQueue 24,425 B, OpenVaultOps 23,532 B, OpenV
 A stateful fuzz campaign against one strict (Public) vault: `contracts/test/invariant/StrictRandomSim.sol` (simulator
 pieces), `StrictRandomHandler.sol` (actions and checks), `StrictRandomInvariants.t.sol` (setup, the invariant, the
 liveness drive, a seeded walk and two sanity tests), `StrictRandomRegressions.t.sol` (its findings as standalone tests,
-named `test_fixed_*`). Not yet reviewed by a second person.
+named `test_fixed_*`). (Reviewed afterwards: see "Reviews in order" at the top.)
 
 **What it does.** 32 listed perps and 4 listed spot pairs (so the active set can reach `MAX_ACTIVE` and a round needs
 several calls), four depositors, the leader, its trading key and two outsiders. Actions in any order: deposits (with or
@@ -839,7 +911,7 @@ Sizes: OpenVault 24,119 B, OpenVaultQueue 24,218 B, OpenVaultOps 23,559 B, OpenV
 ### Third review (2026-12-26) and fixes
 
 Findings of the third review of `feat/no-market-caps` (PoCs in `contracts/test/review3/`, now regressions named
-`test_fixed_*`, controls kept). Not yet reviewed by a second person.
+`test_fixed_*`, controls kept). (Reviewed afterwards: see "Reviews in order" at the top.)
 
 | # | Finding | Fix | Status | Tests (`test/review3/`) |
 |---|---|---|---|---|
@@ -1164,6 +1236,9 @@ Checks: `forge fmt --check`; the default and `FOUNDRY_PROFILE=ci` suites (578 te
 
 ### Model A (2026-12-30): one asset function, a fixed closing charge, no holds
 
+History: the fixed closing charge was replaced by swing pricing and then by pay at fulfilment (below); the one asset
+function stays.
+
 Design: `SIMPLIFY_ACCOUNTING.md` (§3 the model and its invariants I1–I6, §4.1 Model A, §6 `VaultMath`). Commit `afa74f1`
 is the contract rewrite; the test rewrite, the review-10 PoCs under Model A and the golden vectors follow it.
 
@@ -1434,6 +1509,8 @@ seeds, each with `FOUNDRY_PROFILE=ci forge test --match-path 'test/invariant/{St
 | 0x1234 | PASS (runs: 128, calls: 7680, reverts: 38) | PASS (runs: 128, calls: 7680, reverts: 0) |
 
 ### Swing pricing (2026-12-31): the owner's decision after review 13
+
+History: swing pricing's fixed amount and closing charge were replaced by pay at fulfilment (below).
 
 Three outside reviews (11, 12, 13) found holes in the same place: whose order reduced the position while a
 withdrawal's closes were out. Review 11 read fills from the positions (R11-5) and patched the leader's orders out of
@@ -1810,7 +1887,7 @@ dead shares and the leader's, and `holderCount()` is 1 (`test_draft_rejectsEvery
 | a batch too large for a block | the leader's own transaction fails or needs a big block; nobody else is affected; the site sizes batches with the creation gas model's per-market figures | `test_gas_largestBatches` |
 | Agent mode affected (T) | no: `draft()` false, `listMarkets` and `start` `WrongMode`, the first deposit activates | `test_agent_unaffected` |
 | stop or recover on a draft (T) | `NotStarted` (`triggerEmergency`, `recover` activate first) | `test_draft_rejectsEveryPricingCall` |
-| R18-1 (review 18, Low): a draft lists any number of spot pairs; an outsider's gifts (just over 1% of the NAV each) and `reactivate` track every one past MAX_ACTIVE, and every walk reads them (120 pairs: `start` 3.21M, a deposit 3.30M) (T) | fixed: at most `MAX_TRACKED_SPOTS` (8) tokens tracked in either mode (`TooMany`; the leader's 9th buy too) and `reactivate` never takes a token past `MAX_WALKED` (32) assets walked (`TooManyOpen(32)`); a refused token stays off the walks, its gift uncounted, sellable (after a stop `sellUntrackedSpot`). A cap on listed pairs could not do it: 30 perps at MAX_ACTIVE and any listed token past it are walked together (measured: a token ~57k of chain gas a walk, a perp ~34k; 30 perps + 0 tokens deposit 2.22M, + 4 tokens 2.45M, + 12 2.90M; 32 tokens alone 3.01M). The worst walk now, 24 perps + 8 tokens: deposit 2.470M, withdrawal 2.319M, `processWithdrawal` 2.312M, order 1.716M, stop 1.045M; 30 + 2: deposit 2.334M; 22 + 8: 2.404M; 0 + 8: 1.662M (chain estimates, budget 2.5M of 3M). Perps and HIP-3 perps stay uncapped on the list (their walk is bounded by MAX_ACTIVE). Residual: vaults of earlier factories keep the old rule | `review18/R18_DraftWalk.test_R18_1_fixed_trackedTokensCapped`, `review18/R18_SpotCapGas` (4 scenarios), `review18/R18_DraftHeld` (held) |
+| R18-1 (review 18, Low): a draft lists any number of spot pairs; an outsider's gifts (just over 1% of the NAV each) and `reactivate` track every one past MAX_ACTIVE, and every walk reads them (120 pairs: `start` 3.21M, a deposit 3.30M) (T) | fixed: at most `MAX_TRACKED_SPOTS` (8) tokens tracked in either mode and `reactivate` never past `MAX_WALKED` (32) assets walked; a cap on listed pairs could not do it (30 perps and any token past MAX_ACTIVE are walked together); perps and HIP-3 perps stay uncapped on the list; vaults of earlier factories keep the old rule. Measurements: "Review 18, R18-1 fix" below | `review18/R18_DraftWalk.test_R18_1_fixed_trackedTokensCapped`, `review18/R18_SpotCapGas` (4 scenarios), `review18/R18_DraftHeld` (held) |
 
 **Gas** (simulator, the CreateGas method; `vm.cool` on the vault and the factory before each call so storage is
 cold as in a transaction of its own; the site adds 30%): `listMarkets` of 1 perp 95,275; 20 perps 814,245; 50 perps
