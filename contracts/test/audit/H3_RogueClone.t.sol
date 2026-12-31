@@ -133,7 +133,7 @@ contract H3RogueCloneTest is VaultTestBase {
         vm.prank(attacker);
         vault = OpenVault(payable(rogue.create(implementation, p, platform, attacker, seed)));
         _nextBlocks(1);
-        vault.activate();
+        _start(vault);
         _approveVault(vault, alice);
         _nextBlocks(2);
     }

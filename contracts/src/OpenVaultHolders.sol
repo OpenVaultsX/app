@@ -151,6 +151,7 @@ contract OpenVaultHolders is OpenVaultBase {
 
     /// @dev See OpenVault.checkpoint.
     function checkpoint() external nonReentrant {
+        _whenStarted();
         _sync(_read());
     }
 

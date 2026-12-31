@@ -377,8 +377,16 @@ abstract contract OpenVaultBase is IOpenVault, ERC20, Initializable, ReentrancyG
     ///      OpenVaultOps (a call to the vault's own `activate`), so the other modules do not carry its code.
     function _whenActivated() internal virtual {
         if (activated) return;
+        _whenStarted();
         if (!PrecompileLib.coreUserExists(address(this))) revert NotActivated();
         IOpenVaultCore(address(this)).activate();
+    }
+
+    /// @dev A strict vault is a draft until its leader's `start` (which activates it): it lists more markets
+    ///      (`listMarkets`) and nothing prices its shares, so nobody but the leader can hold any while its list may
+    ///      still grow. Nobody else's call activates a draft. An Agent-mode vault has no draft.
+    function _whenStarted() internal view {
+        if (mode == TradingMode.Strict && !activated) revert NotStarted();
     }
 
     /// @dev Sets the account to standard mode (separate spot and perp balances, which the NAV assumes), approves the
@@ -853,28 +861,10 @@ abstract contract OpenVaultBase is IOpenVault, ERC20, Initializable, ReentrancyG
         emit AgentSet(newAgent);
     }
 
-    /// @dev Strict-mode markets are fixed at creation: validator-operated perps (asset ids below 10000), the spot
-    ///      pairs the factory allows, each banded by and valued at the oracle of the same coin's perp, and the perps
-    ///      of the HIP-3 dexes the factory allows. Any other spot pair or dex is refused. Listing reads nothing into
-    ///      the NAV: a market counts from the vault's first order that may open it (see OpenVaultOps).
-    function _addMarket(uint32 asset) internal {
-        if (isMarket[asset]) return;
-        if (asset >= HIP3_ASSET_OFFSET) {
-            uint32 dex = _dexOf(asset);
-            if (!ISpotAllowlist(factory).hip3Dex(dex)) revert MarketNotAllowed(asset);
-            _listedDex[dex] = true;
-        } else if (asset >= SPOT_ASSET_OFFSET) {
-            uint64 spotIndex = asset - SPOT_ASSET_OFFSET;
-            uint32 oracle = ISpotAllowlist(factory).spotOracle(spotIndex);
-            if (oracle == 0) revert MarketNotAllowed(asset);
-            _listedSpot[asset] = CoreValuation.spotOf(spotIndex, oracle);
-        } else {
-            // A perp id HyperCore does not know would make every position read, and so every close, revert.
-            PrecompileLib.perpAssetInfo(asset);
-        }
-        isMarket[asset] = true;
-        _markets.push(asset);
-        emit MarketAdded(asset);
+    /// @dev Lists every market of `markets` (CoreValuation.listMarkets, which holds the checks): the creation's list
+    ///      and each `listMarkets` of a draft. A strict vault's list is fixed once it started (`start`).
+    function _addMarkets(uint32[] calldata markets) internal {
+        CoreValuation.listMarkets(isMarket, _markets, _listedDex, _listedSpot, factory, markets);
     }
 
     /// @dev Strict mode: puts listed perp `asset` in the active set, so every walk (closes, the stop, the worse-side

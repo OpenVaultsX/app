@@ -28,6 +28,18 @@ contract OpenVaultOps is OpenVaultBase {
 
     /// @dev See OpenVault.activate.
     function activate() external {
+        _whenStarted();
+        _activateNow();
+    }
+
+    /// @dev See OpenVault.start. The list is fixed by `activated`: `listMarkets` reverts once it is set.
+    function start() external onlyLeader {
+        if (mode != TradingMode.Strict) revert WrongMode();
+        _activateNow();
+        emit Started(_markets.length);
+    }
+
+    function _activateNow() internal {
         if (activated) revert AlreadyActivated();
         if (!PrecompileLib.coreUserExists(address(this))) revert CoreAccountMissing();
         _activate();
@@ -36,6 +48,7 @@ contract OpenVaultOps is OpenVaultBase {
     /// @dev The activation code lives here, so this module runs it directly.
     function _whenActivated() internal override {
         if (activated) return;
+        _whenStarted();
         if (!PrecompileLib.coreUserExists(address(this))) revert NotActivated();
         _activate();
     }

@@ -199,11 +199,19 @@ abstract contract VaultTestBase is Test {
         vault = OpenVault(payable(factory.createVault{value: CREATION_FEE}(params, SEED)));
         // The vault's HyperCore account exists from the next block.
         _nextBlocks(1);
-        vault.activate();
+        _start(vault);
         _approveVault(vault, alice);
         _approveVault(vault, bob);
         _approveVault(vault, leader);
         _nextBlocks(2);
+    }
+
+    /// @dev Activates `vault`: a strict one is a draft until its leader's `start`, an Agent-mode one by anyone.
+    function _start(OpenVault vault) internal {
+        if (vault.mode() == TradingMode.Agent) return vault.activate();
+        address lead = vault.leader();
+        vm.prank(lead);
+        vault.start();
     }
 
     function _createVault(TradingMode mode) internal returns (OpenVault) {
@@ -215,7 +223,7 @@ abstract contract VaultTestBase is Test {
         vm.prank(leader);
         vault = OpenVault(payable(factory.createVault{value: CREATION_FEE}(params, SEED, code)));
         _nextBlocks(1);
-        vault.activate();
+        _start(vault);
         _approveVault(vault, alice);
         _approveVault(vault, bob);
         _approveVault(vault, leader);

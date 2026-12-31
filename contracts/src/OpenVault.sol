@@ -105,11 +105,8 @@ contract OpenVault is OpenVaultBase, IOpenVaultCore {
         referralPerfShareBps = platform.referralPerfShareBps;
         referralTradeShareBps = platform.referralTradeShareBps;
 
-        if (params.mode == TradingMode.Strict) {
-            for (uint256 i = 0; i < params.markets.length; i++) {
-                _addMarket(params.markets[i]);
-            }
-        }
+        // A strict vault starts as a draft: its leader may list more markets (`listMarkets`) until `start`.
+        if (params.mode == TradingMode.Strict) _addMarkets(params.markets);
         _perpDexes.push(HLConstants.DEFAULT_PERP_DEX);
         _isPerpDex[HLConstants.DEFAULT_PERP_DEX] = true;
 
@@ -239,6 +236,7 @@ contract OpenVault is OpenVaultBase, IOpenVaultCore {
     ///         the platform builder fee and, in Agent mode, the leader's API wallet; the leader's seed pays HyperCore's
     ///         account fee. The first deposit, order, withdrawal or stop does this by itself, so nobody has to call
     ///         it; in Agent mode the leader calls it to trade with the key before anyone deposits. Anyone can call it.
+    ///         A strict vault activates only by its leader's `start` (`NotStarted` here before).
     function activate() external {
         _delegate(OPS);
     }
@@ -253,6 +251,22 @@ contract OpenVault is OpenVaultBase, IOpenVaultCore {
     ///         through the HyperCore API (the Agent-mode key); a strict vault's orders carry no builder.
     function approveBuilder() external {
         _delegate(STOP);
+    }
+
+    /// @notice Strict mode, while a draft (created, not started): lists more markets, each as the creation lists
+    ///         them (validator perps HyperCore knows, the spot pairs and HIP-3 dexes the VaultFactory allows now; one
+    ///         already listed is skipped), so a long list goes in several transactions that each fit a small block.
+    ///         Leader only. Reverts `AlreadyStarted` once the vault started: its list is then fixed for good.
+    function listMarkets(uint32[] calldata) external {
+        _delegate(STOP);
+    }
+
+    /// @notice Strict mode: the leader starts the draft. It fixes the market list for good (no `listMarkets` ever
+    ///         after) and activates the vault as `activate` does for an Agent-mode one (from the block after creation,
+    ///         once the seed shows on HyperCore); deposits, orders and withdrawals work from then on. Until then they
+    ///         revert `NotStarted`, and nobody else can activate the vault. Leader only.
+    function start() external {
+        _delegate(OPS);
     }
 
     /// @notice Leader moves all idle USDC from HyperEVM to the vault's perp account on HyperCore. Deposits do this by
@@ -504,6 +518,12 @@ contract OpenVault is OpenVaultBase, IOpenVaultCore {
         uint256 exit = VaultMath.exitValue(a);
         if (exit == 0) return (0, 0);
         return (_priceOf(VaultMath.entryValue(a), a.supply), _priceOf(exit, a.supply));
+    }
+
+    /// @notice Whether the vault is a draft: a strict vault its leader has not started (`start`), which may list more
+    ///         markets and takes no deposit yet.
+    function draft() external view returns (bool) {
+        return mode == TradingMode.Strict && !activated;
     }
 
     /// @notice Everyone who ever held shares: what `distribute` goes through after a stop (`distributeCursor` of them

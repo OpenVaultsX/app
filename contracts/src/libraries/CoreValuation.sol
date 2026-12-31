@@ -6,8 +6,8 @@ import {Math} from "@openzeppelin/contracts/utils/math/Math.sol";
 import {PrecompileLib} from "@hyper-evm-lib/src/PrecompileLib.sol";
 import {HLConstants} from "@hyper-evm-lib/src/common/HLConstants.sol";
 
-import {IClosingBands, IOpenVault} from "../interfaces/IOpenVault.sol";
-import {HIP3_ASSET_OFFSET, MIN_ORDER_USD, SPOT_ASSET_OFFSET, USDC_TOKEN} from "../types/Constants.sol";
+import {IClosingBands, IOpenVault, ISpotAllowlist} from "../interfaces/IOpenVault.sol";
+import {HIP3_ASSET_OFFSET, HIP3_DEX_ASSETS, MIN_ORDER_USD, SPOT_ASSET_OFFSET, USDC_TOKEN} from "../types/Constants.sol";
 import {Reading, TrackedSpot} from "../types/VaultTypes.sol";
 import {VaultMath} from "./VaultMath.sol";
 
@@ -18,6 +18,42 @@ import {VaultMath} from "./VaultMath.sol";
 library CoreValuation {
     /// @dev Gas for a precompile read that may fail: its cost is 2000 + 65 per byte of input and output.
     uint256 internal constant PRECOMPILE_GAS = 30_000;
+
+    /// @notice Strict mode: lists each of `assets` (one already listed is skipped), against `factory`'s allowlist now:
+    ///         validator-operated perps (asset ids below 10000) HyperCore knows, the spot pairs the factory allows (each
+    ///         kept with the oracle of the same coin's perp, by which its orders are banded and its token valued), and
+    ///         the perps of the HIP-3 dexes the factory allows; any other spot pair or dex reverts `MarketNotAllowed`.
+    ///         Listing reads nothing into the NAV: a market counts from the vault's first order that may open it. The
+    ///         creation's list and each `listMarkets` of a draft; the list is fixed once the vault started.
+    function listMarkets(
+        mapping(uint32 => bool) storage isMarket,
+        uint32[] storage markets,
+        mapping(uint32 => bool) storage listedDex,
+        mapping(uint32 => TrackedSpot) storage listedSpot,
+        address factory,
+        uint32[] calldata assets
+    ) external {
+        for (uint256 i = 0; i < assets.length; i++) {
+            uint32 asset = assets[i];
+            if (isMarket[asset]) continue;
+            if (asset >= HIP3_ASSET_OFFSET) {
+                uint32 dex = (asset - HIP3_ASSET_OFFSET) / HIP3_DEX_ASSETS;
+                if (!ISpotAllowlist(factory).hip3Dex(dex)) revert IOpenVault.MarketNotAllowed(asset);
+                listedDex[dex] = true;
+            } else if (asset >= SPOT_ASSET_OFFSET) {
+                uint64 spotIndex = asset - SPOT_ASSET_OFFSET;
+                uint32 oracle = ISpotAllowlist(factory).spotOracle(spotIndex);
+                if (oracle == 0) revert IOpenVault.MarketNotAllowed(asset);
+                listedSpot[asset] = spotOf(spotIndex, oracle);
+            } else {
+                // A perp id HyperCore does not know would make every position read, and so every close, revert.
+                PrecompileLib.perpAssetInfo(asset);
+            }
+            isMarket[asset] = true;
+            markets.push(asset);
+            emit IOpenVault.MarketAdded(asset);
+        }
+    }
 
     /// @notice Appends `spot` to the tracked list unless it is USDC or already tracked.
     function trackSpot(
@@ -232,7 +268,7 @@ library CoreValuation {
 
     /// @notice Spot market `spotIndex` (quoted in USDC, or it reverts) as a tracked entry priced by perp `oracle - 1`,
     ///         with its token's decimals.
-    function spotOf(uint64 spotIndex, uint32 oracle) external view returns (TrackedSpot memory) {
+    function spotOf(uint64 spotIndex, uint32 oracle) public view returns (TrackedSpot memory) {
         uint64 token = spotToken(spotIndex);
         PrecompileLib.TokenInfo memory info = PrecompileLib.tokenInfo(token);
         return TrackedSpot(token, spotIndex, oracle, info.szDecimals, info.weiDecimals);

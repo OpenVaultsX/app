@@ -260,6 +260,16 @@ contract OpenVaultStop is OpenVaultBase {
                          What the NAV counts (leader)
     //////////////////////////////////////////////////////////////*/
 
+    /// @dev See OpenVault.listMarkets. A draft has never been activated, so it has no other holder, no order and no
+    ///      stop (all of them activate first, which a draft refuses: `_whenStarted`).
+    function listMarkets(uint32[] calldata markets) external onlyLeader notEmergency {
+        if (mode != TradingMode.Strict) revert WrongMode();
+        if (activated) revert AlreadyStarted();
+        uint256 listed = _markets.length;
+        _addMarkets(markets);
+        emit MarketsListed(_markets.length - listed, _markets.length);
+    }
+
     /// @dev See OpenVault.addPerpDex.
     function addPerpDex(uint32 dex) external onlyLeader notEmergency {
         // A strict vault uses only the HIP-3 dexes of the markets it listed at creation.

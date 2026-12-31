@@ -42,7 +42,7 @@ contract LeaderLivenessTest is VaultTestBase {
         vm.prank(leader);
         OpenVault vault = OpenVault(payable(factory.createVault{value: CREATION_FEE}(p, SEED)));
         _nextBlocks(3);
-        vault.activate();
+        _start(vault);
         assertTrue(vault.activated());
         _stop(vault);
         uint256 before = usdc.balanceOf(leader);
