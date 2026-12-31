@@ -14,6 +14,7 @@ import {
   stopPct,
   TOP_MARKETS,
 } from '@/lib/create/draft';
+import { vaultConstants } from '@/lib/contracts/generated/constants';
 import { planTransactions } from '@/lib/create/draftPlan';
 import { exposureLevel, ranges } from '@/lib/create/formMath';
 import { spotId } from '@/lib/create/pointTo';
@@ -169,7 +170,8 @@ export const MarketsBlock: React.FC<Part & { state: BlockState; lists: MarketLis
         )}
       </p>
       <p className={styles.note}>
-        {t('markets.note')} {split ? t('markets.split', { count: split }) : null}
+        {t('markets.note')} {t('markets.spotCap', { max: Number(vaultConstants.MAX_TRACKED_SPOTS) })}{' '}
+        {split ? t('markets.split', { count: split }) : null}
       </p>
       <MarketsDialog
         {...picking}

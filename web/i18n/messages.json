@@ -101,7 +101,8 @@
         "close": "Close",
         "done": "Done",
         "split": "A list this long is set up in {count} transactions: the vault, the rest of its markets, then the start.",
-        "countSplit": "set up in {count} transactions"
+        "countSplit": "set up in {count} transactions",
+        "spotCap": "The vault holds at most {max} spot tokens at once; a buy of one more is refused until it sells one."
       },
       "marketPicker": {
         "kind": "Market type",
