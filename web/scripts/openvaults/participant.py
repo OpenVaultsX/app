@@ -139,11 +139,13 @@ class Participant(Wallet):
             self.platform.on_request(vault, request)
         return request
 
-    def settle(self, vault: Vault, requests: Sequence[Request], *, settled_by: "Participant | None" = None) -> list[Payout]:
-        """`settled_by` (this participant by default) calls `processWithdrawal` until every request is paid. Returns a
-        payout per request, in order; the platform's `on_payout` hook sees each."""
+    def settle(self, vault: Vault, requests: Sequence[Request], *, settled_by: "Participant | None" = None,
+               markets: Sequence[Market] = ()) -> list[Payout]:
+        """`settled_by` (this participant by default) calls `processWithdrawal` until every request is paid (an
+        Agent-mode vault's rounds reduce the perps of `markets` it holds; a public vault's walk its own active set).
+        Returns a payout per request, in order; the platform's `on_payout` hook sees each."""
         chain = self.platform.chain
-        calls, rounds, seen = vault.settle((settled_by or self).account, [r.id for r in requests])
+        calls, rounds, seen = vault.settle((settled_by or self).account, [r.id for r in requests], markets)
         # A request's own call may have sent a round, paid the request itself (the vault's USDC on HyperEVM covered
         # it) or paid an earlier one.
         rounds = sorted({(r.tx, r.block): r for r in [*rounds, *(x for q in requests for x in q.rounds)]}.values(), key=lambda r: r.block)
@@ -167,7 +169,7 @@ class Participant(Wallet):
     def withdraw(self, vault: Vault, usd: int | None = None, *, shares: int | None = None, markets: Sequence[Market] = (),
                  settled_by: "Participant | None" = None) -> Payout:
         """Withdraws shares worth `usd` (or `shares`), then settles it (`settle`). Returns the payout."""
-        return self.settle(vault, [self.request_withdrawal(vault, usd, shares=shares, markets=markets)], settled_by=settled_by)[0]
+        return self.settle(vault, [self.request_withdrawal(vault, usd, shares=shares, markets=markets)], settled_by=settled_by, markets=markets)[0]
 
     def withdraw_refused(self, vault: Vault, usd: int, markets: Sequence[Market] = ()) -> str:
         """The error a withdrawal of `usd` would revert with now ("" if it would pass)."""

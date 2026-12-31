@@ -47,9 +47,9 @@ class Core:
         """Signed size in lots."""
         return signed(self._one(_POSITION, user, perp, block=block)[0])
 
-    def leverage(self, user: str, perp: int) -> int:
+    def leverage(self, user: str, perp: int, block: str = "latest") -> int:
         """The leverage HyperCore margins `user`'s position on `perp` at (the position precompile's fourth word)."""
-        return self._one(_POSITION, user, perp)[3]
+        return self._one(_POSITION, user, perp, block=block)[3]
 
     def spot_balance(self, user: str, token: int, block: str = "latest") -> tuple[int, int]:
         """(total, hold) in the token's wei units (USDC: 1e8)."""

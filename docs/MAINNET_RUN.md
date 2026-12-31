@@ -522,9 +522,12 @@ round tries again) and `local.py depth P N` fills at most N lots per order; the 
 fills in the model, as a 50-bps band on a liquid book does on mainnet):
 
 ```sh
-python3 local.py                                    # first terminal, wait for "ready"
-python3 run_v3.py --local run                       # second terminal
+caffeinate -dimsu python3 local.py                  # first terminal, wait for "ready"
+caffeinate -dimsu python3 run_v3.py --local run     # second terminal
 ```
+
+On a Mac `caffeinate -dimsu` keeps the host awake for as long as the process runs: the chain mines only while the
+host is awake, and a run on battery was interrupted by sleep once.
 
 ### 10.5 When a step fails
 

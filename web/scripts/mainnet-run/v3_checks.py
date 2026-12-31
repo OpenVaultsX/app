@@ -11,7 +11,7 @@ import subprocess
 import sys
 from dataclasses import dataclass
 
-from openvaults import ChainError, Fill, Market, MarketKind, Round, Side, Vault, VaultParams
+from openvaults import FRACTION_ONE, MIN_ORDER_USD, ChainError, Fill, Market, MarketKind, Round, Side, Vault, VaultParams
 from openvaults.core import HYPE_TOKEN
 from openvaults.units import BPS, HYPE, SHARE, U, Hype, Usd, to_hype, to_shares, to_usd, usd
 
@@ -51,13 +51,79 @@ def lock_free_cash(run: Run, vault: Vault, token: Market, keep: int) -> int:
     return left
 
 
+@dataclass(frozen=True)
+class CloseOrder:
+    """One order a strict closing round sends (or does not) on a market, as the harness models it: `lots` and
+    `notional` (6 decimals) of the slice, `how` it was sized ('slice': the fraction of the position, at or over the 10
+    USD minimum; 'grown': under it, grown to the minimum while the round still had USDC to free; 'dropped': under it
+    and dropped, the need covered) and `freed`, the USDC the contract estimates it frees (`CoreOrders._free`)."""
+
+    market: Market
+    lots: int
+    notional: int
+    how: str
+    freed: int
+
+
+def round_orders(run: Run, vault: Vault, markets: list[Market], fraction: int, need: int, block: str, held: dict[str, int] | None = None) -> tuple[list[CloseOrder], int]:
+    """What a strict closing round of `fraction` that has `need` USDC to free sends, market by market in the order it
+    walks them (`CoreOrders.closeRound`: the active perps, then the tracked tokens), from the chain at `block`:
+    `VaultMath.slice` for a perp (the fraction of the size at the raw price its close is banded from, grown to the
+    minimum while `need` is not 0, its estimate the notional over the position's leverage), `_sellSpot` for a token
+    (whole lots, its estimate the notional); each order's estimate comes off the need (review 14, R14-5). `held` gives
+    the positions (lots) when the chain cannot be read as the round's call saw it. Returns (orders, the need left)."""
+    core, pricer = run.platform.core, run.platform.pricer
+    out = []
+    for m in vault.walk_order(markets, block):
+        if m.kind is MarketKind.SPOT:
+            total = core.spot_balance(vault.address, m.token, block=block)[0] if held is None else held.get(m.name, 0) * m.lot_wei
+            if total == 0:
+                continue
+            px, unit, lot = pricer.prices(m, block)[0], 10 ** (m.wei_decimals + 2), m.lot_wei
+            part = min(total * fraction // FRACTION_ONE, total) // lot * lot
+            notional, how = part * px // unit, "slice"
+            if notional < MIN_ORDER_USD:
+                if need:
+                    least = -(-MIN_ORDER_USD * unit // px)  # wei worth the minimum, rounded up, then up to whole lots
+                    part = min(-(-least // lot) * lot, total // lot * lot)
+                    notional, how = part * px // unit, "grown"
+                else:
+                    part, notional, how = 0, 0, "dropped"
+            lots, freed = part // lot, notional
+        else:
+            if held is None:
+                szi = core.position(vault.address, m.perp_index, block=block)
+            else:
+                now = vault.position(m).lots
+                szi = held.get(m.name, 0) * (-1 if now < 0 else 1)
+            if szi == 0:
+                continue
+            oracle, mark = pricer.prices(m, block)
+            ref, unit, size = (min(oracle, mark) if szi < 0 else max(oracle, mark)), 10**m.sz_decimals * 100, abs(szi)
+            part = min(size * fraction // FRACTION_ONE, size)
+            notional, how = part * ref // unit, "slice"
+            if notional < MIN_ORDER_USD:
+                if need:
+                    part = min(-(-MIN_ORDER_USD * unit // ref), size)
+                    notional, how = part * ref // unit, "grown"
+                else:
+                    part, notional, how = 0, 0, "dropped"
+            lots, freed = part, notional // max(core.leverage(vault.address, m.perp_index, block), 1)
+        if part:
+            need -= min(need, freed)
+        out.append(CloseOrder(m, lots, notional, how, freed if part else 0))
+    return out, need
+
+
 def round_check(run: Run, vault: Vault, markets: list[Market], rounds: list[Round], before: dict[str, int], fraction_expected: tuple[int, int, int],
                 exact: bool) -> None:
     """A closing round against the formula and the positions: its fraction is min(shortfall / (C − free Core USDC), 1)
     from the chain's state (`fraction_expected`: fraction, shortfall, locked), within rounding (or within 3% when the
-    state could only be read before the request); no market fell by more than the fraction of what it held, but for a
-    slice under 10 USD grown to the minimum; the notional sent is the fraction of the positions, grown slices
-    included."""
+    state could only be read before the request); each market fell by at most what the round's walk sized for it
+    (`round_orders`: the fraction of what it held, a slice under 10 USD grown to the minimum only while the orders
+    before it were estimated to free less than the shortfall, dropped once they covered it); a dropped slice's market
+    did not move; the notional sent is at most the orders' sum. A second round (after the credit window) is allowed
+    the fraction or the minimum on every market, as before."""
     if not rounds:
         run.expect(False, "a closing round went out")
         return
@@ -67,7 +133,16 @@ def round_check(run: Run, vault: Vault, markets: list[Market], rounds: list[Roun
     run.expect(abs(first.fraction - want) <= room, f"the round's fraction is min(shortfall / (C − free Core USDC), 1) from the chain's state{'' if exact else ' (within 3%: read before the request)'}",
                f"{first.share * 100:.4f}% against {want / 10**16:.4f}% = {Usd(short)} / {Usd(locked)}")
     run.expect(all(r.done for r in rounds), "every round walked the whole active set in one call", f"{len(rounds)} round(s)")
-    f = sum(r.fraction for r in rounds)  # several rounds (a second one after the window) close their fractions each
+    # The first round as its call saw the chain (the end of the block before it), with the shortfall to free.
+    try:
+        orders, left = round_orders(run, vault, markets, first.fraction, short, hex(first.block - 1))
+    except ChainError:
+        orders, left = round_orders(run, vault, markets, first.fraction, short, "latest", before)
+        exact = False
+    run.say(f"  the round's orders in walk order, need {Usd(short)}: " + "; ".join(f"{o.market.name} {o.how} {o.lots} lots {Usd(o.notional)} (frees about {Usd(o.freed)})" for o in orders)
+            + f"; need left {Usd(left)}")
+    sized = {o.market.name: o for o in orders}
+    later = sum(r.fraction for r in rounds[1:])  # a second round (after the window) closes its fraction, or the minimum, of every market
     sent, allowed = 0, 0
     for m in markets:
         held = before.get(m.name, 0)
@@ -77,14 +152,19 @@ def round_check(run: Run, vault: Vault, markets: list[Market], rounds: list[Roun
         size_now = abs(now.lots) if m.kind is not MarketKind.SPOT else now.lots
         closed = held - size_now
         lot_usd = run.platform.pricer.lot_value(m)
-        slice_lots = held * f // 10**18
-        minimum = max(slice_lots, -(-usd(10) // max(int(lot_usd * U), 1)))  # a slice under 10 USD is grown to it
-        most = min(minimum + 1, held)
-        run.expect(0 <= closed <= most, f"{m.name}: fell by at most the fraction of what it held (or the 10 USD minimum)",
-                   f"{closed} of {held} lots, fraction {slice_lots}, minimum {minimum}")
+        o = sized.get(m.name)
+        first_lots = o.lots if o else held * first.fraction // FRACTION_ONE
+        later_lots = max(held * later // FRACTION_ONE, -(-usd(10) // max(int(lot_usd * U), 1))) if later else 0
+        most = min(first_lots + later_lots + (1 if exact else 2), held)
+        how = o.how if o else "not walked"
+        if o and o.how == "dropped" and not later:
+            run.expect(closed == 0, f"{m.name}: its slice under 10 USD was dropped (the need was covered): the position did not move", f"{closed} of {held} lots")
+        else:
+            run.expect(0 <= closed <= most, f"{m.name}: fell by at most what the round sized for it ({how}{', a later round' if later else ''})",
+                       f"{closed} of {held} lots, sized {first_lots}" + (f" + {later_lots} for the later round(s)" if later else ""))
         allowed += most * lot_usd
         sent += closed * lot_usd
-    run.expect(sum(r.closed_notional for r in rounds) <= usd(allowed) + usd(0.5), "the notional sent is at most the fraction of every position, grown slices included",
+    run.expect(sum(r.closed_notional for r in rounds) <= usd(allowed) + usd(0.5), "the notional sent is at most the orders' sum, grown slices included",
                f"{Usd(sum(r.closed_notional for r in rounds))} of at most {allowed:.4f} USD")
 
 

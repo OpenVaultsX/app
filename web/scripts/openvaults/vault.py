@@ -40,9 +40,9 @@ class Vault:
         """`netAssets()`: USDC (6 decimals) the vault is worth, signed."""
         return signed(self._get("netAssets", block=block))
 
-    def share_price(self) -> int:
-        """`sharePrice()`: USDC per share, 18 decimals."""
-        return self._get("sharePrice")
+    def share_price(self, block: str = "latest") -> int:
+        """`sharePrice()`: USDC per share at the mark (`_livePrice`), 18 decimals."""
+        return self._get("sharePrice", block=block)
 
     def quote(self, block: str = "latest") -> Quote:
         """`quotePrices()`: the deposit and withdrawal prices."""
@@ -232,11 +232,11 @@ class Vault:
     def withdrawal(self, id_: int) -> Withdrawal:
         return self._withdrawal(id_, self._call("withdrawal", id_))
 
-    def withdrawals(self) -> list[Withdrawal]:
+    def withdrawals(self, block: str = "latest") -> list[Withdrawal]:
         """Every withdrawal record, read in one block."""
-        count = self._get("nextWithdrawalId")
+        count = self._get("nextWithdrawalId", block=block)
         sig = cast("sig", abi.signature(C, "withdrawal", 1))[2:]
-        rows = self.chain.read([(self.address, sig + word(i)) for i in range(count)]) if count else []
+        rows = self.chain.read([(self.address, sig + word(i)) for i in range(count)], block) if count else []
         return [self._withdrawal(i, w) for i, w in enumerate(rows) if w]
 
     def owed(self) -> list[Withdrawal]:
@@ -247,6 +247,21 @@ class Vault:
         """`activeMarkets(asset)`'s state: (active, resting orders counted, block of the last order)."""
         w = self._call("activeMarkets", market.asset)
         return bool(w[1]), w[2], w[3]
+
+    def active_perps(self, block: str = "latest") -> list[int]:
+        """`_active` (`activeMarkets()`'s first array): the perp assets a strict vault holds or held, in the order a
+        closing round walks them (then the tracked tokens, `tracked_spots`)."""
+        w = self._call("activeMarkets", 0, block=block)
+        at = w[0] // 32
+        return w[at + 1:at + 1 + w[at]]
+
+    def walk_order(self, markets: Iterable[Market], block: str = "latest") -> list[Market]:
+        """The markets of `markets` in the order a strict vault's closing round walks them (`CoreOrders.closeRound`):
+        the active perps in `_active` order, then the tracked tokens in `_trackedSpots` order."""
+        by_asset = {m.asset: m for m in markets if m.kind is not MarketKind.SPOT}
+        by_token = {m.token: m for m in markets if m.kind is MarketKind.SPOT}
+        perps = [by_asset[a] for a in self.active_perps(block) if a in by_asset]
+        return perps + [by_token[t[0]] for t in self.tracked_spots(block) if t[0] in by_token]
 
     def cloid_placed(self, cloid: int) -> tuple[int, int]:
         """(block, timestamp) the order with this client id was placed in."""
@@ -471,13 +486,26 @@ class Vault:
                 out.append(Payment(int(e["id"]), str(e["user"]), int(e["assets"]), receipt.block, receipt.tx, int(log["logIndex"], 16)))
         return out
 
-    def process_withdrawal(self, by: Account, id_: int) -> Receipt:
-        return self._send(by, "processWithdrawal", id_)
+    def close_list(self, markets: Sequence[Market] = ()) -> str:
+        """The `markets` argument of `processWithdrawal`: the perps an Agent-mode round it sends reduces, as the site
+        lists them (`useCloseList`): those of `markets` the vault holds a position on, the largest first, at most
+        MAX_WITHDRAW_MARKETS, sorted as the contract wants (`_checkMarkets`). Empty for a public vault, whose rounds
+        walk its own active set (the list is ignored)."""
+        if self.mode() is Mode.PUBLIC:
+            return "[]"
+        held = [(abs(p.lots) * self.pricer.prices(p.market)[1], p.market) for p in self.positions(m for m in markets if m.kind is not MarketKind.SPOT)]
+        return self.market_list(Mode.API, [m for _, m in sorted(held, key=lambda x: -x[0])[:MAX_WITHDRAW_MARKETS]])
 
-    def settle(self, by: Account, ids: Iterable[int], calls: int = 30) -> tuple[int, list[Round], dict[int, Payment]]:
+    def process_withdrawal(self, by: Account, id_: int, markets: Sequence[Market] = ()) -> Receipt:
+        """`processWithdrawal(id, markets)` (review 14): pays the queue as far as HyperEVM holds the USDC and sends a
+        closing round when one is due, on `close_list(markets)` for an Agent-mode vault."""
+        return self._send(by, "processWithdrawal", id_, self.close_list(markets))
+
+    def settle(self, by: Account, ids: Iterable[int], markets: Sequence[Market] = (), calls: int = 30) -> tuple[int, list[Round], dict[int, Payment]]:
         """`processWithdrawal` until every withdrawal of `ids` is paid: each call pays what the USDC on HyperEVM
         covers, in request order; sends a closing round when the queue is short and the credit window since the last
-        one has passed; and asks HyperCore for the free USDC the queue needs, which lands a block later. While a
+        one has passed (an Agent-mode round on the perps of `markets` the vault holds, `close_list`); and asks
+        HyperCore for the free USDC the queue needs, which lands a block later. While a
         round's closes are landing the next call waits until they freed what the queue is short of, or until the
         window has passed (then the call sends the next round). Returns (calls made, the rounds seen, the payments
         seen by id)."""
@@ -494,7 +522,7 @@ class Vault:
                     time.sleep(2)
             else:
                 time.sleep(2)  # the USDC asked from HyperCore lands a block later
-            receipt = self.process_withdrawal(by, max(i for i in wanted if not records[i].paid))
+            receipt = self.process_withdrawal(by, max(i for i in wanted if not records[i].paid), markets)
             made += 1
             rounds.extend(self.rounds_of(receipt))
             for p in self.payments_of(receipt):

@@ -304,6 +304,14 @@ class Run:
             raise ChainError(f"the factory at {d.factory} has no closeBps(asset): not a swing-pricing platform; check the deployments file")
         if chain.refusal(ZERO_ADDRESS, d.implementation, abi.signature("OpenVault", "openRound")) != "":
             raise ChainError(f"the implementation at {d.implementation} has no openRound(): check the deployments file")
+        # The forge artifacts and the platform must take `processWithdrawal(id, markets)` (review 14): older artifacts
+        # would send calls the platform refuses, an older platform would refuse the calls the client sends.
+        if abi.signature("OpenVault", "processWithdrawal") != "processWithdrawal(uint256,uint32[])":
+            raise ChainError("the forge artifacts in contracts/out are of an earlier platform (processWithdrawal without a market list): run `forge build` in contracts/")
+        refused = chain.refusal(ZERO_ADDRESS, d.implementation, abi.signature("OpenVault", "processWithdrawal"), 0, "[]")
+        if "UnknownWithdrawal" not in refused:
+            raise ChainError(f"the implementation at {d.implementation} does not answer processWithdrawal(id, markets) with UnknownWithdrawal ({refused[:60]}): "
+                             "not a review-14 platform; check the deployments file")
 
     # ---- the record
 

@@ -60,7 +60,7 @@ the password is asked for or read from a file), a keystore by path, or a private
 `Participant` wraps the account with the actions; each waits for what it should produce and returns it:
 
 ```python
-from openvaults import Account, Band, Participant, Side, usd
+from openvaults import Account, Participant, Side, usd
 
 me = Participant(platform, Account.named("my-key", password_file="/path/to/password"))
 
@@ -89,7 +89,9 @@ of its value at the oracle), and `Vault.exit_of(slices, burned, price)` is `Vaul
 `Withdrawn` event against the chain's state with these two.
 
 Payment is in request order from the vault's USDC on HyperEVM: at once when it holds enough, otherwise after any
-`processWithdrawal`, which asks HyperCore for the free USDC the queue needs (it lands a block later) and, when the queue
+`processWithdrawal(id, markets)` (`Vault.process_withdrawal`, `Vault.settle`; `markets` is the perps an Agent-mode round
+reduces, which `Vault.close_list` builds as the site does: the open positions, largest first, at most 10, sorted; a
+public vault ignores it), which asks HyperCore for the free USDC the queue needs (it lands a block later) and, when the queue
 is short of it (`totalOwed > free cash`, `Vault.shortfall`) and `coreCreditBlocks` have passed since the last one
 (`lastRoundBlock`), sends a closing round: reduce-only IOCs for `fraction = min(shortfall / (C − free Core USDC), 1)`
 of every position and balance, each within its market's band, a slice under 10 USD grown to it (`ClosingRound`,
