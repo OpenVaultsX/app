@@ -1,6 +1,10 @@
 # Design: no caps on a strict vault's markets
 
 Status: implemented; live on the mainnet platform deployed 2026-12-26 (every contract new). Branch `feat/no-market-caps`.
+Later changes (history below is unchanged): `MAX_TRACKED_SPOTS` (8) caps a strict vault's tracked tokens again since
+review 18 (R18-1), and a strict vault's list is written while it is a draft (`listMarkets`, then `start`); see
+`docs/SECURITY_REVIEW.md`, "Draft public vaults". The closing-cost holds and `closeFor` named below are gone (pay at
+fulfilment).
 Replaced the per-vault list caps `MAX_MARKETS` (6), `MAX_TRACKED_SPOTS` (8), `MAX_PERP_DEXES` (8) for Strict (Public)
 vaults (API vaults keep the last two). Needed a new OpenVault implementation and a new VaultFactory (the factory's
 `implementation` is immutable). This document is the design and its history; the function and constant names in "Why

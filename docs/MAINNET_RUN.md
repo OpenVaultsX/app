@@ -265,7 +265,7 @@ transaction is in the log, up to 6 markets; 10 and 20 markets and 30 payouts sta
 | The site                                                       | can change without a deploy. To see it on this deployment: `npm run contracts:sync`, then `NEXT_PUBLIC_NETWORK=mainnet npm run dev` |
 | Testnet                                                        | other market ids and empty books; the question is how mainnet behaves                                                               |
 
-## 9. Run on the new factory (no-market-caps version)
+## 9. Run on the new factory (draft public vaults, pay at fulfilment)
 
 ### 9.0 What changes from sections 1–8
 
@@ -280,8 +280,8 @@ transaction is in the log, up to 6 markets; 10 and 20 markets and 30 payouts sta
   outsider, `B` = the platform builder of the factory (no new account). Every transfer is written down with its
   transaction, as `rehearsal.log` did; the rows also go into the test case's note.
 - **Budget.** About 1,100 USDC and 4 HYPE: T1 needs open positions worth about 260 USD, the rest uses minimum seeds.
-- Constants of this version (`OpenVaultBase`): `CLOSES_PER_CALL` 8, `MAX_ACTIVE` 30, `PRUNE_FLOOR_BLOCKS` 30, a
-  counted resting order is released by `cancelOrder` only once it is 30 blocks and 30 s old; tunables at their
+- Constants of this version (`OpenVaultBase`): `CLOSES_PER_CALL` 8, `MAX_ACTIVE` 30, `MAX_TRACKED_SPOTS` 8 (both
+  modes), `PRUNE_FLOOR_BLOCKS` 30, a counted resting order is released by `cancelOrder` only once it is 30 blocks and 30 s old; tunables at their
   defaults (docs/PARAMETERS.md 2a) unless T7 changed them.
 
 ### 9.1 Scenarios
@@ -291,12 +291,12 @@ BTC, ETH, SOL, HYPE and 8 liquid others; exposure cap 3x; lock-up 1 hour; seed 1
 
 | Step  | Action                                                                                                   | Expected                                                                                                                                  |
 | ----- | -------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| T1.1  | `L1` creates the vault (the site says when the list needs a big block); `U1` deposits 150                | `activeMarkets(asset)` lists nothing before the first order                                                                               |
+| T1.1  | `L1` creates the vault with part of the list, adds the rest with `listMarkets`, then `start`; `U1` deposits 150 | before `start` a deposit reverts `NotStarted` and `draft()` is true; after it `listMarkets` reverts `AlreadyStarted`; `activeMarkets(asset)` lists nothing before the first order |
 | T1.2  | Trader key opens 12 positions of about 22 USD each (IOC)                                                  | each market enters the active set on its first opening order; NAV and the info API agree                                                  |
-| T1.3  | After the lock-up `U1` withdraws everything                                                              | the withdrawal call pays what free USDC covers and sends no closes (more than 8 active assets); `closeCost(id)` shows the hold          |
-| T1.4  | `X` calls `processWithdrawal(id, [])` / `closeFor` until done                                            | at most 8 close orders per call; no market closed twice in a round; `measuring()` non-zero until the last call settles                   |
-| T1.5  | After settlement                                                                                         | `CloseCostSettled` matches the fills in `userFills`; the unused hold is refunded; `U1` paid in full; gas of every call under 2.5M        |
-| T1.6  | `U2` deposits while T1.4's measurement runs                                                              | record what happens: no deposit to HyperCore goes out until the measurement settles (design, "Second review fixes")                   |
+| T1.3  | After the lock-up `U1` withdraws everything                                                              | `Withdrawn` with the exit price; the call pays what free USDC covers (`WithdrawalPaid`, close fee in `fee`) and sends no closes itself (more than 8 active assets) |
+| T1.4  | `X` calls `processWithdrawal(id, [])` until the record is done                                           | the chunk calls send at most 8 closes each and pay nothing (`openRound()` walks on); later calls pay in parts, each at its call's exit price, with `roundFee` > 0 |
+| T1.5  | After the last payment                                                                                   | `paidShares` = `shares`; the sum of `WithdrawalPaid.assets` + fees matches the exit prices of the paying calls; gas of every call under 2.5M |
+| T1.6  | `U2` deposits while T1.4's shares wait                                                                   | the deposit pays up to 2 queued records with its USDC (`DEPOSIT_SIDE`) before anything goes to HyperCore |
 
 **T2. Spot: a resting buy and the USDC hold guard** (testnet item 52, knowledge P8; vault `L1`, spot HYPE/USDC and
 UBTC/USDC listed)
@@ -357,7 +357,7 @@ then after (released; the second order goes through). Client ids are never reuse
 | T7.1 | `U3` withdraws 6 USDC worth                                                                     | `BelowMinimum` (10 USDC)                                                   |
 | T7.2 | Safe signs `setTunables` with `minWithdrawal` 5 USDC, the rest unchanged (`TUNABLE_MIN_WITHDRAWAL=5000000`, owner-calls batch) | `TunablesSet` with all six values; `tunables()` shows it          |
 | T7.3 | `U3` withdraws 6 USDC worth again                                                               | accepted: an existing vault reads the new value                           |
-| T7.4 | Safe signs `setTunables` back to the defaults                                                   | `tunables()` = (10000000, 5, 300, 30, 15552000, 10)                       |
+| T7.4 | Safe signs `setTunables` back to the defaults                                                   | `tunables()` = (10000000, 5, 15552000, 10, 1, 30)                          |
 | T7.5 | Simulate (Safe screen or `cast call --from <Safe>`) a `coreCreditBlocks` of 4                   | reverts `InvalidParams("coreCreditBlocks")`; nothing signed               |
 
 **T8. Stop and distribution with more than 8 positions** (vault `L3`, strict, 10 perps open, HYPE spot, a resting
@@ -367,7 +367,7 @@ GTC; `U3` deposited 30 and has a queued withdrawal)
 | ---- | ------------------------------------------------------------ | -------------------------------------------------------------------------------------------- |
 | T8.1 | `L3` calls `triggerEmergency`                                | cancels, sends the first chunk (at most 8 orders), the trading key is revoked                |
 | T8.2 | `X` calls `emergencyClose` for the rest                      | the remaining markets closed; a second call within the retry delay refused per market        |
-| T8.3 | `X` calls `distribute`                                       | `U3`'s queued withdrawal paid first, then a round per share; every call under 2.5M gas       |
+| T8.3 | `X` calls `distribute`                                       | a round per share, `U3`'s queued shares paid as any holder's; every call under 2.5M gas      |
 | T8.4 | HYPE spot left: `sellUntrackedSpot` in steps        | sold; paid in a later round                                                                  |
 
 **T9. Pricing on the worse side** (vault `L1` with open perps): read `quotePrices()` before a deposit and a
@@ -382,7 +382,7 @@ panel applies the code with the vault's API key. Open question V11: whether an A
 works: `info` `referral` for the vault shows the code, a fill's base fee is 4% lower, and `B`'s referral rewards grow.
 
 **Optional, if the budget allows:** `MAX_ACTIVE` — a 31st active asset on a strict vault reverts (30 positions of 11
-USD); an API vault (`L4`) with HLP through `vaultTransfer`, then `recover` as in B7.
+USD); `MAX_TRACKED_SPOTS` — a buy of a 9th spot token reverts `TooMany`; an API vault (`L4`) with HLP through `vaultTransfer`, then `recover` as in B7.
 
 ### 9.2 After the run
 
