@@ -18,6 +18,7 @@ import type { ReadinessStep } from '@/lib/hooks/useVaultReadiness';
 import { nextSetupStep } from '@/lib/vaults/setupSteps';
 import Button from '@/ui/Button/Button';
 
+import DraftSetup from '@/components/DraftSetup/DraftSetup';
 import KeyHere from '@/components/KeyHere/KeyHere';
 
 import SetupSteps from './SetupSteps';
@@ -81,6 +82,12 @@ const VaultReadiness: React.FC<Props> = ({ vault, details, steps, isLeader, comp
       >
         {ts('switchBack')}
       </Button>
+    ) : next?.key === 'start' && isLeader ? (
+      // The draft's batches left and the start, ticked from the chain.
+      <DraftSetup
+        vault={vault}
+        leader={details.state.leader}
+      />
     ) : next?.key === 'activate' && isLeader ? (
       <Button
         size="small"

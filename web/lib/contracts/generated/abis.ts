@@ -1110,6 +1110,19 @@ export const openVaultAbi = [
   },
   {
     "type": "function",
+    "name": "draft",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "bool",
+        "internalType": "bool"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
     "name": "drawdownClearBlock",
     "inputs": [],
     "outputs": [
@@ -1630,6 +1643,19 @@ export const openVaultAbi = [
       }
     ],
     "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "listMarkets",
+    "inputs": [
+      {
+        "name": "",
+        "type": "uint32[]",
+        "internalType": "uint32[]"
+      }
+    ],
+    "outputs": [],
+    "stateMutability": "nonpayable"
   },
   {
     "type": "function",
@@ -2453,6 +2479,13 @@ export const openVaultAbi = [
       }
     ],
     "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "start",
+    "inputs": [],
+    "outputs": [],
+    "stateMutability": "nonpayable"
   },
   {
     "type": "function",
@@ -3347,6 +3380,25 @@ export const openVaultAbi = [
   },
   {
     "type": "event",
+    "name": "MarketsListed",
+    "inputs": [
+      {
+        "name": "added",
+        "type": "uint256",
+        "indexed": false,
+        "internalType": "uint256"
+      },
+      {
+        "name": "total",
+        "type": "uint256",
+        "indexed": false,
+        "internalType": "uint256"
+      }
+    ],
+    "anonymous": false
+  },
+  {
+    "type": "event",
     "name": "OrderCancelled",
     "inputs": [
       {
@@ -3585,6 +3637,19 @@ export const openVaultAbi = [
   },
   {
     "type": "event",
+    "name": "Started",
+    "inputs": [
+      {
+        "name": "markets",
+        "type": "uint256",
+        "indexed": false,
+        "internalType": "uint256"
+      }
+    ],
+    "anonymous": false
+  },
+  {
+    "type": "event",
     "name": "TraderSet",
     "inputs": [
       {
@@ -3746,6 +3811,11 @@ export const openVaultAbi = [
   {
     "type": "error",
     "name": "AlreadyActivated",
+    "inputs": []
+  },
+  {
+    "type": "error",
+    "name": "AlreadyStarted",
     "inputs": []
   },
   {
@@ -4005,6 +4075,11 @@ export const openVaultAbi = [
   },
   {
     "type": "error",
+    "name": "NotStarted",
+    "inputs": []
+  },
+  {
+    "type": "error",
     "name": "NothingToClose",
     "inputs": []
   },
@@ -4032,11 +4107,6 @@ export const openVaultAbi = [
   {
     "type": "error",
     "name": "PositionsOpen",
-    "inputs": []
-  },
-  {
-    "type": "error",
-    "name": "PrecompileLib__PerpAssetInfoPrecompileFailed",
     "inputs": []
   },
   {

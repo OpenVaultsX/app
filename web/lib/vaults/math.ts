@@ -1,20 +1,21 @@
 import { sharedConstants as C, vaultConstants as V } from '@/lib/contracts/generated/constants';
-import type { CorePositionView } from '@/lib/types/core';
+import { PRICE_SCALE, sharesValue } from '@/lib/math/units';
 
 /**
  * The site's mirror of the contracts' VaultMath library (contracts/src/libraries/VaultMath.sol): one bigint function
  * per Solidity function, same name, same argument order, same floor division (`Math.mulDiv`; rounded up where the
  * Solidity says so). lib/vaults/math.vectors.test.ts checks every one against the golden vectors the contracts write
- * (lib/contracts/generated/vault-math-vectors.json). The helpers the pages use (deposit and withdrawal quotes, the
- * caps, the drawdown test) are built on them, and every constant comes from the contract sources
- * (lib/contracts/generated/constants.ts), so a rule changed in Solidity cannot be left behind on the site.
+ * (lib/contracts/generated/vault-math-vectors.json), and lib/vaults/payment.vectors.test.ts the queue's payments
+ * (`payment`) against what a vault on the simulator paid (contracts/vectors/vault-payments.json). The helpers the
+ * pages use (deposit and withdrawal quotes, the caps) are built on them, and every constant comes from the contract
+ * sources (lib/contracts/generated/constants.ts), so a rule changed in Solidity cannot be left behind on the site.
  * Units: USDC and USD amounts 6 decimals; shares 18 decimals; prices USDC per share with 18 decimals (PRICE_SCALE);
  * `*Bps` basis points, `*Ppm` millionths.
  */
 export const BPS = V.BPS;
 /** Millionths: the platform entry fee's unit (1 = 0.0001%). */
 export const PPM = V.PPM;
-export const PRICE_SCALE = V.PRICE_SCALE;
+export { PRICE_SCALE, sharesValue };
 /** Durations in seconds. The taker fee and the minimum deposit or withdrawal are platform tunables
  *  (VaultFactory.tunables, lib/hooks/usePlatformTunables). */
 export const WITHDRAWAL_GRACE_S = Number(V.WITHDRAWAL_GRACE);
@@ -24,14 +25,8 @@ export const EMERGENCY_STEP_S = Number(V.EMERGENCY_STEP_DELAY);
 export const DISTRIBUTE_BATCH = 25n;
 /** Least idle USDC (6 decimals) that starts another distribution round after the first (OpenVault DUST_USD). */
 export const MIN_ROUND_USDC = V.DUST_USD;
-/** HyperCore refuses orders under 10 USD: a withdrawal's close slice below it is charged but not sent (VaultMath). */
-export const MIN_CLOSE_SLICE = C.MIN_ORDER_USD;
 
 export { HL_MAKER_FEE_PCT, HL_SPOT_TAKER_FEE_PCT, HL_TAKER_FEE_PCT, MIN_USEFUL_DEPOSIT } from '@/lib/config/constants';
-
-/** What `shares` are worth at `price` (USDC): lib/math/units, shared with the indexer (the same as `valueOf`). */
-export { sharesValue } from '@/lib/math/units';
-import { leverage as leverageOf, marginOf, marginUsage, positionsSummary } from '@/lib/math/exposure';
 
 const min = (a: bigint, b: bigint) => (a < b ? a : b);
 const max = (a: bigint, b: bigint) => (a > b ? a : b);
@@ -87,10 +82,8 @@ export function sharesAt(value: bigint, price_: bigint): bigint {
   return mulDiv(value, PRICE_SCALE, price_);
 }
 
-/** What `shares` are worth at `price_` (USDC, 6 decimals). */
-export function valueOf(shares: bigint, price_: bigint): bigint {
-  return mulDiv(shares, price_, PRICE_SCALE);
-}
+/** What `shares` are worth at `price_` (USDC, 6 decimals): lib/math/units `sharesValue`, the indexer's too. */
+export const valueOf: (shares: bigint, price_: bigint) => bigint = sharesValue;
 
 /*//////////////////////////////////////////////////////////////
                              Deposits
@@ -185,7 +178,7 @@ export function payableShares(unpaid: bigint, cash: bigint, unit: bigint): bigin
 }
 
 /** One, as the fraction of every position a closing round closes (Constants.FRACTION_ONE). */
-export const FRACTION_ONE = 10n ** 18n;
+export const FRACTION_ONE = C.FRACTION_ONE;
 
 /** The fraction (FRACTION_ONE = all) of every position and balance a closing round closes: what the queue is short,
  *  `shortfall` (USDC owed beyond the free USDC on HyperEVM and HyperCore), over `locked`, what closing everything
@@ -206,9 +199,9 @@ export function slice(
 ): readonly [part: bigint, notional: bigint] {
   let part = min(mulDiv(size, num, den), size);
   let notional = mulDiv(part, px, unit);
-  if (notional >= MIN_CLOSE_SLICE) return [part, notional];
+  if (notional >= C.MIN_ORDER_USD) return [part, notional];
   if (!grow) return [0n, 0n];
-  part = min(mulDivCeil(MIN_CLOSE_SLICE, unit, px), size);
+  part = min(mulDivCeil(C.MIN_ORDER_USD, unit, px), size);
   notional = mulDiv(part, px, unit);
   return [part, notional];
 }
@@ -322,7 +315,8 @@ export function emergencyBand(elapsed: bigint): bigint {
 
 /** Shares a deposit gets, as OpenVault (`mint`): the platform fee comes off first, then the entry fee, and the shares
  *  are priced as if the entry fee were already in the vault. `price` is the deposit side of quotePrices and `supply`
- *  the share supply; the vault's entry value is read back from them. */
+ *  the share supply; the vault's entry value is read back from them (`valueOf(supply, price)`, at most a unit of USDC
+ *  under the contract's, so the shares shown are the contract's or a hair more). */
 export function depositQuote(input: {
   assets: bigint;
   price: bigint;
@@ -350,8 +344,10 @@ export function depositQuote(input: {
 /** Whether the drawdown stop is off: a limit of 100% (`belowDrawdown` never fires). */
 export const drawdownStopOff = (maxDrawdownBps: number) => maxDrawdownBps >= Number(BPS);
 
-/** Whether the share price is past the drawdown limit (`belowDrawdown`): from the daily checkpoint, or twice the
- *  limit (at most 90%) from the peak. Never when the stop is off. */
+/** Whether the vault is past its drawdown limit (`belowDrawdown`), as `triggerEmergency` sees it: `price` is the entry
+ *  side (quotePrices' deposit price, held perps at the side of mark and oracle worth more), against the daily
+ *  checkpoint, or twice the limit (at most 90%) from the peak, both taken at the exit side. Never when the stop is
+ *  off. */
 export function pastDrawdownLimit(input: {
   price: bigint;
   checkpointPrice: bigint;
@@ -366,26 +362,52 @@ export function emergencyBandBps(secondsStopped: number): number {
   return Number(emergencyBand(BigInt(Math.max(0, Math.floor(secondsStopped)))));
 }
 
-/** Shares of a withdrawal that go to the leader and the platform (`perfFeeShares`): performanceFeeBps of the holder's
- *  own gain above the average price they paid (entryPrice), rounded down. The leader pays none. */
-export function performanceFeeShares(input: {
-  shares: bigint;
-  price: bigint;
+/**
+ * One payment of the withdrawal queue, as OpenVaultBase._payRecord and _paymentFees make it: of a record with
+ * `unpaid` shares, the shares `cash` (USDC on HyperEVM free for the queue) covers at the call's exit price `pOut`
+ * (`payableShares`); the performance fee's shares on them, the owner's gain above their `entryPrice` (none for the
+ * leader and the platform, `exempt`), moved to the leader; the rest's worth at `pOut` (`gross`), less the platform's
+ * close fee on the paid shares' part of `notional` (the positions and tracked balances the call read) and, once a
+ * closing round went out in the request's block or later (`roundOut`: `lastRoundBlock >= requestedBlock`), the round
+ * fee (`roundFee`, over `locked`, the shares in the queue before the payment), which stays in the vault. `supply` is
+ * the share supply at the payment. Nothing is paid when the cash covers no share, nor a part whose fees take all of
+ * it (the record waits).
+ */
+export function payment(input: {
+  unpaid: bigint;
+  cash: bigint;
+  pOut: bigint;
   entryPrice: bigint;
-  performanceFeeBps: number;
-  isLeader: boolean;
-}): bigint {
-  return perfFeeShares(input.shares, input.entryPrice, input.price, BigInt(input.performanceFeeBps), input.isLeader);
+  exempt: boolean;
+  performanceFeeBps: bigint;
+  closeFeeBps: bigint;
+  takerFeeBps: bigint;
+  notional: bigint;
+  supply: bigint;
+  locked: bigint;
+  roundOut: boolean;
+}) {
+  const none = { shares: 0n, feeShares: 0n, gross: 0n, closeFee: 0n, roundFee: 0n, assets: 0n };
+  const shares = payableShares(input.unpaid, input.cash, input.pOut);
+  if (shares === 0n) return none;
+  const feeShares = perfFeeShares(shares, input.entryPrice, input.pOut, input.performanceFeeBps, input.exempt);
+  const gross = valueOf(shares - feeShares, input.pOut);
+  const close = closeFee(input.notional, input.closeFeeBps, shares, input.supply, gross);
+  const round = input.roundOut
+    ? roundFee(input.notional, input.takerFeeBps, shares, input.supply, input.locked, gross - close)
+    : 0n;
+  const assets = gross - close - round;
+  if (assets === 0n && shares !== input.unpaid) return none;
+  return { shares, feeShares, gross, closeFee: close, roundFee: round, assets };
 }
 
 /**
- * What a withdrawal of `shares` would be paid now, as OpenVaultQueue pays the queue: at the exit price of the call
- * (the leaver's side of quotePrices), with the performance fee's shares (the gain above the entry price) moved to
- * the leader first and the platform's close fee (`closeFee`: closeFeeBps of the shares' part of the vault's positions
- * and tracked balances, `notional`) off the payout. The shares wait locked until the USDC is there and are paid at
- * the price of that moment, so this is an estimate at today's price; a part paid after a closing round went out for
- * it also pays the round fee (`roundFee`, a few bps at most). Amounts in USDC (6 decimals); prices 18 decimals per
- * share.
+ * What a withdrawal of `shares` would be paid now, whole (`payment` with the cash for all of it): at the exit price
+ * of the call (the leaver's side of quotePrices), the performance fee's shares (the gain above the entry price) moved
+ * to the leader first, the platform's close fee off the payout and, when a closing round goes out for it
+ * (`roundOut`, e.g. the simulated call sent one), the round fee over the queue with these shares in it (`locked`:
+ * the shares in the queue now). Shares that wait are paid at the price of the moment they are paid, so this is an
+ * estimate at today's price. Amounts in USDC (6 decimals); prices 18 decimals per share.
  */
 export function withdrawQuote(input: {
   shares: bigint;
@@ -396,74 +418,71 @@ export function withdrawQuote(input: {
   performanceFeeBps: number;
   closeFeeBps: number;
   supply: bigint;
-  /** The vault's perp positions' notional and tracked tokens' value together (USDC). */
+  /** The vault's perp positions' notional and tracked tokens' value together (USDC, `closableNotional`). */
   notional: bigint;
+  /** The platform's taker fee (VaultFactory.tunables), the shares in the queue now and whether a round goes out. */
+  takerFeeBps?: number;
+  locked?: bigint;
+  roundOut?: boolean;
 }) {
-  const { price: pOut, supply } = input;
-  const feeShares = performanceFeeShares(input);
-  const burned = input.shares - feeShares;
-  const gross = valueOf(burned, pOut);
-  const fee = closeFee(input.notional, BigInt(input.closeFeeBps), input.shares, supply, gross);
+  const { price: pOut } = input;
+  const paid = payment({
+    unpaid: input.shares,
+    cash: valueOf(input.shares, pOut),
+    pOut,
+    entryPrice: input.entryPrice,
+    exempt: input.isLeader,
+    performanceFeeBps: BigInt(input.performanceFeeBps),
+    closeFeeBps: BigInt(input.closeFeeBps),
+    takerFeeBps: BigInt(input.takerFeeBps ?? 0),
+    notional: input.notional,
+    supply: input.supply,
+    locked: (input.locked ?? 0n) + input.shares,
+    roundOut: input.roundOut ?? false,
+  });
   return {
     price: pOut,
-    gross,
-    feeShares,
-    performanceFee: valueOf(feeShares, pOut),
-    /** The platform's close fee on the shares' part of the positions, and what is left: an estimate at today's price. */
-    closeFee: fee,
-    assets: gross - fee,
+    gross: paid.gross,
+    feeShares: paid.feeShares,
+    performanceFee: valueOf(paid.feeShares, pOut),
+    /** The platform's close fee on the shares' part of the positions, the round fee, and what is left. */
+    closeFee: paid.closeFee,
+    roundFee: paid.roundFee,
+    assets: paid.assets,
   };
 }
 
 /**
- * Most shares the leader can withdraw now, as OpenVault._requireLeaderMayExit after the burn: the leader keeps
- * minShareBps of the shares left, (L − s)·BPS ≥ (S − s)·m  ⇒  s ≤ (L·BPS − S·m) / (BPS − m). Null when the rule does
- * not apply (no minimum, or the vault is stopped).
+ * Most shares the leader can withdraw now, as OpenVaultQueue.withdraw's `_requireLeaderShare(0)` after the request:
+ * the leader keeps minShareBps of the shares outside the queue, (L − s)·BPS ≥ (S − s)·m  ⇒  s ≤ (L·BPS − S·m) /
+ * (BPS − m), with L the leader's shares not in the queue (`balanceOf − locked`) and S the supply less every share in
+ * it (`totalSupply − lockedShares`). Null when the rule does not apply (no minimum, or the vault is stopped).
  */
 export function leaderWithdrawCap(input: {
   leaderShares: bigint;
   supply: bigint;
   minShareBps: number;
   stopped: boolean;
+  /** The leader's shares in the queue (`locked(leader)`) and every share in it (`lockedShares`). */
+  leaderLocked?: bigint;
+  lockedShares?: bigint;
 }): bigint | null {
   const m = BigInt(input.minShareBps);
   if (input.stopped || m === 0n) return null;
-  const room = input.leaderShares * BPS - input.supply * m;
+  const own = input.leaderShares - (input.leaderLocked ?? 0n);
+  const room = own * BPS - (input.supply - (input.lockedShares ?? 0n)) * m;
   if (room <= 0n) return 0n;
   const cap = room / (BPS - m);
-  return cap < input.leaderShares ? cap : input.leaderShares;
-}
-
-/** The figures on a vault's hero, from its HyperCore account (USD numbers). */
-export function accountFigures(positions: CorePositionView[], accountValue: number | null, marginUsed: number) {
-  const summary = positionsSummary(positions.map((p) => ({ ...p, marginUsed: null })));
-  const { unrealizedPnl: unrealized, long, short, notionalUsd: gross } = summary;
-  const margin = positions.reduce((sum, p) => sum + marginOf(p), 0);
-  const distances = positions
-    .filter((p) => p.liquidationPx !== null && p.markPx > 0)
-    .map((p) => Math.abs(p.markPx - (p.liquidationPx as number)) / p.markPx);
-  return {
-    unrealized,
-    roe: margin > 0 ? unrealized / margin : 0,
-    inProfit: positions.filter((p) => p.unrealizedPnl >= 0).length,
-    fundingKnown: positions.some((p) => p.funding !== null),
-    funding: positions.reduce((sum, p) => sum + (p.funding ?? 0), 0),
-    long,
-    short,
-    gross,
-    net: long - short,
-    leverage: leverageOf(gross, accountValue),
-    usage: marginUsage(marginUsed, accountValue),
-    nearestLiquidation: distances.length ? Math.min(...distances) : null,
-  };
+  return cap < own ? cap : own;
 }
 
 /**
  * Most USDC someone other than the leader can deposit now: the contract refuses a deposit whose shares would leave the
- * leader under minShareBps, L·BPS ≥ (S + s)·m  ⇒  s ≤ L·BPS/m − S = room, where s are the shares it mints (`mint`):
- * with k the part of the deposit left after both fees and f the entry fee's part, s = k·x·S / (A + f·x), so
- * x ≤ room·A / (k·S − room·f). Null when there is no limit (no minimum, the depositor is the leader, or no deposit
- * can reach the room).
+ * leader under minShareBps of the shares outside the queue (`_requireLeaderShare(minted)`), L·BPS ≥ (S + s)·m  ⇒
+ * s ≤ L·BPS/m − S = room, with L the leader's shares not in the queue and S the supply less the shares in it, where
+ * s are the shares it mints (`mint`): with k the part of the deposit left after both fees and f the entry fee's part,
+ * s = k·x·S' / (A + f·x) over the whole supply S', so x ≤ room·A / (k·S' − room·f). Null when there is no limit (no
+ * minimum, the depositor is the leader, or no deposit can reach the room).
  */
 export function depositCap(input: {
   leaderShares: bigint;
@@ -473,11 +492,15 @@ export function depositCap(input: {
   entryFeeBps: number;
   platformEntryFeePpm: number;
   isLeader: boolean;
+  /** The leader's shares in the queue (`locked(leader)`) and every share in it (`lockedShares`). */
+  leaderLocked?: bigint;
+  lockedShares?: bigint;
 }): bigint | null {
   const m = BigInt(input.minShareBps);
   if (input.isLeader || m === 0n) return null;
   if (input.price === 0n) return 0n;
-  const room = (input.leaderShares * BPS) / m - input.supply;
+  const own = input.leaderShares - (input.leaderLocked ?? 0n);
+  const room = (own * BPS) / m - (input.supply - (input.lockedShares ?? 0n));
   if (room <= 0n) return 0n;
   // k and f over the common denominator PPM·BPS.
   const afterPlatform = PPM - BigInt(input.platformEntryFeePpm);

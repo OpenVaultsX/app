@@ -181,7 +181,7 @@ contract ReferralsTest is VaultTestBase {
         vault =
             OpenVault(payable(factory.createVault{value: CREATION_FEE}(_params(TradingMode.Agent), SEED, LEADER_CODE)));
         _nextBlocks(1);
-        vault.activate();
+        _start(vault);
         _approveVault(vault, alice);
         _approveVault(vault, bob);
         _nextBlocks(2);

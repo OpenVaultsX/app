@@ -42,6 +42,9 @@ contract RehearsalA is RehearsalBase {
         // The deposit arrives whole: the new-account fee was paid in HYPE.
         assertEq(core.value(a, 0), 100e6, "Core got the whole seed");
         _next(15);
+        // A strict vault is a draft until its leader starts it.
+        vm.prank(w1);
+        v.start();
 
         _step("A2 W2 deposits 100");
         before = v.sharePrice();
@@ -456,6 +459,8 @@ contract RehearsalIncidents is RehearsalBase {
         factory.setMinCoreGas(0);
         v = _create(TradingMode.Strict, _list(HYPE), address(0), 0);
         _next(15);
+        vm.prank(w1);
+        v.start();
         vm.prank(w2);
         v.deposit(100e6, MAX);
         _next(15);
@@ -497,6 +502,8 @@ contract RehearsalIncidents is RehearsalBase {
     function test_partialFill_processAgainAfter30s() public {
         v = _create(TradingMode.Strict, _six(), address(0), 0.05 ether);
         _next(15);
+        vm.prank(w1);
+        v.start();
         vm.prank(w2);
         v.deposit(100e6, MAX);
         _next(15);

@@ -31,7 +31,7 @@ import type { Props } from './props';
 
 const Terms: React.FC<Props> = ({ vault, details, stat }) => {
   const t = useTranslations('Factsheet');
-  const tunables = usePlatformTunables();
+  const tunables = usePlatformTunables(details.factory ?? undefined);
   const strict = details.state.mode === TradingMode.Strict;
   const cap = stat ? exposureCap(stat) : null;
   const explorer = explorerUrl('address', vault);

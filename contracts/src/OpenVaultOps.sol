@@ -28,6 +28,18 @@ contract OpenVaultOps is OpenVaultBase {
 
     /// @dev See OpenVault.activate.
     function activate() external {
+        _whenStarted();
+        _activateNow();
+    }
+
+    /// @dev See OpenVault.start. The list is fixed by `activated`: `listMarkets` reverts once it is set.
+    function start() external onlyLeader {
+        if (mode != TradingMode.Strict) revert WrongMode();
+        _activateNow();
+        emit Started(_markets.length);
+    }
+
+    function _activateNow() internal {
         if (activated) revert AlreadyActivated();
         if (!PrecompileLib.coreUserExists(address(this))) revert CoreAccountMissing();
         _activate();
@@ -36,6 +48,7 @@ contract OpenVaultOps is OpenVaultBase {
     /// @dev The activation code lives here, so this module runs it directly.
     function _whenActivated() internal override {
         if (activated) return;
+        _whenStarted();
         if (!PrecompileLib.coreUserExists(address(this))) revert NotActivated();
         _activate();
     }
@@ -120,7 +133,7 @@ contract OpenVaultOps is OpenVaultBase {
     }
 
     /// @dev An opening order never uses margin the queue needs: what the shares locked in the withdrawal queue are
-    ///      worth at this call's exit price less their charges (`_need`, from the order's walk) beyond the USDC on HyperEVM
+    ///      worth at this call's exit price (`_need`, from the order's walk) beyond the USDC on HyperEVM
     ///      (freed on HyperCore by their closes) must stay free there after this order's margin and the margin of
     ///      the credit window's earlier opening orders that the positions do not show yet
     ///      (`CoreValuation.requireQueueCovered`; review 11 R11-2, review 12 R12-5). A funds request of the block

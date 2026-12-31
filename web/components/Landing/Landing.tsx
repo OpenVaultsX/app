@@ -80,7 +80,7 @@ const Landing: React.FC<{ fontClassName: string }> = ({ fontClassName }) => {
   const { creationPaused } = useFactoryStatus();
 
   const ourListed = useMemo(
-    () => allStats.filter((vault) => vault.mode !== 'hyperliquid' && !vault.testCase),
+    () => allStats.filter((vault) => vault.mode !== 'hyperliquid' && !vault.testCase && !vault.draft),
     [allStats],
   );
   const byTvl = useMemo(() => [...ourListed].sort((a, b) => b.tvl - a.tvl), [ourListed]);

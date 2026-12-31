@@ -1,0 +1,30 @@
+@use '@/styles/variables';
+
+// Under the setup list's start step: the count, the steps left, the buttons.
+.draft {
+  display: grid;
+  gap: variables.$space3;
+}
+
+.count {
+  margin: 0;
+  font-size: variables.$textSizeS;
+}
+
+.status {
+  margin: 0;
+  font-size: variables.$textSizeXS;
+  color: variables.$textMuted;
+}
+
+.error {
+  margin: 0;
+  font-size: variables.$textSizeXS;
+  color: variables.$negative;
+}
+
+.buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: variables.$space2;
+}

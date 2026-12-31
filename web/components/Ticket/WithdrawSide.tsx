@@ -8,6 +8,7 @@ import { useReadContract } from 'wagmi';
 
 import { AGENT_WITHDRAW_MARKETS, WITHDRAW_SLIPPAGE_BPS } from '@/lib/config/constants';
 import { openVaultAbi } from '@/lib/contracts';
+import { useCloseBase } from '@/lib/hooks/useCloseBase';
 import { useCoreAccount } from '@/lib/hooks/useCoreAccount';
 import { useMarkets } from '@/lib/hooks/useMarkets';
 import { useNow } from '@/lib/hooks/useNow';
@@ -48,7 +49,7 @@ const WithdrawSide: React.FC<Props> = ({ vault, details, position, user, price, 
   const actions = useVaultActions(vault);
   const core = useCoreAccount(vault);
   const marketList = useMarkets();
-  const tunables = usePlatformTunables();
+  const tunables = usePlatformTunables(details.factory ?? undefined);
   const now = useNow(1_000);
   const [amount, setAmount] = useState('');
   const [all, setAll] = useState(false);
@@ -69,8 +70,10 @@ const WithdrawSide: React.FC<Props> = ({ vault, details, position, user, price, 
   });
   const { state } = details;
   const strict = state.mode === TradingMode.Strict;
-  const shares = position?.shares ?? 0n;
-  // USD typed in, as shares at the leaver's price; "All" takes every share exactly.
+  // The shares a new withdrawal may take: the balance less what waits in the queue already.
+  const free = (position?.shares ?? 0n) - (position?.locked ?? 0n);
+  const shares = free > 0n ? free : 0n;
+  // USD typed in, as shares at the leaver's price; "All" takes every free share exactly.
   const typedUsd = parseAmount(amount, USDC_DECIMALS);
   const wanted = all ? shares : price > 0n ? (typedUsd * PRICE_SCALE) / price : 0n;
   const [typed, setTyped] = useState(0n);
@@ -83,6 +86,7 @@ const WithdrawSide: React.FC<Props> = ({ vault, details, position, user, price, 
   const closing = strict ? null : closeMarketsFor(core.data, marketList.data ?? [], AGENT_WITHDRAW_MARKETS);
   const markets = closing?.markets ?? [];
   const preview = useWithdrawPreview(vault, user, typed, markets, state.nextWithdrawalId);
+  const notional = useCloseBase(vault);
 
   if (!user)
     return (
@@ -113,22 +117,29 @@ const WithdrawSide: React.FC<Props> = ({ vault, details, position, user, price, 
         supply: state.totalSupply,
         minShareBps: details.minLeaderShareBps,
         stopped: state.emergency,
+        leaderLocked: position.locked,
+        lockedShares: state.lockedShares,
       })
     : null;
   const value = sharesValue(shares, price);
+  const exact = typed === wanted && wanted > 0n ? (preview.data ?? null) : null;
   const quote = withdrawQuoteFor({
     shares: wanted,
     price,
     entryPrice: position?.entryPrice ?? 0n,
     isLeader,
     details,
-    core: core.data,
+    notional,
+    takerFeeBps: tunables?.takerFeeBps,
+    // The round fee once a closing round goes out for the request: the simulated call shows whether its own does.
+    roundOut: exact?.ok ? exact.round : false,
   });
-  const exact = typed === wanted && wanted > 0n ? (preview.data ?? null) : null;
   // The simulated call's own payment when it pays the whole request at once; the estimate at today's price otherwise.
   const assets = exact?.ok && exact.paidNow ? exact.assets : quote.assets;
   const closeFee = exact?.ok && exact.paidNow ? exact.fee : quote.closeFee;
-  const belowMin = tunables && !all && wanted !== shares && quote.gross > 0n && quote.gross < tunables.minWithdrawal;
+  // OpenVaultQueue._quoteRequest: below the minimum at the exit price, unless it takes every free share.
+  const worth = sharesValue(wanted, price);
+  const belowMin = tunables && !all && wanted !== shares && worth > 0n && worth < tunables.minWithdrawal;
   const error =
     wanted > shares
       ? t('wd.tooMuch', { value: formatUsd(value) })

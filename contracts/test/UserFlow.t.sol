@@ -195,9 +195,16 @@ contract UserFlowTest is VaultTestBase {
         assertEq(shares, 500e6 * 1e12, "shares at exactly 1");
     }
 
-    /// @dev Strict mode: the leader's first order activates the vault and goes through in the same call.
-    function test_firstOrderActivates() public {
+    /// @dev Strict mode: a draft takes no order, not even the leader's; once the leader started it the order goes
+    ///      through.
+    function test_firstOrderWaitsForStart() public {
         OpenVault fresh = _fresh(TradingMode.Strict);
+        vm.prank(leader);
+        vm.expectRevert(IOpenVault.NotStarted.selector);
+        fresh.placeOrder(HYPE_PERP, true, 25e8, 1e8, false, 3, 0);
+        assertFalse(fresh.activated());
+        vm.prank(leader);
+        fresh.start();
         vm.prank(leader);
         fresh.placeOrder(HYPE_PERP, true, 25e8, 1e8, false, 3, 0);
         assertTrue(fresh.activated());

@@ -6,8 +6,8 @@ import {Math} from "@openzeppelin/contracts/utils/math/Math.sol";
 import {PrecompileLib} from "@hyper-evm-lib/src/PrecompileLib.sol";
 import {HLConstants} from "@hyper-evm-lib/src/common/HLConstants.sol";
 
-import {IClosingBands, IOpenVault} from "../interfaces/IOpenVault.sol";
-import {HIP3_ASSET_OFFSET, MIN_ORDER_USD, SPOT_ASSET_OFFSET, USDC_TOKEN} from "../types/Constants.sol";
+import {IClosingBands, IOpenVault, ISpotAllowlist} from "../interfaces/IOpenVault.sol";
+import {HIP3_ASSET_OFFSET, HIP3_DEX_ASSETS, MIN_ORDER_USD, SPOT_ASSET_OFFSET, USDC_TOKEN} from "../types/Constants.sol";
 import {Reading, TrackedSpot} from "../types/VaultTypes.sol";
 import {VaultMath} from "./VaultMath.sol";
 
@@ -18,6 +18,42 @@ import {VaultMath} from "./VaultMath.sol";
 library CoreValuation {
     /// @dev Gas for a precompile read that may fail: its cost is 2000 + 65 per byte of input and output.
     uint256 internal constant PRECOMPILE_GAS = 30_000;
+
+    /// @notice Strict mode: lists each of `assets` (one already listed is skipped), against `factory`'s allowlist now:
+    ///         validator-operated perps (asset ids below 10000) HyperCore knows, the spot pairs the factory allows (each
+    ///         kept with the oracle of the same coin's perp, by which its orders are banded and its token valued), and
+    ///         the perps of the HIP-3 dexes the factory allows; any other spot pair or dex reverts `MarketNotAllowed`.
+    ///         Listing reads nothing into the NAV: a market counts from the vault's first order that may open it. The
+    ///         creation's list and each `listMarkets` of a draft; the list is fixed once the vault started.
+    function listMarkets(
+        mapping(uint32 => bool) storage isMarket,
+        uint32[] storage markets,
+        mapping(uint32 => bool) storage listedDex,
+        mapping(uint32 => TrackedSpot) storage listedSpot,
+        address factory,
+        uint32[] calldata assets
+    ) external {
+        for (uint256 i = 0; i < assets.length; i++) {
+            uint32 asset = assets[i];
+            if (isMarket[asset]) continue;
+            if (asset >= HIP3_ASSET_OFFSET) {
+                uint32 dex = (asset - HIP3_ASSET_OFFSET) / HIP3_DEX_ASSETS;
+                if (!ISpotAllowlist(factory).hip3Dex(dex)) revert IOpenVault.MarketNotAllowed(asset);
+                listedDex[dex] = true;
+            } else if (asset >= SPOT_ASSET_OFFSET) {
+                uint64 spotIndex = asset - SPOT_ASSET_OFFSET;
+                uint32 oracle = ISpotAllowlist(factory).spotOracle(spotIndex);
+                if (oracle == 0) revert IOpenVault.MarketNotAllowed(asset);
+                listedSpot[asset] = spotOf(spotIndex, oracle);
+            } else {
+                // A perp id HyperCore does not know would make every position read, and so every close, revert.
+                PrecompileLib.perpAssetInfo(asset);
+            }
+            isMarket[asset] = true;
+            markets.push(asset);
+            emit IOpenVault.MarketAdded(asset);
+        }
+    }
 
     /// @notice Appends `spot` to the tracked list unless it is USDC or already tracked.
     function trackSpot(
@@ -191,27 +227,25 @@ library CoreValuation {
     }
 
     /// @notice Value of a tracked spot token balance in USDC (6 decimals), at its perp's oracle price; zero while that
-    ///         oracle cannot be read (deposits wait meanwhile, see `spotOraclesOk`).
-    function spotValue(TrackedSpot memory spot) public view returns (uint256) {
-        // Every tracked token has a perp oracle (factory-allowed pairs only); one without would not be priced.
-        if (spot.oracle == 0) return 0;
-        uint64 balance = PrecompileLib.spotBalance(address(this), spot.token).total;
-        if (balance == 0) return 0;
-        // The price is 1e8 × USD per whole token; dividing by 1e2 more brings the value to USDC's 6 decimals.
-        return Math.mulDiv(balance, spotPriceE8(spot), 10 ** (spot.weiDecimals + 2));
+    ///         oracle cannot be read (deposits wait meanwhile, see `spotOraclesOk`). The NAV's own figure
+    ///         (`_spotValues`).
+    function spotValue(TrackedSpot memory spot) public view returns (uint256 total) {
+        (total,) = _spotValues(spot);
     }
 
-    /// @dev The value at their oracles of what no sale can take of the tracked spot balances (USDC, 6 decimals): a
-    ///      balance whose whole lots are worth less than the exchange minimum in full (`CoreOrders._sellSpot` sends no
-    ///      order for it), and the sub-lot rest of any other. A withdrawal is priced without it (`Reading.unsellable`:
-    ///      a leaver can be paid only out of what the vault can sell; it stays with the holders who remain, anyone's
-    ///      gift included), a deposit with it. Zero for a token whose oracle cannot be read, as `spotValue`.
-    /// @dev `spotValue` of `spot` and the part of it that is `unsellable`, from one balance read.
+    /// @dev `spotValue` of `spot` and the part of it that is unsellable, from one balance read: the value at its
+    ///      oracle of what no sale can take of the balance (USDC, 6 decimals), all of it when its whole lots are worth
+    ///      less than the exchange minimum in full (`CoreOrders._sellSpot` sends no order for it), else the sub-lot
+    ///      rest. A withdrawal is priced without it (`Reading.unsellable`: a leaver can be paid only out of what the
+    ///      vault can sell; it stays with the holders who remain, anyone's gift included), a deposit with it. Both
+    ///      zero for a token whose oracle cannot be read.
     function _spotValues(TrackedSpot memory spot) private view returns (uint256 total, uint256 stuck) {
+        // Every tracked token has a perp oracle (factory-allowed pairs only); one without would not be priced.
         if (spot.oracle == 0) return (0, 0);
         uint256 balance = PrecompileLib.spotBalance(address(this), spot.token).total;
         if (balance == 0) return (0, 0);
         uint256 px = spotPriceE8(spot);
+        // The price is 1e8 × USD per whole token; dividing by 1e2 more brings the value to USDC's 6 decimals.
         uint256 unit = 10 ** (spot.weiDecimals + 2);
         total = Math.mulDiv(balance, px, unit);
         uint256 lot = 10 ** (spot.weiDecimals - spot.szDecimals);
@@ -232,7 +266,7 @@ library CoreValuation {
 
     /// @notice Spot market `spotIndex` (quoted in USDC, or it reverts) as a tracked entry priced by perp `oracle - 1`,
     ///         with its token's decimals.
-    function spotOf(uint64 spotIndex, uint32 oracle) external view returns (TrackedSpot memory) {
+    function spotOf(uint64 spotIndex, uint32 oracle) public view returns (TrackedSpot memory) {
         uint64 token = spotToken(spotIndex);
         PrecompileLib.TokenInfo memory info = PrecompileLib.tokenInfo(token);
         return TrackedSpot(token, spotIndex, oracle, info.szDecimals, info.weiDecimals);

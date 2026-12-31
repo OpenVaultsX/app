@@ -37,7 +37,13 @@ export function useVaultLists(vault: Address | undefined) {
   const tracked = useMemo(() => (lists.data?.[1] ?? []).map(Number), [lists.data]);
   const names = useMemo(() => dexNames(tracked, perpDexs.data), [tracked, perpDexs.data]);
   const spots = useMemo(
-    () => (lists.data?.[2] ?? []).map((s) => ({ token: Number(s.token), spotIndex: Number(s.spotIndex) })),
+    () =>
+      (lists.data?.[2] ?? []).map((s) => ({
+        token: Number(s.token),
+        spotIndex: Number(s.spotIndex),
+        /** The perp whose oracle values the token (TrackedSpot.oracle is the perp index + 1). */
+        oraclePerp: Number(s.oracle) - 1,
+      })),
     [lists.data],
   );
   const ready = !vault || isLocal || ((lists.isSuccess || lists.isError) && (perpDexs.isSuccess || perpDexs.isError));

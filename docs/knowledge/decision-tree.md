@@ -20,6 +20,7 @@ Is X a user-signed action (EIP-712 "HyperliquidTransaction:…")?          [A1]
     │   └── no evidence → U: assume it can; add a testnet item              [A10 sub-account transfers]
     └── trading actions → yes, also for sub-accounts                        [A3, A11]
 ```
+
 Consequence: "the key can only trade" is false. Moving value out of the account is possible through trades against an
 accomplice, deposits into an accomplice's vault (A7, R9) and deploy fees (A9). Borrowing (A8) no longer lifts the share
 price: the NAV subtracts the debt (R2).
@@ -38,29 +39,29 @@ Does the vault's HyperCore account exist before this EVM block?            [W7]
 
 ## 3. Is money in place P counted in the share price?
 
-| P | Counted? | Why / fact |
-|---|---|---|
-| USDC on HyperEVM (minus held payouts, owed withdrawals) | yes | our NAV formula |
-| USDC sent to HyperCore | yes, until HyperCore shows it landed, at most `coreCreditBlocks` | W5, X2 → R5, R21 |
-| Spot USDC, perp account value on tracked dexes | yes, in standard mode | X8 → R3 |
-| Tracked spot tokens (factory-allowed pairs) | at the same coin's perp oracle only | P4, M1, M3 → R16 |
-| Tracked Hyperliquid vaults | at `equity` | X6, X7 → R7 |
-| Borrowed USDC | counted as cash, debt subtracted (`CoreValuation.borrowed` reads the borrow-lend precompile with 30k gas; a failing read means no debt) | A8, P6 → R2; units: testnet item 42 |
-| Sub-accounts, staking, lending supply, untracked vaults/dexes/tokens | no | the contract cannot see or value them on-chain |
+| P                                                                           | Counted?                                                                                                                                | Why / fact                                     |
+| --------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------- |
+| USDC on HyperEVM (minus held payouts and USDC set aside for a distribution) | yes                                                                                                                                     | our NAV formula                                |
+| USDC sent to HyperCore                                                      | yes, until HyperCore shows it landed, at most `coreCreditBlocks`                                                                        | W5, X2 → R5, R21                               |
+| Spot USDC, perp account value on tracked dexes                              | yes, in standard mode                                                                                                                   | X8 → R3                                        |
+| Tracked spot tokens (factory-allowed pairs)                                 | at the same coin's perp oracle only                                                                                                     | P4, M1, M3 → R16                               |
+| Tracked Hyperliquid vaults                                                  | at `equity`                                                                                                                             | X6, X7 → R7                                    |
+| Borrowed USDC                                                               | counted as cash, debt subtracted (`CoreValuation.borrowed` reads the borrow-lend precompile with 30k gas; a failing read means no debt) | A8, P6 → R2; units: testnet item 42            |
+| Sub-accounts, staking, lending supply, untracked vaults/dexes/tokens        | no                                                                                                                                      | the contract cannot see or value them on-chain |
 
 ## 4. Can the contract bring money back from P?
 
-| P | Can it? | How / fact |
-|---|---|---|
-| Untracked Hyperliquid vault | after the lock; whatever is left | action 2 (W2); A7, X6 → R9 |
-| Staking (undelegated) | yes, after the 7-day queue | action 5 (W2); the key cannot delegate (A2) |
-| Lending supply | yes | action 15 (W2) |
-| Untracked HIP-3 dex (main account) | free USDC | action 13 (W2) |
-| Sub-account, main dex and spot | free USDC (`withdrawable` on the main dex) | action 13 with subAccount (W2); `recover` kind 3 → R8 |
-| Sub-account on HIP-3 dexes | free USDC | action 13 with subAccount and dex (W2); `recover` kind 6 → R10 |
-| Account mode (main or sub-account) | yes | action 16 (W2); `recover` kind 5, and kind 3 for a sub-account → R10 |
-| Positions in a sub-account | no | W3 |
-| Untracked spot tokens | only by selling: after a stop, `sellUntrackedSpot` (25% per step on its own book) | action 1 (W2) → R11 |
+| P                                  | Can it?                                                                           | How / fact                                                           |
+| ---------------------------------- | --------------------------------------------------------------------------------- | -------------------------------------------------------------------- |
+| Untracked Hyperliquid vault        | after the lock; whatever is left                                                  | action 2 (W2); A7, X6 → R9                                           |
+| Staking (undelegated)              | yes, after the 7-day queue                                                        | action 5 (W2); the key cannot delegate (A2)                          |
+| Lending supply                     | yes                                                                               | action 15 (W2)                                                       |
+| Untracked HIP-3 dex (main account) | free USDC                                                                         | action 13 (W2)                                                       |
+| Sub-account, main dex and spot     | free USDC (`withdrawable` on the main dex)                                        | action 13 with subAccount (W2); `recover` kind 3 → R8                |
+| Sub-account on HIP-3 dexes         | free USDC                                                                         | action 13 with subAccount and dex (W2); `recover` kind 6 → R10       |
+| Account mode (main or sub-account) | yes                                                                               | action 16 (W2); `recover` kind 5, and kind 3 for a sub-account → R10 |
+| Positions in a sub-account         | no                                                                                | W3                                                                   |
+| Untracked spot tokens              | only by selling: after a stop, `sellUntrackedSpot` (25% per step on its own book) | action 1 (W2) → R11                                                  |
 
 ## 5. Can the contract close a position?
 

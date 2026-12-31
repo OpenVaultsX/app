@@ -49,7 +49,7 @@ const VaultShowcase: React.FC<{ vault: Address }> = ({ vault }) => {
   const t = useTranslations('Showcase');
   const { icon } = useTheme();
   const { details, user, isLoading, error } = useVault(vault);
-  const { numbers, leaderShares } = useShowcaseNumbers(vault, details);
+  const { numbers, leaderShares, leaderLocked } = useShowcaseNumbers(vault, details);
   const showcase = useVaultProfile(vault);
   const [editing, setEditing] = useEditHash();
   const outside = useOutsideFunds(vault, details ?? null);
@@ -98,7 +98,7 @@ const VaultShowcase: React.FC<{ vault: Address }> = ({ vault }) => {
     );
 
   const isLeader = user?.toLowerCase() === details.state.leader.toLowerCase();
-  const cap = leaderShares === undefined ? null : depositCapFor(details, leaderShares, false);
+  const cap = leaderShares === undefined ? null : depositCapFor(details, leaderShares, false, leaderLocked);
   const depositsClosed = cap !== null && cap < MIN_USEFUL_DEPOSIT;
   const profile = showcase.profile ?? null;
 

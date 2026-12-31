@@ -60,7 +60,8 @@ script/Deploy.s.sol         writes deployments/<chainId>.json
 40–60 B, so anything bigger goes into a module or a library. `OpenVaultQueue` ~24.1 KB, `OpenVaultOps` ~23.0 KB,
 `OpenVaultStop` ~21.6 KB and `OpenVaultHolders` ~21.5 KB. `claimHeld`, `checkpoint` and the distribution run in
 `OpenVaultHolders`, `emergencyCancel`, `prune`, `approveBuilder` and the leader's NAV-list functions (`addPerpDex`,
-`trackSpot`, `trackCoreVault` and their reverse) in `OpenVaultStop` and the checks of
+`trackSpot`, `trackCoreVault` and their reverse) and a draft's `listMarkets` in `OpenVaultStop`, `start` in `OpenVaultOps`, the
+listing checks in `CoreValuation.listMarkets` (the creation's and a draft's), and the checks of
 `sellUntrackedSpot` in `CoreOrders.sellOffList` for size only; non-Ops modules activate the vault by calling its own
 `activate` (the code lives in Ops). New logic goes into `libraries/` or the module with room; check with
 `forge build --skip test --sizes` (production contracts only; the test harnesses are over the limit by design).

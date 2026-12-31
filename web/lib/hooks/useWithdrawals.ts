@@ -6,13 +6,15 @@ import { useReadContracts } from 'wagmi';
 
 import { openVaultAbi } from '@/lib/contracts';
 
-/** One withdrawal as the contract keeps it (OpenVault.withdrawal), plus its id. A fixed claim: nothing about it
- *  changes once made, except `paid`. */
+/** One withdrawal as the contract keeps it (OpenVault.withdrawal), plus its id: shares locked in the queue, paid in
+ *  parts at the price of each payment until none is left. */
 export type WithdrawalRow = {
   id: bigint;
   owner: Address;
-  /** Unix seconds. */
+  /** Unix seconds, and the block of the request (a part paid once a closing round went out in it or later pays the
+   *  round fee). */
   requestedAt: number;
+  requestedBlock: bigint;
   /** Every share paid (and burned). */
   paid: boolean;
   /** Shares locked for it, the shares paid so far, and what those were paid (USDC). */
@@ -53,6 +55,7 @@ export function useWithdrawals(vault: Address, nextWithdrawalId: bigint | undefi
             id: ids[i],
             owner: w.owner,
             requestedAt: Number(w.requestedAt),
+            requestedBlock: BigInt(w.requestedBlock),
             paid: w.shares !== 0n && w.paidShares === w.shares,
             shares: w.shares,
             paidShares: w.paidShares,

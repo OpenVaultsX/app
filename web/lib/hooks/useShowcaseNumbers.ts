@@ -10,17 +10,25 @@ import { showcaseNumbers, type ShowcaseNumbers } from '@/lib/vaults/showcase';
 import type { VaultDetails } from './useVault';
 import { useVaultHistory } from './useVaultHistory';
 
-/** The figures a vault's showcase can show (lib/vaults/showcase) and the leader's shares behind one of them. */
+/** The figures a vault's showcase can show (lib/vaults/showcase), the leader's shares behind one of them and the part
+ *  of them in the withdrawal queue (`locked`, which the deposit cap counts as gone; 0 on an earlier vault). */
 export function useShowcaseNumbers(
   vault: Address,
   details: VaultDetails | null,
-): { numbers: ShowcaseNumbers | null; leaderShares: bigint | undefined } {
+): { numbers: ShowcaseNumbers | null; leaderShares: bigint | undefined; leaderLocked: bigint | undefined } {
   const history = useVaultHistory(vault);
   const leader = details?.state.leader;
   const leaderShares = useReadContract({
     address: vault,
     abi: openVaultAbi,
     functionName: 'balanceOf',
+    args: leader ? [leader] : undefined,
+    query: { enabled: Boolean(leader), refetchInterval: 15_000 },
+  });
+  const leaderLocked = useReadContract({
+    address: vault,
+    abi: openVaultAbi,
+    functionName: 'locked',
     args: leader ? [leader] : undefined,
     query: { enabled: Boolean(leader), refetchInterval: 15_000 },
   });
@@ -35,5 +43,5 @@ export function useShowcaseNumbers(
       totalSupply: details.state.totalSupply,
       minLeaderShareBps: details.minLeaderShareBps,
     });
-  return { numbers, leaderShares: leaderShares.data };
+  return { numbers, leaderShares: leaderShares.data, leaderLocked: leaderLocked.data };
 }

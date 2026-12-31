@@ -23,6 +23,7 @@ import { useOutsideFunds } from '@/lib/hooks/useOutsideFunds';
 import { useVault } from '@/lib/hooks/useVault';
 import { useOurVaultDetail } from '@/lib/hooks/useVaultDetail';
 import { useVaultHistory } from '@/lib/hooks/useVaultHistory';
+import { useVaultDraft } from '@/lib/hooks/useVaultDraft';
 import { useVaultReadiness } from '@/lib/hooks/useVaultReadiness';
 import { useRoleSettled } from '@/lib/hooks/useRoleSettled';
 import { useVaultStats } from '@/lib/hooks/useVaultStats';
@@ -42,6 +43,7 @@ import {
 import { kindOfMode } from '@/lib/vaults/kinds';
 import { gapOf } from '@/lib/vaults/stats';
 import Button, { buttonClass } from '@/ui/Button/Button';
+import Card from '@/ui/Card/Card';
 import DotBar from '@/ui/DotBar/DotBar';
 import Tag from '@/ui/Tag/Tag';
 
@@ -71,6 +73,8 @@ const Factsheet: React.FC<{ vault: Address }> = ({ vault }) => {
   const [copied, setCopied] = useState(false);
   const tabsRef = useRef<HTMLElement>(null);
   const readiness = useVaultReadiness(vault, details ?? null);
+  // A public vault its leader has not started: no deposit, no order, not in the lists.
+  const { draft } = useVaultDraft(details?.state.mode === TradingMode.Strict ? vault : undefined);
   const roleSettled = useRoleSettled();
   const outside = useOutsideFunds(vault, details ?? null);
   const suspicion = useVaultSuspicion(vault, {
@@ -132,7 +136,7 @@ const Factsheet: React.FC<{ vault: Address }> = ({ vault }) => {
           >
             {t('manage')}
           </Link>
-          {!details.state.emergency ? (
+          {!details.state.emergency && !draft ? (
             <Link
               href={terminalHref(vault)}
               className={buttonClass({ size: 'small', theme: 'secondary' })}
@@ -190,8 +194,8 @@ const Factsheet: React.FC<{ vault: Address }> = ({ vault }) => {
               </button>
             </span>
             <ModeTag vault={{ mode: strict ? 'public' : 'api' }} />
-            <Tag tone={details.state.emergency ? 'down' : 'accent'}>
-              {details.state.emergency ? t('stopped') : t('live')}
+            <Tag tone={details.state.emergency ? 'down' : draft ? 'info' : 'accent'}>
+              {details.state.emergency ? t('stopped') : draft ? t('draft') : t('live')}
             </Tag>
             {stat ? <RiskBadge vault={stat} /> : null}
             {explorer ? (
@@ -280,7 +284,13 @@ const Factsheet: React.FC<{ vault: Address }> = ({ vault }) => {
           className={styles.vside}
           aria-label={t('ticket')}
         >
-          <Ticket vault={vault} />
+          {draft ? (
+            <Card title={t('draftTitle')}>
+              <p className={styles.note}>{t(isLeader ? 'draftLeader' : 'draftNote')}</p>
+            </Card>
+          ) : (
+            <Ticket vault={vault} />
+          )}
           <button
             type="button"
             className={clsx(styles.lnk, styles.allTerms)}

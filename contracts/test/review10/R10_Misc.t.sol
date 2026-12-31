@@ -109,7 +109,8 @@ contract R10_MiscTest is VaultTestBase {
     /// which cuts the leader's shares so the price is 1.00; a deposit sent with the quote as `maxPrice` reverted
     /// `Slippage`. Fixed: before activation both quotes are the price activation sets, as `sharePrice`.
     function test_fixed_finding21_quoteBeforeActivation_firstDepositAtTheQuoteGoesThrough() public {
-        VaultParams memory p = _params(TradingMode.Strict);
+        // Agent mode: a strict vault is a draft that only its leader's `start` activates (DraftVault.t.sol).
+        VaultParams memory p = _params(TradingMode.Agent);
         vm.prank(leader);
         OpenVault vault = OpenVault(payable(factory.createVault{value: CREATION_FEE}(p, 100e6)));
         _nextBlocks(2);

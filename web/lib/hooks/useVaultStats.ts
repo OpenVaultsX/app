@@ -33,6 +33,7 @@ import { sameAddress } from '@/lib/utils/address';
 import { sharesToNumber } from '@/lib/utils/format';
 import { hyperliquidStats, identityOf, type DetailsState } from '@/lib/vaults/adapters/hyperliquid';
 import { ourHolding, ourVaultStats } from '@/lib/vaults/adapters/ours';
+import { TradingMode } from '@/lib/types/vault';
 import { kindOfMode } from '@/lib/vaults/kinds';
 import type { HolderResult, VaultStats } from '@/lib/vaults/stats';
 
@@ -150,9 +151,30 @@ export function useVaultStats() {
   );
   const recordOf = records.byAddress;
 
+  // Drafts (public vaults their leader has not started): one `draft()` multicall over the public vaults that may be
+  // one, on either path (the indexer's records do not say). A vault of an earlier factory has no draft(): not one.
+  const maybeDrafts = useMemo<Address[]>(
+    () =>
+      fromIndexer
+        ? (records.data ?? []).filter((r) => r.kind === 'public').map((r) => r.address)
+        : ourVaults.filter((v) => v.state.mode === TradingMode.Strict && !v.state.activated).map((v) => v.address),
+    [fromIndexer, records.data, ourVaults],
+  );
+  const draftReads = useReadContracts({
+    contracts: maybeDrafts.map((address) => ({ address, abi: openVaultAbi, functionName: 'draft' }) as const),
+    query: { enabled: maybeDrafts.length > 0, staleTime: 30_000, refetchInterval: 60_000 },
+  });
+  const drafts = useMemo(
+    () =>
+      new Set(
+        maybeDrafts.filter((_, i) => draftReads.data?.[i]?.result === true).map((address) => address.toLowerCase()),
+      ),
+    [maybeDrafts, draftReads.data],
+  );
+
   /* ---------------------------------------------------------------------------------------- the stats */
 
-  const stats = useMemo<VaultStats[]>(() => {
+  const all = useMemo<VaultStats[]>(() => {
     const label = (asset: number) => marketLabel(markets.data, asset);
     if (fromIndexer) {
       return (records.data ?? []).flatMap((record) => {
@@ -210,6 +232,15 @@ export function useVaultStats() {
     now,
     recordOf,
   ]);
+  // A draft shows only in its leader's own lists (useVaultStats' callers), never in anyone else's.
+  const stats = useMemo<VaultStats[]>(
+    () =>
+      all.flatMap((v) => {
+        if (!drafts.has(v.address.toLowerCase())) return [v];
+        return sameAddress(v.leader, user) ? [{ ...v, draft: true }] : [];
+      }),
+    [all, drafts, user],
+  );
 
   /* ------------------------------------------------------------------------------------- the holdings */
 

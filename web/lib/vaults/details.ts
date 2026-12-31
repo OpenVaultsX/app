@@ -26,6 +26,8 @@ export const VAULT_DETAIL_READS = [
   'liquidityBufferBps',
   // Vaults of an earlier platform answer these instead of / in addition to the above (lib/vaults/features).
   'platformEntryFeeBps',
+  // The factory the vault was created on: its platform tunables are the ones the vault reads.
+  'factory',
 ] as const;
 
 /** Getters of earlier implementations that the current ABI no longer has: read with their own fragment, since a read
@@ -70,5 +72,6 @@ export function parseVaultDetails(data: readonly Read[] | undefined): VaultDetai
     lockupSeconds: result(15, 0),
     liquidityBufferBps: result(16, 0),
     features: vaultFeatures(referralPlatform),
+    factory: result<Address | null>(18, null),
   };
 }

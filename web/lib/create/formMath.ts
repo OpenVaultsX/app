@@ -106,13 +106,19 @@ const CREATE_GAS = {
 };
 
 const marketKind = (asset: number) => (isHip3Asset(asset) ? 'hip3' : isSpotAsset(asset) ? 'spot' : 'perp');
-const listGas = (markets: readonly number[], referral = false) => {
+
+/** What listing these markets costs on top of the call itself: each market by kind and each HIP-3 dex they come from.
+ *  The same in the creation and in a draft's `listMarkets` (both run CoreValuation.listMarkets). */
+export const marketsGas = (markets: readonly number[]): bigint => {
   const dexes = new Set(markets.filter(isHip3Asset).map(hip3DexOf)).size;
-  return markets.reduce(
-    (sum, asset) => sum + CREATE_GAS[marketKind(asset)],
-    CREATE_GAS.vault + CREATE_GAS.dex * BigInt(dexes) + (referral ? CREATE_GAS.referral : 0n),
-  );
+  return markets.reduce((sum, asset) => sum + CREATE_GAS[marketKind(asset)], CREATE_GAS.dex * BigInt(dexes));
 };
+
+const listGas = (markets: readonly number[], referral = false) =>
+  CREATE_GAS.vault + marketsGas(markets) + (referral ? CREATE_GAS.referral : 0n);
+
+/** The creation's gas as estimated, before the 30% margin. */
+export const creationEstimate = (markets: readonly number[], referral = false): bigint => listGas(markets, referral);
 
 /** The creation's gas limit as sent (lib/contracts/write.ts adds 30% to the estimate) and whether it needs a big
  *  block: a HyperEVM small block holds 3M gas. `referral`: a referral code goes with it. */

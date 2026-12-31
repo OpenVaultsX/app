@@ -28,7 +28,7 @@ type Row = { label: string; value: string; note?: string };
 const TermsTable: React.FC<{ address: Address }> = ({ address }) => {
   const t = useTranslations('Landing');
   const { details } = useVault(address);
-  const tunables = usePlatformTunables();
+  const tunables = usePlatformTunables(details?.factory ?? undefined);
   const markets = useMarkets();
 
   if (!details) return <p className={styles.panelNote}>{t('terms.loading')}</p>;

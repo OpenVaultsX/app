@@ -14,7 +14,9 @@ import {
   stopPct,
   TOP_MARKETS,
 } from '@/lib/create/draft';
-import { exposureLevel, ranges, SMALL_BLOCK_PERPS } from '@/lib/create/formMath';
+import { vaultConstants } from '@/lib/contracts/generated/constants';
+import { planTransactions } from '@/lib/create/draftPlan';
+import { exposureLevel, ranges } from '@/lib/create/formMath';
 import { spotId } from '@/lib/create/pointTo';
 import { coinIconNames } from '@/lib/hyperliquid/coinIcon';
 import {
@@ -36,7 +38,7 @@ import MarketsDialog from './MarketsDialog';
 import ModeCompare from './ModeCompare';
 import type { BlockState, Part, Picking } from './Settings';
 import Tune from './Tune';
-import { needsBigBlock } from './useConfirmations';
+import { planOf } from './useConfirmations';
 import type { MarketLists } from './useCreateDraft';
 import { percent } from './useDraftText';
 import styles from './Block.module.scss';
@@ -107,6 +109,9 @@ export const MarketsBlock: React.FC<Part & { state: BlockState; lists: MarketLis
   const { markets, allowedSpots } = picking;
   const icons = useMemo(() => coinIconNames(markets, allowedSpots), [markets, allowedSpots]);
   const shown = text.tickers.slice(0, 8);
+  // A list longer than the creation holds is set up in more transactions: a quiet line, never a cap.
+  const plan = planOf(draft);
+  const split = plan?.batches.length ? planTransactions(plan) : 0;
 
   return (
     <Block
@@ -165,7 +170,8 @@ export const MarketsBlock: React.FC<Part & { state: BlockState; lists: MarketLis
         )}
       </p>
       <p className={styles.note}>
-        {t('markets.note')} {needsBigBlock(draft) ? t('markets.long', { max: SMALL_BLOCK_PERPS }) : null}
+        {t('markets.note')} {t('markets.spotCap', { max: Number(vaultConstants.MAX_TRACKED_SPOTS) })}{' '}
+        {split ? t('markets.split', { count: split }) : null}
       </p>
       <MarketsDialog
         {...picking}

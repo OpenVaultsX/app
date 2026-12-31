@@ -42,6 +42,8 @@ export type VaultSummary = {
 };
 
 const FIELDS = 4;
+/** Reads per vault for the deposit gate: the leader's balance, the minimum share, the leader's queued shares. */
+const STAKE_READS = 3;
 
 /** All vaults created by every factory the site reads (the current platform's first, each list newest first), with
  *  their on-chain summary. `enabled` false (the indexer is answering the lists) issues no read; what was read before
@@ -83,20 +85,23 @@ export function useVaultList(enabled = true) {
     contracts: list.flatMap((address, i) => [
       { address, abi: openVaultAbi, functionName: 'balanceOf', args: [leaders[i] ?? zeroAddress] } as const,
       { address, abi: openVaultAbi, functionName: 'minLeaderShareBps' } as const,
+      // The leader's shares in the withdrawal queue (fails on a vault of an earlier implementation: none).
+      { address, abi: openVaultAbi, functionName: 'locked', args: [leaders[i] ?? zeroAddress] } as const,
     ]),
     query: { enabled: enabled && leaders.some(Boolean), refetchInterval: 15_000 },
   });
 
   // The leader's own shares: only once the leader is known (before that the read asked for the zero address).
   const leaderShares = (i: number): bigint | null => {
-    const read = stakes.data?.[2 * i];
+    const read = stakes.data?.[STAKE_READS * i];
     return leaders[i] && read?.status === 'success' ? (read.result as bigint) : null;
   };
 
   const closed = (i: number, state: VaultStateResult, price: bigint | undefined) => {
     if (state.emergency) return true;
-    const leaderShares = stakes.data?.[2 * i]?.result as bigint | undefined;
-    const minShare = stakes.data?.[2 * i + 1]?.result as number | undefined;
+    const leaderShares = stakes.data?.[STAKE_READS * i]?.result as bigint | undefined;
+    const minShare = stakes.data?.[STAKE_READS * i + 1]?.result as number | undefined;
+    const leaderLocked = stakes.data?.[STAKE_READS * i + 2]?.result as bigint | undefined;
     if (leaderShares === undefined || minShare === undefined) return false;
     const cap = depositCap({
       leaderShares,
@@ -106,6 +111,8 @@ export function useVaultList(enabled = true) {
       entryFeeBps: 0,
       platformEntryFeePpm: 0,
       isLeader: false,
+      leaderLocked: leaderLocked ?? 0n,
+      lockedShares: state.lockedShares,
     });
     return cap !== null && cap < MIN_USEFUL_DEPOSIT;
   };

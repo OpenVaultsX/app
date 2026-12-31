@@ -2,17 +2,20 @@
 
 import React, { useEffect, useRef, useState } from 'react';
 import { useTranslations } from 'next-intl';
-import { formatEther } from 'viem';
+import { formatEther, type Address } from 'viem';
 
 import { firstMissing, type BlockKey } from '@/lib/create/draft';
 import { coreGasWei, hypeAmount } from '@/lib/create/formMath';
+import { useDraftSetup } from '@/lib/hooks/useDraftSetup';
 import { useHyperEvmBalances } from '@/lib/hooks/useHyperEvmBalances';
 import { useAllMarketStats } from '@/lib/hooks/useMarketData';
 import { useStoredReferralCode } from '@/lib/hooks/useReferralCode';
 import { useCodeOwner } from '@/lib/hooks/useReferrals';
 import { useMarkets } from '@/lib/hooks/useMarkets';
+import { marketLabel } from '@/lib/types/market';
 import { formatUsdValue } from '@/lib/utils/format';
 
+import DraftsLeft from './DraftsLeft';
 import MakingScreen from './MakingScreen';
 import PhoneNote from './PhoneNote';
 import Review from './Review';
@@ -87,6 +90,16 @@ const CreateVaultForm: React.FC = () => {
     // A vault asked for before may turn up when the settings are of another one by now.
     onCreated: (name) => name === form.getValues('name').trim() && forget(),
   });
+  // A public vault, once created: its draft's batches and start go on on the same screen, then its page opens.
+  const drafting =
+    making?.vault && (making.at === 'markets' || making.at === 'start') ? (making.vault as Address) : undefined;
+  const setup = useDraftSetup(drafting, making?.from, () => drafting && leave(drafting));
+  const begun = useRef<Address | null>(null);
+  useEffect(() => {
+    if (!drafting || begun.current === drafting) return;
+    begun.current = drafting;
+    void setup.run();
+  }, [drafting, setup]);
   const review = useReviewStep();
   const [returning, setReturning] = useState(false);
   const [spot, setSpot] = useState<Spot | null>(null);
@@ -127,6 +140,7 @@ const CreateVaultForm: React.FC = () => {
       {/* Kept while the review is open, so what was unfolded and typed is there on the way back. */}
       <div hidden={screen !== 'settings'}>
         <PhoneNote />
+        <DraftsLeft />
         <Settings
           {...part}
           seed={next}
@@ -179,11 +193,13 @@ const CreateVaultForm: React.FC = () => {
           chips={text.chips}
           seed={next}
           amounts={{ seed: usdcAmount(draft.seedUsdc), hype }}
-          onRetry={() => (making.vault ? void activate(making.vault) : start())}
+          onRetry={() => (drafting ? void setup.run() : making.vault ? void activate(making.vault) : start())}
           onCheck={() => void resume(making.from)}
           onStartOver={startOver}
           onBack={dismiss}
           onLater={leave}
+          setup={drafting ? setup : null}
+          marketLabel={(asset) => marketLabel(markets.data, asset)}
         />
       ) : null}
     </div>

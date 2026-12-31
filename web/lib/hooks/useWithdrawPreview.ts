@@ -9,8 +9,9 @@ import { openVaultAbi } from '@/lib/contracts';
 
 export type WithdrawPreview =
   /** `assets` and `fee`: what the call's own payment of the request gives and the platform's close fee on it;
-   *  `paidNow`: the request is paid whole in the call (HyperEVM held the USDC). */
-  | { ok: true; assets: bigint; fee: bigint; paidNow: boolean }
+   *  `paidNow`: the request is paid whole in the call (HyperEVM held the USDC); `round`: the call sends a closing
+   *  round (`ClosingRound`), so what waits pays the round fee when paid (`lastRoundBlock >= requestedBlock`). */
+  | { ok: true; assets: bigint; fee: bigint; paidNow: boolean; round: boolean }
   | { ok: false; error: string; args: readonly unknown[] }
   /** The node cannot simulate (no eth_simulateV1): the caller falls back to its own estimate. */
   | null;
@@ -19,8 +20,8 @@ type SimulatedCall = { status: Hex; logs: { topics: Hex[]; data: Hex }[]; error?
 
 /**
  * Runs withdraw(shares, 0, markets) as the user against the latest chain state without sending anything
- * (eth_simulateV1). Returns what the contract would fix as the payout (the closing charge taken off), or
- * the error it would revert with.
+ * (eth_simulateV1). Returns what the call itself pays the request (its fees taken off) and whether it sends a closing
+ * round, or the error it would revert with.
  */
 export function useWithdrawPreview(
   vault: Address,
@@ -82,12 +83,14 @@ export function useWithdrawPreview(
       let assets = 0n;
       let fee = 0n;
       let paidNow = false;
+      let round = false;
       for (const log of call.logs) {
         try {
           const event = decodeEventLog({ abi: openVaultAbi, topics: log.topics as [Hex], data: log.data }) as {
             eventName: string;
             args: Record<string, unknown>;
           };
+          if (event.eventName === 'ClosingRound') round = true;
           if (event.eventName === 'WithdrawalPaid' && event.args.id === nextWithdrawalId) {
             assets += event.args.assets as bigint;
             fee += event.args.fee as bigint;
@@ -97,7 +100,7 @@ export function useWithdrawPreview(
           // Another contract's log (HyperCore system calls).
         }
       }
-      return { ok: true, assets, fee, paidNow };
+      return { ok: true, assets, fee, paidNow, round };
     },
   });
 }

@@ -72,6 +72,10 @@ interface IOpenVault {
     event PlatformTradeFeePaid(uint32 indexed asset, uint256 notional, uint256 fee, address to, uint256 shares);
     event OrderCancelled(uint32 indexed asset, uint128 cloid);
     event MarketAdded(uint32 indexed asset);
+    /// @notice Strict mode, a draft: `listMarkets` listed `added` more markets (MarketAdded for each); `total` are listed.
+    event MarketsListed(uint256 added, uint256 total);
+    /// @notice Strict mode: the leader started the vault (`start`), its `markets` listed markets fixed for good.
+    event Started(uint256 markets);
     /// @notice Strict mode: listed market `asset` may hold something now (an order that may open it or buy it), so
     ///         every walk reads it until `MarketPruned`.
     event MarketActivated(uint32 indexed asset);
@@ -98,6 +102,10 @@ interface IOpenVault {
     error AlreadyActivated();
     error NotActivated();
     error CoreAccountMissing();
+    /// @notice Strict mode: the vault is a draft (`draft()`); its leader's `start` opens it to deposits and orders.
+    error NotStarted();
+    /// @notice Strict mode: the vault started, so its market list is fixed (`listMarkets`).
+    error AlreadyStarted();
     error WrongMode();
     error EmergencyActive();
     error NotEmergency();

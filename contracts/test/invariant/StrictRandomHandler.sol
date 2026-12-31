@@ -54,6 +54,8 @@ contract StrictRandomHandler is Test {
     /// @dev OpenVaultStop.REACTIVATE_PAST_MAX_BPS (internal): past MAX_ACTIVE a token comes back only if worth this
     ///      share of the NAV (1%).
     uint256 internal constant REACTIVATE_PAST_MAX_BPS = 100;
+    /// @dev OpenVaultStop.MAX_WALKED (internal): `reactivate` never takes a token past this many assets walked.
+    uint256 internal constant MAX_WALKED = 32;
     /// @dev Longest delay `chaos` gives an order (seconds; one block a second).
     uint256 internal constant MAX_CHAOS_DELAY = 40;
     /// @dev Most pay rounds the liveness drive runs before it calls a withdrawal stuck, and most distribution rounds.
@@ -1080,8 +1082,9 @@ contract StrictRandomHandler is Test {
             }
         }
         // An outsider's call never moves anyone's shares, but by paying the queue (the paid shares burned, the fee's
-        // moved: counted on each side, `_onPaid`, `_parse`).
-        if (c.outsider && c.paid == 0 && _balancesHash() != c.balancesBefore) {
+        // moved: counted on each side, `_onPaid`, `_parse`), a payment of 0 included: a record whose shares left are
+        // worth less than a unit is closed for nothing, its shares burned (seed 0x42, review 18 run).
+        if (c.outsider && c.paid == 0 && c.burned == 0 && _balancesHash() != c.balancesBefore) {
             _fail("an outsider's call moved someone's shares");
         }
         // I1 for shares: every share of the leader's and the depositors' moved by one of the call's events (a
@@ -1262,6 +1265,15 @@ contract StrictRandomHandler is Test {
         if (ok) return;
         bytes4 err = ret.length >= 4 ? bytes4(ret) : bytes4(0);
         if (err == IOpenVault.NotReady.selector && vault.pendingToCore() != 0) return;
+        // Never past MAX_WALKED assets walked nor MAX_TRACKED_SPOTS tokens (review 18 R18-1): the token waits for room.
+        if (
+            asset >= SPOT_ASSET_OFFSET
+                && ((err == IOpenVault.TooManyOpen.selector && activeCount >= MAX_WALKED)
+                    || (err == IOpenVault.TooMany.selector && _tracked().length >= vault.MAX_TRACKED_SPOTS()))
+        ) {
+            tokensWaitingForRoom++;
+            return;
+        }
         if (err == IOpenVault.TooManyOpen.selector && asset >= SPOT_ASSET_OFFSET && activeCount >= vault.MAX_ACTIVE()) {
             int256 nav = vault.netAssets();
             if (nav > 0 && _tokenValue(asset) * BPS < uint256(nav) * REACTIVATE_PAST_MAX_BPS) {

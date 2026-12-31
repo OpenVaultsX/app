@@ -131,6 +131,13 @@ export function useVaultActions(vault: Address) {
       ),
     checkpoint: () => run('checkpoint', () => writeContract(config, { ...base, functionName: 'checkpoint' })),
     activate: () => run('activate', () => writeContract(config, { ...base, functionName: 'activate' })),
+    /** Public vault, draft only, leader: lists more markets (order asset ids: perps, 10000 + spot index, HIP-3 ids),
+     *  each batch sized to fit a small block (the creation gas model's per-market figures). */
+    listMarkets: (markets: readonly number[]) =>
+      run('listMarkets', () => writeContract(config, { ...base, functionName: 'listMarkets', args: [markets] })),
+    /** Public vault, draft only, leader: fixes the market list for good and activates the vault (deposits and orders
+     *  revert `NotStarted` until then). */
+    start: () => run('start', () => writeContract(config, { ...base, functionName: 'start' })),
     deployToCore: () => run('deployToCore', () => writeContract(config, { ...base, functionName: 'deployToCore' })),
     withdrawFromCore: (usd: bigint) =>
       run('withdrawFromCore', () => writeContract(config, { ...base, functionName: 'withdrawFromCore', args: [usd] })),

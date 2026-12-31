@@ -38,10 +38,10 @@ import {
 ///         runs on the vault's storage through DELEGATECALL. Storage is append-only once an implementation is
 ///         deployed: a new variable goes after the last one.
 /// @dev The accounting is one model (ARCHITECTURE.md, "One model"; the formulas in libraries/VaultMath.sol): one asset
-///      function A = E − R − O + T + C read from one walk per call (`_read`, `_assetsOf`), priced at one of three
+///      function A = E − R + T + C read from one walk per call (`_read`, `_assetsOf`), priced at one of three
 ///      sides (`_valueAt`: the mark, an entrant's, a leaver's), one account of USDC in transit to HyperCore with one
-///      settle point (`_settleAt`), and withdrawals that fix their amount at the exit price, less a fixed closing
-///      charge, once and for all (swing pricing: no payout depends on what an order filled).
+///      settle point (`_settleAt`), and withdrawals whose shares wait locked in a queue and are paid in parts at the
+///      exit price of the call that pays them, less the platform's close fee and the round fee (`_paymentFees`).
 abstract contract OpenVaultBase is IOpenVault, ERC20, Initializable, ReentrancyGuard {
     using SafeERC20 for IERC20;
 
@@ -147,7 +147,9 @@ abstract contract OpenVaultBase is IOpenVault, ERC20, Initializable, ReentrancyG
     /// @dev Agent mode: most perp dexes (main and HIP-3) the NAV counts. A strict vault counts the dexes it holds
     ///      USDC on, of those its markets list (the platform's dex allowlist bounds them).
     uint256 public constant MAX_PERP_DEXES = 8;
-    /// @dev Agent mode: most spot tokens the NAV counts. A strict vault counts the listed tokens it holds.
+    /// @dev Most spot tokens the NAV counts at once, in either mode (a strict vault: of its listed ones). A token costs
+    ///      every walk ~57k of chain gas against a perp's ~34k, so a strict vault's walks stay within a small block
+    ///      however many pairs a draft lists (review 18 R18-1).
     uint256 public constant MAX_TRACKED_SPOTS = 8;
     /// @dev Most Hyperliquid vaults (such as HLP) the NAV counts.
     uint256 public constant MAX_CORE_VAULTS = 4;
@@ -377,8 +379,16 @@ abstract contract OpenVaultBase is IOpenVault, ERC20, Initializable, ReentrancyG
     ///      OpenVaultOps (a call to the vault's own `activate`), so the other modules do not carry its code.
     function _whenActivated() internal virtual {
         if (activated) return;
+        _whenStarted();
         if (!PrecompileLib.coreUserExists(address(this))) revert NotActivated();
         IOpenVaultCore(address(this)).activate();
+    }
+
+    /// @dev A strict vault is a draft until its leader's `start` (which activates it): it lists more markets
+    ///      (`listMarkets`) and nothing prices its shares, so nobody but the leader can hold any while its list may
+    ///      still grow. Nobody else's call activates a draft. An Agent-mode vault has no draft.
+    function _whenStarted() internal view {
+        if (mode == TradingMode.Strict && !activated) revert NotStarted();
     }
 
     /// @dev Sets the account to standard mode (separate spot and perp balances, which the NAV assumes), approves the
@@ -702,13 +712,13 @@ abstract contract OpenVaultBase is IOpenVault, ERC20, Initializable, ReentrancyG
     }
 
     /// @dev Pays the queue in request order, up to record `id` (at most `limit` records), with the USDC on HyperEVM at
-    ///      the call's exit price `pOut`: the head gets as many of its shares as the cash covers at its unit price
-    ///      (`pOut` less the record's charge per share; `VaultMath.payableShares`), the performance fee on them (their
+    ///      the call's exit price `pOut`: the head gets as many of its shares as the cash covers at `pOut`
+    ///      (`VaultMath.payableShares`), the performance fee on them (their
     ///      gain at the exit price above the owner's entry, moved to the leader and the platform as shares,
     ///      `_payPerformanceFee`), the rest burned and their worth sent; the next record once the head is done. No
     ///      record is closed with shares left, and nothing is paid 0 but a record whose shares left are worth less
-    ///      than a unit of USDC (closed for it, so a sliver the rounding left never blocks the queue); a record whose
-    ///      charge is more than the exit price waits. The burn goes past the holder's lock-up (a later deposit's) and
+    ///      than a unit of USDC (closed for it, so a sliver the rounding left never blocks the queue); a part whose
+    ///      fees take its whole payout waits. The burn goes past the holder's lock-up (a later deposit's) and
     ///      the leader's minimum (locked shares count as gone). Nothing after a stop: the distribution pays the shares
     ///      left as any holder's. Returns what record `id` got in this call and whether it is done.
     function _payInOrder(uint256 id, uint256 limit, uint256 pOut, uint256 notional)
@@ -853,28 +863,10 @@ abstract contract OpenVaultBase is IOpenVault, ERC20, Initializable, ReentrancyG
         emit AgentSet(newAgent);
     }
 
-    /// @dev Strict-mode markets are fixed at creation: validator-operated perps (asset ids below 10000), the spot
-    ///      pairs the factory allows, each banded by and valued at the oracle of the same coin's perp, and the perps
-    ///      of the HIP-3 dexes the factory allows. Any other spot pair or dex is refused. Listing reads nothing into
-    ///      the NAV: a market counts from the vault's first order that may open it (see OpenVaultOps).
-    function _addMarket(uint32 asset) internal {
-        if (isMarket[asset]) return;
-        if (asset >= HIP3_ASSET_OFFSET) {
-            uint32 dex = _dexOf(asset);
-            if (!ISpotAllowlist(factory).hip3Dex(dex)) revert MarketNotAllowed(asset);
-            _listedDex[dex] = true;
-        } else if (asset >= SPOT_ASSET_OFFSET) {
-            uint64 spotIndex = asset - SPOT_ASSET_OFFSET;
-            uint32 oracle = ISpotAllowlist(factory).spotOracle(spotIndex);
-            if (oracle == 0) revert MarketNotAllowed(asset);
-            _listedSpot[asset] = CoreValuation.spotOf(spotIndex, oracle);
-        } else {
-            // A perp id HyperCore does not know would make every position read, and so every close, revert.
-            PrecompileLib.perpAssetInfo(asset);
-        }
-        isMarket[asset] = true;
-        _markets.push(asset);
-        emit MarketAdded(asset);
+    /// @dev Lists every market of `markets` (CoreValuation.listMarkets, which holds the checks): the creation's list
+    ///      and each `listMarkets` of a draft. A strict vault's list is fixed once it started (`start`).
+    function _addMarkets(uint32[] calldata markets) internal {
+        CoreValuation.listMarkets(isMarket, _markets, _listedDex, _listedSpot, factory, markets);
     }
 
     /// @dev Strict mode: puts listed perp `asset` in the active set, so every walk (closes, the stop, the worse-side
@@ -930,11 +922,9 @@ abstract contract OpenVaultBase is IOpenVault, ERC20, Initializable, ReentrancyG
         if (_active.length + _trackedSpots.length >= MAX_ACTIVE) revert TooManyOpen(MAX_ACTIVE);
     }
 
-    /// @dev Counts a spot token in the NAV; a strict vault's list is bounded by its markets, not MAX_TRACKED_SPOTS.
+    /// @dev Counts a spot token in the NAV, at most MAX_TRACKED_SPOTS of them (`TooMany`), in either mode.
     function _trackSpot(TrackedSpot memory spot) internal {
-        CoreValuation.trackSpot(
-            _trackedSpots, _isTrackedSpot, spot, mode == TradingMode.Agent ? MAX_TRACKED_SPOTS : type(uint256).max
-        );
+        CoreValuation.trackSpot(_trackedSpots, _isTrackedSpot, spot, MAX_TRACKED_SPOTS);
     }
 
     function _bridgeHypeForGas(uint256 amount) internal {

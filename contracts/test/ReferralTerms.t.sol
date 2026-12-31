@@ -48,7 +48,7 @@ contract ReferralTermsTest is VaultTestBase {
         vm.prank(leader);
         vault = OpenVault(payable(factory.createVault{value: CREATION_FEE}(_params(mode), SEED, LEADER_CODE)));
         _nextBlocks(1);
-        vault.activate();
+        _start(vault);
         _approveVault(vault, alice);
         _approveVault(vault, bob);
         _nextBlocks(2);
@@ -210,7 +210,7 @@ contract ReferralTermsTest is VaultTestBase {
         vm.prank(leader);
         OpenVault vault = OpenVault(payable(factory.createVault{value: CREATION_FEE}(params, SEED)));
         _nextBlocks(1);
-        vault.activate();
+        _start(vault);
         _approveVault(vault, alice);
         _approveVault(vault, bob);
         _nextBlocks(2);

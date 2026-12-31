@@ -135,11 +135,11 @@ abstract contract ManyMarketsGasBase is VaultTestBase {
         v = OpenVault(payable(factory.createVault{value: CREATION_FEE}(params, SEED)));
         emit log_named_uint("creation listing 67 markets, gas (simulator)", gas - gasleft());
         _nextBlocks(1);
-        v.activate();
+        _start(v);
         _approveVault(v, alice);
         _approveVault(v, bob);
         _nextBlocks(2);
-        assertEq(_markets(v).length, PERPS + SPOTS + HIP3_DEXES, "67 listed");
+        assertEq(_markets(v).length, listed.length, "every market listed");
 
         _deposit(v, alice, 20_000e6);
         for (uint32 i = 0; i < openPerps; i++) {

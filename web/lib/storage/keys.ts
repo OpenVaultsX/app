@@ -13,7 +13,7 @@ export const STORAGE_PREFIX = 'openvaults';
 export const storageNamespace = (basePath: string | undefined = process.env.NEXT_PUBLIC_BASE_PATH): string =>
   (basePath ?? '').replace(/^\/+|\/+$/g, '');
 
-export type StorageKind = 'agent' | 'trader' | 'made' | 'creation' | 'create-draft' | 'referral';
+export type StorageKind = 'agent' | 'trader' | 'made' | 'creation' | 'create-draft' | 'draft-vault' | 'referral';
 
 /** `openvaults:<kind>:[<namespace>:]<parts…>` in this build's namespace; addresses among the parts are lowercased. */
 export const storageKey = (kind: StorageKind, ...parts: readonly (string | number)[]): string =>

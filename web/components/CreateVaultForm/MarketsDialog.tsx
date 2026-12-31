@@ -8,7 +8,9 @@ import Button from '@/ui/Button/Button';
 
 import MarketPicker from './MarketPicker';
 import type { Picking } from './Settings';
-import { needsBigBlock } from './useConfirmations';
+import { planTransactions } from '@/lib/create/draftPlan';
+
+import { planOf } from './useConfirmations';
 import styles from './MarketPicker.module.scss';
 
 type Props = Omit<Picking, 'setOpen'> & {
@@ -21,6 +23,9 @@ type Props = Omit<Picking, 'setOpen'> & {
 const MarketsDialog: React.FC<Props> = ({ open, onClose, selected, onChange, ...picker }) => {
   const t = useTranslations('CreateVault.markets');
   const dialog = useRef<HTMLDialogElement>(null);
+  // Past what the creation holds, the list is set up in more transactions (said, not capped).
+  const plan = open ? planOf({ mode: TradingMode.Strict, markets: [...selected] }) : null;
+  const split = plan?.batches.length ? planTransactions(plan) : 0;
 
   useEffect(() => {
     const el = dialog.current;
@@ -59,9 +64,7 @@ const MarketsDialog: React.FC<Props> = ({ open, onClose, selected, onChange, ...
           />
           <footer className={styles.dialogFoot}>
             <span>
-              {t(needsBigBlock({ mode: TradingMode.Strict, markets: [...selected] }) ? 'countLong' : 'count', {
-                count: selected.length,
-              })}
+              {t('count', { count: selected.length })} {split ? t('countSplit', { count: split }) : null}
             </span>
             <Button onClick={() => dialog.current?.close()}>{t('done')}</Button>
           </footer>

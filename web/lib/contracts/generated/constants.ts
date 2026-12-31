@@ -151,14 +151,14 @@ export const valuationConstants = {
 
 /** What creating a vault costs in gas, by kind, fitted to the simulator (contracts/gas/creation.json). */
 export const creationGas = {
-  vault: 1095434n,
-  perp: 39180n,
-  spot: 89048n,
-  hip3: 30101n,
-  dex: 21542n,
-  referral: 112632n,
+  vault: 1099245n,
+  perp: 38971n,
+  spot: 87096n,
+  hip3: 29757n,
+  dex: 21612n,
+  referral: 113090n,
   /** The lists measured: validator perps, spot pairs, HIP-3 perps and their dexes, with a referral code or not. */
-  samples: [{"perps":1,"spots":0,"hip3":0,"dexes":0,"referral":false,"gas":1111799},{"perps":21,"spots":0,"hip3":0,"dexes":0,"referral":false,"gas":1873644},{"perps":1,"spots":10,"hip3":0,"dexes":0,"referral":false,"gas":1991438},{"perps":1,"spots":0,"hip3":10,"dexes":1,"referral":false,"gas":1426688},{"perps":1,"spots":0,"hip3":10,"dexes":5,"referral":false,"gas":1522297},{"perps":1,"spots":0,"hip3":0,"dexes":0,"referral":true,"gas":1225841},{"perps":10,"spots":0,"hip3":0,"dexes":0,"referral":false,"gas":1487234},{"perps":29,"spots":0,"hip3":0,"dexes":0,"referral":false,"gas":2213543},{"perps":0,"spots":5,"hip3":0,"dexes":0,"referral":false,"gas":1535325},{"perps":0,"spots":15,"hip3":0,"dexes":0,"referral":false,"gas":2409994},{"perps":0,"spots":0,"hip3":30,"dexes":1,"referral":false,"gas":2000827},{"perps":10,"spots":5,"hip3":0,"dexes":0,"referral":false,"gas":1918723},{"perps":10,"spots":0,"hip3":10,"dexes":1,"referral":false,"gas":1802198},{"perps":0,"spots":0,"hip3":40,"dexes":3,"referral":false,"gas":2339682},{"perps":10,"spots":5,"hip3":0,"dexes":0,"referral":true,"gas":1921519},{"perps":25,"spots":0,"hip3":0,"dexes":0,"referral":true,"gas":2072652},{"perps":1,"spots":0,"hip3":0,"dexes":0,"referral":false,"gas":1096899}],
+  samples: [{"perps":1,"spots":0,"hip3":0,"dexes":0,"referral":false,"gas":1115522},{"perps":21,"spots":0,"hip3":0,"dexes":0,"referral":false,"gas":1872919},{"perps":1,"spots":10,"hip3":0,"dexes":0,"referral":false,"gas":1974866},{"perps":1,"spots":0,"hip3":10,"dexes":1,"referral":false,"gas":1426859},{"perps":1,"spots":0,"hip3":10,"dexes":5,"referral":false,"gas":1522468},{"perps":1,"spots":0,"hip3":0,"dexes":0,"referral":true,"gas":1229564},{"perps":10,"spots":0,"hip3":0,"dexes":0,"referral":false,"gas":1488955},{"perps":29,"spots":0,"hip3":0,"dexes":0,"referral":false,"gas":2211039},{"perps":0,"spots":5,"hip3":0,"dexes":0,"referral":false,"gas":1527640},{"perps":0,"spots":15,"hip3":0,"dexes":0,"referral":false,"gas":2385295},{"perps":0,"spots":0,"hip3":30,"dexes":1,"referral":false,"gas":1994118},{"perps":10,"spots":5,"hip3":0,"dexes":0,"referral":false,"gas":1909060},{"perps":10,"spots":0,"hip3":10,"dexes":1,"referral":false,"gas":1800368},{"perps":0,"spots":0,"hip3":40,"dexes":3,"referral":false,"gas":2329450},{"perps":10,"spots":5,"hip3":0,"dexes":0,"referral":true,"gas":1911856},{"perps":25,"spots":0,"hip3":0,"dexes":0,"referral":true,"gas":2071038},{"perps":1,"spots":0,"hip3":0,"dexes":0,"referral":false,"gas":1100622}],
 } as const;
 
 /** The NatSpec comment above each constant, per contract. */
@@ -198,7 +198,7 @@ export const constantDocs: Record<string, Record<string, string>> = {
     "SPOT_ASSET_OFFSET": "Order asset ids: perps below 10000, spot pairs 10000 + spot index, HIP-3 perps from 100000.",
     "HIP3_ASSET_OFFSET": "HIP-3 perps have order asset ids 100000 + dex * 10000 + index.",
     "MAX_PERP_DEXES": "Agent mode: most perp dexes (main and HIP-3) the NAV counts. A strict vault counts the dexes it holds USDC on, of those its markets list (the platform's dex allowlist bounds them).",
-    "MAX_TRACKED_SPOTS": "Agent mode: most spot tokens the NAV counts. A strict vault counts the listed tokens it holds.",
+    "MAX_TRACKED_SPOTS": "Most spot tokens the NAV counts at once, in either mode (a strict vault: of its listed ones). A token costs every walk ~57k of chain gas against a perp's ~34k, so a strict vault's walks stay within a small block however many pairs a draft lists (review 18 R18-1).",
     "MAX_CORE_VAULTS": "Most Hyperliquid vaults (such as HLP) the NAV counts.",
     "EMERGENCY_LEADER": "Emergency reason: the leader stopped the vault.",
     "EMERGENCY_DRAWDOWN": "Emergency reason: a drawdown past the limit held for PRICE_CONFIRM_DELAY.",
@@ -230,9 +230,9 @@ export const constantDocs: Record<string, Record<string, string>> = {
     "MAX_MAX_TRADER_TTL": "",
     "MIN_CORE_CREDIT_BLOCKS": "Blocks an action or a USDC credit may take to show on HyperCore: at least 5 (5 s of small blocks, above the 0.35-0.43 s measured for a credit, X2, and \"a few seconds\" for actions, W5); at most 60 (a minute), since the same window delays every withdrawal after a deposit and every redeploy after a funds request. Default 10.",
     "MAX_CORE_CREDIT_BLOCKS": "",
-    "MAX_TAKER_FEE_BPS": "Strict mode: highest platform fee on a market order's notional (0.1%), on top of Hyperliquid's own fees and in place of the builder fee API vaults pay (knowledge V10: at most 0.1% on perps there too). Default from the deploy (1 = 0.01%). Bound of `tunables.takerFeeBps` (the round fee rate).",
-    "MAX_PLATFORM_TRADE_FEE_BPS": "",
-    "MIN_CLOSE_BPS": "Closing band of a market (`closeBps`, the default in `tunables`): the price band of a closing round's reduce-only IOCs on it and the slippage part of a withdrawal's fixed charge on its share of it. At least 10 bps (a close at the touch still fills on a liquid book); at most the emergency band's widest (5%). Default 50.",
+    "MAX_TAKER_FEE_BPS": "Bound of `tunables.takerFeeBps` (the round fee rate). Default 5.",
+    "MAX_PLATFORM_TRADE_FEE_BPS": "Strict mode: highest platform fee on a market order's notional (0.1%), on top of Hyperliquid's own fees and in place of the builder fee API vaults pay (knowledge V10: at most 0.1% on perps there too). Default from the deploy (1 = 0.01%).",
+    "MIN_CLOSE_BPS": "Closing band of a market (`closeBps`, the default in `tunables`): the price band of a closing round's reduce-only IOCs on it; no payment is charged by it. At least 10 bps (a close at the touch still fills on a liquid book); at most the emergency band's widest (5%). Default 30.",
     "MAX_CLOSE_BPS": ""
   },
   "VaultAccountFactory": {

@@ -30,11 +30,12 @@ import {OpenVaultBase} from "./OpenVaultBase.sol";
 ///         funds leave HyperCore only through this contract, pro rata to shares.
 /// @dev Deployed as an EIP-1167 clone by VaultFactory. Deposits and withdrawals are priced at once from one asset
 ///      function read from HyperCore precompiles (ARCHITECTURE.md, "One model"; the formulas in VaultMath); a
-///      withdrawal closes its share of every position once, at the band its owner chose, and is paid once the USDC is
-///      on HyperEVM. Withdrawals are forwarded to OpenVaultQueue, the leader and trading functions to OpenVaultOps,
-///      the stop, recovery, `prune`, `reactivate`, `approveBuilder` and the leader's changes to what the NAV counts
-///      to OpenVaultStop, and deposits and the distribution after a stop to OpenVaultHolders (all shared by every
-///      vault), by DELEGATECALL; their code is there.
+///      withdrawal locks its shares in a queue that is paid, in request order and in parts, at the exit price of the
+///      call that pays, from the USDC on HyperEVM, closing rounds freeing what the queue is short of. Withdrawals are
+///      forwarded to OpenVaultQueue, the leader and trading functions to OpenVaultOps, the stop, recovery, `prune`,
+///      `reactivate`, `approveBuilder` and the leader's changes to what the NAV counts to OpenVaultStop, and deposits
+///      and the distribution after a stop to OpenVaultHolders (all shared by every vault), by DELEGATECALL; their code
+///      is there.
 contract OpenVault is OpenVaultBase, IOpenVaultCore {
     using SafeERC20 for IERC20;
 
@@ -105,11 +106,8 @@ contract OpenVault is OpenVaultBase, IOpenVaultCore {
         referralPerfShareBps = platform.referralPerfShareBps;
         referralTradeShareBps = platform.referralTradeShareBps;
 
-        if (params.mode == TradingMode.Strict) {
-            for (uint256 i = 0; i < params.markets.length; i++) {
-                _addMarket(params.markets[i]);
-            }
-        }
+        // A strict vault starts as a draft: its leader may list more markets (`listMarkets`) until `start`.
+        if (params.mode == TradingMode.Strict) _addMarkets(params.markets);
         _perpDexes.push(HLConstants.DEFAULT_PERP_DEX);
         _isPerpDex[HLConstants.DEFAULT_PERP_DEX] = true;
 
@@ -220,7 +218,7 @@ contract OpenVault is OpenVaultBase, IOpenVaultCore {
     /// @notice Pays the queue as far as it can; anyone can call it, no signature of the withdrawer's needed. It prices
     ///         the vault and pays records in request order up to `id` while HyperEVM holds the USDC (MAX_PER_CALL of
     ///         them, 3 when the call also sends a closing round; the head as many shares as the cash covers at this
-    ///         call's unit price, see `withdraw`); when the queue needs more than the free USDC it sends a closing
+    ///         call's exit price, see `withdraw`); when the queue needs more than the free USDC it sends a closing
     ///         round (unless one went out within `coreCreditBlocks`: its orders are landing): reduce-only IOCs for the
     ///         fraction of every position and balance that the need beyond the free USDC is of what closing
     ///         everything would free (the HyperCore account's value less its free USDC), each within its market's
@@ -239,6 +237,7 @@ contract OpenVault is OpenVaultBase, IOpenVaultCore {
     ///         the platform builder fee and, in Agent mode, the leader's API wallet; the leader's seed pays HyperCore's
     ///         account fee. The first deposit, order, withdrawal or stop does this by itself, so nobody has to call
     ///         it; in Agent mode the leader calls it to trade with the key before anyone deposits. Anyone can call it.
+    ///         A strict vault activates only by its leader's `start` (`NotStarted` here before).
     function activate() external {
         _delegate(OPS);
     }
@@ -253,6 +252,22 @@ contract OpenVault is OpenVaultBase, IOpenVaultCore {
     ///         through the HyperCore API (the Agent-mode key); a strict vault's orders carry no builder.
     function approveBuilder() external {
         _delegate(STOP);
+    }
+
+    /// @notice Strict mode, while a draft (created, not started): lists more markets, each as the creation lists
+    ///         them (validator perps HyperCore knows, the spot pairs and HIP-3 dexes the VaultFactory allows now; one
+    ///         already listed is skipped), so a long list goes in several transactions that each fit a small block.
+    ///         Leader only. Reverts `AlreadyStarted` once the vault started: its list is then fixed for good.
+    function listMarkets(uint32[] calldata) external {
+        _delegate(STOP);
+    }
+
+    /// @notice Strict mode: the leader starts the draft. It fixes the market list for good (no `listMarkets` ever
+    ///         after) and activates the vault as `activate` does for an Agent-mode one (from the block after creation,
+    ///         once the seed shows on HyperCore); deposits, orders and withdrawals work from then on. Until then they
+    ///         revert `NotStarted`, and nobody else can activate the vault. Leader only.
+    function start() external {
+        _delegate(OPS);
     }
 
     /// @notice Leader moves all idle USDC from HyperEVM to the vault's perp account on HyperCore. Deposits do this by
@@ -335,8 +350,8 @@ contract OpenVault is OpenVaultBase, IOpenVaultCore {
     ///         it that the walks do not read: a perp position (an order HyperCore ran after the market was pruned), or
     ///         a token balance worth at least 10 USD at its oracle (a buy that filled after a prune, or tokens sent to
     ///         the account), so the NAV, withdrawals, the stop and the worse-side pricing see it again. Works after a
-    ///         stop and past MAX_ACTIVE (a token past MAX_ACTIVE only if worth at least 1% of the NAV, otherwise
-    ///         `TooManyOpen`: anyone can send tokens); waits (`NotReady`) while a deposit HyperCore does not show yet
+    ///         stop and past MAX_ACTIVE (a token past MAX_ACTIVE only if worth at least 1% of the NAV, and never past
+    ///         32 assets walked, otherwise `TooManyOpen`: anyone can send tokens); waits (`NotReady`) while a deposit HyperCore does not show yet
     ///         is in flight. Reverts `MarketNotAllowed`
     ///         for an unlisted market, `NothingToClose` if it is active, flat or dust.
     function reactivate(uint32) external {
@@ -419,16 +434,14 @@ contract OpenVault is OpenVaultBase, IOpenVaultCore {
         _delegate(STOP);
     }
 
-    /// @notice After a stop anyone pays the holders, in rounds. First it pays the withdrawals requested before the stop
-    ///         at their fixed amounts, in request order (the first unpaid one takes what there is); a call that paid
-    ///         any does not revert even while positions are still open before the first round (it returns 0 instead
-    ///         of `PositionsOpen`). Every call asks HyperCore for its free USDC. Once the last round has reached every
-    ///         holder, a call starts a new round with the USDC on HyperEVM nobody is owed, shared over all shares
-    ///         (`paidPerShare`); the first round waits until nothing above dust (10 USD) is left to close, later ones
-    ///         need at least 10 USDC. Each call pays up to `maxHolders` holders their part of every round so far, less
-    ///         the performance fee on their own gain (paid to the leader and the platform, `DistributionFeePaid`).
-    ///         Shares are not burned. USDC asked for lands a block later, so call again after a call that paid
-    ///         nothing.
+    /// @notice After a stop anyone pays the holders, in rounds. Shares still in the withdrawal queue are paid as any
+    ///         holder's: they are in their owner's balance. Every call asks HyperCore for its free USDC. Once the last
+    ///         round has reached every holder, a call starts a new round with the USDC on HyperEVM nobody is owed,
+    ///         shared over all shares (`paidPerShare`); the first round waits until nothing above dust (10 USD) is left
+    ///         to close, later ones need at least 10 USDC. Each call pays up to `maxHolders` holders their part of
+    ///         every round so far, less the performance fee on their own gain (paid to the leader and the platform,
+    ///         `DistributionFeePaid`). Shares are not burned. USDC asked for lands a block later, so call again after a
+    ///         call that paid nothing.
     function distribute(uint256) external returns (uint256) {
         _delegate(HOLDERS);
     }
@@ -504,6 +517,12 @@ contract OpenVault is OpenVaultBase, IOpenVaultCore {
         uint256 exit = VaultMath.exitValue(a);
         if (exit == 0) return (0, 0);
         return (_priceOf(VaultMath.entryValue(a), a.supply), _priceOf(exit, a.supply));
+    }
+
+    /// @notice Whether the vault is a draft: a strict vault its leader has not started (`start`), which may list more
+    ///         markets and takes no deposit yet.
+    function draft() external view returns (bool) {
+        return mode == TradingMode.Strict && !activated;
     }
 
     /// @notice Everyone who ever held shares: what `distribute` goes through after a stop (`distributeCursor` of them

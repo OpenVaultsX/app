@@ -27,7 +27,14 @@ import { deployments, openVaultAbi, localCoreAbi, vaultFactoryAbi } from '@/lib/
 import { localAccountView } from '@/lib/hyperliquid/localAccount';
 import { parseVaultDetails, vaultDetailContracts } from '@/lib/vaults/details';
 import { depositQuote, leaderWithdrawCap, pastDrawdownLimit, sharesValue } from '@/lib/vaults/math';
-import { depositCapFor, needThrough, payoutCash, withdrawalStage, withdrawQuoteFor } from '@/lib/vaults/quotes';
+import {
+  closableNotional,
+  depositCapFor,
+  needThrough,
+  payoutCash,
+  withdrawalStage,
+  withdrawQuoteFor,
+} from '@/lib/vaults/quotes';
 
 const RPC = process.env.RPC_URL ?? 'http://127.0.0.1:8545';
 const dep = deployments[31337];
@@ -259,7 +266,7 @@ describe('withdrawals', () => {
       isLeader: false,
       price: (await vaultRead<readonly [bigint, bigint]>(vault, 'quotePrices'))[1],
       details,
-      core,
+      notional: closableNotional(core),
     });
     const receipt = await send('alice', vault, openVaultAbi, 'withdraw', [shares, 0n, markets]);
     const made = events(receipt.logs, vault).find((e) => e.eventName === 'Withdrawn')?.args as unknown as {
@@ -433,13 +440,14 @@ describe('safety', () => {
     for (const factor of [0.98, 0.9]) {
       await moveBtc(factor);
       const { details } = await pageView(vault);
+      // The stop's sighting reads the entry side (quotePrices' deposit price), against checkpoints at the exit side.
       const shown = pastDrawdownLimit({
-        price: details.sharePrice ?? 0n,
+        price: (await vaultRead<readonly [bigint, bigint]>(vault, 'quotePrices'))[0],
         checkpointPrice: await vaultRead<bigint>(vault, 'checkpointPrice'),
         peakPrice: await vaultRead<bigint>(vault, 'peakPrice'),
         maxDrawdownBps: details.maxDrawdownBps,
       });
-      const contract = await tryCall('bob', vault, 'triggerEmergency', [0n]);
+      const contract = await tryCall('bob', vault, 'triggerEmergency', [0n, [], [], []]);
       expect(contract.ok, `BTC ×${factor}`).toBe(shown);
     }
   });

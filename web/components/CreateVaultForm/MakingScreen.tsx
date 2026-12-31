@@ -4,12 +4,15 @@ import React, { useEffect, useRef, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import type { Address } from 'viem';
 
+import { haltLine, waitsLine } from '@/components/DraftSetup/haltLine';
+import StartNow from '@/components/DraftSetup/StartNow';
 import { explorerUrl } from '@/lib/config/network';
+import type { DraftSetup } from '@/lib/hooks/useDraftSetup';
 import Button from '@/ui/Button/Button';
 
 import Confirmations from './Confirmations';
 import Hero from './Hero';
-import { CONFIRMATIONS, type Confirmation } from './useConfirmations';
+import { CONFIRMATIONS, confirmationLines, linesBefore, type Confirmation } from './useConfirmations';
 import type { Halt, Making } from './useCreateVault';
 import styles from './Review.module.scss';
 
@@ -26,6 +29,10 @@ type Props = {
   onStartOver: () => void;
   onBack: () => void;
   onLater: (vault: Address) => void;
+  /** A public vault once it is there: its draft's batches and start (lib/hooks/useDraftSetup), ticked from the chain. */
+  setup?: DraftSetup | null;
+  /** A market's name, for one the platform no longer allows. */
+  marketLabel: (asset: number) => string;
 };
 
 /** How much of the ink is there before the first confirmation: enough to see it is this vault's. */
@@ -72,9 +79,16 @@ const MakingScreen: React.FC<Props> = ({
   onStartOver,
   onBack,
   onLater,
+  setup = null,
+  marketLabel,
 }) => {
   const t = useTranslations('CreateVault');
-  const { steps, at, waits, halt, vault } = making;
+  const td = useTranslations('Draft');
+  const { steps, halt, vault, batches } = making;
+  // Past the creation of a public vault, where the draft's own steps stand.
+  const draft = setup && vault && (making.at === 'markets' || making.at === 'start') ? setup : null;
+  const at: Confirmation = draft?.at?.step ?? making.at;
+  const waits = draft ? (draft.waits ?? 'wallet') : making.waits;
   // The factory's next address moves on once this vault is made, so its ink keeps the one it began with.
   const [first, setFirst] = useState(seed);
   if (!first && seed) setFirst(seed);
@@ -84,25 +98,46 @@ const MakingScreen: React.FC<Props> = ({
     heading.current?.focus({ preventScroll: true });
   }, []);
 
+  // The draft's batches count one line each; those the chain lists are done whatever this page saw.
+  const lines = confirmationLines(steps, batches);
   const left = steps.findIndex((step) => CONFIRMATIONS.indexOf(step) >= CONFIRMATIONS.indexOf(at));
-  const done = waits === 'page' || left < 0 ? steps.length : left;
-  const step = steps[done];
+  const done =
+    waits === 'page' || left < 0
+      ? lines.length
+      : linesBefore(steps, batches, steps[left]) +
+        (steps[left] === 'markets' && draft ? draft.batchDone.filter(Boolean).length : 0);
+  const current = lines[done];
+  const what = (line: (typeof lines)[number]) =>
+    line.step === 'markets'
+      ? t('confirm.markets.title', { n: line.batch + 1, total: batches.length })
+      : t(`confirm.${line.step}.title`);
+  const draftHalt = draft?.halt ?? null;
 
-  const title = t(!halt ? `making.${waits}` : vault ? 'making.created' : TITLES[halt.kind]);
-  const line = halt
-    ? whyStopped(t, halt, at, vault !== null)
-    : waits === 'deposit'
-      ? t('making.depositNote')
-      : step
-        ? t('making.step', { step: done + 1, total: steps.length, what: t(`confirm.${step}.title`) })
-        : null;
+  const title = draft
+    ? draftHalt
+      ? t('making.draftStopped')
+      : waits === 'check'
+        ? td('waits.check')
+        : t(`making.${waits}`)
+    : t(!halt ? `making.${waits}` : vault ? 'making.created' : TITLES[halt.kind]);
+  const line = draftHalt
+    ? haltLine(td, draftHalt, marketLabel)
+    : halt
+      ? whyStopped(t, halt, at, vault !== null)
+      : waits === 'deposit'
+        ? draft
+          ? waitsLine(td, 'deposit')
+          : t('making.depositNote')
+        : current
+          ? t('making.step', { step: done + 1, total: lines.length, what: what(current) })
+          : null;
   const sent = halt?.kind === 'unsure' ? explorerUrl('tx', halt.hash) : null;
 
   return (
     <div className={styles.making}>
       <Hero
         seed={vault ?? first}
-        grown={Math.max(FIRST_DROPS, done / steps.length)}
+        grown={Math.max(FIRST_DROPS, done / lines.length)}
         size="tall"
         chips={chips}
       >
@@ -131,7 +166,28 @@ const MakingScreen: React.FC<Props> = ({
           </p>
         ) : null}
       </div>
-      {halt ? (
+      {draft && draftHalt && vault ? (
+        <div className={styles.actions}>
+          {draftHalt.kind === 'notAllowed' ? (
+            <Button onClick={() => void draft.removeAndRun(draftHalt.asset)}>{td('remove')}</Button>
+          ) : (
+            <Button onClick={() => void draft.run()}>{t('making.again')}</Button>
+          )}
+          {draft.left > 0 ? (
+            <StartNow
+              listed={draft.listedCount}
+              left={(draft.total ?? draft.listedCount) - draft.listedCount}
+              onStart={() => void draft.startNow()}
+            />
+          ) : null}
+          <Button
+            theme="secondary"
+            onClick={() => onLater(vault)}
+          >
+            {t('making.later')}
+          </Button>
+        </div>
+      ) : halt ? (
         <div className={styles.actions}>
           {halt.kind === 'asked' ? (
             // The answer is given in the wallet: nothing here is the thing to press first.
@@ -164,8 +220,10 @@ const MakingScreen: React.FC<Props> = ({
       ) : null}
       <Confirmations
         steps={steps}
+        batches={batches}
+        created={making.created}
         done={done}
-        halted={halt !== null}
+        halted={halt !== null || draftHalt !== null}
         {...amounts}
       />
     </div>

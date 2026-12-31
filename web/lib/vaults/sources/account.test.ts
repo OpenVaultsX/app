@@ -39,7 +39,7 @@ describe('readAccount', () => {
     expect(view.positions).toHaveLength(1);
     expect(view.positions[0]).toMatchObject({ coin: 'BTC', dex: null, size: -0.08341, entryPx: 49222 });
     expect(view.dexes?.map((d) => d.dex)).toEqual([null, 'xyz']);
-    expect(view.spot).toEqual([{ coin: 'HYPE', total: 0.03557769, entryNtl: 0 }]);
+    expect(view.spot).toEqual([{ coin: 'HYPE', token: 150, total: 0.03557769, entryNtl: 0 }]);
   });
 
   it('lists a HIP-3 dex position with its dex and sums exposure across dexes', async () => {

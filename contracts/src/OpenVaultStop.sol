@@ -30,6 +30,12 @@ contract OpenVaultStop is OpenVaultBase {
     /// @dev Past MAX_ACTIVE anyone's `reactivate` takes back a listed token only if its balance is worth at least this
     ///      share of the NAV (1%).
     uint256 internal constant REACTIVATE_PAST_MAX_BPS = 100;
+    /// @dev The hard maximum of assets the walks read (active perps and tracked tokens) that `reactivate` takes a
+    ///      token to: MAX_ACTIVE and two more. With at most MAX_TRACKED_SPOTS tokens, the worst walk is 24 perps and 8
+    ///      tokens (review 18 R18-1; R18_SpotCapGas measures every walking call of it within 2.5M). A token past it
+    ///      stays off the walks (its gift uncounted) until room is made; it can be sold, and after a stop
+    ///      `sellUntrackedSpot` sells it.
+    uint256 internal constant MAX_WALKED = 32;
 
     /*//////////////////////////////////////////////////////////////
                                  Stop
@@ -88,11 +94,10 @@ contract OpenVaultStop is OpenVaultBase {
 
     /// @dev The head of the withdrawal queue (`id` names any record with shares left; the head decides, it was
     ///      requested first) waited WITHDRAWAL_GRACE with shares unpaid and cannot be paid now: neither HyperEVM nor
-    ///      free USDC on HyperCore holds what is left of it at this call's unit price (the closing rounds anyone could
+    ///      free USDC on HyperCore holds what is left of it at this call's exit price (the closing rounds anyone could
     ///      send for a day did not free what it needs), or that price is nothing (the vault worth nothing at the exit
-    ///      side, or less than the record's charge), so no call pays it. (Paying is open to anyone, so an unclaimed
-    ///      payout is not overdue.)
-    function _overdue(uint256 id) internal returns (bool) {
+    ///      side), so no call pays it. (Paying is open to anyone, so an unclaimed payout is not overdue.)
+    function _overdue(uint256 id) internal view returns (bool) {
         if (id >= nextWithdrawalId || payHead >= nextWithdrawalId) return false;
         Withdrawal storage head = withdrawals[payHead];
         uint256 unpaid = head.shares - head.paidShares;
@@ -181,7 +186,9 @@ contract OpenVaultStop is OpenVaultBase {
             TrackedSpot memory spot = _listedSpot[asset];
             uint256 value = CoreValuation.spotValue(spot);
             if (state.active || value < DUST_USD) revert NothingToClose();
-            if (_active.length + _trackedSpots.length >= MAX_ACTIVE) {
+            uint256 walked = _active.length + _trackedSpots.length;
+            if (walked >= MAX_WALKED) revert TooManyOpen(MAX_WALKED);
+            if (walked >= MAX_ACTIVE) {
                 int256 nav = _navAt(_coreValue());
                 if (nav > 0 && value * BPS < uint256(nav) * REACTIVATE_PAST_MAX_BPS) revert TooManyOpen(MAX_ACTIVE);
             }
@@ -259,6 +266,16 @@ contract OpenVaultStop is OpenVaultBase {
     /*//////////////////////////////////////////////////////////////
                          What the NAV counts (leader)
     //////////////////////////////////////////////////////////////*/
+
+    /// @dev See OpenVault.listMarkets. A draft has never been activated, so it has no other holder, no order and no
+    ///      stop (all of them activate first, which a draft refuses: `_whenStarted`).
+    function listMarkets(uint32[] calldata markets) external onlyLeader notEmergency {
+        if (mode != TradingMode.Strict) revert WrongMode();
+        if (activated) revert AlreadyStarted();
+        uint256 listed = _markets.length;
+        _addMarkets(markets);
+        emit MarketsListed(_markets.length - listed, _markets.length);
+    }
 
     /// @dev See OpenVault.addPerpDex.
     function addPerpDex(uint32 dex) external onlyLeader notEmergency {

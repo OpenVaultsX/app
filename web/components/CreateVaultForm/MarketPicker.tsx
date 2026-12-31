@@ -5,7 +5,6 @@ import clsx from 'clsx';
 import { useTranslations } from 'next-intl';
 
 import { majorMarkets } from '@/lib/create/draft';
-import { perpRoom } from '@/lib/create/formMath';
 import type { MarketRowStats } from '@/lib/hooks/useMarketData';
 import { coinIconNames } from '@/lib/hyperliquid/coinIcon';
 import type { MarketKind } from '@/lib/hyperliquid/precision';
@@ -32,7 +31,8 @@ const breakable = (label: string) => label.replace(/[:/]/, '$&\u200b');
  * The markets a strict vault may trade, fixed at creation, in the shape of an exchange's market list: price, 24h
  * change, volume and open interest, sorted by volume. Only what the contract accepts is listed: perps of the main dex,
  * the spot pairs the platform allows (each priced by the oracle of the perp of the same coin) and the perps of the
- * HIP-3 dexes it allows. What was ticked when the table opened comes first.
+ * HIP-3 dexes it allows. What was ticked when the table opened comes first. Any number may be picked: what the
+ * creation cannot hold goes in the draft's batches before the start (lib/create/draftPlan).
  */
 const MarketPicker: React.FC<{
   markets: readonly Market[];
@@ -110,12 +110,12 @@ const MarketPicker: React.FC<{
   const toggle = (asset: number) =>
     onChange(selected.includes(asset) ? selected.filter((a) => a !== asset) : [...selected, asset]);
   const add = (assets: number[]) => onChange([...new Set([...selected, ...assets])]);
-  const byVolume = (list: Row[]) => [...list].sort((a, b) => (b.stats?.dayVolume ?? 0) - (a.stats?.dayVolume ?? 0));
-  // Top perps by volume up to what still fits a small block, counting what is already picked.
-  const fill = byVolume(perpRows)
-    .map((r) => r.asset)
-    .filter((a) => !selected.includes(a))
-    .slice(0, perpRoom(selected));
+  const byVolume = (list: Row[]) =>
+    [...list].sort((a, b) => (b.stats?.dayVolume ?? 0) - (a.stats?.dayVolume ?? 0)).map((r) => r.asset);
+  // Every market of a group, the busiest first: the creation lists the first ones.
+  const groups = { perp: byVolume(perpRows), spot: byVolume(spotRows), hip3: byVolume(hip3Rows) };
+  const everything = [...groups.perp, ...groups.spot, ...groups.hip3];
+  const hasAll = (assets: number[]) => assets.length > 0 && assets.every((a) => selected.includes(a));
   const dexes = [...new Set(hip3Rows.map((r) => r.note ?? ''))].map((dex) => ({
     dex,
     assets: hip3Rows.filter((r) => r.note === dex).map((r) => r.asset),
@@ -156,34 +156,51 @@ const MarketPicker: React.FC<{
               >
                 {t('addMajors')}
               </button>
-              {fill.length > 0 ? (
-                <button
-                  type="button"
-                  onClick={() => add(fill)}
-                >
-                  {t('addFill', { count: fill.length })}
-                </button>
-              ) : null}
+              <button
+                type="button"
+                disabled={hasAll(groups.perp)}
+                onClick={() => add(groups.perp)}
+              >
+                {t('addAllPerps', { count: groups.perp.length })}
+              </button>
             </>
           ) : kind === 'spot' ? (
             <button
               type="button"
-              disabled={spotRows.length === 0}
-              onClick={() => add(spotRows.map((r) => r.asset))}
+              disabled={spotRows.length === 0 || hasAll(groups.spot)}
+              onClick={() => add(groups.spot)}
             >
               {t('addAllSpot', { count: spotRows.length })}
             </button>
           ) : (
-            dexes.map(({ dex, assets }) => (
+            <>
               <button
-                key={dex}
                 type="button"
-                onClick={() => add(assets)}
+                disabled={hip3Rows.length === 0 || hasAll(groups.hip3)}
+                onClick={() => add(groups.hip3)}
               >
-                {t('addDex', { dex, count: assets.length })}
+                {t('addAllHip3', { count: hip3Rows.length })}
               </button>
-            ))
+              {dexes.length > 1
+                ? dexes.map(({ dex, assets }) => (
+                    <button
+                      key={dex}
+                      type="button"
+                      onClick={() => add(assets)}
+                    >
+                      {t('addDex', { dex, count: assets.length })}
+                    </button>
+                  ))
+                : null}
+            </>
           )}
+          <button
+            type="button"
+            disabled={hasAll(everything)}
+            onClick={() => add(everything)}
+          >
+            {t('addAll', { count: everything.length })}
+          </button>
           {selected.length > 0 ? (
             <button
               type="button"

@@ -57,28 +57,46 @@ contract H9PredictableVaultAddressTest is VaultTestBase {
         usdc.approve(address(vault), type(uint256).max);
     }
 
+    /// @dev The activation `vault` takes, expecting `err` (0: none): a strict vault is a draft only its leader starts
+    ///      (`start`; the attacker's `activate` reverts `NotStarted`), an Agent-mode one anyone activates (the
+    ///      attacker here). Both run the same `_activate`, so the H-9 checks hold for either.
+    function _activateBy(OpenVault vault, bytes4 err) internal {
+        bool strict = vault.mode() == TradingMode.Strict;
+        if (strict) {
+            vm.prank(attacker);
+            vm.expectRevert(IOpenVault.NotStarted.selector);
+            vault.activate();
+        }
+        vm.prank(strict ? leader : attacker);
+        if (err != 0) vm.expectRevert(err);
+        if (strict) vault.start();
+        else vault.activate();
+    }
+
+    /// @dev What a deposit reverts with before activation: a strict draft `NotStarted`, an Agent-mode vault
+    ///      `NotActivated` (its activation on the side cannot run yet).
+    function _closed(OpenVault vault) internal view returns (bytes4) {
+        return vault.mode() == TradingMode.Strict ? IOpenVault.NotStarted.selector : IOpenVault.NotActivated.selector;
+    }
+
     /// @dev The PoC's attack steps up to the point the fix closes: activation in the creation block reverts, and in
     ///      the next block, with the seed's credit late, activation and a deposit revert too. Then the credit lands.
     function _attemptEarlyActivation(OpenVault vault) internal {
-        vm.prank(attacker);
-        vm.expectRevert(IOpenVault.NotActivated.selector);
-        vault.activate();
+        _activateBy(vault, IOpenVault.NotActivated.selector);
         assertFalse(vault.activated(), "no activation in the creation block");
 
         // Next block; the seed's credit is late. The account holds only the attacker's cent.
         CoreSimulatorLib.nextBlock();
-        vm.prank(attacker);
-        vm.expectRevert(IOpenVault.NotActivated.selector);
-        vault.activate();
+        _activateBy(vault, IOpenVault.NotActivated.selector);
         _fund(vault, attacker, 100e6);
+        bytes4 closed = _closed(vault);
         vm.prank(attacker);
-        vm.expectRevert(IOpenVault.NotActivated.selector);
+        vm.expectRevert(closed);
         vault.deposit(100e6, type(uint256).max);
 
         // The credit lands; from the next block the vault activates on the seed itself.
         _nextBlocks(1);
-        vm.prank(attacker);
-        vault.activate();
+        _activateBy(vault, 0);
         assertTrue(vault.activated());
         assertApproxEqRel(vault.sharePrice(), 1e18, 0.001e18, "priced at 1 on the landed seed");
     }
@@ -106,14 +124,12 @@ contract H9PredictableVaultAddressTest is VaultTestBase {
 
         // Next block; the seed's credit is late. The account holds the attacker's seed - 3 USDC.
         CoreSimulatorLib.nextBlock();
-        vm.prank(attacker);
-        vm.expectRevert(IOpenVault.NotActivated.selector);
-        vault.activate();
+        _activateBy(vault, IOpenVault.NotActivated.selector);
 
         // The credit lands: the vault activates with every leader share (the donation lifts the price).
         _nextBlocks(1);
         uint256 leaderShares = vault.balanceOf(leader);
-        vault.activate();
+        _activateBy(vault, 0);
         assertEq(vault.balanceOf(leader), leaderShares, "no shares cut for money still on its way");
     }
 
@@ -200,7 +216,8 @@ contract H9PredictableVaultAddressTest is VaultTestBase {
     }
 
     /// @notice A depositor in the creation block (the PoC: Alice's 500 was left worth 0.05). Her deposit would
-    ///         activate the vault in the creation block; it now reverts `NotActivated`. Checked: once the seed has
+    ///         activate the vault in the creation block; it reverted `NotActivated`, and a strict vault is a draft now
+    ///         (`NotStarted`: only the leader's `start` activates it). Checked: once the seed has
     ///         landed she deposits 500 at 1.0, the attacker's 100 gains nothing, and her 500 keeps its value.
     function test_fixed_creationBlockDepositReverts() public {
         VaultParams memory p = _params(TradingMode.Strict);
@@ -212,7 +229,7 @@ contract H9PredictableVaultAddressTest is VaultTestBase {
 
         _approveVault(vault, alice);
         vm.prank(alice);
-        vm.expectRevert(IOpenVault.NotActivated.selector);
+        vm.expectRevert(IOpenVault.NotStarted.selector);
         vault.deposit(500e6, type(uint256).max);
         assertFalse(vault.activated());
 
@@ -237,17 +254,18 @@ contract H9PredictableVaultAddressTest is VaultTestBase {
     ///         seed's credit is late the next block cannot activate either.
     function test_noPrefundCreationBlockCannotActivate() public {
         OpenVault vault = _create(_formDefaults());
-        vm.expectRevert(IOpenVault.CoreAccountMissing.selector);
-        vault.activate();
+        _activateBy(vault, IOpenVault.CoreAccountMissing.selector);
         _approveVault(vault, alice);
         vm.prank(alice);
-        vm.expectRevert(IOpenVault.NotActivated.selector);
+        vm.expectRevert(IOpenVault.NotStarted.selector);
         vault.deposit(500e6, type(uint256).max);
 
+        // Next block, the seed's credit late: no account yet, so the leader cannot start either.
         CoreSimulatorLib.nextBlock();
+        _activateBy(vault, IOpenVault.CoreAccountMissing.selector);
         _fund(vault, attacker, 100e6);
         vm.prank(attacker);
-        vm.expectRevert(IOpenVault.NotActivated.selector);
+        vm.expectRevert(IOpenVault.NotStarted.selector);
         vault.deposit(100e6, type(uint256).max);
     }
 
@@ -258,15 +276,14 @@ contract H9PredictableVaultAddressTest is VaultTestBase {
         OpenVault vault = _create(_formDefaults());
 
         CoreSimulatorLib.nextBlock();
-        vm.prank(attacker);
-        vm.expectRevert(IOpenVault.NotActivated.selector);
-        vault.activate();
+        _activateBy(vault, IOpenVault.NotActivated.selector);
         _fund(vault, attacker, 100e6);
         vm.prank(attacker);
-        vm.expectRevert(IOpenVault.NotActivated.selector);
+        vm.expectRevert(IOpenVault.NotStarted.selector);
         vault.deposit(100e6, type(uint256).max);
 
         _nextBlocks(1);
+        _activateBy(vault, 0);
         vm.prank(attacker);
         uint256 shares = vault.deposit(100e6, type(uint256).max);
         assertApproxEqRel(shares, 100e18, 0.001e18, "priced at 1");
@@ -278,13 +295,10 @@ contract H9PredictableVaultAddressTest is VaultTestBase {
     function test_seedCreditedOnTimeGivesNoGain() public {
         _prefundNext();
         OpenVault vault = _create(_formDefaults());
-        vm.prank(attacker);
-        vm.expectRevert(IOpenVault.NotActivated.selector);
-        vault.activate();
+        _activateBy(vault, IOpenVault.NotActivated.selector);
 
         _nextBlocks(1);
-        vm.prank(attacker);
-        vault.activate();
+        _activateBy(vault, 0);
         assertApproxEqRel(vault.sharePrice(), 1e18, 0.001e18);
         _fund(vault, attacker, 100e6);
         vm.prank(attacker);

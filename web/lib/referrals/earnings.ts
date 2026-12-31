@@ -1,6 +1,8 @@
+import { sharedConstants as C } from '@/lib/contracts/generated/constants';
+
 /**
  * What a referral code brings its owner, by the contracts' own rules (ReferralRouter, VaultFactory.referralShares,
- * OpenVaultHolders._platformEntryFee, OpenVaultQueue._payPerformanceFee, OpenVaultOps._chargeTradeFee): the figures
+ * OpenVaultHolders._deposit, OpenVaultBase._payPerformanceFee, OpenVaultOps._chargeTradeFee): the figures
  * the /referrals calculator shows. Pure: the terms come in as read live, nothing here is a fee.
  */
 
@@ -48,8 +50,8 @@ export type ReferralCase = {
 export const FEE_KINDS = ['performance', 'trading', 'creation', 'entry'] as const;
 export type FeeKind = (typeof FEE_KINDS)[number];
 
-const BPS = 10_000;
-const PPM = 1_000_000;
+const BPS = Number(C.BPS);
+const PPM = Number(C.PPM);
 const DAY = 86_400;
 /** A month of the binding: a twelfth of a 365-day year, so the default binding is twelve months exactly. */
 export const MONTH_SECONDS = (365 * DAY) / 12;
