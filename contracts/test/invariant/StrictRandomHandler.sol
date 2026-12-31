@@ -986,7 +986,11 @@ contract StrictRandomHandler is Test {
         // I2: a payment is for something and at the call's price: the shares at the exit price before the call
         // (the unit price is under it by the closing charge per share, and the performance fee comes off them).
         uint256 worth = Math.mulDiv(shares, c.quoteWithdraw, PRICE_SCALE);
-        if (shares == 0 || assets == 0) _fail("a withdrawal was paid nothing");
+        // A remainder worth less than a unit of USDC at the record's unit price is closed for nothing (by design).
+        uint256 charge = vault.withdrawal(id).charge;
+        uint256 unit = c.quoteWithdraw > charge ? c.quoteWithdraw - charge : 0;
+        bool dust = done && Math.mulDiv(shares, unit, PRICE_SCALE) <= 1;
+        if (shares == 0 || (assets == 0 && !dust)) _fail("a withdrawal was paid nothing");
         if (assets > worth + 1) _fail("a withdrawal was paid above the exit price");
         chargesCollected += worth > assets ? worth - assets : 0;
         g.received += assets;

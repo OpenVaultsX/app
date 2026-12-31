@@ -461,10 +461,13 @@ contract VaultHandler is Test {
             uint256 id = uint256(logs[i].topics[1]);
             (uint256 shares, uint256 assets, bool done) = abi.decode(logs[i].data, (uint256, uint256, bool));
             uint256 worth = shares * exitBeforeCall / 1e30;
-            if (shares == 0 || assets == 0 || assets > worth + 1) payoutMismatch = true;
+            Withdrawal memory w = vault.withdrawal(id);
+            // A remainder worth less than a unit of USDC at the record's unit price is closed for nothing (by design).
+            uint256 unit = exitBeforeCall > w.charge ? exitBeforeCall - w.charge : 0;
+            bool dust = done && shares * unit / 1e30 <= 1;
+            if (shares == 0 || (assets == 0 && !dust) || assets > worth + 1) payoutMismatch = true;
             paidShares[id] += shares;
             receivedAssets[id] += assets;
-            Withdrawal memory w = vault.withdrawal(id);
             if (w.paidShares != paidShares[id] || w.paidAssets != receivedAssets[id] || paidShares[id] > w.shares) {
                 payoutMismatch = true;
             }
@@ -702,7 +705,12 @@ contract VaultHandler is Test {
         PrecompileLib.SpotBalance memory spot = PrecompileLib.spotBalance(address(vault), 0);
         uint256 free =
             (spot.total > spot.hold ? spot.total - spot.hold : 0) / 100 + PrecompileLib.withdrawable(address(vault));
-        return vault.queueNeed() * unpaid / vault.lockedShares() > _cash() + free;
+        if (vault.pendingToCoreBlock() == block.number) free += vault.pendingToCore();
+        // The contract's rule: the head's remaining shares at the exit price now less its charge per share, beyond
+        // the free USDC; a unit price of 0 (the charge above the price) counts as unpayable.
+        (, uint256 pOut) = vault.quotePrices();
+        uint256 unit = pOut > w.charge ? pOut - w.charge : 0;
+        return unit == 0 || unpaid * unit / 1e30 > _cash() + free;
     }
 
     /// @dev The vault's USDC on HyperEVM without payouts held for their owners.

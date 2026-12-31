@@ -310,7 +310,8 @@ contract StrictRandomInvariantTest is StrictRandomBase {
         _logStats();
         assertEq(handler.violations(), 0, handler.firstViolation());
         assertTrue(handler.distributionDone(), "distribution done");
-        assertEq(vault.lockedShares(), 0, "nothing owed");
+        // After a stop the records stay: the distribution paid the locked shares as their holders'.
+        if (!vault.emergency()) assertEq(vault.lockedShares(), 0, "nothing owed");
     }
 
     /// @notice A seeded walk of 150 random actions through the same handler (all of them, in random order), then the
