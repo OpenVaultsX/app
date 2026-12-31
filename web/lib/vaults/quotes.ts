@@ -1,8 +1,6 @@
 import type { VaultDetails } from '@/lib/hooks/useVault';
-import type { WithdrawalRow } from '@/lib/hooks/useWithdrawals';
 import type { CoreAccountView } from '@/lib/types/core';
 import type { Market } from '@/lib/types/market';
-import { TradingMode } from '@/lib/types/vault';
 
 import { depositCap, withdrawQuote } from './math';
 
@@ -14,14 +12,28 @@ import { depositCap, withdrawQuote } from './math';
 /** A HyperCore USD amount the page holds as a number, back in USDC units. */
 const toUsdc = (usd: number) => BigInt(Math.round(usd * 1e6));
 
-/** Notionals (USDC) of the vault's open perp positions, and the values of its held tokens other than USDC, from its
- *  HyperCore account. Token values use the cost basis Hyperliquid keeps (the devnet keeps none: those count as 0). */
-export function closableNotionals(core: CoreAccountView | undefined): { perps: bigint[]; spots: bigint[] } {
-  if (!core) return { perps: [], spots: [] };
-  return {
-    perps: core.positions.map((p) => toUsdc(Math.abs(p.positionValue))),
-    spots: core.spot.filter((b) => b.coin !== 'USDC').map((b) => toUsdc(b.entryNtl ?? 0)),
-  };
+/** The vault's open perp positions (notional, USDC) and held tokens other than USDC (value at the cost basis
+ *  Hyperliquid keeps; the devnet keeps none: 0), each with its market's closing band (`bandOf`: VaultFactory.closeBps
+ *  by order asset id; a position whose market the page cannot name gets the platform's default). */
+export function closableSlices(
+  core: CoreAccountView | undefined,
+  markets: readonly Pick<Market, 'kind' | 'coin' | 'asset'>[],
+  bandOf: (asset: number | undefined) => number,
+): { label: string; notional: bigint; closeBps: number }[] {
+  if (!core) return [];
+  const perps = core.positions.map((p) => ({
+    label: p.coin,
+    notional: toUsdc(Math.abs(p.positionValue)),
+    closeBps: bandOf(markets.find((m) => m.kind === 'perp' && m.coin === p.coin)?.asset),
+  }));
+  const spots = core.spot
+    .filter((b) => b.coin !== 'USDC')
+    .map((b) => ({
+      label: b.coin,
+      notional: toUsdc(b.entryNtl ?? 0),
+      closeBps: bandOf(markets.find((m) => m.kind === 'spot' && m.coin === b.coin)?.asset),
+    }));
+  return [...perps, ...spots];
 }
 
 /** What a withdrawal of `shares` pays at the leaver's price (quotePrices), with the inputs the contract will use. */
@@ -34,8 +46,9 @@ export function withdrawQuoteFor(input: {
   isLeader: boolean;
   details: VaultDetails;
   core: CoreAccountView | undefined;
-  /** The band the withdrawer chose for the closes (bps) and the platform's taker fee. */
-  maxSlippageBps: number;
+  markets: readonly Pick<Market, 'kind' | 'coin' | 'asset'>[];
+  /** Each market's closing band (VaultFactory.closeBps) and the platform's taker fee. */
+  bandOf: (asset: number | undefined) => number;
   takerFeeBps: number;
 }) {
   const { details } = input;
@@ -44,21 +57,18 @@ export function withdrawQuoteFor(input: {
     price: input.price,
     entryPrice: input.entryPrice,
     isLeader: input.isLeader,
-    strict: details.state.mode === TradingMode.Strict,
     performanceFeeBps: details.performanceFeeBps,
     closeFeeBps: details.closeFeeBps,
-    maxSlippageBps: input.maxSlippageBps,
     takerFeeBps: input.takerFeeBps,
     supply: details.state.totalSupply,
-    ...closableNotionals(input.core),
+    markets: closableSlices(input.core, input.markets, input.bandOf),
   });
 }
 
 /** Most USDC `isLeader` (or anyone else) can deposit now, null when unlimited. */
-export function depositCapFor(details: VaultDetails, leaderShares: bigint, isLeader: boolean, pendingBurned = 0n) {
+export function depositCapFor(details: VaultDetails, leaderShares: bigint, isLeader: boolean) {
   return depositCap({
     leaderShares,
-    pendingBurned,
     supply: details.state.totalSupply,
     minShareBps: details.minLeaderShareBps,
     price: details.sharePrice ?? 0n,
@@ -76,27 +86,22 @@ export function payoutCash(vaultUsdc: bigint, totalUnclaimed: bigint): bigint {
 
 /**
  * Where an unpaid withdrawal stands (its amount is fixed already):
- * - `closing`: its closing round is still going out (a public vault, a chunk per call);
- * - `resolving`: its closes are out; once they have landed the next call reads what filled;
- * - `ready`: resolved, and HyperEVM holds the USDC for it and every one before it; one processWithdrawal pays it;
- * - `coming`: resolved; its USDC is on its way from HyperCore (a block or two).
+ * - `ready`: HyperEVM holds the USDC for it and every one before it; one processWithdrawal pays it;
+ * - `coming`: its USDC is on its way from HyperCore (a block or two), or a closing round frees it first.
  */
 export function withdrawalStage(input: {
-  withdrawal: Pick<WithdrawalRow, 'closes' | 'sentBlock' | 'resolved'>;
   /** payoutCash, and what this and every earlier withdrawal are still owed (cumAssets − cumPaid). */
   cash: bigint;
   owedThrough: bigint;
-}): 'closing' | 'resolving' | 'ready' | 'coming' {
-  const { withdrawal: w } = input;
-  if (!w.resolved) return w.closes && w.sentBlock === 0n ? 'closing' : 'resolving';
+}): 'ready' | 'coming' {
   return input.cash >= input.owedThrough ? 'ready' : 'coming';
 }
 
 /**
- * The perp markets an API vault's withdrawal lists for its closes (the contract cannot list its own positions): the
- * markets with positions, the largest notional first, at most `max` of them (past about ten the call outgrows a
- * small block), given back in increasing asset order as the contract requires. `left` counts the positions not
- * listed: the withdrawer's share of them stays with the vault, charged as if closed.
+ * The perp markets an API vault's withdrawal lists for the closing rounds (the contract cannot list its own
+ * positions): the markets with positions, the largest notional first, at most `max` of them (past about ten the call
+ * outgrows a small block), given back in increasing asset order as the contract requires. `left` counts the positions
+ * not listed: the rounds leave them alone; the withdrawer's share of them is charged at the platform's default band.
  */
 export function closeMarketsFor(
   core: CoreAccountView | undefined,

@@ -9,7 +9,7 @@ Reads the vault's HyperCore account through precompiles and values it in USDC (6
 
 External library: runs via DELEGATECALL, so `address(this)` is the vault. Every precompile failure reverts — an unreadable balance is never counted as zero.
 
-Source: `src/libraries/CoreValuation.sol:17`
+Source: `src/libraries/CoreValuation.sol:18`
 
 ## Functions
 
@@ -22,6 +22,7 @@ Source: `src/libraries/CoreValuation.sol:17`
 | `removePerp()` | — | Takes perp `asset` off `perps` if the vault holds no position in it. Reverts `CannotPrune` otherwise. |
 | `coreValue()` | read-only | Value of the HyperCore account: spot USDC + perp account value of every listed dex + tracked spot tokens at their perp's oracle (no haircut: the oracle is what a push on the spot book cannot move) + equity in HyperCore vaults such as HLP. |
 | `read()` | read-only | One walk for one call: `coreValue` and, from the same reads, every other number the one asset function needs (`Reading`): the perp notional of every dex, each tracked token's value and the part of it no sale can take (`unsellable`), and over `active` (Strict mode) how far the account value, which values every perp position at its mark (knowledge M2), is from the side worse for someone entering (`gapUp`: longs at max(mark, oracle), shorts at min) or leaving (`gapDown`: the other way round), with each position's size and the price its close is banded from (`perps`). A mark pushed away from the oracle then moves neither price in favour of the person trading shares. |
+| `exitQuote()` | read-only | A withdrawal's exit (VaultMath.exit) from its share of every position and balance, one slice per market (USDC, 6 decimals) at the market's closing band. Strict mode (`strict`): each active perp's slice in whole size units at the price its close is banded from (`r.perps`, as `read` packs them). Agent mode: each listed perp's slice at its mark, then what is left of the share of the whole perp notional (positions on markets the list leaves out) at the default band. Then each tracked token's share of its value (`r.spots`). Called on the vault's storage. |
 | `mainPerpValue()` | read-only | Account value of the main perp dex, where USDC deposited through the CoreDepositWallet lands (knowledge X2): USDC, 6 decimals, as of the block's start. |
 | `borrowed()` | read-only | What `user` owes HyperCore lending in `token` (token wei; knowledge R2). The precompile fails for an account that never used lending (knowledge P6), which means no debt; a failing precompile call uses up all the gas it is given (knowledge P3), so it gets a fixed allowance, not the rest of the transaction. |
 | `spotValue(tuple)` | read-only | Value of a tracked spot token balance in USDC (6 decimals), at its perp's oracle price; zero while that oracle cannot be read (deposits wait meanwhile, see `spotOraclesOk`). |

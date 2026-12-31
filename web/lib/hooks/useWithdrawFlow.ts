@@ -17,56 +17,39 @@ import { spotAsset } from '@/lib/types/market';
 import { sameAddress } from '@/lib/utils/address';
 import { GAS_TOPUP_HYPE } from '@/lib/vaults/leader';
 import { addGasAndFinish, type PayState } from '@/lib/vaults/unpaid';
-import { nextWithdrawStep, resolutionOf, roundCalls, widerBand, type WithdrawStep } from '@/lib/vaults/withdrawSteps';
+import { nextWithdrawStep, roundCalls, type WithdrawStep } from '@/lib/vaults/withdrawSteps';
 
 export type WithdrawItem = {
   row: WithdrawalRow;
   step: WithdrawStep;
   /** What its payment waits for (lib/vaults/unpaid): paid, covered by the vault's free USDC, gas, or in transit. */
   pay: PayState;
-  /** Its closing round has gone out in full (or it had none to send). */
-  roundSent: boolean;
-  /** Markets of its round sent so far and the markets the vault holds (public vaults; null when unknown). */
+  /** A public vault's closing round is partly out: each call sends its next chunk. */
+  roundOpen: boolean;
+  /** Markets of that round sent so far and the markets the vault holds (public vaults; null when no round is out). */
   sent: number | null;
   total: number | null;
   /** Calls the rest of the round still takes. */
   callsLeft: number | null;
-  /** Another withdrawal's round is partly out: each call for this one sends that round's next chunk first. */
-  otherRound: boolean;
-  /** Its round waits for a request ahead whose closes are out or not read yet (closes go out in request order, one
-   *  withdrawal's at a time); any processWithdrawal once that one has landed sends it. */
-  queued: boolean;
-  /** How it ended once resolved (withdrawSteps.resolutionOf): filled, partly filled, or cancelled (nothing filled
-   *  within its band, every share back). Null before. */
-  outcome: 'filled' | 'partial' | 'cancelled' | null;
-  /** After a cancel: the band to try again with (bps), null when it was already at the widest. */
-  wider: number | null;
+  /** Its place in the queue: unpaid withdrawals ahead of it. */
+  ahead: number;
   /** The page moves it on by itself (started here, or resumed); otherwise it waits for Resume. */
   auto: boolean;
 };
 
 const PER_CALL = Number(vaultConstants.CLOSES_PER_CALL);
-const MAX_BAND = Number(vaultConstants.MAX_WITHDRAW_SLIPPAGE_BPS);
 
 /** The gas top-up the finish sends (wei): GAS_TOPUP_HYPE, about 500 transfers. */
 export const GAS_TOPUP_WEI = parseEther(String(GAS_TOPUP_HYPE));
 
-/** `WithdrawalResolved` events in a receipt: each withdrawal's id and the part of its closes that filled (bps). */
-function resolvedIn(receipt: TransactionReceipt): [string, number][] {
-  return parseEventLogs({ abi: openVaultAbi, logs: receipt.logs, eventName: 'WithdrawalResolved' }).map((log) => [
-    (log.args.id as bigint).toString(),
-    Number(log.args.filledBps),
-  ]);
-}
-
 /**
- * The connected wallet's withdrawals from `vault` that are not finished, and the browser-side driver that finishes
- * them: every state is read from the contract (withdrawal, openRound, cumPaid, the vault's USDC, the block number),
- * so a closed tab finds the same place again and offers Resume. A withdrawal started on this page, or resumed, moves
- * on by itself: the page asks the wallet for each processWithdrawal as it falls due (one prompt per call; no server,
- * no keeper). A withdrawal waiting for the vault's HyperCore gas is finished in two calls (`finishWithGas`): HYPE in,
- * then the process call once it is confirmed. One that ended cancelled (its closes did not fill within its band)
- * stays listed with the band to try again with (`retryBand`, which the ticket picks up).
+ * The connected wallet's withdrawals from `vault` that are not paid, and the browser-side driver that finishes them:
+ * every state is read from the contract (withdrawal, openRound, lastRoundBlock, cumPaid, the vault's USDC, the block
+ * number), so a closed tab finds the same place again and offers Resume. A withdrawal started on this page, or
+ * resumed, moves on by itself: the page asks the wallet for each processWithdrawal as it falls due (one prompt per
+ * call; no server, no keeper). A withdrawal waiting for the vault's HyperCore gas is finished in two calls
+ * (`finishWithGas`): HYPE in, then the process call once it is confirmed. The amount owed is fixed at the request and
+ * never changes (swing pricing): no outcome to read, only the payment to wait for.
  */
 export function useWithdrawFlow(vault: Address, nextWithdrawalId: bigint | undefined, user: Address | undefined) {
   const actions = useVaultActions(vault);
@@ -74,11 +57,8 @@ export function useWithdrawFlow(vault: Address, nextWithdrawalId: bigint | undef
   const rows = useWithdrawals(vault, nextWithdrawalId);
   const now = useNow(1_000);
   const [auto, setAuto] = useState<ReadonlySet<string>>(new Set());
-  // Withdrawals seen unfinished in this session: a finished one stays listed with its outcome until the page reloads.
+  // Withdrawals seen unpaid in this session: a paid one stays listed until the page reloads or it is hidden.
   const [tracked, setTracked] = useState<ReadonlySet<string>>(new Set());
-  // `WithdrawalResolved.filledBps` of the withdrawals whose resolution this page saw land (its own receipts).
-  const [filled, setFilled] = useState<ReadonlyMap<string, number>>(new Map());
-  const [retryBand, setRetryBand] = useState<number | null>(null);
   const lastSent = useRef(new Map<string, number>());
   const asked = useRef(new Set<string>());
   const [withdrawn, setWithdrawn] = useWithdrawnVaults();
@@ -91,11 +71,18 @@ export function useWithdrawFlow(vault: Address, nextWithdrawalId: bigint | undef
   }, [mine, tracked]);
 
   const live = open.some((row) => !row.paid);
-  // The strict round partly out (withdrawal id + 1; 0: none) and how far its calls have walked the markets.
+  // The strict round partly out (its fraction; 0: none) and how far its calls have walked the markets; the block the
+  // last round went out in full.
   const round = useReadContract({
     address: vault,
     abi: openVaultAbi,
     functionName: 'openRound',
+    query: { enabled: live, refetchInterval: 3_000 },
+  });
+  const lastRound = useReadContract({
+    address: vault,
+    abi: openVaultAbi,
+    functionName: 'lastRoundBlock',
     query: { enabled: live, refetchInterval: 3_000 },
   });
   const block = useBlockNumber({ chainId: chain.id, query: { enabled: live, refetchInterval: 2_000 } });
@@ -126,7 +113,8 @@ export function useWithdrawFlow(vault: Address, nextWithdrawalId: bigint | undef
 
   const items = useMemo<WithdrawItem[]>(() => {
     if (cumPaid === undefined || !tunables) return [];
-    const [openId, perpsWalked, spotsWalked] = round.data ?? [0n, 0, 0];
+    const [fraction, perpsWalked, spotsWalked] = round.data ?? [0n, 0, 0];
+    const roundOpen = fraction !== 0n;
     return open
       .slice()
       .reverse()
@@ -140,33 +128,24 @@ export function useWithdrawFlow(vault: Address, nextWithdrawalId: bigint | undef
           cumPaid,
           lastSent: lastSent.current.get(key) ?? 0,
           creditBlocks: tunables.coreCreditBlocks,
+          lastRoundBlock: lastRound.data ?? 0n,
+          roundOpen,
         });
-        const roundSent = !row.closes || row.sentBlock !== 0n;
-        const isOpen = openId === row.id + 1n;
-        const sent = isOpen ? perpsWalked + spotsWalked : null;
+        const sent = roundOpen ? perpsWalked + spotsWalked : null;
         const calls = sent !== null ? roundCalls({ assets: total, sent, perCall: PER_CALL }) : null;
-        const outcome = resolutionOf(row, filled.get(key));
         return {
           row,
           step,
           pay: stateOf(row) ?? 'transit',
-          roundSent,
+          roundOpen,
           sent,
-          total: isOpen ? total : null,
+          total: roundOpen ? total : null,
           callsLeft: calls?.calls ?? null,
-          otherRound: !roundSent && openId !== 0n && !isOpen,
-          queued: !roundSent && rows.some((r) => r.id < row.id && !r.resolved),
-          outcome,
-          wider: outcome === 'cancelled' ? widerBand(row.maxSlippageBps, MAX_BAND) : null,
+          ahead: rows.filter((r) => r.id < row.id && !r.paid).length,
           auto: auto.has(key),
         };
       });
-  }, [open, rows, now, block.data, cash, cumPaid, stateOf, tunables, round.data, total, auto, filled]);
-
-  const noteResolved = useCallback((receipt: TransactionReceipt) => {
-    const seen = resolvedIn(receipt);
-    if (seen.length) setFilled((map) => new Map([...map, ...seen]));
-  }, []);
+  }, [open, rows, now, block.data, cash, cumPaid, stateOf, tunables, round.data, lastRound.data, total, auto]);
 
   const send = useCallback(
     async (item: WithdrawItem) => {
@@ -174,10 +153,9 @@ export function useWithdrawFlow(vault: Address, nextWithdrawalId: bigint | undef
       const key = item.row.id.toString();
       asked.current.add(item.step.key);
       lastSent.current.set(key, now);
-      const receipt = await actions.processWithdrawal(item.row.id);
-      if (receipt) noteResolved(receipt);
+      await actions.processWithdrawal(item.row.id);
     },
-    [actions, now, noteResolved],
+    [actions, now],
   );
 
   // Each due call of an automatic withdrawal is asked for once; a declined prompt leaves the button. One waiting for
@@ -211,8 +189,6 @@ export function useWithdrawFlow(vault: Address, nextWithdrawalId: bigint | undef
       lastSent.current.set(key, now);
       setAuto((set) => new Set(set).add(key));
       setTracked((set) => new Set(set).add(key));
-      setRetryBand(null);
-      noteResolved(receipt);
       if (user) {
         const wallet = user.toLowerCase();
         const list = withdrawn[wallet] ?? [];
@@ -220,10 +196,10 @@ export function useWithdrawFlow(vault: Address, nextWithdrawalId: bigint | undef
           setWithdrawn({ ...withdrawn, [wallet]: [...list, vault.toLowerCase()].slice(-20) });
       }
     },
-    [now, user, vault, withdrawn, setWithdrawn, noteResolved],
+    [now, user, vault, withdrawn, setWithdrawn],
   );
 
-  /** Resume a withdrawal found unfinished (the tab was closed): automatic from here, and the due call now. */
+  /** Resume a withdrawal found unpaid (the tab was closed): automatic from here, and the due call now. */
   const resume = useCallback(
     (item: WithdrawItem) => {
       setAuto((set) => new Set(set).add(item.row.id.toString()));
@@ -232,7 +208,7 @@ export function useWithdrawFlow(vault: Address, nextWithdrawalId: bigint | undef
     [send],
   );
 
-  /** Take a finished withdrawal off the list. */
+  /** Take a paid withdrawal off the list. */
   const dismiss = useCallback((item: WithdrawItem) => {
     const key = item.row.id.toString();
     setTracked((set) => {
@@ -249,9 +225,6 @@ export function useWithdrawFlow(vault: Address, nextWithdrawalId: bigint | undef
     send,
     dismiss,
     finishWithGas,
-    /** The band a cancelled withdrawal's "try again" asks the ticket to start from (bps), until the next withdraw. */
-    retryBand,
-    setRetryBand,
     walletHype: pay.walletHype,
     pending: actions.pending,
     error: actions.error,

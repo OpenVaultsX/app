@@ -8,7 +8,6 @@ import type { Address } from 'viem';
 import { AGENT_WITHDRAW_MARKETS } from '@/lib/config/constants';
 import { chain, deployment } from '@/lib/config/network';
 import { feeRouterAbi, openVaultAbi } from '@/lib/contracts';
-import { vaultConstants } from '@/lib/contracts/generated/constants';
 import { writeContract } from '@/lib/contracts/write';
 import { useCoreAccount } from '@/lib/hooks/useCoreAccount';
 import { useMarkets } from '@/lib/hooks/useMarkets';
@@ -59,8 +58,7 @@ const Row: React.FC<{ vault: Address; name: string; shares: bigint; price: bigin
                   address: router,
                   abi: feeRouterAbi,
                   functionName: 'redeemVaultShares',
-                  // The platform's shares go at the widest band the contract takes: a treasury redemption waits for no one.
-                  args: [vault, shares, 0n, Number(vaultConstants.MAX_WITHDRAW_SLIPPAGE_BPS), markets],
+                  args: [vault, shares, 0n, markets],
                   chainId: chain.id,
                 }),
               { title: t('redeemTitle', { name }) },

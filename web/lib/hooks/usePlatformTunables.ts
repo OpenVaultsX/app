@@ -17,6 +17,9 @@ export type PlatformTunables = {
   /** Public vaults: the platform's fee on a market order's notional (at most the order cap), bps, paid by the leader
    *  with their own shares and sent to the platform's HyperCore account with the order. */
   platformTradeFeeBps: number;
+  /** The closing band of a market the platform has not set one for (bps): the price band of the closing rounds'
+   *  orders on it and the slippage part of a withdrawal's charge on its share of it (VaultFactory.closeBps). */
+  closeBps: number;
 };
 
 /** The platform tunables as the factory holds them now; undefined until read. */
@@ -36,5 +39,6 @@ export function usePlatformTunables(): PlatformTunables | undefined {
     maxTraderTtl: Number(t.maxTraderTtl),
     coreCreditBlocks: Number(t.coreCreditBlocks),
     platformTradeFeeBps: Number(t.platformTradeFeeBps),
+    closeBps: Number(t.closeBps),
   };
 }

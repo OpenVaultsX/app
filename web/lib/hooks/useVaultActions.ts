@@ -111,22 +111,18 @@ export function useVaultActions(vault: Address) {
       }),
     claimHeld: (to: Address) =>
       run('claimHeld', () => writeContract(config, { ...base, functionName: 'claimHeld', args: [to] })),
-    /** Burns `shares` at the exit price (reverts under `minAssets`) and closes their share of the positions within
-     *  `maxSlippageBps` (an API vault: of `markets`); paid at once when HyperEVM holds the USDC. */
-    withdraw: (shares: bigint, minAssets: bigint, maxSlippageBps: number, markets: readonly number[]) =>
+    /** Burns `shares` at the exit price less the fixed closing charge (reverts under `minAssets`); an API vault
+     *  takes `markets`, the perps its closing rounds reduce. Paid at once when HyperEVM holds the USDC. */
+    withdraw: (shares: bigint, minAssets: bigint, markets: readonly number[]) =>
       run('withdraw', () =>
-        writeContract(config, {
-          ...base,
-          functionName: 'withdraw',
-          args: [shares, minAssets, maxSlippageBps, markets],
-        }),
+        writeContract(config, { ...base, functionName: 'withdraw', args: [shares, minAssets, markets] }),
       ),
     sellUntrackedSpot: (token: bigint, spotIndex: bigint) =>
       run('sellUntrackedSpot', () =>
         writeContract(config, { ...base, functionName: 'sellUntrackedSpot', args: [token, spotIndex] }),
       ),
-    /** Sends the next chunk of a closing round, resolves a round that has landed, pays what it can in request order
-     *  and asks HyperCore for the USDC still missing: whatever is due for withdrawal `id`. Anyone may call it. */
+    /** Pays what it can in request order, sends a closing round while the queue is short (a public vault a chunk per
+     *  call) and asks HyperCore for the USDC still missing: whatever is due for withdrawal `id`. Anyone may call it. */
     processWithdrawal: (id: bigint) =>
       run('processWithdrawal', () => writeContract(config, { ...base, functionName: 'processWithdrawal', args: [id] })),
     checkpoint: () => run('checkpoint', () => writeContract(config, { ...base, functionName: 'checkpoint' })),

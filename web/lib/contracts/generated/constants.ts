@@ -16,10 +16,9 @@ export const sharedConstants = {
   PRICE_SCALE: 1000000000000000000000000000000n,
   INITIAL_PRICE: 1000000000000000000n,
   MIN_DEPOSIT_PRICE: 1000000000000n,
-  SPOT_KEY: 9223372036854775808n,
-  CLOSE_BUY_KEY: 4611686018427387904n,
-  LEADER_TOUCHED_KEY: 2305843009213693952n,
-  MIN_WITHDRAW_SLIPPAGE_BPS: 10n,
+  MIN_CLOSE_BPS: 10n,
+  MAX_CLOSE_BPS: 500n,
+  FRACTION_ONE: 1000000000000000000n,
   MAX_WITHDRAW_MARKETS: 10n,
   DRAWDOWN_PEAK_CAP_BPS: 9000n,
   EMERGENCY_BAND_START_BPS: 50n,
@@ -39,9 +38,8 @@ export const vaultConstants = {
   USDC_TOKEN: 0n,
   WITHDRAWAL_GRACE: 86400n,
   DUST_USD: 10000000n,
-  MIN_WITHDRAW_SLIPPAGE_BPS: 10n,
   MAX_WITHDRAW_MARKETS: 10n,
-  MAX_WITHDRAW_SLIPPAGE_BPS: 500n,
+  FRACTION_ONE: 1000000000000000000n,
   FUNDS_REQUEST_DELAY: 10n,
   DRAWDOWN_WINDOW: 86400n,
   DRAWDOWN_PEAK_CAP_BPS: 9000n,
@@ -67,8 +65,6 @@ export const vaultConstants = {
   EMERGENCY_DRAWDOWN: 2n,
   EMERGENCY_OVERDUE: 3n,
   EMERGENCY_KEY_MISUSE: 4n,
-  RESOLVED_UNFILLED: 1n,
-  RESOLVED_STOPPED: 2n,
 } as const;
 
 /** Constants of OpenVaultQueue (seconds for durations). */
@@ -102,6 +98,8 @@ export const factoryConstants = {
   MIN_CORE_CREDIT_BLOCKS: 5n,
   MAX_CORE_CREDIT_BLOCKS: 60n,
   MAX_PLATFORM_TRADE_FEE_BPS: 10n,
+  MIN_CLOSE_BPS: 10n,
+  MAX_CLOSE_BPS: 500n,
 } as const;
 
 /** Constants of VaultAccountFactory (seconds for durations). */
@@ -148,14 +146,14 @@ export const valuationConstants = {
 
 /** What creating a vault costs in gas, by kind, fitted to the simulator (contracts/gas/creation.json). */
 export const creationGas = {
-  vault: 1095934n,
-  perp: 39158n,
-  spot: 89048n,
-  hip3: 30123n,
+  vault: 1095514n,
+  perp: 39180n,
+  spot: 89139n,
+  hip3: 30101n,
   dex: 21542n,
   referral: 112632n,
   /** The lists measured: validator perps, spot pairs, HIP-3 perps and their dexes, with a referral code or not. */
-  samples: [{"perps":1,"spots":0,"hip3":0,"dexes":0,"referral":false,"gas":1112277},{"perps":21,"spots":0,"hip3":0,"dexes":0,"referral":false,"gas":1873682},{"perps":1,"spots":10,"hip3":0,"dexes":0,"referral":false,"gas":1991916},{"perps":1,"spots":0,"hip3":10,"dexes":1,"referral":false,"gas":1427386},{"perps":1,"spots":0,"hip3":10,"dexes":5,"referral":false,"gas":1522995},{"perps":1,"spots":0,"hip3":0,"dexes":0,"referral":true,"gas":1226319},{"perps":10,"spots":0,"hip3":0,"dexes":0,"referral":false,"gas":1487514},{"perps":29,"spots":0,"hip3":0,"dexes":0,"referral":false,"gas":2213405},{"perps":0,"spots":5,"hip3":0,"dexes":0,"referral":false,"gas":1535825},{"perps":0,"spots":15,"hip3":0,"dexes":0,"referral":false,"gas":2410494},{"perps":0,"spots":0,"hip3":30,"dexes":1,"referral":false,"gas":2001987},{"perps":10,"spots":5,"hip3":0,"dexes":0,"referral":false,"gas":1919003},{"perps":10,"spots":0,"hip3":10,"dexes":1,"referral":false,"gas":1802698},{"perps":0,"spots":0,"hip3":40,"dexes":3,"referral":false,"gas":2341062},{"perps":10,"spots":5,"hip3":0,"dexes":0,"referral":true,"gas":1921799},{"perps":25,"spots":0,"hip3":0,"dexes":0,"referral":true,"gas":2072602},{"perps":1,"spots":0,"hip3":0,"dexes":0,"referral":false,"gas":1097377}],
+  samples: [{"perps":1,"spots":0,"hip3":0,"dexes":0,"referral":false,"gas":1111879},{"perps":21,"spots":0,"hip3":0,"dexes":0,"referral":false,"gas":1873724},{"perps":1,"spots":10,"hip3":0,"dexes":0,"referral":false,"gas":1992428},{"perps":1,"spots":0,"hip3":10,"dexes":1,"referral":false,"gas":1426768},{"perps":1,"spots":0,"hip3":10,"dexes":5,"referral":false,"gas":1522377},{"perps":1,"spots":0,"hip3":0,"dexes":0,"referral":true,"gas":1225921},{"perps":10,"spots":0,"hip3":0,"dexes":0,"referral":false,"gas":1487314},{"perps":29,"spots":0,"hip3":0,"dexes":0,"referral":false,"gas":2213623},{"perps":0,"spots":5,"hip3":0,"dexes":0,"referral":false,"gas":1535860},{"perps":0,"spots":15,"hip3":0,"dexes":0,"referral":false,"gas":2411439},{"perps":0,"spots":0,"hip3":30,"dexes":1,"referral":false,"gas":2000907},{"perps":10,"spots":5,"hip3":0,"dexes":0,"referral":false,"gas":1919258},{"perps":10,"spots":0,"hip3":10,"dexes":1,"referral":false,"gas":1802278},{"perps":0,"spots":0,"hip3":40,"dexes":3,"referral":false,"gas":2339762},{"perps":10,"spots":5,"hip3":0,"dexes":0,"referral":true,"gas":1922054},{"perps":25,"spots":0,"hip3":0,"dexes":0,"referral":true,"gas":2072732},{"perps":1,"spots":0,"hip3":0,"dexes":0,"referral":false,"gas":1096979}],
 } as const;
 
 /** The NatSpec comment above each constant, per contract. */
@@ -171,9 +169,8 @@ export const constantDocs: Record<string, Record<string, string>> = {
     "USDC_TOKEN": "USDC's token index on HyperCore.",
     "WITHDRAWAL_GRACE": "A withdrawal still unpaid this long after its request, with HyperCore unable to free the USDC, lets anyone stop the vault.",
     "DUST_USD": "HyperCore refuses orders below 10 USD (knowledge X9): a position or balance below it is dust.",
-    "MIN_WITHDRAW_SLIPPAGE_BPS": "Bounds of the band a withdrawer chooses for the closes of their share (`withdraw`'s `maxSlippageBps`).",
-    "MAX_WITHDRAW_MARKETS": "Most perp markets an Agent-mode withdrawal may list for its closes: what fits a small block's 2.5M gas budget with each slice's record and the list's check (review 10 finding 19, `R10_AgentWithdrawGas`), and the list is kept for a round that waits (review 11, R11-1).",
-    "MAX_WITHDRAW_SLIPPAGE_BPS": "",
+    "MAX_WITHDRAW_MARKETS": "Most perp markets an Agent-mode withdrawal may list for the closing rounds.",
+    "FRACTION_ONE": "One, as the fraction of every position a closing round closes (`openRound`, `ClosingRound`).",
     "FUNDS_REQUEST_DELAY": "During a stop, anyone's `withdrawFromCore` may run at most this often.",
     "DRAWDOWN_WINDOW": "How often the drawdown checkpoint price rolls forward.",
     "DRAWDOWN_PEAK_CAP_BPS": "Furthest below the highest daily checkpoint a slow fall may go before the stop can be called: twice the vault's daily limit, at most this (90%), so a wide limit still stops short of the whole peak.",
@@ -183,12 +180,12 @@ export const constantDocs: Record<string, Record<string, string>> = {
     "EMERGENCY_BAND_START_BPS": "Price band of the closes the stop sends around oracle and mark.",
     "EMERGENCY_BAND_PER_HOUR_BPS": "How much the emergency price band widens each hour after the stop.",
     "EMERGENCY_PRICE_BAND_BPS": "Widest emergency price band.",
-    "ON_THE_SIDE": "Withdrawals a deposit or a withdrawal pays on the side, at most, before its own work (a withdrawal that sends its whole closing round in the call: 1); also what `processWithdrawal` pays when it goes on with a closing round. Their walks over 30 active assets and every perp dex leave room for about this many payments in 2.5M (measured in test/audit/M9_MarketsFitASmallBlock.t.sol, review 2: with 5 and 8 perp dexes a one-call round reached 2.56M).",
-    "MAX_PER_CALL": "`processWithdrawal` and `distribute` pay at most this many queued withdrawals per call (a deposit or a withdrawal at most ON_THE_SIDE): each payment is a USDC transfer (~50-70k gas with Circle's proxied token), and the call may also resolve a closing round (one read per order it sent) and send a closing chunk, all within a small block (knowledge W9).",
+    "ON_THE_SIDE": "Withdrawals a deposit or a withdrawal pays on the side, at most, before its own work (a withdrawal that sends a closing round in the call: 1); also what `processWithdrawal` pays when it sends a closing round. Their walks over 30 active assets and every perp dex leave room for about this many payments in 2.5M (measured in test/audit/M9_MarketsFitASmallBlock.t.sol, review 2: with 5 and 8 perp dexes a one-call round reached 2.56M).",
+    "MAX_PER_CALL": "`processWithdrawal` and `distribute` pay at most this many queued withdrawals per call (a deposit or a withdrawal at most ON_THE_SIDE): each payment is a USDC transfer (~50-70k gas with Circle's proxied token), within a small block (knowledge W9).",
     "PRUNE_FLOOR_BLOCKS": "Fewest blocks a market waits after its last opening order or cancel (or a HIP-3 dex after its last USDC move) before `prune`, whatever the platform's `coreCreditBlocks` (5-60). An order that lands after the prune fills into a position the walks do not read until someone calls `reactivate`. 30 small blocks are 30 s (W9), about seven times the longest action delay observed (~4 s, knowledge V7) against \"up to a few seconds\" (W5); pruning only saves gas, so waiting longer costs nothing.",
     "CANCEL_RELEASE_SECONDS": "`cancelOrder` releases a counted resting order (from `maxExposureBps` and its market's count) only once the order is at least PRUNE_FLOOR_BLOCKS blocks and this many seconds old. The order of a transaction's or neighbouring blocks' actions on HyperCore is not documented (knowledge W8) and a failed action is silent (W6): an earlier cancel can run before the order it cancels and find nothing, leaving the order resting. An earlier cancel is still sent, and the order stays counted until a cancel call past both floors.",
     "IN_FLIGHT_FLOOR_BLOCKS": "Fewest blocks a deposit sent to HyperCore counts as in flight (until HyperCore shows it), whatever the platform's `coreCreditBlocks`: 10 s at one small block a second, the default, about 25 times the measured credit delay (0.35-0.43 s, knowledge X2). Fixed per deposit when it is sent (`pendingToCoreUntil`), so a later change of the parameter cannot end its count early.",
-    "CLOSES_PER_CALL": "Strict mode: most orders (perp closes and token sales) one call of a withdrawal's closing round or of the stop sends; the call stops at the last, and also after looking at CoreOrders.MARKETS_PER_CALL markets (each costs its precompile reads, orders or not); the next call goes on with the rest. Every call must fit a small HyperEVM block (3M gas, knowledge W9) with room to spare: measured at the precompile and CoreWriter costs of W9 in test/audit/M9_MarketsFitASmallBlock.t.sol.",
+    "CLOSES_PER_CALL": "Strict mode: most orders (perp closes and token sales) one call of a closing round or of the stop sends; the call stops at the last, and also after looking at CoreOrders.MARKETS_PER_CALL markets (each costs its precompile reads, orders or not); the next call goes on with the rest. Every call must fit a small HyperEVM block (3M gas, knowledge W9) with room to spare: measured at the precompile and CoreWriter costs of W9 in test/audit/M9_MarketsFitASmallBlock.t.sol.",
     "MAX_ACTIVE": "Strict mode: most assets (perps and spot tokens together) the active set holds at once. Every deposit and withdrawal walks the active set, so this bounds them to a small block (measured in test/audit/M9_MarketsFitASmallBlock.t.sol); an order that would add one more reverts `TooManyOpen`, and `prune` frees a slot. Agent-mode vaults keep their own list caps instead.",
     "SPOT_ASSET_OFFSET": "Order asset ids: perps below 10000, spot pairs 10000 + spot index, HIP-3 perps from 100000.",
     "HIP3_ASSET_OFFSET": "HIP-3 perps have order asset ids 100000 + dex * 10000 + index.",
@@ -198,9 +195,7 @@ export const constantDocs: Record<string, Record<string, string>> = {
     "EMERGENCY_LEADER": "Emergency reason: the leader stopped the vault.",
     "EMERGENCY_DRAWDOWN": "Emergency reason: a drawdown past the limit held for PRICE_CONFIRM_DELAY.",
     "EMERGENCY_OVERDUE": "Emergency reason: a withdrawal stayed unpaid for WITHDRAWAL_GRACE.",
-    "EMERGENCY_KEY_MISUSE": "`recover` found money only the API key could have put there (Agent mode).",
-    "RESOLVED_UNFILLED": "`WithdrawalResolved.reason`: the closes did not fill (in full) within the withdrawer's band; the vault stopped before the withdrawal resolved.",
-    "RESOLVED_STOPPED": ""
+    "EMERGENCY_KEY_MISUSE": "`recover` found money only the API key could have put there (Agent mode)."
   },
   "OpenVaultQueue": {},
   "VaultFactory": {
@@ -228,7 +223,9 @@ export const constantDocs: Record<string, Record<string, string>> = {
     "MAX_MAX_TRADER_TTL": "",
     "MIN_CORE_CREDIT_BLOCKS": "Blocks an action or a USDC credit may take to show on HyperCore: at least 5 (5 s of small blocks, above the 0.35-0.43 s measured for a credit, X2, and \"a few seconds\" for actions, W5); at most 60 (a minute), since the same window delays every withdrawal after a deposit and every redeploy after a funds request. Default 10.",
     "MAX_CORE_CREDIT_BLOCKS": "",
-    "MAX_PLATFORM_TRADE_FEE_BPS": "Strict mode: highest platform fee on a market order's notional (0.1%), on top of Hyperliquid's own fees and in place of the builder fee API vaults pay (knowledge V10: at most 0.1% on perps there too). Default from the deploy (1 = 0.01%)."
+    "MAX_PLATFORM_TRADE_FEE_BPS": "Strict mode: highest platform fee on a market order's notional (0.1%), on top of Hyperliquid's own fees and in place of the builder fee API vaults pay (knowledge V10: at most 0.1% on perps there too). Default from the deploy (1 = 0.01%).",
+    "MIN_CLOSE_BPS": "Closing band of a market (`closeBps`, the default in `tunables`): the price band of a closing round's reduce-only IOCs on it and the slippage part of a withdrawal's fixed charge on its share of it. At least 10 bps (a close at the touch still fills on a liquid book); at most the emergency band's widest (5%). Default 50.",
+    "MAX_CLOSE_BPS": ""
   },
   "VaultAccountFactory": {
     "MAX_PLATFORM_ENTRY_FEE_BPS": "Highest platform fee on deposits into Hyperliquid vaults made through a depositor's account.",
