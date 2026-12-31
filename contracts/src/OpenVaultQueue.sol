@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: BUSL-1.1
 pragma solidity 0.8.28;
 
+import {CoreWriterLib} from "@hyper-evm-lib/src/CoreWriterLib.sol";
 import {PrecompileLib} from "@hyper-evm-lib/src/PrecompileLib.sol";
 
 import {CoreOrders} from "./libraries/CoreOrders.sol";
@@ -225,5 +226,29 @@ contract OpenVaultQueue is OpenVaultBase {
         }
         if (done) lastRoundBlock = uint64(block.number);
         emit ClosingRound(msg.sender, fraction, closed, done);
+    }
+
+    /// @dev See OpenVault.withdrawFromCore. (Here, not in OpenVaultOps, for the contract size limit: the queue
+    ///      module already holds the bridge code `_requestFunds` uses.)
+    /// @param usd Amount in perp USD units (6 decimals).
+    function withdrawFromCore(uint64 usd) external nonReentrant whenActivated {
+        if (msg.sender != leader) {
+            if (!emergency) revert NotLeader();
+            // Each transfer costs the vault HYPE on HyperCore: outsiders share the funds-request pace.
+            uint256 readyAt = lastFundsRequestAt + FUNDS_REQUEST_DELAY;
+            if (lastFundsRequestAt != 0 && block.timestamp < readyAt) revert NotReady(readyAt);
+            lastFundsRequestAt = uint64(block.timestamp);
+        }
+        if (usd == 0) revert ZeroAmount();
+        // No USDC leaves while a deposit is on its way in: HyperCore's value would fall under it and count it twice.
+        if (_settle()) revert NotReady(pendingToCoreUntil);
+        _bridgeUsdcToEvm(usd, usd);
+        emit CoreFundsRequested(msg.sender, usd);
+    }
+
+    /// @dev See OpenVault.moveUsdc. (Here, not in OpenVaultOps, for the contract size limit.)
+    function moveUsdc(uint64 usd, bool toPerp) external notEmergency whenActivated {
+        _onlyTrader();
+        CoreWriterLib.transferUsdClass(usd, toPerp);
     }
 }

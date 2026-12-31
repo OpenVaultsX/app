@@ -259,7 +259,7 @@ contract OpenVault is OpenVaultBase, IOpenVaultCore {
 
     /// @notice Moves USDC from the vault's perp account back to HyperEVM. Leader any time; anyone in an emergency.
     function withdrawFromCore(uint64) external {
-        _delegate(OPS);
+        _delegate(QUEUE);
     }
 
     /// @notice Sends HYPE to the vault's HyperCore account. Core -> EVM transfers pay gas in HYPE from that balance.
@@ -342,7 +342,7 @@ contract OpenVault is OpenVaultBase, IOpenVaultCore {
     /// @notice Moves USDC between the vault's perp and spot balances on HyperCore (spot orders pay from spot). The
     ///         leader or, in strict mode, the trading key.
     function moveUsdc(uint64, bool) external {
-        _delegate(OPS);
+        _delegate(QUEUE);
     }
 
     /// @notice Strict mode: moves `usd` USDC (6 decimals) from the main perp dex to HIP-3 dex `dex` (`toDex`), or back.

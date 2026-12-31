@@ -1689,9 +1689,11 @@ campaigns pass (32 runs each); eight ci seeds, each from a clean `cache/invarian
 campaign, 0 for the strict one). Two earlier seed rounds found handler rules, not contract faults: the strict end
 check and done rule read `lockedShares` after a stop (the records stay); both handlers flagged a remainder closed for
 nothing; the Agent overdue mirror used `queueNeed`; the strict due-round check judged the queue after the payments.
-Sizes (runtime bytes): OpenVault 23,625; OpenVaultOps 24,582 (994 B headroom); OpenVaultQueue 22,463; OpenVaultHolders
-22,587; OpenVaultStop 22,792; VaultFactory 17,026; CoreOrders 12,954; CoreValuation 14,899; VaultMath 3,036. `src`
-lines 6,242 → 6,314. `forge fmt --check` clean; `contracts:sync`, tsc, vitest (743), eslint, prettier, design:check,
+Sizes (`forge build --sizes`, runtime bytes / margin to EIP-170): OpenVault 23,717 / 859; OpenVaultOps 23,708 / 868;
+OpenVaultQueue 23,076 / 1,500; OpenVaultHolders 22,587 / 1,989; OpenVaultStop 22,792 / 1,784; VaultFactory 17,026;
+CoreOrders 12,954; CoreValuation 14,899; VaultMath 3,036. (`withdrawFromCore` and `moveUsdc` moved from OpenVaultOps
+to OpenVaultQueue, which already holds the bridge code: Ops had gone 6 B over the limit; every module keeps at least
+600 B.) `src` lines 6,242 → 6,316. `forge fmt --check` clean; `contracts:sync`, tsc, vitest (743), eslint, prettier, design:check,
 `next build --webpack` clean; the privacy scan of the branch diff against origin/bot/review12-fixes finds no keys or
 local paths (the allowlist JSONs it lists are the earlier commits' public factory addresses).
 

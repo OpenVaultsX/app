@@ -45,23 +45,6 @@ contract OpenVaultOps is OpenVaultBase {
         if (_deployIdle(_coreValue(), queueNeed) == 0) revert ZeroAmount();
     }
 
-    /// @dev See OpenVault.withdrawFromCore.
-    /// @param usd Amount in perp USD units (6 decimals).
-    function withdrawFromCore(uint64 usd) external nonReentrant whenActivated {
-        if (msg.sender != leader) {
-            if (!emergency) revert NotLeader();
-            // Each transfer costs the vault HYPE on HyperCore: outsiders share the funds-request pace.
-            uint256 readyAt = lastFundsRequestAt + FUNDS_REQUEST_DELAY;
-            if (lastFundsRequestAt != 0 && block.timestamp < readyAt) revert NotReady(readyAt);
-            lastFundsRequestAt = uint64(block.timestamp);
-        }
-        if (usd == 0) revert ZeroAmount();
-        // No USDC leaves while a deposit is on its way in: HyperCore's value would fall under it and count it twice.
-        if (_settle()) revert NotReady(pendingToCoreUntil);
-        _bridgeUsdcToEvm(usd, usd);
-        emit CoreFundsRequested(msg.sender, usd);
-    }
-
     /// @dev See OpenVault.fundCoreGas.
     function fundCoreGas() external payable {
         if (msg.value == 0) revert ZeroAmount();
@@ -329,11 +312,5 @@ contract OpenVaultOps is OpenVaultBase {
         (uint32 from, uint32 to) = toDex ? (uint32(0), dex) : (dex, uint32(0));
         CoreWriterLib.sendAsset(address(this), address(0), from, to, USDC_TOKEN, usd * 100);
         emit DexUsdcMoved(dex, usd, toDex);
-    }
-
-    /// @dev See OpenVault.moveUsdc.
-    function moveUsdc(uint64 usd, bool toPerp) external notEmergency whenActivated {
-        _onlyTrader();
-        CoreWriterLib.transferUsdClass(usd, toPerp);
     }
 }

@@ -22,7 +22,7 @@ The contracts are tested with Foundry against a simulator of HyperCore: unit tes
 | `invariant_accountMoneyIsConserved` | — | `test/invariant/VaultAccountInvariants.t.sol:244` |
 | `invariant_onlyOwnerGetsPaid` | — | `test/invariant/VaultAccountInvariants.t.sol:255` |
 | `invariant_lockIsRespected` | — | `test/invariant/VaultAccountInvariants.t.sol:261` |
-| `invariant_vaultRules` | — | `test/invariant/VaultInvariants.t.sol:1433` |
+| `invariant_vaultRules` | — | `test/invariant/VaultInvariants.t.sol:1441` |
 
 ## Run them
 
