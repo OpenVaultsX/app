@@ -1,8 +1,8 @@
 /**
  * The next call that moves a withdrawal on, worked out from the contract's own state (never from local memory), so a
- * closed tab resumes where the chain is. A withdrawal is a fixed claim (OpenVault.withdraw burns the shares and fixes
- * the USDC owed); it is paid in request order by any call that finds HyperEVM holding the USDC for it and every
- * withdrawal before it (cumAssets − cumPaid ≤ payout cash). While the vault is short, processWithdrawal sends a closing
+ * closed tab resumes where the chain is. A withdrawal's shares wait locked in the queue (OpenVault.withdraw) and are
+ * paid, at the price of the moment, in request order by any call that finds HyperEVM holding the USDC for it and
+ * every withdrawal before it (needThrough ≤ payout cash). While the vault is short, processWithdrawal sends a closing
  * round (reduce-only orders for the fraction of every position the shortfall is of what closing everything would free;
  * a public vault at most CLOSES_PER_CALL per call, the next call goes on with the rest), asks HyperCore for the USDC
  * (which lands a block or two later) and pays what it can. Rounds go out at most once per credit window
@@ -18,8 +18,8 @@ export type WithdrawalProgress = {
   paid: boolean;
   /** Unix seconds. */
   requestedAt: number;
-  /** USDC owed to this and every earlier withdrawal (6 decimals). */
-  cumAssets: bigint;
+  /** USDC this and every earlier withdrawal need at today's unit price (quotes.needThrough, 6 decimals). */
+  needThrough: bigint;
 };
 
 export type WithdrawStep =
@@ -42,9 +42,8 @@ export function nextWithdrawStep(input: {
   /** Chain time, unix seconds (useNow), and the latest block number. */
   now: number;
   block: bigint;
-  /** USDC on HyperEVM that can pay withdrawals (payoutCash) and the vault's cumPaid. */
+  /** USDC on HyperEVM that can pay withdrawals (payoutCash). */
   cash: bigint;
-  cumPaid: bigint;
   /** When the page last sent a call for this withdrawal (0: never, e.g. after a reload). */
   lastSent: number;
   /** VaultFactory.tunables().coreCreditBlocks: a round's orders have landed this many blocks after it went out;
@@ -60,7 +59,7 @@ export function nextWithdrawStep(input: {
   // The withdraw call itself counts as the first call: it sent what fit and asked HyperCore for the rest.
   const last = Math.max(input.lastSent, w.requestedAt);
   const gapEnd = last + STEP_GAP_S;
-  if (input.cash >= w.cumAssets - input.cumPaid) {
+  if (input.cash >= w.needThrough) {
     if (now < gapEnd) return { kind: 'wait', reason: 'landing', until: gapEnd };
     return { kind: 'send', reason: 'pay', key: `${w.id}:pay:${input.cash}` };
   }

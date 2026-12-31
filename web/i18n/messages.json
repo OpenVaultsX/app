@@ -805,7 +805,10 @@
     },
     "Withdrawals": {
       "title": "Withdrawals",
-      "explain": "A withdrawal’s amount is fixed in its own transaction; it is paid at the lower of the price at the request and at payment, less the same charge. Payments go in request order as soon as the USDC is on HyperEVM, often at once; while the vault is short, each Process closes what is missing. Anyone can press Process to move it forward.",
+      "explain": "A withdrawal locks its shares in the queue; they are paid in request order at the share price of the moment they are paid, less the closing charge fixed when it was made, as soon as the USDC is on HyperEVM, often at once. While the vault is short, each Process closes what is missing. Anyone can press Process to move it forward.",
+      "queued": "{shares} shares waiting",
+      "ahead": "{count} ahead",
+      "paidSoFar": "{amount} paid so far",
       "none": "No unpaid withdrawals.",
       "you": "You",
       "paid": "Paid",
@@ -814,7 +817,8 @@
       "state": {
         "covered": "Ready: the vault holds the USDC, Process pays it",
         "transit": "On its way from Hyperliquid, lands in about a block",
-        "gas": "Waiting for gas: the vault has no HYPE to send the USDC back"
+        "gas": "Waiting for gas: the vault has no HYPE to send the USDC back",
+        "stopped": "Vault stopped: paid with the distribution, as every holder's shares"
       },
       "stopConfirm": {
         "title": "Stop this vault?",
@@ -3058,7 +3062,8 @@
         "heldClaim": "Receive it",
         "hold": "You hold {value}",
         "amountLabel": "Amount to withdraw in USD",
-        "receive": "Arrives in your wallet",
+        "receive": "Arrives in your wallet, at today’s price",
+        "restLater": "If cash is not available at once, the rest is paid at the price when it is.",
         "shares": "Shares burned",
         "price": "Share price",
         "priceHint": "The withdrawal side of the contract's quote: in a public vault, held perps valued at the side worse for someone leaving; an API vault quotes its share price. The amount is fixed when you sign; the withdrawal reverts if it would pay more than 0.5% less than shown.",
@@ -3079,7 +3084,7 @@
       },
       "flow": {
         "title": "Withdrawals in progress",
-        "burned": "Shares burned, amount fixed",
+        "burned": "Shares locked in the queue",
         "roundProgress": "Closing what the vault is short of: {sent} of {total} markets sent, {calls} more calls",
         "roundLabel": "Closes sent",
         "roundText": "{sent} of {total} markets sent",
@@ -3088,6 +3093,7 @@
         "paid": "paid",
         "unpaid": "waiting",
         "done": "Finished.",
+        "stopped": "Nothing to send here: the distribution pays these shares.",
         "waitLanding": "Waiting for the last call to land on Hyperliquid.",
         "waitCredit": "Waiting for the last closes to land on Hyperliquid, about {secs} s.",
         "pay": "Next: the USDC is ready to be paid.",
@@ -3110,10 +3116,11 @@
       },
       "pay": {
         "paid": "Paid to your wallet.",
+        "stopped": "The vault is stopped. The shares still waiting are paid with the distribution, the same amount per share as every holder's.",
         "covered": "Ready to pay: the vault holds the USDC on HyperEVM. The next call pays it.",
         "transit": "On its way: the vault closes what it is short of and asks Hyperliquid for the USDC, which lands a block later. Then any call pays it.",
         "gas": "Waiting for gas: the vault's Hyperliquid account has no HYPE to send the USDC back.",
-        "fixed": "{amount} was fixed in USDC when you asked. You are paid the lower of it and your shares at the share price when the payment goes out, less the same charge.",
+        "waiting": "{shares} shares wait in the queue and are paid at the share price of the moment they are paid, less the closing charge fixed when you asked. {paid} paid so far.",
         "gasWhy": "Sending USDC from Hyperliquid to HyperEVM costs a little HYPE, paid from the vault's own account there. It has none left, so your USDC stays until someone adds HYPE. Anyone can; here it takes two wallet prompts.",
         "finish": "Add {amount} HYPE and finish",
         "noHype": "Your wallet has no HYPE on HyperEVM to pay the {amount} HYPE. Get some first, or anyone else with HYPE can add it from this page.",

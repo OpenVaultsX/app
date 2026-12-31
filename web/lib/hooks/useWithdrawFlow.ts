@@ -17,12 +17,18 @@ import { useWithdrawals, type WithdrawalRow } from '@/lib/hooks/useWithdrawals';
 import { spotAsset } from '@/lib/types/market';
 import { sameAddress } from '@/lib/utils/address';
 import { GAS_TOPUP_HYPE } from '@/lib/vaults/leader';
+import { valueOf } from '@/lib/vaults/math';
+import { needThrough } from '@/lib/vaults/quotes';
 import { addGasAndFinish, type PayState } from '@/lib/vaults/unpaid';
 import { nextWithdrawStep, roundCalls, type WithdrawStep } from '@/lib/vaults/withdrawSteps';
 
 export type WithdrawItem = {
   row: WithdrawalRow;
   step: WithdrawStep;
+  /** The vault is stopped: the shares still waiting are paid with the distribution, as every holder's. */
+  stopped: boolean;
+  /** What the shares still waiting would be paid at today's unit price (USDC): an estimate, paid at the price when paid. */
+  estimate: bigint;
   /** What its payment waits for (lib/vaults/unpaid): paid, covered by the vault's free USDC, gas, or in transit. */
   pay: PayState;
   /** A public vault's closing round is partly out: each call sends its next chunk. */
@@ -90,6 +96,14 @@ export function useWithdrawFlow(vault: Address, nextWithdrawalId: bigint | undef
     query: { enabled: live, refetchInterval: 3_000 },
   });
   const block = useBlockNumber({ chainId: chain.id, query: { enabled: live, refetchInterval: 2_000 } });
+  // After the emergency stop the queue pays nothing: the distribution pays the locked shares as their holders'.
+  const emergency = useReadContract({
+    address: vault,
+    abi: openVaultAbi,
+    functionName: 'emergency',
+    query: { enabled: live, refetchInterval: 5_000 },
+  });
+  const stopped = emergency.data === true;
 
   // The markets a strict round walks: the active perps and the tracked tokens (spot tokens as 10000 + spot index).
   const active = useReadContract({
@@ -111,12 +125,12 @@ export function useWithdrawFlow(vault: Address, nextWithdrawalId: bigint | undef
     return perps.length + spots.length;
   }, [active.data, lists.data]);
 
-  // The vault's free USDC, its cumPaid, its HyperCore gas and the wallet's HYPE: what each payment waits for.
+  // The vault's free USDC, its exit price, its HyperCore gas and the wallet's HYPE: what each payment waits for.
   const pay = usePayState(vault, live);
-  const { cash, cumPaid, stateOf } = pay;
+  const { cash, pOut, stateOf } = pay;
 
   const items = useMemo<WithdrawItem[]>(() => {
-    if (cumPaid === undefined || !tunables) return [];
+    if (pOut === undefined || !tunables) return [];
     const [fraction, perpsWalked, spotsWalked] = round.data ?? [0n, 0, 0];
     const roundOpen = fraction !== 0n;
     return open
@@ -124,23 +138,27 @@ export function useWithdrawFlow(vault: Address, nextWithdrawalId: bigint | undef
       .reverse()
       .map((row) => {
         const key = row.id.toString();
-        const step = nextWithdrawStep({
-          withdrawal: row,
-          now,
-          block: block.data ?? 0n,
-          cash,
-          cumPaid,
-          lastSent: lastSent.current.get(key) ?? 0,
-          creditBlocks: tunables.coreCreditBlocks,
-          lastRoundBlock: lastRound.data ?? 0n,
-          roundOpen,
-        });
+        const need = needThrough(rows, row.id, pOut);
+        const step: WithdrawStep = stopped
+          ? { kind: 'done' }
+          : nextWithdrawStep({
+              withdrawal: { ...row, needThrough: need },
+              now,
+              block: block.data ?? 0n,
+              cash,
+              lastSent: lastSent.current.get(key) ?? 0,
+              creditBlocks: tunables.coreCreditBlocks,
+              lastRoundBlock: lastRound.data ?? 0n,
+              roundOpen,
+            });
         const sent = roundOpen ? perpsWalked + spotsWalked : null;
         const calls = sent !== null ? roundCalls({ assets: total, sent, perCall: PER_CALL }) : null;
         return {
           row,
           step,
-          pay: stateOf(row) ?? 'transit',
+          stopped,
+          estimate: valueOf(row.unpaid, pOut > row.charge ? pOut - row.charge : 0n),
+          pay: stateOf(row, need) ?? 'transit',
           roundOpen,
           sent,
           total: roundOpen ? total : null,
@@ -149,7 +167,7 @@ export function useWithdrawFlow(vault: Address, nextWithdrawalId: bigint | undef
           auto: auto.has(key),
         };
       });
-  }, [open, rows, now, block.data, cash, cumPaid, stateOf, tunables, round.data, lastRound.data, total, auto]);
+  }, [open, rows, now, block.data, cash, pOut, stateOf, tunables, round.data, lastRound.data, total, auto, stopped]);
 
   const send = useCallback(
     async (item: WithdrawItem) => {

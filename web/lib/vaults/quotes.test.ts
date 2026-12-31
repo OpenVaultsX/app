@@ -33,8 +33,8 @@ describe('closeMarketsFor', () => {
 
 describe('withdrawalStage', () => {
   it('is ready once HyperEVM holds the USDC for it and every withdrawal before it, coming until then', () => {
-    expect(withdrawalStage({ cash: 0n, owedThrough: 100n })).toBe('coming');
-    expect(withdrawalStage({ cash: 99n, owedThrough: 100n })).toBe('coming');
-    expect(withdrawalStage({ cash: 100n, owedThrough: 100n })).toBe('ready');
+    expect(withdrawalStage({ cash: 0n, needThrough: 100n })).toBe('coming');
+    expect(withdrawalStage({ cash: 99n, needThrough: 100n })).toBe('coming');
+    expect(withdrawalStage({ cash: 100n, needThrough: 100n })).toBe('ready');
   });
 });

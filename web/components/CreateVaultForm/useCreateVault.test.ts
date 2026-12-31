@@ -157,7 +157,7 @@ function look(to: Hex, data: Hex): Hex {
   if (functionName === 'name') return encodeAbiParameters([{ type: 'string' }], [vault!.name]);
   if (functionName === 'state') {
     const { leader, mode = TradingMode.Strict, agent = zeroAddress } = vault!;
-    const none = { emergency: false, totalSupply: 0n, checkpointPrice: 0n, checkpointAt: 0n, totalOwed: 0n };
+    const none = { emergency: false, totalSupply: 0n, checkpointPrice: 0n, checkpointAt: 0n, lockedShares: 0n };
     const result = { ...none, leader, mode, agent, activated: isActivated, idleAssets: 0n };
     return encodeFunctionResult({
       abi: openVaultAbi,

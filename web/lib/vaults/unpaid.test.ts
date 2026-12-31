@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { gasState } from './leader';
 import { addGasAndFinish, payState, walletCoversTopUp } from './unpaid';
 
-const owed = { paid: false, cumAssets: 1_500_000_000n, cumPaid: 1_000_000_000n };
+const owed = { paid: false, needThrough: 500_000_000n };
 
 describe('payState', () => {
   it('is paid whatever else the vault holds', () => {

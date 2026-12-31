@@ -48,11 +48,11 @@ const ceilDiv = (a: bigint, b: bigint) => a / b + (a % b === 0n ? 0n : 1n);
                     One asset function, one price
 //////////////////////////////////////////////////////////////*/
 
-/** What the one asset function reads (VaultMath.Assets): E, R, O, T, C (signed), U, G⁺, G⁻ and the share supply. */
+/** What the one asset function reads (VaultMath.Assets): E, R, T, C (signed), U, G⁺, G⁻ and the share supply (the
+ *  shares in the withdrawal queue are in it: they own their part of the account until paid). */
 export type Assets = {
   evm: bigint;
   reserved: bigint;
-  owed: bigint;
   transit: bigint;
   core: bigint;
   unsellable: bigint;
@@ -61,9 +61,9 @@ export type Assets = {
   supply: bigint;
 };
 
-/** A = E − R − O + T + C: what the shares are worth at the mark (signed). */
+/** A = E − R + T + C: what the shares are worth at the mark (signed). */
 export function assets(a: Assets): bigint {
-  return a.evm - a.reserved - a.owed + a.transit + a.core;
+  return a.evm - a.reserved + a.transit + a.core;
 }
 
 /** A − G⁻ − U: what a leaver's shares are worth; 0 when nothing is left at that side. */
@@ -144,42 +144,39 @@ export function referralSplit(
   return [toReferrer, platform - toReferrer, fee - platform];
 }
 
-/** A withdrawal burning `burned` shares at exit price `pOut` whose share of the positions and balances is the slices
- *  `notionals` (USDC, 6 decimals; one per market), each market with its closing band `bands` (bps): `gross`, what the
- *  shares are worth; `notional`, the slices together; `charge`, the fixed closing charge, the sum over the slices of
- *  (the market's closing band + the platform's taker fee + the vault's close fee) × the slice, at most `gross`, kept by
- *  the vault; `paid`, what the withdrawal is owed. Swing pricing: the charge is paid whether or not an order goes out. */
-export function exit(
-  burned: bigint,
-  pOut: bigint,
+/** The closing charge of the whole account (VaultMath.closingCharge): over the positions and balances `notionals`
+ *  (USDC, 6 decimals; one per market), each with its closing band `bands` (bps), the sum of (band + the platform's
+ *  taker fee + the vault's close fee) × the notional; and the notional together. */
+export function closingCharge(
   notionals: readonly bigint[],
   bands: readonly bigint[],
   takerBps: bigint,
   closeBps: bigint,
-): readonly [gross: bigint, notional: bigint, charge: bigint, paid: bigint] {
-  const gross = valueOf(burned, pOut);
+): readonly [notional: bigint, charge: bigint] {
   let notional = 0n;
   let charge = 0n;
   notionals.forEach((n, i) => {
     notional += n;
     charge += (n * (bands[i] + takerBps + closeBps)) / BPS;
   });
-  charge = min(charge, gross);
-  return [gross, notional, charge, gross - charge];
+  return [notional, charge];
 }
 
-/** `VaultMath.payout`: pay a withdrawal its fixed amount, whatever the price now (after a stop; Constants.FIXED_AMOUNT). */
-export const FIXED_AMOUNT = 2n ** 256n - 1n;
+/** The unit price a withdrawal is paid at (USDC per share, 18 decimals): the exit price (`exit` over `supply`) less
+ *  the closing charge per share (`charge`, the whole account's, over `supply`); 0 when the charge is more than the
+ *  shares are worth. Also that charge per share (VaultMath.unitPrice). */
+export function unitPrice(exit: bigint, supply: bigint, charge: bigint): readonly [unit: bigint, perShare: bigint] {
+  const pOut = price(exit, supply);
+  const perShare = price(charge, supply);
+  return [pOut > perShare ? pOut - perShare : 0n, perShare];
+}
 
-/** What a withdrawal owed `owed` (fixed at its request: `shares` at the exit price then, less `charge`) is paid at share
- *  price `price_` now: the lesser of that and the same shares at `price_` less the same charge (nothing when the charge
- *  is more than they are worth). The leaver bears a fall of the price between the request and the payment as a holder
- *  would and gets no more than the fixed amount when it rises (review 14, R14-4). `price_` FIXED_AMOUNT: the fixed
- *  amount. */
-export function payout(owed: bigint, shares: bigint, charge: bigint, price_: bigint): bigint {
-  if (price_ === FIXED_AMOUNT) return owed;
-  const worth = valueOf(shares, price_);
-  return min(owed, worth > charge ? worth - charge : 0n);
+/** Shares a payment of `cash` USDC covers at unit price `unit` (0 when `unit` is 0): all `unpaid` when they are worth
+ *  no more than the cash, else as many as the cash buys, rounded down (VaultMath.payableShares). */
+export function payableShares(unpaid: bigint, cash: bigint, unit: bigint): bigint {
+  if (unit === 0n) return 0n;
+  if (valueOf(unpaid, unit) <= cash) return unpaid;
+  return mulDiv(cash, PRICE_SCALE, unit);
 }
 
 /** One, as the fraction of every position a closing round closes (Constants.FRACTION_ONE). */
@@ -388,12 +385,14 @@ export type ChargeSlice = {
 };
 
 /**
- * What a withdrawal of `shares` pays, as OpenVaultQueue._quote: the performance fee's shares first, the rest burned
- * at `price` (the leaver's side of quotePrices), less the fixed closing charge on the burned shares' share of every
- * position and balance: per market, (its closing band + the platform's taker fee + the vault's close fee) on that
- * slice, at most the gross (swing pricing: paid whether or not an order goes out; the vault keeps it). Amounts in
- * USDC (6 decimals); prices 18 decimals per share. A public vault's contract sizes each perp slice in whole size
- * units, so its notional can differ from this one by a size step.
+ * What a withdrawal of `shares` would be paid now, as OpenVaultQueue pays the queue: at the unit price of the call,
+ * the exit price (the leaver's side of quotePrices) less the closing charge per share (per market, its closing band +
+ * the platform's taker fee + the vault's close fee on the whole position or balance, over the supply; fixed for the
+ * request at its making, `Withdrawal.charge`; swing pricing: paid whether or not an order goes out, the vault keeps
+ * it), with the performance fee's shares (the gain above the entry price) moved to the leader first. The shares wait
+ * locked until the USDC is there and are paid at the price of that moment, so this is an estimate at today's price.
+ * Amounts in USDC (6 decimals); prices 18 decimals per share. A public vault's contract sizes each perp at its mark
+ * in whole size units, so the notionals can differ from these by a size step.
  */
 export function withdrawQuote(input: {
   shares: bigint;
@@ -412,29 +411,33 @@ export function withdrawQuote(input: {
   const { price: pOut, supply } = input;
   const feeShares = performanceFeeShares(input);
   const burned = input.shares - feeShares;
+  // The whole account's charge per market, and the withdrawer's part of it (their shares over the supply).
   const slices: ChargeSlice[] = input.markets.map((m) => {
     const notional = supply > 0n ? mulDiv(m.notional, burned, supply) : 0n;
     const k = BigInt(m.closeBps + input.takerFeeBps + input.closeFeeBps);
     return { label: m.label, notional, closeBps: m.closeBps, charge: (notional * k) / BPS };
   });
-  const [gross, closedNotional, closeCharge, assets] = exit(
-    burned,
-    pOut,
-    slices.map((x) => x.notional),
-    slices.map((x) => BigInt(x.closeBps)),
+  const [, charge] = closingCharge(
+    input.markets.map((m) => m.notional),
+    input.markets.map((m) => BigInt(m.closeBps)),
     BigInt(input.takerFeeBps),
     BigInt(input.closeFeeBps),
   );
+  const [unit, chargePerShare] = supply > 0n ? unitPrice(valueOf(supply, pOut), supply, charge) : [0n, 0n];
+  const gross = valueOf(burned, pOut);
   return {
     gross,
     feeShares,
     performanceFee: valueOf(feeShares, pOut),
     /** Its share of every position and balance, what the closing charge is on. */
-    closedNotional,
-    /** The charge per market (the total is capped at the gross: `closeCharge`). */
+    closedNotional: slices.reduce((sum, x) => sum + x.notional, 0n),
+    /** The charge per market, the charge per share the request fixes (18 decimals) and the charge on the shares. */
     slices,
-    closeCharge,
-    assets,
+    chargePerShare,
+    closeCharge: valueOf(burned, chargePerShare),
+    /** The unit price now and what the shares would be paid at it (an estimate: paid at the price when paid). */
+    unit,
+    assets: valueOf(burned, unit),
   };
 }
 

@@ -27,7 +27,7 @@ import { deployments, openVaultAbi, localCoreAbi, vaultFactoryAbi } from '@/lib/
 import { localAccountView } from '@/lib/hyperliquid/localAccount';
 import { parseVaultDetails, vaultDetailContracts } from '@/lib/vaults/details';
 import { depositQuote, leaderWithdrawCap, pastDrawdownLimit, sharesValue } from '@/lib/vaults/math';
-import { depositCapFor, payoutCash, withdrawalStage, withdrawQuoteFor } from '@/lib/vaults/quotes';
+import { depositCapFor, needThrough, payoutCash, withdrawalStage, withdrawQuoteFor } from '@/lib/vaults/quotes';
 
 const RPC = process.env.RPC_URL ?? 'http://127.0.0.1:8545';
 const dep = deployments[31337];
@@ -269,12 +269,11 @@ describe('withdrawals', () => {
       takerFeeBps: t.takerFeeBps,
     });
     const receipt = await send('alice', vault, openVaultAbi, 'withdraw', [shares, 0n, markets]);
-    const made = events(receipt.logs, vault).find((e) => e.eventName === 'Withdrawn')?.args as {
+    const made = events(receipt.logs, vault).find((e) => e.eventName === 'Withdrawn')?.args as unknown as {
       id: bigint;
       shares: bigint;
-      assets: bigint;
-      closeFee: bigint;
-      closeNotional: bigint;
+      unitPrice: bigint;
+      charge: bigint;
     };
     return { quote, made };
   }
@@ -282,16 +281,18 @@ describe('withdrawals', () => {
   /** What the page shows for withdrawal `id` now, and whether one more processWithdrawal (listing `markets`, the
    *  open perps of an API vault) pays it (on a copy). */
   async function stageAndOutcome(vault: Address, id: bigint, markets: number[] = []) {
-    const row = await vaultRead<{ paid: boolean; cumAssets: bigint }>(vault, 'withdrawal', [id]);
+    const row = await vaultRead<{ shares: bigint; paidShares: bigint; charge: bigint }>(vault, 'withdrawal', [id]);
     const cash = payoutCash(
       await pub.readContract({ address: USDC, abi: usdc, functionName: 'balanceOf', args: [vault] }),
       await vaultRead<bigint>(vault, 'totalUnclaimed'),
     );
-    const owedThrough = row.cumAssets - (await vaultRead<bigint>(vault, 'cumPaid'));
-    const stage = withdrawalStage({ cash, owedThrough });
+    const pOut = (await vaultRead<readonly [bigint, bigint]>(vault, 'quotePrices'))[1];
+    const need = needThrough([{ id, unpaid: row.shares - row.paidShares, charge: row.charge }], id, pOut);
+    const stage = withdrawalStage({ cash, needThrough: need });
     const snapshot = await pub.request({ method: 'evm_snapshot' as never });
     await send('bob', vault, openVaultAbi, 'processWithdrawal', [id, markets]);
-    const paid = (await vaultRead<{ paid: boolean }>(vault, 'withdrawal', [id])).paid;
+    const after = await vaultRead<{ shares: bigint; paidShares: bigint }>(vault, 'withdrawal', [id]);
+    const paid = after.paidShares === after.shares;
     await pub.request({ method: 'evm_revert' as never, params: [snapshot] as never });
     return { stage, paid };
   }
@@ -304,8 +305,8 @@ describe('withdrawals', () => {
 
     const shares = (await vaultRead<bigint>(vault, 'balanceOf', [acct.alice.address])) / 20n;
     const { quote, made } = await quoteAndWithdraw(vault, shares, []);
-    expect(made.closeNotional).toBe(quote.closedNotional);
-    expect(made.assets).toBe(quote.assets);
+    expect(made.unitPrice).toBe(quote.unit);
+    expect(made.charge).toBe(quote.chargePerShare);
 
     // Its USDC is on HyperCore: the page says it is on its way, and a call now would not pay it yet.
     const before = await stageAndOutcome(vault, made.id);
@@ -326,8 +327,8 @@ describe('withdrawals', () => {
     const shares = (await vaultRead<bigint>(vault, 'balanceOf', [acct.alice.address])) / 20n;
     const { quote, made } = await quoteAndWithdraw(vault, shares, []);
     expect(quote.performanceFee).toBeGreaterThan(0n);
-    expect(made.assets).toBe(quote.assets);
-    expect(made.shares).toBe(shares - quote.feeShares);
+    expect(made.unitPrice).toBe(quote.unit);
+    expect(made.shares).toBe(shares);
   });
 
   it('strict mode: one setTrader, then the key places orders with no leader signature, and can do nothing else', async () => {
@@ -381,10 +382,9 @@ describe('withdrawals', () => {
 
     const shares = (await vaultRead<bigint>(vault, 'balanceOf', [acct.alice.address])) / 4n;
     const { quote, made } = await quoteAndWithdraw(vault, shares, [BTC]);
-    expect(made.closeNotional).toBe(quote.closedNotional);
-    expect(made.closeFee).toBe(quote.closeCharge);
-    expect(made.assets).toBe(quote.assets);
-    const { stage, paid } = await stageAndOutcome(vault, made.id);
+    expect(made.charge).toBe(quote.chargePerShare);
+    expect(made.unitPrice).toBe(quote.unit);
+    const { stage, paid } = await stageAndOutcome(vault, made.id, [BTC]);
     expect(stage === 'ready').toBe(paid);
   });
 
@@ -397,8 +397,7 @@ describe('withdrawals', () => {
 
     for (const i of [0, 1]) {
       const { quote, made } = await quoteAndWithdraw(vault, (balance * 7n) / 100n, [BTC]); // ~6% of the vault
-      expect(made.closeNotional, `withdrawal ${i}`).toBe(quote.closedNotional);
-      expect(made.closeFee, `withdrawal ${i}`).toBe(quote.closeCharge);
+      expect(made.charge, `withdrawal ${i}`).toBe(quote.chargePerShare);
       await mine(2);
     }
   });

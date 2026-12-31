@@ -5,14 +5,13 @@ import { ASK_AGAIN_S, nextWithdrawStep, roundCalls, STEP_GAP_S, type WithdrawalP
 const usd = (v: number) => BigInt(Math.round(v * 1e6));
 const T = 1_000_000;
 const B = 5_000n;
-const base: WithdrawalProgress = { id: 7n, paid: false, requestedAt: T, cumAssets: usd(500) };
+const base: WithdrawalProgress = { id: 7n, paid: false, requestedAt: T, needThrough: usd(500) };
 const step = (over: Partial<Parameters<typeof nextWithdrawStep>[0]>) =>
   nextWithdrawStep({
     withdrawal: base,
     now: T + 10,
     block: B + 20n,
     cash: 0n,
-    cumPaid: 0n,
     lastSent: 0,
     creditBlocks: 10,
     lastRoundBlock: B,
@@ -26,8 +25,11 @@ describe('nextWithdrawStep', () => {
   });
 
   it('pays when HyperEVM holds the USDC for it and every withdrawal before it', () => {
-    expect(step({ cash: usd(300), cumPaid: usd(200) })).toMatchObject({ kind: 'send', reason: 'pay' });
-    expect(step({ cash: usd(299), cumPaid: usd(200) }).kind).not.toBe('done');
+    expect(step({ cash: usd(300), withdrawal: { ...base, needThrough: usd(300) } })).toMatchObject({
+      kind: 'send',
+      reason: 'pay',
+    });
+    expect(step({ cash: usd(299), withdrawal: { ...base, needThrough: usd(300) } }).kind).not.toBe('done');
   });
 
   it('leaves a gap after the last call and the withdraw call itself', () => {

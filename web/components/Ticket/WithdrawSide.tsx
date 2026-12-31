@@ -247,6 +247,7 @@ const WithdrawSide: React.FC<Props> = ({ vault, details, position, user, price, 
         <div className={styles.rl}>
           <span>{t('wd.receive')}</span>
           <b>{wanted > 0n ? formatUsd(assets) : '—'}</b>
+          <small>{t('wd.restLater')}</small>
         </div>
         <dl className={styles.kv}>
           <dt>{t('wd.shares')}</dt>

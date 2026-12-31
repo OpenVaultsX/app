@@ -75,8 +75,10 @@ describe('withdrawQuote', () => {
 
   it('never charges more than the withdrawal is worth', () => {
     const q = withdrawQuote({ ...base, markets: [hype(usd(10_000_000), 500)] });
-    expect(q.closeCharge).toBe(q.gross);
+    // The charge per share is more than the share is worth: the unit price floors at 0, nothing is paid for it.
+    expect(q.unit).toBe(0n);
     expect(q.assets).toBe(0n);
+    expect(q.closeCharge).toBeGreaterThan(q.gross);
   });
 
   it('sizes the slices on the shares burned, after the performance fee', () => {

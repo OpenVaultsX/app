@@ -19,6 +19,8 @@ export const sharedConstants = {
   MIN_CLOSE_BPS: 10n,
   MAX_CLOSE_BPS: 500n,
   FRACTION_ONE: 1000000000000000000n,
+  ROUND_BUFFER_BPS: 50n,
+  MIN_FUNDS_REQUEST_USD: 1000000n,
   MAX_WITHDRAW_MARKETS: 10n,
   DRAWDOWN_PEAK_CAP_BPS: 9000n,
   EMERGENCY_BAND_START_BPS: 50n,
@@ -40,6 +42,8 @@ export const vaultConstants = {
   DUST_USD: 10000000n,
   MAX_WITHDRAW_MARKETS: 10n,
   FRACTION_ONE: 1000000000000000000n,
+  ROUND_BUFFER_BPS: 50n,
+  MIN_FUNDS_REQUEST_USD: 1000000n,
   FUNDS_REQUEST_DELAY: 10n,
   DRAWDOWN_WINDOW: 86400n,
   DRAWDOWN_PEAK_CAP_BPS: 9000n,
@@ -146,14 +150,14 @@ export const valuationConstants = {
 
 /** What creating a vault costs in gas, by kind, fitted to the simulator (contracts/gas/creation.json). */
 export const creationGas = {
-  vault: 1095514n,
+  vault: 1095562n,
   perp: 39180n,
   spot: 89139n,
   hip3: 30101n,
   dex: 21542n,
   referral: 112632n,
   /** The lists measured: validator perps, spot pairs, HIP-3 perps and their dexes, with a referral code or not. */
-  samples: [{"perps":1,"spots":0,"hip3":0,"dexes":0,"referral":false,"gas":1111879},{"perps":21,"spots":0,"hip3":0,"dexes":0,"referral":false,"gas":1873724},{"perps":1,"spots":10,"hip3":0,"dexes":0,"referral":false,"gas":1992428},{"perps":1,"spots":0,"hip3":10,"dexes":1,"referral":false,"gas":1426768},{"perps":1,"spots":0,"hip3":10,"dexes":5,"referral":false,"gas":1522377},{"perps":1,"spots":0,"hip3":0,"dexes":0,"referral":true,"gas":1225921},{"perps":10,"spots":0,"hip3":0,"dexes":0,"referral":false,"gas":1487314},{"perps":29,"spots":0,"hip3":0,"dexes":0,"referral":false,"gas":2213623},{"perps":0,"spots":5,"hip3":0,"dexes":0,"referral":false,"gas":1535860},{"perps":0,"spots":15,"hip3":0,"dexes":0,"referral":false,"gas":2411439},{"perps":0,"spots":0,"hip3":30,"dexes":1,"referral":false,"gas":2000907},{"perps":10,"spots":5,"hip3":0,"dexes":0,"referral":false,"gas":1919258},{"perps":10,"spots":0,"hip3":10,"dexes":1,"referral":false,"gas":1802278},{"perps":0,"spots":0,"hip3":40,"dexes":3,"referral":false,"gas":2339762},{"perps":10,"spots":5,"hip3":0,"dexes":0,"referral":true,"gas":1922054},{"perps":25,"spots":0,"hip3":0,"dexes":0,"referral":true,"gas":2072732},{"perps":1,"spots":0,"hip3":0,"dexes":0,"referral":false,"gas":1096979}],
+  samples: [{"perps":1,"spots":0,"hip3":0,"dexes":0,"referral":false,"gas":1111927},{"perps":21,"spots":0,"hip3":0,"dexes":0,"referral":false,"gas":1873772},{"perps":1,"spots":10,"hip3":0,"dexes":0,"referral":false,"gas":1992476},{"perps":1,"spots":0,"hip3":10,"dexes":1,"referral":false,"gas":1426816},{"perps":1,"spots":0,"hip3":10,"dexes":5,"referral":false,"gas":1522425},{"perps":1,"spots":0,"hip3":0,"dexes":0,"referral":true,"gas":1225969},{"perps":10,"spots":0,"hip3":0,"dexes":0,"referral":false,"gas":1487362},{"perps":29,"spots":0,"hip3":0,"dexes":0,"referral":false,"gas":2213671},{"perps":0,"spots":5,"hip3":0,"dexes":0,"referral":false,"gas":1535908},{"perps":0,"spots":15,"hip3":0,"dexes":0,"referral":false,"gas":2411487},{"perps":0,"spots":0,"hip3":30,"dexes":1,"referral":false,"gas":2000955},{"perps":10,"spots":5,"hip3":0,"dexes":0,"referral":false,"gas":1919306},{"perps":10,"spots":0,"hip3":10,"dexes":1,"referral":false,"gas":1802326},{"perps":0,"spots":0,"hip3":40,"dexes":3,"referral":false,"gas":2339810},{"perps":10,"spots":5,"hip3":0,"dexes":0,"referral":true,"gas":1922102},{"perps":25,"spots":0,"hip3":0,"dexes":0,"referral":true,"gas":2072780},{"perps":1,"spots":0,"hip3":0,"dexes":0,"referral":false,"gas":1097027}],
 } as const;
 
 /** The NatSpec comment above each constant, per contract. */
@@ -171,7 +175,8 @@ export const constantDocs: Record<string, Record<string, string>> = {
     "DUST_USD": "HyperCore refuses orders below 10 USD (knowledge X9): a position or balance below it is dust.",
     "MAX_WITHDRAW_MARKETS": "Most perp markets an Agent-mode withdrawal may list for the closing rounds.",
     "FRACTION_ONE": "One, as the fraction of every position a closing round closes (`openRound`, `ClosingRound`).",
-    "FIXED_AMOUNT": "`_payInOrder`: pay the fixed amounts (after a stop).",
+    "ROUND_BUFFER_BPS": "What a closing round closes beyond the queue's shortfall (bps of it): the fills' own fee and the rounding of the sizes, so the round frees what the queue needs in one go rather than leaving a sliver for the next.",
+    "MIN_FUNDS_REQUEST_USD": "USDC HyperEVM keeps while shares wait in the withdrawal queue (6 decimals): a sliver the rounding of a payment leaves is paid from it rather than asked for as dust.",
     "FUNDS_REQUEST_DELAY": "During a stop, anyone's `withdrawFromCore` may run at most this often.",
     "DRAWDOWN_WINDOW": "How often the drawdown checkpoint price rolls forward.",
     "DRAWDOWN_PEAK_CAP_BPS": "Furthest below the highest daily checkpoint a slow fall may go before the stop can be called: twice the vault's daily limit, at most this (90%), so a wide limit still stops short of the whole peak.",

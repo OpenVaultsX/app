@@ -2,7 +2,7 @@ import type { VaultDetails } from '@/lib/hooks/useVault';
 import type { CoreAccountView } from '@/lib/types/core';
 import type { Market } from '@/lib/types/market';
 
-import { depositCap, withdrawQuote } from './math';
+import { depositCap, valueOf, withdrawQuote } from './math';
 
 /**
  * What the vault page derives from on-chain reads, as plain functions: the page and the parity tests against the
@@ -85,16 +85,31 @@ export function payoutCash(vaultUsdc: bigint, totalUnclaimed: bigint): bigint {
 }
 
 /**
- * Where an unpaid withdrawal stands (its amount is fixed already):
- * - `ready`: HyperEVM holds the USDC for it and every one before it; one processWithdrawal pays it;
+ * Where an unpaid withdrawal stands (paid at fulfilment: its shares wait, priced when paid):
+ * - `ready`: HyperEVM holds the USDC for it and every one before it at today's price; one processWithdrawal pays it;
  * - `coming`: its USDC is on its way from HyperCore (a block or two), or a closing round frees it first.
  */
 export function withdrawalStage(input: {
-  /** payoutCash, and what this and every earlier withdrawal are still owed (cumAssets − cumPaid). */
+  /** payoutCash, and what this and every earlier withdrawal need at today's unit price (`needThrough`). */
   cash: bigint;
-  owedThrough: bigint;
+  needThrough: bigint;
 }): 'ready' | 'coming' {
-  return input.cash >= input.owedThrough ? 'ready' : 'coming';
+  return input.cash >= input.needThrough ? 'ready' : 'coming';
+}
+
+/** A queued record as the stage reads it: its id, the shares still waiting and its charge per share. */
+export type QueuedRecord = { id: bigint; unpaid: bigint; charge: bigint };
+
+/** What record `id` and every record before it still need at exit price `pOut` (USDC): each one's unpaid shares at
+ *  `pOut` less its charge per share (OpenVaultBase._payRecord). */
+export function needThrough(rows: readonly QueuedRecord[], id: bigint, pOut: bigint): bigint {
+  let need = 0n;
+  for (const row of rows) {
+    if (row.id > id || row.unpaid === 0n) continue;
+    const unit = pOut > row.charge ? pOut - row.charge : 0n;
+    need += valueOf(row.unpaid, unit);
+  }
+  return need;
 }
 
 /**
