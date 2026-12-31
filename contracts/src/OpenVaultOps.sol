@@ -118,7 +118,6 @@ contract OpenVaultOps is OpenVaultBase {
         VaultMath.Assets memory a = _assetsOf(r);
         (uint256 notional, uint256 maxNotional) = _checkOrder(asset, perp, limitPx, sz, reduceOnly, tif, a);
         if (opening) _requireQueueCovered(asset, perp, notional);
-        if (perp) _requireMarketFree(asset);
         // A client id is used once: a cancel by it can never reach another order than the one it was given to.
         if (cloid != 0) {
             if (cloidPlaced[cloid].blockNumber != 0) revert CloidRequired();
@@ -138,24 +137,19 @@ contract OpenVaultOps is OpenVaultBase {
     }
 
     /// @dev An opening order never uses margin the queue is owed: what unpaid withdrawals still need beyond the USDC
-    ///      on HyperEVM (freed on HyperCore by their closes) must stay free there after this order's margin
-    ///      (`CoreValuation.requireQueueCovered`), unless it was asked back in this block (that request runs before
-    ///      the order). Closing orders are never refused for it.
+    ///      on HyperEVM (freed on HyperCore by their closes) must stay free there after this order's margin and the
+    ///      margin of the credit window's earlier opening orders that the positions do not show yet
+    ///      (`CoreValuation.requireQueueCovered`; review 11 R11-2, review 12 R12-5). A funds request of the block
+    ///      changes nothing: what it takes off HyperCore is the queue's own. Closing orders are never refused.
     function _requireQueueCovered(uint32 asset, bool perp, uint256 notional) internal {
         uint256 cash = _cash();
         if (totalOwed <= cash) return;
-        // The block's opening orders are checked against one block-start reading: their margins add up (R11-2).
-        uint256 before = openMarginBlock == block.number ? openMarginInBlock : 0;
-        uint256 margin = CoreValuation.requireQueueCovered(asset, perp, notional, totalOwed - cash, before);
-        (openMarginInBlock, openMarginBlock) = (before + margin, uint64(block.number));
-    }
-
-    /// @dev While a withdrawal's close of perp `asset` is out and not read yet (the round of the lowest unresolved
-    ///      withdrawal, or the one partly out), the leader's orders on that market wait (`MarketBusy`): a sale or a
-    ///      buy-back there inside the credit window would be read as the close's fill (R11-5). A few blocks; other
-    ///      markets are free.
-    function _requireMarketFree(uint32 asset) internal view {
-        CoreOrders.requireMarketFree(withdrawals, _slices, payHead, nextWithdrawalId, _walk.id, asset);
+        if (block.number > openMarginBlock + _creditBlocks()) (openMarginInBlock, openMarginBase) = (0, 0);
+        (uint256 margin, uint256 free) = CoreValuation.requireQueueCovered(
+            asset, perp, notional, totalOwed - cash, openMarginInBlock, openMarginBase
+        );
+        if (openMarginInBlock == 0) (openMarginBase, openMarginBlock) = (free, uint64(block.number));
+        openMarginInBlock += margin;
     }
 
     /// @dev `placeOrder`'s trading fee (see there and OpenVault.placeOrder). `notional` is the order's (6 decimals),
@@ -185,9 +179,8 @@ contract OpenVaultOps is OpenVaultBase {
         uint16 rate = _tunables().platformTradeFeeBps;
         if (rate == 0) return;
         uint256 exit = VaultMath.exitValue(a);
-        (uint256 fee, uint256 shares, uint256 free, uint256 price) = VaultMath.tradeFee(
-            notional, maxNotional, rate, balanceOf(leader), a.supply, pendingBurned, exit, minLeaderShareBps
-        );
+        (uint256 fee, uint256 shares, uint256 free, uint256 price) =
+            VaultMath.tradeFee(notional, maxNotional, rate, balanceOf(leader), a.supply, exit, minLeaderShareBps);
         if (fee == 0) return;
         if (exit == 0 || shares > free) {
             if (closing) return;

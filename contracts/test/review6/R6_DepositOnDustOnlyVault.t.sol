@@ -50,7 +50,7 @@ contract R6_DepositOnDustOnlyVaultTest is VaultTestBase {
         assertEq(withdrawalQuote, 0, "quotePrices: no withdrawal price");
         vm.prank(leader);
         vm.expectRevert(IOpenVault.VaultInsolvent.selector);
-        vault.withdraw(1e18, 0, WITHDRAW_SLIPPAGE_BPS, new uint32[](0));
+        vault.withdraw(1e18, 0, new uint32[](0));
 
         // A direct deposit of 100 USDC with no price limit is refused the same way.
         uint256 supplyBefore = vault.totalSupply();

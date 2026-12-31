@@ -107,8 +107,7 @@ contract OpenVaultHolders is OpenVaultBase {
         // The smallest deposit is the smallest withdrawal: a holding too small to withdraw lengthens every
         // distribution round for nothing (outside finding #23).
         if (assets < _tunables().minWithdrawal) revert BelowMinimum(_tunables().minWithdrawal);
-        // (Shares burned by unresolved withdrawals count: a cancelled part brings them back.)
-        if (msg.sender != leader && balanceOf(leader) * BPS < (a.supply + shares + pendingBurned) * minLeaderShareBps) {
+        if (msg.sender != leader && balanceOf(leader) * BPS < (a.supply + shares) * minLeaderShareBps) {
             revert LeaderShareTooLow(minLeaderShareBps);
         }
 
@@ -129,8 +128,8 @@ contract OpenVaultHolders is OpenVaultBase {
         depositBlock[msg.sender] = uint64(block.number);
         emit Deposited(msg.sender, assets - platformFee, shares, price);
         // The new USDC pays withdrawals waiting for theirs first, HyperCore is asked for what the queue still needs
-        // (a resolved withdrawal's closes freed it there; asked now, before anyone trades it away), and the rest
-        // becomes margin (nothing goes over in the block USDC was asked back).
+        // (the closing rounds freed it there; asked now, before anyone trades it away), and the rest becomes margin
+        // (nothing goes over in the block USDC was asked back).
         _payInOrder(type(uint256).max, ON_THE_SIDE);
         _requestFunds(totalOwed, false);
         _deployIdle(r.core);
@@ -163,15 +162,13 @@ contract OpenVaultHolders is OpenVaultBase {
     function distribute(uint256 maxHolders) external nonReentrant returns (uint256 paid) {
         if (!emergency) revert NotEmergency();
         uint256 paidBefore = cumPaid;
-        // Withdrawals requested before the stop keep their fixed amounts and are paid first; those whose closing
-        // round had not resolved are cancelled (the stop's closes take over) and their owners paid here with
-        // everyone else.
-        _cancelPending(MAX_PER_CALL);
+        // Withdrawals requested before the stop keep their fixed amounts and are paid first (the first unpaid one
+        // takes what there is).
         _payInOrder(type(uint256).max, MAX_PER_CALL);
         // HyperCore's free USDC comes over for them and for the rounds (it lands a block later).
         _requestFunds(type(uint256).max);
         uint256 i = distributeCursor;
-        // A call that cancelled or paid withdrawals keeps that even while positions still hold the first round.
+        // A call that paid withdrawals keeps that even while positions still hold the first round.
         if ((paidPerShare == 0 || i >= _holders.length) && !_newRound(paidBefore != cumPaid)) return 0;
         i = distributeCursor;
         uint256 index = paidPerShare;
@@ -208,30 +205,13 @@ contract OpenVaultHolders is OpenVaultBase {
         emit DistributionFeePaid(holder, leaderFee, platformFee);
     }
 
-    /// @dev After a stop: cancels every withdrawal not resolved yet, in request order from `_resolveCursor`, at most
-    ///      `limit` ids per call, so `distribute` calls alone resolve every one before the first round.
-    function _cancelPending(uint256 limit) internal {
-        uint256 id = _resolveCursor;
-        uint256 end = Math.min(nextWithdrawalId, id + limit);
-        for (; id < end; id++) {
-            if (!withdrawals[id].resolved) _resolve(id);
-        }
-        _resolveCursor = id;
-    }
-
     /// @dev Starts a distribution round when the last one has gone through every holder: the USDC on HyperEVM that
-    ///      nobody is owed, shared over all shares. The first waits until nothing above dust is left to close and no
-    ///      withdrawal is unresolved (its shares may still come back); what is freed or arrives later is paid in a
-    ///      later round. Returns whether a round started.
-    /// @param progressed The call cancelled or paid something: returns false rather than reverting `PositionsOpen`,
-    ///        so that stands.
+    ///      nobody is owed, shared over all shares. The first waits until nothing above dust is left to close; what is
+    ///      freed or arrives later is paid in a later round. Returns whether a round started.
+    /// @param progressed The call paid something: returns false rather than reverting `PositionsOpen`, so that stands.
     function _newRound(bool progressed) internal returns (bool) {
         bool first = paidPerShare == 0;
-        if (
-            first
-                && (pendingWithdrawals != 0
-                    || !CoreValuation.onlyDust(_perpDexes, _trackedSpots, _coreVaults, DUST_USD))
-        ) {
+        if (first && !CoreValuation.onlyDust(_perpDexes, _trackedSpots, _coreVaults, DUST_USD)) {
             if (progressed) return false;
             revert PositionsOpen();
         }

@@ -28,7 +28,6 @@ type Props = {
   vault: Address;
   initialSide?: Side;
   /** A band (bps) the withdraw side starts from: a cancelled withdrawal's "try again" elsewhere on the page. */
-  initialBand?: number | null;
 };
 
 /**
@@ -37,7 +36,7 @@ type Props = {
  * WITHDRAW_SLIPPAGE_BPS). After a withdrawal the page finishes it from the browser (useWithdrawFlow) and shows each
  * step; an unfinished one found later can be resumed.
  */
-const Ticket: React.FC<Props> = ({ vault, initialSide = 'deposit', initialBand = null }) => {
+const Ticket: React.FC<Props> = ({ vault, initialSide = 'deposit' }) => {
   const t = useTranslations('Ticket');
   const { details, position, user, error: readError } = useVault(vault);
   const [side, setSide] = useState<Side>(initialSide);
@@ -90,15 +89,7 @@ const Ticket: React.FC<Props> = ({ vault, initialSide = 'deposit', initialBand =
         className={styles.tbody}
         role="tabpanel"
       >
-        {flow.items.length ? (
-          <WithdrawProgress
-            flow={flow}
-            onRetry={(band) => {
-              flow.setRetryBand(band);
-              setSide('withdraw');
-            }}
-          />
-        ) : null}
+        {flow.items.length ? <WithdrawProgress flow={flow} /> : null}
         {side === 'deposit' ? (
           <DepositSide
             vault={vault}
@@ -115,7 +106,6 @@ const Ticket: React.FC<Props> = ({ vault, initialSide = 'deposit', initialBand =
             user={user}
             price={withdrawPrice}
             onMade={flow.startFrom}
-            initialBand={flow.retryBand ?? initialBand}
           />
         )}
       </div>

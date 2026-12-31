@@ -78,10 +78,10 @@ contract UserFlowTest is VaultTestBase {
         uint256 ready = block.number + _creditBlocks() + 1;
         vm.prank(alice);
         vm.expectRevert(abi.encodeWithSelector(IOpenVault.NotReady.selector, ready));
-        vault.withdraw(shares / 2, 0, WITHDRAW_SLIPPAGE_BPS, new uint32[](0));
+        vault.withdraw(shares / 2, 0, new uint32[](0));
         _nextBlocks(_creditBlocks() + 1);
         vm.prank(alice);
-        vault.withdraw(shares / 2, 0, WITHDRAW_SLIPPAGE_BPS, new uint32[](0));
+        vault.withdraw(shares / 2, 0, new uint32[](0));
         assertEq(vault.balanceOf(alice), shares - shares / 2);
     }
 
@@ -128,8 +128,7 @@ contract UserFlowTest is VaultTestBase {
         _openHypeLong(vault, 300e8);
         vm.mockCall(HLConstants.WITHDRAWABLE_PRECOMPILE_ADDRESS, abi.encode(address(vault)), abi.encode(uint64(0)));
         vm.prank(alice);
-        uint256 id = vault.withdraw(shares / 2, 0, WITHDRAW_SLIPPAGE_BPS, _hype());
-        assertTrue(_closes(vault, id), "its share is being closed");
+        uint256 id = vault.withdraw(shares / 2, 0, _hype());
         vm.clearMockedCalls();
         assertTrue(_processUntilPaid(vault, id, _hype(), 4));
     }

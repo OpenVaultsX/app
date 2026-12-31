@@ -82,13 +82,15 @@ accumulate in `FeeRouter`. The deposit fee is off (0) until the owner calls `fac
   reused FeeRouter, VaultAccountFactory or ReferralRouter keeps the owner it had, which the script printed and
   wrote to `deployments/detail/<chainId>.json`; `referralRouter.isFactory(factory)` must be true before anyone
   creates a vault (the batch written for the router's owner, or the script itself when the deployer is that owner).
-- Allow the markets strict vaults may list. `python3 -I scripts/allowlist.py mainnet` (or `testnet`) writes
-  `contracts/script/allowlist/<network>.json` and prints what it kept and skipped; review it (spot pairs must be the
+- Allow the markets strict vaults may list and set the closing bands of the illiquid ones. `python3 -I
+  scripts/allowlist.py mainnet` (or `testnet`) writes `contracts/script/allowlist/<network>.json` (the pairs, the
+  HIP-3 dexes and, from the rules' `closeBps` map, `closeBpsAssets` / `closeBpsValues`: a market's closing band where
+  the platform default, 50 bps, is too narrow) and prints what it kept and skipped; review it (spot pairs must be the
   same coin as their perp: knowledge X15). An EOA owner runs
   `FACTORY=<factory> ALLOWLIST=script/allowlist/mainnet.json DRY_RUN=true forge script script/Allowlist.s.sol` and
-  sends the printed calls to the factory (`cast send <factory> <calldata>`). Not with `--broadcast`: `setSpotMarket`
-  and `setHip3Dex` check the market against HyperCore's precompiles, and forge's own copy of the chain, on which it
-  runs the script first, has none. A Safe owner signs the Transaction Builder batch the deploy script writes
+  sends the printed calls to the factory (`cast send <factory> <calldata>`; `setCloseBps` calls included). Not with
+  `--broadcast`: `setSpotMarket` and `setHip3Dex` check the market against HyperCore's precompiles, and forge's own
+  copy of the chain, on which it runs the script first, has none. A Safe owner signs the Transaction Builder batch the deploy script writes
   (section 6.7).
 
 ## 6. New factory on mainnet
@@ -98,7 +100,7 @@ the trading fee on public vaults' market orders), four modules (OpenVaultHolders
 new VaultFactory (its `implementation` is immutable), the first ReferralRouter and the first VaultProfileRegistry
 (one profile store for the vaults of every factory, this one and the two earlier ones; it replaces the per-factory
 VaultProfiles, whose profiles are imported in 6.9). FeeRouter is reused from the current platform (deployed 2026-12-26, `contracts/deployments/999.json`): the treasury
-stays in one place. Model A changes both `FeeRouter.redeemVaultShares` (a `maxSlippageBps` argument) and `VaultAccount`
+stays in one place. Swing pricing changes `FeeRouter.redeemVaultShares` (no band argument) and Model A `VaultAccount`
 (R10-14: `withdraw` and `collect` clear `pendingTarget`), so the next deploy needs a new FeeRouter and a new
 VaultAccountFactory (its implementation is immutable); depositors' accounts in Hyperliquid's own vaults made through the
 old factory stay where they are and keep working, new ones go through the new factory.
@@ -273,8 +275,9 @@ cast call 0x90B9a305c94f06B6FbA9924DD535952ac94886e8 "owner()(address)" $R   # =
 ### 6.7 Safe batches
 
 1. **Allowlist.** app.safe.global → the Safe on HyperEVM → Apps → Transaction Builder → drag
-   `contracts/deployments/safe/999-allowlist.json` in. Check: 18 calls, every `to` is the new factory, the values
-   match `script/allowlist/mainnet.json` (15 `setSpotMarket(spotIndex, oraclePerp, true)`, 3 `setHip3Dex(dex, true)`).
+   `contracts/deployments/safe/999-allowlist.json` in. Check: 18 calls plus one `setCloseBps(asset, bps)` per entry
+   of the file's `closeBpsAssets` (none at the time of writing), every `to` is the new factory, the values match
+   `script/allowlist/mainnet.json` (15 `setSpotMarket(spotIndex, oraclePerp, true)`, 3 `setHip3Dex(dex, true)`).
    The builder warns that the file has no checksum: expected for a generated file. Sign, collect signatures, execute.
    The committed template `contracts/script/safe/allowlist-mainnet.template.json` holds the same 18 calls with the
    placeholder `0xFACTORY_ADDRESS_FILLED_AFTER_DEPLOY` as `to` (the builder refuses it, so it cannot be sent by

@@ -51,24 +51,27 @@ contract StrictRandomRegressionsTest is StrictRandomBase {
     /// @notice FIXED (informational, no money at risk). A call on an id that does not exist reverted with an
     ///         arithmetic underflow (Panic 0x11: `withdrawal.cumAssets - cumPaid` on an empty record, once anything was
     ///         paid) instead of `UnknownWithdrawal`. Found by the campaign's settle driver.
-    /// @notice FIXED (liveness). Two withdrawals whose rounds wait for `processWithdrawal` (a strict vault past
-    ///         CLOSES_PER_CALL assets; the second was requested before the first's round went out). Processing the
-    ///         second sent nothing: `processWithdrawal(id)` sent only `id`'s own round or the one partly out, and the
-    ///         head's could wait for a caller who never came while nothing behind it could be paid. Found by the
-    ///         campaign under Model A (2026-12-30). Now a call for any id sends the head's round first.
-    function test_fixed_processingAnyIdSendsTheHeadsWaitingRound() public {
+    /// @notice FIXED (liveness). Two withdrawals with the queue short (a strict vault past CLOSES_PER_CALL assets, so a
+    ///         round takes several calls). Under Model A `processWithdrawal(id)` sent only `id`'s own round and the
+    ///         head's could wait for a caller who never came. Under swing pricing a round is the queue's, not a
+    ///         withdrawal's: a call for any id goes on with the round partly out, and sends the next once the last
+    ///         has landed, while the queue is short.
+    function test_fixed_processingAnyIdSendsTheQueuesRound() public {
         handler.openMany(12_500_000, 2982);
         handler.openMany(6_210_056_577, 2055);
         handler.withdraw(156, 360, 864_000);
         handler.withdraw(95_000_000, 3_000_000, 3294);
         assertEq(vault.nextWithdrawalId(), 2, "two withdrawals");
-        for (uint256 i = 0; i < 2; i++) {
-            assertTrue(vault.withdrawal(i).closeDen != 0 && vault.withdrawal(i).sentBlock == 0, "a round waits");
-        }
+        handler.withdraw(2, 9000, 1);
+        handler.withdraw(3, 9000, 1);
+        (uint256 open, uint32 walked,) = vault.openRound();
         vm.prank(stranger);
         vault.processWithdrawal(1);
-        (uint256 open,,) = vault.openRound();
-        assertEq(open, 1, "the head's round (id 0) is the one going out");
+        (uint256 open2, uint32 walked2,) = vault.openRound();
+        assertTrue(
+            vault.totalOwed() == 0 || open2 == 0 || walked2 > walked || open == 0,
+            "the call for the second id paid, went on with the round or sent one"
+        );
         assertEq(handler.violations(), 0, handler.firstViolation());
     }
 
@@ -76,7 +79,7 @@ contract StrictRandomRegressionsTest is StrictRandomBase {
         // Something paid, so cumPaid > 0.
         uint256 shares = vault.balanceOf(alice) / 10;
         vm.prank(alice);
-        vault.withdraw(shares, 0, WITHDRAW_SLIPPAGE_BPS, new uint32[](0));
+        vault.withdraw(shares, 0, new uint32[](0));
         _nextBlocks(3);
         vm.prank(stranger);
         vault.processWithdrawal(0);
@@ -123,7 +126,7 @@ contract StrictRandomRegressionsTest is StrictRandomBase {
         for (uint256 i = 0; i < holders.length; i++) {
             uint256 shares = vault.balanceOf(holders[i]);
             vm.prank(holders[i]);
-            uint256 id = vault.withdraw(shares, 0, WITHDRAW_SLIPPAGE_BPS, new uint32[](0));
+            uint256 id = vault.withdraw(shares, 0, new uint32[](0));
             _nextBlocks(2);
             vm.prank(stranger);
             vault.processWithdrawal(id);

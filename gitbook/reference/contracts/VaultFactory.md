@@ -29,6 +29,8 @@ Source: `src/VaultFactory.sol:37`
 | `setModeEnabled(uint8, bool)` | owner only | Allows or refuses new vaults of one trading mode. |
 | `setLimits(tuple)` | owner only | Bounds for new vaults' parameters. Each must stay within the hard caps above. |
 | `setTunables(tuple)` | owner only | Sets the platform parameters every vault reads when it uses them, vaults created before included. Each must stay within the hard bounds above; the change applies from the next call to a vault. |
+| `setCloseBps(uint32, uint16)` | owner only | Sets market `asset`'s closing band (order asset id; a spot pair's is 10000 + its index), within [MIN_CLOSE_BPS, MAX_CLOSE_BPS]; 0 takes it back to the default of `tunables`. Every vault reads it at each withdrawal and closing round from then on (the allowlist batch sets the illiquid markets' bands). |
+| `closeBps(uint32)` | read-only | — |
 | `setSpotMarket(uint64, uint32, bool)` | owner only | Allows (or stops allowing) strict vaults created from now on to list spot market `spotIndex`. Its orders are banded by, and its token valued at no more than, the oracle of perp `oraclePerp`, which must be the same coin (UBTC/USDC -> BTC): a wrong pairing would let a leader buy the token at another coin's price. |
 | `setHip3Dex(uint32, bool)` | owner only | Allows (or stops allowing) strict vaults created from now on to list the perps of HIP-3 dex `dex`. Its deployer sets the oracle, can halt a market and settle it at the mark (knowledge H1-H3): allow only dexes whose collateral is USDC and whose deployer and price sources the platform trusts. |
 | `setBuilder(address, uint64)` | owner only | Builder and max fee rate (tenths of a basis point, at most MAX_BUILDER_FEE_RATE) that new vaults approve at activation and existing ones through `approveBuilder` (a raise only by each vault's leader). |
@@ -62,6 +64,8 @@ Source: `src/VaultFactory.sol:37`
 | `MIN_CORE_CREDIT_BLOCKS` | `uint16` | Blocks an action or a USDC credit may take to show on HyperCore: at least 5 (5 s of small blocks, above the 0.35-0.43 s measured for a credit, X2, and "a few seconds" for actions, W5); at most 60 (a minute), since the same window delays every withdrawal after a deposit and every redeploy after a funds request. Default 10. |
 | `MAX_CORE_CREDIT_BLOCKS` | `uint16` | — |
 | `MAX_PLATFORM_TRADE_FEE_BPS` | `uint16` | Strict mode: highest platform fee on a market order's notional (0.1%), on top of Hyperliquid's own fees and in place of the builder fee API vaults pay (knowledge V10: at most 0.1% on perps there too). Default from the deploy (1 = 0.01%). |
+| `MIN_CLOSE_BPS` | `uint16` | Closing band of a market (`closeBps`, the default in `tunables`): the price band of a closing round's reduce-only IOCs on it and the slippage part of a withdrawal's fixed charge on its share of it. At least 10 bps (a close at the touch still fills on a liquid book); at most the emergency band's widest (5%). Default 50. |
+| `MAX_CLOSE_BPS` | `uint16` | — |
 | `implementation` | `address` | — |
 | `usdc` | `address` | — |
 | `referralRouter` | `address` | Resolves referral codes for `createVault` and the vaults, and keeps what referrers are owed. |
@@ -85,6 +89,7 @@ Source: `src/VaultFactory.sol:37`
 | Event |
 |---|
 | `BuilderSet(address builder, uint64 maxFeeRate)` |
+| `CloseBpsSet(uint32 indexed asset, uint16 bps)` |
 | `CreationFeeSet(uint256 fee)` |
 | `CreationPausedSet(bool paused)` |
 | `FeeRouterSet(address feeRouter)` |

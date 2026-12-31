@@ -95,12 +95,12 @@ contract C1InFlightDoubleCountTest is VaultTestBase {
         uint256 readyBlock = depositBlock + _creditBlocks() + 1;
         vm.prank(mallory);
         vm.expectRevert(abi.encodeWithSelector(IOpenVault.NotReady.selector, readyBlock));
-        vault.withdraw(shares * 60 / 100, 0, WITHDRAW_SLIPPAGE_BPS, _none());
+        vault.withdraw(shares * 60 / 100, 0, _none());
 
         // Adapted to the minimum holding time: the same withdrawal at the first block it is allowed.
         _nextBlocks(readyBlock - block.number);
         vm.prank(mallory);
-        uint256 first = vault.withdraw(shares * 60 / 100, 0, WITHDRAW_SLIPPAGE_BPS, _none());
+        uint256 first = vault.withdraw(shares * 60 / 100, 0, _none());
         assertEq(vault.pendingToCore(), 0, "the landed deposit is forgotten");
         _nextBlocks(1);
 
@@ -115,7 +115,7 @@ contract C1InFlightDoubleCountTest is VaultTestBase {
         // Everything she still holds, at the fair price.
         uint256 rest = vault.balanceOf(mallory);
         vm.prank(mallory);
-        uint256 second = vault.withdraw(rest, 0, WITHDRAW_SLIPPAGE_BPS, _none());
+        uint256 second = vault.withdraw(rest, 0, _none());
         assertTrue(_paid(vault, first), "the first withdrawal is paid in the same call");
         _nextBlocks(1);
         vm.prank(keeper);
@@ -152,7 +152,7 @@ contract C1InFlightDoubleCountTest is VaultTestBase {
         uint256 fair = vault.sharePrice();
 
         vm.startPrank(mallory);
-        vault.withdraw(shares, 0, WITHDRAW_SLIPPAGE_BPS, _none());
+        vault.withdraw(shares, 0, _none());
         vault.deposit(60_000e6, type(uint256).max);
         vm.stopPrank();
         assertEq(vault.pendingToCore(), 0, "nothing is sent to HyperCore while USDC is on its way out");
@@ -190,7 +190,7 @@ contract C1InFlightDoubleCountTest is VaultTestBase {
         _nextBlocks(2);
         uint256 fair = vault.sharePrice();
         vm.prank(alice);
-        vault.withdraw(aliceShares * 60 / 100, 0, WITHDRAW_SLIPPAGE_BPS, _none()); // block N+2: 6,000 leaves HyperCore
+        vault.withdraw(aliceShares * 60 / 100, 0, _none()); // block N+2: 6,000 leaves HyperCore
         _nextBlocks(2);
 
         uint256 shown = vault.sharePrice(); // block N+4

@@ -53,8 +53,6 @@ const Portfolio: React.FC = () => {
   const now = useNow(10_000);
   const dialog = useRef<HTMLDialogElement>(null);
   const [withdrawing, setWithdrawing] = useState<Address | null>(null);
-  // A cancelled withdrawal's "try again": the ticket opens on withdraw with this band (bps).
-  const [retryBand, setRetryBand] = useState<number | null>(null);
   const user = address ?? zeroAddress;
   const rows = address ? holdings(address) : [];
   const ours = rows.filter((r) => r.vault.mode !== 'hyperliquid');
@@ -115,10 +113,6 @@ const Portfolio: React.FC = () => {
       <InProgress
         vaults={[...ours.map((r) => r.vault.address), ...led.map((v) => v.address), ...(remembered as Address[])]}
         user={address}
-        onRetry={(vault, band) => {
-          setRetryBand(band);
-          setWithdrawing(vault);
-        }}
       />
       {!ready ? (
         <KeyStrip
@@ -348,7 +342,6 @@ const Portfolio: React.FC = () => {
             <Ticket
               vault={withdrawing}
               initialSide="withdraw"
-              initialBand={retryBand}
             />
           ) : null}
         </div>
@@ -358,11 +351,7 @@ const Portfolio: React.FC = () => {
 };
 
 /** Withdrawals still in progress across the wallet's vaults: each vault's list, only where there is one. */
-const InProgress: React.FC<{
-  vaults: Address[];
-  user: Address;
-  onRetry: (vault: Address, bandBps: number) => void;
-}> = ({ vaults, user, onRetry }) => {
+const InProgress: React.FC<{ vaults: Address[]; user: Address }> = ({ vaults, user }) => {
   const unique = [...new Set(vaults.map((v) => v.toLowerCase()))] as Address[];
   return (
     <>
@@ -371,18 +360,13 @@ const InProgress: React.FC<{
           key={vault}
           vault={vault}
           user={user}
-          onRetry={(band) => onRetry(vault, band)}
         />
       ))}
     </>
   );
 };
 
-const VaultWithdrawals: React.FC<{ vault: Address; user: Address; onRetry: (bandBps: number) => void }> = ({
-  vault,
-  user,
-  onRetry,
-}) => {
+const VaultWithdrawals: React.FC<{ vault: Address; user: Address }> = ({ vault, user }) => {
   const t = useTranslations('Portfolio');
   const state = useReadContract({ address: vault, abi: openVaultAbi, functionName: 'state' });
   const name = useReadContract({ address: vault, abi: openVaultAbi, functionName: 'name' });
@@ -394,10 +378,7 @@ const VaultWithdrawals: React.FC<{ vault: Address; user: Address; onRetry: (band
         <h3>{t('progress', { name: name.data ?? shortAddress(vault) })}</h3>
       </header>
       <div className={styles.flowBody}>
-        <WithdrawProgress
-          flow={flow}
-          onRetry={onRetry}
-        />
+        <WithdrawProgress flow={flow} />
       </div>
     </section>
   );

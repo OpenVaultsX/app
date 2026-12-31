@@ -30,7 +30,12 @@ contract H3CloneDeployer is ISpotAllowlist {
 
     /// @dev The clone reads its platform parameters from here too; the attacker answers the platform's defaults.
     function tunables() external pure returns (PlatformTunables memory) {
-        return PlatformTunables(10e6, 5, 180 days, 10, 0);
+        return PlatformTunables(10e6, 5, 180 days, 10, 0, 50);
+    }
+
+    /// @dev The clone reads its closing bands from here too.
+    function closeBps(uint32) external pure returns (uint16) {
+        return 50;
     }
 
     function allowSpot(uint64 spotIndex, uint32 oraclePerp) external {
@@ -303,7 +308,7 @@ contract H3RogueCloneTest is VaultTestBase {
         uint256 before = usdc.balanceOf(attacker);
         uint256 shares = clone.balanceOf(attacker);
         vm.prank(attacker);
-        uint256 id = clone.withdraw(shares, 0, WITHDRAW_SLIPPAGE_BPS, new uint32[](0));
+        uint256 id = clone.withdraw(shares, 0, new uint32[](0));
         // The attacker's own book "fills" the junk sale (they are both sides of it): the balance falls by the slice.
         vm.mockCall(
             HLConstants.SPOT_BALANCE_PRECOMPILE_ADDRESS,

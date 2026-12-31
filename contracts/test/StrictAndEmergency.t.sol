@@ -309,7 +309,7 @@ contract EmergencyTest is VaultTestBase {
         // No withdrawal one by one after a stop: anyone runs the distribution, which pays everyone at one price.
         vm.prank(alice);
         vm.expectRevert(IOpenVault.EmergencyActive.selector);
-        vault.withdraw(aliceShares, 0, WITHDRAW_SLIPPAGE_BPS, new uint32[](0));
+        vault.withdraw(aliceShares, 0, new uint32[](0));
         uint256 before = usdc.balanceOf(alice);
         _distributeAll(vault, 10);
         assertApproxEqAbs(usdc.balanceOf(alice) - before, 1000e6, 2);

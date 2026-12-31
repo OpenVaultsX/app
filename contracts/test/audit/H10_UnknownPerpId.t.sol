@@ -196,7 +196,7 @@ contract H10UnknownPerpIdTest is VaultTestBase {
         _leaderOpensLong(vault);
         uint32[] memory markets = _markets(vault);
         vm.prank(alice);
-        vault.withdraw(aliceShares / 2, 0, WITHDRAW_SLIPPAGE_BPS, markets); // closes her share: accepted
+        vault.withdraw(aliceShares / 2, 0, markets); // closes her share: accepted
         _nextBlocks(_creditBlocks() + 1);
         _priceFalls25(vault);
         vm.prank(keeper);
@@ -214,7 +214,7 @@ contract H10UnknownPerpIdTest is VaultTestBase {
         _leaderOpensSmallLong(vault);
         uint32[] memory none = new uint32[](0);
         vm.prank(alice);
-        vault.withdraw(aliceShares, 0, WITHDRAW_SLIPPAGE_BPS, none);
+        vault.withdraw(aliceShares, 0, none);
         _nextBlocks(2);
         vm.prank(leader);
         vault.triggerEmergency(0, none, none, new uint64[](0));

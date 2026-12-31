@@ -6,9 +6,10 @@ import {Math} from "@openzeppelin/contracts/utils/math/Math.sol";
 import {PrecompileLib} from "@hyper-evm-lib/src/PrecompileLib.sol";
 import {HLConstants} from "@hyper-evm-lib/src/common/HLConstants.sol";
 
-import {IOpenVault} from "../interfaces/IOpenVault.sol";
-import {HIP3_ASSET_OFFSET, MIN_ORDER_USD, USDC_TOKEN} from "../types/Constants.sol";
+import {IClosingBands, IOpenVault} from "../interfaces/IOpenVault.sol";
+import {HIP3_ASSET_OFFSET, MIN_ORDER_USD, SPOT_ASSET_OFFSET, USDC_TOKEN} from "../types/Constants.sol";
 import {Reading, TrackedSpot} from "../types/VaultTypes.sol";
+import {VaultMath} from "./VaultMath.sol";
 
 /// @title CoreValuation
 /// @notice Reads the vault's HyperCore account through precompiles and values it in USDC (6 decimals).
@@ -171,6 +172,79 @@ library CoreValuation {
         }
     }
 
+    /// @notice How `exitQuote` prices a withdrawal: `num / den` of every position and balance (the shares burned over
+    ///         the supply), the closing bands from `bands` (the VaultFactory), `defaultBand` for positions no market
+    ///         names (Agent mode), the platform's taker fee and the vault's close fee, and the exit price `pOut`.
+    struct SliceArgs {
+        address bands;
+        uint16 defaultBand;
+        uint16 takerBps;
+        uint16 closeFeeBps;
+        uint256 num;
+        uint256 den;
+        uint256 pOut;
+    }
+
+    /// @notice A withdrawal's exit (VaultMath.exit) from its share of every position and balance, one slice per
+    ///         market (USDC, 6 decimals) at the market's closing band. Strict mode (`strict`): each active perp's
+    ///         slice in whole size units at the price its close is banded from (`r.perps`, as `read` packs them).
+    ///         Agent mode: each listed perp's slice at its mark, then what is left of the share of the whole perp
+    ///         notional (positions on markets the list leaves out) at the default band. Then each tracked token's
+    ///         share of its value (`r.spots`). Called on the vault's storage.
+    function exitQuote(
+        Reading memory r,
+        uint32[] storage active,
+        TrackedSpot[] storage spots,
+        uint32[] memory markets,
+        bool strict,
+        SliceArgs memory a
+    ) external view returns (uint256 gross, uint256 notional, uint256 charge, uint256 paid) {
+        uint256 nPerps = strict ? active.length : markets.length + 1;
+        uint256[] memory notionals = new uint256[](nPerps + spots.length);
+        uint256[] memory bandsBps = new uint256[](nPerps + spots.length);
+        if (strict) _strictSlices(r, active, a, notionals, bandsBps);
+        else _agentSlices(r, markets, a, notionals, bandsBps);
+        for (uint256 i = 0; i < spots.length; i++) {
+            notionals[nPerps + i] = Math.mulDiv(r.spots[i], a.num, a.den);
+            bandsBps[nPerps + i] = IClosingBands(a.bands).closeBps(uint32(SPOT_ASSET_OFFSET + spots[i].spotIndex));
+        }
+        return VaultMath.exit(a.num, a.pOut, notionals, bandsBps, a.takerBps, a.closeFeeBps);
+    }
+
+    function _strictSlices(
+        Reading memory r,
+        uint32[] storage active,
+        SliceArgs memory a,
+        uint256[] memory notionals,
+        uint256[] memory bandsBps
+    ) private view {
+        for (uint256 i = 0; i < active.length; i++) {
+            notionals[i] = Math.mulDiv(r.perps[i] >> 128, a.num, a.den) * uint128(r.perps[i]);
+            bandsBps[i] = IClosingBands(a.bands).closeBps(active[i]);
+        }
+    }
+
+    function _agentSlices(
+        Reading memory r,
+        uint32[] memory markets,
+        SliceArgs memory a,
+        uint256[] memory notionals,
+        uint256[] memory bandsBps
+    ) private view {
+        uint256 listed;
+        for (uint256 i = 0; i < markets.length; i++) {
+            uint32 perp = perpIndex(markets[i]);
+            int64 szi = PrecompileLib.position(address(this), perp).szi;
+            uint256 size = uint64(szi < 0 ? -szi : szi);
+            notionals[i] = Math.mulDiv(size * PrecompileLib.markPx(perp), a.num, a.den);
+            bandsBps[i] = IClosingBands(a.bands).closeBps(markets[i]);
+            listed += notionals[i];
+        }
+        uint256 share = Math.mulDiv(r.perpNotional, a.num, a.den);
+        notionals[markets.length] = share > listed ? share - listed : 0;
+        bandsBps[markets.length] = a.defaultBand;
+    }
+
     /// @notice Account value of the main perp dex, where USDC deposited through the CoreDepositWallet lands (knowledge
     ///         X2): USDC, 6 decimals, as of the block's start.
     function mainPerpValue() external view returns (int256) {
@@ -290,20 +364,23 @@ library CoreValuation {
     ///         withdrawable perp margin) covers `missing`, the USDC unpaid withdrawals still need beyond HyperEVM, with
     ///         the margin an opening order of `notional` takes on top: its notional over the market's leverage for a
     ///         perp (`asset`), the whole notional for a token buy. Called on the vault's storage (delegatecall).
-    /// @param marginBefore The margin the block's earlier opening orders take (they all read this block's start).
-    /// @return margin This order's, to add to it. A funds request of this block changes nothing: the USDC it takes
-    ///         off HyperCore is the queue's own (review 11, R11-2).
-    function requireQueueCovered(uint32 asset, bool perp, uint256 notional, uint256 missing, uint256 marginBefore)
+    /// @param sum The margin the credit window's earlier opening orders take together, `base` the free USDC the first
+    ///        of them read (0: none yet): what the free USDC has fallen by since is theirs landed, the rest is still
+    ///        on its way (knowledge W5) and counts (review 11 R11-2, review 12 R12-5). A funds request of the block
+    ///        changes nothing: what it takes off HyperCore is the queue's own.
+    /// @return margin This order's. @return free The free USDC read now (spot USDC not held + withdrawable margin).
+    function requireQueueCovered(uint32 asset, bool perp, uint256 notional, uint256 missing, uint256 sum, uint256 base)
         external
         view
-        returns (uint256 margin)
+        returns (uint256 margin, uint256 free)
     {
         margin =
             perp ? notional / Math.max(PrecompileLib.position(address(this), perpIndex(asset)).leverage, 1) : notional;
         PrecompileLib.SpotBalance memory spot = PrecompileLib.spotBalance(address(this), USDC_TOKEN);
-        uint256 free =
-            (spot.total > spot.hold ? spot.total - spot.hold : 0) / 100 + PrecompileLib.withdrawable(address(this));
-        if (free < missing + marginBefore + margin) revert IOpenVault.QueueOwed(missing);
+        free = (spot.total > spot.hold ? spot.total - spot.hold : 0) / 100 + PrecompileLib.withdrawable(address(this));
+        uint256 landed = base > free ? base - free : 0;
+        uint256 outstanding = sum > landed ? sum - landed : 0;
+        if (free < missing + outstanding + margin) revert IOpenVault.QueueOwed(missing);
     }
 
     /// @notice Notional of the perp positions on every dex (USDC, 6 decimals).

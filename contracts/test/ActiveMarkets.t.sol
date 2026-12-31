@@ -291,12 +291,12 @@ contract ActiveMarketsTest is VaultTestBase {
         uint256 next = vault.nextWithdrawalId();
         uint256 shares = vault.balanceOf(alice) / 2;
         vm.prank(alice);
-        uint256 id = vault.withdraw(shares, 0, WITHDRAW_SLIPPAGE_BPS, new uint32[](0));
+        uint256 id = vault.withdraw(shares, 0, new uint32[](0));
         _nextBlocks(_creditBlocks() + 1);
         _prune(vault, HYPE_PERP + 1);
         vm.prank(keeper);
         vault.processWithdrawal(id);
-        assertTrue(_resolved(vault, id) && _paid(vault, id), "resolved in full and paid");
+        assertTrue(_paid(vault, id), "resolved in full and paid");
         assertEq(vault.nextWithdrawalId(), next + 1, "no other record");
     }
 
@@ -304,9 +304,11 @@ contract ActiveMarketsTest is VaultTestBase {
                         Rounds over several calls
     //////////////////////////////////////////////////////////////*/
 
-    /// @notice A vault holding 12 perps of different sizes (more than CLOSES_PER_CALL): the withdrawal sends no close
-    ///         itself; `processWithdrawal` sends 8, then 4; each market is closed once in the round (one order each)
-    ///         and by the same fraction, the withdrawal's share; once the round is out a third call sends nothing.
+    /// @notice A vault holding 12 perps of different sizes (more than CLOSES_PER_CALL): the withdrawal's call sends
+    ///         nothing (a round over several calls is left to `processWithdrawal`); the next calls send 8, then 4;
+    ///         each market is closed once in the round (one order each) and by the same fraction (the queue's
+    ///         shortfall over what closing everything would free, `openRound`); once the round is out a call within
+    ///         the credit window sends nothing.
     function test_round_spreadOverCallsClosesEachMarketOnceBySameFraction() public {
         uint32 count = 12;
         OpenVault vault = _strict(_perps(count));
@@ -317,24 +319,27 @@ contract ActiveMarketsTest is VaultTestBase {
         }
         _nextBlocks(_creditBlocks() + 1);
 
+        _useAllMargin(vault);
+        for (uint32 i = 0; i < count; i++) {
+            sizes[i] = PrecompileLib.position(address(vault), HYPE_PERP + i).szi;
+        }
+        uint256 start = block.number;
         uint256 shares = vault.balanceOf(alice) / 2;
-        vm.prank(alice);
-        uint256 id = vault.withdraw(shares, 0, WITHDRAW_SLIPPAGE_BPS, new uint32[](0));
-        Withdrawal memory w = vault.withdrawal(id);
-        assertTrue(_closes(vault, id));
-        assertEq(_walked(vault, id), 0, "nothing sent by the withdrawal itself");
-        _nextBlocks(1);
-
         vm.recordLogs();
+        vm.prank(alice);
+        uint256 id = vault.withdraw(shares, 0, new uint32[](0));
+        assertEq(_walked(vault, start), 0, "nothing sent by the withdrawal itself (12 markets: more than one call)");
+        _nextBlocks(1);
         vm.prank(keeper);
         vault.processWithdrawal(id);
-        assertEq(_walked(vault, id), vault.CLOSES_PER_CALL());
+        (uint256 fraction,,) = vault.openRound();
+        assertEq(_walked(vault, start), vault.CLOSES_PER_CALL(), "the first call sent 8");
+        assertGt(fraction, 0);
         vm.prank(keeper);
         vault.processWithdrawal(id);
-        assertEq(_walked(vault, id), count);
-        assertTrue(vault.withdrawal(id).sentBlock != 0, "round out");
+        assertEq(_walked(vault, start), count);
         _assertOneOrderEach(vm.getRecordedLogs(), count);
-        // The round has gone out: a third call sends nothing.
+        // The round has gone out: a call within the credit window sends nothing.
         vm.recordLogs();
         vm.prank(keeper);
         vault.processWithdrawal(id);
@@ -343,17 +348,16 @@ contract ActiveMarketsTest is VaultTestBase {
         _nextBlocks(2);
         for (uint32 i = 0; i < count; i++) {
             int64 left = PrecompileLib.position(address(vault), HYPE_PERP + i).szi;
-            uint256 part = Math.mulDiv(uint256(uint64(sizes[i])), w.closeNum, w.closeDen);
-            assertEq(uint256(uint64(sizes[i] - left)), part, "the withdrawal's share of each position");
+            uint256 part = Math.mulDiv(uint256(uint64(sizes[i])), fraction, vault.FRACTION_ONE());
+            assertEq(uint256(uint64(sizes[i] - left)), part, "the round's fraction of each position");
         }
     }
 
     /// @notice RA-6: a strict round keeps no mark per market, only where its calls stopped (`CoreOrders.closeRound`).
     ///         So that each market is walked once, only one round is partly sent at a time and `prune` waits for it:
-    ///         with 12 perps holding and a 13th active but flat (prunable), Alice's first call sends 8 closes; prune
-    ///         is refused and so is Bob's withdrawal (`NotReady`: his share would include what Alice's round has not
-    ///         closed yet); a call naming Bob's paid id goes on with Alice's round (4 closes and the flat 13th); then
-    ///         Bob withdraws and prune goes through.
+    ///         with 12 perps holding and a 13th active but flat (prunable), the first processing sends 8 closes; prune
+    ///         is refused; Bob's withdrawal goes through (his claim is fixed on the positions as they are) and its
+    ///         call goes on with the round (4 closes and the flat 13th); then prune goes through.
     function test_round_partlySentRoundGoesFirstAndPruneWaits() public {
         uint32 count = 12;
         OpenVault vault = _strict(_perps(count + 1));
@@ -369,36 +373,34 @@ contract ActiveMarketsTest is VaultTestBase {
         _nextBlocks(_pruneBlocks() + 1);
         assertEq(_activeCount(vault), count + 1);
 
+        _useAllMargin(vault);
+        uint256 start = block.number;
         uint256 shares = vault.balanceOf(alice) / 2;
         vm.prank(alice);
-        uint256 id = vault.withdraw(shares, 0, WITHDRAW_SLIPPAGE_BPS, new uint32[](0));
+        uint256 id = vault.withdraw(shares, 0, new uint32[](0));
         _nextBlocks(1);
         vm.prank(keeper);
         vault.processWithdrawal(id);
-        assertEq(_walked(vault, id), vault.CLOSES_PER_CALL(), "8 closes, then it stops");
+        assertEq(_walked(vault, start), vault.CLOSES_PER_CALL(), "8 closes, then it stops");
         _pruneRefused(vault, HYPE_PERP + count);
 
         shares = vault.balanceOf(bob) / 2;
         vm.prank(bob);
-        vm.expectRevert(abi.encodeWithSelector(IOpenVault.NotReady.selector, block.number + 1));
-        vault.withdraw(shares, 0, WITHDRAW_SLIPPAGE_BPS, new uint32[](0));
-        // Any id goes on with Alice's round (here an id that does not exist is refused; a paid one is fine).
-        vm.prank(keeper);
-        vault.processWithdrawal(id);
-        assertTrue(vault.withdrawal(id).sentBlock != 0, "the second call sent the rest of Alice's round");
-        vm.prank(bob);
-        uint256 bobId = vault.withdraw(shares, 0, WITHDRAW_SLIPPAGE_BPS, new uint32[](0));
-        assertTrue(_closes(vault, bobId), "Bob's round goes out now (12 perps: chunked too)");
+        vault.withdraw(shares, 0, new uint32[](0));
+        assertEq(_walked(vault, start), count + 1, "Bob's call went on with the round");
+        (uint256 fraction,,) = vault.openRound();
+        assertEq(fraction, 0, "out in full");
 
         _prune(vault, HYPE_PERP + count);
         assertEq(_activeCount(vault), count);
     }
 
-    /// @dev Markets withdrawal `id`'s round has walked so far (`openRound`), or every active one once it is out.
-    function _walked(OpenVault vault, uint256 id) internal view returns (uint256) {
+    /// @dev Markets the closing round partly out has walked so far (`openRound`), or every active one once a round
+    ///      went out at or after block `start`.
+    function _walked(OpenVault vault, uint256 start) internal view returns (uint256) {
         (uint256 open, uint32 perps, uint32 spots) = vault.openRound();
-        if (open == id + 1) return perps + spots;
-        return vault.withdrawal(id).sentBlock != 0 ? _activeCount(vault) : 0;
+        if (open != 0) return perps + spots;
+        return vault.lastRoundBlock() >= start ? _activeCount(vault) : 0;
     }
 
     /// @dev Exactly one limit order (a reduce-only IOC) per perp in `logs`.
