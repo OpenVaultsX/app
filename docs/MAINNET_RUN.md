@@ -289,42 +289,42 @@ transaction is in the log, up to 6 markets; 10 and 20 markets and 30 payouts sta
 **T1. Public vault, more than 8 positions, withdrawal over several calls** (vault `L1`, strict, 12 perps listed:
 BTC, ETH, SOL, HYPE and 8 liquid others; exposure cap 3x; lock-up 1 hour; seed 150)
 
-| Step  | Action                                                                                                   | Expected                                                                                                                                  |
-| ----- | -------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| T1.1  | `L1` creates the vault with part of the list, adds the rest with `listMarkets`, then `start`; `U1` deposits 150 | before `start` a deposit reverts `NotStarted` and `draft()` is true; after it `listMarkets` reverts `AlreadyStarted`; `activeMarkets(asset)` lists nothing before the first order |
-| T1.2  | Trader key opens 12 positions of about 22 USD each (IOC)                                                  | each market enters the active set on its first opening order; NAV and the info API agree                                                  |
-| T1.3  | After the lock-up `U1` withdraws everything                                                              | `Withdrawn` with the exit price; the call pays what free USDC covers (`WithdrawalPaid`, close fee in `fee`) and sends no closes itself (more than 8 active assets) |
-| T1.4  | `X` calls `processWithdrawal(id, [])` until the record is done                                           | the chunk calls send at most 8 closes each and pay nothing (`openRound()` walks on); later calls pay in parts, each at its call's exit price, with `roundFee` > 0 |
-| T1.5  | After the last payment                                                                                   | `paidShares` = `shares`; the sum of `WithdrawalPaid.assets` + fees matches the exit prices of the paying calls; gas of every call under 2.5M |
-| T1.6  | `U2` deposits while T1.4's shares wait                                                                   | the deposit pays up to 2 queued records with its USDC (`DEPOSIT_SIDE`) before anything goes to HyperCore |
+| Step | Action                                                                                                          | Expected                                                                                                                                                                          |
+| ---- | --------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| T1.1 | `L1` creates the vault with part of the list, adds the rest with `listMarkets`, then `start`; `U1` deposits 150 | before `start` a deposit reverts `NotStarted` and `draft()` is true; after it `listMarkets` reverts `AlreadyStarted`; `activeMarkets(asset)` lists nothing before the first order |
+| T1.2 | Trader key opens 12 positions of about 22 USD each (IOC)                                                        | each market enters the active set on its first opening order; NAV and the info API agree                                                                                          |
+| T1.3 | After the lock-up `U1` withdraws everything                                                                     | `Withdrawn` with the exit price; the call pays what free USDC covers (`WithdrawalPaid`, close fee in `fee`) and sends no closes itself (more than 8 active assets)                |
+| T1.4 | `X` calls `processWithdrawal(id, [])` until the record is done                                                  | the chunk calls send at most 8 closes each and pay nothing (`openRound()` walks on); later calls pay in parts, each at its call's exit price, with `roundFee` > 0                 |
+| T1.5 | After the last payment                                                                                          | `paidShares` = `shares`; the sum of `WithdrawalPaid.assets` + fees matches the exit prices of the paying calls; gas of every call under 2.5M                                      |
+| T1.6 | `U2` deposits while T1.4's shares wait                                                                          | the deposit pays up to 2 queued records with its USDC (`DEPOSIT_SIDE`) before anything goes to HyperCore                                                                          |
 
 **T2. Spot: a resting buy and the USDC hold guard** (testnet item 52, knowledge P8; vault `L1`, spot HYPE/USDC and
 UBTC/USDC listed)
 
-| Step | Action                                                                                                      | Expected                                                                                                     |
-| ---- | ----------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
-| T2.1 | `moveUsdc` 40 to spot; IOC buy of UBTC for 12 USD, then sell it all                                         | UBTC balance 0 (or dust under 10 USD)                                                                         |
-| T2.2 | GTC buy of HYPE with a client id, 5% under the mark                                                         | rests; spot-balance precompile 0x801 for USDC on the vault shows the order's USDC as `hold`, and nothing else |
-| T2.3 | `X` calls `prune` on UBTC while the HYPE buy rests                                                          | reverts `CannotPrune` (USDC on hold)                                                                         |
-| T2.4 | `cancelOrder` on the HYPE buy right away                                                                    | the cancel is sent; the order stays counted (`activeMarkets(HYPE pair)` resting count unchanged)             |
-| T2.5 | `cancelOrder` again once 30 blocks and 30 s have passed                                                     | released; `hold` back to 0; `prune` on UBTC and HYPE now succeeds                                            |
-| T2.6 | Record: whether `hold` ever showed for anything but a resting buy                                           | fills the Result of testnet item 52 and knowledge P8                                                          |
+| Step | Action                                                              | Expected                                                                                                      |
+| ---- | ------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| T2.1 | `moveUsdc` 40 to spot; IOC buy of UBTC for 12 USD, then sell it all | UBTC balance 0 (or dust under 10 USD)                                                                         |
+| T2.2 | GTC buy of HYPE with a client id, 5% under the mark                 | rests; spot-balance precompile 0x801 for USDC on the vault shows the order's USDC as `hold`, and nothing else |
+| T2.3 | `X` calls `prune` on UBTC while the HYPE buy rests                  | reverts `CannotPrune` (USDC on hold)                                                                          |
+| T2.4 | `cancelOrder` on the HYPE buy right away                            | the cancel is sent; the order stays counted (`activeMarkets(HYPE pair)` resting count unchanged)              |
+| T2.5 | `cancelOrder` again once 30 blocks and 30 s have passed             | released; `hold` back to 0; `prune` on UBTC and HYPE now succeeds                                             |
+| T2.6 | Record: whether `hold` ever showed for anything but a resting buy   | fills the Result of testnet item 52 and knowledge P8                                                          |
 
 **T3. HIP-3** (vault `L1`, one `xyz` market listed)
 
-| Step | Action                                                         | Expected                                                                 |
-| ---- | -------------------------------------------------------------- | ------------------------------------------------------------------------ |
-| T3.1 | `moveDexUsdc` 20 to `xyz`; one IOC trade of 11 USD; close it   | the dex enters the active set on the move; NAV counts its margin summary |
-| T3.2 | Move the USDC back; after 30 blocks `prune` the dex            | allowed once flat and empty; refused before the floor                    |
+| Step | Action                                                       | Expected                                                                 |
+| ---- | ------------------------------------------------------------ | ------------------------------------------------------------------------ |
+| T3.1 | `moveDexUsdc` 20 to `xyz`; one IOC trade of 11 USD; close it | the dex enters the active set on the move; NAV counts its margin summary |
+| T3.2 | Move the USDC back; after 30 blocks `prune` the dex          | allowed once flat and empty; refused before the floor                    |
 
 **T4. Prune and reactivate** (vault `L1`)
 
-| Step | Action                                                                                                 | Expected                                                                                 |
-| ---- | ------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------- |
-| T4.1 | Close one perp to zero; `X` calls `prune` within 30 blocks, then after                                 | `CannotPrune` first, then removed from the active set                                    |
-| T4.2 | `prune` on a perp with a position                                                                      | `CannotPrune`                                                                            |
-| T4.3 | `reactivate` on a listed perp that is active, or flat                                                  | `NothingToClose`                                                                         |
-| T4.4 | If a fill lands after a prune (a GTC whose cancel failed): `X` calls `reactivate(asset)`               | the perp is back in the active set and in the NAV; record the tx if it happens           |
+| Step | Action                                                                                   | Expected                                                                       |
+| ---- | ---------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
+| T4.1 | Close one perp to zero; `X` calls `prune` within 30 blocks, then after                   | `CannotPrune` first, then removed from the active set                          |
+| T4.2 | `prune` on a perp with a position                                                        | `CannotPrune`                                                                  |
+| T4.3 | `reactivate` on a listed perp that is active, or flat                                    | `NothingToClose`                                                               |
+| T4.4 | If a fill lands after a prune (a GTC whose cancel failed): `X` calls `reactivate(asset)` | the perp is back in the active set and in the NAV; record the tx if it happens |
 
 **T5. Cancel floors and exposure release** (vault `L1`): a GTC opening order with a client id, `cancelOrder` before
 30 blocks / 30 s (the order stays counted in the exposure check: a second order that would cross the cap reverts),
@@ -332,43 +332,43 @@ then after (released; the second order goes through). Client ids are never reuse
 
 **T6. Builder fee** (vault `L2`, API mode, key `K1`)
 
-| Step | Action                                                                                         | Expected                                                                                          |
-| ---- | ---------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
-| T6.1 | After activation read `builder()` and `builderMaxFeeRate()` on the vault                       | equal the factory's; `info` `maxBuilderFee` for (vault, `B`) equals the rate                       |
-| T6.2 | `K1` order through the API with `builder: {b: B, f: NEXT_PUBLIC_BUILDER_FEE}`; one above the max | first charged and credited to `B`'s HyperCore account; second refused by HyperCore                 |
-| T6.3 | Order from the site terminal on `L2`                                                           | carries the site's builder fee                                                                    |
-| T6.4 | A strict vault's order (T1)                                                                    | no builder fee (CoreWriter orders have no builder field)                                          |
-| T6.5 | `X` calls `approveBuilder()` on `L2` while the factory's values equal the vault's              | refused for `X` (only the leader resends the same values); `L2`'s leader may call it              |
-| T6.6 | On `L2` read a fill of T6.2 in `userFills`                                                    | `fee` = base fee + `builderFee` (knowledge V12): the builder fee is paid on top                   |
+| Step | Action                                                                                           | Expected                                                                             |
+| ---- | ------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------ |
+| T6.1 | After activation read `builder()` and `builderMaxFeeRate()` on the vault                         | equal the factory's; `info` `maxBuilderFee` for (vault, `B`) equals the rate         |
+| T6.2 | `K1` order through the API with `builder: {b: B, f: NEXT_PUBLIC_BUILDER_FEE}`; one above the max | first charged and credited to `B`'s HyperCore account; second refused by HyperCore   |
+| T6.3 | Order from the site terminal on `L2`                                                             | carries the site's builder fee                                                       |
+| T6.4 | A strict vault's order (T1)                                                                      | no builder fee (CoreWriter orders have no builder field)                             |
+| T6.5 | `X` calls `approveBuilder()` on `L2` while the factory's values equal the vault's                | refused for `X` (only the leader resends the same values); `L2`'s leader may call it |
+| T6.6 | On `L2` read a fill of T6.2 in `userFills`                                                       | `fee` = base fee + `builderFee` (knowledge V12): the builder fee is paid on top      |
 
 **T6b. Platform trading fee on a public vault** (vault `L1`, strict; `F` the FeeRouter, `B` the platform builder)
 
-| Step | Action                                                                                         | Expected                                                                                          |
-| ---- | ---------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| Step  | Action                                                                                                                                                                           | Expected                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| ----- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | T6b.1 | Leader sends a market order (tif Ioc) of about 100 USD through the site; read `F`'s and the leader's shares, `netAssets()`, `totalSupply()` and `quotePrices()` before and after | `PlatformTradeFeePaid(asset, notional, fee, F, shares)` in the receipt with fee = min(notional, order cap) × `platformTradeFeeBps` / 10000 × the leader's share of the vault; `F`'s shares up by `shares` and the leader's down by `shares` plus the leader referrer's part (`ReferralSharesPaid`, if any), together worth the fee at the withdrawal price; `netAssets()`, `totalSupply()` and both quotes unchanged to the unit; the order the only CoreWriter action in the receipt; `B`'s spot USDC unchanged |
-| T6b.2 | A resting order (Gtc), then a reduce-only Ioc that only closes, then an Ioc whose fee needs more shares than the leader holds above the minimum share | no event and `F`'s shares unchanged for the first two; the third reverts `LeaderStakeTooLow(sharesNeeded, sharesFree)` |
-| T6b.3 | A withdrawal that closes positions, and the stop's closes                                       | no `PlatformTradeFeePaid`, `F`'s shares unchanged                                                 |
-| T6b.4 | `netAssets()` right after the order's block and one block later                                | the same as before the order in both: the fee moved shares, no USDC                               |
+| T6b.2 | A resting order (Gtc), then a reduce-only Ioc that only closes, then an Ioc whose fee needs more shares than the leader holds above the minimum share                            | no event and `F`'s shares unchanged for the first two; the third reverts `LeaderStakeTooLow(sharesNeeded, sharesFree)`                                                                                                                                                                                                                                                                                                                                                                                           |
+| T6b.3 | A withdrawal that closes positions, and the stop's closes                                                                                                                        | no `PlatformTradeFeePaid`, `F`'s shares unchanged                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| T6b.4 | `netAssets()` right after the order's block and one block later                                                                                                                  | the same as before the order in both: the fee moved shares, no USDC                                                                                                                                                                                                                                                                                                                                                                                                                                              |
 
 **T7. Tunables** (Safe; vault `L1`)
 
-| Step | Action                                                                                          | Expected                                                                  |
-| ---- | ----------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
-| T7.1 | `U3` withdraws 6 USDC worth                                                                     | `BelowMinimum` (10 USDC)                                                   |
-| T7.2 | Safe signs `setTunables` with `minWithdrawal` 5 USDC, the rest unchanged (`TUNABLE_MIN_WITHDRAWAL=5000000`, owner-calls batch) | `TunablesSet` with all six values; `tunables()` shows it          |
-| T7.3 | `U3` withdraws 6 USDC worth again                                                               | accepted: an existing vault reads the new value                           |
-| T7.4 | Safe signs `setTunables` back to the defaults                                                   | `tunables()` = (10000000, 5, 15552000, 10, 1, 30)                          |
-| T7.5 | Simulate (Safe screen or `cast call --from <Safe>`) a `coreCreditBlocks` of 4                   | reverts `InvalidParams("coreCreditBlocks")`; nothing signed               |
+| Step | Action                                                                                                                         | Expected                                                    |
+| ---- | ------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------- |
+| T7.1 | `U3` withdraws 6 USDC worth                                                                                                    | `BelowMinimum` (10 USDC)                                    |
+| T7.2 | Safe signs `setTunables` with `minWithdrawal` 5 USDC, the rest unchanged (`TUNABLE_MIN_WITHDRAWAL=5000000`, owner-calls batch) | `TunablesSet` with all six values; `tunables()` shows it    |
+| T7.3 | `U3` withdraws 6 USDC worth again                                                                                              | accepted: an existing vault reads the new value             |
+| T7.4 | Safe signs `setTunables` back to the defaults                                                                                  | `tunables()` = (10000000, 5, 15552000, 10, 1, 30)           |
+| T7.5 | Simulate (Safe screen or `cast call --from <Safe>`) a `coreCreditBlocks` of 4                                                  | reverts `InvalidParams("coreCreditBlocks")`; nothing signed |
 
 **T8. Stop and distribution with more than 8 positions** (vault `L3`, strict, 10 perps open, HYPE spot, a resting
 GTC; `U3` deposited 30 and has a queued withdrawal)
 
-| Step | Action                                                       | Expected                                                                                     |
-| ---- | ------------------------------------------------------------ | -------------------------------------------------------------------------------------------- |
-| T8.1 | `L3` calls `triggerEmergency`                                | cancels, sends the first chunk (at most 8 orders), the trading key is revoked                |
-| T8.2 | `X` calls `emergencyClose` for the rest                      | the remaining markets closed; a second call within the retry delay refused per market        |
-| T8.3 | `X` calls `distribute`                                       | a round per share, `U3`'s queued shares paid as any holder's; every call under 2.5M gas      |
-| T8.4 | HYPE spot left: `sellUntrackedSpot` in steps        | sold; paid in a later round                                                                  |
+| Step | Action                                       | Expected                                                                                |
+| ---- | -------------------------------------------- | --------------------------------------------------------------------------------------- |
+| T8.1 | `L3` calls `triggerEmergency`                | cancels, sends the first chunk (at most 8 orders), the trading key is revoked           |
+| T8.2 | `X` calls `emergencyClose` for the rest      | the remaining markets closed; a second call within the retry delay refused per market   |
+| T8.3 | `X` calls `distribute`                       | a round per share, `U3`'s queued shares paid as any holder's; every call under 2.5M gas |
+| T8.4 | HYPE spot left: `sellUntrackedSpot` in steps | sold; paid in a later round                                                             |
 
 **T9. Pricing on the worse side** (vault `L1` with open perps): read `quotePrices()` before a deposit and a
 withdrawal; the deposit's shares match the deposit price, the withdrawal's assets the withdrawal price; record the gap

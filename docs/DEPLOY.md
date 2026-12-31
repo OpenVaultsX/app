@@ -84,7 +84,7 @@ accumulate in `FeeRouter`. The deposit fee is off (0) until the owner calls `fac
   wrote to `deployments/detail/<chainId>.json`; `referralRouter.isFactory(factory)` must be true before anyone
   creates a vault (the batch written for the router's owner, or the script itself when the deployer is that owner).
 - Allow the markets strict vaults may list and set the closing bands of the illiquid ones. `python3 -I
-  scripts/allowlist.py mainnet` (or `testnet`) writes `contracts/script/allowlist/<network>.json` (the pairs, the
+scripts/allowlist.py mainnet` (or `testnet`) writes `contracts/script/allowlist/<network>.json` (the pairs, the
   HIP-3 dexes and, from the rules' `closeBps` map, `closeBpsAssets` / `closeBpsValues`: a market's closing band where
   the platform default, 30 bps, is too narrow) and prints what it kept and skipped; review it (spot pairs must be the
   same coin as their perp: knowledge X15). An EOA owner runs
@@ -124,18 +124,18 @@ stays in one place. `FeeRouter.redeemVaultShares` changed (the band argument gav
 new VaultAccountFactory (its implementation is immutable); depositors' accounts in Hyperliquid's own vaults made through the
 old factory stay where they are and keep working, new ones go through the new factory.
 
-| Contract                                         | Action                                | Owner        |
-| ------------------------------------------------ | ------------------------------------- | ------------ |
-| CoreRecovery, CoreValuation, CoreOrders (libs)   | new (forge deploys and links them)    | —            |
-| OpenVaultOps, OpenVaultQueue, OpenVaultStop, OpenVaultHolders | new                      | —            |
-| ReferralRouter                                   | new (`REFERRAL_ROUTER=0x0`, the first one) | Safe    |
-| OpenVault (implementation)                       | new                                   | —            |
-| VaultFactory                                     | new, builder on, referral shares from the env, tunables at defaults | Safe |
-| VaultProfileRegistry                             | new (factories and legacy stores set by the Safe batch) | Safe |
-| FeeRouter `0x7b49c12fb4A92ADAB613eF0C7C99345c05606822` | reused (current platform's)     | its own, read on-chain by the script and recorded (6.1) |
-| VaultAccountFactory `0x90B9a305c94f06B6FbA9924DD535952ac94886e8` | reused (current platform's) | its own, read on-chain and recorded |
-| VaultFactory `0xAdE7264De79DB1a2A096A811e9b615A4C4288a65` (current, 2026-12-26) | stays; creation paused by its owner's batch; its vaults stay listed | its own, read on-chain |
-| VaultFactory `0x0f222435F4e4AC23BeA0e8DCd24d6D41de59f732` (first, 2026-12-24) | stays; owned by another Safe than the current platform's, so its pause goes to a batch of its own (6.7), skipped if it is paused already; its vaults stay listed | its own, read on-chain |
+| Contract                                                                        | Action                                                                                                                                                           | Owner                                                   |
+| ------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------- |
+| CoreRecovery, CoreValuation, CoreOrders (libs)                                  | new (forge deploys and links them)                                                                                                                               | —                                                       |
+| OpenVaultOps, OpenVaultQueue, OpenVaultStop, OpenVaultHolders                   | new                                                                                                                                                              | —                                                       |
+| ReferralRouter                                                                  | new (`REFERRAL_ROUTER=0x0`, the first one)                                                                                                                       | Safe                                                    |
+| OpenVault (implementation)                                                      | new                                                                                                                                                              | —                                                       |
+| VaultFactory                                                                    | new, builder on, referral shares from the env, tunables at defaults                                                                                              | Safe                                                    |
+| VaultProfileRegistry                                                            | new (factories and legacy stores set by the Safe batch)                                                                                                          | Safe                                                    |
+| FeeRouter `0x7b49c12fb4A92ADAB613eF0C7C99345c05606822`                          | reused (current platform's)                                                                                                                                      | its own, read on-chain by the script and recorded (6.1) |
+| VaultAccountFactory `0x90B9a305c94f06B6FbA9924DD535952ac94886e8`                | reused (current platform's)                                                                                                                                      | its own, read on-chain and recorded                     |
+| VaultFactory `0xAdE7264De79DB1a2A096A811e9b615A4C4288a65` (current, 2026-12-26) | stays; creation paused by its owner's batch; its vaults stay listed                                                                                              | its own, read on-chain                                  |
+| VaultFactory `0x0f222435F4e4AC23BeA0e8DCd24d6D41de59f732` (first, 2026-12-24)   | stays; owned by another Safe than the current platform's, so its pause goes to a batch of its own (6.7), skipped if it is paused already; its vaults stay listed | its own, read on-chain                                  |
 
 Every contract the script deploys is created with the Safe (`OWNER`) as its owner (`Ownable2Step`, owner set in the
 constructor), so there is no `transferOwnership` / `acceptOwnership` step. A reused contract keeps the owner it has:
@@ -146,19 +146,19 @@ with another owner (an old factory's pause, a reused router's `setFactory`) go i
 
 ### 6.1 Prerequisites
 
-| What                       | Detail                                                                                                                                                                                                                       |
-| -------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Deployer keystore          | `cast wallet import hypervaults-deployer --interactive` (or the one of the first deploy). Any EOA: it owns nothing afterwards.                                                                                                 |
-| HYPE for gas               | The local rehearsal (6.3) estimated about 56M gas over 13 transactions, 2 of them its stand-ins: about 50M for the 11 of the deploy. At 1 gwei that is about 0.05 HYPE; keep 0.5 HYPE on the deployer for a high big-block fee and a retry.          |
-| Big blocks                 | Most of the 11 transactions need more than a small block (3M): the implementation and the modules are near 24 KB each. The deployer exists on HyperCore (1+ USDC there) and sends `evmUserModify {usingBigBlocks: true}` before, `false` after (section 1.3).                  |
+| What                       | Detail                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| -------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Deployer keystore          | `cast wallet import hypervaults-deployer --interactive` (or the one of the first deploy). Any EOA: it owns nothing afterwards.                                                                                                                                                                                                                                                                                                                                                                        |
+| HYPE for gas               | The local rehearsal (6.3) estimated about 56M gas over 13 transactions, 2 of them its stand-ins: about 50M for the 11 of the deploy. At 1 gwei that is about 0.05 HYPE; keep 0.5 HYPE on the deployer for a high big-block fee and a retry.                                                                                                                                                                                                                                                           |
+| Big blocks                 | Most of the 11 transactions need more than a small block (3M): the implementation and the modules are near 24 KB each. The deployer exists on HyperCore (1+ USDC there) and sends `evmUserModify {usingBigBlocks: true}` before, `false` after (section 1.3).                                                                                                                                                                                                                                         |
 | Builder account            | The platform's fee address, an EOA (a plain wallet): builder fees are claimed with the user-signed `claimRewards`, which a contract such as FeeRouter or the Safe cannot send (knowledge V10). Standard account mode and ≥ 100 USDC of **perp** account value on HyperCore: `curl -s https://api.hyperliquid.xyz/info -d '{"type":"clearinghouseState","user":"<BUILDER>"}' \| jq .marginSummary.accountValue`. Vaults send `approveBuilderFee` at activation; it fails while the builder lacks this. |
-| Builder fee                | `BUILDER_MAX_FEE_RATE` (≤ 100 tenths of a bp) and the site's `NEXT_PUBLIC_BUILDER_FEE` (≤ the max rate) agreed.                                                                                                              |
-| Safe signers               | Enough signers of `OWNER` (the Safe that will own the new factory) available for two batches (allowlist; owner calls), and HYPE on the signer that executes. For each `OLD_FACTORY` owned by another Safe, signers of that Safe for its pause batch, or drop it from `OLD_FACTORY` and pause it by hand later. |
-| Owners of reused contracts | `cast call <address> "owner()(address)" --rpc-url hyperliquid` on `FEE_ROUTER`, `ACCOUNT_FACTORY` and each `OLD_FACTORY` (an existing `REFERRAL_ROUTER` too) tells who holds them; the script reads the same and prints it. They need not equal `OWNER`. Write them down for 6.6 and 6.7. |
-| Code                       | `feat/referral-codes` merged and the full test suite green (`forge test`); deploy from that commit and write it down. `forge build` must compile, tests included, before `forge verify-contract` runs.                       |
-| Fee settings               | `REFERRAL_CREATION_SHARE_BPS`, `REFERRAL_ENTRY_SHARE_BPS`, `REFERRAL_PERF_SHARE_BPS` (bps, each ≤ 10000), `REFERRAL_TRADE_SHARE_BPS` (bps, ≤ 5000; the example sets all four to 2500 = 25%), `REFERRAL_DURATION_DAYS`, `REFEREE_DISCOUNT_DAYS` (a new router's terms, days), `PLATFORM_ENTRY_FEE_PPM` (millionths) and `PLATFORM_TRADE_FEE_BPS` (bps, ≤ 10) in the env file, confirmed by the owner. |
-| Earlier factories          | `OLD_FACTORY` lists the factories to pause (comma-separated); `LEGACY_PROFILES` their VaultProfiles stores (6.7, 6.9). `cast call <factory> "creationPaused()(bool)"` tells whether one is paused already (the script skips a paused one by itself). |
-| Allowlist                  | `contracts/script/allowlist/mainnet.json` reviewed: 15 spot pairs (incl. the reviewed aliases HSEI, HTAO, ONEAR, XMR2, HXMR) and 3 HIP-3 dexes (xyz 1, para 8, io 10). Re-run `python3 -I scripts/allowlist.py mainnet` and diff if it is days old. |
+| Builder fee                | `BUILDER_MAX_FEE_RATE` (≤ 100 tenths of a bp) and the site's `NEXT_PUBLIC_BUILDER_FEE` (≤ the max rate) agreed.                                                                                                                                                                                                                                                                                                                                                                                       |
+| Safe signers               | Enough signers of `OWNER` (the Safe that will own the new factory) available for two batches (allowlist; owner calls), and HYPE on the signer that executes. For each `OLD_FACTORY` owned by another Safe, signers of that Safe for its pause batch, or drop it from `OLD_FACTORY` and pause it by hand later.                                                                                                                                                                                        |
+| Owners of reused contracts | `cast call <address> "owner()(address)" --rpc-url hyperliquid` on `FEE_ROUTER`, `ACCOUNT_FACTORY` and each `OLD_FACTORY` (an existing `REFERRAL_ROUTER` too) tells who holds them; the script reads the same and prints it. They need not equal `OWNER`. Write them down for 6.6 and 6.7.                                                                                                                                                                                                             |
+| Code                       | `feat/referral-codes` merged and the full test suite green (`forge test`); deploy from that commit and write it down. `forge build` must compile, tests included, before `forge verify-contract` runs.                                                                                                                                                                                                                                                                                                |
+| Fee settings               | `REFERRAL_CREATION_SHARE_BPS`, `REFERRAL_ENTRY_SHARE_BPS`, `REFERRAL_PERF_SHARE_BPS` (bps, each ≤ 10000), `REFERRAL_TRADE_SHARE_BPS` (bps, ≤ 5000; the example sets all four to 2500 = 25%), `REFERRAL_DURATION_DAYS`, `REFEREE_DISCOUNT_DAYS` (a new router's terms, days), `PLATFORM_ENTRY_FEE_PPM` (millionths) and `PLATFORM_TRADE_FEE_BPS` (bps, ≤ 10) in the env file, confirmed by the owner.                                                                                                  |
+| Earlier factories          | `OLD_FACTORY` lists the factories to pause (comma-separated); `LEGACY_PROFILES` their VaultProfiles stores (6.7, 6.9). `cast call <factory> "creationPaused()(bool)"` tells whether one is paused already (the script skips a paused one by itself).                                                                                                                                                                                                                                                  |
+| Allowlist                  | `contracts/script/allowlist/mainnet.json` reviewed: 15 spot pairs (incl. the reviewed aliases HSEI, HTAO, ONEAR, XMR2, HXMR) and 3 HIP-3 dexes (xyz 1, para 8, io 10). Re-run `python3 -I scripts/allowlist.py mainnet` and diff if it is days old.                                                                                                                                                                                                                                                   |
 
 ### 6.2 Environment
 
@@ -190,6 +190,7 @@ FeeRouter; `BUILDER_MAX_FEE_RATE` must be 1–100 with a builder.
 ### 6.3 Rehearse locally (optional, no network)
 
 The mainnet path on a fresh local chain that calls itself 999, with stand-ins for the reused contracts:
+
 ```sh
 anvil --chain-id 999 --port 8599 &
 set -a; . ../deploy/mainnet.env.example; set +a
@@ -198,6 +199,7 @@ BUILDER=0x000000000000000000000000000000000000bEEF \
   --rpc-url http://127.0.0.1:8599 --sender 0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266
 rm -rf deployments/rehearsal broadcast/DeployRehearsal.s.sol; kill %1
 ```
+
 It prints the gas of every transaction and writes the batches to `deployments/rehearsal/` (deleted above). Last run
 (2026-12-29, this branch): 13 transactions (2 of them the rehearsal's stand-ins), about 56M gas in all; the
 owner-calls batch holds `ReferralRouter.setFactory`, the registry's `setFactory` / `setLegacy` calls and one
@@ -242,6 +244,7 @@ sign (an old factory owned by another Safe). Commit `deployments/` and `broadcas
 
 `--verify --verifier sourcify` in 6.4 submits every contract, libraries included. To check or redo one by one
 (without `--libraries`, as in section 2):
+
 ```sh
 J=deployments/detail/999.json; B=broadcast/Deploy.s.sol/999/run-latest.json
 lib() { jq -r '.libraries[]' $B | grep ":$1:" | cut -d: -f3; }
@@ -258,6 +261,7 @@ $V $(jq -r .implementation $J) src/OpenVault.sol:OpenVault
 $V $(jq -r .factory $J)        src/VaultFactory.sol:VaultFactory
 $V $(jq -r .profileRegistry $J) src/VaultProfileRegistry.sol:VaultProfileRegistry
 ```
+
 Each must show "Perfect match" or "Partial match" on `https://repo.sourcify.dev/999/<address>`. FeeRouter,
 VaultAccountFactory and the VaultAccount implementation are already verified (first deploy).
 
@@ -344,6 +348,7 @@ cd web
 npm run contracts:sync            # new ABIs (constants, errors, docs) + the new 999.json with `previous`
 git diff --stat lib/contracts/generated   # abis, constants, deployments (previous: two factories), docs, sources
 ```
+
 Server environment (`web/.env.local` on the host, `deploy/.env` for the hosted build): `NEXT_PUBLIC_NETWORK=mainnet`,
 `NEXT_PUBLIC_BUILDER_FEE=<tenths of a bp, ≤ BUILDER_MAX_FEE_RATE>`, `NEXT_PUBLIC_REFERRAL_CODE` if one exists.
 Update the addresses in `README.md` ("Deployed on HyperEVM mainnet") and `gitbook/reference/addresses.md`, with the

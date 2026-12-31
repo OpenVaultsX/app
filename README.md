@@ -23,9 +23,9 @@ HyperCore, three demo vaults with a month of history, test money only.
 | ----------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
 | ![Vault page: value, PnL, exposure, margin and fees read from the chain](docs/images/vault.jpg) | ![Trading terminal: Hyperliquid's chart and order book, the vault's positions and margin](docs/images/terminal.jpg) |
 
-| The leader's showcase                                                                                                                                                                 |
-| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| ![Showcase: the leader's own text, stored in a contract, next to figures the site reads from the chain and the leader cannot edit](docs/images/showcase.jpg)                          |
+| The leader's showcase                                                                                                                                                                        |
+| -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| ![Showcase: the leader's own text, stored in a contract, next to figures the site reads from the chain and the leader cannot edit](docs/images/showcase.jpg)                                 |
 | A full-screen page a leader can share. The text is theirs, kept on-chain in `VaultProfileRegistry`; the figures are read from the vault and Hyperliquid. [More](gitbook/leaders/showcase.md) |
 
 | Creating a vault                                                                                                                                         |
@@ -125,18 +125,18 @@ the site works without it. The site is run by the project's contributors; there 
 
 ## Contracts
 
-| Contract                                                                              | Source                                  | Reference                                           |
-| ------------------------------------------------------------------------------------- | --------------------------------------- | --------------------------------------------------- |
-| `OpenVault`: one vault, shares, views; forwards to the four modules below             | [src](contracts/src/OpenVault.sol)      | [docs](gitbook/reference/contracts/OpenVault.md)    |
-| `OpenVaultQueue`: the withdrawal queue and its closing rounds                         | [src](contracts/src/OpenVaultQueue.sol) |                                                     |
-| `OpenVaultOps`: leader, orders, trading key                                           | [src](contracts/src/OpenVaultOps.sol)   |                                                     |
-| `OpenVaultStop`: stop, closes after it, recovery                                      | [src](contracts/src/OpenVaultStop.sol)  |                                                     |
-| `OpenVaultHolders`: deposits (referral codes), distribution after a stop              | [src](contracts/src/OpenVaultHolders.sol) |                                                   |
-| `ReferralRouter`: referral codes, referrers, referrers' balances                      | [src](contracts/src/ReferralRouter.sol) | [docs](gitbook/reference/contracts/ReferralRouter.md) |
-| `VaultFactory`: creates vaults, platform settings for new vaults                      | [src](contracts/src/VaultFactory.sol)   | [docs](gitbook/reference/contracts/VaultFactory.md) |
-| `FeeRouter`: platform treasury                                                        | [src](contracts/src/FeeRouter.sol)      | [docs](gitbook/reference/contracts/FeeRouter.md)    |
-| `VaultAccount(Factory)`: a depositor's own HyperCore account for Hyperliquid's vaults | [src](contracts/src/VaultAccount.sol)   | [docs](gitbook/reference/contracts/VaultAccount.md) |
-| `CoreValuation`, `CoreOrders`, `CoreRecovery`: NAV, closes, recovery                  | [src](contracts/src/libraries)          | [docs](gitbook/reference/contracts/README.md)       |
+| Contract                                                                              | Source                                    | Reference                                             |
+| ------------------------------------------------------------------------------------- | ----------------------------------------- | ----------------------------------------------------- |
+| `OpenVault`: one vault, shares, views; forwards to the four modules below             | [src](contracts/src/OpenVault.sol)        | [docs](gitbook/reference/contracts/OpenVault.md)      |
+| `OpenVaultQueue`: the withdrawal queue and its closing rounds                         | [src](contracts/src/OpenVaultQueue.sol)   |                                                       |
+| `OpenVaultOps`: leader, orders, trading key                                           | [src](contracts/src/OpenVaultOps.sol)     |                                                       |
+| `OpenVaultStop`: stop, closes after it, recovery                                      | [src](contracts/src/OpenVaultStop.sol)    |                                                       |
+| `OpenVaultHolders`: deposits (referral codes), distribution after a stop              | [src](contracts/src/OpenVaultHolders.sol) |                                                       |
+| `ReferralRouter`: referral codes, referrers, referrers' balances                      | [src](contracts/src/ReferralRouter.sol)   | [docs](gitbook/reference/contracts/ReferralRouter.md) |
+| `VaultFactory`: creates vaults, platform settings for new vaults                      | [src](contracts/src/VaultFactory.sol)     | [docs](gitbook/reference/contracts/VaultFactory.md)   |
+| `FeeRouter`: platform treasury                                                        | [src](contracts/src/FeeRouter.sol)        | [docs](gitbook/reference/contracts/FeeRouter.md)      |
+| `VaultAccount(Factory)`: a depositor's own HyperCore account for Hyperliquid's vaults | [src](contracts/src/VaultAccount.sol)     | [docs](gitbook/reference/contracts/VaultAccount.md)   |
+| `CoreValuation`, `CoreOrders`, `CoreRecovery`: NAV, closes, recovery                  | [src](contracts/src/libraries)            | [docs](gitbook/reference/contracts/README.md)         |
 
 HyperCore is reached through [hyper-evm-lib](https://github.com/hyperliquid-dev/hyper-evm-lib) (CoreWriter actions
 and precompile reads), USDC through Circle's
