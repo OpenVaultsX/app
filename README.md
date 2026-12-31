@@ -36,13 +36,15 @@ HyperCore, three demo vaults with a month of history, test money only.
 
 - A vault is a contract with its own HyperCore account at the same address
   ([HyperEVM and HyperCore](https://hyperliquid.gitbook.io/hyperliquid-docs/for-developers/hyperevm/interacting-with-hypercore)).
-- Depositors get shares. Deposits and withdrawals are priced at once at the live share price, as on Hyperliquid's own
-  vaults. Shares cannot be transferred.
+- Depositors get shares. Deposits are priced at once at the live share price, as on Hyperliquid's own vaults; a
+  withdrawal joins a queue and is paid, in parts if need be, at the price of the moment it is paid. Shares cannot be
+  transferred.
 - The leader trades the account but cannot withdraw it. Money leaves HyperCore only through the contract, pro rata to
   shares.
 - Two modes:
   - **Public vault.** Every order goes through the contract and is checked on-chain: listed markets only, a price band
-    around the oracle, a size cap per order and 3x the vault's value in total.
+    around the oracle, a size cap per order and an exposure cap the leader sets (1x to 50x the vault's value). A
+    public vault is created as a draft: its leader lists markets, then starts it, and the list is fixed from then on.
   - **API vault.** The leader trades through the Hyperliquid API with a key the contract registers. Meant only for
     people who trust the leader.
 - Anyone can stop a vault whose withdrawal waits a day unpaid, or whose share price falls past the leader's drawdown
@@ -62,7 +64,7 @@ The site also puts USDC from HyperEVM into Hyperliquid's own vaults (HLP, a lead
 | What happens on a stop                                 | [Emergency stop](gitbook/how-it-works/emergency-stop.md)                                                                                                         |
 | What the code guarantees, what can go wrong            | [Guarantees](gitbook/security/guarantees.md) · [Risks](gitbook/security/risks.md) · [Open risks](docs/knowledge/open-risks.md)                                   |
 | Tests and invariants                                   | [Tests and invariants](gitbook/security/tests.md) · [`contracts/test/`](contracts/test)                                                                          |
-| Security review #1 and its fixes                       | [docs/SECURITY_REVIEW.md](docs/SECURITY_REVIEW.md) · [issues](https://github.com/OpenVaultsX/app/issues?q=is%3Aissue) · [regression tests](contracts/test/audit) |
+| Security reviews and their fixes                       | [docs/SECURITY_REVIEW.md](docs/SECURITY_REVIEW.md) · [issues](https://github.com/OpenVaultsX/app/issues?q=is%3Aissue) · [regression tests](contracts/test/audit) |
 | Hyperliquid behaviour the code relies on, with sources | [Knowledge base](docs/knowledge/README.md) · [Hyperliquid facts](docs/knowledge/hyperliquid-facts.md)                                                            |
 | Trying the demo: what is simulated, what to check      | [Demo checklist](docs/DEMO_CHECKLIST.md)                                                                                                                         |
 | What must be checked on testnet before mainnet         | [Testnet checklist](docs/TESTNET_CHECKLIST.md)                                                                                                                   |
@@ -126,7 +128,7 @@ the site works without it. The site is run by the project's contributors; there 
 | Contract                                                                              | Source                                  | Reference                                           |
 | ------------------------------------------------------------------------------------- | --------------------------------------- | --------------------------------------------------- |
 | `OpenVault`: one vault, shares, views; forwards to the four modules below             | [src](contracts/src/OpenVault.sol)      | [docs](gitbook/reference/contracts/OpenVault.md)    |
-| `OpenVaultQueue`: withdrawals, closing for a withdrawal                               | [src](contracts/src/OpenVaultQueue.sol) |                                                     |
+| `OpenVaultQueue`: the withdrawal queue and its closing rounds                         | [src](contracts/src/OpenVaultQueue.sol) |                                                     |
 | `OpenVaultOps`: leader, orders, trading key                                           | [src](contracts/src/OpenVaultOps.sol)   |                                                     |
 | `OpenVaultStop`: stop, closes after it, recovery                                      | [src](contracts/src/OpenVaultStop.sol)  |                                                     |
 | `OpenVaultHolders`: deposits (referral codes), distribution after a stop              | [src](contracts/src/OpenVaultHolders.sol) |                                                   |
@@ -203,7 +205,7 @@ sites show the commit they were built from next to the GitHub link.
 ## Status
 
 - **Audit.** Not audited by an outside firm. A security review by a team member (0xKube, December 2026,
-  [issues](https://github.com/OpenVaultsX/app/issues?q=is%3Aissue)) and its fixes are in
+  [issues](https://github.com/OpenVaultsX/app/issues?q=is%3Aissue)), the reviews that followed and their fixes are in
   [docs/SECURITY_REVIEW.md](docs/SECURITY_REVIEW.md).
 - **Testing.** Contracts are tested against a simulator, and every function the platform offers ran on Hyperliquid
   mainnet in a rehearsal on 23-24 December 2026 ([docs/MAINNET_RUN.md](docs/MAINNET_RUN.md)).
