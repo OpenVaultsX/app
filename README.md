@@ -71,24 +71,27 @@ The site also puts USDC from HyperEVM into Hyperliquid's own vaults (HLP, a lead
 
 ## Deployed on HyperEVM mainnet
 
-Chain 999, deployed on 26 December 2026 from `main` (block 54971579). Every contract's source is verified on
+Chain 999, deployed on 31 December 2026 from `main` (block 55384611). Every contract's source is verified on
 [Sourcify](https://sourcify.dev): each address below opens its verified code. The same addresses are in
 [`contracts/deployments/999.json`](contracts/deployments/999.json).
 
 | Contract                      | Address                                                                                                                  | Role                                             |
 | ----------------------------- | ------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------ |
-| VaultFactory                  | [`0xAdE7264De79DB1a2A096A811e9b615A4C4288a65`](https://repo.sourcify.dev/999/0xAdE7264De79DB1a2A096A811e9b615A4C4288a65) | creates vaults; platform settings for new vaults |
-| OpenVault (implementation)    | [`0x595e89867F9501B72e894DE42D2ef64B1A5623fD`](https://repo.sourcify.dev/999/0x595e89867F9501B72e894DE42D2ef64B1A5623fD) | the code every vault runs                        |
-| OpenVaultQueue                | [`0xFd05E5f932a948C49153C9A88690e372fE3dfd2d`](https://repo.sourcify.dev/999/0xFd05E5f932a948C49153C9A88690e372fE3dfd2d) | deposits and withdrawals                         |
-| OpenVaultOps                  | [`0x9346cC9a6e96aBb945b32c22BfE72F2116035D78`](https://repo.sourcify.dev/999/0x9346cC9a6e96aBb945b32c22BfE72F2116035D78) | leader, orders, trading key                      |
-| OpenVaultStop                 | [`0xbB891cbDa50Ec9D91355b618131e9A1393DD7645`](https://repo.sourcify.dev/999/0xbB891cbDa50Ec9D91355b618131e9A1393DD7645) | stop, distribution, recovery                     |
-| FeeRouter                     | [`0x7b49c12fb4A92ADAB613eF0C7C99345c05606822`](https://repo.sourcify.dev/999/0x7b49c12fb4A92ADAB613eF0C7C99345c05606822) | platform treasury                                |
-| VaultAccountFactory           | [`0x90B9a305c94f06B6FbA9924DD535952ac94886e8`](https://repo.sourcify.dev/999/0x90B9a305c94f06B6FbA9924DD535952ac94886e8) | deposits into Hyperliquid's own vaults           |
-| VaultAccount (implementation) | [`0x1BAa1F6e91021B26154e97670ad4C6682878587D`](https://repo.sourcify.dev/999/0x1BAa1F6e91021B26154e97670ad4C6682878587D) | a depositor's own HyperCore account              |
-| VaultProfiles                 | [`0xe642F9b4e35c97E032bc0e8d0b7F75777Bc3e0ce`](https://repo.sourcify.dev/999/0xe642F9b4e35c97E032bc0e8d0b7F75777Bc3e0ce) | leaders' public profiles                         |
-| CoreOrders (library)          | [`0x888EC3a9e3c10008487C33B58F3B60D83BCC4814`](https://repo.sourcify.dev/999/0x888EC3a9e3c10008487C33B58F3B60D83BCC4814) | closes                                           |
-| CoreValuation (library)       | [`0x8ce85d93EB79e41df11A84E59fd7a85bE959d18a`](https://repo.sourcify.dev/999/0x8ce85d93EB79e41df11A84E59fd7a85bE959d18a) | NAV                                              |
-| CoreRecovery (library)        | [`0xc48672ac241777Ce94Ed0CA76C6a98fF14aaC451`](https://repo.sourcify.dev/999/0xc48672ac241777Ce94Ed0CA76C6a98fF14aaC451) | recovery                                         |
+| VaultFactory                  | [`0x42504c975C205Ce1846a9f86F684e1C6A7dbAdaD`](https://repo.sourcify.dev/999/0x42504c975C205Ce1846a9f86F684e1C6A7dbAdaD) | creates vaults; platform settings for new vaults |
+| OpenVault (implementation)    | [`0x45eDE8b33b635Bf12862AcCBF0fcb1d08AF54554`](https://repo.sourcify.dev/999/0x45eDE8b33b635Bf12862AcCBF0fcb1d08AF54554) | the code every vault runs                        |
+| OpenVaultQueue                | [`0x977C98B04De6daB98ae005ebe2790E0603aBe777`](https://repo.sourcify.dev/999/0x977C98B04De6daB98ae005ebe2790E0603aBe777) | deposits and withdrawals                         |
+| OpenVaultHolders              | [`0x024b4B21dDC4BDC987F934F2f6499b8855ba56bf`](https://repo.sourcify.dev/999/0x024b4B21dDC4BDC987F934F2f6499b8855ba56bf) | holders, fees, referral shares                   |
+| OpenVaultOps                  | [`0x4FdD97A31c6b8a3c78ff59a5C18D98BdB9dFa92F`](https://repo.sourcify.dev/999/0x4FdD97A31c6b8a3c78ff59a5C18D98BdB9dFa92F) | leader, orders, trading key                      |
+| OpenVaultStop                 | [`0x38d1631B30cB202b8432866D7d376b587c4dbEB7`](https://repo.sourcify.dev/999/0x38d1631B30cB202b8432866D7d376b587c4dbEB7) | stop, distribution, recovery                     |
+| FeeRouter                     | [`0x538e520f4f4c73309c2940c097f98335736dc607`](https://repo.sourcify.dev/999/0x538e520f4f4c73309c2940c097f98335736dc607) | platform treasury                                |
+| ReferralRouter                | [`0xee17b3C005d02c1D0257BE80794BCed68f93e163`](https://repo.sourcify.dev/999/0xee17b3C005d02c1D0257BE80794BCed68f93e163) | referral codes and bindings                      |
+| VaultProfileRegistry          | [`0xc52A9273ADb81051019d9416647D665bf284c0b1`](https://repo.sourcify.dev/999/0xc52A9273ADb81051019d9416647D665bf284c0b1) | leaders' public profiles                         |
+| VaultAccountFactory           | [`0x0a95e14C8Ef7B5b22d88F94499Bea6C51F5E6284`](https://repo.sourcify.dev/999/0x0a95e14C8Ef7B5b22d88F94499Bea6C51F5E6284) | deposits into Hyperliquid's own vaults           |
+| VaultAccount (implementation) | [`0xFa6E470d470AB1eb64Ed136988E1d57CF725B99B`](https://repo.sourcify.dev/999/0xFa6E470d470AB1eb64Ed136988E1d57CF725B99B) | a depositor's own HyperCore account              |
+| CoreOrders (library)          | [`0x6f9D30b0d518f3044cd299b5b9dE8C8905d5F528`](https://repo.sourcify.dev/999/0x6f9D30b0d518f3044cd299b5b9dE8C8905d5F528) | closes                                           |
+| CoreValuation (library)       | [`0xFB83B0C31b7d14aB86cDDcAd18852b2Ed26BEB61`](https://repo.sourcify.dev/999/0xFB83B0C31b7d14aB86cDDcAd18852b2Ed26BEB61) | NAV                                              |
+| CoreRecovery (library)        | [`0xB6A8D0C8e908A52E965a8b511100F01960C3056d`](https://repo.sourcify.dev/999/0xB6A8D0C8e908A52E965a8b511100F01960C3056d) | recovery                                         |
+| VaultMath (library)           | [`0x8081Ae1aC3907A4d75aee726839184006a14b543`](https://repo.sourcify.dev/999/0x8081Ae1aC3907A4d75aee726839184006a14b543) | the vault's formulas                             |
 
 Every vault is an EIP-1167 clone of the `OpenVault` implementation: its own code is a 45-byte proxy that runs the
 verified implementation above, so explorers show the implementation's source for it. A vault is genuine when
@@ -204,7 +207,7 @@ sites show the commit they were built from next to the GitHub link.
   [docs/SECURITY_REVIEW.md](docs/SECURITY_REVIEW.md).
 - **Testing.** Contracts are tested against a simulator, and every function the platform offers ran on Hyperliquid
   mainnet in a rehearsal on 23-24 December 2026 ([docs/MAINNET_RUN.md](docs/MAINNET_RUN.md)).
-- **Mainnet.** Deployed on 26 December 2026 (above). Not audited by an outside firm yet.
+- **Mainnet.** Deployed on 31 December 2026 (above). Not audited by an outside firm yet.
 
 ## Contracts on their own
 
