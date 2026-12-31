@@ -116,7 +116,7 @@ async function readHistory(client: PublicClient, vault: Address, samples: number
           ...base,
           kind: 'withdrawal',
           account: event.args.user,
-          amount: valueOf(event.args.shares, event.args.unitPrice),
+          amount: valueOf(event.args.shares, event.args.price),
         });
         break;
       case 'WithdrawalPaid':

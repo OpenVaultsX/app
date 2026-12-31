@@ -21,8 +21,6 @@ export type WithdrawalRow = {
   paidAssets: bigint;
   /** Shares still waiting. */
   unpaid: bigint;
-  /** The closing charge per share fixed at the request (USDC per share, 18 decimals), off the exit price when paid. */
-  charge: bigint;
 };
 
 /** How many of the most recent withdrawals the UI scans for unpaid ones. */
@@ -60,7 +58,6 @@ export function useWithdrawals(vault: Address, nextWithdrawalId: bigint | undefi
             paidShares: w.paidShares,
             paidAssets: w.paidAssets,
             unpaid: w.shares - w.paidShares,
-            charge: w.charge,
           },
         ];
       }),

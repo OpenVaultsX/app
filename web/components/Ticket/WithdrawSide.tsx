@@ -8,7 +8,6 @@ import { useReadContract } from 'wagmi';
 
 import { AGENT_WITHDRAW_MARKETS, WITHDRAW_SLIPPAGE_BPS } from '@/lib/config/constants';
 import { openVaultAbi } from '@/lib/contracts';
-import { useCloseBands } from '@/lib/hooks/useCloseBands';
 import { useCoreAccount } from '@/lib/hooks/useCoreAccount';
 import { useMarkets } from '@/lib/hooks/useMarkets';
 import { useNow } from '@/lib/hooks/useNow';
@@ -80,14 +79,9 @@ const WithdrawSide: React.FC<Props> = ({ vault, details, position, user, price, 
     return () => clearTimeout(id);
   }, [wanted]);
   // An API vault's closing rounds reduce the perp markets with positions, the largest first, at most
-  // AGENT_WITHDRAW_MARKETS of them (the rest is charged at the platform's default band).
+  // AGENT_WITHDRAW_MARKETS of them.
   const closing = strict ? null : closeMarketsFor(core.data, marketList.data ?? [], AGENT_WITHDRAW_MARKETS);
   const markets = closing?.markets ?? [];
-  // Each held market's closing band (the platform's per-market parameter): the slippage part of the charge.
-  const heldAssets = (core.data?.positions ?? [])
-    .map((p) => marketList.data?.find((m) => m.kind === 'perp' && m.coin === p.coin)?.asset)
-    .filter((a): a is number => a !== undefined);
-  const bands = useCloseBands(heldAssets);
   const preview = useWithdrawPreview(vault, user, typed, markets, state.nextWithdrawalId);
 
   if (!user)
@@ -129,13 +123,11 @@ const WithdrawSide: React.FC<Props> = ({ vault, details, position, user, price, 
     isLeader,
     details,
     core: core.data,
-    markets: marketList.data ?? [],
-    bandOf: bands.bandOf,
-    takerFeeBps: tunables?.takerFeeBps ?? 0,
   });
   const exact = typed === wanted && wanted > 0n ? (preview.data ?? null) : null;
-  const assets = exact?.ok ? exact.assets : quote.assets;
-  const closeCharge = exact?.ok ? exact.closeFee : quote.closeCharge;
+  // The simulated call's own payment when it pays the whole request at once; the estimate at today's price otherwise.
+  const assets = exact?.ok && exact.paidNow ? exact.assets : quote.assets;
+  const closeFee = exact?.ok && exact.paidNow ? exact.fee : quote.closeFee;
   const belowMin = tunables && !all && wanted !== shares && quote.gross > 0n && quote.gross < tunables.minWithdrawal;
   const error =
     wanted > shares
@@ -183,8 +175,6 @@ const WithdrawSide: React.FC<Props> = ({ vault, details, position, user, price, 
       setAll(false);
     }
   };
-
-  const feesBps = (tunables?.takerFeeBps ?? 0) + details.closeFeeBps;
 
   return (
     <>
@@ -248,6 +238,7 @@ const WithdrawSide: React.FC<Props> = ({ vault, details, position, user, price, 
           <span>{t('wd.receive')}</span>
           <b>{wanted > 0n ? formatUsd(assets) : '—'}</b>
           <small>{t('wd.restLater')}</small>
+          <small>{t('wd.roundFee')}</small>
         </div>
         <dl className={styles.kv}>
           <dt>{t('wd.shares')}</dt>
@@ -260,57 +251,15 @@ const WithdrawSide: React.FC<Props> = ({ vault, details, position, user, price, 
               <dd>−{formatUsd(quote.performanceFee)}</dd>
             </>
           ) : null}
-          <dt
-            title={t('wd.closeHint', {
-              taker: formatBps(tunables?.takerFeeBps ?? 0),
-              close: formatBps(details.closeFeeBps),
-            })}
-          >
-            {t('wd.closeCharge')}
-          </dt>
-          <dd>{wanted > 0n ? `−${formatUsd(closeCharge)}` : '—'}</dd>
-          <dt>{t('wd.platformFee')}</dt>
-          <dd>{t('none')}</dd>
+          <dt title={t('wd.closeHint', { close: formatBps(details.closeFeeBps) })}>{t('wd.closeFee')}</dt>
+          <dd>{wanted > 0n ? `−${formatUsd(closeFee)}` : '—'}</dd>
         </dl>
       </div>
-      {wanted > 0n && quote.slices.length > 0 ? (
-        <table
-          className={styles.charges}
-          aria-label={t('wd.chargesLabel')}
-        >
-          <thead>
-            <tr>
-              <th scope="col">{t('wd.chargeMarket')}</th>
-              <th scope="col">{t('wd.chargeShare')}</th>
-              <th scope="col">{t('wd.chargeBand')}</th>
-              <th scope="col">{t('wd.chargeCharge')}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {quote.slices.map((slice) => (
-              <tr key={slice.label}>
-                <th scope="row">{slice.label}</th>
-                <td className={styles.num}>{formatUsd(slice.notional)}</td>
-                <td className={styles.num}>{formatBps(slice.closeBps + feesBps)}</td>
-                <td className={styles.num}>{formatUsd(slice.charge)}</td>
-              </tr>
-            ))}
-          </tbody>
-          <tfoot>
-            <tr>
-              <th scope="row">{t('wd.chargeTotal')}</th>
-              <td className={styles.num}>{formatUsd(quote.closedNotional)}</td>
-              <td />
-              <td className={styles.num}>{formatUsd(closeCharge)}</td>
-            </tr>
-          </tfoot>
-        </table>
-      ) : null}
       <Button
         fullwidth
         className={styles.cta}
         // Until the platform's fees and each market's band are read the quote, and so minAssets, would be off.
-        disabled={wanted === 0n || Boolean(error) || !tunables || !bands.ready || typed !== wanted}
+        disabled={wanted === 0n || Boolean(error) || !tunables || typed !== wanted}
         loading={actions.pending}
         onClick={submit}
       >
@@ -318,13 +267,7 @@ const WithdrawSide: React.FC<Props> = ({ vault, details, position, user, price, 
       </Button>
       <p className={styles.why}>{t('wd.paidNote')}</p>
       {closing && closing.left > 0 ? (
-        <p className={styles.why}>
-          {t('wd.marketsCapped', {
-            max: AGENT_WITHDRAW_MARKETS,
-            left: closing.left,
-            band: formatBps(bands.defaultBps),
-          })}
-        </p>
+        <p className={styles.why}>{t('wd.marketsCapped', { max: AGENT_WITHDRAW_MARKETS, left: closing.left })}</p>
       ) : null}
       {actions.error ? <p className={clsx(styles.msg, styles.err)}>{actions.error}</p> : null}
     </>

@@ -110,8 +110,6 @@ async function pageView(vault: Address) {
   ]);
   return { details, core: localAccountView(view, orders) };
 }
-/** The platform's tunables (minimum deposit or withdrawal, taker fee, …) as every vault reads them. */
-const tunables = () => pub.readContract({ address: dep.factory, abi: vaultFactoryAbi, functionName: 'tunables' });
 const vaultRead = <T>(vault: Address, functionName: string, args: unknown[] = []) =>
   pub.readContract({ address: vault, abi: openVaultAbi, functionName, args } as never) as Promise<T>;
 
@@ -255,7 +253,6 @@ describe('withdrawals', () => {
   /** The page's quote for `shares` from what it reads, then the withdrawal itself: its Withdrawn event and id. */
   async function quoteAndWithdraw(vault: Address, shares: bigint, markets: number[]) {
     const { details, core } = await pageView(vault);
-    const t = await tunables();
     const quote = withdrawQuoteFor({
       shares,
       entryPrice: await vaultRead<bigint>(vault, 'entryPrice', [acct.alice.address]),
@@ -263,17 +260,12 @@ describe('withdrawals', () => {
       price: (await vaultRead<readonly [bigint, bigint]>(vault, 'quotePrices'))[1],
       details,
       core,
-      // Every market at the platform's default closing band (the parity run sets none per market).
-      markets: [],
-      bandOf: () => Number(t.closeBps),
-      takerFeeBps: t.takerFeeBps,
     });
     const receipt = await send('alice', vault, openVaultAbi, 'withdraw', [shares, 0n, markets]);
     const made = events(receipt.logs, vault).find((e) => e.eventName === 'Withdrawn')?.args as unknown as {
       id: bigint;
       shares: bigint;
-      unitPrice: bigint;
-      charge: bigint;
+      price: bigint;
     };
     return { quote, made };
   }
@@ -281,13 +273,13 @@ describe('withdrawals', () => {
   /** What the page shows for withdrawal `id` now, and whether one more processWithdrawal (listing `markets`, the
    *  open perps of an API vault) pays it (on a copy). */
   async function stageAndOutcome(vault: Address, id: bigint, markets: number[] = []) {
-    const row = await vaultRead<{ shares: bigint; paidShares: bigint; charge: bigint }>(vault, 'withdrawal', [id]);
+    const row = await vaultRead<{ shares: bigint; paidShares: bigint }>(vault, 'withdrawal', [id]);
     const cash = payoutCash(
       await pub.readContract({ address: USDC, abi: usdc, functionName: 'balanceOf', args: [vault] }),
       await vaultRead<bigint>(vault, 'totalUnclaimed'),
     );
     const pOut = (await vaultRead<readonly [bigint, bigint]>(vault, 'quotePrices'))[1];
-    const need = needThrough([{ id, unpaid: row.shares - row.paidShares, charge: row.charge }], id, pOut);
+    const need = needThrough([{ id, unpaid: row.shares - row.paidShares }], id, pOut);
     const stage = withdrawalStage({ cash, needThrough: need });
     const snapshot = await pub.request({ method: 'evm_snapshot' as never });
     await send('bob', vault, openVaultAbi, 'processWithdrawal', [id, markets]);
@@ -305,8 +297,7 @@ describe('withdrawals', () => {
 
     const shares = (await vaultRead<bigint>(vault, 'balanceOf', [acct.alice.address])) / 20n;
     const { quote, made } = await quoteAndWithdraw(vault, shares, []);
-    expect(made.unitPrice).toBe(quote.unit);
-    expect(made.charge).toBe(quote.chargePerShare);
+    expect(made.price).toBe(quote.price);
 
     // Its USDC is on HyperCore: the page says it is on its way, and a call now would not pay it yet.
     const before = await stageAndOutcome(vault, made.id);
@@ -327,7 +318,7 @@ describe('withdrawals', () => {
     const shares = (await vaultRead<bigint>(vault, 'balanceOf', [acct.alice.address])) / 20n;
     const { quote, made } = await quoteAndWithdraw(vault, shares, []);
     expect(quote.performanceFee).toBeGreaterThan(0n);
-    expect(made.unitPrice).toBe(quote.unit);
+    expect(made.price).toBe(quote.price);
     expect(made.shares).toBe(shares);
   });
 
@@ -374,7 +365,7 @@ describe('withdrawals', () => {
     }
   });
 
-  it('a large withdrawal: the closing charge on the page is the one the contract fixes', async () => {
+  it('a large withdrawal: the price on the page is the one the contract quotes', async () => {
     const vault = await createVault();
     await send('alice', vault, openVaultAbi, 'deposit', [5000n * 10n ** 6n, maxUint256]);
     await mine(2);
@@ -382,13 +373,12 @@ describe('withdrawals', () => {
 
     const shares = (await vaultRead<bigint>(vault, 'balanceOf', [acct.alice.address])) / 4n;
     const { quote, made } = await quoteAndWithdraw(vault, shares, [BTC]);
-    expect(made.charge).toBe(quote.chargePerShare);
-    expect(made.unitPrice).toBe(quote.unit);
+    expect(made.price).toBe(quote.price);
     const { stage, paid } = await stageAndOutcome(vault, made.id, [BTC]);
     expect(stage === 'ready').toBe(paid);
   });
 
-  it('withdrawals in parts are each charged on their own share, on the page as in the contract', async () => {
+  it('withdrawals in parts are each quoted at the contract price, on the page as in the contract', async () => {
     const vault = await createVault();
     await send('alice', vault, openVaultAbi, 'deposit', [5000n * 10n ** 6n, maxUint256]);
     await mine(2);
@@ -397,7 +387,7 @@ describe('withdrawals', () => {
 
     for (const i of [0, 1]) {
       const { quote, made } = await quoteAndWithdraw(vault, (balance * 7n) / 100n, [BTC]); // ~6% of the vault
-      expect(made.charge, `withdrawal ${i}`).toBe(quote.chargePerShare);
+      expect(made.price, `withdrawal ${i}`).toBe(quote.price);
       await mine(2);
     }
   });

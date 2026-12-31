@@ -157,7 +157,7 @@ export function useWithdrawFlow(vault: Address, nextWithdrawalId: bigint | undef
           row,
           step,
           stopped,
-          estimate: valueOf(row.unpaid, pOut > row.charge ? pOut - row.charge : 0n),
+          estimate: valueOf(row.unpaid, pOut),
           pay: stateOf(row, need) ?? 'transit',
           roundOpen,
           sent,

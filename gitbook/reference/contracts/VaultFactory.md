@@ -58,12 +58,12 @@ Source: `src/VaultFactory.sol:37`
 | `NO_EXPOSURE_CAP_BPS` | `uint32` | Strict mode: an exposure cap of this (50x) means no cap; nothing higher is accepted. Hyperliquid's margin tables go up to 50x (knowledge H3), so a cap at 50x could never bind anyway. |
 | `MIN_MIN_WITHDRAWAL` | `uint32` | Smallest deposit or withdrawal: at least 1 USDC so a withdrawal is never dust for the queue (and a holding never too small to withdraw); at most 100 USDC so a small holder can always leave in a few steps (a full exit is never refused). Default 10 USDC. |
 | `MAX_MIN_WITHDRAWAL` | `uint32` | — |
-| `MAX_TAKER_FEE_BPS` | `uint16` | Taker fee a withdrawer pays on its closes (part of the fixed closing charge): Hyperliquid's base taker fee is 4.5 bps (rounded to 5); 0 allows a fee-free promotion; 20 bps covers a fee schedule raised four times over. Default 5. |
 | `MIN_MAX_TRADER_TTL` | `uint32` | Longest validity of a strict-mode trading key: at least a day so the site's key is usable; at most 180 days, Hyperliquid's own API-wallet limit (knowledge X14). Default 180 days. |
 | `MAX_MAX_TRADER_TTL` | `uint32` | — |
 | `MIN_CORE_CREDIT_BLOCKS` | `uint16` | Blocks an action or a USDC credit may take to show on HyperCore: at least 5 (5 s of small blocks, above the 0.35-0.43 s measured for a credit, X2, and "a few seconds" for actions, W5); at most 60 (a minute), since the same window delays every withdrawal after a deposit and every redeploy after a funds request. Default 10. |
 | `MAX_CORE_CREDIT_BLOCKS` | `uint16` | — |
-| `MAX_PLATFORM_TRADE_FEE_BPS` | `uint16` | Strict mode: highest platform fee on a market order's notional (0.1%), on top of Hyperliquid's own fees and in place of the builder fee API vaults pay (knowledge V10: at most 0.1% on perps there too). Default from the deploy (1 = 0.01%). |
+| `MAX_TAKER_FEE_BPS` | `uint16` | Strict mode: highest platform fee on a market order's notional (0.1%), on top of Hyperliquid's own fees and in place of the builder fee API vaults pay (knowledge V10: at most 0.1% on perps there too). Default from the deploy (1 = 0.01%). |
+| `MAX_PLATFORM_TRADE_FEE_BPS` | `uint16` | — |
 | `MIN_CLOSE_BPS` | `uint16` | Closing band of a market (`closeBps`, the default in `tunables`): the price band of a closing round's reduce-only IOCs on it and the slippage part of a withdrawal's fixed charge on its share of it. At least 10 bps (a close at the touch still fills on a liquid book); at most the emergency band's widest (5%). Default 50. |
 | `MAX_CLOSE_BPS` | `uint16` | — |
 | `implementation` | `address` | — |

@@ -19,17 +19,15 @@ const base = {
   isLeader: false,
   performanceFeeBps: 2000,
   closeFeeBps: 5,
-  takerFeeBps: 5,
   supply: 10_000n * e18,
-  markets: [] as { label: string; notional: bigint; closeBps: number }[],
+  notional: 0n,
 };
-const hype = (notional: bigint, closeBps = 50) => ({ label: 'HYPE', notional, closeBps });
 
 describe('withdrawQuote', () => {
   it('pays shares × price when the vault holds nothing to close', () => {
     const q = withdrawQuote(base);
     expect(q.assets).toBe(usd(1000));
-    expect(q.closeCharge).toBe(0n);
+    expect(q.closeFee).toBe(0n);
     expect(q.performanceFee).toBe(0n);
   });
 
@@ -49,49 +47,30 @@ describe('withdrawQuote', () => {
     expect(leader.assets).toBe(usd(1100));
   });
 
-  it('charges each market’s band + taker fee + close fee on its share of every position, kept by the vault', () => {
-    // 1000 of 10000 shares → 10% of $20,000 = $2,000 of HYPE: 0.5% + 0.05% + 0.05% of it is $12.
-    const q = withdrawQuote({ ...base, markets: [hype(usd(20_000))] });
-    expect(q.closedNotional).toBe(usd(2000));
-    expect(q.closeCharge).toBe(usd(12));
-    expect(q.assets).toBe(usd(988));
-    expect(q.slices).toEqual([{ label: 'HYPE', notional: usd(2000), closeBps: 50, charge: usd(12) }]);
+  it('takes the platform’s close fee on the shares’ part of the positions, off the payout', () => {
+    // 1000 of 10000 shares → 10% of $20,000 = $2,000 of positions: 0.05% of it is $1.
+    const q = withdrawQuote({ ...base, notional: usd(20_000) });
+    expect(q.closeFee).toBe(usd(1));
+    expect(q.assets).toBe(usd(999));
   });
 
-  it('takes each market’s own band: a wider one on an illiquid market costs more', () => {
-    const q = withdrawQuote({
-      ...base,
-      markets: [hype(usd(20_000)), { label: 'TKN', notional: usd(10_000), closeBps: 200 }],
-    });
-    expect(q.slices.map((s) => s.charge)).toEqual([usd(12), usd(21)]);
-    expect(q.closeCharge).toBe(usd(33));
-  });
-
-  it('charges a slice under the exchange’s 10 USD minimum like any other (the round grows it to the minimum)', () => {
-    const small = withdrawQuote({ ...base, markets: [hype(usd(99))] });
-    expect(small.closedNotional).toBe(usd(9.9));
-    expect(small.closeCharge).toBe(usd(0.0594));
-  });
-
-  it('never charges more than the withdrawal is worth', () => {
-    const q = withdrawQuote({ ...base, markets: [hype(usd(10_000_000), 500)] });
-    // The charge per share is more than the share is worth: the unit price floors at 0, nothing is paid for it.
-    expect(q.unit).toBe(0n);
-    expect(q.assets).toBe(0n);
-    expect(q.closeCharge).toBeGreaterThan(q.gross);
-  });
-
-  it('sizes the slices on the shares burned, after the performance fee', () => {
-    // Price 1.25: a $250 gain on 1000 shares, $50 fee = 40 shares; 960 of 10,000 shares burned close 9.6% of $20,000.
-    const q = withdrawQuote({ ...base, price: (125n * e18) / 100n, markets: [hype(usd(20_000))] });
+  it('sizes the fee on the shares, the performance fee’s included, and takes it off the payout after it', () => {
+    // Price 1.25: a $250 gain on 1000 shares, $50 fee = 40 shares; 960 shares paid $1,200, less $1 on the slice.
+    const q = withdrawQuote({ ...base, price: (125n * e18) / 100n, notional: usd(20_000) });
     expect(q.feeShares).toBe(40n * e18);
-    expect(q.closedNotional).toBe(usd(1920));
-    expect(q.closeCharge).toBe(usd(11.52));
+    expect(q.gross).toBe(usd(1200));
+    expect(q.closeFee).toBe(usd(1));
+    expect(q.assets).toBe(usd(1199));
   });
 
-  it('uses the platform’s taker fee as set', () => {
-    const q = withdrawQuote({ ...base, markets: [hype(usd(20_000))], takerFeeBps: 0 });
-    expect(q.closeCharge).toBe(usd(11));
+  it('never charges more than the payout', () => {
+    const q = withdrawQuote({ ...base, notional: usd(10_000_000_000) });
+    expect(q.closeFee).toBe(q.gross);
+    expect(q.assets).toBe(0n);
+  });
+
+  it('charges nothing with a close fee of 0', () => {
+    expect(withdrawQuote({ ...base, notional: usd(20_000), closeFeeBps: 0 }).closeFee).toBe(0n);
   });
 });
 

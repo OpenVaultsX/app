@@ -2189,19 +2189,6 @@ export const openVaultAbi = [
   },
   {
     "type": "function",
-    "name": "queuedCharge",
-    "inputs": [],
-    "outputs": [
-      {
-        "name": "",
-        "type": "uint256",
-        "internalType": "uint256"
-      }
-    ],
-    "stateMutability": "view"
-  },
-  {
-    "type": "function",
     "name": "quotePrices",
     "inputs": [],
     "outputs": [
@@ -2884,6 +2871,11 @@ export const openVaultAbi = [
             "internalType": "uint64"
           },
           {
+            "name": "requestedBlock",
+            "type": "uint64",
+            "internalType": "uint64"
+          },
+          {
             "name": "shares",
             "type": "uint128",
             "internalType": "uint128"
@@ -2895,11 +2887,6 @@ export const openVaultAbi = [
           },
           {
             "name": "paidAssets",
-            "type": "uint128",
-            "internalType": "uint128"
-          },
-          {
-            "name": "charge",
             "type": "uint128",
             "internalType": "uint128"
           }
@@ -3694,6 +3681,18 @@ export const openVaultAbi = [
         "internalType": "uint256"
       },
       {
+        "name": "fee",
+        "type": "uint256",
+        "indexed": false,
+        "internalType": "uint256"
+      },
+      {
+        "name": "roundFee",
+        "type": "uint256",
+        "indexed": false,
+        "internalType": "uint256"
+      },
+      {
         "name": "done",
         "type": "bool",
         "indexed": false,
@@ -3725,13 +3724,7 @@ export const openVaultAbi = [
         "internalType": "uint256"
       },
       {
-        "name": "unitPrice",
-        "type": "uint256",
-        "indexed": false,
-        "internalType": "uint256"
-      },
-      {
-        "name": "charge",
+        "name": "price",
         "type": "uint256",
         "indexed": false,
         "internalType": "uint256"
