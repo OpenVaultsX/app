@@ -35,7 +35,7 @@ contract VaultEdgeCasesTest is VaultTestBase {
         vm.stopPrank();
 
         vm.expectRevert(IOpenVault.UnknownWithdrawal.selector);
-        vault.processWithdrawal(7);
+        vault.processWithdrawal(7, new uint32[](0));
 
         vm.startPrank(leader);
         vm.expectRevert(IOpenVault.ZeroAmount.selector);

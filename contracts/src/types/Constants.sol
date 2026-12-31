@@ -49,6 +49,8 @@ uint16 constant MIN_CLOSE_BPS = 10;
 uint16 constant MAX_CLOSE_BPS = 500;
 /// @dev One, as a fraction of the positions a closing round takes (`RoundWalk.fraction`, `CloseArgs.den`).
 uint256 constant FRACTION_ONE = 1e18;
+/// @dev `VaultMath.payout`: pay a withdrawal its fixed amount, whatever the price now (after a stop).
+uint256 constant FIXED_AMOUNT = type(uint256).max;
 /// @dev Most perp markets an Agent-mode withdrawal may list for the closing rounds: what fits a small block's 2.5M gas
 ///      budget with the list's check (review 10 finding 19, `R10_AgentWithdrawGas`; review 11, R11-1).
 uint256 constant MAX_WITHDRAW_MARKETS = 10;

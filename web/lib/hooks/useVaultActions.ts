@@ -121,10 +121,14 @@ export function useVaultActions(vault: Address) {
       run('sellUntrackedSpot', () =>
         writeContract(config, { ...base, functionName: 'sellUntrackedSpot', args: [token, spotIndex] }),
       ),
-    /** Pays what it can in request order, sends a closing round while the queue is short (a public vault a chunk per
-     *  call) and asks HyperCore for the USDC still missing: whatever is due for withdrawal `id`. Anyone may call it. */
-    processWithdrawal: (id: bigint) =>
-      run('processWithdrawal', () => writeContract(config, { ...base, functionName: 'processWithdrawal', args: [id] })),
+    /** Pays what it can in request order (each at most its shares at the share price now, less its charge), sends a
+     *  closing round while the queue is short (a public vault a chunk per call; an API vault reduces `markets`, the
+     *  perps the caller lists: the open positions, useCloseList) and asks HyperCore for the USDC still missing:
+     *  whatever is due for withdrawal `id`. Anyone may call it. */
+    processWithdrawal: (id: bigint, markets: readonly number[]) =>
+      run('processWithdrawal', () =>
+        writeContract(config, { ...base, functionName: 'processWithdrawal', args: [id, markets] }),
+      ),
     checkpoint: () => run('checkpoint', () => writeContract(config, { ...base, functionName: 'checkpoint' })),
     activate: () => run('activate', () => writeContract(config, { ...base, functionName: 'activate' })),
     deployToCore: () => run('deployToCore', () => writeContract(config, { ...base, functionName: 'deployToCore' })),

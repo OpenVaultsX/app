@@ -114,7 +114,7 @@ contract R11_HeldTest is VaultTestBase {
             _nextBlocks(1);
             _nextBlocks(_creditBlocks() + 1);
             vm.prank(keeper);
-            vault.processWithdrawal(id);
+            vault.processWithdrawal(id, new uint32[](0));
             assertTrue(vault.withdrawal(id).paid);
             assertGe(_value(bob) + 2, bobBefore, "Bob never falls");
         }
@@ -131,17 +131,17 @@ contract R11_HeldTest is VaultTestBase {
         uint256 id = vault.withdraw(shares, 0, new uint32[](0));
         _nextBlocks(_creditBlocks() + 2);
         vm.prank(keeper);
-        vault.processWithdrawal(id);
+        vault.processWithdrawal(id, new uint32[](0));
         assertTrue(vault.withdrawal(id).paid);
         uint256 m = vault.balanceOf(mallory) / 10;
         vm.prank(mallory);
         uint256 id2 = vault.withdraw(m, 0, new uint32[](0));
         _nextBlocks(_creditBlocks() + 2);
         vm.prank(keeper);
-        vault.processWithdrawal(id); // the old id: walks up to `id` only, so it does not pay id2
+        vault.processWithdrawal(id, new uint32[](0)); // the old id: walks up to `id` only, so it does not pay id2
         assertFalse(vault.withdrawal(id2).paid, "not paid by it either");
         vm.prank(keeper);
-        vault.processWithdrawal(id2);
+        vault.processWithdrawal(id2, new uint32[](0));
         assertTrue(vault.withdrawal(id2).paid);
     }
 }

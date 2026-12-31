@@ -107,7 +107,7 @@ contract UserFlowTest is VaultTestBase {
         assertFalse(_paid(vault, id));
         _nextBlocks(2);
         uint256 before = usdc.balanceOf(alice);
-        vault.processWithdrawal(id);
+        vault.processWithdrawal(id, new uint32[](0));
         assertTrue(_paid(vault, id));
         assertEq(usdc.balanceOf(alice) - before, _owed(vault, id));
     }
@@ -117,8 +117,8 @@ contract UserFlowTest is VaultTestBase {
         uint256 shares = _deposit(vault, alice, 1000e6);
         uint256 id = _requestWithdrawal(vault, alice, shares / 20);
         _nextBlocks(2);
-        vault.processWithdrawal(id);
-        vault.processWithdrawal(id);
+        vault.processWithdrawal(id, new uint32[](0));
+        vault.processWithdrawal(id, new uint32[](0));
         assertTrue(_paid(vault, id));
     }
 

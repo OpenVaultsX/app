@@ -275,7 +275,7 @@ contract PlatformTunablesTest is VaultTestBase {
         _nextBlocks(_creditBlocks() + 1);
         int64 left = PrecompileLib.position(address(vault), HYPE_PERP).szi;
         assertGe(left, before - int64(int256(uint256(uint64(before)) * shares / supply)), "no more than its share sold");
-        vault.processWithdrawal(id);
+        vault.processWithdrawal(id, new uint32[](0));
         assertTrue(_paid(vault, id), "resolved in full and paid");
         assertEq(vault.nextWithdrawalId(), next + 1, "no other record");
     }

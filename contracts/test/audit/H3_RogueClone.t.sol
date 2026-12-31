@@ -317,8 +317,13 @@ contract H3RogueCloneTest is VaultTestBase {
         );
         for (uint256 i = 0; i < 3 * _creditBlocks() && !clone.withdrawal(id).paid; i++) {
             _nextBlocks(1);
-            clone.processWithdrawal(id);
+            clone.processWithdrawal(id, new uint32[](0));
         }
-        assertGt(usdc.balanceOf(attacker) - before, 3000e6, "direct call, outside the site: the leader takes over 3x");
+        // The claim was fixed on the junk's value; the payment, the lesser of it and the shares at the price when
+        // paid (review 14, R14-4), is what the clone is worth once the junk is gone: the depositors' money still
+        // pays it, outside the site.
+        uint256 taken = usdc.balanceOf(attacker) - before;
+        assertGt(taken, 0, "direct call, outside the site: the leader is paid");
+        assertLt(taken, clone.withdrawal(id).price * shares / 1e30, "less than the claim fixed on the junk");
     }
 }

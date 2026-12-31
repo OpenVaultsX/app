@@ -805,7 +805,7 @@
     },
     "Withdrawals": {
       "title": "Withdrawals",
-      "explain": "A withdrawal’s amount is fixed in its own transaction. It is paid in request order as soon as its USDC is on HyperEVM, often at once; while the vault is short, each Process closes what is missing. Anyone can press Process to move it forward.",
+      "explain": "A withdrawal’s amount is fixed in its own transaction; it is paid at the lower of the price at the request and at payment, less the same charge. Payments go in request order as soon as the USDC is on HyperEVM, often at once; while the vault is short, each Process closes what is missing. Anyone can press Process to move it forward.",
       "none": "No unpaid withdrawals.",
       "you": "You",
       "paid": "Paid",
@@ -1450,9 +1450,9 @@
         },
         "withdraw": {
           "title": "Withdrawal",
-          "lead": "The amount is fixed in your transaction. If the vault holds the USDC on HyperEVM you are paid in it; otherwise the USDC comes from Hyperliquid a block later and one more call pays you. Payouts go in request order.",
+          "lead": "The amount is fixed in your transaction and paid at the lower of the price then and at payment, less the same charge. If the vault holds the USDC on HyperEVM you are paid in it; otherwise the USDC comes from Hyperliquid a block later and one more call pays you. Payouts go in request order.",
           "s1": "withdraw(shares, minAssets, maxSlippageBps, markets)",
-          "s2": "Amount fixed at the live price, less a fixed closing charge; a public vault values held perps at the side worse for you. Your share of every position is closed within the band you chose",
+          "s2": "Amount fixed at the live price, less a fixed closing charge; a public vault values held perps at the side worse for you. Paid at the lower of the price at the request and at payment. Your share of every position is closed within its market's band",
           "s3": "Paid at once when HyperEVM holds the USDC",
           "s4": "Otherwise free USDC asked from Hyperliquid",
           "s5": "It arrives a block later",
@@ -1497,7 +1497,7 @@
         },
         "withdraw": {
           "title": "Withdrawal",
-          "body": "You hand your shares to the vault and the amount is fixed at once, at the live share price. The vault closes your share of every position, brings USDC back from Hyperliquid when HyperEVM does not hold enough, and pays withdrawals in the order they were asked. No one has to approve it."
+          "body": "You hand your shares to the vault and the amount is fixed at once, at the live share price; you are paid at the lower of that price and the price at payment, less the same charge. The vault closes your share of every position, brings USDC back from Hyperliquid when HyperEVM does not hold enough, and pays withdrawals in the order they were asked. No one has to approve it."
         },
         "fees": {
           "title": "Fees",
@@ -1649,7 +1649,7 @@
           ],
           "closePage": [
             "I close the page while my USDC is on its way",
-            "Nothing is lost: the amount is fixed. Any later deposit or payout in the vault pays you, or press Receive when you come back."
+            "Nothing is lost: the amount is fixed (paid at the lower of the price at the request and at payment). Any later deposit or payout in the vault pays you, or press Receive when you come back."
           ],
           "depositMoved": [
             "The share price moves between the quote and my deposit",
@@ -2430,9 +2430,9 @@
           {
             "title": "6. Withdrawals",
             "body": [
-              "A withdrawal’s amount is fixed when you make it, less a fixed closing charge on your share of the vault’s positions.",
-              "The closing charge is the price band you chose for the closes (0.1% to 5%), the platform’s taker fee (0.05% by default) and the vault’s close fee (at most 1%), on your whole share of the positions, the slices too small to send included. It is the same whether the closes cost more or less than that.",
-              "Closing orders fill only within your band. On a thin market they may fill partly or not at all: then you are paid for the part that filled, the rest of your shares come back uncharged, and you can withdraw again with a wider band. A public vault sends at most 8 closes per call, so a vault holding many markets needs several calls; anyone can send them, and the site does. Your payment waits until the orders have landed and the USDC is there.",
+              "A withdrawal’s amount is fixed when you make it, less a fixed closing charge on your share of the vault’s positions. You are paid the lower of that amount and your shares at the share price when the payment goes out, less the same charge: a fall while you wait is yours as it would be had you stayed, a rise is not.",
+              "The closing charge is each market’s closing band (set by the platform per market, 0.5% unless a market got its own), the platform’s taker fee (0.05% by default) and the vault’s close fee (at most 1%), on your whole share of the positions, the slices too small to send included. It is the same whether the closes cost more or less than that.",
+              "Closing orders fill only within each market’s band. A round that does not fill changes nothing for you: the next one, a credit window later, closes again. A public vault sends at most 8 closes per call, so a vault holding many markets needs several calls; anyone can send them, and the site does. Your payment waits until the USDC is there.",
               "Five operational parameters that every vault reads live (listed in the Terms of Use, section 3) can be changed by the platform for existing vaults, within bounds written in the VaultFactory contract. A change can raise the minimum deposit or withdrawal up to 100 USDC, or the taker fee on closes up to 0.2%.",
               "Payment can come a block or more after the request, and withdrawals are paid in the order they were made."
             ]
@@ -3113,7 +3113,7 @@
         "covered": "Ready to pay: the vault holds the USDC on HyperEVM. The next call pays it.",
         "transit": "On its way: the vault closes what it is short of and asks Hyperliquid for the USDC, which lands a block later. Then any call pays it.",
         "gas": "Waiting for gas: the vault's Hyperliquid account has no HYPE to send the USDC back.",
-        "fixed": "{amount} was fixed in USDC when you asked. It no longer moves with the share price.",
+        "fixed": "{amount} was fixed in USDC when you asked. You are paid the lower of it and your shares at the share price when the payment goes out, less the same charge.",
         "gasWhy": "Sending USDC from Hyperliquid to HyperEVM costs a little HYPE, paid from the vault's own account there. It has none left, so your USDC stays until someone adds HYPE. Anyone can; here it takes two wallet prompts.",
         "finish": "Add {amount} HYPE and finish",
         "noHype": "Your wallet has no HYPE on HyperEVM to pay the {amount} HYPE. Get some first, or anyone else with HYPE can add it from this page.",

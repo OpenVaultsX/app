@@ -9,6 +9,7 @@ import {
     EMERGENCY_BAND_PER_HOUR_BPS,
     EMERGENCY_BAND_START_BPS,
     EMERGENCY_PRICE_BAND_BPS,
+    FIXED_AMOUNT,
     FRACTION_ONE,
     MIN_ORDER_USD,
     PPM,
@@ -160,6 +161,18 @@ library VaultMath {
         }
         charge = Math.min(charge, gross);
         paid = gross - charge;
+    }
+
+    /// @notice What a withdrawal owed `owed` (fixed at its request: `shares` at the exit price then, less `charge`) is
+    ///         paid at share price `price_` now: the lesser of that and the same shares at `price_` less the same
+    ///         charge (nothing when the charge is more than they are worth). The leaver bears a fall of the price
+    ///         between the request and the payment as a holder would and gets no more than the fixed amount when it
+    ///         rises; the difference stays with the holders (review 14, R14-4). `price_` FIXED_AMOUNT: the fixed
+    ///         amount (after a stop, when nothing is priced).
+    function payout(uint256 owed, uint256 shares, uint256 charge, uint256 price_) internal pure returns (uint256) {
+        if (price_ == FIXED_AMOUNT) return owed;
+        uint256 worth = valueOf(shares, price_);
+        return Math.min(owed, worth > charge ? worth - charge : 0);
     }
 
     /// @notice The fraction (FRACTION_ONE = all) of every position and balance a closing round closes: what the queue

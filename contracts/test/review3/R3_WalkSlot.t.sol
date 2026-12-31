@@ -46,7 +46,7 @@ contract R3WalkSlotTest is VaultTestBase {
         uint256 id = vault.withdraw(shares, 0, new uint32[](0));
         _nextBlocks(1);
         vm.prank(keeper);
-        vault.processWithdrawal(id);
+        vault.processWithdrawal(id, new uint32[](0));
 
         uint256 raw = uint256(vm.load(address(vault), bytes32(WALK_SLOT)));
         assertGt(uint128(raw), 0, "Queue wrote the round's fraction into the slot");
@@ -60,7 +60,7 @@ contract R3WalkSlotTest is VaultTestBase {
         vault.prune(HYPE_PERP + 12); // Stop reads the same slot
 
         vm.prank(keeper);
-        vault.processWithdrawal(id);
+        vault.processWithdrawal(id, new uint32[](0));
         assertEq(uint256(vm.load(address(vault), bytes32(WALK_SLOT))), 0, "cleared once the round is out");
         vm.prank(keeper);
         vault.prune(HYPE_PERP + 12);

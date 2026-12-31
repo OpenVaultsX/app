@@ -90,7 +90,7 @@ contract H9PredictableVaultAddressTest is VaultTestBase {
         vm.prank(attacker);
         uint256 id = vault.withdraw(shares, 0, new uint32[](0));
         _nextBlocks(2);
-        vault.processWithdrawal(id);
+        vault.processWithdrawal(id, new uint32[](0));
         assertTrue(_paid(vault, id));
     }
 

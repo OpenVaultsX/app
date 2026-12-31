@@ -136,7 +136,7 @@ contract M9MarketsFitASmallBlockTest is ManyMarketsGasBase {
         uint32[] memory none = new uint32[](0);
         while (_walked(start) < held) {
             uint256 before = _walked(start);
-            _call("processWithdrawal", keeper, abi.encodeCall(vault.processWithdrawal, (id)));
+            _call("processWithdrawal", keeper, abi.encodeCall(vault.processWithdrawal, (id, new uint32[](0))));
             calls++;
             assertGt(_walked(start), before, "every call walks on");
             assertLe(_walked(start) - before, MARKETS_PER_CALL, "at most MARKETS_PER_CALL per call");
@@ -147,7 +147,7 @@ contract M9MarketsFitASmallBlockTest is ManyMarketsGasBase {
 
         // Once the orders have landed the next call pays what they freed and sends the next round if still short.
         _nextBlocks(_creditBlocks() + 1);
-        _call("processWithdrawal, next round", keeper, abi.encodeCall(vault.processWithdrawal, (id)));
+        _call("processWithdrawal, next round", keeper, abi.encodeCall(vault.processWithdrawal, (id, new uint32[](0))));
         assertEq(vault.nextWithdrawalId(), nextId + 1, "no other record");
         assertTrue(_processUntilPaid(vault, id, none, 12), "paid in full");
         emit log_named_uint("worst call, chain gas (estimate)", worst);
@@ -168,7 +168,7 @@ contract M9MarketsFitASmallBlockTest is ManyMarketsGasBase {
         uint256 id = abi.decode(ret, (uint256));
         assertEq(small.lastRoundBlock(), block.number, "round done in one call");
         _nextBlocks(_creditBlocks() + 1);
-        _call("processWithdrawal, next round", keeper, abi.encodeCall(small.processWithdrawal, (id)));
+        _call("processWithdrawal, next round", keeper, abi.encodeCall(small.processWithdrawal, (id, new uint32[](0))));
         assertEq(small.nextWithdrawalId(), nextId + 1, "no other record");
         n;
         emit log_named_uint("worst call, chain gas (estimate)", worst);
@@ -201,13 +201,19 @@ contract M9MarketsFitASmallBlockTest is ManyMarketsGasBase {
         uint256 start = block.number;
         assertEq(_walked(start), 0, "the withdrawal sent no close itself");
         _nextBlocks(1);
-        _call("processWithdrawal, every perp close", keeper, abi.encodeCall(vault.processWithdrawal, (id)));
+        _call(
+            "processWithdrawal, every perp close",
+            keeper,
+            abi.encodeCall(vault.processWithdrawal, (id, new uint32[](0)))
+        );
         assertEq(_walked(start), CLOSES_PER_CALL_, "stops at its 8th order");
-        _call("processWithdrawal, the flat perps", keeper, abi.encodeCall(vault.processWithdrawal, (id)));
+        _call(
+            "processWithdrawal, the flat perps", keeper, abi.encodeCall(vault.processWithdrawal, (id, new uint32[](0)))
+        );
         assertEq(_walked(start), CLOSES_PER_CALL_ + MARKETS_PER_CALL, "looks at MARKETS_PER_CALL markets");
         (, uint32 perpsWalked,) = vault.openRound();
         assertEq(perpsWalked, OPEN_PERPS, "every perp walked");
-        _call("processWithdrawal, the tokens", keeper, abi.encodeCall(vault.processWithdrawal, (id)));
+        _call("processWithdrawal, the tokens", keeper, abi.encodeCall(vault.processWithdrawal, (id, new uint32[](0))));
         assertGe(vault.lastRoundBlock(), start, "the round is out");
         assertEq(vault.nextWithdrawalId(), nextId + 1, "no other record");
         emit log_named_uint("worst call, chain gas (estimate)", worst);

@@ -4,7 +4,7 @@ pragma solidity 0.8.28;
 import {Test} from "forge-std/Test.sol";
 
 import {VaultMath} from "../../src/libraries/VaultMath.sol";
-import {BPS, MIN_ORDER_USD, PRICE_SCALE} from "../../src/types/Constants.sol";
+import {BPS, FIXED_AMOUNT, MIN_ORDER_USD, PRICE_SCALE} from "../../src/types/Constants.sol";
 
 /// @notice Golden vectors of every VaultMath formula: named edge cases and seeded random cases, written to
 ///         `vectors/vault-math.json` as `[{"fn", "in", "out"}]` with every number a decimal string. `npm run
@@ -27,6 +27,7 @@ contract VaultMathVectorsTest is Test {
         _referralSplit();
         _exit();
         _roundFraction();
+        _payout();
         _slice();
         _tradeFee();
         _orderCapAndExposure();
@@ -206,6 +207,24 @@ contract VaultMathVectorsTest is Test {
         string[] memory outputs = new string[](4);
         (outputs[0], outputs[1], outputs[2], outputs[3]) = (_u(gross), _u(notional), _u(charge), _u(paid));
         _add("exit", inputs, outputs);
+    }
+
+    function _payout() internal {
+        _payoutCase(980e6, 1000e18, 20e6, 1e18); // the price held: the fixed amount
+        _payoutCase(980e6, 1000e18, 20e6, 1.1e18); // the price rose: still the fixed amount
+        _payoutCase(980e6, 1000e18, 20e6, 0.9e18); // the price fell 10%: 900 - 20
+        _payoutCase(980e6, 1000e18, 20e6, 0.01e18); // the charge is more than the shares are worth: nothing
+        _payoutCase(980e6, 1000e18, 20e6, FIXED_AMOUNT); // after a stop: the fixed amount
+        _payoutCase(0, 1000e18, 20e6, 1e18);
+        for (uint256 i = 0; i < RANDOM_CASES; i++) {
+            _payoutCase(_rand(0, 1e15), _rand(1, 1e27), _rand(0, 1e13), _rand(1e12, 1e22));
+        }
+    }
+
+    function _payoutCase(uint256 owed, uint256 shares, uint256 charge, uint256 price) internal {
+        string[] memory inputs = new string[](4);
+        (inputs[0], inputs[1], inputs[2], inputs[3]) = (_u(owed), _u(shares), _u(charge), _u(price));
+        _add("payout", inputs, _one(_u(VaultMath.payout(owed, shares, charge, price))));
     }
 
     function _roundFraction() internal {

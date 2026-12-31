@@ -172,7 +172,7 @@ contract H5RevocationAddressPreburnTest is VaultTestBase {
             );
             _nextBlocks(2);
             vm.prank(keeper);
-            vault.processWithdrawal(id);
+            vault.processWithdrawal(id, new uint32[](0));
             assertFalse(_paid(vault, id), "nothing left to pay alice with");
 
             vm.warp(block.timestamp + vault.WITHDRAWAL_GRACE() + 1);

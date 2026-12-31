@@ -143,7 +143,7 @@ contract OpenVaultTest is VaultTestBase {
         // A later rise does not change what it is owed.
         _setPerpBalance(vault, uint64(PrecompileLib.accountMarginSummary(0, address(vault)).accountValue) + 300e6);
         _settle(vault);
-        vault.processWithdrawal(id);
+        vault.processWithdrawal(id, new uint32[](0));
         assertEq(_owed(vault, id), shares * price / 1e30);
     }
 
@@ -225,17 +225,17 @@ contract OpenVaultTest is VaultTestBase {
         _settle(vault);
         // Their USDC did not reach HyperEVM in time (say the leader used the margin meanwhile).
         deal(address(usdc), address(vault), 0);
-        vault.processWithdrawal(second); // settles both in order
+        vault.processWithdrawal(second, new uint32[](0)); // settles both in order
         assertTrue(_settled(vault, first) && _settled(vault, second));
         assertFalse(_paid(vault, first), "its USDC is not on HyperEVM");
         // Only enough for the second is on HyperEVM: it cannot be paid ahead of the first.
         _nextBlocks(2);
         deal(address(usdc), address(vault), _owed(vault, second));
-        vault.processWithdrawal(second);
+        vault.processWithdrawal(second, new uint32[](0));
         assertFalse(_paid(vault, second), "waits for the first");
         assertFalse(_paid(vault, first));
         deal(address(usdc), address(vault), _owed(vault, first) + _owed(vault, second));
-        vault.processWithdrawal(second);
+        vault.processWithdrawal(second, new uint32[](0));
         assertTrue(_paid(vault, first) && _paid(vault, second));
     }
 

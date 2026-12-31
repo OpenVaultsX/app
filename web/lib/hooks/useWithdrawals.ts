@@ -17,9 +17,12 @@ export type WithdrawalRow = {
   shares: bigint;
   /** Exit price it was made at. */
   price: bigint;
-  /** USDC owed after the closing charge (after a stop: what is still owed once the first unpaid one took what there
-   *  was). */
+  /** USDC owed after the closing charge; once paid, what it was paid: the lower of that and the shares at the share
+   *  price when paid, less the same charge (after a stop: what is still owed once the first unpaid one took what
+   *  there was). */
   assets: bigint;
+  /** The fixed closing charge taken at the request, taken again from the shares at the payment's price. */
+  charge: bigint;
   /** USDC owed to this and every earlier withdrawal (payouts go in this order). */
   cumAssets: bigint;
 };
@@ -58,6 +61,7 @@ export function useWithdrawals(vault: Address, nextWithdrawalId: bigint | undefi
             shares: w.shares,
             price: w.price,
             assets: w.assets,
+            charge: w.charge,
             cumAssets: w.cumAssets,
           },
         ];

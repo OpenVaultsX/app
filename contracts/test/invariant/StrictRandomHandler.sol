@@ -362,7 +362,8 @@ contract StrictRandomHandler is Test {
     function process(uint256 idSeed, uint256 callerSeed) external {
         _begin();
         uint256 id = _pickId(idSeed);
-        (bool ok,) = _call(K_PROCESS, _anyone(callerSeed), abi.encodeCall(vault.processWithdrawal, (id)));
+        (bool ok,) =
+            _call(K_PROCESS, _anyone(callerSeed), abi.encodeCall(vault.processWithdrawal, (id, new uint32[](0))));
         if (ok) _checkProcessed();
         if (callerSeed % 2 == 0) _advance(1);
         _end();
@@ -1003,6 +1004,16 @@ contract StrictRandomHandler is Test {
         if (g.owner != address(0) && owner != g.owner) _fail("paid to someone else than the withdrawer");
         g.received += assets;
         if (g.received > g.assets0) _fail("a withdrawal received more than it was owed");
+        if (vault.withdrawal(id).paid) {
+            // Paid: the lesser of the quoted amount and the shares at the share price the call read, less the charge
+            // (review 14, R14-4); what the leaver did not get is settled all the same (`cumPaid`) and stays in the NAV.
+            uint256 worth = Math.mulDiv(g.burned, c.priceBefore, PRICE_SCALE);
+            uint256 due = Math.min(g.assets0, worth > g.charge ? worth - g.charge : 0);
+            uint256 gap = g.received > due ? g.received - due : due - g.received;
+            if (!vault.emergency() && gap > 2) _fail("not paid the lesser of the two amounts");
+            if (vault.emergency() && g.received != g.assets0) _fail("not paid the fixed amount after the stop");
+            paidGhost += g.assets0 - g.received;
+        }
         for (uint256 j = ledgerCursor; j < id; j++) {
             if (!vault.withdrawal(j).paid) {
                 _fail("withdrawal paid before an earlier one");
@@ -1180,9 +1191,14 @@ contract StrictRandomHandler is Test {
             else done = false;
             if (!w.paid) unpaid += w.assets;
             WGhost storage g = wg[id];
-            // I2 under swing pricing: a leaver gets exactly the quoted amount, never more.
-            if (g.owner != address(0) && g.received + (w.paid ? 0 : w.assets) != g.assets0) {
-                _fail("paid + still owed != owed when made");
+            // I2 under swing pricing: a leaver gets at most the quoted amount (the lesser of it and their shares at
+            // the price when paid, review 14 R14-4; `_onPaid` checks that); paid below it, the record shows what they
+            // got (after a stop the first unpaid one may have been paid in parts: the record shows the last part).
+            if (g.owner != address(0)) {
+                if (w.paid && (g.received > g.assets0 || (g.received < g.assets0 && w.assets != g.received))) {
+                    _fail("paid more than owed when made");
+                }
+                if (!w.paid && g.received + w.assets != g.assets0) _fail("paid + still owed != owed when made");
             }
             if (id < head && !w.paid) _fail("a withdrawal before payHead is unpaid");
         }
@@ -1578,7 +1594,8 @@ contract StrictRandomHandler is Test {
             for (uint256 id = vault.payHead(); id < next && tries < 10; id++) {
                 if (vault.withdrawal(id).paid) continue;
                 tries++;
-                (bool ok,) = _call(K_PROCESS, outsiders[0], abi.encodeCall(vault.processWithdrawal, (id)));
+                (bool ok,) =
+                    _call(K_PROCESS, outsiders[0], abi.encodeCall(vault.processWithdrawal, (id, new uint32[](0))));
                 if (ok) _checkProcessed();
             }
             _advance(round % 4 == 3 ? factory.tunables().coreCreditBlocks + 2 : 3);

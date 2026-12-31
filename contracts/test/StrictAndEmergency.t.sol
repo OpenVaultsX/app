@@ -291,7 +291,7 @@ contract EmergencyTest is VaultTestBase {
         // The USDC is there; nobody calls processWithdrawal for a day. That must not stop the vault.
         uint256 id = _requestWithdrawal(vault, alice, aliceShares / 4);
         _settle(vault);
-        vault.processWithdrawal(id);
+        vault.processWithdrawal(id, new uint32[](0));
         if (!_paid(vault, id)) {
             _nextBlocks(2);
             deal(address(usdc), address(vault), usdc.balanceOf(address(vault)) + _owed(vault, id));

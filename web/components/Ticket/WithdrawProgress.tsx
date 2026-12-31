@@ -23,7 +23,8 @@ type Props = {
 /**
  * The wallet's unpaid withdrawals of this vault, each with its place in the queue and what its payment waits for:
  * the closing rounds the vault sends while it is short (a public vault: a chunk of closes per call, with its
- * progress), the USDC on its way from Hyperliquid, the payment. The amount was fixed at the request and never
+ * progress), the USDC on its way from Hyperliquid, the payment. The amount was fixed at the request (the payment is
+ * the lower of it and the shares at the share price when paid, less the same charge) and never
  * changes. Read from the contract, so after a reload the same list comes back with Resume.
  */
 const WithdrawProgress: React.FC<Props> = ({ flow }) => {

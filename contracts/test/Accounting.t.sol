@@ -53,6 +53,6 @@ contract AccountingTest is VaultTestBase {
     function _process(uint256 id) internal {
         if (_paid(vault, id)) return;
         vm.prank(keeper);
-        try vault.processWithdrawal(id) {} catch {}
+        try vault.processWithdrawal(id, new uint32[](0)) {} catch {}
     }
 }

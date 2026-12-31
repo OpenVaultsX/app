@@ -95,7 +95,7 @@ contract R6_TradeFeeSoundnessTest is VaultTestBase {
         uint256 id = feeRouter.redeemVaultShares(vault, platformShares, 0, new uint32[](0));
         _settle(vault);
         vm.prank(keeper);
-        vault.processWithdrawal(id);
+        vault.processWithdrawal(id, new uint32[](0));
         assertTrue(_paid(vault, id), "redeemed");
         assertApproxEqAbs(
             usdc.balanceOf(address(feeRouter)) - before,

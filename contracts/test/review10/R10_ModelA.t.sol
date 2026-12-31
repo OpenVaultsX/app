@@ -82,7 +82,7 @@ contract R10_ModelATest is VaultTestBase {
     function _resolve(uint256 id) internal {
         _nextBlocks(_creditBlocks() + 1);
         vm.prank(keeper);
-        vault.processWithdrawal(id);
+        vault.processWithdrawal(id, new uint32[](0));
     }
 
     /*//////////////////////////////////////////////////////////////
@@ -242,12 +242,12 @@ contract R10_ModelATest is VaultTestBase {
         address stranger = makeAddr("stranger");
         for (uint256 i = 0; i < 3; i++) {
             vm.prank(stranger);
-            agentVault.processWithdrawal(id);
+            agentVault.processWithdrawal(id, hype);
             _nextBlocks(1);
         }
         _nextBlocks(_creditBlocks());
         vm.prank(stranger);
-        agentVault.processWithdrawal(id);
+        agentVault.processWithdrawal(id, hype);
         assertEq(agentVault.withdrawal(id).assets, owed, "the claim is unchanged");
         assertEq(agentVault.balanceOf(alice), 0, "no shares back");
     }

@@ -2145,6 +2145,11 @@ export const openVaultAbi = [
         "name": "",
         "type": "uint256",
         "internalType": "uint256"
+      },
+      {
+        "name": "",
+        "type": "uint32[]",
+        "internalType": "uint32[]"
       }
     ],
     "outputs": [],
@@ -2876,6 +2881,11 @@ export const openVaultAbi = [
           },
           {
             "name": "assets",
+            "type": "uint256",
+            "internalType": "uint256"
+          },
+          {
+            "name": "charge",
             "type": "uint256",
             "internalType": "uint256"
           },

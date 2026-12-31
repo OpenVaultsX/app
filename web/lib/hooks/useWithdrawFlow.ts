@@ -5,6 +5,7 @@ import { parseEther, parseEventLogs, type Address, type TransactionReceipt } fro
 import { useBlockNumber, useReadContract } from 'wagmi';
 
 import { chain } from '@/lib/config/network';
+import { useCloseList } from '@/lib/hooks/useCloseList';
 import { openVaultAbi } from '@/lib/contracts';
 import { vaultConstants } from '@/lib/contracts/generated/constants';
 import { useNow } from '@/lib/hooks/useNow';
@@ -48,11 +49,14 @@ export const GAS_TOPUP_WEI = parseEther(String(GAS_TOPUP_HYPE));
  * number), so a closed tab finds the same place again and offers Resume. A withdrawal started on this page, or
  * resumed, moves on by itself: the page asks the wallet for each processWithdrawal as it falls due (one prompt per
  * call; no server, no keeper). A withdrawal waiting for the vault's HyperCore gas is finished in two calls
- * (`finishWithGas`): HYPE in, then the process call once it is confirmed. The amount owed is fixed at the request and
- * never changes (swing pricing): no outcome to read, only the payment to wait for.
+ * (`finishWithGas`): HYPE in, then the process call once it is confirmed. The amount owed is fixed at the request
+ * (swing pricing) and the payment is the lower of it and the shares at the share price when paid, less the same
+ * charge: no outcome to read, only the payment to wait for. Each process call lists the vault's open perps for the
+ * round it may send (`useCloseList`; a public vault closes its own).
  */
 export function useWithdrawFlow(vault: Address, nextWithdrawalId: bigint | undefined, user: Address | undefined) {
   const actions = useVaultActions(vault);
+  const closeList = useCloseList(vault);
   const tunables = usePlatformTunables();
   const rows = useWithdrawals(vault, nextWithdrawalId);
   const now = useNow(1_000);
@@ -153,9 +157,9 @@ export function useWithdrawFlow(vault: Address, nextWithdrawalId: bigint | undef
       const key = item.row.id.toString();
       asked.current.add(item.step.key);
       lastSent.current.set(key, now);
-      await actions.processWithdrawal(item.row.id);
+      await actions.processWithdrawal(item.row.id, closeList);
     },
-    [actions, now],
+    [actions, now, closeList],
   );
 
   // Each due call of an automatic withdrawal is asked for once; a declined prompt leaves the button. One waiting for
@@ -175,9 +179,9 @@ export function useWithdrawFlow(vault: Address, nextWithdrawalId: bigint | undef
   const finishWithGas = useCallback(
     async (item: WithdrawItem) => {
       lastSent.current.set(item.row.id.toString(), now);
-      return addGasAndFinish(actions, { id: item.row.id, topUp: GAS_TOPUP_WEI });
+      return addGasAndFinish(actions, { id: item.row.id, topUp: GAS_TOPUP_WEI, markets: closeList });
     },
-    [actions, now],
+    [actions, now, closeList],
   );
 
   /** Follow a withdrawal just made on this page (from its receipt), and remember the vault for the portfolio. */

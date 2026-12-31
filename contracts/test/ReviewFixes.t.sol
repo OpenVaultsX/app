@@ -78,7 +78,7 @@ contract ReviewFixesTest is VaultTestBase {
         _nextBlocks(1);
         uint256 second = _requestWithdrawal(vault, bob, bobShares / 10);
         _settle(vault);
-        vault.processWithdrawal(second);
+        vault.processWithdrawal(second, new uint32[](0));
         vm.clearMockedCalls();
         assertTrue(_paid(vault, first) && _paid(vault, second), "Bob is not held up by Alice");
         assertEq(vault.unclaimed(alice), _owed(vault, first));
@@ -133,7 +133,7 @@ contract ReviewFixesTest is VaultTestBase {
             ids[i] = _requestWithdrawal(vault, alice, shares * 3 / 100); // 3% of her own position each
         }
         _settle(vault);
-        vault.processWithdrawal(ids[3]);
+        vault.processWithdrawal(ids[3], new uint32[](0));
         for (uint256 i = 0; i < 4; i++) {
             Withdrawal memory w = vault.withdrawal(ids[i]);
             assertLt(w.assets, w.shares * w.price / 1e30, "every piece pays the closing charge on its share");
@@ -152,10 +152,10 @@ contract ReviewFixesTest is VaultTestBase {
         uint256 n = vault.MAX_PER_CALL();
         assertEq(n, 10);
         for (uint256 i = 1; i <= 3; i++) {
-            vault.processWithdrawal(last);
+            vault.processWithdrawal(last, new uint32[](0));
             assertEq(vault.payHead(), i * n);
         }
-        vault.processWithdrawal(last);
+        vault.processWithdrawal(last, new uint32[](0));
         assertTrue(_paid(vault, last));
     }
 

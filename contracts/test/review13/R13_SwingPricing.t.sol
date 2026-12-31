@@ -49,8 +49,9 @@ contract R13_SwingPricingTest is VaultTestBase {
     }
 
     /// Alice leaves; her round's close fills; the price then falls 1.5% inside the window and the leader sends the
-    /// R13-1 touch (a reduce-only GTC that cannot fill). Her claim is what it was fixed at and she is paid it; her
-    /// shares never come back; the fall is the stayers', as it would be without the touch.
+    /// R13-1 touch (a reduce-only GTC that cannot fill). Her claim is what it was fixed at; she is paid the lesser of
+    /// it and her shares at the price when paid (review 14, R14-4: the fall is hers as a holder's, not the stayers'),
+    /// the same with the touch as without it; her shares never come back.
     function test_R13_1_hindsightTouchChangesNothing() public {
         int64 _sizeBefore = _szi();
         uint256 shares = vault.balanceOf(alice);
@@ -62,11 +63,16 @@ contract R13_SwingPricingTest is VaultTestBase {
         uint64 px = PX0 - PX0 * 15 / 1000;
         _setPx(px);
         _nextBlocks(1);
+        uint256 snap = vm.snapshotState();
+        assertTrue(_processUntilPaid(vault, id, new uint32[](0), 6), "paid without the touch");
+        uint256 untouched = vault.withdrawal(id).assets;
+        vm.revertToState(snap);
         vm.prank(leader);
         vault.placeOrder(HYPE_PERP, false, uint64(px) * 1e4 * 1009 / 1000, 1e8, true, 2, 0); // the touch: rests above
         _nextBlocks(_creditBlocks());
         assertTrue(_processUntilPaid(vault, id, new uint32[](0), 6), "paid");
-        assertEq(vault.withdrawal(id).assets, w.assets, "paid exactly what was fixed");
+        assertEq(vault.withdrawal(id).assets, untouched, "the touch changes nothing");
+        assertLt(untouched, w.assets, "paid at the lower price: the fall is hers");
         assertEq(vault.balanceOf(alice), 0, "no shares back");
     }
 
