@@ -118,7 +118,6 @@ contract OpenVaultOps is OpenVaultBase {
         VaultMath.Assets memory a = _assetsOf(r);
         (uint256 notional, uint256 maxNotional) = _checkOrder(asset, perp, limitPx, sz, reduceOnly, tif, a);
         if (opening) _requireQueueCovered(asset, perp, notional);
-        _noteLeaderOrder(asset);
         // A client id is used once: a cancel by it can never reach another order than the one it was given to.
         if (cloid != 0) {
             if (cloidPlaced[cloid].blockNumber != 0) revert CloidRequired();
@@ -141,7 +140,7 @@ contract OpenVaultOps is OpenVaultBase {
     ///      on HyperEVM (freed on HyperCore by their closes) must stay free there after this order's margin and the
     ///      margin of the credit window's earlier opening orders that the positions do not show yet
     ///      (`CoreValuation.requireQueueCovered`; review 11 R11-2, review 12 R12-5). A funds request of the block
-    ///      changes nothing: what it takes off HyperCore is the queue's own. Closing orders are never refused for it.
+    ///      changes nothing: what it takes off HyperCore is the queue's own. Closing orders are never refused.
     function _requireQueueCovered(uint32 asset, bool perp, uint256 notional) internal {
         uint256 cash = _cash();
         if (totalOwed <= cash) return;
@@ -151,16 +150,6 @@ contract OpenVaultOps is OpenVaultBase {
         );
         if (openMarginInBlock == 0) (openMarginBase, openMarginBlock) = (free, uint64(block.number));
         openMarginInBlock += margin;
-    }
-
-    /// @dev Records the leader's order on `asset` while a withdrawal's close on that market is out and not read yet
-    ///      (the round of the lowest unresolved withdrawal, or the one partly out): the position's change since the
-    ///      send can then not be told apart, so that slice resolves from the band check alone (review 12). The
-    ///      leader is never refused: any order, reducing included, goes through.
-    function _noteLeaderOrder(uint32 asset) internal {
-        CoreOrders.noteLeaderOrder(
-            withdrawals, _slices, _trackedSpots, Math.max(payHead, resolveHead), nextWithdrawalId, _walk.id, asset
-        );
     }
 
     /// @dev `placeOrder`'s trading fee (see there and OpenVault.placeOrder). `notional` is the order's (6 decimals),
@@ -190,9 +179,8 @@ contract OpenVaultOps is OpenVaultBase {
         uint16 rate = _tunables().platformTradeFeeBps;
         if (rate == 0) return;
         uint256 exit = VaultMath.exitValue(a);
-        (uint256 fee, uint256 shares, uint256 free, uint256 price) = VaultMath.tradeFee(
-            notional, maxNotional, rate, balanceOf(leader), a.supply, pendingBurned, exit, minLeaderShareBps
-        );
+        (uint256 fee, uint256 shares, uint256 free, uint256 price) =
+            VaultMath.tradeFee(notional, maxNotional, rate, balanceOf(leader), a.supply, exit, minLeaderShareBps);
         if (fee == 0) return;
         if (exit == 0 || shares > free) {
             if (closing) return;

@@ -6,9 +6,10 @@ import {Math} from "@openzeppelin/contracts/utils/math/Math.sol";
 import {PrecompileLib} from "@hyper-evm-lib/src/PrecompileLib.sol";
 import {HLConstants} from "@hyper-evm-lib/src/common/HLConstants.sol";
 
-import {IOpenVault} from "../interfaces/IOpenVault.sol";
-import {HIP3_ASSET_OFFSET, MIN_ORDER_USD, USDC_TOKEN} from "../types/Constants.sol";
+import {IClosingBands, IOpenVault} from "../interfaces/IOpenVault.sol";
+import {HIP3_ASSET_OFFSET, MIN_ORDER_USD, SPOT_ASSET_OFFSET, USDC_TOKEN} from "../types/Constants.sol";
 import {Reading, TrackedSpot} from "../types/VaultTypes.sol";
+import {VaultMath} from "./VaultMath.sol";
 
 /// @title CoreValuation
 /// @notice Reads the vault's HyperCore account through precompiles and values it in USDC (6 decimals).
@@ -169,6 +170,79 @@ library CoreValuation {
         for (uint256 i = 0; i < vaults.length; i++) {
             value += int256(uint256(PrecompileLib.userVaultEquity(self, vaults[i]).equity));
         }
+    }
+
+    /// @notice How `exitQuote` prices a withdrawal: `num / den` of every position and balance (the shares burned over
+    ///         the supply), the closing bands from `bands` (the VaultFactory), `defaultBand` for positions no market
+    ///         names (Agent mode), the platform's taker fee and the vault's close fee, and the exit price `pOut`.
+    struct SliceArgs {
+        address bands;
+        uint16 defaultBand;
+        uint16 takerBps;
+        uint16 closeFeeBps;
+        uint256 num;
+        uint256 den;
+        uint256 pOut;
+    }
+
+    /// @notice A withdrawal's exit (VaultMath.exit) from its share of every position and balance, one slice per
+    ///         market (USDC, 6 decimals) at the market's closing band. Strict mode (`strict`): each active perp's
+    ///         slice in whole size units at the price its close is banded from (`r.perps`, as `read` packs them).
+    ///         Agent mode: each listed perp's slice at its mark, then what is left of the share of the whole perp
+    ///         notional (positions on markets the list leaves out) at the default band. Then each tracked token's
+    ///         share of its value (`r.spots`). Called on the vault's storage.
+    function exitQuote(
+        Reading memory r,
+        uint32[] storage active,
+        TrackedSpot[] storage spots,
+        uint32[] memory markets,
+        bool strict,
+        SliceArgs memory a
+    ) external view returns (uint256 gross, uint256 notional, uint256 charge, uint256 paid) {
+        uint256 nPerps = strict ? active.length : markets.length + 1;
+        uint256[] memory notionals = new uint256[](nPerps + spots.length);
+        uint256[] memory bandsBps = new uint256[](nPerps + spots.length);
+        if (strict) _strictSlices(r, active, a, notionals, bandsBps);
+        else _agentSlices(r, markets, a, notionals, bandsBps);
+        for (uint256 i = 0; i < spots.length; i++) {
+            notionals[nPerps + i] = Math.mulDiv(r.spots[i], a.num, a.den);
+            bandsBps[nPerps + i] = IClosingBands(a.bands).closeBps(uint32(SPOT_ASSET_OFFSET + spots[i].spotIndex));
+        }
+        return VaultMath.exit(a.num, a.pOut, notionals, bandsBps, a.takerBps, a.closeFeeBps);
+    }
+
+    function _strictSlices(
+        Reading memory r,
+        uint32[] storage active,
+        SliceArgs memory a,
+        uint256[] memory notionals,
+        uint256[] memory bandsBps
+    ) private view {
+        for (uint256 i = 0; i < active.length; i++) {
+            notionals[i] = Math.mulDiv(r.perps[i] >> 128, a.num, a.den) * uint128(r.perps[i]);
+            bandsBps[i] = IClosingBands(a.bands).closeBps(active[i]);
+        }
+    }
+
+    function _agentSlices(
+        Reading memory r,
+        uint32[] memory markets,
+        SliceArgs memory a,
+        uint256[] memory notionals,
+        uint256[] memory bandsBps
+    ) private view {
+        uint256 listed;
+        for (uint256 i = 0; i < markets.length; i++) {
+            uint32 perp = perpIndex(markets[i]);
+            int64 szi = PrecompileLib.position(address(this), perp).szi;
+            uint256 size = uint64(szi < 0 ? -szi : szi);
+            notionals[i] = Math.mulDiv(size * PrecompileLib.markPx(perp), a.num, a.den);
+            bandsBps[i] = IClosingBands(a.bands).closeBps(markets[i]);
+            listed += notionals[i];
+        }
+        uint256 share = Math.mulDiv(r.perpNotional, a.num, a.den);
+        notionals[markets.length] = share > listed ? share - listed : 0;
+        bandsBps[markets.length] = a.defaultBand;
     }
 
     /// @notice Account value of the main perp dex, where USDC deposited through the CoreDepositWallet lands (knowledge

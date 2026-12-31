@@ -20,7 +20,8 @@ abstract contract SafeBatchWriter is Script {
     /// @dev `to` of a template. Not an address on purpose.
     string internal constant FACTORY_PLACEHOLDER = "0xFACTORY_ADDRESS_FILLED_AFTER_DEPLOY";
 
-    /// @notice A Transaction Builder file with the 15 + 3 allowlist calls of `allowlistPath` sent to `factory`.
+    /// @notice A Transaction Builder file with the allowlist calls of `allowlistPath` (spot pairs, HIP-3 dexes, closing
+    ///         bands) sent to `factory`.
     function _allowlistBatch(uint256 chainId, address safe, string memory factory, string memory allowlistPath)
         internal
         view
@@ -68,6 +69,7 @@ abstract contract SafeBatchWriter is Script {
                 )
             );
         }
+        txs = _append(txs, _bandTxs(factory, list));
         json = _batch(
             chainId,
             safe,
@@ -76,13 +78,34 @@ abstract contract SafeBatchWriter is Script {
                 vm.toString(spots),
                 " setSpotMarket + ",
                 vm.toString(dexes),
-                " setHip3Dex on ",
+                " setHip3Dex (+ the file's setCloseBps) on ",
                 factory,
                 ", from ",
                 allowlistPath
             ),
             txs
         );
+    }
+
+    /// @dev The `setCloseBps` entries of an allowlist batch, from the file's `closeBpsAssets` / `closeBpsValues` (empty
+    ///      when it names no closing band).
+    function _bandTxs(string memory factory, string memory list) internal pure returns (string memory txs) {
+        uint256[] memory assets = vm.parseJsonUintArray(list, ".closeBpsAssets");
+        uint256[] memory bands = vm.parseJsonUintArray(list, ".closeBpsValues");
+        require(assets.length == bands.length, "allowlist: closing band lists differ");
+        for (uint256 i = 0; i < assets.length; i++) {
+            require(assets[i] <= type(uint32).max && bands[i] <= type(uint16).max, "allowlist: bad band entry");
+            txs = _append(
+                txs,
+                _tx(
+                    factory,
+                    "setCloseBps",
+                    '[{"internalType":"uint32","name":"asset","type":"uint32"},'
+                    '{"internalType":"uint16","name":"bps","type":"uint16"}]',
+                    string.concat('{"asset":"', vm.toString(assets[i]), '","bps":"', vm.toString(bands[i]), '"}')
+                )
+            );
+        }
     }
 
     /// @notice One Transaction Builder entry calling `method` with named string inputs.
@@ -116,6 +139,7 @@ abstract contract SafeBatchWriter is Script {
     }
 
     function _append(string memory list, string memory item) internal pure returns (string memory) {
+        if (bytes(item).length == 0) return list;
         return bytes(list).length == 0 ? item : string.concat(list, ",", item);
     }
 
