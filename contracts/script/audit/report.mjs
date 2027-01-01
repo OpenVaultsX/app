@@ -11,9 +11,9 @@
 //                      to the record): raw counts, the triage's verdicts, and what the triage does not know (open)
 // A file that is missing is reported as not run. Nothing here calls the network.
 //
-// Usage: node contracts/script/audit/report.mjs --record contracts/audit/factory-v3.json --results <dir>
+// Usage: node contracts/script/audit/report.mjs --record contracts/audit/factory-v5.json --results <dir>
 //                                               [--triage <file>] [--run-url URL] [--date YYYY-MM-DD]
-//        node contracts/script/audit/report.mjs --record contracts/audit/factory-v3.json --render-only
+//        node contracts/script/audit/report.mjs --record contracts/audit/factory-v5.json --render-only
 //                                               (rewrites the .md from the JSON as it is; no results read)
 
 import {existsSync, readFileSync, writeFileSync} from "node:fs";
@@ -22,7 +22,7 @@ import {dirname, join} from "node:path";
 import {compareRun} from "./slither-triage.mjs";
 
 const args = parseArgs(process.argv.slice(2));
-const recordPath = args.record ?? "contracts/audit/factory-v3.json";
+const recordPath = args.record ?? "contracts/audit/factory-v5.json";
 const results = args.results ?? "audit-results";
 const date = args.date ?? new Date().toISOString().slice(0, 10);
 const triagePath = args.triage ?? join(dirname(recordPath), "slither-triage.json");
@@ -168,7 +168,7 @@ function render(r) {
     lines.push("");
     lines.push(`Date: ${c.date}. Workflow run: ${c.run ? `[${c.run}](${c.run})` : "local run"}. Repository at the check: ${c.repository ? `commit \`${c.repository.commit}\`, fingerprint \`${c.repository.fingerprint}\`` : "not recorded"}.`);
     lines.push("");
-    lines.push("The JSON and this file are attested by the workflow (`gh attestation verify contracts/audit/factory-v3.json -R OpenVaultsX/app`); see the README.");
+    lines.push(`The JSON and this file are attested by the workflow (\`gh attestation verify ${recordPath} -R OpenVaultsX/app\`); see the README.`);
     lines.push("");
     return lines.join("\n");
 }

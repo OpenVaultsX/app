@@ -6,13 +6,18 @@ Actions workflows in this repository and comes back to the repository as pull re
 
 "Audited" in this folder means an AI-reviewed fingerprint record: the sources of a fixed version, the checks that ran
 on them and the AI reviews they passed. It is not a security firm's audit; no firm has audited the contracts
-([SECURITY.md](../../SECURITY.md)). The record currently describes the previous factory (block 55277990), not the one
-live since 31 December 2026, until it is regenerated.
+([SECURITY.md](../../SECURITY.md)).
+
+The current record is `factory-v5`: the factory live since 1 January 2027 (block 55469606), deployed from commit
+`7375be1`. **An AI review of its fingerprint (`0a8f6cf77071`) is pending**: no `ai-review-0a8f6cf77071.md` is in this
+folder yet. Until it lands, the record holds the fingerprint, the bytecode match and the workflow's tests and static
+analysis, and no AI review. Older records are kept as history (see [History](#history)).
 
 | File                                                     | What                                                                                           |
 | -------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
-| [factory-v3.json](factory-v3.json)                       | The record of the current deployment: audited version, addresses, results of the last check    |
-| [factory-v3.md](factory-v3.md)                           | The same, readable; generated from the JSON                                                    |
+| [factory-v5.json](factory-v5.json)                       | The record of the current deployment: audited version, addresses, results of the last check    |
+| [factory-v5.md](factory-v5.md)                           | The same, readable; generated from the JSON                                                    |
+| [factory-v3.json](factory-v3.json), [.md](factory-v3.md) | Superseded: the record of the factory of 30 December 2026 (block 55277990), kept as history    |
 | [slither-triage.json](slither-triage.json)               | Verdict and reason for every High and Medium Slither finding, the lower severities by detector |
 | [slither-triage.md](slither-triage.md)                   | The same, readable; generated from the JSON                                                    |
 | `ai-review-<fingerprint>.md`                             | Adversarial reviews of the sources by Claude, one per reviewed version                         |
@@ -36,12 +41,12 @@ pin or the compiler settings does. Compute it for any commit:
 
 ```sh
 git clone https://github.com/OpenVaultsX/app && cd app
-contracts/script/audit/fingerprint.sh 8811ab04279e05aacb180e669a8ee2d9c500c555          # the audited commit
-contracts/script/audit/fingerprint.sh 8811ab04279e05aacb180e669a8ee2d9c500c555 --list   # what it hashes
+contracts/script/audit/fingerprint.sh 7375be19e8bafbcd21e0f7ca51da1cc86a23f92f          # the audited commit
+contracts/script/audit/fingerprint.sh 7375be19e8bafbcd21e0f7ca51da1cc86a23f92f --list   # what it hashes
 contracts/script/audit/fingerprint.sh main                                              # the repository now
 ```
 
-The first must print the `audited.fingerprint` of `factory-v3.json`. If the third prints the same value, the
+The first must print the `audited.fingerprint` of `factory-v5.json`. If the third prints the same value, the
 repository's contracts are the audited ones; if not, the record's status line says so and the deployed contracts
 are still checked against the audited commit. To do it by hand: `git rev-parse <commit>:contracts/src`,
 `git rev-parse <commit>:contracts/foundry.toml` and `git ls-tree <commit> contracts/lib/` give the listed hashes;
@@ -51,13 +56,18 @@ are still checked against the audited commit. To do it by hand: `git rev-parse <
 
 The chain holds the compiled contracts. `contracts/script/audit/bytecode-match.mjs` compiles the sources with the
 repository's own settings, fetches each deployed contract's code from a public RPC (`eth_getCode`) and compares the
-two byte by byte. Run it at the audited commit:
+two byte by byte. Build the audited commit, and take the addresses and the record from `main`: the deployment files
+are committed after a deploy, so at the audited commit they still name the previous deployment.
 
 ```sh
-git checkout 8811ab04279e05aacb180e669a8ee2d9c500c555 && git submodule update --init --recursive
-node contracts/script/audit/bytecode-match.mjs                # uses https://rpc.hyperliquid.xyz/evm
-node contracts/script/audit/bytecode-match.mjs --rpc <url>    # any HyperEVM mainnet RPC
+git worktree add audited 7375be19e8bafbcd21e0f7ca51da1cc86a23f92f && git -C audited submodule update --init --recursive
+node contracts/script/audit/bytecode-match.mjs --root audited/contracts --record contracts/audit/factory-v5.json \
+  --deployments contracts/deployments/999.json --modules contracts/deployments/modules/999.json
+# add --rpc <url> for any other HyperEVM mainnet RPC (default https://rpc.hyperliquid.xyz/evm)
 ```
+
+While `fingerprint.sh main` prints the audited fingerprint, `main` is that version, and
+`node contracts/script/audit/bytecode-match.mjs --record contracts/audit/factory-v5.json` on `main` does the same.
 
 It prints one line per contract. `MATCH` is byte-for-byte equality, the compiler's metadata hash included (that hash
 covers the source text and settings, so a match says the sources are the same too, not only the logic). Exactly
@@ -76,34 +86,38 @@ on each line:
 
 `MATCH (metadata differs)` means the code is identical but the metadata hash is not: same logic, compiled from
 different source text or paths. The record shows it only for contracts reused from an earlier deployment (FeeRouter,
-VaultAccountFactory, VaultAccount), whose sources have had comments or paths changed since; they are informational
-and not part of the verdict. `MISMATCH` is anything else, with the number of differing bytes.
+VaultAccountFactory, VaultAccount, VaultProfileRegistry, ReferralRouter), whose sources have had comments or paths
+changed since; they are informational and not part of the verdict. `MISMATCH` is anything else, with the number of
+differing bytes.
 
 The addresses come from `contracts/deployments/999.json` (factory, implementation, routers, registry) and
 `contracts/deployments/modules/999.json` (libraries and modules), both committed. The same addresses are in the
-record, so a mismatch between the two files would show.
+record; with `--record` the script stops with an error when the two disagree, and takes the record's `reused` list
+as the contracts outside the verdict.
 
 Independent cross-check: every contract is also verified on [Sourcify](https://sourcify.dev); each address in
-`factory-v3.md` links to `https://repo.sourcify.dev/999/<address>`, where Sourcify's own comparison of sources and
+`factory-v5.md` links to `https://repo.sourcify.dev/999/<address>`, where Sourcify's own comparison of sources and
 deployed code can be read.
 
 ## 3. The record was produced by the workflow: the attestation
 
-`factory-v3.json`, `factory-v3.md` and each `ai-review-*.md` are attested when the workflow writes them
+`factory-v5.json`, `factory-v5.md` and each `ai-review-*.md` are attested when the workflow writes them
 ([artifact attestations](https://docs.github.com/en/actions/security-for-github-actions/using-artifact-attestations)
 through `actions/attest-build-provenance`). The attestation is a signed statement by GitHub that a file with this
 exact hash was produced by a run of this workflow file, at this commit, in this repository. Check it with the
 GitHub CLI:
 
 ```sh
-gh attestation verify contracts/audit/factory-v3.json -R OpenVaultsX/app
-gh attestation verify contracts/audit/factory-v3.md -R OpenVaultsX/app
+gh attestation verify contracts/audit/factory-v5.json -R OpenVaultsX/app
+gh attestation verify contracts/audit/factory-v5.md -R OpenVaultsX/app
 gh attestation verify contracts/audit/ai-review-<fingerprint>.md -R OpenVaultsX/app
 ```
 
 The output names the workflow (`.github/workflows/contracts-audit.yml` or `claude-security-review.yml`), the
 commit it ran at and the run. A file edited by hand after the run fails this check, which is the point: the
-record cannot be improved in an editor. The workflow files themselves are in the repository history, so what a run
+record cannot be improved in an editor. The first `factory-v5` files were seeded by a local run of the same scripts
+(the fingerprint and the bytecode match; "Workflow run: local run" in the file) and are not attested; the first
+workflow run after they reach `main` replaces them with attested ones. The workflow files themselves are in the repository history, so what a run
 did at a given commit can be read.
 
 What this does not prove: that the checks are the right checks. That is for you to judge from the workflow, the
@@ -160,13 +174,27 @@ rather than kept as a step that never ran. Records written before that date show
 
 ## What the status line means
 
-The first line of `factory-v3.md`:
+The first line of `factory-v5.md`:
 
 - **deployed = audited, checked <date>**: on that date the repository's contracts had the audited fingerprint and
   the deployed code matched the build of that version.
-- **repository contracts differ from the audited version ...; deployed contracts match factory-v3 (fingerprint X)**:
+- **repository contracts differ from the audited version ...; deployed contracts match factory-v5 (fingerprint X)**:
   the repository has moved on (a new fingerprint); the deployed contracts were compared with the audited commit,
-  not the current one, and matched. A new deployment gets a new record (`factory-v4.json`) and a new fingerprint.
+  not the current one, and matched. A new deployment gets a new record (`factory-v6.json`) and a new fingerprint.
+
+## History
+
+| Record       | Factory       | Block    | Deployed   | Audited commit | Fingerprint    | State                                        |
+| ------------ | ------------- | -------- | ---------- | -------------- | -------------- | -------------------------------------------- |
+| `factory-v5` | `0x5bfB…1Dc5` | 55469606 | 2027-01-01 | `7375be1`      | `0a8f6cf77071` | current; AI review pending                   |
+| v4 (none)    | `0x4250…AdaD` | 55384611 | 2026-12-31 | `b1e5767`      | `bf0f22da602e` | replaced the next day; never got a record    |
+| `factory-v3` | `0xed4B…1e12` | 55277990 | 2026-12-30 | `8811ab0`      | `e9d8374f6478` | superseded; files kept as they were attested |
+
+The `factory-v3` files are left unchanged, so their attestations still verify; their links and status describe that
+deployment only. The contracts `factory-v5` reuses were deployed with the 31 December factory from `b1e5767`
+(FeeRouter, VaultAccountFactory and its VaultAccount, VaultProfileRegistry) and with the 30 December one from
+`8811ab0` (ReferralRouter). [slither-triage.json](slither-triage.json) was made on the `factory-v3` fingerprint: the
+`factory-v5` record lists what it does not cover as open until it is triaged again.
 
 ## For maintainers: what the workflows need
 
