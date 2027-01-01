@@ -58,10 +58,6 @@ contract H12MarkPushLiquidationTest is VaultTestBase {
                                 HELPERS
     //////////////////////////////////////////////////////////////*/
 
-    function _none() internal pure returns (uint32[] memory) {
-        return new uint32[](0);
-    }
-
     function _vault() internal returns (OpenVault vault) {
         VaultParams memory params = _params(TradingMode.Strict);
         params.closeFeeBps = 0;

@@ -5,6 +5,7 @@ import {PrecompileLib} from "@hyper-evm-lib/src/PrecompileLib.sol";
 import {CoreSimulatorLib} from "@hyper-evm-lib/test/simulation/CoreSimulatorLib.sol";
 
 import {OpenVault} from "../../src/OpenVault.sol";
+import {PRICE_SCALE} from "../../src/types/Constants.sol";
 import {TradingMode, VaultParams} from "../../src/types/VaultTypes.sol";
 import {VaultTestBase} from "../utils/VaultTestBase.sol";
 
@@ -33,28 +34,14 @@ contract R14_CostGapTest is VaultTestBase {
         _useAllMargin(vault);
     }
 
-    function _setPx(uint64 raw) internal {
-        _mockOraclePx(HYPE_PERP, raw);
-        CoreSimulatorLib.setMarkPx(HYPE_PERP, raw);
-    }
-
-    function _szi() internal view returns (int64) {
-        return PrecompileLib.position(address(vault), HYPE_PERP).szi;
-    }
-
-    function _value(address who) internal view returns (uint256) {
-        int256 nav = vault.netAssets();
-        return nav <= 0 ? 0 : vault.balanceOf(who) * uint256(nav) / vault.totalSupply();
-    }
-
     /// R14-3 (measurement, restated for review 16): the round's IOC fills at the band edge (2% under the mark it was
     /// priced at). The realised cost of the fill is every holder's pro rata, the leaver's waiting shares included:
     /// Bob loses his share of it and no more.
     function test_R14_3_bandEdgeFillIsBorneProRata() public {
-        uint256 bob0 = _value(bob);
+        uint256 bob0 = _navValue(vault, bob);
         uint256 bobShares = vault.balanceOf(bob);
         uint256 supply0 = vault.totalSupply();
-        int64 size0 = _szi();
+        int64 size0 = _szi(vault, HYPE_PERP);
         uint256 shares = vault.balanceOf(alice);
         vm.prank(alice);
         uint256 id = vault.withdraw(shares, 0, new uint32[](0));
@@ -63,10 +50,10 @@ contract R14_CostGapTest is VaultTestBase {
         CoreSimulatorLib.setMarkPx(HYPE_PERP, PX0 * 9801 / 10_000);
         _nextBlocks(1);
         CoreSimulatorLib.setMarkPx(HYPE_PERP, PX0);
-        uint256 closed = uint256(uint64(size0 - _szi())) * PX0;
+        uint256 closed = uint256(uint64(size0 - _szi(vault, HYPE_PERP))) * PX0;
         assertGt(closed, 0, "filled");
         assertTrue(_processUntilPaid(vault, id, new uint32[](0), 6), "paid");
-        uint256 bob1 = _value(bob);
+        uint256 bob1 = _navValue(vault, bob);
         emit log_named_uint("Alice owed", owed);
         emit log_named_uint("notional closed (USDC)", closed);
         emit log_named_uint("Bob before", bob0);
@@ -80,21 +67,21 @@ contract R14_CostGapTest is VaultTestBase {
     /// there. The next round closes at 24.25 and Alice is paid at the exit price of that call less the close fee: she
     /// bears the fall as a holder would, the stayers no more than had she stayed.
     function test_R14_4_fallingMarketDuringRoundsIsBorneByTheLeaver() public {
-        uint256 bob0 = _value(bob);
-        int64 size0 = _szi();
+        uint256 bob0 = _navValue(vault, bob);
+        int64 size0 = _szi(vault, HYPE_PERP);
         uint256 shares = vault.balanceOf(alice);
         uint256 supply0 = vault.totalSupply();
         (, uint256 quote0) = vault.quotePrices();
         vm.prank(alice);
         uint256 id = vault.withdraw(shares, 0, new uint32[](0));
-        uint256 atRequest = shares * quote0 / 1e30;
+        uint256 atRequest = shares * quote0 / PRICE_SCALE;
         uint64 px1 = PX0 * 97 / 100;
         _setPx(px1);
         _nextBlocks(1);
-        assertEq(_szi(), size0, "nothing filled in the landing block");
+        assertEq(_szi(vault, HYPE_PERP), size0, "nothing filled in the landing block");
         assertTrue(_processUntilPaid(vault, id, new uint32[](0), 10), "paid by a later round at 24.25");
         uint256 paid = vault.withdrawal(id).paidAssets;
-        uint256 bob1 = _value(bob);
+        uint256 bob1 = _navValue(vault, bob);
         uint256 fall = uint256(uint64(size0)) * PX0 * 3 / 100;
         uint256 bobShareOfFall = fall * vault.balanceOf(bob) / supply0;
         uint256 aliceShareOfFall = fall * shares / supply0;
@@ -116,7 +103,7 @@ contract R14_CostGapTest is VaultTestBase {
         (, uint256 quote0) = vault.quotePrices();
         vm.prank(alice);
         uint256 id = vault.withdraw(shares, 0, new uint32[](0));
-        uint256 atRequest = shares * quote0 / 1e30;
+        uint256 atRequest = shares * quote0 / PRICE_SCALE;
         _setPx(PX0 * 103 / 100);
         _nextBlocks(1);
         assertTrue(_processUntilPaid(vault, id, new uint32[](0), 10), "paid");

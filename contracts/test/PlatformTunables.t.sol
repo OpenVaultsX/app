@@ -2,16 +2,15 @@
 pragma solidity 0.8.28;
 
 import {Ownable} from "@openzeppelin/contracts/access/Ownable.sol";
-import {Vm} from "forge-std/Vm.sol";
 
 import {PrecompileLib} from "@hyper-evm-lib/src/PrecompileLib.sol";
-import {HLConstants} from "@hyper-evm-lib/src/common/HLConstants.sol";
 import {CoreSimulatorLib} from "@hyper-evm-lib/test/simulation/CoreSimulatorLib.sol";
 
 import {OpenVault} from "../src/OpenVault.sol";
 import {VaultFactory} from "../src/VaultFactory.sol";
 import {IOpenVault} from "../src/interfaces/IOpenVault.sol";
-import {PlatformTunables, TradingMode, VaultParams, Withdrawal} from "../src/types/VaultTypes.sol";
+import {PRICE_SCALE} from "../src/types/Constants.sol";
+import {PlatformTunables, TradingMode, VaultParams} from "../src/types/VaultTypes.sol";
 import {VaultTestBase} from "./utils/VaultTestBase.sol";
 
 /// @notice Owner decisions of 2026-12-25 (docs/design/NO_LIST_CAPS.md, second pass): the exposure cap is a creation
@@ -33,11 +32,6 @@ contract PlatformTunablesTest is VaultTestBase {
     function _set(PlatformTunables memory t) internal {
         vm.prank(owner);
         factory.setTunables(t);
-    }
-
-    function _hype() internal pure returns (uint32[] memory markets) {
-        markets = new uint32[](1);
-        markets[0] = HYPE_PERP;
     }
 
     /*//////////////////////////////////////////////////////////////
@@ -174,7 +168,7 @@ contract PlatformTunablesTest is VaultTestBase {
         assertTrue(_processUntilPaid(vault, id, hype, 6), "paid");
         // 500 USD of HYPE: the 10 bps close fee on her share of it (the round closes some of it first).
         uint256 fee = 500e6 * shares / supply * 10 / 10_000;
-        assertApproxEqRel(vault.withdrawal(id).paidAssets, shares * price / 1e30 - fee, 3e15);
+        assertApproxEqRel(vault.withdrawal(id).paidAssets, shares * price / PRICE_SCALE - fee, 3e15);
     }
 
     /// @notice `maxTraderTtl`: lowered to a day, an existing vault's leader cannot give a trading key two days.
@@ -264,7 +258,7 @@ contract PlatformTunablesTest is VaultTestBase {
         int64 before = PrecompileLib.position(address(vault), HYPE_PERP).szi;
         uint256 shares = vault.balanceOf(alice) / 20;
         uint256 supply = vault.totalSupply();
-        uint256 gross = shares * vault.sharePrice() / 1e30;
+        uint256 gross = shares * vault.sharePrice() / PRICE_SCALE;
         // The slice its close sends: its share of the position (whole size units) at the price the close is banded from.
         uint256 notional = uint256(uint64(before)) * shares / supply * HYPE_ORACLE_RAW;
         uint256 next = vault.nextWithdrawalId();
@@ -291,8 +285,8 @@ contract PlatformTunablesTest is VaultTestBase {
         _nextBlocks(_creditBlocks() + 1);
         int64 before = PrecompileLib.position(address(vault), HYPE_PERP).szi;
         // About 15 USDC of a ~2,000 USDC vault: a 7.5 USD slice of the 1,000 USD position.
-        uint256 shares = 15e6 * 1e30 / vault.sharePrice();
-        uint256 gross = shares * vault.sharePrice() / 1e30;
+        uint256 shares = 15e6 * PRICE_SCALE / vault.sharePrice();
+        uint256 gross = shares * vault.sharePrice() / PRICE_SCALE;
         uint256 slice = uint256(uint64(before)) * shares / vault.totalSupply() * HYPE_ORACLE_RAW;
         assertLt(slice, 10e6, "under the minimum");
 

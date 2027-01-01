@@ -8,6 +8,7 @@ import {HLConstants} from "@hyper-evm-lib/src/common/HLConstants.sol";
 
 import {OpenVault} from "../src/OpenVault.sol";
 import {IOpenVault} from "../src/interfaces/IOpenVault.sol";
+import {PRICE_SCALE} from "../src/types/Constants.sol";
 import {TradingMode, VaultParams} from "../src/types/VaultTypes.sol";
 import {VaultTestBase} from "./utils/VaultTestBase.sol";
 
@@ -23,11 +24,6 @@ contract BetweenStepsTest is VaultTestBase {
         params.performanceFeeBps = 0;
         vault = _createVault(params);
         _mockOraclePx(HYPE_PERP, HYPE_ORACLE_RAW);
-    }
-
-    function _hype() internal pure returns (uint32[] memory markets) {
-        markets = new uint32[](1);
-        markets[0] = HYPE_PERP;
     }
 
     function _perp() internal view returns (uint64) {
@@ -59,7 +55,7 @@ contract BetweenStepsTest is VaultTestBase {
         uint256 live = vault.sharePrice();
         vm.prank(bob);
         uint256 shares = vault.deposit(500e6, quoted * 101 / 100);
-        assertEq(shares, 500e6 * 1e30 / live);
+        assertEq(shares, 500e6 * PRICE_SCALE / live);
     }
 
     /// @dev ... the vault was stopped: deposits are refused.
@@ -109,7 +105,7 @@ contract BetweenStepsTest is VaultTestBase {
     ///      HyperEVM the request reverts under it; with the USDC on HyperCore the shares queue and the floor is moot.
     function test_withdraw_belowMinimum_reverts() public {
         uint256 shares = _deposit(vault, alice, 1000e6);
-        uint256 quoted = shares / 20 * vault.sharePrice() / 1e30;
+        uint256 quoted = shares / 20 * vault.sharePrice() / PRICE_SCALE;
         _setPerpBalance(vault, _perp() * 95 / 100);
         uint256 snap = vm.snapshotState();
         _keepOnEvm(vault, 500e6);
@@ -131,7 +127,7 @@ contract BetweenStepsTest is VaultTestBase {
         uint256 live = vault.sharePrice();
         uint256 id = _withdraw(vault, alice, shares / 20);
         assertTrue(_paid(vault, id));
-        assertApproxEqAbs(_paidAssets(vault, id), shares / 20 * live / 1e30, 1);
+        assertApproxEqAbs(_paidAssets(vault, id), shares / 20 * live / PRICE_SCALE, 1);
     }
 
     /*//////////////////////////////////////////////////////////////

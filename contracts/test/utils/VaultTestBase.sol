@@ -18,7 +18,7 @@ import {OpenVaultQueue} from "../../src/OpenVaultQueue.sol";
 import {OpenVaultStop} from "../../src/OpenVaultStop.sol";
 import {ReferralRouter} from "../../src/ReferralRouter.sol";
 import {VaultFactory} from "../../src/VaultFactory.sol";
-import {SPOT_ASSET_OFFSET} from "../../src/types/Constants.sol";
+import {PRICE_SCALE, SPOT_ASSET_OFFSET} from "../../src/types/Constants.sol";
 import {
     AssetState,
     PlatformTunables,
@@ -29,7 +29,7 @@ import {
     Withdrawal
 } from "../../src/types/VaultTypes.sol";
 import {HlAccountHyperCore, HlSummaryPrecompile, HlWithdrawablePrecompile} from "../mocks/HlAccountSim.sol";
-import {LateCoreWriter, VAULT_TRANSFER_BLOCKS} from "../mocks/LateCoreWriter.sol";
+import {LateCoreWriter} from "../mocks/LateCoreWriter.sol";
 import {MockCoreDepositWallet} from "../mocks/MockCoreDepositWallet.sol";
 import {MockUSDC} from "../mocks/MockUSDC.sol";
 
@@ -414,6 +414,53 @@ abstract contract VaultTestBase is Test {
 
     function _mockOraclePx(uint32 perp, uint64 rawPx) internal {
         vm.mockCall(HLConstants.ORACLE_PX_PRECOMPILE_ADDRESS, abi.encode(perp), abi.encode(rawPx));
+    }
+
+    /// @dev Sets the HYPE perp's oracle and mark to `raw` (4 decimals: 250_000 = 25 USD).
+    function _setPx(uint64 raw) internal {
+        _mockOraclePx(HYPE_PERP, raw);
+        CoreSimulatorLib.setMarkPx(HYPE_PERP, raw);
+    }
+
+    /// @dev The vault's signed position size on `perp` (szDecimals units).
+    function _szi(OpenVault vault, uint32 perp) internal view returns (int64) {
+        return PrecompileLib.position(address(vault), perp).szi;
+    }
+
+    /// @dev The size of the vault's long on `perp`, as an unsigned number.
+    function _longSize(OpenVault vault, uint32 perp) internal view returns (uint256) {
+        return uint256(uint64(_szi(vault, perp)));
+    }
+
+    /// @dev What `who`'s shares are worth at the vault's share price.
+    function _value(OpenVault vault, address who) internal view returns (uint256) {
+        return vault.balanceOf(who) * vault.sharePrice() / PRICE_SCALE;
+    }
+
+    /// @dev `who`'s pro-rata part of the vault's net assets; 0 when they are not positive.
+    function _navValue(OpenVault vault, address who) internal view returns (uint256) {
+        int256 nav = vault.netAssets();
+        return nav <= 0 ? 0 : vault.balanceOf(who) * uint256(nav) / vault.totalSupply();
+    }
+
+    /// @dev Market lists: none, the HYPE perp, one market, two markets.
+    function _none() internal pure returns (uint32[] memory) {
+        return new uint32[](0);
+    }
+
+    function _hype() internal pure returns (uint32[] memory) {
+        return _list(HYPE_PERP);
+    }
+
+    function _list(uint32 a) internal pure returns (uint32[] memory m) {
+        m = new uint32[](1);
+        m[0] = a;
+    }
+
+    function _list(uint32 a, uint32 b) internal pure returns (uint32[] memory m) {
+        m = new uint32[](2);
+        m[0] = a;
+        m[1] = b;
     }
 
     /// @dev Opens a HYPE perp position on the vault's Core account as its API key would, at 25 USD.

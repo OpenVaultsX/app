@@ -40,10 +40,6 @@ contract H2FinalPriceLateUsdcTest is VaultTestBase {
 
     uint256 internal resting; // USDC (6 decimals) held by the vault's resting bids
 
-    function _none() internal pure returns (uint32[] memory) {
-        return new uint32[](0);
-    }
-
     function _allowHypeSpot() internal {
         _mockOraclePx(HYPE_PERP, HYPE_ORACLE_RAW);
         CoreSimulatorLib.setMarkPx(HYPE_PERP, HYPE_ORACLE_RAW);

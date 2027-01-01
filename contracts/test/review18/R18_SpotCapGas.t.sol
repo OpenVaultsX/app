@@ -4,7 +4,6 @@ pragma solidity 0.8.28;
 import {PrecompileLib} from "@hyper-evm-lib/src/PrecompileLib.sol";
 import {CoreSimulatorLib} from "@hyper-evm-lib/test/simulation/CoreSimulatorLib.sol";
 
-import {OpenVault} from "../../src/OpenVault.sol";
 import {IOpenVault} from "../../src/interfaces/IOpenVault.sol";
 import {ManyMarketsGasBase} from "../utils/ManyMarketsGasBase.sol";
 

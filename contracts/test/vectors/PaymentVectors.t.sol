@@ -4,11 +4,10 @@ pragma solidity 0.8.28;
 import {Vm} from "forge-std/Vm.sol";
 
 import {PrecompileLib} from "@hyper-evm-lib/src/PrecompileLib.sol";
-import {CoreSimulatorLib} from "@hyper-evm-lib/test/simulation/CoreSimulatorLib.sol";
 
 import {OpenVault} from "../../src/OpenVault.sol";
 import {IOpenVault} from "../../src/interfaces/IOpenVault.sol";
-import {TradingMode, VaultParams, Withdrawal} from "../../src/types/VaultTypes.sol";
+import {TradingMode, VaultParams} from "../../src/types/VaultTypes.sol";
 import {VaultTestBase} from "../utils/VaultTestBase.sol";
 
 /// @notice Vectors of what the withdrawal queue paid, from a vault on the simulator: for each payment the figures the
@@ -188,11 +187,6 @@ contract PaymentVectorsTest is VaultTestBase {
     function _drain() internal {
         uint256 cash = vault.idleAssets();
         if (cash > 2e6) deal(address(usdc), address(vault), usdc.balanceOf(address(vault)) - cash + 1e6);
-    }
-
-    function _setPx(uint64 raw) internal {
-        _mockOraclePx(HYPE_PERP, raw);
-        CoreSimulatorLib.setMarkPx(HYPE_PERP, raw);
     }
 
     /*//////////////////////////////////////////////////////////////

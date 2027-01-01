@@ -11,6 +11,7 @@ import {VaultAccount} from "../../src/VaultAccount.sol";
 import {VaultAccountFactory} from "../../src/VaultAccountFactory.sol";
 import {VaultFactory} from "../../src/VaultFactory.sol";
 import {IOpenVault} from "../../src/interfaces/IOpenVault.sol";
+import {PRICE_SCALE} from "../../src/types/Constants.sol";
 import {TradingMode, VaultParams} from "../../src/types/VaultTypes.sol";
 import {VaultTestBase} from "../utils/VaultTestBase.sol";
 
@@ -23,15 +24,6 @@ contract OutsiderAttacksTest is VaultTestBase {
     function _user(OpenVault vault, address who, uint256 amount) internal {
         _fund(who, amount);
         _approveVault(vault, who);
-    }
-
-    function _value(OpenVault vault, address who) internal view returns (uint256) {
-        return vault.balanceOf(who) * vault.sharePrice() / 1e30;
-    }
-
-    function _hype() internal pure returns (uint32[] memory m) {
-        m = new uint32[](1);
-        m[0] = HYPE_PERP;
     }
 
     /*//////////////////////////////////////////////////////////////
@@ -169,7 +161,7 @@ contract OutsiderAttacksTest is VaultTestBase {
         _deposit(vault, attacker, 10_000e6);
         _openHypeLong(vault, 2000e8); // 50,000 notional, plenty of free margin left
 
-        uint256 victimShares = 900e6 * 1e30 / vault.sharePrice();
+        uint256 victimShares = 900e6 * PRICE_SCALE / vault.sharePrice();
         uint256 snap = vm.snapshotState();
         vm.prank(alice);
         uint256 idA = vault.withdraw(victimShares, 0, _hype());
@@ -177,7 +169,7 @@ contract OutsiderAttacksTest is VaultTestBase {
         vm.revertToState(snap);
 
         // Front-run: ~1,000 USDC (10% of the attacker's own position); it closes the attacker's own share.
-        uint256 frontShares = 1000e6 * 1e30 / vault.sharePrice();
+        uint256 frontShares = 1000e6 * PRICE_SCALE / vault.sharePrice();
         vm.prank(attacker);
         uint256 idF = vault.withdraw(frontShares, 0, _hype());
         vm.prank(alice);

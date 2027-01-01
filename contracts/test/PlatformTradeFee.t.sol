@@ -68,10 +68,6 @@ contract PlatformTradeFeeTest is VaultTestBase {
         return uint256(v.netAssets()) * v.maxOrderNotionalBps() / 10_000;
     }
 
-    function _value(OpenVault v, address holder) internal view returns (uint256) {
-        return v.balanceOf(holder) * v.sharePrice() / v.PRICE_SCALE();
-    }
-
     /// @dev Everything but the leader's and the platform's balances is the same to the unit: the NAV, the supply,
     ///      the share price (at the mark and at both quotes) and Alice's value.
     struct Snap {

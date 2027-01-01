@@ -62,11 +62,7 @@ contract R12_QueueOwedAcrossBlocksTest is VaultTestBase {
         vm.prank(leader);
         vault.placeOrder(HYPE_PERP, true, PX, 300e8, false, 3, 0);
         _nextBlocks(ORDER_DELAY + _creditBlocks());
-        assertEq(_szi(HYPE_PERP), 150_000, "1,500 HYPE long");
-    }
-
-    function _szi(uint32 perp) internal view returns (int64) {
-        return PrecompileLib.position(address(vault), perp).szi;
+        assertEq(_szi(vault, HYPE_PERP), 150_000, "1,500 HYPE long");
     }
 
     function _free() internal view returns (uint256) {
@@ -91,7 +87,7 @@ contract R12_QueueOwedAcrossBlocksTest is VaultTestBase {
         vm.prank(bob);
         uint256 id = vault.withdraw(18_000e18, 0, new uint32[](0));
         _nextBlocks(ORDER_DELAY);
-        assertLt(uint64(_szi(HYPE_PERP)), 150_000, "his close landed: margin freed");
+        assertLt(uint64(_szi(vault, HYPE_PERP)), 150_000, "his close landed: margin freed");
         // The round freed what the queue was short of and no more: the headroom for the leader comes from the
         // leader's own reduce-only sale of 40 HYPE (500 USD of margin at 2x), which lands ORDER_DELAY blocks later.
         vm.prank(leader);
@@ -111,7 +107,7 @@ contract R12_QueueOwedAcrossBlocksTest is VaultTestBase {
         assertFalse(ok2, "the second is refused in the same block");
         assertEq(bytes4(err2), IOpenVault.QueueOwed.selector);
         _nextBlocks(1);
-        assertEq(_szi(OTHER_PERP), 0, "nothing landed yet");
+        assertEq(_szi(vault, OTHER_PERP), 0, "nothing landed yet");
         (bool ok2b, bytes memory err2b) = _open(sz);
         assertFalse(ok2b, "refused a block later: the first order's margin is still on its way");
         assertEq(bytes4(err2b), IOpenVault.QueueOwed.selector);

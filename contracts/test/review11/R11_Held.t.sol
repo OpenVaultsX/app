@@ -5,6 +5,7 @@ import {PrecompileLib} from "@hyper-evm-lib/src/PrecompileLib.sol";
 import {CoreSimulatorLib} from "@hyper-evm-lib/test/simulation/CoreSimulatorLib.sol";
 
 import {OpenVault} from "../../src/OpenVault.sol";
+import {PRICE_SCALE} from "../../src/types/Constants.sol";
 import {PlatformTunables, TradingMode, VaultParams, Withdrawal} from "../../src/types/VaultTypes.sol";
 import {VaultTestBase} from "../utils/VaultTestBase.sol";
 
@@ -38,11 +39,6 @@ contract R11_HeldTest is VaultTestBase {
         _nextBlocks(_creditBlocks() + 1);
     }
 
-    function _value(address who) internal view returns (uint256) {
-        int256 nav = vault.netAssets();
-        return nav <= 0 ? 0 : vault.balanceOf(who) * uint256(nav) / vault.totalSupply();
-    }
-
     function _landAt(uint64 raw) internal {
         CoreSimulatorLib.setMarkPx(HYPE_PERP, raw);
         _nextBlocks(1);
@@ -54,11 +50,11 @@ contract R11_HeldTest is VaultTestBase {
     /// every holder pro rata, her waiting shares included: she captures at most the band on her slice less her own
     /// share of it, the stayers lose their share. Controls: a narrow default band (30 bps) and the allowlist.
     function test_held_attack1_leaverAsCounterpartyAtTheBandsEdge_stayersBearTheirShare() public {
-        uint256 bobBefore = _value(bob);
+        uint256 bobBefore = _navValue(vault, bob);
         uint256 bobShares = vault.balanceOf(bob);
         uint256 shares = vault.balanceOf(mallory);
         uint256 supply = vault.totalSupply();
-        uint256 worth = shares * vault.sharePrice() / 1e30;
+        uint256 worth = shares * vault.sharePrice() / PRICE_SCALE;
         vm.prank(mallory);
         uint256 id = vault.withdraw(shares, 0, new uint32[](0));
         // The round's close fills 2% under the mark: the other pocket buys what the round closes at 24.50 (the
@@ -75,11 +71,13 @@ contract R11_HeldTest is VaultTestBase {
         emit log_named_uint("paid to her", paid);
         emit log_named_uint("gained in the other pocket", pocket);
         emit log_named_uint("Bob before / after", bobBefore);
-        emit log_named_uint("Bob after", _value(bob));
+        emit log_named_uint("Bob after", _navValue(vault, bob));
         uint256 gain = paid + pocket > worth ? paid + pocket - worth : 0;
         emit log_named_uint("her gain over her worth", gain);
         assertLe(gain, pocket, "she captures at most the band on her slice");
-        assertApproxEqRel(bobBefore - _value(bob), pocket * bobShares / supply, 0.1e18, "Bob bears his share of it");
+        assertApproxEqRel(
+            bobBefore - _navValue(vault, bob), pocket * bobShares / supply, 0.1e18, "Bob bears his share of it"
+        );
     }
 
     /// Attack 4: a leaver whose slice is under 10 USD is charged on it; the round closes the exchange minimum at most
@@ -95,16 +93,16 @@ contract R11_HeldTest is VaultTestBase {
         _fund(dusty, 100e6);
         _approveVault(vault, dusty);
         _deposit(vault, dusty, 2e6);
-        uint256 bobBefore = _value(bob);
+        uint256 bobBefore = _navValue(vault, bob);
         uint256 shares = vault.balanceOf(dusty);
         (, uint256 quote) = vault.quotePrices();
         vm.prank(dusty);
         uint256 id = vault.withdraw(shares, 0, new uint32[](0));
         Withdrawal memory w = vault.withdrawal(id);
-        assertGt(w.shares * quote / 1e30, w.paidAssets, "charged on its slice");
+        assertGt(w.shares * quote / PRICE_SCALE, w.paidAssets, "charged on its slice");
         _nextBlocks(2);
         assertGe(PrecompileLib.position(address(vault), HYPE_PERP).szi, 224_000 - 40, "at most 10 USD closed");
-        assertGe(_value(bob) + 1, bobBefore, "Bob whole");
+        assertGe(_navValue(vault, bob) + 1, bobBefore, "Bob whole");
     }
 
     /// Attack 2: a churner in and out around a quiet market loses the charge; the stayers' value never falls.
@@ -112,7 +110,7 @@ contract R11_HeldTest is VaultTestBase {
         address churner = makeAddr("churner");
         _fund(churner, 100_000e6);
         _approveVault(vault, churner);
-        uint256 bobBefore = _value(bob);
+        uint256 bobBefore = _navValue(vault, bob);
         uint256 before = usdc.balanceOf(churner);
         for (uint256 i = 0; i < 3; i++) {
             _deposit(vault, churner, 5000e6);
@@ -124,7 +122,7 @@ contract R11_HeldTest is VaultTestBase {
             vm.prank(keeper);
             vault.processWithdrawal(id, new uint32[](0));
             assertTrue(_paid(vault, id));
-            assertGe(_value(bob) + 2, bobBefore, "Bob never falls");
+            assertGe(_navValue(vault, bob) + 2, bobBefore, "Bob never falls");
         }
         emit log_named_uint("churner lost (6 dec)", before - usdc.balanceOf(churner));
         assertLt(usdc.balanceOf(churner), before, "the churner pays");

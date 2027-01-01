@@ -5,6 +5,7 @@ import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
 import {Test} from "forge-std/Test.sol";
 import {Vm} from "forge-std/Vm.sol";
 
+import {PRICE_SCALE} from "../../src/types/Constants.sol";
 import {MockCoreDepositWallet} from "../mocks/MockCoreDepositWallet.sol";
 import {PrecompileLib} from "@hyper-evm-lib/src/PrecompileLib.sol";
 import {HLConstants} from "@hyper-evm-lib/src/common/HLConstants.sol";
@@ -360,7 +361,7 @@ contract VaultHandler is Test {
             (uint256 assets, uint256 shares, uint256 price) = abi.decode(logs[i].data, (uint256, uint256, uint256));
             if (price < before) diluted = true;
             expectedNav += int256(assets);
-            gain += assets - shares * before / 1e30 + 1;
+            gain += assets - shares * before / PRICE_SCALE + 1;
             minted += shares;
             if (owner != leader) _checkLeaderShare();
         }
@@ -462,7 +463,7 @@ contract VaultHandler is Test {
             uint256 id = uint256(logs[i].topics[1]);
             (uint256 shares, uint256 assets, uint256 fee,, bool done) =
                 abi.decode(logs[i].data, (uint256, uint256, uint256, uint256, bool));
-            uint256 worth = shares * exitBeforeCall / 1e30;
+            uint256 worth = shares * exitBeforeCall / PRICE_SCALE;
             Withdrawal memory w = vault.withdrawal(id);
             // A remainder worth less than a unit of USDC is closed for nothing (by design).
             bool dust = done && worth <= 1;
@@ -474,7 +475,7 @@ contract VaultHandler is Test {
                 payoutMismatch = true;
             }
             if (done != (w.paidShares == w.shares)) payoutMismatch = true;
-            uint256 atMark = shares * priceBeforeCall / 1e30;
+            uint256 atMark = shares * priceBeforeCall / PRICE_SCALE;
             held += (atMark > assets + fee ? atMark - assets - fee : 0) + 1;
             totalCloseFees += fee;
             expectedNav -= int256(assets + fee);
@@ -491,7 +492,7 @@ contract VaultHandler is Test {
     function _needThrough(uint256 id, uint256 px) internal view returns (uint256 need) {
         for (uint256 i = vault.payHead(); i <= id; i++) {
             Withdrawal memory w = vault.withdrawal(i);
-            need += (w.shares - w.paidShares) * px / 1e30;
+            need += (w.shares - w.paidShares) * px / PRICE_SCALE;
         }
     }
 
@@ -711,7 +712,7 @@ contract VaultHandler is Test {
         // The contract's rule: the head's remaining shares at the exit price now beyond the free USDC, or a vault
         // worth nothing at the exit side; never for a fee.
         (, uint256 pOut) = vault.quotePrices();
-        return pOut == 0 || unpaid * pOut / 1e30 > _cash() + free;
+        return pOut == 0 || unpaid * pOut / PRICE_SCALE > _cash() + free;
     }
 
     /// @dev The vault's USDC on HyperEVM without payouts held for their owners.
@@ -1074,7 +1075,7 @@ contract VaultHandler is Test {
     function _checkEntryExit(uint256 before, uint256 supplyBefore, uint256 maxGain) internal {
         uint256 afterPrice = vault.sharePrice();
         if (afterPrice + afterPrice / 1e12 + 1 < before) diluted = true;
-        if (afterPrice > before && (afterPrice - before) * supplyBefore / 1e30 > maxGain + 2) {
+        if (afterPrice > before && (afterPrice - before) * supplyBefore / PRICE_SCALE > maxGain + 2) {
             priceMovedByEntryOrExit = true;
         }
     }

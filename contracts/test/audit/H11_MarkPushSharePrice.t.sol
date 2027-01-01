@@ -9,6 +9,7 @@ import {CoreSimulatorLib} from "@hyper-evm-lib/test/simulation/CoreSimulatorLib.
 
 import {OpenVault} from "../../src/OpenVault.sol";
 import {IOpenVault} from "../../src/interfaces/IOpenVault.sol";
+import {PRICE_SCALE} from "../../src/types/Constants.sol";
 import {TradingMode, VaultParams, Withdrawal} from "../../src/types/VaultTypes.sol";
 import {VaultTestBase} from "../utils/VaultTestBase.sol";
 
@@ -38,7 +39,7 @@ contract H11MarkPushSharePriceTest is VaultTestBase {
     uint64 internal constant PX = 25e8;
     /// @dev Leverage HyperCore margins the position at: the simulator's HYPE perp allows 10x.
     uint256 internal constant CORE_LEVERAGE = 10;
-    uint256 internal constant SCALE = 1e30;
+    uint256 internal constant SCALE = PRICE_SCALE;
     /// @dev The vaults' `maxExposureBps` (VaultTestBase default).
     uint256 internal constant MAX_EXPOSURE_BPS = 30_000;
 

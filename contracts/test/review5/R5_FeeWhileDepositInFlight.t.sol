@@ -49,14 +49,10 @@ contract R5_FeeWhileDepositInFlightTest is VaultTestBase {
         gasUsed = g - gasleft();
     }
 
-    function _value(address holder) internal view returns (uint256) {
-        return vault.balanceOf(holder) * vault.sharePrice() / vault.PRICE_SCALE();
-    }
-
     function test_fixed_feeInTheDepositsBlock_depositLands_feePricedOnTheTrueNav() public {
         uint256 nav0 = uint256(vault.netAssets()); // about 2000: the seed and Alice's 1000
         uint256 price0 = vault.sharePrice();
-        uint256 aliceValue0 = _value(alice);
+        uint256 aliceValue0 = _value(vault, alice);
 
         // Block N: the leader deposits as much as the vault holds (on its way to HyperCore) and sends one fee order.
         _fund(leader, nav0);
@@ -87,7 +83,9 @@ contract R5_FeeWhileDepositInFlightTest is VaultTestBase {
         _nextBlocks(_creditBlocks() + 1);
         assertGe(vault.sharePrice() + 1, price0, "Alice's price did not fall");
         assertGe(
-            _value(alice) + vault.withdrawal(id).paidAssets + 2, aliceValue0, "Alice is whole, her withdrawal counted"
+            _value(vault, alice) + vault.withdrawal(id).paidAssets + 2,
+            aliceValue0,
+            "Alice is whole, her withdrawal counted"
         );
     }
 
@@ -95,7 +93,7 @@ contract R5_FeeWhileDepositInFlightTest is VaultTestBase {
     function _feeOnTheTrueNav() internal {
         uint256 supplyBefore = vault.totalSupply();
         uint256 leaderBefore = vault.balanceOf(leader);
-        uint256 aliceBefore = _value(alice);
+        uint256 aliceBefore = _value(vault, alice);
         uint256 navBefore = uint256(vault.netAssets());
         vm.recordLogs();
         _feeOrder();
@@ -108,7 +106,7 @@ contract R5_FeeWhileDepositInFlightTest is VaultTestBase {
             Math.mulDiv(moved, Math.mulDiv(_trueNav(), vault.PRICE_SCALE(), supplyBefore), vault.PRICE_SCALE());
         assertGe(movedWorth + 2, fee, "the leader's shares moved are worth the fee at the true price");
         assertLe(movedWorth, fee + 2, "and no more than a unit over");
-        assertEq(_value(alice), aliceBefore, "paid by the other holders: 0");
+        assertEq(_value(vault, alice), aliceBefore, "paid by the other holders: 0");
         emit log_named_uint("fee charged", fee);
         emit log_named_uint("leader's shares moved, worth at the true price", movedWorth);
     }

@@ -7,6 +7,7 @@ import {CoreSimulatorLib} from "@hyper-evm-lib/test/simulation/CoreSimulatorLib.
 
 import {OpenVault} from "../../src/OpenVault.sol";
 import {IOpenVault} from "../../src/interfaces/IOpenVault.sol";
+import {PRICE_SCALE} from "../../src/types/Constants.sol";
 import {AssetState, PlatformTunables, TradingMode, VaultParams} from "../../src/types/VaultTypes.sol";
 import {HlAccountHyperCore} from "../mocks/HlAccountSim.sol";
 import {LateCoreWriter} from "../mocks/LateCoreWriter.sol";
@@ -312,7 +313,7 @@ contract ReviewActiveSetTest is VaultTestBase {
     ///         and Alice keeps her money.
     function test_fixed_H2_releasedCancelLeavesRestingBuy_pruneRefusedWhileUsdcOnHold_fillCounted() public {
         OpenVault vault = _spotVault(leader);
-        uint256 aliceStart = vault.balanceOf(alice) * vault.sharePrice() / 1e30;
+        uint256 aliceStart = vault.balanceOf(alice) * vault.sharePrice() / PRICE_SCALE;
 
         // The leader rests a buy of 400 HYPE at 24.8 (0.8% under the oracle, in band): 9,920 USDC on hold.
         vm.prank(leader);
@@ -349,13 +350,13 @@ contract ReviewActiveSetTest is VaultTestBase {
 
         // Bob deposits at the fair price; `trackSpot` changes nothing (already counted).
         uint256 shares = _deposit(vault, bob, 11_000e6);
-        uint256 bobBefore = shares * vault.sharePrice() / 1e30;
+        uint256 bobBefore = shares * vault.sharePrice() / PRICE_SCALE;
         vm.prank(leader);
         vault.trackSpot(HYPE_TOKEN, HYPE_SPOT);
-        uint256 bobWorth = shares * vault.sharePrice() / 1e30;
+        uint256 bobWorth = shares * vault.sharePrice() / PRICE_SCALE;
         assertEq(bobWorth, bobBefore, "trackSpot moves nothing");
         assertLe(bobWorth, 11_000e6, "no gain on 11k");
-        assertGt(vault.balanceOf(alice) * vault.sharePrice() / 1e30 + 150e6, aliceStart, "alice keeps her money");
+        assertGt(vault.balanceOf(alice) * vault.sharePrice() / PRICE_SCALE + 150e6, aliceStart, "alice keeps her money");
     }
 
     /// @notice Regression for F2 (H-2), the trading key alone: a cancel sent in the order's own block keeps it counted
@@ -386,10 +387,10 @@ contract ReviewActiveSetTest is VaultTestBase {
         _nextBlocks(1);
         assertEq(_trackedSpots(vault).length, 1, "token counted at the fill");
         uint256 shares = _deposit(vault, bob, 11_000e6);
-        uint256 before = shares * vault.sharePrice() / 1e30;
+        uint256 before = shares * vault.sharePrice() / PRICE_SCALE;
         vm.prank(key);
         vault.placeOrder(HYPE_SPOT_ASSET, true, 24.8e8, 1, false, IOC, 0);
-        assertEq(shares * vault.sharePrice() / 1e30, before, "the key's one-unit order moves nothing");
+        assertEq(shares * vault.sharePrice() / PRICE_SCALE, before, "the key's one-unit order moves nothing");
     }
 
     /// @notice H-2 fix, the other way: once the resting buy is really cancelled (no USDC on hold) and the count

@@ -42,15 +42,6 @@ contract R16_RoundFeeTest is VaultTestBase {
         _nextBlocks(_creditBlocks() + 1);
     }
 
-    function _setPx(uint64 raw) internal {
-        _mockOraclePx(HYPE_PERP, raw);
-        CoreSimulatorLib.setMarkPx(HYPE_PERP, raw);
-    }
-
-    function _szi() internal view returns (uint256) {
-        return uint256(uint64(PrecompileLib.position(address(vault), HYPE_PERP).szi));
-    }
-
     /// @dev The round fees the call's payments kept for the vault (`WithdrawalPaid.roundFee`), all records.
     function _roundFees(Vm.Log[] memory logs) internal view returns (uint256 fees) {
         return _roundFeesOf(logs, type(uint256).max);
@@ -155,14 +146,14 @@ contract R16_RoundFeeTest is VaultTestBase {
         uint64 requestBlock = uint64(block.number);
         assertLt(vault.lastRoundBlock(), requestBlock, "no round in her block: within the window of Bob's");
         _nextBlocks(1);
-        for (uint256 i = 0; i < 30 && _szi() != 0; i++) {
+        for (uint256 i = 0; i < 30 && _longSize(vault, HYPE_PERP) != 0; i++) {
             uint256 capSzi = uint256(vault.netAssets()) * vault.maxOrderNotionalBps() / 10_000 * 9 / 10 / PX0;
-            uint64 size = uint64((_szi() < capSzi ? _szi() : capSzi) * 1e6);
+            uint64 size = uint64((_longSize(vault, HYPE_PERP) < capSzi ? _longSize(vault, HYPE_PERP) : capSzi) * 1e6);
             vm.prank(leader);
             vault.placeOrder(HYPE_PERP, false, 248e7, size, true, 3, 0);
             _nextBlocks(2);
         }
-        assertEq(_szi(), 0, "flat");
+        assertEq(_longSize(vault, HYPE_PERP), 0, "flat");
         _nextBlocks(_creditBlocks() + 2);
         uint256 fees;
         for (uint256 i = 0; i < 6 && !_paid(vault, id); i++) {
@@ -206,7 +197,7 @@ contract R16_RoundFeeTest is VaultTestBase {
         r.id = vault.withdraw(r.shares, 0, new uint32[](0));
         r.px = PX0;
         for (; r.rounds < 25 && !_paid(vault, r.id); r.rounds++) {
-            uint256 before = _szi();
+            uint256 before = _longSize(vault, HYPE_PERP);
             uint256 navBefore = uint256(vault.netAssets());
             uint256 supply = vault.totalSupply();
             uint256 unpaid = r.shares - vault.withdrawal(r.id).paidShares;
@@ -214,7 +205,7 @@ contract R16_RoundFeeTest is VaultTestBase {
             _nextBlocks(1);
             if (r.rounds < 4) r.px = uint64(uint256(r.px) * 9950 / 10_000);
             _setPx(r.px);
-            r.realised += (before - _szi()) * r.px * 2 / 100;
+            r.realised += (before - _longSize(vault, HYPE_PERP)) * r.px * 2 / 100;
             uint256 nav = uint256(vault.netAssets());
             r.aliceDue += (navBefore > nav ? navBefore - nav : 0) * unpaid / supply;
             _nextBlocks(_creditBlocks() + 1);
@@ -271,7 +262,7 @@ contract R16_RoundFeeTest is VaultTestBase {
         view
         returns (uint256 fee)
     {
-        uint256 notional = _szi() * uint256(PrecompileLib.markPx(HYPE_PERP));
+        uint256 notional = _longSize(vault, HYPE_PERP) * uint256(PrecompileLib.markPx(HYPE_PERP));
         uint256 paid = _paidIn(logs);
         if (paid == 0) return 0;
         uint256 slice = notional * factory.tunables().takerFeeBps / BPS * paid / supply;

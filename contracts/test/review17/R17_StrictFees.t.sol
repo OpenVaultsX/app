@@ -3,7 +3,6 @@ pragma solidity 0.8.28;
 
 import {Vm} from "forge-std/Vm.sol";
 
-import {PrecompileLib} from "@hyper-evm-lib/src/PrecompileLib.sol";
 import {CoreSimulatorLib} from "@hyper-evm-lib/test/simulation/CoreSimulatorLib.sol";
 
 import {OpenVault} from "../../src/OpenVault.sol";
@@ -38,19 +37,6 @@ contract R17_StrictFeesTest is VaultTestBase {
         _useAllMargin(vault);
     }
 
-    function _setPx(uint64 raw) internal {
-        _mockOraclePx(HYPE_PERP, raw);
-        CoreSimulatorLib.setMarkPx(HYPE_PERP, raw);
-    }
-
-    function _szi() internal view returns (uint256) {
-        return uint256(uint64(PrecompileLib.position(address(vault), HYPE_PERP).szi));
-    }
-
-    function _value(address who) internal view returns (uint256) {
-        return vault.balanceOf(who) * uint256(vault.netAssets()) / vault.totalSupply();
-    }
-
     function _fees(Vm.Log[] memory logs, uint256 id) internal view returns (uint256 closeFee, uint256 roundFee) {
         for (uint256 i = 0; i < logs.length; i++) {
             if (logs[i].emitter != address(vault) || logs[i].topics[0] != IOpenVault.WithdrawalPaid.selector) continue;
@@ -74,9 +60,9 @@ contract R17_StrictFeesTest is VaultTestBase {
     /// @dev Mallory exits whole; the round's IOCs fill `fillBps` below the mark (0: at the mark), the mark comes
     ///      back at once.
     function _exit(uint256 fillBps) internal returns (Exit memory e) {
-        e.worth0 = _value(mallory);
-        e.aliceValue0 = _value(alice);
-        uint256 szi0 = _szi();
+        e.worth0 = _navValue(vault, mallory);
+        e.aliceValue0 = _navValue(vault, alice);
+        uint256 szi0 = _longSize(vault, HYPE_PERP);
         uint256 all = vault.balanceOf(mallory);
         vm.recordLogs();
         vm.prank(mallory);
@@ -87,7 +73,7 @@ contract R17_StrictFeesTest is VaultTestBase {
         CoreSimulatorLib.setMarkPx(HYPE_PERP, uint64(uint256(PX0) * (BPS - fillBps) / BPS));
         _nextBlocks(1);
         _setPx(PX0);
-        e.closed = (szi0 - _szi()) * PX0;
+        e.closed = (szi0 - _longSize(vault, HYPE_PERP)) * PX0;
         _nextBlocks(_creditBlocks() + 1);
         for (uint256 i = 0; i < 8 && !_paid(vault, e.id); i++) {
             vm.recordLogs();
@@ -110,7 +96,7 @@ contract R17_StrictFeesTest is VaultTestBase {
         Exit memory e = _exit(30);
         uint256 cost = e.worth0 > e.paid ? e.worth0 - e.paid : 0;
         uint256 gain = e.closed * 30 / BPS; // bought at mark - 30 bps, marked back at the mark
-        uint256 aliceLoss = e.aliceValue0 - _value(alice);
+        uint256 aliceLoss = e.aliceValue0 - _navValue(vault, alice);
         emit log_named_uint("closed notional (USDC)", e.closed);
         emit log_named_uint("Mallory worth before", e.worth0);
         emit log_named_uint("Mallory paid", e.paid);
@@ -131,7 +117,7 @@ contract R17_StrictFeesTest is VaultTestBase {
         emit log_named_uint("Mallory cost of leaving at the mark", e.worth0 - e.paid);
         emit log_named_uint("  platform close fee", e.closeFees);
         emit log_named_uint("  round fee", e.roundFees);
-        emit log_named_uint("Alice value change", _value(alice) - e.aliceValue0);
+        emit log_named_uint("Alice value change", _navValue(vault, alice) - e.aliceValue0);
     }
 
     /// R17-2. Block granularity: Bob's small request in the same block as (after) Mallory's round pays the round fee

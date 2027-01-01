@@ -4,7 +4,6 @@ pragma solidity 0.8.28;
 import {Test} from "forge-std/Test.sol";
 
 import {VaultMath} from "../../src/libraries/VaultMath.sol";
-import {BPS, MIN_ORDER_USD, PRICE_SCALE} from "../../src/types/Constants.sol";
 
 /// @notice Golden vectors of every VaultMath formula: named edge cases and seeded random cases, written to
 ///         `vectors/vault-math.json` as `[{"fn", "in", "out"}]` with every number a decimal string. `npm run

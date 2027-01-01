@@ -2,7 +2,6 @@
 pragma solidity 0.8.28;
 
 import {PrecompileLib} from "@hyper-evm-lib/src/PrecompileLib.sol";
-import {CoreSimulatorLib} from "@hyper-evm-lib/test/simulation/CoreSimulatorLib.sol";
 
 import {OpenVault} from "../../src/OpenVault.sol";
 import {IOpenVault} from "../../src/interfaces/IOpenVault.sol";
@@ -37,11 +36,6 @@ contract R11_AgentQueueDoSTest is VaultTestBase {
         _openLong(vault, HYPE_PERP, HYPE_ORACLE_RAW, 26e8, 2000e8);
         _nextBlocks(_creditBlocks() + 1);
         assertEq(PrecompileLib.position(address(vault), HYPE_PERP).szi, 200_000, "long open");
-    }
-
-    function _hype() internal pure returns (uint32[] memory m) {
-        m = new uint32[](1);
-        m[0] = HYPE_PERP;
     }
 
     function _unsorted() internal pure returns (uint32[] memory m) {

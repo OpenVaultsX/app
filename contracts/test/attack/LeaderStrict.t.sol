@@ -9,6 +9,7 @@ import {CoreSimulatorLib} from "@hyper-evm-lib/test/simulation/CoreSimulatorLib.
 
 import {OpenVault} from "../../src/OpenVault.sol";
 import {IOpenVault} from "../../src/interfaces/IOpenVault.sol";
+import {PRICE_SCALE} from "../../src/types/Constants.sol";
 import {TradingMode, VaultParams} from "../../src/types/VaultTypes.sol";
 import {VaultTestBase} from "../utils/VaultTestBase.sol";
 
@@ -22,10 +23,6 @@ contract LeaderStrictAttackTest is VaultTestBase {
         p.closeFeeBps = 100; // factory cap
         p.maxOrderNotionalBps = 5000; // per order: 50% of NAV
         p.maxDrawdownBps = 10_000; // site default: off
-    }
-
-    function _value(OpenVault vault, address who) internal view returns (uint256) {
-        return vault.balanceOf(who) * vault.sharePrice() / 1e30;
     }
 
     /// @dev Leader levers the vault to ~8x through many orders, each under maxOrderNotionalBps.
@@ -65,8 +62,8 @@ contract LeaderStrictAttackTest is VaultTestBase {
         vault.withdraw(leaderShares, 0, new uint32[](0));
 
         // Alice wants 500 USDC: she closes her own share and pays for exactly that.
-        uint256 aliceShares = 500e6 * 1e30 / vault.sharePrice();
-        uint256 gross = aliceShares * vault.sharePrice() / 1e30;
+        uint256 aliceShares = 500e6 * PRICE_SCALE / vault.sharePrice();
+        uint256 gross = aliceShares * vault.sharePrice() / PRICE_SCALE;
         uint256 notional = _notional(vault, aliceShares);
         // The platform's close fee: 1% (the factory cap) on her share of the positions at the payment, at most her
         // gross; the rounds close some of it before she is paid, so a little less.

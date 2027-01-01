@@ -3,7 +3,6 @@ pragma solidity 0.8.28;
 
 import {Vm} from "forge-std/Vm.sol";
 
-import {PrecompileLib} from "@hyper-evm-lib/src/PrecompileLib.sol";
 import {CoreSimulatorLib} from "@hyper-evm-lib/test/simulation/CoreSimulatorLib.sol";
 
 import {OpenVault} from "../../src/OpenVault.sol";
@@ -41,11 +40,6 @@ contract R16_ChargeRemovedTest is VaultTestBase {
         _nextBlocks(_creditBlocks() + 1);
     }
 
-    function _setPx(uint64 raw) internal {
-        _mockOraclePx(HYPE_PERP, raw);
-        CoreSimulatorLib.setMarkPx(HYPE_PERP, raw);
-    }
-
     function _nav() internal view returns (uint256) {
         int256 nav = vault.netAssets();
         return nav <= 0 ? 0 : uint256(nav);
@@ -53,10 +47,6 @@ contract R16_ChargeRemovedTest is VaultTestBase {
 
     function _value(address who) internal view returns (uint256) {
         return vault.balanceOf(who) * _nav() / vault.totalSupply();
-    }
-
-    function _szi() internal view returns (uint256) {
-        return uint256(uint64(PrecompileLib.position(address(vault), HYPE_PERP).szi));
     }
 
     struct Run {
@@ -84,7 +74,7 @@ contract R16_ChargeRemovedTest is VaultTestBase {
         Run memory r;
         r.nav0 = _nav();
         r.supply0 = vault.totalSupply();
-        r.szi0 = _szi();
+        r.szi0 = _longSize(vault, HYPE_PERP);
         r.bobShares = vault.balanceOf(bob);
         r.leaderShares = vault.balanceOf(leader);
         r.aliceShares = vault.balanceOf(alice);
@@ -92,7 +82,7 @@ contract R16_ChargeRemovedTest is VaultTestBase {
         r.id = vault.withdraw(r.aliceShares, 0, new uint32[](0));
         r.px = PX0;
         for (; r.rounds < 25 && !_paid(vault, r.id); r.rounds++) {
-            uint256 before = _szi();
+            uint256 before = _longSize(vault, HYPE_PERP);
             uint256 navBefore = _nav();
             uint256 supply = vault.totalSupply();
             uint256 unpaid = r.aliceShares - vault.withdrawal(r.id).paidShares;
@@ -103,7 +93,7 @@ contract R16_ChargeRemovedTest is VaultTestBase {
             // falling every round no margin would ever come free for the last sliver, and the stop would pay it).
             if (r.rounds < 4) r.px = uint64(uint256(r.px) * 9950 / 10_000);
             _setPx(r.px);
-            r.realised += (before - _szi()) * r.px * 2 / 100;
+            r.realised += (before - _longSize(vault, HYPE_PERP)) * r.px * 2 / 100;
             // The round's move of the vault (the fall, the fill's cost and fee), borne pro rata of the holdings then.
             uint256 move = navBefore > _nav() ? navBefore - _nav() : 0;
             r.aliceDue += move * unpaid / supply;
@@ -181,16 +171,16 @@ contract R16_ChargeRemovedTest is VaultTestBase {
         // nothing but the taker fee. Then the leader closes whatever is left at the mark, reduce-only.
         _nextBlocks(1);
         uint256 realised;
-        for (uint256 i = 0; i < 30 && _szi() != 0; i++) {
+        for (uint256 i = 0; i < 30 && _longSize(vault, HYPE_PERP) != 0; i++) {
             // Within the order cap (maxOrderNotionalBps of the NAV) each; szi is in szDecimals (1e2 per HYPE), an
             // order size in 1e8 per HYPE.
             uint256 capSzi = _nav() * vault.maxOrderNotionalBps() / 10_000 * 9 / 10 / PX0;
-            uint64 size = uint64((_szi() < capSzi ? _szi() : capSzi) * 1e6);
+            uint64 size = uint64((_longSize(vault, HYPE_PERP) < capSzi ? _longSize(vault, HYPE_PERP) : capSzi) * 1e6);
             vm.prank(leader);
             vault.placeOrder(HYPE_PERP, false, 248e7, size, true, 3, 0);
             _nextBlocks(2);
         }
-        assertEq(_szi(), 0, "flat");
+        assertEq(_longSize(vault, HYPE_PERP), 0, "flat");
         _nextBlocks(_creditBlocks() + 2);
         uint256 fees;
         for (uint256 i = 0; i < 6 && !_paid(vault, id); i++) {

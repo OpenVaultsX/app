@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: BUSL-1.1
 pragma solidity 0.8.28;
 
-import {PrecompileLib} from "@hyper-evm-lib/src/PrecompileLib.sol";
 import {CoreSimulatorLib} from "@hyper-evm-lib/test/simulation/CoreSimulatorLib.sol";
 
 import {OpenVault} from "../../src/OpenVault.sol";
-import {TradingMode, VaultParams, Withdrawal} from "../../src/types/VaultTypes.sol";
+import {PRICE_SCALE} from "../../src/types/Constants.sol";
+import {TradingMode, VaultParams} from "../../src/types/VaultTypes.sol";
 import {VaultTestBase} from "../utils/VaultTestBase.sol";
 
 /// @notice Review 13 (R13-1, R13-2, R13-3) under pay at fulfilment: the three review rounds found holes in one place,
@@ -29,23 +29,9 @@ contract R13_SwingPricingTest is VaultTestBase {
         _setPx(PX0);
         _open(vault, HYPE_PERP, PX0, 26e8, 600e8, true);
         _nextBlocks(_creditBlocks() + 1);
-        assertEq(_szi(), 60_000, "600 HYPE long");
+        assertEq(_szi(vault, HYPE_PERP), 60_000, "600 HYPE long");
         // The free margin in use (more HYPE at 5x), so a withdrawal is short and a closing round goes out for it.
         _useAllMargin(vault);
-    }
-
-    function _szi() internal view returns (int64) {
-        return PrecompileLib.position(address(vault), HYPE_PERP).szi;
-    }
-
-    function _setPx(uint64 raw) internal {
-        _mockOraclePx(HYPE_PERP, raw);
-        CoreSimulatorLib.setMarkPx(HYPE_PERP, raw);
-    }
-
-    function _value(address who) internal view returns (uint256) {
-        int256 nav = vault.netAssets();
-        return nav <= 0 ? 0 : vault.balanceOf(who) * uint256(nav) / vault.totalSupply();
     }
 
     /// Alice leaves; her round's close fills; the price then falls 1.5% inside the window and the leader sends the
@@ -53,13 +39,13 @@ contract R13_SwingPricingTest is VaultTestBase {
     /// close fee, the same with the touch as without it (a resting order moves no price); the fall is hers as a
     /// holder's.
     function test_R13_1_hindsightTouchChangesNothing() public {
-        int64 _sizeBefore = _szi();
+        int64 _sizeBefore = _szi(vault, HYPE_PERP);
         uint256 shares = vault.balanceOf(alice);
         (, uint256 quote0) = vault.quotePrices();
         vm.prank(alice);
         uint256 id = vault.withdraw(shares, 0, new uint32[](0));
         _nextBlocks(1);
-        assertLt(_szi(), _sizeBefore, "the round's close filled");
+        assertLt(_szi(vault, HYPE_PERP), _sizeBefore, "the round's close filled");
         uint64 px = PX0 - PX0 * 15 / 1000;
         _setPx(px);
         _nextBlocks(1);
@@ -72,7 +58,7 @@ contract R13_SwingPricingTest is VaultTestBase {
         _nextBlocks(_creditBlocks());
         assertTrue(_processUntilPaid(vault, id, new uint32[](0), 6), "paid");
         assertApproxEqRel(vault.withdrawal(id).paidAssets, untouched, 1e15, "the touch changes nothing");
-        assertLt(untouched, shares * quote0 / 1e30, "paid under the quote at the request: the fall is hers");
+        assertLt(untouched, shares * quote0 / PRICE_SCALE, "paid under the quote at the request: the fall is hers");
         assertEq(vault.balanceOf(alice), 0, "burned as paid");
     }
 
@@ -81,24 +67,24 @@ contract R13_SwingPricingTest is VaultTestBase {
     /// the exit price of that call less the close fee; the stayers bear nothing of it but their part of the fills'
     /// fees.
     function test_R13_2_touchToPayChangesNothing() public {
-        int64 sizeBefore = _szi();
-        uint256 bobBefore = _value(bob);
+        int64 sizeBefore = _szi(vault, HYPE_PERP);
+        uint256 bobBefore = _navValue(vault, bob);
         uint256 shares = vault.balanceOf(alice);
         vm.prank(alice);
         uint256 id = vault.withdraw(shares, 0, new uint32[](0));
         CoreSimulatorLib.setMarkPx(HYPE_PERP, PX0 * 97 / 100); // under the 2% band for the landing block
         _nextBlocks(1);
         CoreSimulatorLib.setMarkPx(HYPE_PERP, PX0);
-        assertEq(_szi(), sizeBefore, "nothing filled");
+        assertEq(_szi(vault, HYPE_PERP), sizeBefore, "nothing filled");
         vm.prank(leader);
         vault.placeOrder(HYPE_PERP, false, 2522e6, 1e8, true, 2, 0); // the touch
         _nextBlocks(_creditBlocks());
         (, uint256 quote) = vault.quotePrices();
         assertTrue(_processUntilPaid(vault, id, new uint32[](0), 6), "paid by the next round");
         assertApproxEqRel(
-            vault.withdrawal(id).paidAssets, shares * quote / 1e30, 6e15, "the exit price less the close fee"
+            vault.withdrawal(id).paidAssets, shares * quote / PRICE_SCALE, 6e15, "the exit price less the close fee"
         );
-        assertApproxEqRel(_value(bob), bobBefore, 2e15, "the stayers bear only their part of the fills' fees");
+        assertApproxEqRel(_navValue(vault, bob), bobBefore, 2e15, "the stayers bear only their part of the fills' fees");
     }
 
     /// R13-3: a leader order in the same block ahead of the request, and one right after it: nothing is fixed at

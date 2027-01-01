@@ -28,11 +28,6 @@ contract R12_AgentNothingToCloseTrapTest is VaultTestBase {
         CoreSimulatorLib.setMarkPx(HYPE_PERP, HYPE_ORACLE_RAW);
     }
 
-    function _hype() internal pure returns (uint32[] memory m) {
-        m = new uint32[](1);
-        m[0] = HYPE_PERP;
-    }
-
     /// A 15 USD position in a 20,000 USDC vault: Bob's whole exit lists it and goes through; the free USDC pays him a
     /// block later; Alice's smaller request and the leader's go through too.
     function test_fixed_R12_2_dustSlices_requestAcceptedAndPaid() public {

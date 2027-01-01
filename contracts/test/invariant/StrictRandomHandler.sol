@@ -5,7 +5,6 @@ import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
 import {Math} from "@openzeppelin/contracts/utils/math/Math.sol";
 import {Test} from "forge-std/Test.sol";
 import {Vm, VmSafe} from "forge-std/Vm.sol";
-import {console} from "forge-std/console.sol";
 
 import {PrecompileLib} from "@hyper-evm-lib/src/PrecompileLib.sol";
 import {HLConstants} from "@hyper-evm-lib/src/common/HLConstants.sol";
@@ -14,7 +13,7 @@ import {OpenVault} from "../../src/OpenVault.sol";
 import {VaultFactory} from "../../src/VaultFactory.sol";
 import {IOpenVault} from "../../src/interfaces/IOpenVault.sol";
 import {IReferralRouter} from "../../src/interfaces/IReferralRouter.sol";
-import {BPS, HIP3_ASSET_OFFSET, SPOT_ASSET_OFFSET} from "../../src/types/Constants.sol";
+import {BPS, PRICE_SCALE, SPOT_ASSET_OFFSET} from "../../src/types/Constants.sol";
 import {AssetState, PlatformTunables, TrackedSpot, Withdrawal} from "../../src/types/VaultTypes.sol";
 import {MockCoreDepositWallet} from "../mocks/MockCoreDepositWallet.sol";
 import {ChaosCoreWriter, FillRec, OrderRec, PxStub, SIM_CORE, SIM_WRITER, SimHyperCore} from "./StrictRandomSim.sol";
@@ -25,7 +24,6 @@ import {ChaosCoreWriter, FillRec, OrderRec, PxStub, SIM_CORE, SIM_WRITER, SimHyp
 ///         every rule that breaks is recorded (`violations`, `firstViolation`) and the invariant asserts none did.
 ///         See StrictRandomInvariants.t.sol for the list of rules.
 contract StrictRandomHandler is Test {
-    uint256 internal constant PRICE_SCALE = 1e30;
     uint64 public constant BASE_PX = 250_000;
     /// @dev Chain gas a call may use (a small HyperEVM block, knowledge W9) and the platform's own budget under it.
     uint256 public constant CHAIN_GAS_LIMIT = 3_000_000;

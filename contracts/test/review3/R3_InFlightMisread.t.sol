@@ -6,6 +6,7 @@ import {CoreSimulatorLib} from "@hyper-evm-lib/test/simulation/CoreSimulatorLib.
 
 import {OpenVault} from "../../src/OpenVault.sol";
 import {IOpenVault} from "../../src/interfaces/IOpenVault.sol";
+import {PRICE_SCALE} from "../../src/types/Constants.sol";
 import {TradingMode, VaultParams} from "../../src/types/VaultTypes.sol";
 import {VaultTestBase} from "../utils/VaultTestBase.sol";
 
@@ -78,7 +79,7 @@ contract R3InFlightMisreadTest is VaultTestBase {
         vm.prank(mallory);
         uint256 shares = vault.deposit(50_000e6, type(uint256).max);
         _nextBlocks(_creditBlocks() + 2);
-        uint256 worth = shares * vault.sharePrice() / 1e30;
+        uint256 worth = shares * vault.sharePrice() / PRICE_SCALE;
         assertLe(worth, 50_000e6, "no gain at the other holders' expense");
     }
 
@@ -123,7 +124,7 @@ contract R3InFlightMisreadTest is VaultTestBase {
         vm.prank(mallory);
         uint256 shares = vault.deposit(500_000e6, type(uint256).max);
         _nextBlocks(_creditBlocks() + 2);
-        uint256 worth = shares * vault.sharePrice() / 1e30;
+        uint256 worth = shares * vault.sharePrice() / PRICE_SCALE;
         emit log_named_uint("Mallory paid (deposit + gift)", 510_000e6);
         emit log_named_uint("Mallory's shares are worth", worth);
         assertLt(worth, 510_000e6, "a loss for the sender");

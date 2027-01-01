@@ -6,6 +6,7 @@ import {CoreSimulatorLib} from "@hyper-evm-lib/test/simulation/CoreSimulatorLib.
 
 import {OpenVault} from "../../src/OpenVault.sol";
 import {IOpenVault} from "../../src/interfaces/IOpenVault.sol";
+import {PRICE_SCALE} from "../../src/types/Constants.sol";
 import {TradingMode, VaultParams, Withdrawal} from "../../src/types/VaultTypes.sol";
 import {VaultTestBase} from "../utils/VaultTestBase.sol";
 
@@ -51,15 +52,7 @@ contract R10_ModelATest is VaultTestBase {
             _nextBlocks(1);
         }
         _nextBlocks(_creditBlocks() + 1);
-        assertEq(_szi(), 224_000, "2,240 HYPE long");
-    }
-
-    function _szi() internal view returns (int64) {
-        return PrecompileLib.position(address(vault), HYPE_PERP).szi;
-    }
-
-    function _value(address who) internal view returns (uint256) {
-        return vault.balanceOf(who) * uint256(vault.netAssets()) / vault.totalSupply();
+        assertEq(_szi(vault, HYPE_PERP), 224_000, "2,240 HYPE long");
     }
 
     /// @dev Orders sent in this block land one block later at a mark `bpsWorse` under 25, then the mark goes back.
@@ -94,32 +87,32 @@ contract R10_ModelATest is VaultTestBase {
     /// band never widens: it is the market's), and the next round, within the same band, closes when the book is
     /// back; what that fill costs is every holder's pro rata, Mallory's waiting shares included (review 16).
     function test_finding3_byConstruction_unfilledRoundLeavesTheStayersWhole() public {
-        uint256 bobBefore = _value(bob);
+        uint256 bobBefore = _navValue(vault, bob);
         uint256 bobShares = vault.balanceOf(bob);
         uint256 supply0 = vault.totalSupply();
         uint256 id = _malloryLeaves(300); // the mark 3% under for the landing block: the 2% sell does not fill
-        assertEq(_szi(), 224_000, "nothing filled");
+        assertEq(_szi(vault, HYPE_PERP), 224_000, "nothing filled");
         _resolve(id);
         Withdrawal memory w = vault.withdrawal(id);
         assertGt(w.shares, 0, "the record is what it was: the unfilled round changed nothing");
         assertEq(vault.locked(mallory), w.shares - w.paidShares, "what is not paid waits, locked");
-        assertGe(_value(bob) + 2, bobBefore, "the stayers lost nothing");
+        assertGe(_navValue(vault, bob) + 2, bobBefore, "the stayers lost nothing");
 
         // The next round fills in a block whose mark is 1% under (inside the 2% band): the slippage is everyone's.
         uint256 supply1 = vault.totalSupply();
-        emit log_named_uint("Bob after the unfilled round", _value(bob));
+        emit log_named_uint("Bob after the unfilled round", _navValue(vault, bob));
         emit log_named_int("NAV before the fill", vault.netAssets());
         _landWithSlippage(100);
-        assertLt(_szi(), 224_000, "filled");
-        uint256 cost = uint256(uint64(224_000 - _szi())) * HYPE_ORACLE_RAW / 100;
+        assertLt(_szi(vault, HYPE_PERP), 224_000, "filled");
+        uint256 cost = uint256(uint64(224_000 - _szi(vault, HYPE_PERP))) * HYPE_ORACLE_RAW / 100;
         emit log_named_int("NAV after the fill", vault.netAssets());
         emit log_named_uint("closed x 1%", cost);
-        emit log_named_uint("Bob after the fill", _value(bob));
+        emit log_named_uint("Bob after the fill", _navValue(vault, bob));
         _resolve(id);
-        emit log_named_uint("Bob after the payment", _value(bob));
+        emit log_named_uint("Bob after the payment", _navValue(vault, bob));
         emit log_named_uint("supply before / at the fill", supply0);
         emit log_named_uint("supply at the fill", supply1);
-        assertApproxEqRel(bobBefore - _value(bob), cost * bobShares / supply1, 0.1e18, "Bob bears his share");
+        assertApproxEqRel(bobBefore - _navValue(vault, bob), cost * bobShares / supply1, 0.1e18, "Bob bears his share");
     }
 
     /*//////////////////////////////////////////////////////////////
@@ -133,13 +126,13 @@ contract R10_ModelATest is VaultTestBase {
     /// deposit between the fill and the payment is priced no lower, and a sighting finds no drawdown.
     function test_findings4to7_byConstruction_nothingUnsettledInThePrice() public {
         uint256 priceBefore = vault.sharePrice();
-        uint256 bobBefore = _value(bob);
+        uint256 bobBefore = _navValue(vault, bob);
         uint256 bobShares = vault.balanceOf(bob);
         uint256 supply0 = vault.totalSupply();
         uint256 id = _malloryLeaves(100); // fills at the edge of her 2% band: 1% under the mark
-        assertLt(_szi(), 224_000, "filled");
+        assertLt(_szi(vault, HYPE_PERP), 224_000, "filled");
         uint256 priceAfterFill = vault.sharePrice();
-        uint256 cost = uint256(uint64(224_000 - _szi())) * HYPE_ORACLE_RAW / 100;
+        uint256 cost = uint256(uint64(224_000 - _szi(vault, HYPE_PERP))) * HYPE_ORACLE_RAW / 100;
         // (The fill's cost is everyone's: her shares are still in the supply when it lands, and stay so until paid.)
 
         // 7: a sighting between the fill and the resolution finds no drawdown.
@@ -157,7 +150,7 @@ contract R10_ModelATest is VaultTestBase {
         // 4: her payment moves no price: Bob is where the fill left him, his share of its cost down, no more.
         _resolve(id);
         assertGe(vault.sharePrice() + 2, priceAfterFill, "the payment did not lower the stayers' price");
-        assertApproxEqRel(bobBefore - _value(bob), cost * bobShares / supply0, 0.1e18, "Bob bears his share");
+        assertApproxEqRel(bobBefore - _navValue(vault, bob), cost * bobShares / supply0, 0.1e18, "Bob bears his share");
     }
 
     /*//////////////////////////////////////////////////////////////
@@ -180,7 +173,7 @@ contract R10_ModelATest is VaultTestBase {
         _nextBlocks(1); // lands at the mark (1% over)
         _resolve(id);
         uint256 paidAtMark = vault.withdrawal(id).paidAssets;
-        assertLe(paidAtMark, shares * quote / 1e30, "under the quote: the oracle side less the fee");
+        assertLe(paidAtMark, shares * quote / PRICE_SCALE, "under the quote: the oracle side less the fee");
         vm.revertToState(snap);
 
         vm.prank(mallory);
@@ -227,7 +220,7 @@ contract R10_ModelATest is VaultTestBase {
             vm.prank(alice);
             uint256 id = small.withdraw(part, 0, new uint32[](0));
             Withdrawal memory w = small.withdrawal(id);
-            uint256 charge = part * quote / 1e30 - w.paidAssets;
+            uint256 charge = part * quote / PRICE_SCALE - w.paidAssets;
             assertGt(charge, 0, "the fee on the slice it leaves");
             charged += charge;
             _nextBlocks(1);

@@ -5,7 +5,7 @@ import {PrecompileLib} from "@hyper-evm-lib/src/PrecompileLib.sol";
 import {CoreSimulatorLib} from "@hyper-evm-lib/test/simulation/CoreSimulatorLib.sol";
 
 import {OpenVault} from "../../src/OpenVault.sol";
-import {PlatformTunables, TradingMode, VaultParams} from "../../src/types/VaultTypes.sol";
+import {TradingMode, VaultParams} from "../../src/types/VaultTypes.sol";
 import {VaultTestBase} from "../utils/VaultTestBase.sol";
 
 /// @notice Attack A1 (pay at fulfilment): a large leaver on a thin market. Alice holds 80% of a strict vault whose
@@ -31,16 +31,6 @@ contract A1_LargeLeaverThinMarketTest is VaultTestBase {
         _useAllMargin(vault);
     }
 
-    function _setPx(uint64 raw) internal {
-        _mockOraclePx(HYPE_PERP, raw);
-        CoreSimulatorLib.setMarkPx(HYPE_PERP, raw);
-    }
-
-    function _value(address who) internal view returns (uint256) {
-        int256 nav = vault.netAssets();
-        return nav <= 0 ? 0 : vault.balanceOf(who) * uint256(nav) / vault.totalSupply();
-    }
-
     function _notional() internal view returns (uint256) {
         return uint256(uint64(PrecompileLib.position(address(vault), HYPE_PERP).szi)) * PX0;
     }
@@ -61,8 +51,8 @@ contract A1_LargeLeaverThinMarketTest is VaultTestBase {
     /// costs the vault 2% of what it closes. Alice is paid round by round at the price of each moment.
     function test_A1_largeLeaverOnAThinMarket_stayersBearTheirShareOnly() public {
         Run memory r;
-        r.bob0 = _value(bob);
-        r.leader0 = _value(leader);
+        r.bob0 = _navValue(vault, bob);
+        r.leader0 = _navValue(vault, leader);
         r.supply0 = vault.totalSupply();
         r.notional0 = _notional();
         r.shares = vault.balanceOf(alice);
@@ -96,12 +86,12 @@ contract A1_LargeLeaverThinMarketTest is VaultTestBase {
         emit log_named_uint("Alice paid", vault.withdrawal(r.id).paidAssets);
         emit log_named_uint("extra cost of the band-edge fills", r.extraCost);
         emit log_named_uint("Bob before", r.bob0);
-        emit log_named_uint("Bob after", _value(bob));
+        emit log_named_uint("Bob after", _navValue(vault, bob));
         emit log_named_uint("leader before", r.leader0);
-        emit log_named_uint("leader after", _value(leader));
-        uint256 bobLoss = r.bob0 > _value(bob) ? r.bob0 - _value(bob) : 0;
+        emit log_named_uint("leader after", _navValue(vault, leader));
+        uint256 bobLoss = r.bob0 > _navValue(vault, bob) ? r.bob0 - _navValue(vault, bob) : 0;
         assertLe(bobLoss, loss * vault.balanceOf(bob) / r.supply0 + 1e6, "Bob bears his share only");
-        uint256 leaderLoss = r.leader0 > _value(leader) ? r.leader0 - _value(leader) : 0;
+        uint256 leaderLoss = r.leader0 > _navValue(vault, leader) ? r.leader0 - _navValue(vault, leader) : 0;
         assertLe(leaderLoss, loss * vault.balanceOf(leader) / r.supply0 + 1e6, "the leader too");
     }
 }
