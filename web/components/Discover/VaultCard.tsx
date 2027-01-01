@@ -3,9 +3,7 @@
 import React from 'react';
 import clsx from 'clsx';
 import { useTranslations } from 'next-intl';
-import { useAccount } from 'wagmi';
 
-import { vaultHref } from '@/components/AppShell/appPaths';
 import Sparkline from '@/components/Sparkline/Sparkline';
 import InkDot from '@/components/VaultArt/InkDot';
 import {
@@ -27,51 +25,13 @@ import {
   formatFraction,
   formatSignedFraction,
 } from '@/lib/utils/format';
-import {
-  depositorsText,
-  hasPeriod,
-  heroSeries,
-  isLedBy,
-  PERIOD_FIELD,
-  periodReturn,
-  STAKE_FULL,
-  type Period,
-} from '@/lib/vaults/discover';
+import { depositorsText, STAKE_FULL, type Period } from '@/lib/vaults/discover';
 import type { VaultStats } from '@/lib/vaults/stats';
 import { buttonClass } from '@/ui/Button/Button';
 import DotBar from '@/ui/DotBar/DotBar';
 
 import styles from './Discover.module.scss';
-
-/** The headline return of a card over `period`: the return, "—" with the adapter's reason when the source gave none,
- *  "New" under the period's days of record, the final result once stopped. */
-function useHeadline(period: Period = 'month') {
-  const t = useTranslations('Discover');
-  const hint = useGapHint();
-  return (vault: VaultStats): { value: string; tone?: string; label: string; why?: string } => {
-    if (vault.stopped)
-      return { value: formatSignedFraction(vault.sinceLaunch, 1), tone: styles.dn, label: t('card.final') };
-    const r = periodReturn(vault, period);
-    if (r === null)
-      return {
-        value: '—',
-        tone: undefined,
-        label: t(`card.returns.${period}`),
-        why: hint(vault, PERIOD_FIELD[period]) ?? t('card.noHistory'),
-      };
-    if (!hasPeriod(vault, period))
-      return {
-        value: t('card.new'),
-        tone: undefined,
-        label: vault.ageDays ? t('card.days', { days: vault.ageDays }) : t('card.noHistory'),
-      };
-    return {
-      value: formatSignedFraction(r, 1),
-      tone: r >= 0 ? styles.up : styles.dn,
-      label: t(`card.returns.${period}`),
-    };
-  };
-}
+import { useVaultCard } from './useVaultCard';
 
 const Stake: React.FC<{ vault: VaultStats }> = ({ vault }) => {
   const t = useTranslations('Discover');
@@ -142,15 +102,8 @@ const VaultCard: React.FC<{
   bare?: boolean;
 }> = ({ vault, look, period = 'month', bare }) => {
   const t = useTranslations('Discover');
-  const { address } = useAccount();
-  const headline = useHeadline(period)(vault);
   const hint = useGapHint();
-  const you = isLedBy(vault, address);
-  const href = vaultHref(vault);
-  // The chart covers the headline's span (the period, or the whole record once stopped), coloured by its change.
-  const shown = heroSeries(vault, period);
-  const values = shown.map((p) => p.value);
-  const times = shown.map((p) => p.time);
+  const { headline, you, href, values, times } = useVaultCard({ vault, period });
 
   const lav = (
     <div className={styles.lav}>
@@ -202,7 +155,7 @@ const VaultCard: React.FC<{
       className={styles.ghero}
       title={headline.why}
     >
-      <b className={headline.tone}>{headline.value}</b>
+      <b className={headline.tone && styles[headline.tone]}>{headline.value}</b>
       <small className={headline.why ? styles.hlp : undefined}>{headline.label}</small>
     </div>
   );

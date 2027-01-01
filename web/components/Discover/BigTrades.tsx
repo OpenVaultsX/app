@@ -1,21 +1,16 @@
 'use client';
 
-import React, { useMemo } from 'react';
+import React from 'react';
 import clsx from 'clsx';
 import { useTranslations } from 'next-intl';
 
-import TradesTable, { useTradesClock } from '@/components/Trades/TradesTable';
-import { capPerVault, usePlatform, useTrades } from '@/lib/data';
+import TradesTable from '@/components/Trades/TradesTable';
 import { BIG_TRADE_MIN_FRACTION, BIG_TRADE_MIN_USD } from '@/lib/math/thresholds';
 import { formatCompactUsd, formatFraction } from '@/lib/utils/format';
-import { discoverable } from '@/lib/vaults/discover';
 import type { VaultStats } from '@/lib/vaults/stats';
 
 import styles from './Discover.module.scss';
-
-/** Rows the block holds (it scrolls inside the frame), at most BIG_TRADES_PER_VAULT of one vault. */
-const BIG_TRADES_ROWS = 30;
-const BIG_TRADES_PER_VAULT = 3;
+import { BIG_TRADES_ROWS, useBigTrades } from './useBigTrades';
 
 /**
  * Recent large trades of the listed vaults: the indexer's `trades` feed, live, filtered
@@ -26,26 +21,9 @@ const BIG_TRADES_PER_VAULT = 3;
  */
 const BigTrades: React.FC<{ vaults: VaultStats[] | null }> = ({ vaults }) => {
   const t = useTranslations('Discover');
-  const trades = useTrades({ limit: BIG_TRADES_ROWS * 2, perVault: BIG_TRADES_PER_VAULT });
-  const platform = usePlatform();
-  const now = useTradesClock();
-  const listed = useMemo(
-    () => (vaults ? new Map(discoverable(vaults).map((v) => [v.address.toLowerCase(), v])) : null),
-    [vaults],
-  );
-  const rows = useMemo(
-    () =>
-      listed && trades.answered
-        ? capPerVault(
-            trades.rows.filter((r) => listed.has(r.vault.toLowerCase())),
-            BIG_TRADES_PER_VAULT,
-          )
-        : null,
-    [listed, trades.answered, trades.rows],
-  );
-  if (!trades.served) return null;
-  const day = platform.data?.trades?.day ?? null;
-  const asOf = trades.asOf;
+  const vm = useBigTrades(vaults);
+  if (!vm.served) return null;
+  const { day, asOf } = vm;
   const rule = t('trades.rule', {
     pct: formatFraction(BIG_TRADE_MIN_FRACTION, 0),
     usd: formatCompactUsd(BIG_TRADE_MIN_USD),
@@ -65,12 +43,12 @@ const BigTrades: React.FC<{ vaults: VaultStats[] | null }> = ({ vaults }) => {
       </header>
       <div className={styles.tradesBody}>
         <TradesTable
-          rows={trades.failed && !rows ? [] : rows}
+          rows={vm.rows}
           limit={BIG_TRADES_ROWS}
           compact
-          stats={listed ?? undefined}
-          emptyText={trades.failed ? t('trades.unavailable') : t('trades.empty')}
-          now={now}
+          stats={vm.listed ?? undefined}
+          emptyText={vm.failed ? t('trades.unavailable') : t('trades.empty')}
+          now={vm.now}
         />
       </div>
       <div className={clsx(styles.tfoot, styles.tradesFoot)}>
