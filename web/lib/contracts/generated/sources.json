@@ -1274,6 +1274,16 @@
     "line": 139,
     "sig": "function collect() external"
   },
+  "ConstantsTest": {
+    "file": "test/vectors/Constants.t.sol",
+    "line": 70,
+    "sig": "contract ConstantsTest is VaultTestBase"
+  },
+  "ConstantsTest.test_writeConstants": {
+    "file": "test/vectors/Constants.t.sol",
+    "line": 73,
+    "sig": "function test_writeConstants() public"
+  },
   "coreCreditBlocks": {
     "file": "src/types/VaultTypes.sol",
     "line": 182,
@@ -1613,16 +1623,6 @@
     "file": "test/mainnet-run/CoreModel.t.sol",
     "line": 19,
     "sig": "contract CoreWriterPort"
-  },
-  "CreateGasTest": {
-    "file": "test/gas/CreateGas.t.sol",
-    "line": 17,
-    "sig": "contract CreateGasTest is VaultTestBase"
-  },
-  "CreateGasTest.test_measureAndWriteCreationGas": {
-    "file": "test/gas/CreateGas.t.sol",
-    "line": 139,
-    "sig": "function test_measureAndWriteCreationGas() public"
   },
   "creationBps": {
     "file": "src/types/VaultTypes.sol",
@@ -7764,11 +7764,6 @@
     "line": 24,
     "sig": "function test_maxOrderNotional_followsTheMinimumSeed() public"
   },
-  "test_measureAndWriteCreationGas": {
-    "file": "test/gas/CreateGas.t.sol",
-    "line": 139,
-    "sig": "function test_measureAndWriteCreationGas() public"
-  },
   "test_metrics_onlyKnownBits": {
     "file": "test/VaultProfiles.t.sol",
     "line": 323,
@@ -8829,6 +8824,11 @@
     "line": 246,
     "sig": "function test_worksAfterTheStop() public"
   },
+  "test_writeConstants": {
+    "file": "test/vectors/Constants.t.sol",
+    "line": 73,
+    "sig": "function test_writeConstants() public"
+  },
   "test_zeroAmountsAndUnknownIdsRevert": {
     "file": "test/EdgeCases.t.sol",
     "line": 23,
@@ -9378,6 +9378,11 @@
     "file": "test/VaultAccount.t.sol",
     "line": 155,
     "sig": "function test_withdraw_sendsOnlyTheVaultTransfer_collectMovesTheMoneyOnceOut() public"
+  },
+  "VaultConstantsProbe": {
+    "file": "test/vectors/Constants.t.sol",
+    "line": 18,
+    "sig": "contract VaultConstantsProbe is OpenVaultHolders"
   },
   "vaultCount": {
     "file": "src/VaultFactory.sol",

@@ -47,6 +47,34 @@
         "head": "function deposit(uint256, uint256) external returns (uint256)",
         "mutability": "nonpayable",
         "access": [],
+        "notice": "Takes `assets` USDC and mints shares at once at the entry price, minus the leader's entry fee (which stays in the vault); the platform's fee goes to the FeeRouter. The entry price is the share price with held perps (strict mode) valued at the side worse for the depositor: longs at the higher of mark and oracle, shorts at the lower (`quotePrices`). Reverts above `maxPrice` (the second argument, 18 decimals), below the platform's `minWithdrawal` (the smallest deposit too), and `NotReady` while USDC sent to HyperCore in an earlier block does not show there yet (so does `withdraw`). The shares are locked for `lockupSeconds`, and for the platform's `coreCreditBlocks` in any case. The USDC first pays withdrawals waiting for theirs, then goes to the perp account as margin, except `liquidityBufferBps` of the NAV kept on HyperEVM, and all of it while USDC sent earlier may still be on its way (one send at a time, at most once per credit window) or within `coreCreditBlocks` of USDC leaving HyperCore.",
+        "details": "",
+        "params": [
+          {
+            "name": "",
+            "type": "uint256",
+            "doc": ""
+          },
+          {
+            "name": "",
+            "type": "uint256",
+            "doc": ""
+          }
+        ],
+        "returns": [
+          {
+            "name": "",
+            "type": "uint256",
+            "doc": ""
+          }
+        ]
+      },
+      {
+        "name": "deposit",
+        "line": 157,
+        "head": "function deposit(uint256, uint256, bytes32) external returns (uint256)",
+        "mutability": "nonpayable",
+        "access": [],
         "notice": "`deposit` with a referral code (third argument, the code's bytes32 key as `ReferralRouter.key` gives it; 0 for none): the code's owner becomes the caller's referrer in every vault for the router's `referralDuration`, if they have no active binding (`ReferralRouter.referralOf`), and meanwhile gets the referrer's share of the platform's part of the caller's fees (`referralEntryShareBps`, `referralPerfShareBps`), out of the platform's part; for the router's `refereeDiscount` after the binding the caller pays no platform entry fee at all. A code nobody owns reverts `UnknownReferralCode`; the caller's own code is ignored.",
         "details": "",
         "params": [
@@ -63,34 +91,6 @@
           {
             "name": "",
             "type": "bytes32",
-            "doc": ""
-          }
-        ],
-        "returns": [
-          {
-            "name": "",
-            "type": "uint256",
-            "doc": ""
-          }
-        ]
-      },
-      {
-        "name": "deposit",
-        "line": 146,
-        "head": "function deposit(uint256, uint256) external returns (uint256)",
-        "mutability": "nonpayable",
-        "access": [],
-        "notice": "Takes `assets` USDC and mints shares at once at the entry price, minus the leader's entry fee (which stays in the vault); the platform's fee goes to the FeeRouter. The entry price is the share price with held perps (strict mode) valued at the side worse for the depositor: longs at the higher of mark and oracle, shorts at the lower (`quotePrices`). Reverts above `maxPrice` (the second argument, 18 decimals), below the platform's `minWithdrawal` (the smallest deposit too), and `NotReady` while USDC sent to HyperCore in an earlier block does not show there yet (so does `withdraw`). The shares are locked for `lockupSeconds`, and for the platform's `coreCreditBlocks` in any case. The USDC first pays withdrawals waiting for theirs, then goes to the perp account as margin, except `liquidityBufferBps` of the NAV kept on HyperEVM, and all of it while USDC sent earlier may still be on its way (one send at a time, at most once per credit window) or within `coreCreditBlocks` of USDC leaving HyperCore.",
-        "details": "",
-        "params": [
-          {
-            "name": "",
-            "type": "uint256",
-            "doc": ""
-          },
-          {
-            "name": "",
-            "type": "uint256",
             "doc": ""
           }
         ],
@@ -152,8 +152,8 @@
       },
       {
         "name": "depositWithPermit",
-        "line": 162,
-        "head": "function depositWithPermit(uint256, uint256, uint256, uint8, bytes32, bytes32) external returns (uint256)",
+        "line": 167,
+        "head": "function depositWithPermit(uint256, uint256, bytes32, uint256, uint8, bytes32, bytes32) external returns (uint256)",
         "mutability": "nonpayable",
         "access": [],
         "notice": "`depositWithPermit` with a referral code (third argument), as `deposit` takes it.",
@@ -2119,8 +2119,8 @@
         "name": "Deposited",
         "signature": "Deposited(address indexed user, uint256 assets, uint256 shares, uint256 price)",
         "notice": "",
-        "file": "src/VaultAccountFactory.sol",
-        "line": 43
+        "file": "src/interfaces/IOpenVault.sol",
+        "line": 15
       },
       {
         "name": "DexUsdcMoved",
@@ -2308,7 +2308,7 @@
         "name": "Withdrawn",
         "signature": "Withdrawn(uint256 indexed id, address indexed user, uint256 shares, uint256 price)",
         "notice": "",
-        "file": "src/FeeRouter.sol",
+        "file": "src/interfaces/IOpenVault.sol",
         "line": 19
       }
     ],
@@ -2626,12 +2626,12 @@
       },
       {
         "name": "createVault",
-        "line": 258,
-        "head": "function createVault(VaultParams calldata params, uint256 seed) external payable returns (address vault)",
+        "line": 270,
+        "head": "function createVault(VaultParams calldata params, uint256 seed, bytes32 referralCode) external payable returns (address vault)",
         "mutability": "payable",
         "access": [],
-        "notice": "Creates a vault led by the caller. Pulls `seed` USDC from the caller. An active referrer the router keeps for the caller becomes the vault's leader referrer (see the overload with a code).",
-        "details": "msg.value = creationFee (HYPE, kept in the FeeRouter) + at least `minCoreGas` HYPE for the vault's HyperCore gas (Core -> EVM transfers pay gas from it). A strict vault is created as a draft: its leader may list more markets (`listMarkets`) and starts it (`start`, from the next block), which activates it. An Agent-mode vault activates itself on its first call from the next block (or anyone calls `activate()`).",
+        "notice": "`createVault` with a referral code (its bytes32 key, as `ReferralRouter.key` gives it; 0 for none). The code binds the leader on the router as a deposit with it would (for the router's `referralDuration`, unless an active binding stands), and the leader's active referrer becomes the vault's leader referrer until that binding runs out (`leaderReferrerUntil`): they get the referrers' share of the creation fee now (`referralShares.creationBps`) and, meanwhile, of the platform fees the leader pays: the platform's trading fee on a strict vault's orders and the platform entry fee on the leader's own deposits, all out of the platform's part; a depositor's fees are shared with the depositor's own referrer alone. A code nobody owns reverts `UnknownReferralCode`; the leader's own code is ignored.",
+        "details": "",
         "params": [
           {
             "name": "params",
@@ -3508,8 +3508,8 @@
         "name": "PlatformEntryFeeSet",
         "signature": "PlatformEntryFeeSet(uint32 ppm)",
         "notice": "",
-        "file": "src/VaultAccountFactory.sol",
-        "line": 45
+        "file": "src/VaultFactory.sol",
+        "line": 177
       },
       {
         "name": "PlatformFeeShareSet",
@@ -4218,8 +4218,8 @@
         "name": "Claimed",
         "signature": "Claimed(address indexed owner, address indexed to, uint256 usdcAmount, uint256 hypeAmount)",
         "notice": "",
-        "file": "src/VaultAccount.sol",
-        "line": 47
+        "file": "src/interfaces/IReferralRouter.sol",
+        "line": 29
       },
       {
         "name": "CodeRegistered",
@@ -5440,8 +5440,8 @@
         "name": "NotLeader",
         "signature": "NotLeader(address vault, address leader)",
         "notice": "",
-        "file": "src/interfaces/IOpenVault.sol",
-        "line": 100
+        "file": "src/interfaces/IVaultProfileRegistry.sol",
+        "line": 32
       },
       {
         "name": "NotLegacy",
