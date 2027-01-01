@@ -9,8 +9,9 @@ import { DAY, MONTH, YEAR } from './thresholds.ts';
  * Rules (owner decisions):
  *  - the window ends at the record's last point (`anchor: 'last'`), or at a given time;
  *  - the window starts at the last point at or before `anchor − windowS`;
- *  - a window longer than the record is not measured: `null` (the page shows "—" or "New"), never the since-launch
- *    figure under a window label. `windowS: null` is the whole record.
+ *  - a record shorter than the window lies wholly inside it, so the window's return is the whole record's (a vault
+ *    five days old made over the last 30 days what it made since launch). Rankings still ask a month of record
+ *    (`hasRecord`). `windowS: null` is the whole record.
  */
 export type ReturnOptions = {
   /** Seconds; null for the whole record. */
@@ -25,8 +26,8 @@ export function returnOver(points: readonly Point[], opts: ReturnOptions): numbe
   if (opts.windowS === null) return ratio(points[0], last);
   const end = opts.anchor === undefined || opts.anchor === 'last' ? last.time : opts.anchor;
   const from = end - opts.windowS;
-  // The record must reach back to the window's start: a younger record has no figure over this window.
-  if (points[0].time > from) return null;
+  // A record younger than the window lies inside it: its return over the window is the whole record's.
+  if (points[0].time > from) return ratio(points[0], last);
   const start = pointAt(points, from);
   return start ? ratio(start, last) : null;
 }

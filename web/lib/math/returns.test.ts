@@ -20,10 +20,10 @@ describe('returnOver', () => {
     expect(returnOver(history, { windowS: 10 * DAY })).toBeCloseTo(1.32 / 1.1 - 1, 12);
   });
 
-  it('shows no figure for a window longer than the record (a young vault is "—", never the since-launch figure)', () => {
-    expect(returnOver(history, { windowS: MONTH })).toBeNull();
-    expect(returnOver(history, { windowS: 21 * DAY })).toBeCloseTo(0.32, 12); // exactly the record: measured
-    expect(returnOver(history, { windowS: 21 * DAY + 1 })).toBeNull();
+  it('takes the whole record for a window longer than the record (it lies inside the window)', () => {
+    expect(returnOver(history, { windowS: MONTH })).toBeCloseTo(0.32, 12);
+    expect(returnOver(history, { windowS: 21 * DAY })).toBeCloseTo(0.32, 12);
+    expect(returnOver(history, { windowS: 21 * DAY + 1 })).toBeCloseTo(0.32, 12);
   });
 
   it('takes the whole record for a null window', () => {
