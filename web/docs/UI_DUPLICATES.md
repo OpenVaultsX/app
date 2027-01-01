@@ -38,7 +38,7 @@ Studio and the terminal then show the same columns as the vault pages. Removable
 Keep: the VaultBits tag (small caps mono, chip radius; the one on every app list) as the family's base, with tones
 `neutral | warn | danger | info | accent`. Merge: `ui/Tag/Tag.tsx`; `ModeTag` and the header status pill become
 uses of it; `ModeTag` grows a `stopped` flag for the landing. The landing is a separate design on purpose
-(`docs/design/APP_MAP.md`): its tag keeps its colours through the landing's tokens but through the same component.
+(`web/docs/APP_MAP.md`): its tag keeps its colours through the landing's tokens but through the same component.
 Badge stays for the admin (another tone set) until the admin is redesigned. Removable: ≈60 lines.
 
 ## 3. Table styles (nine copies of one table)

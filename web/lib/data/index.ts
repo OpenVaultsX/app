@@ -1,5 +1,5 @@
 /**
- * The data layer's public surface (docs/design/APP_MAP.md "Data sources"). Components and page hooks import from
+ * The data layer's public surface (web/docs/APP_MAP.md "Data sources"). Components and page hooks import from
  * here only: the entity hooks, the domain models, the functions that put a record into the figures, and which sources
  * this deployment has. The sources themselves (indexer/, direct/) and the indexer's model stay behind it; a test
  * (imports.test.ts) keeps it that way.

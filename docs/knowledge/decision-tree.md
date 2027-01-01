@@ -80,7 +80,7 @@ CoreWriter USDC amounts are in those units (×100 from 6-decimal USD).
 
 ```
 Public (strict) vault:
-  listed markets    → no cap; a permission list only                          [W9 → R12, design NO_LIST_CAPS]
+  listed markets    → no cap; a permission list only                          [W9 → R12, history/no-list-caps]
   held at once      → at most 30 active assets (perps + tokens): each held one is read on every
                       deposit and withdrawal, and 30 is what fits a small block with room   [W9, V9: median vault holds 2]
   closing           → in chunks of CLOSES_PER_CALL per call, continued by anyone
