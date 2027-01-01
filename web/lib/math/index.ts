@@ -6,8 +6,8 @@
  *
  * Definitions settled here (owner decisions, 2026-12-28):
  *  - return = time-weighted: the change of the vault's line (exact share price where the contract has one, the PnL
- *    index of `portfolio` for a HyperCore account) over a window ending at the record's last point; a window longer
- *    than the record is null ("—"/"New"), never the since-launch figure under a window label;
+ *    index of `portfolio` for a HyperCore account) over a window ending at the record's last point; a record shorter
+ *    than the window lies inside it, so the window's return is the whole record's (rankings still ask a month);
  *  - drawdown = the deepest fall from a peak of that same line, over the record or the last 30 days;
  *  - flows leave the leader's seed out (it is the leader's stake); the leader's own row still counts it as put in;
  *  - depositor result = value + takenOut − putIn, and over putIn;

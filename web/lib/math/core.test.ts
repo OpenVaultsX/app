@@ -280,9 +280,9 @@ describe('record, risk, figures', () => {
     expect(s.recordDays).toBe(100);
     expect(s.riskLevel).toBe(2);
     expect(s.votw).toBeCloseTo(f.month! / Math.max(f.monthDrawdown!, 0.05), 12);
-    // Under 30 days of record the month and the score are not measured.
+    // Under 30 days of record the month is the whole record's return, and the score is not measured.
     const young = lineFigures(line.slice(0, 20));
-    expect(young.month).toBeNull();
+    expect(young.month).toBeCloseTo(young.all!, 12);
     expect(
       vaultScores(young, {
         created: 0,

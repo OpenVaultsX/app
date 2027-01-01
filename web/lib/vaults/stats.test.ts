@@ -109,9 +109,9 @@ describe('returnOver', () => {
     expect(returnOver(history, { windowS: 10 * DAY })).toBeCloseTo(1.32 / 1.1 - 1, 12);
   });
 
-  it('takes the whole record for null, and has no figure for a window longer than the record (D4)', () => {
+  it('takes the whole record for null, and for a window longer than the record (D4)', () => {
     expect(returnOver(history, { windowS: null })).toBeCloseTo(0.32, 12);
-    expect(returnOver(history, { windowS: 30 * DAY })).toBeNull();
+    expect(returnOver(history, { windowS: 30 * DAY })).toBeCloseTo(0.32, 12);
   });
 
   it('has no figure under two points or from a start at zero', () => {
