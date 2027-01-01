@@ -2,8 +2,12 @@
 
 A run with small real amounts on HyperEVM mainnet, repeated for every new factory. Two runs so far:
 
-- **23–24 December 2026**, the first rehearsal on a rehearsal factory: sections 1–8; the result is in section 7.
+- **23–24 December 2026**, the first rehearsal on a rehearsal factory: sections 1–8; the result is in section 7. Its
+  scripts (`run.py day1`/`day2`, `rehearsal.py`, `keys.mjs`) targeted the legacy model and were removed; they are in the
+  history at commit `c4cfb7c` (`git show c4cfb7c:scripts/mainnet-run/run.py`).
 - **31 December 2026**, the run of the current model (draft public vaults, pay at fulfilment): section 9. All 22 steps passed.
+
+The harness for the current model is `scripts/mainnet-run/run.py`: section 10.
 
 Together they confirmed the Hyperliquid behaviour the contracts rely on. The next run follows section 9 on the new
 factory ([docs/DEPLOY.md](DEPLOY.md) step 9); its vaults are published as "mainnet test cases", one entry per vault in
@@ -63,58 +67,10 @@ What can make it cost more:
 
 ## 3. Setup
 
-| File                               | What it is                                                                     |
-| ---------------------------------- | ------------------------------------------------------------------------------ |
-| `scripts/mainnet-run/rehearsal.py` | the steps, with their checks                                                   |
-| `scripts/mainnet-run/keys.mjs`     | what the API keys do; the big-block switch                                     |
-| `scripts/mainnet-run/local.py`     | a local chain with a model of HyperCore: the same run without money            |
-| `contracts/test/mainnet-run/`      | the model, and the run as Foundry tests                                        |
-| `scripts/mainnet-run/run.py`       | the whole run from one funded wallet: setup, deploy, the steps, the money back |
+The first rehearsal ran the removed v2 scripts (see the top of this file); sections 4–8 keep what it did and found, with
+its commands as they were. The harness for the current model, its setup and its commands are in section 10.
 
-The run scripts are in `scripts/mainnet-run/`. `keys.mjs` loads its packages from `web/node_modules`.
-
-Needs Foundry, Node and Python 3. Use a separate clone, on the release commit, and run everything in
-`scripts/mainnet-run`:
-
-```sh
-git clone --recurse-submodules https://github.com/OpenVaultsX/app.git openvaults-rehearsal
-cd openvaults-rehearsal && git checkout <release commit> && git submodule update --recursive
-cd scripts/mainnet-run
-python3 run.py setup             # wallets, keys, settings, npm install, forge build; prints W1
-# send W1 230 USDC and 0.4 HYPE on HyperEVM; USDC is 0xb88339CB7199b77E23DB6E890353E22632Ba630f
-python3 run.py day1              # any time, about 25 minutes
-python3 run.py day2 <address>    # a day after C1; everything goes back to <address>
-```
-
-**The run without money,** about 12 minutes, the same `run.py` on a local chain:
-
-```sh
-python3 local.py                                                # first terminal, wait for "ready"
-python3 run.py --local day1                                     # second terminal
-python3 local.py day && python3 run.py --local day2
-```
-
-`setup` makes the wallets W1 and W2 as Foundry keystores in `~/.openvaults-rehearsal` with a random password beside
-them, two API keys K1 and K2 that hold no money, and `rehearsal.env` (git-ignored, readable only by its owner). The
-scripts take every setting from that file and none from the shell or a default; they stop if one is missing, if `RPC`
-answers with another chain id, or if W1 does not own the factory.
-
-`day1`:
-
-1. Stops before anything is sent if W1 has less than 220 USDC and 0.33 HYPE. Gives W2 110 USDC and 0.05 HYPE.
-2. Sends W1 0.02 HYPE to HyperCore: big blocks cannot be switched on without its account there.
-3. Switches W1 to big blocks, runs `Deploy.s.sol` with the platform settings of `rehearsal.env`, switches back. The
-   deploy is 12 transactions, one big block a minute each, up to 7M gas. `--disable-block-gas-limit`: forge runs the
-   script on its own copy of the chain first, with the latest block's limit, a small block's 3M.
-4. Allows the markets of `contracts/script/allowlist/mainnet.json` one transaction each. Not through `Allowlist.s.sol`:
-   the factory checks every market against HyperCore's precompiles, and forge's own copy of the chain has none.
-5. Runs A1 to C1, each step once its start checks pass (it waits up to an hour for gas, the full hour or a mark gap).
-
-`day2` runs D1 and D2 at once, waits for chain time to pass C1 by a day, runs C2, C3 and `end`, then W2 sends everything to W1 and W1 to
-`<address>`. What passed is kept in `rehearsal.state.json`: `day1` or `day2` started again goes on from the first stage
-that did not pass. A stage that failed is not run again until `--retry`, which is only for once the log has been read.
-
-## 4. Steps
+## 4. Steps (the first rehearsal)
 
 When: any time; HIP-3 markets trade around the clock and each step checks mark against oracle before it starts. C2, C3 and closing come a
 day after C1.
@@ -392,3 +348,78 @@ USD); `MAX_TRACKED_SPOTS` — a buy of a 9th spot token reverts `TooMany`; an AP
   docs/PARAMETERS.md.
 - Leave the vaults open where they show something worth seeing (T1, T6); distribute and close the rest (T8 ends
   stopped by design).
+
+## 10. The harness
+
+`scripts/mainnet-run/` holds one harness for the current model (pay at fulfilment, public vaults): the 22 steps of the
+31 Dec 2026 run, with the same checks and tolerances. It needs Python 3.11+ (standard library only), Foundry on `PATH`
+and the forge artifacts (`forge build` in `contracts/`: the ABIs, event topics and error names come from there).
+
+| Path                                    | What it is                                                                                     |
+| --------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| `run.py`                                | the one entry point: `python3 run.py --help`                                                   |
+| `openvaults/settings.py`                | every setting, read once from the command line, the environment and the deployments file       |
+| `openvaults/rpc.py`, `chain.py`         | the JSON-RPC client (rate limit, retries, past-block probe), reads, the one transaction sender |
+| `openvaults/hypercore.py`               | the read precompiles and the info API, answers parsed into typed values                        |
+| `openvaults/vault.py`, `participant.py` | a vault's reads and writes; the leader, depositors and referrer acting on it                   |
+| `openvaults/rules.py`, `checks.py`      | the contract's formulas and tolerances (pure), and the checks that read the chain for them     |
+| `openvaults/dust.py`                    | the no-unsellable-dust rule (10.3)                                                             |
+| `openvaults/scenario.py`, `moves.py`    | the 22 steps, and the larger moves they are made of                                            |
+| `openvaults/record.py`, `report.py`     | the run record, `status` and `export`                                                          |
+| `openvaults/local_chain.py`             | the local chain with the HyperCore model of `contracts/test/mainnet-run/CoreModel.t.sol`       |
+| `markets.json`                          | the public market snapshot (`run.py markets`)                                                  |
+| `tests/`                                | unit tests (`python3 -m unittest discover -s tests`), a redacted copy of the 31 Dec record     |
+
+### 10.1 Commands
+
+Run everything in `scripts/mainnet-run`:
+
+```sh
+python3 run.py markets                       # public market data into markets.json (no keys, no money)
+python3 run.py setup --leader NAME           # D1, D2 and R as keystores, the run file, the budget; prints what W1 needs
+python3 run.py budget                        # the money table alone
+python3 run.py run --leader NAME             # every step, resumable: a step that passed is skipped
+python3 run.py run --leader NAME --retry     # runs the step that failed again; only once the log has been read
+python3 run.py step dust stopA --leader NAME # the steps named, passed before or not
+python3 run.py status [--balances]           # what passed, from the run record (the balances from the chain)
+python3 run.py export ~/private/runs/2027-01-02.md   # the record as Markdown, without wallet addresses
+```
+
+Options: `--leader NAME` (a keystore of `~/.foundry/keystores` or a path; or `LEADER_KEYSTORE`), `--password-file
+PATH` (else the password is asked once), `--skip MARKET[,MARKET]`, `--lock-token PAIR` (the pair that holds vault B's
+cash), `--rpc URL`, `--deployment PATH` (or `OPENVAULTS_DEPLOYMENT`; default `contracts/deployments/999.json`), `--run
+FILE` (a record in `runs/` or a path). D1, D2 and R are keystores in `~/.openvaults-run` (`OPENVAULTS_RUN_HOME`).
+
+**The run without money**, on a local chain (anvil, the HyperCore model, the real `Deploy.s.sol`; `forge build` first):
+
+```sh
+python3 run.py local start                   # first terminal, wait for "ready"
+python3 run.py run --local                   # second terminal
+python3 run.py local depth 159 3             # the model fills at most 3 lots of perp 159 per order
+python3 run.py local spread 159 30           # the book of perp 159 sits 30 bps either side of its mid
+```
+
+### 10.2 Privacy
+
+The repository is public. The run record (`runs/*.json`), the log (`run.log`) and any `*.out` hold wallet addresses,
+the leader's included, and are git-ignored; keep them on the machine that ran the run. `export PATH` writes the Markdown
+record with the wallets named by role (W1, D1, D2, R) and any other address but the vaults' and the factory's hidden;
+the records are kept in a private repository.
+
+### 10.3 No unsellable dust
+
+A spot buy's fee is taken in the bought token and HyperCore sizes orders in whole lots, so a balance keeps a remainder
+under one lot that no order can sell, and whole lots under 10 USD cannot be sold at all. The 31 Dec run left about
+6.7 USD that way in its two stopped vaults (one lot of XMR2 was about 4 USD, of HTAO 1.6). The harness therefore:
+
+- trades only spot tokens whose one lot is worth under 0.05 USD at the live price (the market loops note the others as
+  not traded; at the 31 Dec prices: HSEI, HXMR, ONEAR, UENA in vault A, UMON, UPUMP, UXPL in vault B);
+- sizes a spot buy so that the whole lots left after an in-token fee of up to 20 bps still make the intended sale;
+- sends each vault exactly the factory's `minCoreGas` of HYPE for HyperCore gas, and never trades the HYPE pair (bought,
+  that HYPE would join the NAV and its whole lots under 10 USD could not be sold);
+- sells every spot token back (buying a remainder of whole lots up to a saleable size first) at the start of each stop
+  step, and stops the run before `triggerEmergency` if any spot balance would still leave 0.05 USD or more;
+- checks after the distribution that the dust left is under one lot of each token the vault traded.
+
+Vault B's lock token (the spot balance that makes withdrawals short of cash) is the first of USOL, UBTC and UETH that
+passes the rule, else the first of vault B's test tokens; `--lock-token PAIR` chooses it.
