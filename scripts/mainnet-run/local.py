@@ -14,7 +14,7 @@ import json, os, shutil, signal, subprocess, sys, tempfile, threading, time, url
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-CONTRACTS = os.environ.get("CONTRACTS", os.path.join(HERE, "../../../contracts"))
+CONTRACTS = os.environ.get("CONTRACTS", os.path.join(HERE, "../../contracts"))
 OUT = os.path.join(CONTRACTS, os.environ.get("FOUNDRY_OUT", "out"))
 RPC, INFO = "http://127.0.0.1:8599", "http://127.0.0.1:8598"
 MODEL = "0x00000000000000000000000000000000c0dEc0DE"

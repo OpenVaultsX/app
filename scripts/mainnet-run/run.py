@@ -6,7 +6,7 @@
   python3 run.py day1             W1 funds W2, deploys the platform and the allowlist, then parts A, B and C1
   python3 run.py day2 [ADDRESS]   a day after C1: C2, C3 and closing; W2 sends everything to W1, then W1 to ADDRESS
   python3 run.py status           what is done, the balances
-  python3 run.py production       the real platform from deploy/mainnet.env: OWNER (the multisig) owns it, W1 only pays
+  python3 run.py production       the real platform from contracts/deploy.env: OWNER (the multisig) owns it, W1 only pays
                                   the gas; then allowlist.safe.json for the multisig to sign
   --local                         against local.py: no setup and no deploy, local.py does them
   --retry                         runs again the step that failed. Only once the log has been read: some of its
@@ -18,7 +18,7 @@ go on from the first one that did not. Everything printed also goes to rehearsal
 import json, os, re, secrets, shutil, subprocess, sys, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-CONTRACTS = os.path.normpath(os.path.join(HERE, "../../../contracts"))
+CONTRACTS = os.path.normpath(os.path.join(HERE, "../../contracts"))
 LOCAL = "--local" in sys.argv
 SETTINGS = os.path.join(HERE, "local.env" if LOCAL else "rehearsal.env")
 STATE_FILE = os.path.join(HERE, "local.state.json" if LOCAL else "rehearsal.state.json")
@@ -109,7 +109,7 @@ BUILDER_MAX_FEE_RATE=50
 """
     with open(os.open(SETTINGS, os.O_WRONLY | os.O_CREAT, 0o600), "w") as f:
         f.write(text)
-    web = os.path.join(HERE, "../..")
+    web = os.path.join(HERE, "../../web")  # keys.mjs loads its packages from web/node_modules
     if not os.path.isdir(os.path.join(web, "node_modules")) and run(["npm", "install"], cwd=web).returncode:
         sys.exit("npm install failed")
     if run(["forge", "build"], cwd=CONTRACTS).returncode:
@@ -357,7 +357,7 @@ def tools():
 
 # ---------------------------------------------------------------- production
 
-PRODUCTION = os.path.normpath(os.path.join(HERE, "../../../deploy/mainnet.env"))
+PRODUCTION = os.path.join(CONTRACTS, "deploy.env")
 PLATFORM = ("OWNER", "CREATION_FEE", "MIN_CORE_GAS", "PLATFORM_ENTRY_FEE_PPM", "PLATFORM_TRADE_FEE_BPS", "PLATFORM_FEE_SHARE_BPS", "ACCOUNT_ENTRY_FEE_BPS",
             "BUILDER", "BUILDER_MAX_FEE_RATE", "REFERRAL_CREATION_SHARE_BPS", "REFERRAL_ENTRY_SHARE_BPS",
             "REFERRAL_PERF_SHARE_BPS", "REFERRAL_TRADE_SHARE_BPS", "REFERRAL_DURATION_DAYS", "REFEREE_DISCOUNT_DAYS")
@@ -365,9 +365,11 @@ PRODUCTION_GAS = HYPE // 20  # what W1 needs for the deploy on big blocks, with 
 
 
 def production():
-    """The platform for real: Deploy.s.sol with deploy/mainnet.env, from a fresh clone of main. W1 pays the gas and owns
+    """The platform for real: Deploy.s.sol with contracts/deploy.env, from a fresh clone of main. W1 pays the gas and owns
     nothing; OWNER (the multisig) owns every contract from its constructor. Each contract goes to Sourcify. Then the
     allowlist is written as one batch for the multisig to sign (allowlist.safe.json)."""
+    if not os.path.exists(PRODUCTION):
+        sys.exit(f"{PRODUCTION} is missing: copy contracts/deploy.env.example there and fill it in")
     values = {}
     for line in open(PRODUCTION):
         if line[:1].isalpha():

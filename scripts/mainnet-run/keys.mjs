@@ -1,5 +1,5 @@
-// What vault B's API keys do in the rehearsal (docs/MAINNET_RUN.md), and the big-block switch of the deployer. Lives
-// under web/: it needs web/node_modules.  KEY=0x<private key> node keys.mjs <command>
+// What vault B's API keys do in the rehearsal (docs/MAINNET_RUN.md), and the big-block switch of the deployer. Its
+// packages come from web/node_modules (run.py setup installs them).  KEY=0x<private key> node keys.mjs <command>
 //
 //   bigblocks on|off               signed by W1: its transactions go to big (30M gas) or small blocks
 //   leverage 159 1                 cross leverage of a perp
@@ -10,8 +10,14 @@
 //   steal 0x<W2> 1                 tries agentSendAsset to W2, withdraw3 and usdSend: all must fail and the vault must
 //                                  not change. Only the first is signed for the vault; the other two are user-signed,
 //                                  HyperCore reads them as the key's own account
-import { ApiRequestError, ExchangeClient, HttpTransport } from '@nktkas/hyperliquid';
-import { privateKeyToAccount } from 'viem/accounts';
+import { createRequire } from 'node:module';
+import { pathToFileURL } from 'node:url';
+
+// Node looks for packages next to this file only, so they are resolved from web/ by hand.
+const web = createRequire(new URL('../../web/package.json', import.meta.url));
+const load = (name) => import(pathToFileURL(web.resolve(name)).href);
+const { ApiRequestError, ExchangeClient, HttpTransport } = await load('@nktkas/hyperliquid');
+const { privateKeyToAccount } = await load('viem/accounts');
 
 const USDC = 'USDC:0x6d1e7cde53ba9467b783cb7c530ce054';
 const dexName = (name) => (name === 'main' ? '' : name);

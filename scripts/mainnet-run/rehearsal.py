@@ -109,7 +109,7 @@ def rpc(method, *params):
 def reason(error):
     """The name of a contract's own error, looked up in the compiled ABIs."""
     data = str(error.get("data") or "")
-    folder = os.path.join(HERE, "../../../contracts/out")
+    folder = os.path.join(HERE, "../../contracts/out")
     names = set()
     for contract in ("OpenVault", "OpenVaultOps", "OpenVaultQueue", "OpenVaultStop", "OpenVaultHolders", "ReferralRouter", "VaultFactory", "VaultAccount", "VaultAccountFactory"):
         path = f"{folder}/{contract}.sol/{contract}.json"
