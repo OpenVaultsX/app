@@ -10,7 +10,7 @@ import {Script, console} from "forge-std/Script.sol";
 ///           SAFE=0x… ALLOWLIST=script/allowlist/mainnet.json FACTORY=0x… forge script script/SafeBatch.s.sol
 ///         FACTORY unset: the factory of deployments/<CHAIN_ID>.json. FACTORY=placeholder: a template whose `to` is
 ///         the placeholder below, which the Transaction Builder refuses on import (nothing is sent to a wrong
-///         address); script/safe/allowlist-mainnet.template.json is this output.
+///         address).
 ///
 ///         Output: deployments/safe/<chainId>-allowlist.json. No RPC is needed; nothing is sent.
 /// @dev The batches set `contractMethod` and `contractInputsValues` (the format the Transaction Builder exports), so
