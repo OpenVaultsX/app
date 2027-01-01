@@ -1,6 +1,6 @@
 # TypeScript / Next.js — Code Style (OpenVaults web)
 
-> Inherits `../../docs/codestyle/README.md`. Adds the TypeScript and Next.js rules.
+> Inherits the engineering rules in `../../CONTRIBUTING.md`. Adds the TypeScript and Next.js rules.
 
 ## Lint & format
 

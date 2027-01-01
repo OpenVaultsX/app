@@ -4,8 +4,10 @@ OpenVaults web app (Next.js App Router, React 19, TypeScript, wagmi/viem, @nktka
 
 ## Read first
 
-- **`docs/CODESTYLE.md`** — this package's patterns.
-- **`../ARCHITECTURE.md`** — what the contracts do and who can call what.
+- **`docs/CODESTYLE.md`**: this package's patterns. **`../CONTRIBUTING.md`**, "Engineering rules": the rules both
+  packages follow.
+- **`../ARCHITECTURE.md`**: what the contracts do and who can call what. **`docs/APP_MAP.md`**: where each figure on
+  the site comes from.
 
 ## Essentials
 
