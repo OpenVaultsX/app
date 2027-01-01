@@ -3892,9 +3892,11 @@
       "calc": {
         "title": "What a code brings you",
         "reading": "Reading the platform's terms…",
-        "depositors": "Depositors you bring",
+        "example": "Example: an account with {followers} followers",
+        "followers": "Followers",
+        "rate": "Who deposit",
+        "depositors": "{count} depositors you bring",
         "leaders": "Leaders you bring (public vaults)",
-        "count": "Depositors",
         "deposit": "Each one deposits",
         "return": "Their vaults make, a year",
         "fee": "Those vaults' performance fee",
@@ -3917,7 +3919,8 @@
           "usdc": "USDC"
         },
         "inHype": "{amount} HYPE",
-        "total": "Over {duration}",
+        "total": "over {duration}",
+        "perYear": "a year",
         "chartStart": "Day 1",
         "chartEnd": "Binding ends, {duration}",
         "performanceHow": "{share} × {platform} × {fee} fee on {profit} profit",

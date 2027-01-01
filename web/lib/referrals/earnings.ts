@@ -30,7 +30,10 @@ export type ReferralTerms = {
 
 /** The example the calculator works out: whom the code brings and what they do. */
 export type ReferralCase = {
-  depositors: number;
+  /** The code owner's audience: followers, and the percent of them who deposit. The depositors are counted from
+   *  these two only (depositorsOf); there is no separate count to edit, so the two can never disagree. */
+  followers: number;
+  depositRatePct: number;
   /** Each depositor's deposit, USD, made when they come. */
   depositUsd: number;
   /** What their vaults make in a year, percent of the deposit. */
@@ -59,6 +62,8 @@ export const MONTH_SECONDS = (365 * DAY) / 12;
 export type ReferralEarnings = {
   /** How many months the binding lasts: what the figures are counted over. */
   months: number;
+  /** The depositors the audience gives (depositorsOf). */
+  depositors: number;
   /** What each fee kind brings over the binding, USD. The creation fee's part is 0 while HYPE has no price. */
   byKind: Record<FeeKind, number>;
   /** The sum, USD, without the creation fee's part while HYPE has no price. */
@@ -83,6 +88,13 @@ export type ReferralEarnings = {
 
 const share = (bps: number) => bps / BPS;
 
+/** The depositors an audience gives: followers × the percent who deposit, in whole people; 0 for a negative or a
+ *  half-typed (NaN) input. */
+export function depositorsOf(example: Pick<ReferralCase, 'followers' | 'depositRatePct'>): number {
+  const people = Math.round((example.followers * example.depositRatePct) / 100);
+  return Number.isFinite(people) && example.followers > 0 && example.depositRatePct > 0 ? people : 0;
+}
+
 /**
  * What the code's owner is paid over one binding, counted as if everyone came on its first day: depositors withdraw
  * before it ends (the performance fee is paid then; the referrer's part only while the binding lasts), leaders trade
@@ -92,7 +104,7 @@ const share = (bps: number) => bps / BPS;
 export function referralEarnings(terms: ReferralTerms, example: ReferralCase): ReferralEarnings {
   const months = terms.durationSeconds / MONTH_SECONDS;
   const years = months / 12;
-  const people = Math.max(0, example.depositors);
+  const people = depositorsOf(example);
   const money = people * Math.max(0, example.depositUsd);
 
   const profit = Math.max(0, (money * example.returnPct * years) / 100);
@@ -116,6 +128,7 @@ export function referralEarnings(terms: ReferralTerms, example: ReferralCase): R
   const byKind = { performance, trading, creation, entry };
   return {
     months,
+    depositors: people,
     byKind,
     total: performance + trading + creation + entry,
     creationHype,
@@ -138,13 +151,16 @@ export function earnedBy(earnings: ReferralEarnings, month: number): Record<FeeK
   };
 }
 
-/** The example the calculator starts from. */
+/** The example the calculator starts from: an account with 300,000 followers, 0.5% of whom deposit $2,000 each
+ *  (1,500 depositors), and 50 leaders whose vaults each place $20,000,000 of market orders a month. An example to
+ *  change, not a forecast: the page labels it so. */
 export const EXAMPLE_CASE: Omit<ReferralCase, 'hypeUsd'> = {
-  depositors: 10,
-  depositUsd: 10_000,
-  returnPct: 20,
+  followers: 300_000,
+  depositRatePct: 0.5,
+  depositUsd: 2_000,
+  returnPct: 40,
   performanceFeePct: 20,
-  leaders: 1,
-  monthlyVolumeUsd: 1_000_000,
+  leaders: 50,
+  monthlyVolumeUsd: 20_000_000,
   leaderSharePct: 20,
 };

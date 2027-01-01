@@ -1,11 +1,23 @@
 @use '@/styles/variables';
 @use '@/styles/mixins';
 
-// The app's content width (AppShell .content), as Discover and Portfolio have it.
+// The app's content width (AppShell .content), as Discover and Portfolio have it. On a wide screen one's own code
+// at the left and the calculator at the right; the credits under both, full width. One under the other below that,
+// the code first.
 .page {
   display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  align-items: start;
   gap: variables.$space4;
   min-width: 0;
+
+  @include mixins.tablet {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.wide {
+  grid-column: 1 / -1;
 }
 
 // A line of plain text in a card: a state, an answer.
@@ -61,14 +73,19 @@
   }
 }
 
-// The code and its link at the left, what it earned at the right as long as both fit.
+// The card is measured by its own width, not the screen's: it is a column beside the calculator on a wide screen.
+.ownCard {
+  container-type: inline-size;
+}
+
+// The code and its link, what it earned under them; side by side when the card is wide enough for both.
 .own {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(240px, 320px);
+  grid-template-columns: minmax(0, 1fr);
   gap: variables.$space4 variables.$space6;
 
-  @media (max-width: 899px) {
-    grid-template-columns: minmax(0, 1fr);
+  @container (min-width: 640px) {
+    grid-template-columns: minmax(0, 1fr) minmax(240px, 320px);
   }
 }
 
@@ -216,17 +233,43 @@
   }
 }
 
-// The rows at the left, what they come to and the months at the right; one under the other on a narrow screen.
+// What the example comes to, first in the card: the sum and the word for its span, the note under it.
+.headline {
+  color: variables.$textMuted;
+  font-size: variables.$textSizeS;
+
+  p {
+    margin: 0;
+  }
+
+  .figure {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0 variables.$space2;
+    color: variables.$positive;
+    font-family: var(--app-mono);
+    font-size: variables.$textSize2XL;
+    font-weight: variables.$weightMedium;
+    letter-spacing: -0.04em;
+    line-height: 1.2;
+    overflow-wrap: anywhere;
+
+    span {
+      color: variables.$text;
+      font-family: variables.$fontSans;
+      font-size: variables.$textSizeM;
+      letter-spacing: 0;
+    }
+  }
+}
+
+// A row per fee kind, then the months in dots under them.
 .result {
   display: grid;
-  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
-  gap: variables.$space4 variables.$space6;
+  gap: variables.$space3;
   padding-top: variables.$space3;
   border-top: 1px solid var(--app-line2);
-
-  @media (max-width: 899px) {
-    grid-template-columns: minmax(0, 1fr);
-  }
 }
 
 // A row per fee kind: its name, what it reaches the referrer as, its working in a small line; the figure at the right.
@@ -289,34 +332,6 @@
   flex-wrap: wrap;
   align-items: center;
   gap: variables.$space2;
-}
-
-.sum {
-  min-width: 0;
-  color: variables.$textMuted;
-  font-size: variables.$textSizeS;
-
-  h3 {
-    margin: 0;
-    color: variables.$text;
-    font-size: variables.$textSizeM;
-    font-weight: variables.$weightMedium;
-  }
-
-  p {
-    margin: 0;
-  }
-}
-
-.sum .figure {
-  margin: variables.$space1 0;
-  color: variables.$positive;
-  font-family: var(--app-mono);
-  font-size: variables.$textSize2XL;
-  font-weight: variables.$weightMedium;
-  letter-spacing: -0.04em;
-  line-height: 1.2;
-  overflow-wrap: anywhere;
 }
 
 // The months in dots (ui/DotBar/DotColumns), the scale's figures over them at the left, the ends named under them.

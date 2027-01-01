@@ -7,6 +7,7 @@ import { useMarketStats } from '@/lib/hooks/useMarketData';
 import {
   EXAMPLE_CASE,
   FEE_KINDS,
+  MONTH_SECONDS,
   referralEarnings,
   type FeeKind,
   type ReferralCase,
@@ -41,8 +42,9 @@ type Props = {
 
 /**
  * What a code would bring its owner over one binding, for an example of their choice (lib/referrals/earnings): the
- * inputs on sliders (ui/Range), a row per fee kind with its working, the sum, and the months in dots. Every rate is
- * the contracts' own, listed under the table.
+ * sum first, then the inputs on sliders (ui/Range), a row per fee kind with its working, and the months in dots.
+ * Every rate is the contracts' own, read live and listed under the table. The depositors are counted from the
+ * audience (followers × the percent who deposit); there is no count of them to edit apart from those two.
  */
 const EarningsCalculator: React.FC<Props> = ({ terms }) => {
   const t = useTranslations('Referrals');
@@ -58,6 +60,8 @@ const EarningsCalculator: React.FC<Props> = ({ terms }) => {
   const earnings = referralEarnings(terms, { ...example, hypeUsd });
   const { steps } = earnings;
   const duration = formatDuration(terms.durationSeconds);
+  // The sum reads "a year" when the binding is one (365 days, the mainnet term); otherwise it names the binding.
+  const yearly = terms.durationSeconds === 12 * MONTH_SECONDS;
   const hype = (amount: number) => formatCoinAmount(amount, 4);
   const how: Record<FeeKind, string> = {
     performance:
@@ -93,7 +97,7 @@ const EarningsCalculator: React.FC<Props> = ({ terms }) => {
       : t('calc.entryHow', {
           share: formatBps(terms.entryShareBps),
           rate: formatPpm(terms.platformEntryFeePpm),
-          money: formatWholeUsd(example.depositors * example.depositUsd),
+          money: formatWholeUsd(earnings.depositors * example.depositUsd),
         }),
   };
   // The parameters as a table: one line for the four shares when they are the same, as they are set now.
@@ -121,18 +125,40 @@ const EarningsCalculator: React.FC<Props> = ({ terms }) => {
 
   return (
     <div className={styles.calculator}>
+      <div className={styles.headline}>
+        <p
+          className={styles.figure}
+          aria-live="polite"
+        >
+          {formatWholeUsd(earnings.total)}
+          <span>{yearly ? t('calc.perYear') : t('calc.total', { duration })}</span>
+        </p>
+        <p>{t('calc.totalNote')}</p>
+      </div>
+
       <div className={styles.inputs}>
         <fieldset>
-          <legend>{t('calc.depositors')}</legend>
+          <legend>{t('calc.example', { followers: formatCoinAmount(example.followers || 0, 0) })}</legend>
           <RangeField
-            label={t('calc.count')}
-            value={example.depositors}
-            onChange={(depositors) => set({ depositors })}
+            label={t('calc.followers')}
+            value={example.followers}
+            onChange={(followers) => set({ followers })}
             min={0}
-            max={100}
-            step={1}
+            max={5_000_000}
+            step={1_000}
             unit=""
           />
+          <RangeField
+            label={t('calc.rate')}
+            value={example.depositRatePct}
+            onChange={(depositRatePct) => set({ depositRatePct })}
+            min={0}
+            max={5}
+            step={0.1}
+          />
+        </fieldset>
+        <fieldset>
+          <legend>{t('calc.depositors', { count: formatCoinAmount(earnings.depositors, 0) })}</legend>
           <RangeField
             label={t('calc.deposit')}
             value={example.depositUsd}
@@ -167,7 +193,7 @@ const EarningsCalculator: React.FC<Props> = ({ terms }) => {
             value={example.leaders}
             onChange={(leaders) => set({ leaders })}
             min={0}
-            max={20}
+            max={200}
             step={1}
             unit=""
           />
@@ -176,8 +202,8 @@ const EarningsCalculator: React.FC<Props> = ({ terms }) => {
             value={example.monthlyVolumeUsd}
             onChange={(monthlyVolumeUsd) => set({ monthlyVolumeUsd })}
             min={0}
-            max={10_000_000}
-            step={50_000}
+            max={100_000_000}
+            step={500_000}
             unit=""
             format={formatWholeUsd}
           />
@@ -229,21 +255,11 @@ const EarningsCalculator: React.FC<Props> = ({ terms }) => {
             ))}
           </tbody>
         </table>
-        <div className={styles.sum}>
-          <h3>{t('calc.total', { duration })}</h3>
-          <p
-            className={styles.figure}
-            aria-live="polite"
-          >
-            {formatUsdValue(earnings.total)}
-          </p>
-          <p>{t('calc.totalNote')}</p>
-          <EarningsChart
-            earnings={earnings}
-            startText={t('calc.chartStart')}
-            endText={t('calc.chartEnd', { duration })}
-          />
-        </div>
+        <EarningsChart
+          earnings={earnings}
+          startText={t('calc.chartStart')}
+          endText={t('calc.chartEnd', { duration })}
+        />
       </div>
 
       <dl className={styles.params}>

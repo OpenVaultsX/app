@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { earnedBy, EXAMPLE_CASE, MONTH_SECONDS, referralEarnings, type ReferralTerms } from './earnings';
+import { depositorsOf, earnedBy, EXAMPLE_CASE, MONTH_SECONDS, referralEarnings, type ReferralTerms } from './earnings';
 
 /** The terms of deploy/mainnet.env.example: 25% shares, 0.01% entry fee, 5% platform part, 0.01% trade fee. */
 const TERMS: ReferralTerms = {
@@ -16,12 +16,39 @@ const TERMS: ReferralTerms = {
   discountSeconds: 30 * 86_400,
 };
 
+describe('depositorsOf', () => {
+  it('counts followers × the percent who deposit, in whole people', () => {
+    expect(depositorsOf({ followers: 300_000, depositRatePct: 0.5 })).toBe(1_500);
+    expect(depositorsOf({ followers: 1_001, depositRatePct: 0.1 })).toBe(1);
+    expect(depositorsOf({ followers: -5, depositRatePct: 1 })).toBe(0);
+    expect(depositorsOf({ followers: 1_000, depositRatePct: -1 })).toBe(0);
+  });
+});
+
+describe('the starting example with the mainnet terms', () => {
+  it('gives about $3,000 of performance fee and $60,000 of trading fee over the 365-day binding', () => {
+    const e = referralEarnings(TERMS, { ...EXAMPLE_CASE, hypeUsd: 30 });
+    // 300,000 followers × 0.5% = 1,500 depositors × $2,000 = $3,000,000 at 40%: $1,200,000 profit; 20% fee
+    // $240,000; the platform's 5% $12,000; the referrer's 25% $3,000.
+    expect(e.depositors).toBe(1_500);
+    expect(e.steps.profit).toBeCloseTo(1_200_000, 6);
+    expect(e.byKind.performance).toBeCloseTo(3_000, 6);
+    // 50 leaders × $20,000,000 × 0.01% × 20% own part = $400 a month each; 25% of it over 12 months: $60,000.
+    expect(e.steps.monthlyTradeFee).toBeCloseTo(400, 9);
+    expect(e.byKind.trading).toBeCloseTo(60_000, 6);
+    // 50 × 0.0015 HYPE × 25% = 0.01875 HYPE; no entry fee in the 30-day holiday.
+    expect(e.creationHype).toBeCloseTo(0.01875, 12);
+    expect(e.byKind.entry).toBe(0);
+    expect(e.total).toBeCloseTo(63_000 + 0.01875 * 30, 6);
+  });
+});
+
 describe('referralEarnings', () => {
   it('counts the depositors’ performance fee: profit, the leader’s fee, the platform’s part, the referrer’s share', () => {
     const e = referralEarnings(TERMS, { ...EXAMPLE_CASE, hypeUsd: 30 });
-    // 10 × $10,000 at 20% a year over a 365-day binding: twelve months.
+    // 1,500 × $2,000 at 40% a year over a 365-day binding: twelve months.
     expect(e.months).toBeCloseTo(12, 9);
-    const profit = 100_000 * 0.2;
+    const profit = 3_000_000 * 0.4;
     expect(e.steps.profit).toBeCloseTo(profit, 6);
     expect(e.steps.performanceFee).toBeCloseTo(profit * 0.2, 6);
     expect(e.steps.platformPerf).toBeCloseTo(profit * 0.2 * 0.05, 6);
@@ -36,9 +63,9 @@ describe('referralEarnings', () => {
 
   it('counts the trading fee on the leader’s share of each month’s orders, every month of the binding', () => {
     const e = referralEarnings(TERMS, { ...EXAMPLE_CASE, hypeUsd: 30 });
-    // $1,000,000 × 0.01% × 20% leader share = $20 a month; 25% of it over 12 months (365 days).
-    expect(e.steps.monthlyTradeFee).toBeCloseTo(20, 9);
-    expect(e.byKind.trading).toBeCloseTo(20 * 0.25 * 12, 6);
+    // $20,000,000 × 0.01% × 20% leader share = $400 a month; 25% of it over 12 months (365 days), 50 leaders.
+    expect(e.steps.monthlyTradeFee).toBeCloseTo(400, 9);
+    expect(e.byKind.trading).toBeCloseTo(50 * 400 * 0.25 * 12, 6);
     expect(MONTH_SECONDS * 12).toBe(365 * 86_400);
   });
 
@@ -59,15 +86,15 @@ describe('referralEarnings', () => {
     const e = referralEarnings(TERMS, { ...EXAMPLE_CASE, hypeUsd: 30 });
     expect(e.steps.holiday).toBe(true);
     expect(e.byKind.entry).toBe(0);
-    // $10,000 × 0.01% = $1; 25% of it.
-    expect(e.steps.laterDepositFee).toBeCloseTo(1, 9);
-    expect(e.steps.laterDepositPart).toBeCloseTo(0.25, 9);
+    // $2,000 × 0.01% = $0.20; 25% of it.
+    expect(e.steps.laterDepositFee).toBeCloseTo(0.2, 9);
+    expect(e.steps.laterDepositPart).toBeCloseTo(0.05, 9);
   });
 
   it('shares the entry fee on every first deposit when there is no holiday', () => {
     const e = referralEarnings({ ...TERMS, discountSeconds: 0 }, { ...EXAMPLE_CASE, hypeUsd: 30 });
     expect(e.steps.holiday).toBe(false);
-    expect(e.byKind.entry).toBeCloseTo(10 * 0.25, 9);
+    expect(e.byKind.entry).toBeCloseTo(1_500 * 0.05, 9);
   });
 
   it('follows the binding: a shorter one earns for fewer months', () => {
@@ -84,7 +111,8 @@ describe('referralEarnings', () => {
 
   it('never goes negative on odd input', () => {
     const e = referralEarnings(TERMS, {
-      depositors: -3,
+      followers: -3,
+      depositRatePct: 1,
       depositUsd: -100,
       returnPct: 20,
       performanceFeePct: 20,
