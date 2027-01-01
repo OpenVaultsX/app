@@ -38,7 +38,7 @@ export function walletCoversTopUp(walletHype: bigint | undefined, topUp: bigint)
   return walletHype > topUp;
 }
 
-export type GasFinish = 'stopped' | 'funded' | 'done';
+type GasFinish = 'stopped' | 'funded' | 'done';
 
 /**
  * Adds HYPE to the vault's HyperCore gas, then, once that transaction is confirmed, processes withdrawal `id`

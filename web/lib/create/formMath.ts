@@ -87,7 +87,7 @@ export const coreGasWei = (gasHype: number, minCoreGas: bigint | undefined) => {
   return minCoreGas !== undefined && minCoreGas > wanted ? minCoreGas : wanted;
 };
 
-export function parseEtherSafe(value: number): bigint {
+function parseEtherSafe(value: number): bigint {
   return Number.isFinite(value) && value >= 0 ? parseEther(value.toString()) : 0n;
 }
 

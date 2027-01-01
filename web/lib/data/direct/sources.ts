@@ -63,7 +63,7 @@ function ourHolders(history: VaultHistory, ref: VaultRef): { row: HolderResult; 
     .sort((a, b) => rank[a.role] - rank[b.role] || b.row.value - a.row.value);
 }
 
-export const rowOfHolder = (r: HolderResult, role: DepositorRow['role'] = 'depositor'): DepositorRow => ({
+const rowOfHolder = (r: HolderResult, role: DepositorRow['role'] = 'depositor'): DepositorRow => ({
   account: r.account,
   role,
   since: r.since || null,
@@ -77,7 +77,7 @@ export const rowOfHolder = (r: HolderResult, role: DepositorRow['role'] = 'depos
 });
 
 /** Hyperliquid's follower list as rows: equity and all-time PnL only (it does not give what each one put in). */
-export function rowsOfFollowers(followers: HyperliquidVault['followers']): DepositorRow[] {
+function rowsOfFollowers(followers: HyperliquidVault['followers']): DepositorRow[] {
   return followers.map((f) => ({
     account: f.user as Address,
     role: f.user === 'Leader' ? 'leader' : 'depositor',
@@ -100,7 +100,7 @@ export function flowsOf(activity: readonly ActivityItem[], now: number): VaultRe
 
 /** One of our vaults' record from its event log: depositors and flows exactly; no exact price line (the 24 samples
  *  are not a record) and no money map. */
-export function ourRecord(history: VaultHistory, ref: VaultRef, now: number): VaultRecord {
+function ourRecord(history: VaultHistory, ref: VaultRef, now: number): VaultRecord {
   const all = ourHolders(history, ref);
   const holders = all?.filter((h) => h.role === 'depositor' && h.row.shares > 1e-9).map((h) => h.row) ?? null;
   const figures = holders ? depositorFigures(holders) : null;
@@ -122,7 +122,7 @@ export function ourRecord(history: VaultHistory, ref: VaultRef, now: number): Va
 }
 
 /** A native vault's record from vaultDetails: the PnL index and the follower figures (capped at 100). */
-export function hyperliquidRecord(vault: HyperliquidVault, ref: VaultRef, now: number): VaultRecord {
+function hyperliquidRecord(vault: HyperliquidVault, ref: VaultRef, now: number): VaultRecord {
   const f = vault.figures;
   return {
     address: ref.address,

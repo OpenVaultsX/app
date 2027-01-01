@@ -7,7 +7,7 @@ import { getInfoClient } from '@/lib/hyperliquid/clients';
 import { hyperliquidDetailFigures, type HyperliquidDetailFigures } from '@/lib/vaults/adapters/hyperliquid';
 
 /** What the vault list shows about a native Hyperliquid vault beyond the stats file (the adapter's figures). */
-export type VaultFacts = HyperliquidDetailFigures;
+type VaultFacts = HyperliquidDetailFigures;
 // vaultDetails weighs 20 of the 1200 per minute Hyperliquid allows an IP; 40 a minute leaves room for the rest of the app.
 const MAX_CONCURRENT = 4;
 const MAX_PER_MINUTE = 40;

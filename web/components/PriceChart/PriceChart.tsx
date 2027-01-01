@@ -31,9 +31,9 @@ import styles from './PriceChart.module.scss';
 import { formatDuration, formatSignedUsd, NUMBER_LOCALE } from '@/lib/utils/format';
 
 /** The vault's position in this market, drawn as its entry and liquidation lines. */
-export type ChartPosition = { size: number; entryPx: number; unrealizedPnl: number; liquidationPx: number | null };
+type ChartPosition = { size: number; entryPx: number; unrealizedPnl: number; liquidationPx: number | null };
 /** A resting order in this market, drawn as a dashed line at its price (a trigger order at its trigger price). */
-export type ChartOrder = {
+type ChartOrder = {
   px: number;
   sz: number;
   isBuy: boolean;

@@ -9,7 +9,7 @@ const RETRY_DELAY_MS = 5000;
 
 /** What setting the referral code came to: applied, or the reason it was not (Hyperliquid's own message when it
  *  refused). Never thrown: the caller shows it. */
-export type ReferralResult = { ok: true } | { ok: false; reason: string };
+type ReferralResult = { ok: true } | { ok: false; reason: string };
 
 const reasonOf = (error: unknown) => (error instanceof Error ? error.message : String(error));
 

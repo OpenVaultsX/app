@@ -3,7 +3,7 @@
 import { useSyncExternalStore } from 'react';
 
 /** One transaction the site is walking the user through, shown in the corner until done. */
-export type TxToast = {
+type TxToast = {
   id: number;
   title: string;
   note?: string;

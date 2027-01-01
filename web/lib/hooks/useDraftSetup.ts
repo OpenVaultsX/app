@@ -35,7 +35,7 @@ const SEED_POLL_MS = 2_000;
 const BUNDLE_TIMEOUT_MS = 5 * 60_000;
 
 /** Where the setup of a draft is: a batch of the plan (its place in `batches`) or the start. */
-export type DraftAt = { step: 'markets'; batch: number } | { step: 'start' };
+type DraftAt = { step: 'markets'; batch: number } | { step: 'start' };
 
 /** What it waits for: the chain reads before anything is asked, the wallet, the block, or the seed on Hyperliquid
  *  (the start waits for it). */

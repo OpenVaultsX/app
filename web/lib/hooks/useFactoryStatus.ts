@@ -6,7 +6,7 @@ import { chain, deployment } from '@/lib/config/network';
 import { VaultFactory } from '@/lib/contracts';
 
 /** What the current VaultFactory says about itself, for the site's maintenance notice. */
-export type FactoryStatus = {
+type FactoryStatus = {
   /** `creationPaused()`: the platform Safe has paused vault creation. Existing vaults are unaffected. */
   creationPaused: boolean;
 };

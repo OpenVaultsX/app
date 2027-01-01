@@ -13,10 +13,10 @@ import { useTermsAcceptance } from '@/lib/hooks/useTermsAcceptance';
 import { txFlow, txToasts } from '@/lib/txStatus';
 import { formatUsd } from '@/lib/utils/format';
 
-export type TxStatus = 'idle' | 'pending' | 'success' | 'error';
+type TxStatus = 'idle' | 'pending' | 'success' | 'error';
 
 /** What the corner status says while the transaction goes through. */
-export type TxLabel = { title: string; note?: string };
+type TxLabel = { title: string; note?: string };
 
 /** EIP-1193 4100: the site looks connected (restored from the last visit) but the wallet no longer authorizes it. */
 const isUnauthorized = (cause: unknown) =>

@@ -13,7 +13,7 @@ import { isMainPerpAsset } from '@/lib/types/market';
 /** CoreRecovery kinds (OpenVault.recover). */
 export const RECOVER = { coreVault: 0, perpDex: 1, stake: 2, subAccount: 3, lend: 4, accountMode: 5 } as const;
 
-export type OutsideKind = 'sub' | 'coreVault' | 'stake' | 'delegated' | 'lend' | 'dex' | 'mode' | 'token';
+type OutsideKind = 'sub' | 'coreVault' | 'stake' | 'delegated' | 'lend' | 'dex' | 'mode' | 'token';
 
 export type OutsideItem = {
   kind: OutsideKind;

@@ -20,10 +20,10 @@ import { sameAddress } from '@/lib/utils/address';
 import { countsUntilReleased, freshCloid, rememberCloid, track, usedCloids } from '@/lib/vaults/restingOrders';
 
 export type Tif = 'Gtc' | 'Ioc' | 'Alo';
-export const CORE_WRITER_TIF: Record<Tif, number> = { Alo: 1, Gtc: 2, Ioc: 3 };
+const CORE_WRITER_TIF: Record<Tif, number> = { Alo: 1, Gtc: 2, Ioc: 3 };
 
 /** A stop or take-profit condition: the order goes to the book once the mark price reaches `px` (knowledge M2). */
-export type OrderTrigger = {
+type OrderTrigger = {
   /** Trigger price, rounded to the market's rules. */
   px: string;
   /** Fires a market order (`price` is then the worst price taken) or a limit at `price`. */
@@ -49,7 +49,7 @@ export type OrderRequest = {
  */
 export type OrderGrouping = 'na' | 'normalTpsl' | 'positionTpsl';
 
-export type OrderOutcome =
+type OrderOutcome =
   { kind: 'filled'; size: string; price: string } | { kind: 'resting' } | { kind: 'sent' } | { kind: 'sentStrict' };
 
 export type TwapRequest = {
@@ -63,7 +63,7 @@ export type TwapRequest = {
 };
 
 /** What this vault's route can send, and the one-line reason when it cannot. */
-export type OrderCapabilities = {
+type OrderCapabilities = {
   /** Stop / take-profit triggers, TP/SL on entry and for a position. */
   trigger: boolean;
   /** Several orders in one request (scale, entry with TP/SL). */

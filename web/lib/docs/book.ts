@@ -9,12 +9,12 @@ import GithubSlugger from 'github-slugger';
  */
 const ROOT = path.resolve(process.cwd(), '../gitbook');
 
-export type BookPage = { title: string; file: string; slug: string[]; depth: number };
+type BookPage = { title: string; file: string; slug: string[]; depth: number };
 export type BookSection = { title: string | null; pages: BookPage[] };
 export type Heading = { depth: 2 | 3; text: string; id: string };
 
 /** "using/deposit-and-withdraw.md" → ["using", "deposit-and-withdraw"]; a README is its folder's page. */
-export const slugOf = (file: string) =>
+const slugOf = (file: string) =>
   file
     .replace(/\.md$/, '')
     .split('/')

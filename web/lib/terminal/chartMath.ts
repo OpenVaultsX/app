@@ -1,7 +1,7 @@
 /** A point of the chart's measure tool: the price under the pointer and the (fractional) bar index. */
-export type MeasurePoint = { price: number; bar: number };
+type MeasurePoint = { price: number; bar: number };
 
-export type Measurement = {
+type Measurement = {
   /** Price change from the first point to the second, signed. */
   change: number;
   /** The same change in percent of the first price, signed. */

@@ -32,7 +32,7 @@ const LEGACY_FALLBACK = true;
 const legacyStoreOf = (factory: Address | undefined): Address | undefined =>
   LEGACY_FALLBACK ? factoryAt(factory)?.vaultProfiles : undefined;
 
-export type ProfileTarget = { address: Address; factory?: Address };
+type ProfileTarget = { address: Address; factory?: Address };
 type ProfileRead = readonly [readonly ProfileEntry[], bigint];
 
 /**

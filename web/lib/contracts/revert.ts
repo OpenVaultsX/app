@@ -35,7 +35,7 @@ const selectorNames = new Map<string, string>(
   knownErrors.flatMap((item) => (item.type === 'error' ? [[toFunctionSelector(formatAbiItem(item)), item.name]] : [])),
 );
 
-export type Revert = { name: string; args: readonly unknown[] };
+type Revert = { name: string; args: readonly unknown[] };
 
 const isHex = (value: unknown): value is Hex => typeof value === 'string' && /^0x[0-9a-fA-F]{8,}$/.test(value);
 

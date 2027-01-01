@@ -14,7 +14,7 @@ import type { GapReason } from './stats';
 
 /** Where a vault's chart comes from: the account's `portfolio`, share-price samples read from HyperEVM blocks, or (later)
  *  a read-only indexer. */
-export type SeriesSource = 'portfolio' | 'chain-samples' | 'indexer';
+type SeriesSource = 'portfolio' | 'chain-samples' | 'indexer';
 
 export type DetailSeries = {
   /** The chart lines for each period (pnl, value, index; `price` for our vaults). */
@@ -41,7 +41,7 @@ export type LeaderData = {
 };
 
 /** Fields of VaultDetail that can carry a gap reason. */
-export type DetailField = 'series' | 'account' | 'sharePrice' | 'leader';
+type DetailField = 'series' | 'account' | 'sharePrice' | 'leader';
 
 export type VaultDetail = {
   kind: VaultKind;

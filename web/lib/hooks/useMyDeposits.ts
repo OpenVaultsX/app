@@ -11,7 +11,7 @@ import { usdcToNumber } from '@/lib/utils/format';
 import { sharesValue } from '@/lib/vaults/math';
 
 /** USD (6 decimals → number) the connected wallet holds in each vault, ours or Hyperliquid's through its account. */
-export type MyDeposits = Map<string, number>;
+type MyDeposits = Map<string, number>;
 
 /**
  * USDC the wallet's personal VaultAccount holds outside any vault: free on its HyperCore account (`onCore`: a deposit
@@ -19,9 +19,9 @@ export type MyDeposits = Map<string, number>;
  * target, so read once. `pending`: the first deposit waits to be put into `pendingTarget` (by design, not stuck).
  * `target`: a vault the account entered, whose page carries the way back to the wallet (collect, then claim).
  */
-export type WrapperFree = { account: Address; usd: number; pending: boolean; target: Address | null };
+type WrapperFree = { account: Address; usd: number; pending: boolean; target: Address | null };
 
-export type MyMoney = { byVault: MyDeposits; wrapper: WrapperFree | null };
+type MyMoney = { byVault: MyDeposits; wrapper: WrapperFree | null };
 
 /**
  * Where the connected wallet has money: shares of our vaults (at the live share price) and, through its personal

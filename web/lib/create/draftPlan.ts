@@ -11,7 +11,7 @@ import { creationEstimate, marketsGas } from './formMath';
 
 /** A `listMarkets` call's own cost besides its markets: the transaction's 21,000 and the call into the vault. On the
  *  simulator one perp costs 95,275 in all, of which about 38,000 is the perp (test_gas_largestBatches); rounded up. */
-export const LIST_CALL_GAS = 80_000n;
+const LIST_CALL_GAS = 80_000n;
 /** `start`: 665,251 on the simulator (its three CoreWriter actions at the simulator's price), plus the transaction. */
 export const START_GAS = 690_000n;
 
@@ -20,7 +20,7 @@ const withMargin = (gas: bigint) => (gas * 13n) / 10n;
 const fits = (gas: bigint) => withMargin(gas) <= SMALL_BLOCK_GAS;
 
 /** A `listMarkets` call of these markets, as estimated (before the margin). */
-export const listingEstimate = (markets: readonly number[]): bigint => LIST_CALL_GAS + marketsGas(markets);
+const listingEstimate = (markets: readonly number[]): bigint => LIST_CALL_GAS + marketsGas(markets);
 /** The same as sent, with the margin. */
 export const listingLimit = (markets: readonly number[]): bigint => withMargin(listingEstimate(markets));
 

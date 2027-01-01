@@ -16,7 +16,7 @@ import {
   type SourceId,
 } from './protocol';
 
-export type ResolveOptions = {
+type ResolveOptions = {
   env: ReadEnv;
   /** The request's clock, unix ms (Date.now() by default; tests fix it). */
   nowMs?: number;

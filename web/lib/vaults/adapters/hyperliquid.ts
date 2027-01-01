@@ -104,7 +104,7 @@ export function hyperliquidDetailFigures(details: HyperliquidDetailsInput): Hype
 }
 
 /** What the vault page knows without the stats file: vaultDetails' own identity fields. */
-export type HyperliquidIdentity = {
+type HyperliquidIdentity = {
   address: Address;
   name: string;
   leader: Address;

@@ -22,7 +22,7 @@ export { GAS_LOW_HYPE, KEY_WARN_DAYS as KEY_EXPIRY_WARN_DAYS } from '@/lib/math/
 /** The one-click top-up: 0.01 HYPE, about 500 transfers (and above the low mark by a margin). */
 export const GAS_TOPUP_HYPE = 0.01;
 
-export type GasLevel = 'unknown' | 'empty' | 'low' | 'ok';
+type GasLevel = 'unknown' | 'empty' | 'low' | 'ok';
 
 export type GasState = {
   level: GasLevel;
@@ -53,7 +53,7 @@ export function gasState(hype: number | null): GasState {
 /** Whether the withdraw flow shows the gas notice: only when the HYPE is known to be short. */
 export const gasNeedsTopUp = (state: GasState) => state.level === 'empty' || state.level === 'low';
 
-export type KeyExpiry =
+type KeyExpiry =
   | { status: 'unknown' }
   | { status: 'missing' }
   | { status: 'live'; expiresAt: number | null; daysLeft: number | null; soon: boolean }

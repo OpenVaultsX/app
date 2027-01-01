@@ -38,7 +38,7 @@ import PixelIcon, { type PixelGlyph } from './PixelIcon';
 import styles from './AppShell.module.scss';
 
 /** A page's own line in the notice bar under the top bar (the terminal: whose terminal it is). */
-export type ShellNotice = { text: string; action?: { label: string; href: string } };
+type ShellNotice = { text: string; action?: { label: string; href: string } };
 
 type Props = {
   /** The page's name in the top bar, the section above it (a vault page sits under Discover; without `href` it is

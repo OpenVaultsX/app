@@ -14,7 +14,7 @@ import { PRICE_DECIMALS, SHARE_DECIMALS, USDC_DECIMALS } from '@/lib/utils/forma
 /** The reads a share-price sampling needs; a PublicClient has them (tests pass a stub). */
 export type SampleClient = Pick<PublicClient, 'multicall' | 'readContract' | 'getBlock'>;
 
-export type Sampled = { points: HistoryPoint[]; asked: number; failed: number };
+type Sampled = { points: HistoryPoint[]; asked: number; failed: number };
 
 /**
  * Share price, supply and NAV at `samples` evenly spaced blocks from creation, one Multicall3 call per block. Failed

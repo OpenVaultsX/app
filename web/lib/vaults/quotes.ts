@@ -14,7 +14,7 @@ const toUsdc = (usd: number) => BigInt(Math.round(usd * 1e6));
 
 /** A token the vault's NAV counts (OpenVault.lists' tracked spots) and the oracle price it is valued at: the perp
  *  `oracle - 1`'s oracle in USD per whole token, null while it is not read. */
-export type TrackedValue = { token: number; oraclePx: number | null };
+type TrackedValue = { token: number; oraclePx: number | null };
 
 /**
  * What the platform's close fee and the round fee are charged on (OpenVaultBase._closeBase): the perp notional of
@@ -109,7 +109,7 @@ export function withdrawalStage(input: {
 }
 
 /** A queued record as the stage reads it: its id and the shares still waiting. */
-export type QueuedRecord = { id: bigint; unpaid: bigint };
+type QueuedRecord = { id: bigint; unpaid: bigint };
 
 /** What record `id` and every record before it still need at exit price `pOut` (USDC): each one's unpaid shares at
  *  `pOut` (OpenVaultBase._need). */

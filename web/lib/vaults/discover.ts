@@ -152,7 +152,7 @@ export const VAULT_KINDS: readonly VaultKind[] = ['all', 'public', 'api', 'hyper
 
 /** The orders of the all-vaults list. `return` and `fall` read the chosen period: the best returns first, or the
  *  worst (the biggest falls) first; the rest are the vault's own figures. */
-export type DiscoverOrder = 'return' | 'fall' | 'tvl' | 'stake' | 'drawdown' | 'age' | 'newest';
+type DiscoverOrder = 'return' | 'fall' | 'tvl' | 'stake' | 'drawdown' | 'age' | 'newest';
 export const DISCOVER_ORDERS: readonly DiscoverOrder[] = [
   'return',
   'fall',

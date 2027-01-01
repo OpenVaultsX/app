@@ -16,7 +16,7 @@ export const CONFIRMATIONS = ['terms', 'approve', 'bigBlocks', 'create', 'market
 export type Confirmation = (typeof CONFIRMATIONS)[number];
 
 /** A line of the list: a confirmation, or one batch of the draft (`batch` its place, `count` its markets). */
-export type ConfirmationLine = { step: Confirmation; batch: number; count: number };
+type ConfirmationLine = { step: Confirmation; batch: number; count: number };
 
 /** The lines the list shows: each confirmation, the draft's batches one line each. */
 export const confirmationLines = (

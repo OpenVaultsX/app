@@ -7,7 +7,7 @@ import { usePublicClient } from 'wagmi';
 import { chain } from '@/lib/config/network';
 import { openVaultAbi, OpenVault } from '@/lib/contracts';
 
-export type WithdrawPreview =
+type WithdrawPreview =
   /** `assets` and `fee`: what the call's own payment of the request gives and the platform's close fee on it;
    *  `paidNow`: the request is paid whole in the call (HyperEVM held the USDC); `round`: the call sends a closing
    *  round (`ClosingRound`), so what waits pays the round fee when paid (`lastRoundBlock >= requestedBlock`). */

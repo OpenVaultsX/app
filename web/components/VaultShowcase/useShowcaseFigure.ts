@@ -17,7 +17,7 @@ import {
 } from '@/lib/utils/format';
 import type { ShowcaseNumbers } from '@/lib/vaults/showcase';
 
-export type ShowcaseFigure = { value: string; tone?: 'up' | 'down'; note?: string };
+type ShowcaseFigure = { value: string; tone?: 'up' | 'down'; note?: string };
 
 const tone = (value: number | null) => (value === null || value === 0 ? undefined : value > 0 ? 'up' : 'down');
 

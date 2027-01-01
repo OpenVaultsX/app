@@ -14,8 +14,8 @@ import {
   vaultConstants,
 } from '@/lib/contracts/generated/constants';
 
-export type ConstantRow = { name: string; value: string; meaning: string };
-export type ConstantGroup = { key: string; source: string; rows: ConstantRow[] };
+type ConstantRow = { name: string; value: string; meaning: string };
+type ConstantGroup = { key: string; source: string; rows: ConstantRow[] };
 
 /** How a contract constant reads to a person, by name: basis points, durations and USDC amounts. */
 const USDC_6 = new Set(['MIN_WITHDRAWAL', 'MAX_ACTIVATION_CUT', 'MIN_SEED', 'MIN_ORDER_USD', 'DUST_USD']);

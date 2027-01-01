@@ -37,7 +37,7 @@ function loadKey(vault: Address): AgentKey | null {
 }
 
 /** What the page holds: the key's address, or null. */
-export type TraderKeyRef = { address: Address };
+type TraderKeyRef = { address: Address };
 
 /**
  * Strict mode's trading key: generated in this browser, allowed by the vault (setTrader) to place and cancel orders and

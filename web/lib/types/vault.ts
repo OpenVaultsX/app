@@ -109,7 +109,7 @@ export const createDraftSchema = createVaultSchema.and(
 export type CreateDraft = z.infer<typeof createDraftSchema>;
 
 /** Argument for VaultFactory.createVault's VaultParams struct. */
-export type VaultParamsArg = {
+type VaultParamsArg = {
   name: string;
   symbol: string;
   mode: number;

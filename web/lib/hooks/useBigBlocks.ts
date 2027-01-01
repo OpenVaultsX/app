@@ -43,7 +43,7 @@ export function useBigBlocks(address: Address | undefined, watch = false) {
 
 /** Thrown when the wallet has no HyperCore account yet: Hyperliquid takes signed actions only from accounts that
  *  exist, and an account comes into being with its first credit (knowledge X3, B3). */
-export class NoCoreAccountError extends Error {
+class NoCoreAccountError extends Error {
   constructor() {
     super('No Hyperliquid account for this wallet');
     this.name = 'NoCoreAccountError';
@@ -53,7 +53,7 @@ export class NoCoreAccountError extends Error {
 export const isNoCoreAccount = (cause: unknown): cause is NoCoreAccountError => cause instanceof NoCoreAccountError;
 
 /** Thrown when Hyperliquid accepted the action but the RPC still showed the old block type after the wait. */
-export class BigBlocksSlowError extends Error {
+class BigBlocksSlowError extends Error {
   constructor() {
     super('The RPC does not show the switch yet');
     this.name = 'BigBlocksSlowError';
@@ -64,7 +64,7 @@ export const isBigBlocksSlow = (cause: unknown): cause is BigBlocksSlowError => 
 
 /** Thrown when the wallet refuses to sign for a chain it is not on. Hyperliquid's actions are signed for chain 1337,
  *  and MetaMask and Rabby sign typed data only for the network they are on. */
-export class BigBlocksRefusedError extends Error {
+class BigBlocksRefusedError extends Error {
   constructor() {
     super('This wallet does not sign for another chain');
     this.name = 'BigBlocksRefusedError';

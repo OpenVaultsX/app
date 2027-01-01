@@ -19,7 +19,7 @@ import { SHARE_DECIMALS, USDC_DECIMALS } from '@/lib/utils/format';
  * at that block) plus its block header: 24 × 2 = 48 calls, three JSON-RPC batches of at most 20 (lib/config/wagmi.ts),
  * where the old 120 × 3 reads + 120 headers hit the public RPC's `-32005 rate limited`.
  */
-export const HISTORY_SAMPLES = 24;
+const HISTORY_SAMPLES = 24;
 const DEAD_ADDRESS = '0x000000000000000000000000000000000000dEaD';
 const usd = (value: bigint) => Number(formatUnits(value, USDC_DECIMALS));
 

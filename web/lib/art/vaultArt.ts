@@ -45,7 +45,7 @@ const FLAT: Hsl[] = [
 const mix = (a: number, b: number, t: number) => a + (b - a) * t;
 const css = ([h, s, l]: Hsl) => `hsl(${h.toFixed(0)} ${s.toFixed(0)}% ${l.toFixed(0)}%)`;
 
-export type LavaBlob = {
+type LavaBlob = {
   /** Centre, % of the card. */
   x: number;
   y: number;
@@ -58,7 +58,7 @@ export type LavaBlob = {
   duration: number;
 };
 
-export type VaultArtSpec = {
+type VaultArtSpec = {
   palette: string[];
   /** Smoke layer: conic gradient centre (%) and start angle (deg), turn period (s) and direction. */
   smoke: { x: number; y: number; from: number; duration: number; reverse: boolean };

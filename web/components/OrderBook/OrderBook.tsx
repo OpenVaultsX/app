@@ -17,7 +17,7 @@ const DEPTH = 11;
 export type Aggregation = 2 | 3 | 4 | 5 | null;
 
 /** Price step of each aggregation at `mid`: Hyperliquid groups levels to n significant figures. */
-export function aggregationSteps(mid: number, priceDecimals: number): { value: Aggregation; step: number }[] {
+function aggregationSteps(mid: number, priceDecimals: number): { value: Aggregation; step: number }[] {
   if (!(mid > 0)) return [{ value: null, step: 1 / 10 ** priceDecimals }];
   const exponent = Math.floor(Math.log10(mid));
   // The finest step is the market's tick: at most 5 significant figures and at most `priceDecimals` decimals.

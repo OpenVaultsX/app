@@ -134,7 +134,7 @@ export function setupSteps(facts: SetupFacts): SetupStep[] {
  * done). Until every fact a step needs has answered the list is not drawn at all: a list that grows a step when the
  * referral read lands, or flips "Setup not finished" on and off, is worse than a moment's wait.
  */
-export type FactReads = {
+type FactReads = {
   details: boolean;
   strict: boolean;
   activated: boolean;

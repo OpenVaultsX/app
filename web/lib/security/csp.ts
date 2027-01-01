@@ -8,9 +8,9 @@
  * blocks it. No imports: Node runs this file as it is (scripts/build-pages.mjs, next.config.ts).
  */
 
-export type CspNetwork = 'mainnet' | 'testnet' | 'local';
+type CspNetwork = 'mainnet' | 'testnet' | 'local';
 
-export type CspOptions = {
+type CspOptions = {
   network: CspNetwork;
   /** NEXT_PUBLIC_INDEXER_URL; empty when the indexer is off. */
   indexerUrl?: string;

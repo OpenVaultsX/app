@@ -6,7 +6,7 @@ import { useAccount, useReadContract, useReadContracts } from 'wagmi';
 import { deployment, usdcAddress } from '@/lib/config/network';
 import { erc20Abi, VaultAccount, VaultAccountFactory } from '@/lib/contracts';
 
-export type VaultAccountState = {
+type VaultAccountState = {
   address: Address;
   /** USD in the vault, 6 decimals. */
   equity: bigint;

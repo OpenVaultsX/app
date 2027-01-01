@@ -13,7 +13,7 @@ export type RawFill =
   /** Every open position of the account closed at the mark: `px` is that coin's mark price at the time. */
   | { kind: 'liquidation'; key: string; coin: string; px: number };
 
-export type ReplayedFill = {
+type ReplayedFill = {
   key: string;
   coin: string;
   side: 'B' | 'A';

@@ -119,7 +119,7 @@ type Options = { enabled?: boolean; refetchInterval?: number; staleTime?: number
 /* ------------------------------------------------------------------------------------------ the reads */
 
 /** The direct reads over the shared cache: each entry is the one the page hooks read, so nothing is fetched twice. */
-export function directReads(
+function directReads(
   queryClient: QueryClient,
   client: PublicClient | undefined,
   config: ReturnType<typeof useConfig>,
