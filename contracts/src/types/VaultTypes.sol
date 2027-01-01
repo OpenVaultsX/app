@@ -2,9 +2,9 @@
 pragma solidity 0.8.28;
 
 /// @notice How the leader trades the vault's HyperCore account.
-/// @dev Agent: the leader's API wallet trades through the Hyperliquid API (fast, rules are checked after the fact).
-///      Strict: the leader sends every order through the vault contract, which checks it and forwards it via
-///      CoreWriter (slow, every order is checked against the vault rules before it is sent).
+/// @dev Agent: the leader's API wallet trades through the Hyperliquid API; rules are checked after the fact.
+///      Strict: every order goes through the vault contract, which checks it against the rules and sends it via
+///      CoreWriter.
 enum TradingMode {
     Agent,
     Strict
@@ -13,10 +13,9 @@ enum TradingMode {
 /// @notice A non-USDC spot token the vault counts in its NAV and sells pro rata on withdrawals.
 /// @param token HyperCore token index.
 /// @param spotIndex Spot market index of the token against USDC.
-/// @param oracle Perp asset index + 1 whose oracle prices the token. Set only for the spot markets the factory
-///        allows, each mapped to the perp of the same coin.
-/// @param szDecimals The token's size decimals and @param weiDecimals its wei decimals, read once when it is tracked
-///        (fixed when a spot token is deployed), so a NAV read or a sale does not read the token's info again.
+/// @param oracle Perp asset index + 1 whose oracle prices the token (the factory maps each allowed pair to the perp
+///        of the same coin).
+/// @param szDecimals The token's size decimals and @param weiDecimals its wei decimals, read once when it is tracked.
 struct TrackedSpot {
     uint64 token;
     uint64 spotIndex;
@@ -26,20 +25,19 @@ struct TrackedSpot {
 }
 
 /// @notice Strict mode: what the vault keeps about one of its listed markets.
-/// @param active The market may hold something, so every walk (mark check, closes) reads it: a perp from its first
-///        order that may open, a spot pair from its first buy, until `prune` finds it empty.
+/// @param active Every walk reads the market: a perp from its first order that may open, a spot pair from its first
+///        buy, until `prune` finds it empty.
 /// @param resting Resting orders on it that may open or buy, counted by client id until `cancelOrder` releases them.
-/// @param orderBlock Block of its last order that may open or buy, or of its last cancel: an action lands up to a few
-///        seconds after its block (knowledge W5), so the market is not pruned within `coreCreditBlocks` of it, and
-///        never within PRUNE_FLOOR_BLOCKS (30).
+/// @param orderBlock Block of its last order that may open or buy, or of its last cancel. An action lands a few
+///        seconds after its block (knowledge W5), so `prune` waits `coreCreditBlocks`, and at least PRUNE_FLOOR_BLOCKS.
 struct AssetState {
     bool active;
     uint32 resting;
     uint64 orderBlock;
 }
 
-/// @notice Strict mode: when the order with a client id was placed (zero: the id was never used). Kept for good, so
-///         an id is used once; `cancelOrder` releases a counted resting order only PRUNE_FLOOR_BLOCKS blocks and
+/// @notice Strict mode: when the order with a client id was placed (zero: never used). Kept for good, so an id is
+///         used once; `cancelOrder` releases a counted resting order only PRUNE_FLOOR_BLOCKS blocks and
 ///         CANCEL_RELEASE_SECONDS after it.
 struct CloidPlaced {
     uint64 blockNumber;
@@ -50,14 +48,15 @@ struct CloidPlaced {
 ///         orders.
 /// @param num Fraction of each position and balance to close: `num / den`.
 /// @param bandBps Price band around oracle and mark (perps) or the oracle (spot) when `bands` is zero (the stop).
-/// @param bands The VaultFactory whose `closeBps(asset)` bands each market (a withdrawal's closing round); zero: `bandBps`.
-/// @param grow Grow a slice under the exchange minimum to it (the minimum, or the whole position if smaller) while
-///        `need` is not met; without it such a slice is dropped.
-/// @param need USDC the walk still has to free (a withdrawal's round: the queue's shortfall) before grown slices stop:
-///        each order's estimate (a perp's notional over its leverage, a sale's notional) is taken off it as it goes out,
-///        and a slice under the minimum is dropped once it is 0 (review 14, R14-5). The stop sets it to the maximum.
+/// @param bands The VaultFactory whose `closeBps(asset)` bands each market (a withdrawal's closing round); zero:
+///        `bandBps`.
+/// @param grow Grow a slice under the exchange minimum to the minimum (or the whole position if smaller) while `need`
+///        is not met; otherwise such a slice is dropped.
+/// @param need USDC the walk still has to free (a withdrawal's round: the queue's shortfall). Each order's estimate (a
+///        perp's notional over its leverage, a sale's notional) is taken off it; at 0 slices under the minimum are
+///        dropped. The stop sets it to the maximum.
 /// @param atMark Price perp closes off the mark alone (a day after a stop).
-/// @param max Most orders the walk sends in this call (it stops at the last; see also CoreOrders.MARKETS_PER_CALL).
+/// @param max Most orders the walk sends in this call (see also CoreOrders.MARKETS_PER_CALL).
 struct CloseArgs {
     uint256 num;
     uint256 den;
@@ -69,10 +68,9 @@ struct CloseArgs {
     uint256 max;
 }
 
-/// @notice Strict mode: the one closing round partly sent (`CoreOrders.closeRound`): it walks the active perps, then
-///         the tracked tokens, in list order, and each call goes on where the last one stopped. Only one round is
-///         partly sent at a time (every `processWithdrawal` and `withdraw` goes on with it) and `prune` waits until it
-///         is out, so the lists only grow meanwhile and each market is walked once in the round.
+/// @notice Strict mode: the one closing round partly sent (`CoreOrders.closeRound`). It walks the active perps, then
+///         the tracked tokens, in list order; each call goes on where the last stopped. `prune` waits until it is out,
+///         so each market is walked once in the round.
 /// @param fraction The fraction of every position the round closes (FRACTION_ONE = all; 0: no round partly sent).
 /// @param perps Perps of `_active` walked so far. @param spots Tokens of `_trackedSpots` walked so far.
 /// @param need What the round still has to free (`CloseArgs.need`) when its last call stopped.
@@ -98,19 +96,17 @@ struct Closed {
     uint256 freed;
 }
 
-/// @notice Which side of the one asset function a call prices at (OpenVaultBase._valueAt). `Mark`: A, what the
-///         shares are worth at HyperCore's own mark (the share price, the drawdown, order sizing, the buffer).
-///         `Entry`: A + G⁺, what someone coming in pays per share (held perps at the side of mark and oracle worth
-///         more). `Exit`: A − G⁻ − U, what someone leaving gets (the side worth less, and without the tracked token
-///         value no sale can take).
+/// @notice Which side of the asset function a call prices at (OpenVaultBase._valueAt; ARCHITECTURE.md, "One model").
+///         `Mark`: A, at HyperCore's mark. `Entry`: A + G⁺, held perps at the side of mark and oracle worth more.
+///         `Exit`: A − G⁻ − U, the side worth less, without the tracked token value no sale can take.
 enum Side {
     Mark,
     Entry,
     Exit
 }
 
-/// @notice What one walk over the vault's HyperCore account read (`CoreValuation.read`), as of the block's start, for
-///         one call: every number the one asset function needs, and what a withdrawal's closes would sell.
+/// @notice One walk over the vault's HyperCore account (`CoreValuation.read`), as of the block's start: every number
+///         the asset function needs, and what a withdrawal's closes would sell.
 /// @param core C: the account at the mark (spot USDC less debt, every dex's account value, tracked tokens at their
 ///        oracle, HyperCore vault equity; USDC, 6 decimals).
 /// @param perpNotional Notional of every perp position on the vault's dexes (Agent mode sizes its slices on it).
@@ -130,8 +126,8 @@ struct Reading {
     uint256[] spots;
 }
 
-/// @notice Parameters a leader chooses when creating a vault. Immutable after creation, except that perp dexes,
-///         spot tokens and HyperCore vaults can be appended to the NAV later.
+/// @notice Parameters a leader chooses when creating a vault. Immutable, except that perp dexes, spot tokens and
+///         HyperCore vaults can be added to the NAV later.
 struct VaultParams {
     string name;
     string symbol;
@@ -153,42 +149,37 @@ struct VaultParams {
     uint16 maxOrderNotionalBps;
     /// @dev Agent mode: the leader's API wallet address registered on activation (0 to set later).
     address initialAgent;
-    /// @dev Strict mode: the only markets the leader may trade, fixed at creation: validator-operated perps
-    ///      (asset id < 10000), spot pairs the factory allows (10000 + spot index) and perps of HIP-3 dexes it allows.
-    ///      No cap: walks read only the markets the vault holds. Ignored in Agent mode.
+    /// @dev Strict mode: the only markets the leader may trade: validator perps (asset id < 10000), spot pairs the
+    ///      factory allows (10000 + spot index) and perps of HIP-3 dexes it allows. Ignored in Agent mode.
     uint32[] markets;
     /// @dev How long a depositor's shares are locked after their latest deposit (0 = never), at most MAX_LOCKUP.
     uint32 lockupSeconds;
     /// @dev Share of the NAV kept as USDC on HyperEVM so withdrawals are paid at once, in basis points.
     uint16 liquidityBufferBps;
     /// @dev Strict mode: most perp notional the vault may hold or have on its way, in basis points of its NAV (30_000
-    ///      = 3x), fixed for the vault's life; the site shows it as the vault's risk level. At or above
-    ///      VaultFactory.NO_EXPOSURE_CAP_BPS (50x) there is no cap. Ignored in Agent mode.
+    ///      = 3x). VaultFactory.NO_EXPOSURE_CAP_BPS (50x) means no cap. Ignored in Agent mode.
     uint32 maxExposureBps;
 }
 
-/// @notice Platform parameters every vault reads from its VaultFactory when it uses them (vaults created before a
-///         change included), each within hard bounds in VaultFactory. Packed into one storage slot so one call reads
-///         them all.
+/// @notice Platform parameters every vault reads from its VaultFactory when it uses them (older vaults included),
+///         each within hard bounds in VaultFactory. One storage slot.
 struct PlatformTunables {
     /// @dev Smallest deposit or withdrawal (USDC, 6 decimals), unless the withdrawal takes all of the holder's shares.
     uint32 minWithdrawal;
-    /// @dev Hyperliquid's taker fee (bps): the round fee a queued payment pays the vault, on the stayers' part of the
-    ///      positions, once a closing round went out for it after its request (OpenVaultBase._payRecord).
+    /// @dev Hyperliquid's taker fee (bps): the round fee a queued payment pays the vault on the stayers' part of the
+    ///      positions, once a closing round went out for it (OpenVaultBase._payRecord).
     uint16 takerFeeBps;
     /// @dev Longest a strict-mode trading key may be valid when the leader sets it (seconds).
     uint32 maxTraderTtl;
     /// @dev HyperEVM blocks a CoreWriter action or a USDC credit may take to show on HyperCore (see OpenVaultBase).
     uint16 coreCreditBlocks;
-    /// @dev Strict mode: the platform's fee rate on a market order (tif Ioc) the leader or the trading key places, in
-    ///      basis points of the order's notional (at most the order cap), of which the leader pays their own share
-    ///      (their shares / supply) in their own shares, moved to the FeeRouter (and the leader referrer) at the
-    ///      withdrawal price in the same call (OpenVaultOps.placeOrder); nothing leaves the vault. A strict vault's
-    ///      CoreWriter orders carry no builder code (knowledge W2), so this takes the builder fee's place; resting
-    ///      orders (Gtc, Alo) and the vault's own closes for withdrawals and the stop pay none.
+    /// @dev Strict mode: fee on a market order (tif Ioc), in basis points of its notional (at most the order cap). The
+    ///      leader pays their share of it (their shares / supply) in their own shares (OpenVaultOps.placeOrder);
+    ///      nothing leaves the vault. It replaces the builder fee, which CoreWriter orders cannot carry (knowledge W2).
+    ///      Resting orders and the vault's own closes pay none.
     uint16 platformTradeFeeBps;
-    /// @dev Closing band of a market the owner has not set one for (`VaultFactory.closeBps`): the price band of the
-    ///      closing rounds' reduce-only IOCs on it (bps); no payment is charged by it.
+    /// @dev Default closing band (`VaultFactory.closeBps`): the price band, in bps, of the closing rounds' reduce-only
+    ///      IOCs on a market the owner set none for. Not a fee.
     uint16 closeBps;
 }
 
@@ -217,23 +208,19 @@ struct PlatformParams {
     uint32 platformEntryFeePpm;
     /// @dev ReferralRouter that keeps each depositor's referrer and what referrers are owed.
     address referralRouter;
-    /// @dev The leader's referrer at creation (0: none), the router's binding for the leader (from the code given at
-    ///      creation when the leader had none active). The platform fees the leader pays (the trading fee, the
-    ///      leader's own entry fee) are shared with this address until `leaderReferrerUntil`, when that binding ran
-    ///      out; a depositor's fees are shared with the depositor's own referrer alone.
+    /// @dev The leader's referrer at creation (0: none). The platform fees the leader pays (trading fee, own entry
+    ///      fee) are shared with it until `leaderReferrerUntil`; a depositor's fees go to the depositor's own referrer.
     address leaderReferrer;
     uint64 leaderReferrerUntil;
-    /// @dev Referrer's share of the platform entry fee on a deposit, of the platform's part of a performance fee and
-    ///      of the platform's trading fee on a strict vault's orders, in basis points of that platform part; taken out
-    ///      of the platform's part, never added.
+    /// @dev Referrer's shares of the platform entry fee, of the platform's part of a performance fee and of the
+    ///      trading fee, in basis points of the platform's part; taken out of it, never added.
     uint16 referralEntryShareBps;
     uint16 referralPerfShareBps;
     uint16 referralTradeShareBps;
 }
 
-/// @notice Referrers' shares of the platform's fees, set by the factory owner for new vaults (the creation share is
-///         used by the factory itself), each in basis points of the platform's part of the fee and at most
-///         VaultFactory.MAX_REFERRAL_SHARE_BPS (100%). The leader's own fees are never touched.
+/// @notice Referrers' shares of the platform's fees for new vaults, each in basis points of the platform's part and
+///         at most VaultFactory.MAX_REFERRAL_SHARE_BPS (100%). The leader's own fees are never touched.
 struct ReferralShares {
     /// @dev Of the creation fee (HYPE), to the leader's referrer.
     uint16 creationBps;
@@ -256,13 +243,9 @@ enum FeeKind {
     Performance
 }
 
-/// @notice A withdrawal: shares locked in a queue and paid at the price of the moment they are paid (ERC-7540-style,
-///         priced at fulfilment). The shares stay in the supply and in the owner's balance (`locked`), cannot be
-///         withdrawn again, and are burned as they are paid, strictly in request order, from the USDC on HyperEVM:
-///         each call that prices the vault pays the head of the queue as many shares as the cash covers at the exit
-///         price of that call, with the performance fee on the paid part, less the platform's close fee and, once a
-///         closing round went out in the request's block or later, the round fee (`OpenVaultBase._paymentFees`).
-///         No cancellation (owner decision 1a). After a stop the distribution pays the shares left as any holder's.
+/// @notice A withdrawal: shares locked in the queue and paid, in request order, at the exit price of the call that
+///         pays them (ERC-7540-style; ARCHITECTURE.md). They stay in the supply and the owner's balance (`locked`)
+///         and are burned as paid. No cancellation. After a stop `distribute` pays what is left as any holder's.
 struct Withdrawal {
     address owner;
     uint64 requestedAt;
