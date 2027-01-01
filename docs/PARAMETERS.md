@@ -1,6 +1,6 @@
 # Parameters: who sets what, and what can never change
 
-One list of every setting in the platform, for review before mainnet. The live values are on the `/admin`
+One list of every setting in the platform. The live values are on the `/admin`
 page of the site; this file explains them.
 
 The rule behind all of it: **the platform configures what new vaults may look like; nobody, including the
@@ -58,6 +58,23 @@ limits are constants: `MAX_VALUE` 2048 bytes per value, `MAX_KEYS` 32 keys per v
 | `contracts/deployments/safe/<chainId>-allowlist.json`        | Safe Transaction Builder batch: `setSpotMarket` per pair, `setHip3Dex` per dex   |
 | `contracts/deployments/safe/<chainId>-owner-calls.json`      | Safe batch of the optional owner calls above (not written when there are none)   |
 | `contracts/broadcast/Deploy.s.sol/<chainId>/run-latest.json` | forge's record; its `libraries` list has the three library addresses             |
+
+### Values on mainnet at launch (31 December 2026)
+
+Readable from the contracts; the `/admin` page of the site shows the live ones.
+
+| Setting                                                             | Value       |
+| ------------------------------------------------------------------- | ----------- |
+| Creation fee                                                        | 0.0015 HYPE |
+| HYPE a new vault must bring for its HyperCore gas                   | 0.05 HYPE   |
+| Platform fee on deposits into OpenVaults vaults                     | 0.01%       |
+| Platform share of the leader's performance fee                      | 5%          |
+| Platform fee on deposits into Hyperliquid's vaults through the site | 0.01%       |
+| Builder fee, on top of Hyperliquid's fee (API orders)               | 0.05% max   |
+| Hyperliquid referral code on vault accounts                         | OPENVAULTS  |
+
+The referral code gives a vault's account 4% off its trading fees for its first $25M of volume and pays the code's
+owner 10% of those fees, less the discount (Hyperliquid's referral programme).
 
 ## 2. VaultFactory: owner settings (apply to vaults created afterwards)
 

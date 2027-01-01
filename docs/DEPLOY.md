@@ -67,7 +67,7 @@ Set or confirm:
   be set; `0x0…0` would deploy a new one.
 - `BUILDER` (a placeholder in the example) and `BUILDER_MAX_FEE_RATE`.
 - `CREATION_FEE`, `MIN_CORE_GAS`, `PLATFORM_FEE_SHARE_BPS`, `PLATFORM_ENTRY_FEE_PPM`, `PLATFORM_TRADE_FEE_BPS`, the
-  four `REFERRAL_*_SHARE_BPS`: confirmed by the owner. The launch values are in the README.
+  four `REFERRAL_*_SHARE_BPS`: confirmed by the owner. The launch values are in [docs/PARAMETERS.md](PARAMETERS.md) section 1.
 - `ALLOWLIST=script/allowlist/mainnet.json`.
 - `OLD_FACTORY`: the factories to pause, comma-separated. `LEGACY_PROFILES`: only old `VaultProfiles` stores not yet
   named on the registry.
@@ -214,7 +214,7 @@ git diff --stat lib/contracts/generated   # abis, constants, deployments (with p
 
 Build settings: `NEXT_PUBLIC_NETWORK=mainnet`, `NEXT_PUBLIC_BUILDER_FEE` (at most `BUILDER_MAX_FEE_RATE`),
 `NEXT_PUBLIC_REFERRAL_CODE` if there is one. The GitHub Pages build takes its chain from the repository's Actions
-variables (README, "Docs and the static site"). Update the addresses in `README.md` and
+variables (README, "Run it"). Update the addresses in `README.md` and
 [gitbook/reference/addresses.md](../gitbook/reference/addresses.md) with the library addresses from the broadcast
 file, the date and the block.
 
