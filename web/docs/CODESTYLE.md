@@ -20,7 +20,8 @@ app/[locale]/            pages: / (landing), /app (Discover), /portfolio, /compa
 app/og/[file]/           pictures of link previews: /og/site.png, /og/<vault address>.png
 app/fonts.ts             the product's two faces (next/font), the only place that names them
 assets/fonts/            the same faces as TrueType, for the pictures; their measures are generated (fonts:sync)
-components/{Name}/       {Name}.tsx (view) + use{Name}.ts (view model) + {Name}.module.scss — features (see below);
+components/{Name}/       {Name}.tsx (view) + {Name}.module.scss, and use{Name}.ts (view model) when it has real logic —
+                         features (see below);
                          AppShell/appPaths.ts holds the app's routes
 ui/{Name}/               primitives: Button, Card, Input, Tabs (segmented), TabBar (underline), Tag, EmptyState, Badge,
                          DotBar, Range, Choice, Steps, Confirm… (the design system)
@@ -75,7 +76,11 @@ styles/                  variables (forwards tokens/_ink.scss), mixins, reset, s
 
 ## View, view model, styles
 
-A feature component is three files, as a SwiftUI view and its `ObservableObject`:
+A component gets a `use{Name}.ts` view model only when it has real logic: effects, writes, derived values worth
+testing, or more than a couple of state hooks. A simple component keeps its one or two hooks inline (a data hook and
+what it derives, one `useState`, a ref for its dialog) and has no view model.
+
+A feature component with real logic is three files, as a SwiftUI view and its `ObservableObject`:
 
 ```
 components/TermsAcceptance/
@@ -104,10 +109,15 @@ const vm = useTermsAcceptance();
 
 - The view reads `vm.field` and calls `vm.action`; a condition the view would compute (`!checked || signing`) is a
   named field of the view model (`canSign`).
+- A view model returns what the view needs without ceremony: an object from one hook or helper goes out whole (or
+  spread), not field by field, and TypeScript infers the return type; an exported type only where a consumer needs
+  it (`ReturnType<typeof useX>`).
 - A view model may use `useTranslations` for the text it makes itself (an error, a toast); the copy on the page stays
   in the view.
-- A component that is already props in, JSX out has no view model. A large view splits into sub-views in the same
-  folder, each with its own module if it has styles; they take the view model's fields as props.
+- A component that is already props in, JSX out has no view model, nor has one whose hooks fit in a few lines; a
+  pure function worth testing then lives in a small `{thing}.ts` beside it (`Studio/sortHolders.ts`).
+- A large view splits into sub-views in the same folder, each with its own module if it has styles; they take the
+  view model's fields as props.
 - Tests target the view model, never the markup: a decision worth testing is a plain exported function beside the
   hook (`shouldApplyReferral`), tested without React; a hook whose state is the logic runs through
   `test/hookHarness.ts` (`renderHook`, then an action, then `rerender`). No snapshot tests.
