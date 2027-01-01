@@ -7,7 +7,7 @@ import {CoreSimulatorLib} from "@hyper-evm-lib/test/simulation/CoreSimulatorLib.
 
 import {OpenVault} from "../../src/OpenVault.sol";
 import {TradingMode, VaultParams} from "../../src/types/VaultTypes.sol";
-import {VAULT_TRANSFER_BLOCKS} from "../mocks/LateVaultCoreWriter.sol";
+import {VAULT_TRANSFER_BLOCKS} from "../mocks/LateCoreWriter.sol";
 import {VaultTestBase} from "../utils/VaultTestBase.sol";
 
 /// @title H-2 regression: USDC that reaches the vault after the first distribution round is paid to the holders

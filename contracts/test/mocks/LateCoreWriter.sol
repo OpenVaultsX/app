@@ -10,12 +10,20 @@ uint256 constant VAULT_TRANSFER_DELAY = 4;
 /// @dev Blocks until a vault transfer sent this block has run.
 uint256 constant VAULT_TRANSFER_BLOCKS = VAULT_TRANSFER_DELAY + 1;
 
-/// @notice hyper-evm-lib's CoreWriterSim (same storage layout, etched over it), except that a vault transfer runs
-///         VAULT_TRANSFER_DELAY seconds after its block, behind every other action of that block. On mainnet HyperCore
-///         ran an action-2 vault withdrawal 3.7 s after the action-7 class transfer sent with it in the same
-///         transaction (issue #5; tx 0xbeb4ff74…4afa, 1 Dec 2026). The stock simulator runs actions in order, so a
-///         contract that relies on that order passes its tests.
-contract LateVaultCoreWriter {
+/// @notice hyper-evm-lib's CoreWriterSim (same storage layout, etched over it at 0x3333…3333 by VaultTestBase), with
+///         HyperCore's timing and refusals made settable. Its own state is appended after the simulator's storage, so
+///         it starts at zero, which is the default timing:
+///         - A vault transfer (action 2) always runs VAULT_TRANSFER_DELAY seconds after its block, behind every other
+///           action of that block. On mainnet HyperCore ran an action-2 vault withdrawal 3.7 s after the action-7
+///           class transfer sent with it in the same transaction (issue #5; tx 0xbeb4ff74…4afa, 1 Dec 2026). The stock
+///           simulator runs actions in order, so a contract that relies on that order would pass its tests.
+///         - `setActionDelay(kind, seconds)`: an action kind runs that many seconds after its block, e.g. limit orders
+///           later than the platform's `coreCreditBlocks` (knowledge W5: "delayed onchain for up to a few seconds").
+///         - `setDefaultDelay(seconds)`: every other kind without its own delay, for one late batch.
+///         - `setRefuseKind(kind)`: HyperCore refuses that kind: the action is emitted (`RawAction`, as on chain) but
+///           never runs (knowledge W6: "a failed action is silent to the EVM"). 0 refuses nothing.
+///         The simulator advances one second per block.
+contract LateCoreWriter {
     using Heap for Heap.Uint256Heap;
 
     uint128 private _sequence;
@@ -35,8 +43,32 @@ contract LateVaultCoreWriter {
 
     bool public revertOnFailure;
 
+    /// @dev Appended after the simulator's own storage (see the notice).
+    mapping(uint24 kind => uint256 seconds_) public actionDelay;
+    uint256 public defaultDelay;
+    uint24 public refuseKind;
+
     function setRevertOnFailure(bool _revertOnFailure) public {
         revertOnFailure = _revertOnFailure;
+    }
+
+    function setActionDelay(uint24 kind, uint256 seconds_) external {
+        actionDelay[kind] = seconds_;
+    }
+
+    function setDefaultDelay(uint256 seconds_) external {
+        defaultDelay = seconds_;
+    }
+
+    function setRefuseKind(uint24 kind) external {
+        refuseKind = kind;
+    }
+
+    /// @dev Seconds after its block an action of `kind` runs.
+    function delayOf(uint24 kind) public view returns (uint256) {
+        if (kind == HLConstants.VAULT_TRANSFER_ACTION) return VAULT_TRANSFER_DELAY;
+        uint256 own = actionDelay[kind];
+        return own != 0 ? own : defaultDelay;
     }
 
     function enqueueAction(bytes memory data, uint256 value) public {
@@ -80,9 +112,9 @@ contract LateVaultCoreWriter {
     function sendRawAction(bytes calldata data) external {
         require(uint8(data[0]) == 1);
         uint24 kind = (uint24(uint8(data[1])) << 16) | (uint24(uint8(data[2])) << 8) | (uint24(uint8(data[3])));
-        bytes memory call = abi.encodeCall(HyperCore.executeRawAction, (msg.sender, kind, data[4:]));
-        uint256 delay = kind == HLConstants.VAULT_TRANSFER_ACTION ? VAULT_TRANSFER_DELAY : 0;
-        enqueueAction(block.timestamp + delay, call, 0);
         emit RawAction(msg.sender, data);
+        if (kind != 0 && kind == refuseKind) return;
+        bytes memory call = abi.encodeCall(HyperCore.executeRawAction, (msg.sender, kind, data[4:]));
+        enqueueAction(block.timestamp + delayOf(kind), call, 0);
     }
 }

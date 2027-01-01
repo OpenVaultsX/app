@@ -8,7 +8,7 @@ import {PrecompileLib} from "@hyper-evm-lib/src/PrecompileLib.sol";
 import {HLConstants} from "@hyper-evm-lib/src/common/HLConstants.sol";
 import {CoreSimulatorLib} from "@hyper-evm-lib/test/simulation/CoreSimulatorLib.sol";
 
-import {VAULT_TRANSFER_BLOCKS} from "../mocks/LateVaultCoreWriter.sol";
+import {VAULT_TRANSFER_BLOCKS} from "../mocks/LateCoreWriter.sol";
 import {MockCoreDepositWallet} from "../mocks/MockCoreDepositWallet.sol";
 
 import {VaultAccount} from "../../src/VaultAccount.sol";
@@ -17,7 +17,7 @@ import {VaultTestBase} from "../utils/VaultTestBase.sol";
 
 /// @notice Random deposits into native Hyperliquid vaults through personal VaultAccounts, withdrawals and collects (by
 ///         the owner and by others, before and after Hyperliquid's lock), claims by anyone and time passing. Vault
-///         transfers run late (LateVaultCoreWriter); a deposit is sometimes still on its way into the vault when the
+///         transfers run late (LateCoreWriter); a deposit is sometimes still on its way into the vault when the
 ///         next call comes.
 contract VaultAccountHandler is Test {
     VaultAccountFactory public immutable accounts;

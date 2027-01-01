@@ -8,8 +8,8 @@ import {CoreSimulatorLib} from "@hyper-evm-lib/test/simulation/CoreSimulatorLib.
 
 import {OpenVault} from "../../src/OpenVault.sol";
 import {PlatformTunables, TradingMode, VaultParams} from "../../src/types/VaultTypes.sol";
+import {LateCoreWriter} from "../mocks/LateCoreWriter.sol";
 import {VaultTestBase} from "../utils/VaultTestBase.sol";
-import {LateFeeCoreWriter} from "./LateFeeCoreWriter.sol";
 
 /// @notice Review 5, finding 1 (fixed: the fee is paid in shares). The platform trading fee left the vault's HyperCore
 ///         account by a CoreWriter spot send, which the NAV took off itself only in the order's own block
@@ -32,14 +32,13 @@ contract R5_LateFeeSendTest is VaultTestBase {
     uint64 internal constant LIMIT = 24.875e8;
     uint256 internal constant ORDERS = 10;
 
-    LateFeeCoreWriter internal writer;
+    LateCoreWriter internal writer;
     address internal leaderRef = makeAddr("leaderRef");
     OpenVault internal vault;
 
     function setUp() public override {
         super.setUp();
-        vm.etch(CORE_WRITER, type(LateFeeCoreWriter).runtimeCode);
-        writer = LateFeeCoreWriter(CORE_WRITER);
+        writer = LateCoreWriter(CORE_WRITER);
         CoreSimulatorLib.forceAccountActivation(builder);
         CoreSimulatorLib.forceAccountActivation(leaderRef);
         _mockOraclePx(HYPE_PERP, HYPE_ORACLE_RAW);
@@ -127,7 +126,7 @@ contract R5_LateFeeSendTest is VaultTestBase {
 
     function test_fixed_lateWriter_churnMovesNoPrice_leaderExitsAtTheirSharesWorth() public {
         // The writer runs every action two seconds after its block: later than the one block the old NAV shielded.
-        writer.setDelay(2);
+        writer.setDefaultDelay(2);
         Snap memory s0 = _snap();
         uint256 fees = _fees(ORDERS);
         assertGt(fees, s0.nav * 8 / 1000, "about 1% of the NAV charged as fees in one block");
@@ -137,7 +136,7 @@ contract R5_LateFeeSendTest is VaultTestBase {
         vm.recordLogs();
         _churn(ORDERS);
         assertEq(_actionsFrom(vm.getRecordedLogs(), address(vault)), ORDERS, "the orders alone went to HyperCore");
-        writer.setDelay(0);
+        writer.setDefaultDelay(0);
         Snap memory s1 = _snap();
         _assertSame(s0, s1);
         uint256 moved = s0.leaderShares - s1.leaderShares;
@@ -185,10 +184,10 @@ contract R5_LateFeeSendTest is VaultTestBase {
     /// @notice The same window seen from a depositor: someone who deposits in block N+1 buys at the right price and
     ///         loses nothing once every late action has run.
     function test_fixed_depositorInTheWindowPaysTheRightPrice() public {
-        writer.setDelay(2);
+        writer.setDefaultDelay(2);
         uint256 price0 = vault.sharePrice();
         _churn(ORDERS);
-        writer.setDelay(0);
+        writer.setDefaultDelay(0);
         _nextBlocks(1);
         (uint256 depositPrice,) = vault.quotePrices();
         assertEq(depositPrice, price0, "priced as before the churn");

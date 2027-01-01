@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: BUSL-1.1
 pragma solidity 0.8.28;
 
+import {HLConstants} from "@hyper-evm-lib/src/common/HLConstants.sol";
 import {Math} from "@openzeppelin/contracts/utils/math/Math.sol";
 
 import {PrecompileLib} from "@hyper-evm-lib/src/PrecompileLib.sol";
@@ -10,8 +11,8 @@ import {OpenVault} from "../../src/OpenVault.sol";
 import {IOpenVault} from "../../src/interfaces/IOpenVault.sol";
 import {NO_EXPOSURE_CAP_BPS} from "../../src/types/Constants.sol";
 import {TradingMode, VaultParams} from "../../src/types/VaultTypes.sol";
+import {LateCoreWriter} from "../mocks/LateCoreWriter.sol";
 import {VaultTestBase} from "../utils/VaultTestBase.sol";
-import {LateOrderCoreWriter, ORDER_DELAY} from "./LateOrderCoreWriter.sol";
 
 /// @notice Review 12, R12-5: the R11-2 fix adds up the opening margins of ONE block (`openMarginInBlock`,
 ///         `openMarginBlock`) against the block-start reading of the free USDC and starts from zero in the next block.
@@ -19,18 +20,20 @@ import {LateOrderCoreWriter, ORDER_DELAY} from "./LateOrderCoreWriter.sol";
 ///         to a few seconds" (knowledge W5), which every other window of the vault takes as up to `coreCreditBlocks`
 ///         (10). While the orders of block N have not landed, block N+1 reads the same free USDC and the gate lets the
 ///         leader take the same headroom again; the headroom times the blocks before the landing comes out of what
-///         the queue is owed. Here orders land ORDER_DELAY = 3 blocks late (`LateOrderCoreWriter`); the window is the
+///         the queue is owed. Here orders land ORDER_DELAY = 3 blocks late (`LateCoreWriter.setActionDelay`); the window is the
 ///         blocks between the leaver's closes landing (margin freed) and the `processWithdrawal` that asks for it.
 ///         Needs: HyperCore shows a fill at least two blocks after the order's block. The stock simulator shows it in
 ///         the next block, where the gate holds.
 contract R12_QueueOwedAcrossBlocksTest is VaultTestBase {
+    /// @dev Seconds (one block each on the simulator) a limit order lands after its block.
+    uint256 internal constant ORDER_DELAY = 3;
     uint64 internal constant PX = 25e8;
     uint32 internal constant OTHER_PERP = 151;
     OpenVault internal vault;
 
     function setUp() public override {
         super.setUp();
-        vm.etch(CORE_WRITER, type(LateOrderCoreWriter).runtimeCode);
+        LateCoreWriter(CORE_WRITER).setActionDelay(HLConstants.LIMIT_ORDER_ACTION, ORDER_DELAY);
         hyperCore.registerPerpAssetInfo(
             OTHER_PERP,
             PrecompileLib.PerpAssetInfo({

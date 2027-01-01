@@ -17,7 +17,7 @@ import {VaultTestBase} from "../utils/VaultTestBase.sol";
 ///         `distribute` then reverts `PositionsOpen` while the equity is 10 USD or more, and every `emergencyClose`
 ///         step asks for the exact equity again.
 ///
-///         The simulator runs vault transfers late (LateVaultCoreWriter) and refuses one above the equity of the
+///         The simulator runs vault transfers late (LateCoreWriter) and refuses one above the equity of the
 ///         moment; it does not model the "$5 remainder" rule, so the drift here is always down. On mainnet both
 ///         directions are refused, so the real case is worse than this one.
 contract R10_CoreVaultExitTest is VaultTestBase {

@@ -29,7 +29,7 @@ import {
     Withdrawal
 } from "../../src/types/VaultTypes.sol";
 import {HlAccountHyperCore, HlSummaryPrecompile, HlWithdrawablePrecompile} from "../mocks/HlAccountSim.sol";
-import {LateVaultCoreWriter, VAULT_TRANSFER_BLOCKS} from "../mocks/LateVaultCoreWriter.sol";
+import {LateCoreWriter, VAULT_TRANSFER_BLOCKS} from "../mocks/LateCoreWriter.sol";
 import {MockCoreDepositWallet} from "../mocks/MockCoreDepositWallet.sol";
 import {MockUSDC} from "../mocks/MockUSDC.sol";
 
@@ -87,7 +87,7 @@ abstract contract VaultTestBase is Test {
         vm.etch(HLConstants.WITHDRAWABLE_PRECOMPILE_ADDRESS, type(HlWithdrawablePrecompile).runtimeCode);
         vm.etch(HLConstants.ACCOUNT_MARGIN_SUMMARY_PRECOMPILE_ADDRESS, type(HlSummaryPrecompile).runtimeCode);
         // Vault transfers run late, as on mainnet (issue #5).
-        vm.etch(0x3333333333333333333333333333333333333333, type(LateVaultCoreWriter).runtimeCode);
+        vm.etch(0x3333333333333333333333333333333333333333, type(LateCoreWriter).runtimeCode);
 
         vm.etch(HLConstants.USDC_EVM_CONTRACT, address(new MockUSDC()).code);
         vm.etch(HLConstants.CORE_DEPOSIT_WALLET, address(new MockCoreDepositWallet()).code);

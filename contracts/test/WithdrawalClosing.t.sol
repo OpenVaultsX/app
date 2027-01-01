@@ -7,7 +7,7 @@ import {CoreSimulatorLib} from "@hyper-evm-lib/test/simulation/CoreSimulatorLib.
 import {OpenVault} from "../src/OpenVault.sol";
 import {IOpenVault} from "../src/interfaces/IOpenVault.sol";
 import {TradingMode, VaultParams} from "../src/types/VaultTypes.sol";
-import {VAULT_TRANSFER_BLOCKS} from "./mocks/LateVaultCoreWriter.sol";
+import {VAULT_TRANSFER_BLOCKS} from "./mocks/LateCoreWriter.sol";
 import {VaultTestBase} from "./utils/VaultTestBase.sol";
 
 /// @notice What a withdrawal closes when free margin is short: shorts, spot, HLP, HIP-3, dust, and what happens when a
@@ -174,7 +174,7 @@ contract WithdrawalClosingTest is VaultTestBase {
 
         uint256 supply = vault.totalSupply();
         uint256 id = _requestAndClose(_markets(HYPE_PERP));
-        // A vault transfer runs a few seconds after its block (LateVaultCoreWriter).
+        // A vault transfer runs a few seconds after its block (LateCoreWriter).
         _nextBlocks(VAULT_TRANSFER_BLOCKS);
 
         // The round takes the same fraction of every position and balance: the shortfall over what closing

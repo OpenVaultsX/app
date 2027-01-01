@@ -2,15 +2,16 @@
 pragma solidity 0.8.28;
 
 import {PrecompileLib} from "@hyper-evm-lib/src/PrecompileLib.sol";
+import {HLConstants} from "@hyper-evm-lib/src/common/HLConstants.sol";
 import {CoreSimulatorLib} from "@hyper-evm-lib/test/simulation/CoreSimulatorLib.sol";
 
 import {OpenVault} from "../../src/OpenVault.sol";
 import {IOpenVault} from "../../src/interfaces/IOpenVault.sol";
 import {AssetState, PlatformTunables, TradingMode, VaultParams} from "../../src/types/VaultTypes.sol";
 import {HlAccountHyperCore} from "../mocks/HlAccountSim.sol";
+import {LateCoreWriter} from "../mocks/LateCoreWriter.sol";
 import {SpotHoldPrecompile} from "../mocks/SpotHoldSim.sol";
 import {VaultTestBase} from "../utils/VaultTestBase.sol";
-import {LateOrderCoreWriter} from "./LateOrderCoreWriter.sol";
 
 /// @notice Independent review of feat/no-market-caps: the strict active set is the only list the closes, the stop and
 ///         the worse-side pricing read. On master a strict stop closed every listed market and every listed token was
@@ -75,8 +76,7 @@ contract ReviewActiveSetTest is VaultTestBase {
         vault = _strict(markets);
         _deposit(vault, alice, 20_000e6);
         // HyperCore runs limit orders `delay` s after their block from here (the simulator: one block per second).
-        vm.etch(CORE_WRITER, type(LateOrderCoreWriter).runtimeCode);
-        LateOrderCoreWriter(CORE_WRITER).setOrderDelay(delay);
+        LateCoreWriter(CORE_WRITER).setActionDelay(HLConstants.LIMIT_ORDER_ACTION, delay);
         CoreSimulatorLib.forcePerpLeverage(address(vault), OTHER_PERP, 5);
         vm.prank(leader);
         vault.placeOrder(OTHER_PERP, true, 25.25e8, 200e8, false, IOC, 0);
@@ -91,7 +91,7 @@ contract ReviewActiveSetTest is VaultTestBase {
         vault.prune(OTHER_PERP);
         assertFalse(_isActive(vault, OTHER_PERP));
         _nextBlocks(10);
-        LateOrderCoreWriter(CORE_WRITER).setOrderDelay(0);
+        LateCoreWriter(CORE_WRITER).setActionDelay(HLConstants.LIMIT_ORDER_ACTION, 0);
         hidden = PrecompileLib.position(address(vault), OTHER_PERP).szi;
         assertEq(hidden, 20_000, "200 OTHER held outside the active set");
     }
@@ -110,7 +110,7 @@ contract ReviewActiveSetTest is VaultTestBase {
         vm.expectRevert(IOpenVault.CannotPrune.selector);
         vault.prune(OTHER_PERP);
         _nextBlocks(1);
-        LateOrderCoreWriter(CORE_WRITER).setOrderDelay(0);
+        LateCoreWriter(CORE_WRITER).setActionDelay(HLConstants.LIMIT_ORDER_ACTION, 0);
         int64 held = PrecompileLib.position(address(vault), OTHER_PERP).szi;
         assertEq(held, 20_000, "landed, inside the active set");
         _nextBlocks(30);

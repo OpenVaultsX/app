@@ -8,7 +8,7 @@ import {VaultAccount} from "../../src/VaultAccount.sol";
 import {VaultAccountFactory} from "../../src/VaultAccountFactory.sol";
 import {IOpenVault} from "../../src/interfaces/IOpenVault.sol";
 import {TradingMode, VaultParams} from "../../src/types/VaultTypes.sol";
-import {VAULT_TRANSFER_BLOCKS} from "../mocks/LateVaultCoreWriter.sol";
+import {VAULT_TRANSFER_BLOCKS} from "../mocks/LateCoreWriter.sol";
 import {VaultTestBase} from "../utils/VaultTestBase.sol";
 
 /// @notice Review 10: finding 14 (VaultAccount keeps a stale `pendingTarget`), 15 (a one-block mark spike at the
