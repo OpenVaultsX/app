@@ -25,12 +25,12 @@ import styles from './Studio.module.scss';
  */
 const StudioSettings: React.FC<StudioProps> = ({ vault, details, stat }) => {
   const t = useTranslations('Studio');
-  const { strict, explorer, marketNames, cap } = useStudioSettings({ vault, details, stat });
+  const { strict, explorer, marketNames, cap, withdrawalFee } = useStudioSettings({ vault, details, stat });
   const rows: [string, React.ReactNode, string?][] = [
     [t('terms.mode'), strict ? t('terms.public') : t('terms.api'), strict ? t('terms.publicNote') : t('terms.apiNote')],
     [t('terms.fee'), formatBps(details.performanceFeeBps), t('terms.feeNote')],
     [t('terms.entryFee'), formatBps(details.entryFeeBps)],
-    [t('terms.closeFee'), formatBps(details.closeFeeBps)],
+    ...(withdrawalFee !== null ? [[t('terms.closeFee'), formatBps(withdrawalFee)] as [string, string]] : []),
     [t('terms.lockup'), details.lockupSeconds ? formatDuration(details.lockupSeconds) : t('terms.none')],
     [t('terms.minShare'), formatBps(details.minLeaderShareBps), t('terms.minShareNote')],
     [t('terms.buffer'), formatBps(details.liquidityBufferBps)],

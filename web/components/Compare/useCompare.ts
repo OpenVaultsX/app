@@ -4,7 +4,7 @@ import { useSearchParams } from 'next/navigation';
 
 import { useRouter } from '@/i18n/routing';
 import { useSavedVaults } from '@/lib/hooks/useStored';
-import { useVaultStats } from '@/lib/hooks/useVaultStats';
+import { useVaultStats } from '@/lib/data';
 import { parseCompare, toggleCompare } from '@/lib/vaults/deck';
 import { pickVaults } from '@/lib/vaults/discover';
 

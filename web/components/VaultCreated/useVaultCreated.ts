@@ -9,11 +9,12 @@ import { useRouter } from '@/i18n/routing';
 import { useNarrow } from '@/lib/hooks/useNarrow';
 import { useRoleSettled } from '@/lib/hooks/useRoleSettled';
 import { useShowcaseNumbers } from '@/lib/hooks/useShowcaseNumbers';
-import { useVault, type VaultDetails } from '@/lib/hooks/useVault';
+import { useVaultContract } from '@/lib/hooks/useVaultContract';
+import type { VaultContract } from '@/lib/vaults/contract';
 import { useVaultDraft } from '@/lib/hooks/useVaultDraft';
 import { useVaultProfile } from '@/lib/hooks/useVaultProfile';
 import { useVaultReadiness } from '@/lib/hooks/useVaultReadiness';
-import { useVaultStats } from '@/lib/hooks/useVaultStats';
+import { useVaultStats } from '@/lib/data';
 import { newVaultCard } from '@/lib/share/card';
 import { toFormValues, type VaultProfile } from '@/lib/types/profile';
 import { sameAddress } from '@/lib/utils/address';
@@ -29,7 +30,7 @@ export type CardKey = 'signatures' | 'profile' | 'more' | 'look';
  */
 export function useCreated(
   vault: Address,
-  details: VaultDetails,
+  details: VaultContract,
   numbers: ShowcaseNumbers,
   profile: VaultProfile | null,
 ) {
@@ -78,7 +79,7 @@ export function useCreated(
 /** The created vault, read; anyone but its leader (or a stopped vault) is sent to the vault's own page. */
 export function useVaultCreated(vault: Address) {
   const router = useRouter();
-  const { details, user, isLoading, error } = useVault(vault);
+  const { details, user, isLoading, error } = useVaultContract(vault);
   const { numbers } = useShowcaseNumbers(vault, details);
   const showcase = useVaultProfile(vault);
   const roleSettled = useRoleSettled();

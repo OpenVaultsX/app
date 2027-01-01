@@ -5,7 +5,7 @@ import { useTranslations } from 'next-intl';
 
 import { marketSlippage } from '@/components/OrderForm/orderMath';
 import { CORE_GAS_HYPE } from '@/lib/config/constants';
-import type { Fill } from '@/lib/hooks/useFills';
+import type { Fill } from '@/lib/data';
 import { isTermsDeclined } from '@/lib/hooks/useTermsAcceptance';
 import { formatSize, marketPrice } from '@/lib/hyperliquid/precision';
 import type { CoreAccountView, CoreOrderView, CorePositionView } from '@/lib/types/core';

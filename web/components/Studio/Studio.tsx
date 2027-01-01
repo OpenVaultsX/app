@@ -12,7 +12,7 @@ import InkDot from '@/components/VaultArt/InkDot';
 import { ModeTag, RiskBadge } from '@/components/VaultBits/VaultBits';
 import SetupLine from '@/components/VaultReadiness/SetupLine';
 import { Link } from '@/i18n/routing';
-import type { VaultDetails } from '@/lib/hooks/useVault';
+import type { VaultContract } from '@/lib/vaults/contract';
 import type { VaultHistory } from '@/lib/hooks/useVaultHistory';
 import { TradingMode } from '@/lib/types/vault';
 import type { VaultStats } from '@/lib/vaults/stats';
@@ -29,7 +29,7 @@ import styles from './Studio.module.scss';
 /** What every section gets: the vault's reads, its history and its statistics. */
 export type StudioProps = {
   vault: Address;
-  details: VaultDetails;
+  details: VaultContract;
   history: VaultHistory | undefined;
   stat: VaultStats | undefined;
 };

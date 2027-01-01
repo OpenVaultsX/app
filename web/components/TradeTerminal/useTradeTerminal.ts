@@ -17,7 +17,7 @@ import { useRoleSettled } from '@/lib/hooks/useRoleSettled';
 import { usePlatformMarkets, useVaultLists } from '@/lib/hooks/useVaultLists';
 import { OpenVault } from '@/lib/contracts';
 import { canAddMarkets, terminalMarkets } from '@/lib/terminal/markets';
-import { useFills } from '@/lib/hooks/useFills';
+import { useLiveFills } from '@/lib/hooks/useLiveFills';
 import { usePlaceOrder } from '@/lib/hooks/usePlaceOrder';
 import { useReleaseRestingOrders } from '@/lib/hooks/useReleaseRestingOrders';
 import { sameAddress } from '@/lib/utils/address';
@@ -25,7 +25,7 @@ import { markCancelSent } from '@/lib/vaults/restingOrders';
 import { formatSize, marketPrice } from '@/lib/hyperliquid/precision';
 import { useAssetCtxs, useMarketStats, useMids, type CandleInterval } from '@/lib/hooks/useMarketData';
 import { useMarkets } from '@/lib/hooks/useMarkets';
-import { useVault } from '@/lib/hooks/useVault';
+import { useVaultContract } from '@/lib/hooks/useVaultContract';
 import { useTermsAcceptance } from '@/lib/hooks/useTermsAcceptance';
 import { useAddMarket } from '@/lib/hooks/useAddMarket';
 import { useVaultActions } from '@/lib/hooks/useVaultActions';
@@ -92,7 +92,7 @@ export const priceDecimalsOf = (market: Market | undefined, mid: number | null) 
  */
 export function useTradeTerminal(vault: Address) {
   const t = useTranslations('Terminal');
-  const { details, user, isLoading, sync } = useVault(vault);
+  const { details, user, isLoading, sync } = useVaultContract(vault);
   const markets = useMarkets();
   const mids = useMids();
   const account = useCoreAccount(vault);
@@ -124,7 +124,7 @@ export function useTradeTerminal(vault: Address) {
     leaderView && details?.state.mode === TradingMode.Strict,
     (asset, cloid) => actions.cancelOrder(asset, cloid).then(Boolean),
   );
-  const fills = useFills(vault);
+  const fills = useLiveFills(vault);
 
   // Only what the vault may trade and counts in its NAV (lib/terminal/markets): a strict vault's listed markets; an API
   // vault's main perps plus the HIP-3 dexes and spot tokens it tracks. Favourites and the first pick use `tradable`; the

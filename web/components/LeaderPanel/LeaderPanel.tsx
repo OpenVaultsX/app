@@ -4,7 +4,7 @@ import React from 'react';
 import { useTranslations } from 'next-intl';
 import type { Address } from 'viem';
 
-import type { VaultDetails } from '@/lib/hooks/useVault';
+import type { VaultContract } from '@/lib/vaults/contract';
 import { TradingMode } from '@/lib/types/vault';
 import { formatUsd, formatUsdValue } from '@/lib/utils/format';
 import { GAS_TOPUP_HYPE } from '@/lib/vaults/leader';
@@ -16,7 +16,7 @@ import Input from '@/ui/Input/Input';
 import styles from './LeaderPanel.module.scss';
 import { useLeaderPanel } from './useLeaderPanel';
 
-type Props = { vault: Address; details: VaultDetails };
+type Props = { vault: Address; details: VaultContract };
 
 /**
  * The leader's money controls, in the vault's Settings: where the vault's USDC is (Hyperliquid margin, the HyperEVM

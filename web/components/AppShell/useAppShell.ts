@@ -6,7 +6,7 @@ import { studioHref } from '@/components/Studio/tabs';
 import { useSyncStatus } from '@/components/SyncStatus/useSyncStatus';
 import { useFactoryStatus } from '@/lib/hooks/useFactoryStatus';
 import { useHydrated } from '@/lib/hooks/useHydrated';
-import { useVaultStats } from '@/lib/hooks/useVaultStats';
+import { useVaultStats } from '@/lib/data';
 import { ledBy } from '@/lib/vaults/discover';
 
 import { usePagePath } from './appPaths';

@@ -4,12 +4,12 @@ import { useState } from 'react';
 import type { Address } from 'viem';
 
 import { useCoreAccount } from '@/lib/hooks/useCoreAccount';
-import type { VaultDetails } from '@/lib/hooks/useVault';
+import type { VaultContract } from '@/lib/vaults/contract';
 import { useVaultActions } from '@/lib/hooks/useVaultActions';
 import { parseAmount, USDC_DECIMALS } from '@/lib/utils/format';
 
 /** The leader's money moves: the three amounts typed, the vault's HyperCore account, and the calls that move USDC. */
-export function useLeaderPanel({ vault, details }: { vault: Address; details: VaultDetails }) {
+export function useLeaderPanel({ vault, details }: { vault: Address; details: VaultContract }) {
   const actions = useVaultActions(vault);
   const core = useCoreAccount(vault);
   const { state } = details;

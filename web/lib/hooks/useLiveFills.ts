@@ -25,8 +25,9 @@ const toFill = (f: HlFill): Fill => ({
 
 const MAX_FILLS = 100;
 
-/** The vault account's latest trades, newest first: Hyperliquid's userFills. */
-export function useFills(vault: Address) {
+/** The vault account's latest trades, newest first, live: Hyperliquid's userFills, then its WebSocket stream (the
+ *  terminal). The paged fills of a vault page are lib/data's `useFills`. */
+export function useLiveFills(vault: Address) {
   const queryClient = useQueryClient();
 
   // Hyperliquid: new fills arrive on the account's WebSocket stream and go on top of the list at once.

@@ -25,7 +25,7 @@ type Row = { label: string; value: string; note?: string };
 /** The fixed terms of one live vault, read from its contract. */
 const TermsTable: React.FC<{ address: Address }> = ({ address }) => {
   const t = useTranslations('Landing');
-  const { details, tunables, names } = useVaultTerms(address);
+  const { details, tunables, names, withdrawalFee } = useVaultTerms(address);
 
   if (!details) return <p className={styles.panelNote}>{t('terms.loading')}</p>;
 
@@ -66,7 +66,9 @@ const TermsTable: React.FC<{ address: Address }> = ({ address }) => {
           },
         ]
       : []),
-    { label: t('terms.rows.closeFee'), value: formatBps(details.closeFeeBps), note: t('terms.rows.closeFeeNote') },
+    ...(withdrawalFee !== null
+      ? [{ label: t('terms.rows.closeFee'), value: formatBps(withdrawalFee), note: t('terms.rows.closeFeeNote') }]
+      : []),
     {
       label: t('terms.rows.leaderShare'),
       value: t('terms.rows.leaderShareValue', { pct: formatBps(details.minLeaderShareBps) }),

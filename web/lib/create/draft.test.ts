@@ -176,7 +176,7 @@ describe('terms', () => {
     expect(termMarks('minLeaderSharePct', limit)).toEqual([0, 10, 25, 50, 90]);
     // Too close to an end to be read.
     expect(termMarks('minLeaderSharePct', { ...limit, minShare: 7 })).toEqual([7, 25, 50, 90]);
-    expect(termMarks('closeFeePct', { ...limit, close: 0.1 })).toEqual([0, 0.1]);
+    expect(termMarks('entryFeePct', { ...limit, entry: 0.1 })).toEqual([0, 0.1]);
   });
 
   it('offers a lock-up from an hour to the contract’s 7 days, in hours and days', () => {

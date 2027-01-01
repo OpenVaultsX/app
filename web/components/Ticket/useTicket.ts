@@ -5,14 +5,14 @@ import { type Address } from 'viem';
 import { useReadContract } from 'wagmi';
 
 import { OpenVault } from '@/lib/contracts';
-import { useVault } from '@/lib/hooks/useVault';
+import { useVaultContract } from '@/lib/hooks/useVaultContract';
 import { useWithdrawFlow } from '@/lib/hooks/useWithdrawFlow';
 import { type Side } from '@/lib/types/vault';
 import { sharesValue } from '@/lib/vaults/math';
 
 /** The ticket's reads (the vault, the withdrawal flow, the two quote prices) and the side shown. */
 export function useTicket(vault: Address, initialSide: Side) {
-  const { details, position, user, error: readError } = useVault(vault);
+  const { details, position, user, error: readError } = useVaultContract(vault);
   const [side, setSide] = useState<Side>(initialSide);
   const flow = useWithdrawFlow(vault, details?.state.nextWithdrawalId, user);
   const quotes = useReadContract({

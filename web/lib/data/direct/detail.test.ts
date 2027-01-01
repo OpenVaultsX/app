@@ -3,19 +3,18 @@ import { describe, expect, it } from 'vitest';
 import { changeOf, ratioOf } from '@/lib/math/perfSeries';
 import { portfolioWindows, type PortfolioPeriod } from '@/lib/math/portfolio';
 
-import ours from '../__fixtures__/ours.portfolio.json';
-import winwinPortfolio from '../__fixtures__/winwin.portfolio.json';
-import winwin from '../__fixtures__/winwin.vaultDetails.json';
+import ours from '@/lib/vaults/__fixtures__/ours.portfolio.json';
+import winwinPortfolio from '@/lib/vaults/__fixtures__/winwin.portfolio.json';
+import winwin from '@/lib/vaults/__fixtures__/winwin.vaultDetails.json';
 import { pnlIndex } from '@/lib/math/portfolio';
 import { returnOver } from '@/lib/math/returns';
 import { MONTH } from '@/lib/math/thresholds';
 
-import { hyperliquidDetailFigures, type HyperliquidDetailsInput } from '../adapters/hyperliquid';
-import { returnFigures } from '../adapters/ours';
-import { enrichDetail } from '@/lib/data/apply';
+import { hyperliquidDetailFigures, type HyperliquidDetailsInput } from '@/lib/vaults/hyperliquid';
+import { returnFigures } from './stats';
 
-import { apiProvider, hyperliquidProvider, publicProvider } from './index';
-import type { OurDetailInput } from './types';
+import { enrichDetail } from '../apply';
+import { hyperliquidDetail, ourDetail, type OurDetailInput } from './detail';
 
 // `portfolio{user}` of a vault read on 2026-12-27, ~45 minutes after creation: every window has
 // four points, two of them zeros from before the seed; the plain windows count 0.0356 HYPE of gas at USD value
@@ -54,8 +53,8 @@ describe('portfolio windows', () => {
   });
 });
 
-describe('API vault provider (our first vault)', () => {
-  const detail = apiProvider.detail(input());
+describe('an API vault (our first vault)', () => {
+  const detail = ourDetail('api', input());
 
   it('charts PnL and account value from the perp portfolio, not from chain samples', () => {
     expect(detail.kind).toBe('api');
@@ -79,38 +78,36 @@ describe('API vault provider (our first vault)', () => {
   it('reports the referral code missing (live: referredBy null), or not applicable when Hyperliquid left N/A', () => {
     expect(detail.leader).toEqual({ referral: { status: 'missing' } });
     expect(
-      apiProvider.detail(input({ referral: { enabled: true, loading: false, status: 'notApplicable' } })).leader,
+      ourDetail('api', input({ referral: { enabled: true, loading: false, status: 'notApplicable' } })).leader,
     ).toEqual({
       referral: { status: 'notApplicable' },
     });
-    expect(publicProvider.detail(input()).leader).toBeNull();
+    expect(ourDetail('public', input()).leader).toBeNull();
   });
 
   it('never turns failures into an empty history', () => {
-    const failed = apiProvider.detail(
-      input({ portfolio: { status: 'error' }, samples: undefined, samplesFailed: true }),
-    );
+    const failed = ourDetail('api', input({ portfolio: { status: 'error' }, samples: undefined, samplesFailed: true }));
     expect(failed.series.status).toBe('error');
     expect(failed.gaps).toMatchObject({ series: 'unavailable', sharePrice: 'unavailable' });
     // Portfolio down but the share price read: the price line alone, status ready.
-    const priceOnly = apiProvider.detail(input({ portfolio: { status: 'error' } }));
+    const priceOnly = ourDetail('api', input({ portfolio: { status: 'error' } }));
     expect(priceOnly.series.status).toBe('ready');
     expect(priceOnly.series.byPeriod.allTime.price).toHaveLength(2);
-    const partial = apiProvider.detail(input({ samples: { ...samples, failed: 3 } }));
+    const partial = ourDetail('api', input({ samples: { ...samples, failed: 3 } }));
     expect(partial.series.priceSamples).toEqual({ asked: 24, failed: 3 });
   });
 
   it('uses the share-price samples where there is no portfolio', () => {
-    const local = publicProvider.detail(input({ portfolio: undefined }));
+    const local = ourDetail('public', input({ portfolio: undefined }));
     expect(local.series.source).toBe('chain-samples');
     expect(local.series.byPeriod.allTime.price).toHaveLength(1);
   });
 });
 
-describe('Hyperliquid provider (Winwin)', () => {
+describe('a Hyperliquid vault (Winwin)', () => {
   const details = winwin as unknown as HyperliquidDetailsInput;
   const figures = hyperliquidDetailFigures(details);
-  const detail = hyperliquidProvider.detail({
+  const detail = hyperliquidDetail({
     portfolio: details.portfolio,
     index: figures.history,
     failed: false,
@@ -149,7 +146,7 @@ describe('one return definition for both kinds', () => {
 
 describe('record line (lib/data)', () => {
   it('leaves the detail alone without an exact line and takes the line when there is one', () => {
-    const detail = apiProvider.detail(input());
+    const detail = ourDetail('api', input());
     expect(enrichDetail(detail, null)).toBe(detail);
     const indexed = enrichDetail(detail, [
       { time: 1_798_333_164, value: 1 },

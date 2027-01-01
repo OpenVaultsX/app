@@ -5,7 +5,7 @@ import type { ExchangeClient } from '@nktkas/hyperliquid';
 import { useTranslations } from 'next-intl';
 import type { Address } from 'viem';
 
-import type { VaultDetails } from '@/lib/hooks/useVault';
+import type { VaultContract } from '@/lib/vaults/contract';
 import { formatSize } from '@/lib/hyperliquid/precision';
 import type { CoreAccountView } from '@/lib/types/core';
 import type { Market } from '@/lib/types/market';
@@ -24,7 +24,7 @@ import { useOrderForm } from './useOrderForm';
 
 type Props = {
   vault: Address;
-  details: VaultDetails;
+  details: VaultContract;
   market: Market;
   mid: number | null;
   /** A price tapped in the order book, with a nonce so the same price fills the field again. */

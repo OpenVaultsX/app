@@ -3,12 +3,12 @@ import type { Address } from 'viem';
 import { feeHolders } from '@/lib/config/network';
 import { isTestCase } from '@/lib/config/testCases';
 import type { VaultHistory } from '@/lib/hooks/useVaultHistory';
-import type { VaultSummary } from '@/lib/hooks/useVaults';
+import type { VaultSummary } from '@/lib/hooks/useVaultList';
 import { depositState } from '@/lib/math/deposits';
 import { depositorFigures } from '@/lib/math/depositors';
 import { lineFigures } from '@/lib/math/figures';
 import { dayFlow } from '@/lib/math/flows';
-import { pnlIndex, windowFigures, type PortfolioRaw } from '@/lib/math/portfolio';
+import { pnlIndex, windowFigures } from '@/lib/math/portfolio';
 import { votwOf } from '@/lib/math/ranking';
 import { ageDays as ageDaysOf } from '@/lib/math/record';
 import { toPoints, type HistoryPoint, type Point } from '@/lib/math/series';
@@ -17,8 +17,9 @@ import { avatarSrc, type VaultProfile } from '@/lib/types/profile';
 import { TradingMode } from '@/lib/types/vault';
 import { sameAddress } from '@/lib/utils/address';
 import { sharesToNumber, usdcToNumber } from '@/lib/utils/format';
-
-import { isEmptyVault } from '../empty';
+import { isEmptyVault } from '@/lib/vaults/empty';
+import { hyperliquidLockupSeconds, type HyperliquidDetailFigures } from '@/lib/vaults/hyperliquid';
+import type { ListedVault } from '@/lib/vaults/listing';
 import {
   flowRowsOf,
   holderResults,
@@ -27,10 +28,22 @@ import {
   type GapReason,
   type LeaderProfile,
   type VaultStats,
-} from '../stats';
+} from '@/lib/vaults/stats';
+
+import type { PortfolioState } from '../model';
 
 /**
- * The one place one of our vaults becomes VaultStats on the direct path (the indexer not answering): the contract's
+ * VaultStats from the direct reads, when the indexer is not answering (the lists' direct path, ../stats.ts; the
+ * Hyperliquid vault page). One function per kind: our vaults from the contract's summary and terms, the event log,
+ * the account's `portfolio` and the leader's profile; Hyperliquid's from the stats file and vaultDetails. Every figure
+ * is `lib/math` over those reads, the same functions the indexer runs (whose answer becomes VaultStats in
+ * ../apply.ts `statsOf`); a figure the sources do not give stays null with a reason in `gaps`.
+ */
+
+/* ------------------------------------------------------------------------------------------- our vaults */
+
+/**
+ * One of our vaults as VaultStats on the direct path (the indexer not answering): the contract's
  * summary and terms, the event-log history (share price, holders, deposits and withdrawals), the vault's HyperCore
  * account `portfolio` and the leader's VaultProfileRegistry text. Definitions per field are on the type in stats.ts; every
  * figure is `lib/math` over those reads, the same functions the indexer runs.
@@ -39,7 +52,6 @@ import {
  * same time-weighted return Hyperliquid's vaults get, so rankings compare like with like. Without a portfolio to read
  * (`portfolio` undefined) they come from the share-price samples.
  */
-export type PortfolioState = { status: 'ready'; raw: PortfolioRaw } | { status: 'loading' | 'error' };
 
 type OurVaultInput = {
   vault: VaultSummary;
@@ -53,7 +65,7 @@ type OurVaultInput = {
     markets?: readonly number[];
   };
   profile: VaultProfile | undefined;
-  /** The account's `portfolio` (sources/account readPortfolio); undefined where there is none. */
+  /** The account's `portfolio` (lib/data/account readPortfolio); undefined where there is none. */
   portfolio?: PortfolioState;
   now: number;
   marketLabel: (asset: number) => string;
@@ -224,3 +236,121 @@ export function ourHolding(history: VaultHistory | undefined, price: number | nu
   if (!history || price === null) return null;
   return holderResults(history.holderEvents, price, '').find((r) => sameAddress(r.account, user)) ?? null;
 }
+
+/* ------------------------------------------------------------------------------------ Hyperliquid's vaults */
+
+/**
+ * A native Hyperliquid vault from two Hyperliquid sources: the stats file (stats-data.hyperliquid.xyz/<Network>/vaults,
+ * `fromHyperliquid` in lib/vaults/listing.ts: name, leader, TVL, APR, creation time and the relationship, for every
+ * vault at once) and vaultDetails (lib/vaults/hyperliquid `hyperliquidDetailFigures`).
+ */
+
+/** What the vault page knows without the stats file: vaultDetails' own identity fields. */
+type HyperliquidIdentity = {
+  address: Address;
+  name: string;
+  leader: Address;
+  relationship: 'normal' | 'parent' | 'child' | string;
+};
+
+/** How far vaultDetails has got for a vault. */
+export type DetailsState = { status: 'ready'; figures: HyperliquidDetailFigures } | { status: 'loading' | 'error' };
+
+/**
+ * A Hyperliquid vault as VaultStats, from its stats-file row (`row`, null when the stats file has not loaded: the
+ * vault page) and its vaultDetails (`details`). `now`: unix seconds, for the age.
+ */
+export function hyperliquidStats(
+  identity: HyperliquidIdentity,
+  row: ListedVault | null,
+  details: DetailsState,
+  now: number,
+  mine?: number,
+): VaultStats {
+  const f = details.status === 'ready' ? details.figures : null;
+  const pending: GapReason = details.status === 'error' ? 'unavailable' : 'loading';
+  const tvl = row?.tvl ?? f?.tvl ?? 0;
+  const createdAt = row?.createdAt ?? null;
+  const gaps: Partial<Record<GapField, GapReason>> = {
+    sharePrice: 'hlNoShares',
+    medianResult: 'hlNotGiven',
+    flowDay: 'hlNotGiven',
+    ageDays: row ? 'hlNotGiven' : 'loading',
+    day: f ? 'noRecord' : pending,
+    week: f ? 'noRecord' : pending,
+    month: f ? 'noRecord' : pending,
+  };
+  if (f) {
+    if (f.depositorsCapped) gaps.inProfit = 'hlCapped';
+    else if (f.inProfit === null) gaps.inProfit = 'noRecord';
+    for (const key of ['sinceLaunch', 'maxDrawdown', 'monthDrawdown', 'history'] as const) gaps[key] = 'noRecord';
+  } else {
+    for (const key of [
+      'sinceLaunch',
+      'maxDrawdown',
+      'monthDrawdown',
+      'history',
+      'leaderStake',
+      'depositors',
+      'inProfit',
+      'feeBps',
+    ] as const)
+      gaps[key] = pending;
+  }
+  // The verdict from what is read: the stats file lists open vaults only (`isClosed` false for a row); `allowDeposits`
+  // comes with vaultDetails, so until it answers the state is unknown, and a protocol-led vault is refused at once.
+  const verdict = depositState({
+    kind: 'hyperliquid',
+    address: identity.address,
+    leader: identity.leader,
+    relationship: identity.relationship,
+    isClosed: f?.isClosed ?? (row ? false : null),
+    allowDeposits: f?.allowDeposits ?? null,
+  });
+  const base: VaultStats = {
+    address: identity.address,
+    name: identity.name.trim() || identity.address,
+    leader: identity.leader,
+    mode: 'hyperliquid',
+    relationship: identity.relationship,
+    stopped: false,
+    depositsClosed: f?.depositsClosed ?? false,
+    depositState: verdict.state,
+    depositReason: verdict.reason,
+    tvl,
+    sharePrice: null,
+    day: f?.day ?? null,
+    week: f?.week ?? null,
+    month: f?.month ?? null,
+    sinceLaunch: f?.sinceLaunch ?? null,
+    maxDrawdown: f?.maxDrawdown ?? null,
+    monthDrawdown: f?.monthDrawdown ?? null,
+    createdAt,
+    ageDays: ageDaysOf(createdAt, now),
+    leaderStake: f?.leaderStake ?? null,
+    leaderStakeUsd: f ? f.leaderStake * tvl : null,
+    depositors: f?.depositors ?? null,
+    depositorsCapped: f?.depositorsCapped,
+    inProfit: f?.inProfit ?? null,
+    medianResult: null,
+    feeBps: f?.feeBps ?? null,
+    lockupSeconds: hyperliquidLockupSeconds(identity.relationship),
+    markets: null,
+    exposureCapBps: null,
+    history: f?.history ?? [],
+    flowDay: null,
+    pnlMonth: row?.pnlMonth ?? null,
+    mine,
+    profile: null,
+    gaps,
+  };
+  return { ...base, votw: votwOf(rankableOf(base)) };
+}
+
+/** The identity of a stats-file row. */
+export const identityOf = (row: ListedVault): HyperliquidIdentity => ({
+  address: row.address,
+  name: row.name,
+  leader: row.leader,
+  relationship: row.tags.includes('protocol') ? 'parent' : 'normal',
+});

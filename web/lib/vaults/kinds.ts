@@ -4,8 +4,8 @@ import type { VaultMode } from './stats';
 
 /**
  * The three kinds of vault on the site (web/docs/APP_MAP.md): Hyperliquid's own vaults, our Strict vaults (`public`:
- * every order goes through the contract) and our Agent vaults (`api`: the leader's API key trades the account). One
- * provider per kind (lib/vaults/providers) turns the raw reads into the common types the components render.
+ * every order goes through the contract) and our Agent vaults (`api`: the leader's API key trades the account). The
+ * direct reads of each kind become the common types the components render in lib/data/direct.
  */
 export type VaultKind = VaultMode;
 

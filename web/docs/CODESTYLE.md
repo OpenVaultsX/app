@@ -29,14 +29,19 @@ lib/
   contracts/             index.ts + generated/ (from Foundry, do not edit; constants.ts has every contract constant)
   design/                tokens.ts: the colours code and styles share (ink art, app shell sheet, share card looks);
                          styles/tokens/_ink.scss is written from it (tokens:sync)
-  hooks/                 useVault, useVaultStats, useVaultActions, useTx, useCoreAccount, useMarkets, useWithdrawFlow…
+  data/                  every vault read and the one indexer-else-direct fallback: entities, resolver, the indexer and
+                         direct sources (direct/: the direct reads made into VaultRecord, VaultStats, VaultDetail),
+                         useVaults/useVault/useFills (records), useVaultStats, the vault-detail hooks; import @/lib/data
+  create/                the create form's rules and the plain flows of a creation (createFlow.ts) and a draft (draftFlow.ts)
+  hooks/                 useVaultContract (contract reads), useVaultList, useLiveFills, useVaultActions, useTx, useCoreAccount…
   share/                 the share card: its words and layout (card.ts), its faces (faces.ts, faces.generated.ts),
                          drawn by app/og on the server and by components/ShareCard in the browser (paint.ts)
   hyperliquid/           SDK clients, API-key storage, order precision
   types/                 zod schemas + domain types (vault.ts with the create limits, market.ts with asset ids)
   utils/                 format.ts (units and display), address.ts, motion.ts
-  vaults/                pure vault math shared with the contracts (math.ts, quotes.ts) and the figures the pages
-                         show (stats.ts, discover.ts, studio.ts), each with a vitest file
+  vaults/                pure rules and math only: vault math shared with the contracts (math.ts, quotes.ts), the
+                         contract's read shape (contract.ts), the figures the pages show (stats.ts, discover.ts,
+                         studio.ts, hyperliquid.ts), each with a vitest file
 i18n/                    next-intl: locales.ts, routing.ts, request.ts, messages.json (English only)
 styles/                  variables (forwards tokens/_ink.scss), mixins, reset, shared.module.scss
 ```

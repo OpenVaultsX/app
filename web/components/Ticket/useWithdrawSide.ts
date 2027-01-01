@@ -17,6 +17,7 @@ import { useWithdrawPreview } from '@/lib/hooks/useWithdrawPreview';
 import { TradingMode } from '@/lib/types/vault';
 import { formatShares, formatUsd, parseAmount, USDC_DECIMALS } from '@/lib/utils/format';
 import { sameAddress } from '@/lib/utils/address';
+import { withdrawalFeeBps } from '@/lib/vaults/contract';
 import { BPS, leaderWithdrawCap, PRICE_SCALE, sharesValue } from '@/lib/vaults/math';
 import { closeMarketsFor, withdrawQuoteFor } from '@/lib/vaults/quotes';
 
@@ -164,6 +165,8 @@ export function useWithdrawSide({ vault, details, position, user, price, onMade 
     quote,
     assets,
     closeFee,
+    /** The vault's withdrawal fee to the platform, bps; null when it has none (no row). */
+    withdrawalFee: withdrawalFeeBps(details),
     error,
     closing,
     // Until the platform's fees and each market's band are read the quote, and so minAssets, would be off.

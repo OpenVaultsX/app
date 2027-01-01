@@ -4,12 +4,12 @@ import type { Address } from 'viem';
 
 import { useTradesClock } from '@/components/Trades/useTradesTable';
 import { fillsToTradeRows, useActivity, useFills, useTrades } from '@/lib/data';
-import type { VaultDetails } from '@/lib/hooks/useVault';
+import type { VaultContract } from '@/lib/vaults/contract';
 import { kindOfMode } from '@/lib/vaults/kinds';
 import { stopReasonKey } from '@/lib/vaults/stopReason';
 
 /** The activity tab: the vault's trades (or the API's raw fills), its money flows and the withdrawal queue. */
-export function useActivityTab(vault: Address, details: VaultDetails) {
+export function useActivityTab(vault: Address, details: VaultContract) {
   // The account's fills and the vault's own events through the data-source protocol (lib/data): every fill the
   // indexer's node saw and the full event history where it answers, page by page; else the API's latest fills and the
   // event log the page read.

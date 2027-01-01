@@ -205,7 +205,7 @@
       },
       "terms": {
         "title": "Customization",
-        "about": "Minimum share, cash, lock-up, entry and close fees, and how they change your income.",
+        "about": "Minimum share, cash, lock-up, entry fee, and how they change your income. More settings: a platform fee on withdrawals.",
         "glimpse": "Your income by minimum share",
         "usual": "all at usual values",
         "changed": "{count} changed",
@@ -228,10 +228,11 @@
           "off": "A charge on deposits that stays in the vault for those already in.",
           "on": "Of a $1,000 deposit {fee} stays in the vault for those already in, you included."
         },
+        "more": "More settings",
         "closeFeePct": {
-          "title": "Close fee",
-          "off": "A fee on each withdrawal payment, on its part of the vault’s positions. It goes to the platform.",
-          "on": "On a withdrawal payment whose part of the positions is $1,000, {fee} goes to the platform."
+          "title": "Platform fee on withdrawals (optional)",
+          "off": "Paid by depositors when they withdraw, on their part of the vault’s positions. It goes to OpenVaults to support the platform. 0 by default.",
+          "on": "Depositors pay {fee} on a withdrawal whose part of the vault’s positions is $1,000. It goes to OpenVaults, not to you."
         },
         "lockupHours": {
           "title": "Lock-up",
@@ -245,8 +246,8 @@
           "noCash": "nothing kept in cash",
           "entry": "{fee} entry fee",
           "noEntry": "no entry fee",
-          "close": "{fee} close fee",
-          "noClose": "no close fee"
+          "close": "{fee} platform fee on withdrawals",
+          "noClose": "no platform fee on withdrawals"
         }
       },
       "income": {
@@ -1986,7 +1987,7 @@
           "entryFee": "Entry fee",
           "entryFeeNote": "kept in the vault",
           "platformFee": "Platform fee on deposits",
-          "closeFee": "Close fee",
+          "closeFee": "Withdrawal fee to the platform",
           "closeFeeNote": "on the positions closed for you when you leave",
           "leaderShare": "Leader keeps at least",
           "leaderShareValue": "{pct} of the vault",
@@ -2545,8 +2546,10 @@
       "note": {
         "young": "The vault is {days, plural, one {# day} other {# days}} old: this is its whole life.",
         "minShare": "Committed to keep at least {share}",
-        "fees": "Entry {entry}, close {close}",
-        "feesPlatform": "Entry {entry}, close {close}, platform {platform}"
+        "fees": "Entry {entry}, withdrawal fee to the platform {close}",
+        "feesPlatform": "Entry {entry}, platform {platform}, withdrawal fee to the platform {close}",
+        "feesNoClose": "Entry {entry}",
+        "feesPlatformNoClose": "Entry {entry}, platform {platform}"
       },
       "byline": {
         "leader": "Text written by the vault's leader",
@@ -3065,7 +3068,7 @@
         "price": "Share price",
         "priceHint": "The withdrawal side of the contract's quote: in a public vault, held perps valued at the side worse for someone leaving; an API vault quotes its share price. Your shares are paid at this side’s price at the moment they are paid; a request paid at once reverts if it would pay more than 0.5% less than shown.",
         "performanceFee": "Performance fee on your gain",
-        "closeFee": "Platform close fee",
+        "closeFee": "Withdrawal fee to the platform",
         "closeHint": "{close} of your share of the vault’s positions at the moment you are paid, to the platform. Nothing when the vault holds no positions; a part paid after a closing round went out for it also pays a small round fee to the vault.",
         "cta": "Withdraw",
         "marketsCapped": "The vault closes your share of the {max} largest positions when it is short; the other {left} can be closed by a later call.",
@@ -3237,7 +3240,7 @@
         "entryHelp": "Kept by the vault on each deposit. Fixed at creation.",
         "platformEntry": "Platform deposit fee",
         "platformEntryHelp": "Sent to the platform on each deposit.",
-        "close": "Close fee",
+        "close": "Withdrawal fee to the platform",
         "closeHelp": "The platform’s fee on a payment’s part of the vault’s positions, taken when the shares are paid; sent to the FeeRouter.",
         "lockup": "Lock-up",
         "lockupHelp": "Time after each deposit before a withdrawal. Then withdrawals are instant.",
@@ -3512,7 +3515,7 @@
         "fee": "Performance fee",
         "feeNote": "Of each depositor's gain above their entry price.",
         "entryFee": "Entry fee",
-        "closeFee": "Close fee",
+        "closeFee": "Withdrawal fee to the platform",
         "lockup": "Lock-up",
         "none": "none",
         "minShare": "Leader minimum share",

@@ -7,7 +7,7 @@ import type { Address } from 'viem';
 
 import { studioHref } from '@/components/Studio/tabs';
 import { Link } from '@/i18n/routing';
-import type { VaultDetails } from '@/lib/hooks/useVault';
+import type { VaultContract } from '@/lib/vaults/contract';
 import type { ReadinessStep } from '@/lib/hooks/useVaultReadiness';
 import Button from '@/ui/Button/Button';
 
@@ -20,7 +20,7 @@ import styles from './VaultReadiness.module.scss';
 
 type Props = {
   vault: Address;
-  details: VaultDetails;
+  details: VaultContract;
   steps: ReadinessStep[];
   isLeader: boolean;
   compact?: boolean;

@@ -8,7 +8,7 @@ import { terminalHref } from '@/components/AppShell/appPaths';
 import ShareCard from '@/components/ShareCard/ShareCard';
 import VaultReadiness from '@/components/VaultReadiness/VaultReadiness';
 import { Link } from '@/i18n/routing';
-import type { VaultDetails } from '@/lib/hooks/useVault';
+import type { VaultContract } from '@/lib/vaults/contract';
 import { titleOf } from '@/lib/share/card';
 import type { VaultProfile } from '@/lib/types/profile';
 import type { ShowcaseNumbers } from '@/lib/vaults/showcase';
@@ -22,7 +22,7 @@ export type { CardKey } from './useVaultCreated';
 
 type CreatedProps = {
   vault: Address;
-  details: VaultDetails;
+  details: VaultContract;
   numbers: ShowcaseNumbers;
   profile: VaultProfile | null;
   /** VaultProfiles is deployed on this network and could be read: saving writes the whole profile, so it must be known

@@ -7,7 +7,7 @@ import { vaultHref } from '@/components/AppShell/appPaths';
 import { studioHref } from '@/components/Studio/tabs';
 import { useRouter } from '@/i18n/routing';
 import { useSavedVaults } from '@/lib/hooks/useStored';
-import { useVaultStats } from '@/lib/hooks/useVaultStats';
+import { useVaultStats } from '@/lib/data';
 import {
   commit,
   deckCards,

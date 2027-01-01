@@ -3,7 +3,7 @@
 import { useSyncReport } from '@/components/SyncStatus/useSyncStatus';
 import { useCardStyle, useDiscoverFilter, useDiscoverView } from '@/lib/discoverPrefs';
 import { useNarrow } from '@/lib/hooks/useNarrow';
-import { useVaultStats } from '@/lib/hooks/useVaultStats';
+import { useVaultStats } from '@/lib/data';
 import {
   DEFAULT_FILTER,
   discoverable,

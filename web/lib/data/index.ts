@@ -14,7 +14,10 @@ export {
   withRecord,
   type HolderRow,
 } from './apply';
+export { useHyperliquidVaultDetail, useOurVaultDetail } from './detail';
 export { directPathEnabled } from './gate';
+export { hyperliquidStats } from './direct/stats';
+export { useVaultStats, type Holding } from './stats';
 export { capPerVault } from './trades';
 export { fillsToTradeRows } from './fills';
 export { configuredSources } from './entities';
@@ -40,16 +43,20 @@ export type {
   ActivityItem,
   DepositorFigures,
   DepositorRow,
+  DetailSeries,
   Fill,
   FundingRow,
   HyperliquidLedger,
+  LeaderData,
   PlatformSummary,
+  PortfolioState,
   PositionRow,
   Series,
   SeriesMetric,
   TradeRow,
   VaultAction,
   VaultAlert,
+  VaultDetail,
   VaultFigures,
   VaultFlows,
   VaultMoney,

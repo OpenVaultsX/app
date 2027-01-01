@@ -9,9 +9,9 @@ import { isStudioTab } from '@/components/Studio/tabs';
 import { useSyncReport } from '@/components/SyncStatus/useSyncStatus';
 import { useSavedVaults } from '@/lib/hooks/useStored';
 import { useNow } from '@/lib/hooks/useNow';
-import { useVault } from '@/lib/hooks/useVault';
+import { useVaultContract } from '@/lib/hooks/useVaultContract';
 import { useVaultReadiness } from '@/lib/hooks/useVaultReadiness';
-import { useVaultStats } from '@/lib/hooks/useVaultStats';
+import { useVaultStats } from '@/lib/data';
 import { useTheme } from '@/lib/theme';
 import { sameAddress } from '@/lib/utils/address';
 import { holdingsDayChange, holdingsSeries } from '@/lib/math/holdings';
@@ -75,7 +75,7 @@ export function useSidebar({ hydrated }: { hydrated: boolean }) {
 
 /** The next setup step of a vault the wallet leads, or null when there is none to show. */
 export function useSetupNote(vault: Address) {
-  const { details, user } = useVault(vault);
+  const { details, user } = useVaultContract(vault);
   const readiness = useVaultReadiness(vault, details);
   if (!details || readiness.ready || readiness.loading || details.state.emergency) return null;
   if (!sameAddress(user, details.state.leader) || !readiness.next) return null;

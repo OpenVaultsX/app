@@ -24,7 +24,7 @@ import styles from './Ticket.module.scss';
 import { useWithdrawSide, type WithdrawSideArgs } from './useWithdrawSide';
 
 const WithdrawSide: React.FC<WithdrawSideArgs> = (props) => {
-  const { vault, details, price } = props;
+  const { vault, price } = props;
   const t = useTranslations('Ticket');
   const vm = useWithdrawSide(props);
 
@@ -138,8 +138,12 @@ const WithdrawSide: React.FC<WithdrawSideArgs> = (props) => {
               <dd>−{formatUsd(vm.quote.performanceFee)}</dd>
             </>
           ) : null}
-          <dt title={t('wd.closeHint', { close: formatBps(details.closeFeeBps) })}>{t('wd.closeFee')}</dt>
-          <dd>{vm.wanted > 0n ? `−${formatUsd(vm.closeFee)}` : '—'}</dd>
+          {vm.withdrawalFee !== null ? (
+            <>
+              <dt title={t('wd.closeHint', { close: formatBps(vm.withdrawalFee) })}>{t('wd.closeFee')}</dt>
+              <dd>{vm.wanted > 0n ? `−${formatUsd(vm.closeFee)}` : '—'}</dd>
+            </>
+          ) : null}
         </dl>
       </div>
       <Button

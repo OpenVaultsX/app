@@ -7,7 +7,7 @@ import { useTranslations } from 'next-intl';
 import OrdersTable, { type OrderColumn } from '@/components/Positions/OrdersTable';
 import PositionsTable, { type PositionColumn } from '@/components/Positions/PositionsTable';
 import { hyperliquidAppUrl } from '@/lib/config/network';
-import type { Fill } from '@/lib/hooks/useFills';
+import type { Fill } from '@/lib/data';
 import type { CoreAccountView, CoreOrderView, CorePositionView } from '@/lib/types/core';
 import type { Market } from '@/lib/types/market';
 import Confirm from '@/ui/Confirm/Confirm';

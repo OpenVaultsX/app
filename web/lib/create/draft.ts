@@ -181,12 +181,16 @@ export const TERMS = {
   minLeaderSharePct: { step: 1, marks: [0, 10, 25, 50] },
   liquidityBufferPct: { step: 1, marks: [0, 5, 10, 20] },
   entryFeePct: { step: 0.05, marks: [0, 0.25, 0.5, 1] },
+  // Under More settings, not with the others (MORE_TERM_KEYS).
   closeFeePct: { step: 0.05, marks: [0, 0.25, 0.5, 1] },
   // On the lock-up's own scale (LOCKUP_STOPS): one step per stop, not per hour.
   lockupHours: { step: 1, marks: [0, 1, 6, 24, 168] },
 } as const;
 export type TermKey = keyof typeof TERMS;
-export const TERM_KEYS = Object.keys(TERMS) as TermKey[];
+/** The terms under More settings, closed until the leader opens it: the platform fee on withdrawals. */
+export const MORE_TERM_KEYS: readonly TermKey[] = ['closeFeePct'];
+/** The terms shown on the card. */
+export const TERM_KEYS = (Object.keys(TERMS) as TermKey[]).filter((key) => !MORE_TERM_KEYS.includes(key));
 
 /**
  * The lock-up's choices, in hours: the contract takes any number of seconds up to VaultFactory.MAX_LOCKUP (7 days), and
@@ -220,7 +224,7 @@ export function termMarks(key: TermKey, limit: Limits): number[] {
 export const usualTerm = (key: TermKey, limit: Limits) => Math.max(EMPTY_DRAFT[key], ranges(limit)[key].min);
 
 export const changedTerms = (draft: CreateDraft, limit: Limits) =>
-  TERM_KEYS.filter((key) => draft[key] !== usualTerm(key, limit));
+  [...TERM_KEYS, ...MORE_TERM_KEYS].filter((key) => draft[key] !== usualTerm(key, limit));
 
 /** Who gets what of $1,000 a depositor earned: the platform's part comes out of the leader's fee. */
 export function feeSplit(feePct: number, platformShare: number) {

@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
-import ours from '../__fixtures__/ours.clearinghouse.json';
-import perpDexs from '../__fixtures__/perpDexs.json';
-import winwin from '../__fixtures__/winwin.clearinghouse.json';
+import ours from '@/lib/vaults/__fixtures__/ours.clearinghouse.json';
+import perpDexs from '@/lib/vaults/__fixtures__/perpDexs.json';
+import winwin from '@/lib/vaults/__fixtures__/winwin.clearinghouse.json';
 import {
   dexNames,
   mergeAccount,

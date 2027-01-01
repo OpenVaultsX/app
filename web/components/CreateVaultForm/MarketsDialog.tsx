@@ -10,7 +10,7 @@ import MarketPicker from './MarketPicker';
 import type { Picking } from './Settings';
 import { planTransactions } from '@/lib/create/draftPlan';
 
-import { planOf } from './useConfirmations';
+import { planOf } from '@/lib/create/confirmations';
 import styles from './MarketPicker.module.scss';
 
 type Props = Omit<Picking, 'setOpen'> & {

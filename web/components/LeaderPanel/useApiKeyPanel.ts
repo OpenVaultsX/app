@@ -7,7 +7,7 @@ import { zeroAddress, type Address, type Hex } from 'viem';
 import { useNow } from '@/lib/hooks/useNow';
 import { useReferral } from '@/lib/hooks/useReferral';
 import { useTermsAcceptance } from '@/lib/hooks/useTermsAcceptance';
-import type { VaultDetails } from '@/lib/hooks/useVault';
+import type { VaultContract } from '@/lib/vaults/contract';
 import { useVaultActions } from '@/lib/hooks/useVaultActions';
 import {
   AGENT_KEY_EVENT,
@@ -27,7 +27,7 @@ import { keyExpiry } from '@/lib/vaults/leader';
  * The API key's state: the registered key and its expiry on Hyperliquid, the key this browser holds, the export
  * (held in state for REVEAL_MS at most), the rotation, and the referral code applied through the key.
  */
-export function useApiKeyPanel({ vault, details }: { vault: Address; details: VaultDetails }) {
+export function useApiKeyPanel({ vault, details }: { vault: Address; details: VaultContract }) {
   const actions = useVaultActions(vault);
   const { state } = details;
   const [agentAddress, setAgentAddress] = useState<Address | null>(null);

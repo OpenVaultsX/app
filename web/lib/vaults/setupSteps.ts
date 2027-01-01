@@ -64,7 +64,7 @@ export type SetupFacts = {
   hasAgent?: boolean;
   /** Hyperliquid lists `state.agent` among the vault's API keys. */
   keyLive?: boolean;
-  /** The platform referral on the vault's account (sources/account `ReferralStatus`); undefined: not read or not
+  /** The platform referral on the vault's account (lib/data/account `ReferralStatus`); undefined: not read or not
    *  used. `notApplicable` closes the step without its outcome. */
   referral?: 'set' | 'notSet' | 'notApplicable';
   /** Only before the vault exists: the market list makes the creation too big for a normal block (formMath

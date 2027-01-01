@@ -27,7 +27,7 @@ import { useTermsTab } from './useTermsTab';
 
 const Terms: React.FC<Props> = ({ vault, details, stat }) => {
   const t = useTranslations('Factsheet');
-  const { tunables, strict, cap, explorer } = useTermsTab(vault, details, stat);
+  const { tunables, strict, cap, explorer, withdrawalFee } = useTermsTab(vault, details, stat);
   const row = (k: string, v: React.ReactNode, help?: string, warn?: boolean) => (
     <tr
       key={k}
@@ -79,7 +79,7 @@ const Terms: React.FC<Props> = ({ vault, details, stat }) => {
                 t('terms.tradeFeeHelp', { max: formatBps(Number(F.MAX_PLATFORM_TRADE_FEE_BPS)) }),
               )
             : null}
-          {row(t('terms.close'), formatBps(details.closeFeeBps), t('terms.closeHelp'))}
+          {withdrawalFee !== null ? row(t('terms.close'), formatBps(withdrawalFee), t('terms.closeHelp')) : null}
           {row(
             t('terms.lockup'),
             details.lockupSeconds ? formatDuration(details.lockupSeconds) : t('terms.none'),

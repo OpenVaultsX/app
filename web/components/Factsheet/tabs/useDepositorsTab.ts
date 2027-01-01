@@ -4,7 +4,7 @@ import type { Address } from 'viem';
 
 import { feeHolders } from '@/lib/config/network';
 import { holderResultsOf, holderRowsOf, useAllDepositors, type HolderRow } from '@/lib/data';
-import type { VaultDetails } from '@/lib/hooks/useVault';
+import type { VaultContract } from '@/lib/vaults/contract';
 import type { VaultHistory } from '@/lib/hooks/useVaultHistory';
 import { sharesToNumber, usdcToNumber } from '@/lib/utils/format';
 import { kindOfMode } from '@/lib/vaults/kinds';
@@ -22,7 +22,7 @@ export function topHolders<H extends Pick<HolderRow, 'role'>>(holders: readonly 
 /** The depositors tab: who holds the vault, each one's share and result, and the summary line. */
 export function useDepositorsTab(
   vault: Address,
-  details: VaultDetails,
+  details: VaultContract,
   history: VaultHistory | undefined,
   stat: VaultStats | undefined,
 ) {

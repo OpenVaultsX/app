@@ -7,13 +7,13 @@ import { useSyncReport } from '@/components/SyncStatus/useSyncStatus';
 import { useTradesClock } from '@/components/Trades/useTradesTable';
 import { useDepositors, useTrades, useVault, withHlRecord } from '@/lib/data';
 import { useCoreAccount } from '@/lib/hooks/useCoreAccount';
-import { useHyperliquidVaultDetail } from '@/lib/hooks/useVaultDetail';
+import { useHyperliquidVaultDetail } from '@/lib/data';
 import { fromQuery, mergeStates } from '@/lib/sync/status';
 import { useHyperliquidVault } from '@/lib/hooks/useHyperliquidVault';
 import { useHyperliquidVaults } from '@/lib/hooks/useHyperliquidVaults';
 import { useNow } from '@/lib/hooks/useNow';
 import { sameAddress } from '@/lib/utils/address';
-import { hyperliquidStats } from '@/lib/vaults/adapters/hyperliquid';
+import { hyperliquidStats } from '@/lib/data';
 import { depositStateOfDetails } from '@/lib/vaults/depositGate';
 import { DAY } from '@/lib/vaults/stats';
 

@@ -5,11 +5,11 @@ import type { Address } from 'viem';
 import { vaultHref } from '@/components/AppShell/appPaths';
 import { useSyncReport } from '@/components/SyncStatus/useSyncStatus';
 import { useOutsideFunds } from '@/lib/hooks/useOutsideFunds';
-import { useVault } from '@/lib/hooks/useVault';
+import { useVaultContract } from '@/lib/hooks/useVaultContract';
 import { useVaultHistory } from '@/lib/hooks/useVaultHistory';
 import { useVaultReadiness } from '@/lib/hooks/useVaultReadiness';
 import { useRoleSettled } from '@/lib/hooks/useRoleSettled';
-import { useVaultStats } from '@/lib/hooks/useVaultStats';
+import { useVaultStats } from '@/lib/data';
 import { useOurVaultSync } from '@/lib/hooks/useVaultSync';
 import { TradingMode } from '@/lib/types/vault';
 import { sameAddress } from '@/lib/utils/address';
@@ -20,7 +20,7 @@ import type { StudioTab } from './tabs';
 
 /** The studio's reads, and whether the wallet looking is the vault's leader. */
 export function useStudio(vault: Address, tab: StudioTab) {
-  const { details, user, isLoading, error, sync } = useVault(vault);
+  const { details, user, isLoading, error, sync } = useVaultContract(vault);
   const history = useVaultHistory(vault);
   const { byAddress, sync: listSync } = useVaultStats();
   const stat = byAddress(vault);

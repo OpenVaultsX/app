@@ -3,13 +3,13 @@
 import type { Address } from 'viem';
 
 import { useCoreAccount } from '@/lib/hooks/useCoreAccount';
-import type { VaultDetails } from '@/lib/hooks/useVault';
+import type { VaultContract } from '@/lib/vaults/contract';
 import { usdcToNumber } from '@/lib/utils/format';
 import { exposureCap } from '@/lib/vaults/discover';
 import type { VaultStats } from '@/lib/vaults/stats';
 
 /** The positions tab: the vault's HyperCore account, its exposure against the net assets and the cap. */
-export function usePositionsTab(vault: Address, details: VaultDetails, stat: VaultStats | undefined) {
+export function usePositionsTab(vault: Address, details: VaultContract, stat: VaultStats | undefined) {
   const core = useCoreAccount(vault);
   const positions = core.data?.positions ?? [];
   return {

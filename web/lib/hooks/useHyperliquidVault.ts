@@ -4,14 +4,14 @@ import { useQuery } from '@tanstack/react-query';
 import type { Address } from 'viem';
 
 import { getInfoClient } from '@/lib/hyperliquid/clients';
-import { hyperliquidDetailFigures, type HyperliquidDetailFigures } from '@/lib/vaults/adapters/hyperliquid';
+import { hyperliquidDetailFigures, type HyperliquidDetailFigures } from '@/lib/vaults/hyperliquid';
 
 export type HyperliquidVault = Awaited<ReturnType<ReturnType<typeof getInfoClient>['vaultDetails']>> & {
   figures: HyperliquidDetailFigures;
 };
 
 /** A native Hyperliquid vault from the info API: the raw answer (positions tab, followers, description) and its
- *  figures on VaultStats' definitions (adapters/hyperliquid). */
+ *  figures on VaultStats' definitions (lib/vaults/hyperliquid). */
 export function useHyperliquidVault(vault: Address) {
   return useQuery({ ...hyperliquidVaultQueryOptions(vault), refetchInterval: 60_000 });
 }

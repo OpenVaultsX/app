@@ -4,7 +4,7 @@ import { useMemo } from 'react';
 
 import { useFactoryStatus } from '@/lib/hooks/useFactoryStatus';
 import { usePlatformFees } from '@/lib/hooks/usePlatformFees';
-import { useVaultStats } from '@/lib/hooks/useVaultStats';
+import { useVaultStats } from '@/lib/data';
 import { useTheme } from '@/lib/theme';
 import type { VaultStats } from '@/lib/vaults/stats';
 

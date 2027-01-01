@@ -8,6 +8,7 @@ import {
   changedTerms,
   lockupStop,
   lockupStops,
+  MORE_TERM_KEYS,
   TERM_KEYS,
   TERMS,
   termMarks,
@@ -22,6 +23,7 @@ import { DATE_LOCALE, formatUsdValue, formatWholeUsd } from '@/lib/utils/format'
 import Tag from '@/ui/Tag/Tag';
 
 import Block from './Block';
+import block from './Block.module.scss';
 import type { BlockState, Part } from './Settings';
 import Tune from './Tune';
 import { percent, signedPercent } from './useDraftText';
@@ -190,6 +192,31 @@ const Customization: React.FC<Props> = ({ draft, set, limit, text, state, year, 
           />
         ))}
       </div>
+      <details
+        className={block.fine}
+        open={MORE_TERM_KEYS.some((key) => changed.includes(key)) || undefined}
+      >
+        <summary>
+          {t('terms.more')}
+          <span
+            className={block.chevron}
+            aria-hidden="true"
+          />
+        </summary>
+        <div className={styles.terms}>
+          {MORE_TERM_KEYS.map((key) => (
+            <Tune
+              key={key}
+              id={spotId(key)}
+              label={t(`terms.${key}.title`)}
+              text={value(key, draft[key])}
+              {...scale(key)}
+              effect={effect(key)}
+              note={notes[key]}
+            />
+          ))}
+        </div>
+      </details>
     </Block>
   );
 };

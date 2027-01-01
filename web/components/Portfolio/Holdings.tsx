@@ -9,7 +9,7 @@ import { vaultHref } from '@/components/AppShell/appPaths';
 import { leaderName, ModeTag } from '@/components/VaultBits/VaultBits';
 import VaultName from '@/components/VaultBits/VaultName';
 import { Link } from '@/i18n/routing';
-import type { Holding } from '@/lib/hooks/useVaultStats';
+import type { Holding } from '@/lib/data';
 import { formatDuration, formatFraction, formatSignedFraction, formatUsdValue } from '@/lib/utils/format';
 import type { VaultStats } from '@/lib/vaults/stats';
 import Button, { buttonClass } from '@/ui/Button/Button';

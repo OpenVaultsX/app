@@ -6,13 +6,13 @@ import type { Address } from 'viem';
 import { useSyncReport } from '@/components/SyncStatus/useSyncStatus';
 import { explorerUrl } from '@/lib/config/network';
 import { useOutsideFunds } from '@/lib/hooks/useOutsideFunds';
-import { useVault } from '@/lib/hooks/useVault';
-import { useOurVaultDetail } from '@/lib/hooks/useVaultDetail';
+import { useVaultContract } from '@/lib/hooks/useVaultContract';
+import { useOurVaultDetail } from '@/lib/data';
 import { useVaultHistory } from '@/lib/hooks/useVaultHistory';
 import { useVaultDraft } from '@/lib/hooks/useVaultDraft';
 import { useVaultReadiness } from '@/lib/hooks/useVaultReadiness';
 import { useRoleSettled } from '@/lib/hooks/useRoleSettled';
-import { useVaultStats } from '@/lib/hooks/useVaultStats';
+import { useVaultStats } from '@/lib/data';
 import { useOurVaultSync } from '@/lib/hooks/useVaultSync';
 import { TradingMode } from '@/lib/types/vault';
 import { sameAddress } from '@/lib/utils/address';
@@ -24,7 +24,7 @@ import type { FactsheetTab } from './FactsheetTabs';
 
 /** A vault's factsheet: its reads, figures, tabs, the leader's role and the ticket's deep link. */
 export function useFactsheet(vault: Address) {
-  const { details, user, isLoading, error, sync } = useVault(vault);
+  const { details, user, isLoading, error, sync } = useVaultContract(vault);
   const history = useVaultHistory(vault);
   const priceNow = details?.sharePrice != null ? sharesToNumber(details.sharePrice) : null;
   const detail = useOurVaultDetail(vault, details ? kindOfMode(details.state.mode) : 'public', priceNow);

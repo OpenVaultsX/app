@@ -11,7 +11,7 @@ import { writeContract } from '@/lib/contracts/write';
 import { useCoreAccount } from '@/lib/hooks/useCoreAccount';
 import { useMarkets } from '@/lib/hooks/useMarkets';
 import { useTx } from '@/lib/hooks/useTx';
-import { useVaultList } from '@/lib/hooks/useVaults';
+import { useVaultList } from '@/lib/hooks/useVaultList';
 import { sharesValue } from '@/lib/vaults/math';
 import { closeMarketsFor } from '@/lib/vaults/quotes';
 

@@ -10,7 +10,7 @@ import { zeroAddress, type Address } from 'viem';
 import { builderFee, chain } from '@/lib/config/network';
 import { OpenVault } from '@/lib/contracts';
 import { useTermsAcceptance } from '@/lib/hooks/useTermsAcceptance';
-import type { VaultDetails } from '@/lib/hooks/useVault';
+import type { VaultContract } from '@/lib/vaults/contract';
 import { useVaultActions } from '@/lib/hooks/useVaultActions';
 import { useTraderKey } from '@/lib/hooks/useTraderKey';
 import { toCoreWriterUnits } from '@/lib/hyperliquid/precision';
@@ -111,7 +111,7 @@ function readOutcome(statuses: unknown[], rejected: (reason: string) => Error): 
  */
 export function usePlaceOrder(
   vault: Address,
-  details: VaultDetails | null | undefined,
+  details: VaultContract | null | undefined,
   exchange: ExchangeClient | null,
 ) {
   const t = useTranslations('OrderForm');

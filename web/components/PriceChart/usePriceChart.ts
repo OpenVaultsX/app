@@ -21,7 +21,7 @@ import {
   type UTCTimestamp,
 } from 'lightweight-charts';
 
-import type { Fill } from '@/lib/hooks/useFills';
+import type { Fill } from '@/lib/data';
 import { useCandles, type Candle, type CandleInterval } from '@/lib/hooks/useMarketData';
 import { intervalSeconds, measure } from '@/lib/terminal/chartMath';
 import { useChartColors } from '@/lib/theme';

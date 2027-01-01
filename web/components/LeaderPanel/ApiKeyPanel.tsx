@@ -6,7 +6,7 @@ import { zeroAddress, type Address } from 'viem';
 
 import KeyHere from '@/components/KeyHere/KeyHere';
 import { referralCode } from '@/lib/config/network';
-import type { VaultDetails } from '@/lib/hooks/useVault';
+import type { VaultContract } from '@/lib/vaults/contract';
 import { REVEAL_MS } from '@/lib/hyperliquid/reveal';
 import { formatDate, shortAddress } from '@/lib/utils/format';
 import Button from '@/ui/Button/Button';
@@ -16,7 +16,7 @@ import Confirm from '@/ui/Confirm/Confirm';
 import styles from './LeaderPanel.module.scss';
 import { useApiKeyPanel } from './useApiKeyPanel';
 
-type Props = { vault: Address; details: VaultDetails };
+type Props = { vault: Address; details: VaultContract };
 
 /**
  * The leader's API key, on the vault page itself (API vault): the key the vault registered and how long Hyperliquid

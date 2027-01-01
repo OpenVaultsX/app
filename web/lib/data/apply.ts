@@ -3,10 +3,9 @@ import type { Address } from 'viem';
 import { isTestCase } from '@/lib/config/testCases';
 import { maxDrawdown } from '@/lib/math/drawdown';
 import { sinceStart } from '@/lib/math/returns';
-import type { VaultDetail } from '@/lib/vaults/detail';
 import type { GapField, GapReason, HolderResult, VaultStats } from '@/lib/vaults/stats';
 
-import type { DepositorRow, Series, VaultRecord } from './model';
+import type { DepositorRow, Series, VaultDetail, VaultRecord } from './model';
 
 /**
  * Putting a record into the figures the pages already show. A record replaces a figure only where it has one; a

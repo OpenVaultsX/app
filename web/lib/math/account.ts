@@ -1,6 +1,6 @@
 /**
  * Hyperliquid's `clearinghouseState` read once, into one shape both packages build their views from: the indexer's
- * `DexState` (poller.ts) and the site's `PerDexView` (lib/vaults/sources/account.ts). The input is the API's answer
+ * `DexState` (poller.ts) and the site's `PerDexView` (lib/data/account.ts). The input is the API's answer
  * (strings for every number), structurally typed so neither package depends on the other's client library.
  */
 

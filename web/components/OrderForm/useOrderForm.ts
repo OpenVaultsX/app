@@ -8,7 +8,7 @@ import { useReadContract } from 'wagmi';
 import { OpenVault } from '@/lib/contracts';
 import { useAssetLeverage } from '@/lib/hooks/useAssetLeverage';
 import { usePlaceOrder, type OrderRequest, type Tif } from '@/lib/hooks/usePlaceOrder';
-import type { VaultDetails } from '@/lib/hooks/useVault';
+import type { VaultContract } from '@/lib/vaults/contract';
 import { formatPrice, marketPrice } from '@/lib/hyperliquid/precision';
 import { useSteady } from '@/lib/terminal/useSteady';
 import type { CoreAccountView } from '@/lib/types/core';
@@ -40,7 +40,7 @@ const STEADY_MS = 400;
 
 type Args = {
   vault: Address;
-  details: VaultDetails;
+  details: VaultContract;
   market: Market;
   mid: number | null;
   pickedPrice: { price: number; nonce: number } | null;

@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+  BaseError,
   decodeFunctionData,
   encodeAbiParameters,
   encodeErrorResult,
@@ -12,14 +13,17 @@ import {
   toFunctionSelector,
   type AbiFunction,
   zeroAddress,
+  type Hash,
   type Hex,
 } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
-import { connect } from 'wagmi/actions';
-import { createConfig, createConnector, custom } from 'wagmi';
+import { connect, waitForTransactionReceipt } from 'wagmi/actions';
+import { createConfig, createConnector, custom, type Config } from 'wagmi';
 
-import { chain as network } from '@/lib/config/network';
+import { chain as network, deployment } from '@/lib/config/network';
 import { erc20Abi, openVaultAbi, vaultFactoryAbi } from '@/lib/contracts';
+import { isUserRejection } from '@/lib/contracts/rejection';
+import { decodeRevert } from '@/lib/contracts/revert';
 import { EMPTY_DRAFT } from '@/lib/create/draft';
 import { splitMarkets } from '@/lib/create/draftPlan';
 import { loadDraft } from '@/lib/create/draftStore';
@@ -27,50 +31,61 @@ import { keepPending, loadPending, notePending, type PendingCreation } from '@/l
 import { agentStorageKey, createAgentKey, MADE_KEEP_MS, madeStorageKey } from '@/lib/hyperliquid/agentKey';
 import { TradingMode, type CreateVaultFormValues } from '@/lib/types/vault';
 
-import { useCreateVault as callHook, type Making } from './useCreateVault';
+import { createFlow, transition, type Making, type TxRunner } from './createFlow';
 
 /**
- * The hook against a wallet and a network that answer as each test says. It is called once, outside React: its state
- * lives in `states`, so the test reads what the screen would show.
+ * The flow against a wallet and a network that answer as each test says (wagmi over a fake provider and RPC), with
+ * this browser's storage stubbed and the clock faked where a test waits. `open` is a page opening: a new flow; the
+ * one before is detached, as when its screen goes.
  */
-const page = vi.hoisted(() => ({
-  states: [] as { value: unknown }[],
-  config: null as never,
+const page = {
   opened: [] as string[],
   close: [] as (() => void)[],
-}));
-vi.mock('react', async (original) => ({
-  ...(await original<typeof import('react')>()),
-  useState: (value: unknown) => {
-    const state = { value };
-    page.states.push(state);
-    return [value, (next: unknown) => (state.value = typeof next === 'function' ? next(state.value) : next)];
-  },
-  useRef: (current: unknown) => ({ current }),
-  useCallback: (callback: unknown) => callback,
-  // Runs once, as when the page opens; what it returns runs when the leader leaves it. The effect that looks for a
-  // creation sent before is left out: the tests call `resume` themselves.
-  useEffect: (effect: () => (() => void) | undefined, deps: unknown[]) => {
-    const close = deps.length === 0 ? effect() : undefined;
-    if (close) page.close.push(close);
-  },
-}));
-vi.mock('wagmi', async (original) => ({
-  ...(await original<typeof import('wagmi')>()),
-  useConfig: () => page.config,
-  useAccount: () => ({ address: ME }),
-}));
-vi.mock('@tanstack/react-query', async (original) => ({
-  ...(await original<typeof import('@tanstack/react-query')>()),
-  useQueryClient: () => ({ invalidateQueries: async () => undefined }),
-}));
-vi.mock('@/i18n/routing', () => ({ useRouter: () => ({ push: (to: string) => page.opened.push(to) }) }));
-vi.mock('@/lib/hooks/useTermsAcceptance', () => ({
-  useTermsAcceptance: () => ({ ensureAccepted: async () => true }),
-}));
-vi.mock('next-intl', () => ({
-  useTranslations: () => Object.assign((key: string) => key, { has: () => true }),
-}));
+};
+
+/** useTx's runner without React: the Terms gate (signed here), send, the receipt, and the error in words (the
+ *  translation keys stand for the words). */
+function txRunner(config: Config): TxRunner {
+  let lastError: string | null = null;
+  let declined = false;
+  return {
+    lastError: () => lastError,
+    declined: () => declined,
+    async run(send: () => Promise<Hash>) {
+      lastError = null;
+      declined = false;
+      try {
+        const hash = await send();
+        const receipt = await waitForTransactionReceipt(config, { hash });
+        if (receipt.status !== 'success') throw new Error('reverted');
+        return receipt;
+      } catch (cause) {
+        const revert = decodeRevert(cause);
+        lastError = revert
+          ? `errors.${revert.name}`
+          : cause instanceof BaseError
+            ? cause.shortMessage
+            : cause instanceof Error
+              ? cause.message
+              : 'failed';
+        declined = isUserRejection(cause);
+        return null;
+      }
+    },
+  };
+}
+
+/** The words of a halt: their translation keys. */
+const text = {
+  switched: () => 'making.switched',
+  noCoreAccount: () => 'bigBlocks.noAccount',
+  bigBlocksRefused: () => 'bigBlocks.refused',
+  bigBlocksSlow: () => 'bigBlocks.slow',
+  bigBlocksFailed: () => 'bigBlocks.failed',
+  lost: () => 'making.lost',
+  reverted: () => 'reverted',
+  failed: () => 'failed',
+};
 
 const ME = '0x1111111111111111111111111111111111111111';
 const OTHER = '0x3333333333333333333333333333333333333333';
@@ -208,7 +223,6 @@ async function rpc({ method, params }: { method: string; params?: unknown }): Pr
 /** Opens the page; one that was open before is gone. */
 async function open() {
   page.close.splice(0).forEach((close) => close());
-  page.states.length = 0;
   page.opened.length = 0;
   const provider = {
     request: async ({ method, params }: { method: string; params?: unknown }) => {
@@ -236,11 +250,20 @@ async function open() {
     transports: { [network.id]: custom({ request: rpc }, { retryCount: 0 }) } as never,
   });
   await connect(config, { connector: config.connectors[0] } as never);
-  page.config = config as never;
-  const flow = callHook({ creationFee: 1n, minCoreGas: 1n, onCreated: () => undefined });
-  const making = () =>
-    page.states.map(({ value }) => value).find((value) => value !== null && typeof value === 'object') as
-      Making | undefined;
+  const flow = createFlow({
+    config,
+    factory: deployment?.factory,
+    wallet: () => ME,
+    fees: () => ({ creationFee: 1n, minCoreGas: 1n }),
+    tx: txRunner(config),
+    ensureAccepted: async () => true,
+    invalidate: async () => undefined,
+    navigate: (to) => page.opened.push(to),
+    onCreated: () => undefined,
+    text,
+  });
+  page.close.push(flow.detach);
+  const making = () => flow.state() ?? undefined;
   /** The person picks another account in the wallet. */
   const pick = (account: Hex) => {
     wallet = account;
@@ -339,6 +362,8 @@ describe('a public vault with a long list', () => {
     await create({ ...values(TradingMode.Strict), markets }, steps);
     expect(calls()).toEqual(['approve', 'createVault']);
     expect(paramsOf(sent[1].data).markets).toEqual(plan.create);
+    // No platform fee on withdrawals unless the leader chooses one.
+    expect(paramsOf(sent[1].data).closeFeeBps).toBe(0);
     expect(loadDraft(ME, VAULT)).toEqual({ vault: VAULT, name: 'Desk', markets, batches: plan.batches });
     expect(making()).toMatchObject({
       vault: VAULT,
@@ -348,6 +373,15 @@ describe('a public vault with a long list', () => {
       created: plan.create.length,
     });
     expect(page.opened).toEqual([]);
+  });
+});
+
+describe('the platform fee on withdrawals', () => {
+  it('is sent as the leader chose it under More settings', async () => {
+    const { create } = await open();
+    await create({ ...values(TradingMode.Strict), closeFeePct: 0.25 }, steps);
+    expect(calls()).toEqual(['approve', 'createVault']);
+    expect(paramsOf(sent[1].data).closeFeeBps).toBe(25);
   });
 });
 
@@ -872,4 +906,39 @@ it('asks nothing of another account of the wallet', async () => {
   await create(values(TradingMode.Strict), steps);
   expect(calls()).toEqual(['approve']);
   expect(making()?.halt).toEqual({ kind: 'failed', reason: 'making.switched' });
+});
+
+describe('the transitions', () => {
+  const making: Making = {
+    from: ME,
+    name: 'Desk',
+    steps,
+    at: 'approve',
+    waits: 'wallet',
+    halt: { kind: 'declined' },
+    vault: null,
+    batches: [],
+  };
+
+  it('change nothing while no creation is on the screen, but a new one or one from before', () => {
+    expect(transition(null, { type: 'step', at: 'create' })).toBeNull();
+    expect(transition(null, { type: 'halt', halt: { kind: 'asked' } })).toBeNull();
+    expect(transition(null, { type: 'show', from: ME, name: 'Desk', agent: true })).toMatchObject({
+      steps: ['create', 'activate'],
+      at: 'create',
+      waits: 'network',
+    });
+  });
+
+  it('keep the list of a creation already on the screen, and clear a halt when going on', () => {
+    expect(transition(making, { type: 'show', from: ME, name: 'Desk', agent: false })).toBe(making);
+    expect(transition(making, { type: 'step', at: 'create' })).toMatchObject({ at: 'create', halt: null });
+    expect(transition(making, { type: 'sent' })).toMatchObject({ at: 'approve', waits: 'network', halt: null });
+    expect(transition(making, { type: 'draft', vault: VAULT, batches: 0 })).toMatchObject({
+      at: 'start',
+      vault: VAULT,
+    });
+    expect(transition(making, { type: 'draft', vault: VAULT, batches: 2 })).toMatchObject({ at: 'markets' });
+    expect(transition(making, { type: 'close' })).toBeNull();
+  });
 });

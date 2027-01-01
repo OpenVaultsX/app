@@ -2,7 +2,7 @@
 
 import type { Address } from 'viem';
 
-import type { VaultDetails } from '@/lib/hooks/useVault';
+import type { VaultContract } from '@/lib/vaults/contract';
 import { useNow } from '@/lib/hooks/useNow';
 import { usePayState } from '@/lib/hooks/usePayState';
 import { useCloseList } from '@/lib/hooks/useCloseList';
@@ -61,7 +61,7 @@ export function useWithdrawalsPanel({
   user,
 }: {
   vault: Address;
-  details: VaultDetails;
+  details: VaultContract;
   user?: Address;
 }) {
   const actions = useVaultActions(vault);

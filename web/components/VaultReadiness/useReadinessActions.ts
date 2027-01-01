@@ -7,7 +7,7 @@ import { BaseError, type Address } from 'viem';
 import { useAccount, useConfig } from 'wagmi';
 
 import { isUserRejection } from '@/lib/contracts/rejection';
-import type { VaultDetails } from '@/lib/hooks/useVault';
+import type { VaultContract } from '@/lib/vaults/contract';
 import { useApplyReferral } from '@/lib/hooks/useApplyReferral';
 import { bigBlocksKey, setBigBlocks } from '@/lib/hooks/useBigBlocks';
 import { useTermsAcceptance } from '@/lib/hooks/useTermsAcceptance';
@@ -19,7 +19,7 @@ import { nextSetupStep } from '@/lib/vaults/setupSteps';
  * The setup list's actions: activate, the referral code, and back to normal blocks, with what each is doing and its
  * error. The steps themselves come from lib/hooks/useVaultReadiness.
  */
-export function useReadinessActions(vault: Address, details: VaultDetails, steps: ReadinessStep[], isLeader: boolean) {
+export function useReadinessActions(vault: Address, details: VaultContract, steps: ReadinessStep[], isLeader: boolean) {
   const ts = useTranslations('Setup');
   const actions = useVaultActions(vault);
   const queryClient = useQueryClient();

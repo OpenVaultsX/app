@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 import type { Address } from 'viem';
 
 import { useShowcaseNumbers } from '@/lib/hooks/useShowcaseNumbers';
-import { useVault } from '@/lib/hooks/useVault';
+import { useVaultContract } from '@/lib/hooks/useVaultContract';
 import { useVaultProfile } from '@/lib/hooks/useVaultProfile';
 import { useTheme } from '@/lib/theme';
 import { MIN_USEFUL_DEPOSIT } from '@/lib/vaults/math';
@@ -30,7 +30,7 @@ function useEditHash(): [boolean, (on: boolean) => void] {
 /** The showcase page's vault, its saved profile, whether the visitor leads it, and the editor's open state. */
 export function useVaultShowcase(vault: Address) {
   const { icon } = useTheme();
-  const { details, user, isLoading, error } = useVault(vault);
+  const { details, user, isLoading, error } = useVaultContract(vault);
   const { numbers, leaderShares, leaderLocked } = useShowcaseNumbers(vault, details);
   const showcase = useVaultProfile(vault);
   const [editing, setEditing] = useEditHash();

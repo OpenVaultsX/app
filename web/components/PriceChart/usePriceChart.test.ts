@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import type { Fill } from '@/lib/hooks/useFills';
+import type { Fill } from '@/lib/data';
 
 import { fillMarkers } from './usePriceChart';
 

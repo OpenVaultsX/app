@@ -2,7 +2,7 @@
 
 import { useTranslations } from 'next-intl';
 
-import type { VaultDetails } from '@/lib/hooks/useVault';
+import { withdrawalFeeBps, type VaultContract } from '@/lib/vaults/contract';
 import { DAY } from '@/lib/math/thresholds';
 import type { MetricKey } from '@/lib/types/profile';
 import {
@@ -26,7 +26,7 @@ const lockupText = (seconds: number, days: (count: number) => string) =>
   seconds % DAY === 0 ? days(seconds / DAY) : formatDuration(seconds);
 
 /** How a showcase words each of the vault's figures: on the page itself and wherever a leader sees it before saving. */
-export function useShowcaseFigure(details: VaultDetails, numbers: ShowcaseNumbers) {
+export function useShowcaseFigure(details: VaultContract, numbers: ShowcaseNumbers) {
   const t = useTranslations('Showcase');
   return (key: MetricKey): ShowcaseFigure => {
     const n = numbers;
@@ -53,15 +53,27 @@ export function useShowcaseFigure(details: VaultDetails, numbers: ShowcaseNumber
         };
       case 'drawdown':
         return { value: formatDrawdown(n.drawdown) };
-      case 'fees':
+      case 'fees': {
+        const withdrawalFee = withdrawalFeeBps(details);
         return {
           value: t('value.performance', { fee: formatBps(details.performanceFeeBps) }),
-          note: t(details.platformEntryFeePpm > 0 ? 'note.feesPlatform' : 'note.fees', {
-            entry: formatBps(details.entryFeeBps),
-            close: formatBps(details.closeFeeBps),
-            platform: formatPpm(details.platformEntryFeePpm),
-          }),
+          // The withdrawal fee to the platform only where the vault has one (optional at creation, 0 by default).
+          note: t(
+            withdrawalFee !== null
+              ? details.platformEntryFeePpm > 0
+                ? 'note.feesPlatform'
+                : 'note.fees'
+              : details.platformEntryFeePpm > 0
+                ? 'note.feesPlatformNoClose'
+                : 'note.feesNoClose',
+            {
+              entry: formatBps(details.entryFeeBps),
+              close: formatBps(withdrawalFee ?? 0),
+              platform: formatPpm(details.platformEntryFeePpm),
+            },
+          ),
         };
+      }
       case 'lockup':
         return {
           value:

@@ -8,7 +8,7 @@ import type { Address } from 'viem';
 import InkDot from '@/components/VaultArt/InkDot';
 import { useAvatar } from '@/components/VaultShowcase/useAvatar';
 import { useShowcaseFigure } from '@/components/VaultShowcase/useShowcaseFigure';
-import type { VaultDetails } from '@/lib/hooks/useVault';
+import type { VaultContract } from '@/lib/vaults/contract';
 import { METRICS, accentOf, metricsOf, type ProfileFormValues } from '@/lib/types/profile';
 import { shortAddress } from '@/lib/utils/format';
 import type { ShowcaseNumbers } from '@/lib/vaults/showcase';
@@ -18,7 +18,7 @@ import styles from './VaultCreated.module.scss';
 
 type Props = {
   vault: Address;
-  details: VaultDetails;
+  details: VaultContract;
   /** The leader's text and choices, saved or not. */
   profile: ProfileFormValues;
   numbers: ShowcaseNumbers;

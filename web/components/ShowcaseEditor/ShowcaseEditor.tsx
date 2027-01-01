@@ -5,7 +5,7 @@ import { useTranslations } from 'next-intl';
 import type { Address } from 'viem';
 
 import ShowcaseView from '@/components/VaultShowcase/ShowcaseView';
-import type { VaultDetails } from '@/lib/hooks/useVault';
+import type { VaultContract } from '@/lib/vaults/contract';
 import { MAX_HEADLINE, MAX_NAME, MAX_PITCH, MAX_URL, byteLength, type ProfileFormValues } from '@/lib/types/profile';
 import type { ShowcaseNumbers } from '@/lib/vaults/showcase';
 import Button from '@/ui/Button/Button';
@@ -19,7 +19,7 @@ import { useShowcaseEditor } from './useShowcaseEditor';
 
 type Props = {
   vault: Address;
-  details: VaultDetails;
+  details: VaultContract;
   /** The saved profile as form values, or an empty one. */
   initial: ProfileFormValues;
   /** Whether the registry holds a profile for this vault (Remove is offered; a save sends only what changed). */

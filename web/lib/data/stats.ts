@@ -6,16 +6,6 @@ import { useAccount, useReadContracts } from 'wagmi';
 
 import { SMALL_TVL_USD } from '@/lib/config/constants';
 import { openVaultAbi, OpenVault } from '@/lib/contracts';
-import {
-  configuredSources,
-  directPathEnabled,
-  statsOf,
-  useHoldingRows,
-  useVaults,
-  withHlRecord,
-  withRecord,
-  type VaultRef,
-} from '@/lib/data';
 import { useAccountPortfolios, useAccountPortfoliosSync } from '@/lib/hooks/useAccountPortfolio';
 import { useHyperliquidVaultFacts } from '@/lib/hooks/useHyperliquidVaultFacts';
 import { useHyperliquidVaults } from '@/lib/hooks/useHyperliquidVaults';
@@ -25,17 +15,22 @@ import { useNow } from '@/lib/hooks/useNow';
 import { useSavedVaults } from '@/lib/hooks/useStored';
 import { useVaultHistories } from '@/lib/hooks/useVaultHistory';
 import { profileRegistryAddress, useProfiles } from '@/lib/hooks/useVaultProfile';
-import { useVaultList } from '@/lib/hooks/useVaults';
+import { useVaultList } from '@/lib/hooks/useVaultList';
 import { resultOf } from '@/lib/math/depositors';
 import { fromQuery, mergeStates, settled as settledState, type SyncInput } from '@/lib/sync/status';
 import { marketLabel } from '@/lib/types/market';
 import { sameAddress } from '@/lib/utils/address';
 import { sharesToNumber } from '@/lib/utils/format';
-import { hyperliquidStats, identityOf, type DetailsState } from '@/lib/vaults/adapters/hyperliquid';
-import { ourHolding, ourVaultStats } from '@/lib/vaults/adapters/ours';
 import { TradingMode } from '@/lib/types/vault';
 import { kindOfMode } from '@/lib/vaults/kinds';
 import type { HolderResult, VaultStats } from '@/lib/vaults/stats';
+
+import { statsOf, withHlRecord, withRecord } from './apply';
+import { hyperliquidStats, identityOf, ourHolding, ourVaultStats, type DetailsState } from './direct/stats';
+import { configuredSources } from './entities';
+import { directPathEnabled } from './gate';
+import { useHoldingRows, useVaults } from './hooks';
+import type { VaultRef } from './model';
 
 /** Per-vault terms read beside the list's summary, in this order (the direct path only). */
 const TERMS = ['performanceFeeBps', 'lockupSeconds', 'maxExposureBps', 'lists'] as const;
@@ -58,8 +53,8 @@ export type Holding = { vault: VaultStats; value: number; result: HolderResult |
  *  - the indexer: one `vaults` answer carries every figure of every vault, ours and Hyperliquid's (`statsOf`); the
  *    browser issues no per-vault read for the lists, only the connected wallet's own balances (`useMyDeposits`);
  *  - direct (no indexer configured, or it failed or answered stale): the factory's list and summaries, each vault's
- *    event log and `portfolio`, the stats file and the paced `vaultDetails`, the terms and profile multicalls, each
- *    through its adapter (lib/vaults/adapters). These reads are not issued at all while the indexer answers.
+ *    event log and `portfolio`, the stats file and the paced `vaultDetails`, the terms and profile multicalls, made
+ *    into VaultStats by direct/stats.ts. These reads are not issued at all while the indexer answers.
  * Both paths compute with `lib/math`, so the figures agree.
  */
 export function useVaultStats() {

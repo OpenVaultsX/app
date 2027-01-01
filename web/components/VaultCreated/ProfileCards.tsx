@@ -6,7 +6,7 @@ import type { Address } from 'viem';
 
 import { AccentPicker, FigurePicker } from '@/components/ShowcaseEditor/LookPickers';
 import type { ProfileForm } from '@/components/ShowcaseEditor/useProfileForm';
-import type { VaultDetails } from '@/lib/hooks/useVault';
+import type { VaultContract } from '@/lib/vaults/contract';
 import { accentOf } from '@/lib/types/profile';
 import type { ShowcaseNumbers } from '@/lib/vaults/showcase';
 import Button from '@/ui/Button/Button';
@@ -21,7 +21,7 @@ import styles from './VaultCreated.module.scss';
 
 type Props = ProfileForm & {
   vault: Address;
-  details: VaultDetails;
+  details: VaultContract;
   numbers: ShowcaseNumbers;
   /** VaultProfiles holds a profile for this vault. */
   exists: boolean;

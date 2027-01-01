@@ -1,6 +1,6 @@
 import type { useTranslations } from 'next-intl';
 
-import type { DraftHalt, DraftWaits } from '@/lib/hooks/useDraftSetup';
+import type { DraftHalt, DraftWaits } from '@/lib/create/draftFlow';
 
 type Translate = ReturnType<typeof useTranslations<'Draft'>>;
 

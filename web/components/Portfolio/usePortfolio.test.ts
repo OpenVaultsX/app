@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import type { Holding } from '@/lib/hooks/useVaultStats';
+import type { Holding } from '@/lib/data';
 import type { VaultStats } from '@/lib/vaults/stats';
 
 import { lockAt, portfolioTotals } from './usePortfolio';

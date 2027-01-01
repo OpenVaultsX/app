@@ -55,6 +55,7 @@ export const createVaultSchema = z
     seedUsdc: z.number().min(MIN_SEED_USDC),
     performanceFeePct: z.number().min(0).max(pct(factoryConstants.MAX_PERFORMANCE_FEE_BPS)),
     entryFeePct: z.number().min(0).max(pct(factoryConstants.MAX_ENTRY_FEE_BPS)),
+    /** Optional (More settings), 0 by default: paid by depositors when they withdraw, to the platform. */
     closeFeePct: z.number().min(0).max(pct(factoryConstants.MAX_CLOSE_FEE_BPS)),
     minLeaderSharePct: z.number().min(0).max(pct(factoryConstants.MAX_MIN_LEADER_SHARE_BPS)),
     maxDrawdownPct: z.number().min(DRAWDOWN_MIN_PCT).max(100),
