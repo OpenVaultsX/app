@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useCallback, useEffect, useState } from 'react';
+import React from 'react';
 import { useTranslations } from 'next-intl';
 import type { Address } from 'viem';
 
@@ -8,34 +8,12 @@ import BrandMark from '@/components/BrandMark/BrandMark';
 import ConnectButton from '@/components/ConnectButton/ConnectButton';
 import ShowcaseEditor from '@/components/ShowcaseEditor/ShowcaseEditor';
 import { Link } from '@/i18n/routing';
-import { useShowcaseNumbers } from '@/lib/hooks/useShowcaseNumbers';
-import { useVault } from '@/lib/hooks/useVault';
-import { useVaultProfile } from '@/lib/hooks/useVaultProfile';
-import { useTheme } from '@/lib/theme';
 import { toFormValues } from '@/lib/types/profile';
-import { MIN_USEFUL_DEPOSIT } from '@/lib/vaults/math';
-import { depositCapFor } from '@/lib/vaults/quotes';
 import Button, { buttonClass } from '@/ui/Button/Button';
 
 import ShowcaseView from './ShowcaseView';
+import { useVaultShowcase } from './useVaultShowcase';
 import styles from './VaultShowcase.module.scss';
-
-/** The editor is open while the address ends in #edit (the vault page's "Edit showcase" link). */
-function useEditHash(): [boolean, (on: boolean) => void] {
-  const [editing, setEditing] = useState(false);
-  useEffect(() => {
-    const read = () => setEditing(window.location.hash === '#edit');
-    read();
-    window.addEventListener('hashchange', read);
-    return () => window.removeEventListener('hashchange', read);
-  }, []);
-  const set = useCallback((on: boolean) => {
-    const { pathname, search } = window.location;
-    window.history.replaceState(window.history.state, '', `${pathname}${search}${on ? '#edit' : ''}`);
-    setEditing(on);
-  }, []);
-  return [editing, set];
-}
 
 /**
  * The vault's showcase page (/vault/<address>/welcome): the leader's pitch from VaultProfileRegistry beside the vault's own
@@ -43,11 +21,8 @@ function useEditHash(): [boolean, (on: boolean) => void] {
  */
 const VaultShowcase: React.FC<{ vault: Address }> = ({ vault }) => {
   const t = useTranslations('Showcase');
-  const { icon } = useTheme();
-  const { details, user, isLoading, error } = useVault(vault);
-  const { numbers, leaderShares, leaderLocked } = useShowcaseNumbers(vault, details);
-  const showcase = useVaultProfile(vault);
-  const [editing, setEditing] = useEditHash();
+  const vm = useVaultShowcase(vault);
+  const { details, numbers, isLeader, depositsClosed, profile, editing, setEditing } = vm;
 
   const bar = (
     <nav
@@ -59,7 +34,7 @@ const VaultShowcase: React.FC<{ vault: Address }> = ({ vault }) => {
         className={styles.logo}
       >
         <BrandMark
-          id={icon}
+          id={vm.icon}
           className={styles.mark}
         />
         <span>
@@ -72,14 +47,14 @@ const VaultShowcase: React.FC<{ vault: Address }> = ({ vault }) => {
     </nav>
   );
 
-  if (isLoading || showcase.isLoading)
+  if (vm.loading)
     return (
       <div className={styles.screen}>
         {bar}
         <p className={styles.note}>{t('loading')}</p>
       </div>
     );
-  if (error || !details || !numbers)
+  if (!vm.found || !details || !numbers)
     return (
       <div className={styles.screen}>
         {bar}
@@ -87,13 +62,8 @@ const VaultShowcase: React.FC<{ vault: Address }> = ({ vault }) => {
       </div>
     );
 
-  const isLeader = user?.toLowerCase() === details.state.leader.toLowerCase();
-  const cap = leaderShares === undefined ? null : depositCapFor(details, leaderShares, false, leaderLocked);
-  const depositsClosed = cap !== null && cap < MIN_USEFUL_DEPOSIT;
-  const profile = showcase.profile ?? null;
-
   let body: React.ReactNode;
-  if (!showcase.available) {
+  if (!vm.available) {
     body = <p className={styles.note}>{t('notDeployed')}</p>;
   } else if (editing && isLeader) {
     body = (
@@ -137,7 +107,7 @@ const VaultShowcase: React.FC<{ vault: Address }> = ({ vault }) => {
     <div className={styles.screen}>
       {bar}
       {editing && !isLeader ? <p className={styles.leaderOnly}>{t('leaderOnly')}</p> : null}
-      {isLeader && !editing && showcase.available ? (
+      {isLeader && !editing && vm.available ? (
         <div className={styles.leaderBar}>
           <span>{profile ? t('leaderHint') : t('leaderHintNone')}</span>
           <Button
