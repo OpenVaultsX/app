@@ -8,7 +8,7 @@ import {CoreSimulatorLib} from "@hyper-evm-lib/test/simulation/CoreSimulatorLib.
 
 import {VaultAccount} from "../src/VaultAccount.sol";
 import {VaultAccountFactory} from "../src/VaultAccountFactory.sol";
-import {VAULT_TRANSFER_BLOCKS} from "./mocks/LateVaultCoreWriter.sol";
+import {VAULT_TRANSFER_BLOCKS} from "./mocks/LateCoreWriter.sol";
 import {VaultTestBase} from "./utils/VaultTestBase.sol";
 
 contract VaultAccountTest is VaultTestBase {

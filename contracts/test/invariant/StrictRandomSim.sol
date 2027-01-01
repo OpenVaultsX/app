@@ -9,7 +9,7 @@ import {HLConstants} from "@hyper-evm-lib/src/common/HLConstants.sol";
 import {HLConversions} from "@hyper-evm-lib/src/common/HLConversions.sol";
 
 import {HlAccountHyperCore, HlSummaryPrecompile, HlWithdrawablePrecompile, SIM_CORE} from "../mocks/HlAccountSim.sol";
-import {VAULT_TRANSFER_DELAY} from "../mocks/LateVaultCoreWriter.sol";
+import {VAULT_TRANSFER_DELAY} from "../mocks/LateCoreWriter.sol";
 
 /// @dev Addresses of the simulator pieces (fixed by hyper-evm-lib).
 address constant SIM_WRITER = 0x3333333333333333333333333333333333333333;
@@ -49,7 +49,7 @@ struct FillRec {
     uint64 perpFee;
 }
 
-/// @notice The repo's LateVaultCoreWriter (same storage layout, etched over the simulator's CoreWriter) with faults the
+/// @notice The repo's LateCoreWriter (same storage layout, etched over the simulator's CoreWriter) with faults the
 ///         random campaign switches on and off: limit orders that run `orderDelay` seconds late (knowledge W5), one
 ///         action kind HyperCore refuses (emitted, never runs; W6), and cancels by client id that do nothing (W6/W8).
 ///         Every action runs through `SimHyperCore.runAction`, which keeps HyperCore's rules the stock simulator skips

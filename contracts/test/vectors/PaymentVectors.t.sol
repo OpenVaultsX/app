@@ -4,18 +4,17 @@ pragma solidity 0.8.28;
 import {Vm} from "forge-std/Vm.sol";
 
 import {PrecompileLib} from "@hyper-evm-lib/src/PrecompileLib.sol";
-import {CoreSimulatorLib} from "@hyper-evm-lib/test/simulation/CoreSimulatorLib.sol";
 
 import {OpenVault} from "../../src/OpenVault.sol";
 import {IOpenVault} from "../../src/interfaces/IOpenVault.sol";
-import {TradingMode, VaultParams, Withdrawal} from "../../src/types/VaultTypes.sol";
+import {TradingMode, VaultParams} from "../../src/types/VaultTypes.sol";
 import {VaultTestBase} from "../utils/VaultTestBase.sol";
 
 /// @notice Vectors of what the withdrawal queue paid, from a vault on the simulator: for each payment the figures the
 ///         site reads before the call (the exit price `quotePrices` gives, `idleAssets`, the supply, the shares in the
 ///         queue, the owner's entry price, the vault's fees, the platform's taker fee, the positions' notional and
 ///         whether a round went out for the request) and what the call paid (`WithdrawalPaid`, the performance
-///         fee's shares). Written to `vectors/vault-payments.json`; `web/lib/vaults/payment.vectors.test.ts` runs the
+///         fee's shares). Written, with WRITE_GENERATED=true, to `vectors/vault-payments.json`; `web/lib/vaults/payment.vectors.test.ts` runs the
 ///         site's `payment` (lib/vaults/math.ts) over every one and wants the contract's numbers to the unit. Cases:
 ///         a request paid whole from cash with a gain (performance fee, close fee), at a loss (no performance fee),
 ///         the leader's (exempt), with no positions (no close fee), and requests short of cash whose own round goes
@@ -93,7 +92,8 @@ contract PaymentVectorsTest is VaultTestBase {
         for (uint256 i = 0; i < cases.length; i++) {
             json = string.concat(json, i == 0 ? "\n" : ",\n", cases[i]);
         }
-        vm.writeFile(PATH, string.concat(json, "\n]\n"));
+        // Written only on request (WRITE_GENERATED=true): a plain `forge test` leaves the committed file alone.
+        if (vm.envOr("WRITE_GENERATED", false)) vm.writeFile(PATH, string.concat(json, "\n]\n"));
         assertGe(cases.length, 8, "every kind of payment");
     }
 
@@ -187,11 +187,6 @@ contract PaymentVectorsTest is VaultTestBase {
     function _drain() internal {
         uint256 cash = vault.idleAssets();
         if (cash > 2e6) deal(address(usdc), address(vault), usdc.balanceOf(address(vault)) - cash + 1e6);
-    }
-
-    function _setPx(uint64 raw) internal {
-        _mockOraclePx(HYPE_PERP, raw);
-        CoreSimulatorLib.setMarkPx(HYPE_PERP, raw);
     }
 
     /*//////////////////////////////////////////////////////////////

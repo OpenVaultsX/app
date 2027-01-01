@@ -5,11 +5,11 @@ import {Ownable} from "@openzeppelin/contracts/access/Ownable.sol";
 import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
 
 import {OpenVault} from "../src/OpenVault.sol";
-import {ReferralRouter} from "../src/ReferralRouter.sol";
 import {VaultFactory} from "../src/VaultFactory.sol";
 import {IOpenVault} from "../src/interfaces/IOpenVault.sol";
 import {IReferralRouter} from "../src/interfaces/IReferralRouter.sol";
-import {FeeKind, ReferralShares, TradingMode, VaultParams} from "../src/types/VaultTypes.sol";
+import {PRICE_SCALE} from "../src/types/Constants.sol";
+import {FeeKind, ReferralShares, TradingMode} from "../src/types/VaultTypes.sol";
 import {VaultTestBase} from "./utils/VaultTestBase.sol";
 
 /// @notice Referral codes: the router, the leader code at creation, the depositor code with a deposit, the split of
@@ -356,7 +356,7 @@ contract ReferralsTest is VaultTestBase {
         // The referrer redeems like any holder; no gain since, so no fee on it.
         uint256 before = usdc.balanceOf(aliceRef);
         _withdraw(vault, aliceRef, part);
-        assertApproxEqAbs(usdc.balanceOf(aliceRef) - before, part * price / 1e30, 2);
+        assertApproxEqAbs(usdc.balanceOf(aliceRef) - before, part * price / PRICE_SCALE, 2);
     }
 
     /// @notice A holder without a referrer of their own pays the performance fee: the platform's shares are all the
@@ -393,7 +393,7 @@ contract ReferralsTest is VaultTestBase {
         uint256 routerBefore = usdc.balanceOf(address(referralRouter));
         _distributeAll(vault, 10);
         uint256 price = vault.paidPerShare();
-        uint256 fee = shares * ((price - vault.entryPrice(alice)) * 2000) / (1e30 * 10_000);
+        uint256 fee = shares * ((price - vault.entryPrice(alice)) * 2000) / (PRICE_SCALE * 10_000);
         uint256 platform = fee * PLATFORM_FEE_SHARE_BPS / 10_000;
         assertGt(platform, 0);
         assertApproxEqAbs(usdc.balanceOf(address(feeRouter)) - treasuryBefore, platform, 3, "platform keeps all");
@@ -423,7 +423,7 @@ contract ReferralsTest is VaultTestBase {
         uint256 refBefore = referralRouter.usdcBalance(aliceRef);
         _distributeAll(vault, 10);
         uint256 price = vault.paidPerShare();
-        uint256 fee = shares * ((price - vault.entryPrice(alice)) * 2000) / (1e30 * 10_000);
+        uint256 fee = shares * ((price - vault.entryPrice(alice)) * 2000) / (PRICE_SCALE * 10_000);
         uint256 platform = fee * PLATFORM_FEE_SHARE_BPS / 10_000;
         uint256 part = platform * REFERRAL_PERF_SHARE_BPS / 10_000;
         assertApproxEqAbs(referralRouter.usdcBalance(aliceRef) - refBefore, part, 3, "referrer, in USDC");
@@ -468,9 +468,11 @@ contract ReferralsTest is VaultTestBase {
         _distributeAll(vault, 10);
         vm.clearMockedCalls();
         uint256 price = vault.paidPerShare();
-        uint256 fee = shares * ((price - vault.entryPrice(alice)) * 2000) / (1e30 * 10_000);
+        uint256 fee = shares * ((price - vault.entryPrice(alice)) * 2000) / (PRICE_SCALE * 10_000);
         uint256 platform = fee * PLATFORM_FEE_SHARE_BPS / 10_000;
-        assertApproxEqAbs(usdc.balanceOf(alice) - aliceBefore, shares * price / 1e30 - fee, 3, "alice paid in full");
+        assertApproxEqAbs(
+            usdc.balanceOf(alice) - aliceBefore, shares * price / PRICE_SCALE - fee, 3, "alice paid in full"
+        );
         assertApproxEqAbs(usdc.balanceOf(address(feeRouter)) - treasuryBefore, platform, 3, "platform keeps all");
         assertEq(referralRouter.usdcBalance(aliceRef), refBefore, "nothing credited after the stop");
     }

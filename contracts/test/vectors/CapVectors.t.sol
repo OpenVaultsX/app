@@ -8,9 +8,9 @@ import {VaultTestBase} from "../utils/VaultTestBase.sol";
 /// @notice Vectors of the leader's minimum share as the contract enforces it with shares in the withdrawal queue: the
 ///         most shares the leader may withdraw and the most USDC someone else may deposit, each found by trying the
 ///         call itself (binary search over snapshots), with the figures the site reads (the leader's balance and
-///         queued shares, the supply, every queued share, the minimum, the share price, the fees). Written to
-///         `vectors/vault-caps.json`; `web/lib/vaults/caps.vectors.test.ts` checks the site's `leaderWithdrawCap` and
-///         `depositCap` (lib/vaults/math.ts) against them.
+///         queued shares, the supply, every queued share, the minimum, the share price, the fees). Written, with
+///         WRITE_GENERATED=true, to `vectors/vault-caps.json`; `web/lib/vaults/caps.vectors.test.ts` checks the site's
+///         `leaderWithdrawCap` and `depositCap` (lib/vaults/math.ts) against them.
 contract CapVectorsTest is VaultTestBase {
     string internal constant PATH = "vectors/vault-caps.json";
 
@@ -48,7 +48,8 @@ contract CapVectorsTest is VaultTestBase {
         for (uint256 i = 0; i < cases.length; i++) {
             json = string.concat(json, i == 0 ? "\n" : ",\n", cases[i]);
         }
-        vm.writeFile(PATH, string.concat(json, "\n]\n"));
+        // Written only on request (WRITE_GENERATED=true): a plain `forge test` leaves the committed file alone.
+        if (vm.envOr("WRITE_GENERATED", false)) vm.writeFile(PATH, string.concat(json, "\n]\n"));
         assertEq(cases.length, 4, "every case");
     }
 

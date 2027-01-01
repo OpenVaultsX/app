@@ -10,7 +10,7 @@ import {CoreSimulatorLib} from "@hyper-evm-lib/test/simulation/CoreSimulatorLib.
 
 import {OpenVault} from "../src/OpenVault.sol";
 import {IOpenVault} from "../src/interfaces/IOpenVault.sol";
-import {AssetState, TrackedSpot, TradingMode, VaultParams, Withdrawal} from "../src/types/VaultTypes.sol";
+import {AssetState, TradingMode, VaultParams} from "../src/types/VaultTypes.sol";
 import {VaultTestBase} from "./utils/VaultTestBase.sol";
 
 /// @notice Strict vaults without list caps (docs/design/NO_LIST_CAPS.md): the listed markets are permissions, the

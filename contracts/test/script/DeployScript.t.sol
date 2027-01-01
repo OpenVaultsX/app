@@ -67,7 +67,7 @@ contract DeployScriptTest is Test {
         address storeOurs = address(new LegacyStoreStandIn(address(oldOurs)));
         address storeTheirs = address(new LegacyStoreStandIn(address(oldTheirs)));
 
-        // The keys of deploy/mainnet.env.example, with the stand-ins' addresses.
+        // The keys of deploy.env.example, with the stand-ins' addresses.
         vm.setEnv("OWNER", vm.toString(safe));
         vm.setEnv("CREATION_FEE", "1500000000000000");
         vm.setEnv("MIN_CORE_GAS", "50000000000000000");

@@ -12,6 +12,7 @@ import {CoreSimulatorLib} from "@hyper-evm-lib/test/simulation/CoreSimulatorLib.
 import {OpenVault} from "../../src/OpenVault.sol";
 import {VaultFactory} from "../../src/VaultFactory.sol";
 import {IOpenVault, IOpenVaultCore, ISpotAllowlist} from "../../src/interfaces/IOpenVault.sol";
+import {PRICE_SCALE} from "../../src/types/Constants.sol";
 import {PlatformParams, PlatformTunables, TradingMode, VaultParams} from "../../src/types/VaultTypes.sol";
 import {VaultTestBase} from "../utils/VaultTestBase.sol";
 
@@ -325,6 +326,6 @@ contract H3RogueCloneTest is VaultTestBase {
         // pays it, outside the site.
         uint256 taken = usdc.balanceOf(attacker) - before;
         assertGt(taken, 0, "direct call, outside the site: the leader is paid");
-        assertLt(taken, quoted * shares / 1e30, "less than the shares were worth with the junk counted");
+        assertLt(taken, quoted * shares / PRICE_SCALE, "less than the shares were worth with the junk counted");
     }
 }

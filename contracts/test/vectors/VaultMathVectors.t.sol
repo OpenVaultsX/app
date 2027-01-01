@@ -4,13 +4,13 @@ pragma solidity 0.8.28;
 import {Test} from "forge-std/Test.sol";
 
 import {VaultMath} from "../../src/libraries/VaultMath.sol";
-import {BPS, MIN_ORDER_USD, PRICE_SCALE} from "../../src/types/Constants.sol";
 
 /// @notice Golden vectors of every VaultMath formula: named edge cases and seeded random cases, written to
 ///         `vectors/vault-math.json` as `[{"fn", "in", "out"}]` with every number a decimal string. `npm run
 ///         contracts:sync` copies the file to the site, where `web/lib/vaults/math.vectors.test.ts` checks the
 ///         TypeScript mirror against every case to the unit. The file is deterministic: a change of a formula shows
-///         as a diff of the committed vectors.
+///         as a diff of the committed vectors. Rewritten only with WRITE_GENERATED=true:
+///         `WRITE_GENERATED=true forge test --match-path 'test/{vectors,gas}/*'`.
 contract VaultMathVectorsTest is Test {
     uint256 internal constant RANDOM_CASES = 48;
     string internal constant PATH = "vectors/vault-math.json";
@@ -41,7 +41,8 @@ contract VaultMathVectorsTest is Test {
             json = string.concat(json, i == 0 ? "\n" : ",\n", cases[i]);
         }
         json = string.concat(json, "\n]\n");
-        vm.writeFile(PATH, json);
+        // Written only on request (WRITE_GENERATED=true): a plain `forge test` leaves the committed file alone.
+        if (vm.envOr("WRITE_GENERATED", false)) vm.writeFile(PATH, json);
         assertGt(cases.length, 300, "every function covered");
     }
 

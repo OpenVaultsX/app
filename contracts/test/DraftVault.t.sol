@@ -129,7 +129,7 @@ contract DraftVaultTest is VaultTestBase {
         assertFalse(vault.activated());
     }
 
-    function _list(OpenVault vault, uint32[] memory markets) internal returns (uint256 gas) {
+    function _listGas(OpenVault vault, uint32[] memory markets) internal returns (uint256 gas) {
         // Cold, as a transaction of its own on the chain finds them.
         vm.cool(address(vault));
         vm.cool(address(factory));
@@ -166,9 +166,9 @@ contract DraftVaultTest is VaultTestBase {
 
         vm.expectEmit(address(vault));
         emit IOpenVault.MarketsListed(20, 30);
-        uint256 g1 = _list(vault, _perps(11, 19).concat(_one(HYPE_PERP)));
+        uint256 g1 = _listGas(vault, _perps(11, 19).concat(_one(HYPE_PERP)));
         uint32[] memory spots = _spots(0, 14).concat(_one(HYPE_SPOT_ASSET));
-        uint256 g2 = _list(vault, spots);
+        uint256 g2 = _listGas(vault, spots);
         assertEq(_markets(vault).length, 45, "30 perps and 15 spot pairs");
         assertTrue(vault.isMarket(HYPE_PERP) && vault.isMarket(HYPE_SPOT_ASSET), "appended");
         _fits(g1, "listMarkets, 20 perps (simulator gas)");
@@ -200,15 +200,15 @@ contract DraftVaultTest is VaultTestBase {
     ///         site's creation gas model already prices (`creationGas`: a listing costs what it costs at creation).
     function test_gas_largestBatches() public {
         OpenVault vault = _draft(_perps(0, 1));
-        uint256 one = _list(vault, _perps(1, 1));
+        uint256 one = _listGas(vault, _perps(1, 1));
         emit log_named_uint("listMarkets, 1 perp (simulator gas)", one);
-        uint256 perps = _list(vault, _perps(2, 50));
+        uint256 perps = _listGas(vault, _perps(2, 50));
         _fits(perps, "listMarkets, 50 perps (simulator gas)");
         emit log_named_uint("  per perp", (perps - one) / 49);
-        uint256 spots = _list(vault, _spots(0, 24));
+        uint256 spots = _listGas(vault, _spots(0, 24));
         _fits(spots, "listMarkets, 24 spot pairs (simulator gas)");
         emit log_named_uint("  per spot pair", (spots - one) / 23);
-        uint256 hip3 = _list(vault, _hip3(40));
+        uint256 hip3 = _listGas(vault, _hip3(40));
         _fits(hip3, "listMarkets, 40 HIP-3 perps on 5 dexes (simulator gas)");
         emit log_named_uint("  per HIP-3 perp (dexes included)", (hip3 - one) / 39);
         assertEq(_markets(vault).length, 2 + 50 + 24 + 40);
@@ -342,7 +342,7 @@ contract DraftVaultTest is VaultTestBase {
 
         // Allowed after the creation: taken.
         _allowSpot(HYPE_SPOT);
-        _list(vault, _one(HYPE_SPOT_ASSET));
+        _listGas(vault, _one(HYPE_SPOT_ASSET));
         assertTrue(vault.isMarket(HYPE_SPOT_ASSET));
 
         // Removed after the creation: refused; the one listed earlier stays.
@@ -451,7 +451,7 @@ contract DraftVaultTest is VaultTestBase {
     function test_listMarkets_events() public {
         OpenVault vault = _draft(_one(HYPE_PERP));
         vm.recordLogs();
-        _list(vault, _perps(1, 2));
+        _listGas(vault, _perps(1, 2));
         Vm.Log[] memory logs = vm.getRecordedLogs();
         assertEq(logs.length, 3);
         assertEq(logs[0].topics[0], IOpenVault.MarketAdded.selector);

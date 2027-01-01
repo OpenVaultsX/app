@@ -4,12 +4,12 @@ pragma solidity 0.8.28;
 import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
 import {Vm} from "forge-std/Vm.sol";
 
-import {PrecompileLib} from "@hyper-evm-lib/src/PrecompileLib.sol";
 import {HLConstants} from "@hyper-evm-lib/src/common/HLConstants.sol";
 import {CoreSimulatorLib} from "@hyper-evm-lib/test/simulation/CoreSimulatorLib.sol";
 
 import {OpenVault} from "../src/OpenVault.sol";
 import {IOpenVault} from "../src/interfaces/IOpenVault.sol";
+import {PRICE_SCALE} from "../src/types/Constants.sol";
 import {TradingMode, VaultParams, Withdrawal} from "../src/types/VaultTypes.sol";
 import {VaultTestBase} from "./utils/VaultTestBase.sol";
 
@@ -24,10 +24,6 @@ contract EmergencyDistributionTest is VaultTestBase {
         vault = _createVault(params);
         _mockOraclePx(HYPE_PERP, HYPE_ORACLE_RAW);
         CoreSimulatorLib.setMarkPx(HYPE_PERP, HYPE_ORACLE_RAW);
-    }
-
-    function _szi() internal view returns (int64) {
-        return PrecompileLib.position(address(vault), HYPE_PERP).szi;
     }
 
     /// @dev Deposits for `count` new holders, `amount` each.
@@ -46,7 +42,7 @@ contract EmergencyDistributionTest is VaultTestBase {
     function test_stop_closesEverythingInOneTransaction() public {
         _deposit(vault, alice, 1000e6);
         _openHypeLong(vault, 40e8);
-        assertEq(_szi(), 40e8 / 1e6);
+        assertEq(_szi(vault, HYPE_PERP), 40e8 / 1e6);
 
         uint32[] memory cancelAssets = new uint32[](1);
         uint64[] memory cancelOids = new uint64[](1);
@@ -66,7 +62,7 @@ contract EmergencyDistributionTest is VaultTestBase {
         }
         assertLt(cancelAt, closeAt, "cancel first, then close");
         _nextBlocks(1);
-        assertEq(_szi(), 0, "the whole position closed by the stop");
+        assertEq(_szi(vault, HYPE_PERP), 0, "the whole position closed by the stop");
     }
 
     function test_stop_partialFillsReclosedByAnyone() public {
@@ -76,7 +72,7 @@ contract EmergencyDistributionTest is VaultTestBase {
         // The mark drops 4% before the IOC lands: below its limit (0.5% under 25), it does not fill.
         CoreSimulatorLib.setMarkPx(HYPE_PERP, 240_000);
         _nextBlocks(1);
-        assertEq(_szi(), 4000, "nothing filled");
+        assertEq(_szi(vault, HYPE_PERP), 4000, "nothing filled");
 
         _nextBlocks(_creditBlocks() + 1);
         vm.expectRevert(IOpenVault.PositionsOpen.selector);
@@ -91,7 +87,7 @@ contract EmergencyDistributionTest is VaultTestBase {
         vm.prank(keeper);
         vault.emergencyClose(new uint32[](0));
         _nextBlocks(1);
-        assertEq(_szi(), 0, "the rest closed");
+        assertEq(_szi(vault, HYPE_PERP), 0, "the rest closed");
         _distributeAll(vault, 10);
     }
 
@@ -109,7 +105,9 @@ contract EmergencyDistributionTest is VaultTestBase {
         uint256 paidPerShare = vault.paidPerShare();
         for (uint256 i = 0; i < list.length; i++) {
             // One rounding per round.
-            assertApproxEqAbs(usdc.balanceOf(list[i]) - before[i], shares[i] * paidPerShare / 1e30, 3, "pro rata");
+            assertApproxEqAbs(
+                usdc.balanceOf(list[i]) - before[i], shares[i] * paidPerShare / PRICE_SCALE, 3, "pro rata"
+            );
             assertEq(vault.holderPaidPerShare(list[i]), paidPerShare, "paid every round");
         }
         assertLt(vault.idleAssets(), vault.DUST_USD(), "nothing worth a round left");
@@ -126,14 +124,16 @@ contract EmergencyDistributionTest is VaultTestBase {
         // The close fills 0.3% under the mark it was priced at: a cost for the vault.
         CoreSimulatorLib.setMarkPx(HYPE_PERP, 249_250);
         _nextBlocks(1);
-        assertEq(_szi(), 0);
+        assertEq(_szi(vault, HYPE_PERP), 0);
 
         (uint256 leaderBefore, uint256 aliceBefore) = (usdc.balanceOf(leader), usdc.balanceOf(alice));
         _distributeAll(vault, 1);
         uint256 leaderGot = usdc.balanceOf(leader) - leaderBefore;
         uint256 aliceGot = usdc.balanceOf(alice) - aliceBefore;
         assertLt(vault.paidPerShare(), priceBefore, "the closing cost is in the payout");
-        assertApproxEqRel(leaderGot * 1e30 / leaderShares, aliceGot * 1e30 / aliceShares, 1e9, "one price for all");
+        assertApproxEqRel(
+            leaderGot * PRICE_SCALE / leaderShares, aliceGot * PRICE_SCALE / aliceShares, 1e9, "one price for all"
+        );
     }
 
     function test_distribute_blacklistedHolderDoesNotBlock() public {
@@ -145,8 +145,8 @@ contract EmergencyDistributionTest is VaultTestBase {
         _distributeAll(vault, 10);
         vm.clearMockedCalls();
         uint256 price = vault.paidPerShare();
-        assertApproxEqAbs(usdc.balanceOf(bob) - bobBefore, bobShares * price / 1e30, 3, "bob paid");
-        assertApproxEqAbs(vault.unclaimed(alice), aliceShares * price / 1e30, 3, "alice's payout held for her");
+        assertApproxEqAbs(usdc.balanceOf(bob) - bobBefore, bobShares * price / PRICE_SCALE, 3, "bob paid");
+        assertApproxEqAbs(vault.unclaimed(alice), aliceShares * price / PRICE_SCALE, 3, "alice's payout held for her");
 
         uint256 held = vault.unclaimed(alice);
         address other = makeAddr("aliceOther");
@@ -209,7 +209,7 @@ contract EmergencyDistributionTest is VaultTestBase {
         assertEq(vault.balanceOf(bob), bobShares, "every share still his, the locked ones too");
         assertApproxEqAbs(
             usdc.balanceOf(bob) - bobBefore,
-            vault.balanceOf(bob) * vault.paidPerShare() / 1e30,
+            vault.balanceOf(bob) * vault.paidPerShare() / PRICE_SCALE,
             3,
             "his shares' part of each round, the locked ones among them, like everyone's"
         );
@@ -229,8 +229,10 @@ contract EmergencyDistributionTest is VaultTestBase {
         uint256 price = feeVault.paidPerShare();
         uint256 entry = feeVault.entryPrice(alice);
         // The fee in USDC: performanceFeeBps of her gain above her entry price.
-        uint256 fee = shares * ((price - entry) * feeVault.performanceFeeBps()) / (1e30 * 10_000);
-        assertApproxEqAbs(usdc.balanceOf(alice) - aliceBefore, shares * price / 1e30 - fee, 3, "her value less her fee");
+        uint256 fee = shares * ((price - entry) * feeVault.performanceFeeBps()) / (PRICE_SCALE * 10_000);
+        assertApproxEqAbs(
+            usdc.balanceOf(alice) - aliceBefore, shares * price / PRICE_SCALE - fee, 3, "her value less her fee"
+        );
         uint256 platformFee = fee * feeVault.platformFeeShareBps() / 10_000;
         assertApproxEqAbs(usdc.balanceOf(address(feeRouter)) - routerBefore, platformFee, 3, "platform share");
     }

@@ -8,6 +8,7 @@ import {CoreSimulatorLib} from "@hyper-evm-lib/test/simulation/CoreSimulatorLib.
 
 import {OpenVault} from "../../src/OpenVault.sol";
 import {IOpenVault} from "../../src/interfaces/IOpenVault.sol";
+import {PRICE_SCALE} from "../../src/types/Constants.sol";
 import {TradingMode, VaultParams, Withdrawal} from "../../src/types/VaultTypes.sol";
 import {VaultTestBase} from "../utils/VaultTestBase.sol";
 
@@ -29,7 +30,7 @@ import {VaultTestBase} from "../utils/VaultTestBase.sol";
 /// @dev    The leader's losses are set on the simulator's perp balance (`_setPerpBalance`), as in the audit.
 contract H8SharePricePrecisionTest is VaultTestBase {
     uint256 internal constant BPS = 10_000;
-    uint256 internal constant SCALE = 1e30;
+    uint256 internal constant SCALE = PRICE_SCALE;
     /// @dev OpenVaultQueue.MIN_DEPOSIT_PRICE (internal there).
     uint256 internal constant MIN_DEPOSIT_PRICE = 1e12;
     uint64 internal constant PX = 25e8;

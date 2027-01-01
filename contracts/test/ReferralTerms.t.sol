@@ -11,6 +11,7 @@ import {OpenVault} from "../src/OpenVault.sol";
 import {VaultFactory} from "../src/VaultFactory.sol";
 import {IOpenVault} from "../src/interfaces/IOpenVault.sol";
 import {IReferralRouter} from "../src/interfaces/IReferralRouter.sol";
+import {PRICE_SCALE} from "../src/types/Constants.sol";
 import {PlatformTunables, ReferralShares, TradingMode, VaultParams} from "../src/types/VaultTypes.sol";
 import {VaultTestBase} from "./utils/VaultTestBase.sol";
 
@@ -234,7 +235,7 @@ contract ReferralTermsTest is VaultTestBase {
         (uint256 net, uint256 price) = _deposited(vm.getRecordedLogs(), alice);
         assertEq(net, 1000e6, "nothing taken off for the platform");
         // The leader's 0.5% still applies to the whole net amount (bob paid it on his net, after the platform fee).
-        assertApproxEqRel(aliceShares, (net * 9950 / 10_000) * 1e30 / price, 0.005e18, "the leader's fee");
+        assertApproxEqRel(aliceShares, (net * 9950 / 10_000) * PRICE_SCALE / price, 0.005e18, "the leader's fee");
         assertGt(aliceShares, bobShares * 995 / 1000, "bob's shares, less the price lift his own entry fee gave");
 
         // After the window the fee returns, and the referrer's part with it.

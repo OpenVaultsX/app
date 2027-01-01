@@ -14,6 +14,7 @@ import {ReferralRouter} from "../../src/ReferralRouter.sol";
 import {VaultAccount} from "../../src/VaultAccount.sol";
 import {VaultAccountFactory} from "../../src/VaultAccountFactory.sol";
 import {VaultFactory} from "../../src/VaultFactory.sol";
+import {PRICE_SCALE} from "../../src/types/Constants.sol";
 import {ReferralShares, TradingMode, VaultParams, Withdrawal} from "../../src/types/VaultTypes.sol";
 import {MockUSDC} from "../mocks/MockUSDC.sol";
 import {
@@ -230,7 +231,7 @@ abstract contract RehearsalBase is Test {
 
     /// @dev Shares worth `usd` (6 decimals) at the price now.
     function _sharesFor(OpenVault v, uint256 usd) internal view returns (uint256) {
-        return usd * 1e30 / v.sharePrice() + 1;
+        return usd * PRICE_SCALE / v.sharePrice() + 1;
     }
 
     function _ioc(OpenVault v, uint32 asset, bool buy, uint64 px, uint64 sz) internal {

@@ -11,10 +11,10 @@ import {Deploy} from "../Deploy.s.sol";
 /// @notice DEV ONLY. Runs the mainnet path of Deploy.s.sol on a fresh local chain that calls itself 999: stand-ins for
 ///         the live FeeRouter and VaultAccountFactory (owned by OWNER) are deployed first and passed as FEE_ROUTER and
 ///         ACCOUNT_FACTORY, OWNER and OLD_FACTORY get placeholder code so the mainnet guards pass, then Deploy runs
-///         with the caller's environment (deploy/mainnet.env.example). Nothing here touches a real chain.
+///         with the caller's environment (deploy.env.example). Nothing here touches a real chain.
 ///
 ///         anvil --chain-id 999 --port 8599 &
-///         set -a; . ../deploy/mainnet.env.example; set +a   # then a test BUILDER, see the runbook
+///         set -a; . ./deploy.env.example; set +a   # then a test OWNER and BUILDER, see the runbook
 ///         forge script script/local/DeployRehearsal.s.sol --sig "rehearse()" --rpc-url http://127.0.0.1:8599 \
 ///           --sender 0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266
 ///

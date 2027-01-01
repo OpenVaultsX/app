@@ -5,7 +5,7 @@ import {Script, console} from "forge-std/Script.sol";
 
 import {VaultFactory} from "../src/VaultFactory.sol";
 
-/// @notice Allows the spot pairs and HIP-3 dexes in an allowlist file (made by scripts/allowlist.py, reviewed by
+/// @notice Allows the spot pairs and HIP-3 dexes in an allowlist file (made by script/allowlist/allowlist.py, reviewed by
 ///         hand) for strict vaults created from then on, and sets the closing bands of the markets the file names
 ///         (`closeBpsAssets` / `closeBpsValues`: the illiquid ones, wider than the default). On HyperEVM run it with DRY_RUN=1, which only prints the
 ///         calls, and send them from the factory owner: setSpotMarket and setHip3Dex read HyperCore's precompiles,

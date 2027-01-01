@@ -8,6 +8,7 @@ import {HLConstants} from "@hyper-evm-lib/src/common/HLConstants.sol";
 import {CoreSimulatorLib} from "@hyper-evm-lib/test/simulation/CoreSimulatorLib.sol";
 
 import {OpenVault} from "../../src/OpenVault.sol";
+import {PRICE_SCALE} from "../../src/types/Constants.sol";
 import "../../src/types/Constants.sol" as Constants;
 import {TradingMode, VaultParams} from "../../src/types/VaultTypes.sol";
 import {VaultTestBase} from "./VaultTestBase.sol";
@@ -127,7 +128,7 @@ abstract contract ManyMarketsGasBase is VaultTestBase {
     function _build(uint32 openPerps, uint32 heldSpots) internal returns (OpenVault v) {
         VaultParams memory params = _params(TradingMode.Strict);
         params.markets = listed;
-        // The positions use most of the margin (swing pricing: a closing round goes out only while the queue is
+        // The positions use most of the margin (a closing round goes out only while the queue is
         // short of free USDC), so no exposure cap.
         params.maxExposureBps = Constants.NO_EXPOSURE_CAP_BPS;
         vm.prank(leader);
@@ -197,7 +198,7 @@ abstract contract ManyMarketsGasBase is VaultTestBase {
         vm.mockCall(HLConstants.WITHDRAWABLE_PRECOMPILE_ADDRESS, abi.encode(address(vault)), abi.encode(uint64(0)));
         deal(address(usdc), address(vault), 0);
         for (uint256 i = 0; i < count; i++) {
-            uint256 shares = 15e6 * 1e30 / vault.sharePrice();
+            uint256 shares = 15e6 * PRICE_SCALE / vault.sharePrice();
             vm.prank(holders[i]);
             vault.withdraw(shares, 0, new uint32[](0));
         }
