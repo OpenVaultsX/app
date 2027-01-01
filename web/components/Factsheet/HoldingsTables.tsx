@@ -4,13 +4,12 @@ import React from 'react';
 import { useTranslations } from 'next-intl';
 
 import OrdersTable from '@/components/Positions/OrdersTable';
-import { useMids } from '@/lib/hooks/useMarketData';
-import { useMarkets } from '@/lib/hooks/useMarkets';
 import type { CoreAccountView } from '@/lib/types/core';
 import { formatCoinAmount, formatUsdValue } from '@/lib/utils/format';
 import InfoTip from '@/ui/InfoTip/InfoTip';
 
 import styles from './Factsheet.module.scss';
+import { useHoldingsTables } from './useHoldingsTables';
 
 type Props = {
   spot: CoreAccountView['spot'];
@@ -20,10 +19,7 @@ type Props = {
 /** Spot tokens (USDC aside) and resting orders of the vault's HyperCore account, under its perp positions. */
 const HoldingsTables: React.FC<Props> = ({ spot, orders }) => {
   const t = useTranslations('Factsheet');
-  const mids = useMids();
-  const markets = useMarkets().data;
-  const tokens = spot.filter((b) => b.coin !== 'USDC' && b.total > 0);
-  const spotCoin = (token: string) => markets?.find((m) => m.kind === 'spot' && m.label === `${token}/USDC`)?.coin;
+  const { tokens, midOf } = useHoldingsTables(spot);
   return (
     <>
       {tokens.length ? (
@@ -43,8 +39,7 @@ const HoldingsTables: React.FC<Props> = ({ spot, orders }) => {
               </thead>
               <tbody>
                 {tokens.map((b) => {
-                  const coin = spotCoin(b.coin);
-                  const mid = coin ? Number(mids[coin]) : NaN;
+                  const mid = midOf(b.coin);
                   return (
                     <tr key={b.coin}>
                       <td>{b.coin}</td>

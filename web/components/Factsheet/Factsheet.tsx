@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useRef, useState } from 'react';
+import React from 'react';
 import clsx from 'clsx';
 import { useTranslations } from 'next-intl';
 import type { Address } from 'viem';
@@ -10,45 +10,23 @@ import EmergencyPanel from '@/components/EmergencyPanel/EmergencyPanel';
 import MoneyPanel from '@/components/MoneyPanel/MoneyPanel';
 import OutsideFunds from '@/components/OutsideFunds/OutsideFunds';
 import { studioHref } from '@/components/Studio/tabs';
-import { useSyncReport } from '@/components/SyncStatus/SyncStatus';
 import Ticket from '@/components/Ticket/Ticket';
-import KeyFigure, { KeyStrip } from '@/components/KeyFigure/KeyFigure';
 import InkDot from '@/components/VaultArt/InkDot';
 import { leaderName, ModeTag, RiskBadge, SaveButton } from '@/components/VaultBits/VaultBits';
 import VaultReadiness from '@/components/VaultReadiness/VaultReadiness';
 import { Link } from '@/i18n/routing';
-import { explorerUrl } from '@/lib/config/network';
-import { useOutsideFunds } from '@/lib/hooks/useOutsideFunds';
-import { useVault } from '@/lib/hooks/useVault';
-import { useOurVaultDetail } from '@/lib/hooks/useVaultDetail';
-import { useVaultHistory } from '@/lib/hooks/useVaultHistory';
-import { useVaultDraft } from '@/lib/hooks/useVaultDraft';
-import { useVaultReadiness } from '@/lib/hooks/useVaultReadiness';
-import { useRoleSettled } from '@/lib/hooks/useRoleSettled';
-import { useVaultStats } from '@/lib/hooks/useVaultStats';
-import { useOurVaultSync } from '@/lib/hooks/useVaultSync';
 import { TradingMode } from '@/lib/types/vault';
-import { sameAddress } from '@/lib/utils/address';
-import {
-  formatCompactUsd,
-  formatDrawdown,
-  formatFraction,
-  formatSignedFraction,
-  sharesToNumber,
-  shortAddress,
-  usdcToNumber,
-} from '@/lib/utils/format';
-import { kindOfMode } from '@/lib/vaults/kinds';
-import { gapOf } from '@/lib/vaults/stats';
+import { shortAddress } from '@/lib/utils/format';
 import Button, { buttonClass } from '@/ui/Button/Button';
 import Card from '@/ui/Card/Card';
-import DotBar from '@/ui/DotBar/DotBar';
 import Tag from '@/ui/Tag/Tag';
 
 import EmptyState from '@/ui/EmptyState/EmptyState';
 import styles from './Factsheet.module.scss';
-import FactsheetTabs, { type FactsheetTab } from './FactsheetTabs';
+import FactsheetKeys from './FactsheetKeys';
+import FactsheetTabs from './FactsheetTabs';
 import HistoryChart from './HistoryChart';
+import { useFactsheet } from './useFactsheet';
 
 /**
  * A vault's page as a factsheet: who leads it, the chart (PnL and share price), four key numbers, the positions,
@@ -58,65 +36,11 @@ import HistoryChart from './HistoryChart';
 const Factsheet: React.FC<{ vault: Address }> = ({ vault }) => {
   const t = useTranslations('Factsheet');
   const tc = useTranslations('PerfChart');
-  const { details, user, isLoading, error, sync } = useVault(vault);
-  const history = useVaultHistory(vault);
-  const priceNow = details?.sharePrice != null ? sharesToNumber(details.sharePrice) : null;
-  const detail = useOurVaultDetail(vault, details ? kindOfMode(details.state.mode) : 'public', priceNow);
-  const { byAddress, stats, sync: listSync } = useVaultStats();
-  const stat = byAddress(vault);
-  // The shell's sync bar: the vault's reads and the list's (the key figures come from it), the vault's account and
-  // its portfolio on Hyperliquid.
-  useSyncReport(useOurVaultSync(vault, sync, listSync, { kind: details ? kindOfMode(details.state.mode) : undefined }));
-  const [tab, setTab] = useState<FactsheetTab>('positions');
-  const [copied, setCopied] = useState(false);
-  const tabsRef = useRef<HTMLElement>(null);
-  const readiness = useVaultReadiness(vault, details ?? null);
-  // A public vault its leader has not started: no deposit, no order, not in the lists.
-  const { draft } = useVaultDraft(details?.state.mode === TradingMode.Strict ? vault : undefined);
-  const roleSettled = useRoleSettled();
-  const outside = useOutsideFunds(vault, details ?? null);
+  const vm = useFactsheet(vault);
 
-  // From a Deposit link (#deposit, #withdraw): the ticket exists once the vault has loaded; go there then.
-  const jumped = useRef(false);
-  const loaded = Boolean(details);
-  useEffect(() => {
-    if (!loaded || jumped.current) return;
-    const hash = window.location.hash;
-    if (hash !== '#deposit' && hash !== '#withdraw') return;
-    jumped.current = true;
-    document.getElementById('deposit')?.scrollIntoView({ block: 'start' });
-    document
-      .getElementById(hash === '#withdraw' ? 'withdraw-amount' : 'deposit-amount')
-      ?.focus({ preventScroll: true });
-  }, [loaded]);
-
-  if (isLoading) return <p className={styles.note}>{t('loading')}</p>;
-  if (error || !details) return <p className={styles.note}>{t('notFound')}</p>;
-
-  // Who is looking is known once the wallet has reconnected (useRoleSettled); until then the role-dependent parts
-  // (the leader's strip and setup block, a visitor's save and share buttons) hold their place and show nothing.
-  const isLeader = roleSettled && sameAddress(user, details.state.leader);
-  const strict = details.state.mode === TradingMode.Strict;
-  const series = detail.series;
-  const failedSamples = series.priceSamples?.failed ?? 0;
-  const openTab = (next: FactsheetTab) => {
-    setTab(next);
-    tabsRef.current?.scrollIntoView({ block: 'start', behavior: 'smooth' });
-  };
-  const share = () => {
-    void navigator.clipboard?.writeText(window.location.href).then(() => {
-      setCopied(true);
-      setTimeout(() => setCopied(false), 1500);
-    });
-  };
-  const explorer = explorerUrl('address', vault);
-  const inProfit = stat?.inProfit ?? null;
-  // The result since launch and the drawdown mix the two sources: the ranked time-weighted figure from the account's
-  // portfolio on Hyperliquid, read beside the contract's statistics. Until both answered they stay "—" (the figure
-  // would otherwise show one value and then another); once they have, a record without portfolio samples (a vault
-  // minutes old) falls back to the share price's own change from $1.0000.
-  const mixedPending = !stat || gapOf(stat, 'sinceLaunch') === 'loading';
-  const sinceLaunch = mixedPending ? null : (stat.sinceLaunch ?? (priceNow !== null ? priceNow - 1 : null));
+  if (vm.state === 'loading') return <p className={styles.note}>{t('loading')}</p>;
+  if (vm.state === 'missing') return <p className={styles.note}>{t('notFound')}</p>;
+  const { details, stat, isLeader, draft, readiness, series } = vm;
 
   return (
     <div className={styles.page}>
@@ -144,8 +68,8 @@ const Factsheet: React.FC<{ vault: Address }> = ({ vault }) => {
       {details.state.mode === TradingMode.Strict ? (
         <OutsideFunds
           vault={vault}
-          items={outside.items}
-          total={outside.total}
+          items={vm.outside.items}
+          total={vm.outside.total}
         />
       ) : null}
       {isLeader && !details.state.emergency && readiness.loading ? (
@@ -180,20 +104,20 @@ const Factsheet: React.FC<{ vault: Address }> = ({ vault }) => {
               <button
                 type="button"
                 className={styles.lnk}
-                onClick={() => openTab('leader')}
+                onClick={() => vm.openTab('leader')}
               >
                 {stat ? leaderName(stat) : shortAddress(details.state.leader)}
               </button>
             </span>
-            <ModeTag vault={{ mode: strict ? 'public' : 'api' }} />
+            <ModeTag vault={{ mode: vm.strict ? 'public' : 'api' }} />
             <Tag tone={details.state.emergency ? 'down' : draft ? 'info' : 'accent'}>
               {details.state.emergency ? t('stopped') : draft ? t('draft') : t('live')}
             </Tag>
             {stat ? <RiskBadge vault={stat} /> : null}
-            {explorer ? (
+            {vm.explorer ? (
               <a
                 className={styles.ver}
-                href={explorer}
+                href={vm.explorer}
                 target="_blank"
                 rel="noreferrer"
               >
@@ -204,7 +128,7 @@ const Factsheet: React.FC<{ vault: Address }> = ({ vault }) => {
         </div>
         {/* The leader shares from the studio; saving one's own vault means nothing. Until the wallet has reconnected
             the buttons' place is held, so the header does not move when the role is known. */}
-        {!roleSettled ? (
+        {!vm.roleSettled ? (
           <div
             className={clsx(styles.vacts, styles.pending)}
             aria-hidden="true"
@@ -217,9 +141,9 @@ const Factsheet: React.FC<{ vault: Address }> = ({ vault }) => {
             <Button
               size="small"
               theme="secondary"
-              onClick={share}
+              onClick={vm.share}
             >
-              {copied ? t('copied') : t('share')}
+              {vm.copied ? t('copied') : t('share')}
             </Button>
           </div>
         ) : null}
@@ -242,8 +166,8 @@ const Factsheet: React.FC<{ vault: Address }> = ({ vault }) => {
             }
             note={(_period, mode) =>
               mode === 'price'
-                ? failedSamples > 0
-                  ? t('chart.samplesFailed', { failed: failedSamples, asked: series.priceSamples?.asked ?? 0 })
+                ? vm.failedSamples > 0
+                  ? t('chart.samplesFailed', { failed: vm.failedSamples, asked: series.priceSamples?.asked ?? 0 })
                   : t('chart.priceNote')
                 : series.source === 'portfolio'
                   ? t('chart.accountNote')
@@ -286,65 +210,31 @@ const Factsheet: React.FC<{ vault: Address }> = ({ vault }) => {
           <button
             type="button"
             className={clsx(styles.lnk, styles.allTerms)}
-            onClick={() => openTab('terms')}
+            onClick={() => vm.openTab('terms')}
           >
             {t('allTerms')}
           </button>
         </aside>
-        <KeyStrip className={styles.vkeys}>
-          <KeyFigure
-            label={t('k.tvl')}
-            value={formatCompactUsd(stat?.tvl ?? usdcToNumber(details.netAssets ?? 0n))}
-            sub={t('k.tvlSub')}
-          />
-          <KeyFigure
-            label={t('k.all')}
-            value={formatSignedFraction(sinceLaunch, 1)}
-            sub={stat?.ageDays != null ? t('k.record', { days: stat.ageDays }) : ' '}
-            tone={sinceLaunch === null ? undefined : sinceLaunch >= 0 ? styles.up : styles.dn}
-          />
-          <KeyFigure
-            label={t('k.drawdown')}
-            value={mixedPending ? '—' : formatDrawdown(stat.maxDrawdown)}
-            sub={t('k.drawdownSub')}
-            tone={!mixedPending && stat.maxDrawdown ? styles.dn : undefined}
-          />
-          <KeyFigure
-            label={t('k.depositors')}
-            value={stat?.depositors ?? '—'}
-            sub={inProfit !== null ? t('k.inProfit', { pct: formatFraction(inProfit, 0) }) : undefined}
-          >
-            {inProfit !== null ? (
-              <DotBar
-                value={inProfit}
-                max={1}
-                rows={2}
-                tone="up"
-                label={t('k.inProfitLabel')}
-                text={t('k.inProfit', { pct: formatFraction(inProfit, 0) })}
-              />
-            ) : null}
-          </KeyFigure>
-        </KeyStrip>
+        <FactsheetKeys vm={vm} />
         <section
-          ref={tabsRef}
+          ref={vm.tabsRef}
           className={styles.vtabs}
         >
           <FactsheetTabs
             vault={vault}
             details={details}
-            history={history.data}
+            history={vm.history}
             stat={stat}
-            all={stats}
-            user={user}
-            tab={tab}
-            onTab={setTab}
+            all={vm.stats}
+            user={vm.user}
+            tab={vm.tab}
+            onTab={vm.setTab}
           />
         </section>
       </div>
       {/* Where the money is and what anyone can do now: below the tabs, public vaults only (an API vault is the leader's trust, no
           tracking of where its key moves money), and only when the vault's record carries a money map. */}
-      {kindOfMode(details.state.mode) === 'public' ? (
+      {vm.isPublic ? (
         <MoneyPanel
           vault={vault}
           kind="public"
