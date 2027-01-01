@@ -21,6 +21,7 @@ import { kindOfMode } from '@/lib/vaults/kinds';
 import { gapOf } from '@/lib/vaults/stats';
 
 import type { FactsheetTab } from './FactsheetTabs';
+import { sharePriceFigure } from './sharePrice';
 
 /** A vault's factsheet: its reads, figures, tabs, the leader's role and the ticket's deep link. */
 export function useFactsheet(vault: Address) {
@@ -89,6 +90,8 @@ export function useFactsheet(vault: Address) {
     inProfit: stat?.inProfit ?? null,
     sinceLaunch: mixedPending ? null : (stat.sinceLaunch ?? (priceNow !== null ? priceNow - 1 : null)),
     drawdown: mixedPending ? null : stat.maxDrawdown,
+    // The share price a depositor buys at, and its change over the chart's 24-hour share-price line.
+    sharePrice: sharePriceFigure(priceNow, detail.series.byPeriod.day.price),
     tab,
     setTab,
     tabsRef,

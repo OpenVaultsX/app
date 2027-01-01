@@ -177,11 +177,24 @@
   }
 }
 
+// Five figures a row; three where the column beside the ticket is narrow; two on phones, the last one across both.
 .vkeys {
   grid-area: keys;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   row-gap: variables.$space2;
   margin: 0;
+
+  @media (max-width: 1280px) {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  @media (max-width: 899px) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+
+    > div:last-child {
+      grid-column: 1 / -1;
+    }
+  }
 }
 
 .vchart {
