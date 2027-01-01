@@ -10,8 +10,8 @@ import { pnlIndex } from '@/lib/math/portfolio';
 import { returnOver } from '@/lib/math/returns';
 import { MONTH } from '@/lib/math/thresholds';
 
-import { hyperliquidDetailFigures, type HyperliquidDetailsInput } from '@/lib/vaults/adapters/hyperliquid';
-import { returnFigures } from '@/lib/vaults/adapters/ours';
+import { hyperliquidDetailFigures, type HyperliquidDetailsInput } from '@/lib/vaults/hyperliquid';
+import { returnFigures } from './stats';
 
 import { enrichDetail } from '../apply';
 import { hyperliquidDetail, ourDetail, type OurDetailInput } from './detail';

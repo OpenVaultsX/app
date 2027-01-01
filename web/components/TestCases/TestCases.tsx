@@ -8,7 +8,7 @@ import { ModeTag } from '@/components/VaultBits/VaultBits';
 import VaultName from '@/components/VaultBits/VaultName';
 import { explorerUrl } from '@/lib/config/network';
 import { testCases } from '@/lib/config/testCases';
-import { useVaultStats } from '@/lib/hooks/useVaultStats';
+import { useVaultStats } from '@/lib/data';
 import { formatCompactUsd, shortAddress } from '@/lib/utils/format';
 
 import EmptyState from '@/ui/EmptyState/EmptyState';

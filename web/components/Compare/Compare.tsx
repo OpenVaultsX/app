@@ -11,7 +11,7 @@ import { leaderName, ModeTag, RiskBadge, useGapHint } from '@/components/VaultBi
 import VaultName from '@/components/VaultBits/VaultName';
 import { useRouter } from '@/i18n/routing';
 import { useSavedVaults } from '@/lib/hooks/useStored';
-import { useVaultStats } from '@/lib/hooks/useVaultStats';
+import { useVaultStats } from '@/lib/data';
 import {
   formatBps,
   formatCompactUsd,

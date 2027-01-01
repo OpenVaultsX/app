@@ -19,7 +19,7 @@ import type { VaultContract } from '@/lib/vaults/contract';
 import { useVaultHistory, type VaultHistory } from '@/lib/hooks/useVaultHistory';
 import { useVaultReadiness } from '@/lib/hooks/useVaultReadiness';
 import { useRoleSettled } from '@/lib/hooks/useRoleSettled';
-import { useVaultStats } from '@/lib/hooks/useVaultStats';
+import { useVaultStats } from '@/lib/data';
 import { useOurVaultSync } from '@/lib/hooks/useVaultSync';
 import { TradingMode } from '@/lib/types/vault';
 import { sameAddress } from '@/lib/utils/address';

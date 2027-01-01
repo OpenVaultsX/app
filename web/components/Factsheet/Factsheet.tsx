@@ -25,7 +25,7 @@ import { useVaultHistory } from '@/lib/hooks/useVaultHistory';
 import { useVaultDraft } from '@/lib/hooks/useVaultDraft';
 import { useVaultReadiness } from '@/lib/hooks/useVaultReadiness';
 import { useRoleSettled } from '@/lib/hooks/useRoleSettled';
-import { useVaultStats } from '@/lib/hooks/useVaultStats';
+import { useVaultStats } from '@/lib/data';
 import { useOurVaultSync } from '@/lib/hooks/useVaultSync';
 import { TradingMode } from '@/lib/types/vault';
 import { sameAddress } from '@/lib/utils/address';

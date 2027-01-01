@@ -17,7 +17,7 @@ import type { VaultContract } from '@/lib/vaults/contract';
 import { useVaultDraft } from '@/lib/hooks/useVaultDraft';
 import { useVaultProfile } from '@/lib/hooks/useVaultProfile';
 import { useVaultReadiness } from '@/lib/hooks/useVaultReadiness';
-import { useVaultStats } from '@/lib/hooks/useVaultStats';
+import { useVaultStats } from '@/lib/data';
 import { newVaultCard, titleOf } from '@/lib/share/card';
 import { toFormValues, type VaultProfile } from '@/lib/types/profile';
 import { sameAddress } from '@/lib/utils/address';

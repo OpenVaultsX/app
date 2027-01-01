@@ -15,7 +15,14 @@ import InkDot from '@/components/VaultArt/InkDot';
 import { ModeTag, SaveButton, useDepositReason, useGapHint } from '@/components/VaultBits/VaultBits';
 import WrapperPanel from '@/components/WrapperPanel/WrapperPanel';
 import { hyperliquidAppUrl } from '@/lib/config/network';
-import { useDepositors, useHyperliquidVaultDetail, useTrades, useVault, withHlRecord } from '@/lib/data';
+import {
+  hyperliquidStats,
+  useDepositors,
+  useHyperliquidVaultDetail,
+  useTrades,
+  useVault,
+  withHlRecord,
+} from '@/lib/data';
 import { useCoreAccount } from '@/lib/hooks/useCoreAccount';
 import { fromQuery, mergeStates } from '@/lib/sync/status';
 import { useHyperliquidVault } from '@/lib/hooks/useHyperliquidVault';
@@ -33,7 +40,6 @@ import {
   shortAddress,
 } from '@/lib/utils/format';
 import { formatAxisDate, LONG_SPAN } from '@/lib/utils/chartAxis';
-import { hyperliquidStats } from '@/lib/vaults/adapters/hyperliquid';
 import { depositorsText } from '@/lib/vaults/discover';
 import { depositStateOfDetails } from '@/lib/vaults/depositGate';
 import { DAY } from '@/lib/vaults/stats';

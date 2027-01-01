@@ -9,7 +9,7 @@ import type { CoreAccountView, CoreOrderView, CorePositionView, PerDexView } fro
 /**
  * The HyperCore account read set for ANY address: a Hyperliquid vault, or one of our vault contracts (each owns the
  * account at its own address). The one place that knows the info API's request names for an account; the three
- * providers (lib/vaults/providers) and the hooks build on it.
+ * direct detail (lib/data/direct/detail.ts) and the hooks build on it.
  *
  * Budget: every read here is one info request. The cadence lives in the hooks (useCoreAccount: one snapshot then the
  * WebSocket, 30 s safety refetch; portfolio: 60 s; referral: on demand), and each is cached by react-query under one key

@@ -24,7 +24,7 @@ import { getInfoClient } from '@/lib/hyperliquid/clients';
 import type { QueryLike } from '@/lib/sync/status';
 import { TradingMode } from '@/lib/types/vault';
 import { usdcToNumber } from '@/lib/utils/format';
-import { accountKeys, readAccount } from '@/lib/vaults/sources/account';
+import { accountKeys, readAccount } from '@/lib/data/account';
 
 import {
   activityEntity,

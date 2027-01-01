@@ -9,7 +9,7 @@ import { studioHref } from '@/components/Studio/tabs';
 import InkDot from '@/components/VaultArt/InkDot';
 import { Link, useRouter } from '@/i18n/routing';
 import { useSavedVaults } from '@/lib/hooks/useStored';
-import { useVaultStats } from '@/lib/hooks/useVaultStats';
+import { useVaultStats } from '@/lib/data';
 import { formatSignedFraction } from '@/lib/utils/format';
 import {
   commit,

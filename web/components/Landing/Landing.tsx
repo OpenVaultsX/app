@@ -13,7 +13,7 @@ import { Link } from '@/i18n/routing';
 import { LEGAL_CONTACT } from '@/lib/config/terms';
 import { contractsRepoUrl, docsUrl, isTestnet } from '@/lib/config/network';
 import { useFactoryStatus } from '@/lib/hooks/useFactoryStatus';
-import { useVaultStats } from '@/lib/hooks/useVaultStats';
+import { useVaultStats } from '@/lib/data';
 import { usePlatformFees } from '@/lib/hooks/usePlatformFees';
 import { useTheme } from '@/lib/theme';
 import { MIN_SEED_USDC } from '@/lib/types/vault';

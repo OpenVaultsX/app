@@ -74,7 +74,7 @@ type RecordField = 'history' | 'depositors' | 'flows' | 'money' | 'figures';
 /**
  * Every figure a card, a list row, the sidebar or a vault page's header shows, as the indexer publishes them (one
  * `vaults` answer carries them for every vault, so the lists make no per-vault read). The direct source has no such
- * block (`figures` null): there the adapters compute the same figures with the same `lib/math` from their own reads.
+ * block (`figures` null): there direct/stats.ts computes the same figures with the same `lib/math` from their own reads.
  * Times in unix seconds, USD as numbers, fractions 0.05 for 5 %; null where the source does not know.
  */
 export type VaultFigures = {
@@ -122,7 +122,7 @@ export type VaultRecord = {
   asOf: number | null;
   /** A child vault (an internal strategy): the parent's address; everything else is null. */
   parent: string | null;
-  /** The card and list figures (the indexer); null from the direct source, whose adapters compute them. */
+  /** The card and list figures (the indexer); null from the direct source, where direct/stats.ts computes them. */
   figures: VaultFigures | null;
   history: Series | null;
   depositors: DepositorFigures | null;

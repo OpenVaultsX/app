@@ -13,9 +13,8 @@ export { depositorFigures } from '@/lib/math/depositors';
 /**
  * Every vault statistic the app shows (Discover, the sidebar, the vault page, the portfolio, compare) has this one
  * shape, whichever source the vault comes from. With a healthy indexer every field comes from its `vaults` answer
- * (lib/data `statsOf`); without one, each source has an adapter that fills it (lib/vaults/adapters/ours.ts from
- * on-chain reads and the vault's event log, lib/vaults/adapters/hyperliquid.ts from Hyperliquid's stats file and
- * vaultDetails). The figures themselves are computed once, in `lib/math` (the indexer imports the same files). A
+ * (lib/data `statsOf`); without one, lib/data/direct/stats.ts fills it from the direct reads (our vaults' on-chain
+ * reads and event log, Hyperliquid's stats file and vaultDetails). The figures themselves are computed once, in `lib/math` (the indexer imports the same files). A
  * figure a source cannot give is null, never another number in its place, and `gaps` says why, so the page can show
  * the reason next to "—". Fractions are 0.05 for 5%; USD as numbers.
  */

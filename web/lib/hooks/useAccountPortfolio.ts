@@ -5,7 +5,7 @@ import type { Address } from 'viem';
 
 import { getInfoClient } from '@/lib/hyperliquid/clients';
 import { fromQuery, mergeStates, type QueryLike, type SourceState } from '@/lib/sync/status';
-import { accountKeys, readPortfolio } from '@/lib/vaults/sources/account';
+import { accountKeys, readPortfolio } from '@/lib/data/account';
 import type { PortfolioState } from '@/lib/data';
 
 /** The portfolio's cache entry, shared with the direct data source (lib/data). */

@@ -7,7 +7,7 @@ import { useTranslations } from 'next-intl';
 import { CARD_STYLES, DISCOVER_VIEWS, useCardStyle, useDiscoverFilter, useDiscoverView } from '@/lib/discoverPrefs';
 import { useNarrow } from '@/lib/hooks/useNarrow';
 import { useSyncReport } from '@/components/SyncStatus/SyncStatus';
-import { useVaultStats } from '@/lib/hooks/useVaultStats';
+import { useVaultStats } from '@/lib/data';
 import {
   AGE_STEPS,
   DEFAULT_FILTER,

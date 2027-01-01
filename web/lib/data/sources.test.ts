@@ -6,7 +6,7 @@ import type { VaultHistory } from '@/lib/hooks/useVaultHistory';
 import { IndexerClient, IndexerError } from '@/lib/indexer/client';
 import type { Activity, Depositor, Envelope, Fill as IndexerFill, Vault } from '@/lib/indexer/model';
 import type { CoreAccountView } from '@/lib/types/core';
-import { hyperliquidDetailFigures, type HyperliquidDetailsInput } from '@/lib/vaults/adapters/hyperliquid';
+import { hyperliquidDetailFigures, type HyperliquidDetailsInput } from '@/lib/vaults/hyperliquid';
 import type { VaultStats } from '@/lib/vaults/stats';
 
 import winwin from '../vaults/__fixtures__/winwin.vaultDetails.json';

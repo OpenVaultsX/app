@@ -18,7 +18,7 @@ import { Link } from '@/i18n/routing';
 import { OpenVault } from '@/lib/contracts';
 import { useNow } from '@/lib/hooks/useNow';
 import { useWithdrawnVaults } from '@/lib/hooks/useStored';
-import { useVaultStats } from '@/lib/hooks/useVaultStats';
+import { useVaultStats } from '@/lib/data';
 import { useWithdrawFlow } from '@/lib/hooks/useWithdrawFlow';
 import {
   formatCompactUsd,

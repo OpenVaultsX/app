@@ -16,6 +16,8 @@ export {
 } from './apply';
 export { useHyperliquidVaultDetail, useOurVaultDetail } from './detail';
 export { directPathEnabled } from './gate';
+export { hyperliquidStats } from './direct/stats';
+export { useVaultStats, type Holding } from './stats';
 export { capPerVault } from './trades';
 export { fillsToTradeRows } from './fills';
 export { configuredSources } from './entities';

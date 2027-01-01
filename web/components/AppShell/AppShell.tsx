@@ -24,7 +24,7 @@ import { useSavedVaults } from '@/lib/hooks/useStored';
 import { useNow } from '@/lib/hooks/useNow';
 import { useVaultContract } from '@/lib/hooks/useVaultContract';
 import { useVaultReadiness } from '@/lib/hooks/useVaultReadiness';
-import { useVaultStats } from '@/lib/hooks/useVaultStats';
+import { useVaultStats } from '@/lib/data';
 import { useTheme } from '@/lib/theme';
 import { sameAddress } from '@/lib/utils/address';
 import { formatSignedFraction, formatSignedUsd, formatUsdValue } from '@/lib/utils/format';
