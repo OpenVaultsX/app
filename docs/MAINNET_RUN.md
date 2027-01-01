@@ -1,10 +1,13 @@
-# Mainnet rehearsal
+# Mainnet run
 
-> **Next run (after the new factory, 2026-12-25):** section 9 lists the scenarios for the no-market-caps version, run
-> on the new production factory (owned by the Safe, docs/DEPLOY.md section 6). Its vaults are published as "mainnet
-> test cases" in their own site tab, one entry per vault in `web/lib/config/testCases.ts` (see
-> docs/design/NO_LIST_CAPS.md). Sections 1–8 describe the first rehearsal (23-24 December 2026) and still apply where
-> section 9 says so.
+A run with small real amounts on HyperEVM mainnet, repeated for every new factory. Two runs so far:
+
+- **23–24 December 2026**, the first rehearsal on a rehearsal factory: sections 1–8; the result is in section 7.
+- **31 December 2026**, the run of the current model (draft public vaults, pay at fulfilment): section 9. All 22 steps passed.
+
+Together they confirmed the Hyperliquid behaviour the contracts rely on. The next run follows section 9 on the new
+factory ([docs/DEPLOY.md](DEPLOY.md) step 9); its vaults are published as "mainnet test cases", one entry per vault in
+`web/lib/config/testCases.ts`.
 
 ## 1. What the run decides
 
@@ -67,6 +70,9 @@ What can make it cost more:
 | `web/scripts/mainnet-run/local.py`     | a local chain with a model of HyperCore: the same run without money            |
 | `contracts/test/mainnet-run/`          | the model, and the run as Foundry tests                                        |
 | `web/scripts/mainnet-run/run.py`       | the whole run from one funded wallet: setup, deploy, the steps, the money back |
+
+The run scripts are in `web/scripts/mainnet-run/`. They may move to `scripts/mainnet-run/` at the repository root: use
+whichever of the two exists, and read the paths on this page with that folder.
 
 Needs Foundry, Node and Python 3. Use a separate clone, on the release commit, and run everything in
 `web/scripts/mainnet-run`:
@@ -243,13 +249,8 @@ cannot broadcast on HyperEVM; a vault withdrawal must leave nothing or at least 
 positions almost never lands (`VaultAccount` and the site now refuse what HyperCore would drop). All 12 contracts got
 an `exact_match` on Sourcify.
 
-Keep `rehearsal.log`: it has the transaction hashes for the "Result" column of
-[TESTNET_CHECKLIST.md](TESTNET_CHECKLIST.md). Do not commit `contracts/deployments/999.json` and `contracts/broadcast/`
+Keep `rehearsal.log`: it has the transaction hashes of every step. Do not commit `contracts/deployments/999.json` and `contracts/broadcast/`
 from this clone: production will have its own.
-
-**Checklist items the run answers:** 3 (B5), 10 (deploy), 13 and 39 (C2, C3), 16 (A6), 20 in part (the gas of every
-transaction is in the log, up to 6 markets; 10 and 20 markets and 30 payouts stay open), 21 (B7), 27 and 35 (B6–B8, without vaults, staking and sub-accounts), 28 (`recover` 1, 4, 5), 30 (C1),
-32 and 37 (B8), 46 (A11: the log notes what the stop transaction left), 51 (C1, C2).
 
 ## 8. What the run does not check
 
@@ -270,7 +271,7 @@ transaction is in the log, up to 6 markets; 10 and 20 markets and 30 payouts sta
 ### 9.0 What changes from sections 1–8
 
 - **The production factory, not a rehearsal one.** The vaults run on the new Safe-owned factory, after the allowlist
-  batch (docs/DEPLOY.md 6.7). Owner steps (tunables, builder) are Safe transactions, prepared with
+  batch (docs/DEPLOY.md step 7). Owner steps (tunables, builder) are Safe transactions, prepared with
   `contracts/script/SafeBatch.s.sol` or the Transaction Builder by hand; nobody holds an owner key.
 - **The vaults stay public as test cases.** Each vault gets one entry in `web/lib/config/testCases.ts`
   (`TEST_CASES`): `network: 'mainnet'`, address, one-line scenario, a note on what was done and what came out, and
@@ -298,7 +299,7 @@ BTC, ETH, SOL, HYPE and 8 liquid others; exposure cap 3x; lock-up 1 hour; seed 1
 | T1.5 | After the last payment                                                                                          | `paidShares` = `shares`; the sum of `WithdrawalPaid.assets` + fees matches the exit prices of the paying calls; gas of every call under 2.5M                                      |
 | T1.6 | `U2` deposits while T1.4's shares wait                                                                          | the deposit pays up to 2 queued records with its USDC (`DEPOSIT_SIDE`) before anything goes to HyperCore                                                                          |
 
-**T2. Spot: a resting buy and the USDC hold guard** (testnet item 52, knowledge P8; vault `L1`, spot HYPE/USDC and
+**T2. Spot: a resting buy and the USDC hold guard** (knowledge P8; vault `L1`, spot HYPE/USDC and
 UBTC/USDC listed)
 
 | Step | Action                                                              | Expected                                                                                                      |
@@ -308,7 +309,7 @@ UBTC/USDC listed)
 | T2.3 | `X` calls `prune` on UBTC while the HYPE buy rests                  | reverts `CannotPrune` (USDC on hold)                                                                          |
 | T2.4 | `cancelOrder` on the HYPE buy right away                            | the cancel is sent; the order stays counted (`activeMarkets(HYPE pair)` resting count unchanged)              |
 | T2.5 | `cancelOrder` again once 30 blocks and 30 s have passed             | released; `hold` back to 0; `prune` on UBTC and HYPE now succeeds                                             |
-| T2.6 | Record: whether `hold` ever showed for anything but a resting buy   | fills the Result of testnet item 52 and knowledge P8                                                          |
+| T2.6 | Record: whether `hold` ever showed for anything but a resting buy   | goes into knowledge P8                                                                                        |
 
 **T3. HIP-3** (vault `L1`, one `xyz` market listed)
 
@@ -388,7 +389,7 @@ USD); `MAX_TRACKED_SPOTS` — a buy of a 9th spot token reverts `TooMany`; an AP
 
 - One `TEST_CASES` entry per vault (T1–T3–T5–T7 can share vault `L1`'s entry with a note per scenario; `L2` and `L3`
   get their own), committed with the web change.
-- Results into testnet checklist item 52 and knowledge P8 (T2), and the measured gas of T1.4 and T8 into
+- Results into knowledge P8 (T2), and the measured gas of T1.4 and T8 into
   docs/PARAMETERS.md.
 - Leave the vaults open where they show something worth seeing (T1, T6); distribute and close the rest (T8 ends
   stopped by design).
