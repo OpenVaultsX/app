@@ -6,25 +6,18 @@ import { useTranslations } from 'next-intl';
 
 import InkDot from '@/components/VaultArt/InkDot';
 import { Link } from '@/i18n/routing';
-import { useSavedVaults } from '@/lib/hooks/useStored';
 import { formatFraction, shortAddress } from '@/lib/utils/format';
 import { exposureCap, riskLevel, RISK_STEPS } from '@/lib/vaults/discover';
-import { gapOf, leaderLabel, type GapField, type VaultStats } from '@/lib/vaults/stats';
+import { leaderLabel, type VaultStats } from '@/lib/vaults/stats';
 import Button, { buttonClass } from '@/ui/Button/Button';
 import DotBar from '@/ui/DotBar/DotBar';
 import Tag, { type TagTone } from '@/ui/Tag/Tag';
 
+import { useDepositReason, useGapHint, useSaveButton } from './useVaultBits';
 import styles from './VaultBits.module.scss';
 
-/** Why a figure shows "—": the adapter's reason as a sentence (for a `title` or a note), undefined when the figure is
- *  there or no reason is known. */
-export function useGapHint() {
-  const t = useTranslations('VaultBits');
-  return (vault: Pick<VaultStats, 'gaps'> & Partial<VaultStats>, field: GapField): string | undefined => {
-    const reason = gapOf(vault, field);
-    return reason ? t(`gap.${reason}`) : undefined;
-  };
-}
+// The translation helpers live with the view models; other components import them from here too.
+export { useDepositReason, useGapHint };
 
 /** The tag tone of each risk level: none on record, low, medium, high, very high (solid). */
 const RISK_TONE: readonly TagTone[] = ['neutral', 'up', 'warn', 'down', 'danger'];
@@ -99,18 +92,13 @@ export const SaveButton: React.FC<{ vault: Pick<VaultStats, 'address'>; size?: '
   size = 'small',
 }) => {
   const t = useTranslations('VaultBits');
-  const [saved, setSaved] = useSavedVaults();
-  const key = vault.address.toLowerCase();
-  const on = saved.includes(key);
+  const { on, toggle } = useSaveButton(vault);
   return (
     <Button
       theme="secondary"
       size={size}
       aria-pressed={on}
-      onClick={(event) => {
-        event.stopPropagation();
-        setSaved(on ? saved.filter((a) => a !== key) : [...saved, key]);
-      }}
+      onClick={toggle}
     >
       {on ? t('saved') : t('save')}
     </Button>
@@ -140,13 +128,6 @@ export const LeaderMark: React.FC<{ vault: Pick<VaultStats, 'leader' | 'profile'
 
 /** The leader's name from their profile, else the short address. */
 export const leaderName = (vault: Pick<VaultStats, 'leader' | 'profile'>) => leaderLabel(vault, shortAddress);
-
-/** Why a vault is not open for deposits, as a sentence for a tooltip. */
-export function useDepositReason() {
-  const t = useTranslations('VaultBits');
-  return (vault: Pick<VaultStats, 'depositReason'>): string | undefined =>
-    vault.depositReason ? t(`deposit.reason.${vault.depositReason}`) : undefined;
-}
 
 /**
  * The one Deposit control of the lists (cards, the table, the vault of the week): a link to the vault's ticket while

@@ -4,7 +4,7 @@ import { useTranslations } from 'next-intl';
 import { useAccount } from 'wagmi';
 
 import { vaultHref } from '@/components/AppShell/appPaths';
-import { useGapHint } from '@/components/VaultBits/VaultBits';
+import { useGapHint } from '@/components/VaultBits/useVaultBits';
 import { formatSignedFraction } from '@/lib/utils/format';
 import { hasPeriod, heroSeries, isLedBy, PERIOD_FIELD, periodReturn, type Period } from '@/lib/vaults/discover';
 import type { VaultStats } from '@/lib/vaults/stats';
