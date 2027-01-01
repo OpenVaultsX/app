@@ -65,7 +65,7 @@ contract WithdrawalClosingTest is VaultTestBase {
         _nextBlocks(2);
     }
 
-    /// @notice Swing pricing: a closing round that does not fill changes nothing for the leaver. Alice's claim stays
+    /// @notice A closing round that does not fill changes nothing for the leaver. Alice's claim stays
     ///         what it was fixed at, no shares come back, and once the book is back the next round (a credit window
     ///         after the last) closes her share and she is paid.
     function test_unfilledRound_claimUnchanged_nextRoundCloses() public {

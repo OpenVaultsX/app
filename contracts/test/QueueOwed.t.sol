@@ -12,7 +12,7 @@ import {NO_EXPOSURE_CAP_BPS} from "../src/types/Constants.sol";
 import {TradingMode, VaultParams} from "../src/types/VaultTypes.sol";
 import {VaultTestBase} from "./utils/VaultTestBase.sol";
 
-/// @notice Model A, MA-4: a leaver's closes free their USDC on HyperCore a block after the withdraw call asked for
+/// @notice MA-4: a leaver's closes free their USDC on HyperCore a block after the withdraw call asked for
 ///         what was free then; until a call pulls the rest, the free margin is the queue's. A strict vault's opening
 ///         order is refused while it would use it (`QueueOwed`), whichever call resolves the withdrawal (processing,
 ///         a deposit, another leaver's withdrawal): each of those asks HyperCore for the queue's USDC, and an order in

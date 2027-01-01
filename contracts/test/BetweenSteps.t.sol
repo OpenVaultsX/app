@@ -151,7 +151,7 @@ contract BetweenStepsTest is VaultTestBase {
     ///      missing, and a later one pays.
     /// @dev A withdrawal made with nothing to close closes nothing later either (one closing attempt per request, at
     ///      its making): if the leader uses the free USDC meanwhile it waits for free USDC, which the leader's own
-    ///      close brings back; the overdue stop is the backstop (Model A residual, SECURITY_REVIEW).
+    ///      close brings back; the overdue stop is the backstop (an accepted residual, SECURITY_REVIEW).
     function test_withdraw_marginUsedMeanwhile_waitsForFreeUsdc() public {
         uint256 shares = _deposit(vault, alice, 1000e6);
         uint256 id = _requestWithdrawal(vault, alice, shares / 4);

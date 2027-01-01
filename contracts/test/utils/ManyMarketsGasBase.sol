@@ -128,7 +128,7 @@ abstract contract ManyMarketsGasBase is VaultTestBase {
     function _build(uint32 openPerps, uint32 heldSpots) internal returns (OpenVault v) {
         VaultParams memory params = _params(TradingMode.Strict);
         params.markets = listed;
-        // The positions use most of the margin (swing pricing: a closing round goes out only while the queue is
+        // The positions use most of the margin (a closing round goes out only while the queue is
         // short of free USDC), so no exposure cap.
         params.maxExposureBps = Constants.NO_EXPOSURE_CAP_BPS;
         vm.prank(leader);

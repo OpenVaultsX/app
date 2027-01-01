@@ -90,7 +90,7 @@ contract M9MarketsFitASmallBlockTest is ManyMarketsGasBase {
     }
 
     /// @notice RA-6, the worst chunk: 27 perps and 3 tokens held, every other perp so small (20 USD) that half of
-    ///         Alice's shares close a slice of it under the exchange minimum. Under swing pricing such a slice is
+    ///         Alice's shares close a slice of it under the exchange minimum. Such a slice is
     ///         grown to the minimum (10 USD) and sent, so every market costs its reads and an order: 8 orders a call,
     ///         four calls for 30 markets, each within the budget.
     function test_fixed_slicesUnderTheMinimumCostLooksNotCalls() public {

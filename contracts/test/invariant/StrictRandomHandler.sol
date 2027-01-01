@@ -1493,7 +1493,8 @@ contract StrictRandomHandler is Test {
         settling = true;
         settleHeal();
         // Until nothing is owed, bounded (review 3: 30 rounds were too few for a long queue of chunked rounds; a
-        // deep-run counterexample needed 31, R3_CampaignRepro). PAY_ROUNDS are hundreds of blocks and closing rounds.
+        // deep-run counterexample needed 31, StrictRandomRegressions.test_fixed_deepRunCounterexample_*). PAY_ROUNDS
+        // are hundreds of blocks and closing rounds.
         uint256 payRounds;
         for (; payRounds < PAY_ROUNDS && vault.lockedShares() != 0 && !vault.emergency(); payRounds++) {
             settlePayRound(payRounds);
