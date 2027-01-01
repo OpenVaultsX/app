@@ -1,37 +1,17 @@
 'use client';
 
-import React, { useState } from 'react';
+import React from 'react';
 import clsx from 'clsx';
-import { useLocale, useTranslations } from 'next-intl';
+import { useTranslations } from 'next-intl';
 
-import { useOrderBook, useTrades, type Book } from '@/lib/hooks/useMarketData';
 import type { SizeUnit } from '@/lib/types/market';
-import { NUMBER_LOCALE } from '@/lib/utils/format';
 
 import TabBar from '@/ui/TabBar/TabBar';
 
 import styles from './OrderBook.module.scss';
+import { stepLabel, useOrderBook, type Aggregation } from './useOrderBook';
 
-const DEPTH = 11;
-
-export type Aggregation = 2 | 3 | 4 | 5 | null;
-
-/** Price step of each aggregation at `mid`: Hyperliquid groups levels to n significant figures. */
-function aggregationSteps(mid: number, priceDecimals: number): { value: Aggregation; step: number }[] {
-  if (!(mid > 0)) return [{ value: null, step: 1 / 10 ** priceDecimals }];
-  const exponent = Math.floor(Math.log10(mid));
-  // The finest step is the market's tick: at most 5 significant figures and at most `priceDecimals` decimals.
-  const full = Math.max(1 / 10 ** priceDecimals, 10 ** (exponent - 4));
-  const steps: { value: Aggregation; step: number }[] = [{ value: null, step: full }];
-  for (const n of [5, 4, 3, 2] as const) {
-    const step = 10 ** (exponent - n + 1);
-    if (step > steps[steps.length - 1].step * 1.0001) steps.push({ value: n, step });
-  }
-  return steps;
-}
-
-const stepLabel = (step: number) =>
-  step.toLocaleString(NUMBER_LOCALE, { maximumFractionDigits: Math.max(0, -Math.floor(Math.log10(step))) });
+export type { Aggregation } from './useOrderBook';
 
 type Props = {
   /** Hyperliquid's coin key of the market shown; '' while none is selected. */
@@ -51,36 +31,8 @@ type Props = {
  */
 const OrderBook: React.FC<Props> = ({ coin, mid, aggregation, onAggregation, priceDecimals, sizeDecimals, onPick }) => {
   const t = useTranslations('Terminal');
-  const locale = useLocale();
-  const book = useOrderBook(coin || undefined, aggregation);
-  const trades = useTrades(coin || undefined);
-  const [view, setView] = useState<'book' | 'trades'>('book');
-  const [unit, setUnit] = useState<SizeUnit>('usd');
-  const steps = aggregationSteps(mid ?? 0, priceDecimals);
-  const step = steps.find((s) => s.value === aggregation)?.step ?? steps[0].step;
-  const bookDecimals = Math.min(priceDecimals, Math.max(0, -Math.floor(Math.log10(step) + 1e-9)));
-  const fmt = (value: number, decimals: number) =>
-    value.toLocaleString(NUMBER_LOCALE, { minimumFractionDigits: decimals, maximumFractionDigits: decimals });
-  const px = (value: number) => fmt(value, priceDecimals);
-  const bookPx = (value: number) => fmt(value, bookDecimals);
-  const sz = (value: number) => fmt(value, sizeDecimals);
-  // In USD, as Hyperliquid shows it: whole dollars.
-  const amount = (value: number) => (unit === 'usd' ? fmt(value, 0) : sz(value));
-  const time = new Intl.DateTimeFormat(locale, { hour: '2-digit', minute: '2-digit', second: '2-digit' });
-
-  const cumulative = (levels: Book['asks']) => {
-    let total = 0;
-    return levels.slice(0, DEPTH).map((level) => {
-      const size = unit === 'usd' ? level.sz * level.px : level.sz;
-      return { px: level.px, sz: size, total: (total += size) };
-    });
-  };
-  const asks = book ? cumulative(book.asks).reverse() : [];
-  const bids = book ? cumulative(book.bids) : [];
-  // A side with fewer levels than the depth keeps its rows as blanks, so the spread row and the bids stay put when a
-  // level comes or goes.
-  const askBlanks = book ? Math.max(0, DEPTH - asks.length) : 0;
-  const bidBlanks = book ? Math.max(0, DEPTH - bids.length) : 0;
+  const vm = useOrderBook({ coin, mid, aggregation, priceDecimals, sizeDecimals });
+  const { book, unit, asks, bids, deepest, spread, bookPx, amount } = vm;
   const blanks = (count: number, side: string) =>
     Array.from({ length: count }, (_, i) => (
       <div
@@ -89,22 +41,18 @@ const OrderBook: React.FC<Props> = ({ coin, mid, aggregation, onAggregation, pri
         aria-hidden="true"
       />
     ));
-  const deepest = Math.max(asks[0]?.total ?? 0, bids.at(-1)?.total ?? 0, 1e-9);
-  const bestAsk = book?.asks[0]?.px;
-  const bestBid = book?.bids[0]?.px;
-  const spread = bestAsk !== undefined && bestBid !== undefined ? bestAsk - bestBid : null;
 
   return (
     <div className={styles.panel}>
       <TabBar
         size="dense"
         fill
-        value={view}
+        value={vm.view}
         options={(['book', 'trades'] as const).map((value) => ({ value, label: t(value) }))}
-        onChange={setView}
+        onChange={vm.setView}
       />
 
-      {view === 'book' ? (
+      {vm.view === 'book' ? (
         <div className={styles.book}>
           <div className={styles.toolbar}>
             <select
@@ -115,7 +63,7 @@ const OrderBook: React.FC<Props> = ({ coin, mid, aggregation, onAggregation, pri
                 onAggregation(event.target.value === 'full' ? null : (Number(event.target.value) as Aggregation))
               }
             >
-              {steps.map((option) => (
+              {vm.steps.map((option) => (
                 <option
                   key={option.value ?? 'full'}
                   value={option.value ?? 'full'}
@@ -128,7 +76,7 @@ const OrderBook: React.FC<Props> = ({ coin, mid, aggregation, onAggregation, pri
               className={styles.select}
               aria-label={t('sizeUnit')}
               value={unit}
-              onChange={(event) => setUnit(event.target.value as SizeUnit)}
+              onChange={(event) => vm.setUnit(event.target.value as SizeUnit)}
             >
               <option value="coin">{coin}</option>
               <option value="usd">USD</option>
@@ -147,7 +95,7 @@ const OrderBook: React.FC<Props> = ({ coin, mid, aggregation, onAggregation, pri
           {/* Asks sit on the spread from above and bids hang below it; each half shows the levels nearest the spread
               that fit and cuts the far ones, so the spread stays in the middle and the book never scrolls. */}
           <div className={clsx(styles.side, styles.asksSide)}>
-            {blanks(askBlanks, 'a')}
+            {blanks(vm.askBlanks, 'a')}
             {asks.map((level) => (
               <button
                 key={`a-${level.px}`}
@@ -169,7 +117,7 @@ const OrderBook: React.FC<Props> = ({ coin, mid, aggregation, onAggregation, pri
             <div className={styles.spread}>
               <span>{t('spreadLabel')}</span>
               <span>{spread !== null ? bookPx(spread) : '—'}</span>
-              <span>{spread !== null && bestBid ? `${((spread / bestBid) * 100).toFixed(3)}%` : ''}</span>
+              <span>{spread !== null && vm.bestBid ? `${((spread / vm.bestBid) * 100).toFixed(3)}%` : ''}</span>
             </div>
           ) : null}
           <div className={clsx(styles.side, styles.bidsSide)}>
@@ -189,7 +137,7 @@ const OrderBook: React.FC<Props> = ({ coin, mid, aggregation, onAggregation, pri
                 <span>{amount(level.total)}</span>
               </button>
             ))}
-            {blanks(bidBlanks, 'b')}
+            {blanks(vm.bidBlanks, 'b')}
           </div>
         </div>
       ) : (
@@ -199,15 +147,15 @@ const OrderBook: React.FC<Props> = ({ coin, mid, aggregation, onAggregation, pri
             <span>{t('size')}</span>
             <span>{t('time')}</span>
           </div>
-          {trades.length === 0 ? <p className={styles.empty}>{t('waitingTrades')}</p> : null}
-          {trades.map((trade) => (
+          {vm.trades.length === 0 ? <p className={styles.empty}>{t('waitingTrades')}</p> : null}
+          {vm.trades.map((trade) => (
             <div
               key={trade.id}
               className={clsx(styles.row, styles.static)}
             >
-              <span className={trade.side === 'buy' ? styles.bid : styles.ask}>{px(trade.px)}</span>
-              <span>{sz(trade.sz)}</span>
-              <span className={styles.muted}>{time.format(trade.time)}</span>
+              <span className={trade.side === 'buy' ? styles.bid : styles.ask}>{vm.px(trade.px)}</span>
+              <span>{vm.sz(trade.sz)}</span>
+              <span className={styles.muted}>{vm.time(trade.time)}</span>
             </div>
           ))}
         </div>

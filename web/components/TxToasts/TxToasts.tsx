@@ -1,41 +1,27 @@
 'use client';
 
-import React, { useEffect, useRef } from 'react';
+import React from 'react';
 import clsx from 'clsx';
 import { useTranslations } from 'next-intl';
 
-import { txToasts, useTxToasts } from '@/lib/txStatus';
 import Spinner from '@/ui/Spinner/Spinner';
 
 import styles from './TxToasts.module.scss';
+import { useTxToasts } from './useTxToasts';
 
 /** Corner status of the transactions in progress: which step, what it does, and what the wallet is waiting for. */
 const TxToasts: React.FC = () => {
   const t = useTranslations('Tx');
-  const toasts = useTxToasts();
-  const root = useRef<HTMLDivElement>(null);
-
-  // A popover sits in the browser's top layer, so the status shows above open dialogs (settings, confirmations);
-  // showing it again on each change puts it above whatever opened last.
-  useEffect(() => {
-    const node = root.current as (HTMLDivElement & { showPopover?: () => void; hidePopover?: () => void }) | null;
-    if (!node?.showPopover) return;
-    try {
-      if (node.matches(':popover-open')) node.hidePopover?.();
-      if (toasts.length) node.showPopover();
-    } catch {
-      // Popover API missing: the stack still shows, under dialogs.
-    }
-  }, [toasts]);
+  const vm = useTxToasts();
 
   return (
     <div
-      ref={root}
+      ref={vm.root}
       popover="manual"
       className={styles.stack}
       aria-live="polite"
     >
-      {toasts.map((toast) => (
+      {vm.toasts.map((toast) => (
         <div
           key={toast.id}
           className={clsx(styles.toast, styles[toast.phase])}
@@ -68,7 +54,7 @@ const TxToasts: React.FC = () => {
               type="button"
               className={styles.close}
               aria-label={t('dismiss')}
-              onClick={() => txToasts.dismiss(toast.id)}
+              onClick={() => vm.dismiss(toast.id)}
             >
               ×
             </button>

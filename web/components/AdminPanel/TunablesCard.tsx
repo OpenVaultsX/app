@@ -2,14 +2,11 @@
 
 import React from 'react';
 import { useTranslations } from 'next-intl';
-import type { Abi, Address } from 'viem';
-import { useAccount, useReadContract } from 'wagmi';
+import type { Address } from 'viem';
 
-import { vaultFactoryAbi, VaultFactory } from '@/lib/contracts';
 import { factoryConstants as F } from '@/lib/contracts/generated/constants';
-import { usePlatformTunables, type PlatformTunables } from '@/lib/hooks/usePlatformTunables';
+import type { PlatformTunables } from '@/lib/hooks/usePlatformTunables';
 import { DAY } from '@/lib/math/thresholds';
-import { sameAddress } from '@/lib/utils/address';
 import { formatBps, formatDuration, formatUsd } from '@/lib/utils/format';
 import Card from '@/ui/Card/Card';
 
@@ -17,6 +14,7 @@ import AdminRow from './AdminRow';
 import OwnerBadge from './OwnerBadge';
 import { inRange, parseUsdc, toBps, toWhole, type Send } from './admin';
 import styles from './AdminPanel.module.scss';
+import { useTunablesCard } from './useTunablesCard';
 
 /**
  * VaultFactory.tunables(): the platform parameters every vault reads live, existing vaults included. The owner may
@@ -25,20 +23,8 @@ import styles from './AdminPanel.module.scss';
  */
 const TunablesCard: React.FC<{ factory: Address; send: Send; pending: boolean }> = ({ factory, send, pending }) => {
   const t = useTranslations('Admin');
-  const { address: user } = useAccount();
-  const owner = useReadContract({ address: factory, abi: VaultFactory.owner, functionName: 'owner' });
-  const isOwner = sameAddress(user, owner.data);
-  const tunables = usePlatformTunables();
+  const { isOwner, tunables, setTunable } = useTunablesCard(factory, send);
 
-  // setTunables takes the whole struct: the current values with one field replaced.
-  const setTunable = (key: keyof PlatformTunables, value: number | bigint | boolean | null) => {
-    if (value === null || !tunables) return null;
-    const next = { ...tunables, [key]: value };
-    // The number fields are uint16 or uint32: viem takes them as numbers.
-    return send(factory, vaultFactoryAbi as Abi, 'setTunables', [
-      { ...next, minWithdrawal: Number(next.minWithdrawal) },
-    ]);
-  };
   const row = (
     key: keyof PlatformTunables,
     current: string | undefined,

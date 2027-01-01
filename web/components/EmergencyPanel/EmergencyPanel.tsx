@@ -1,25 +1,14 @@
 'use client';
 
-import React, { useState } from 'react';
+import React from 'react';
 import { useTranslations } from 'next-intl';
-import { parseEventLogs, type Address } from 'viem';
+import type { Address } from 'viem';
 
-import { useReadContracts } from 'wagmi';
-
-import { OpenVault } from '@/lib/contracts';
-import { useCoreAccount } from '@/lib/hooks/useCoreAccount';
-import { useMarkets } from '@/lib/hooks/useMarkets';
-import { useNow } from '@/lib/hooks/useNow';
-import { useOpenMarkets } from '@/lib/hooks/useOpenMarkets';
-import { useStopReason } from '@/lib/hooks/useStopReason';
-import { useVaultActions } from '@/lib/hooks/useVaultActions';
-import { txFlow } from '@/lib/txStatus';
-import { formatUsd, formatUsdValue } from '@/lib/utils/format';
-import { DISTRIBUTE_BATCH, emergencyBandBps, EMERGENCY_STEP_S, MIN_ROUND_USDC } from '@/lib/vaults/math';
-import { stopReasonKey } from '@/lib/vaults/stopReason';
+import { formatUsdValue } from '@/lib/utils/format';
 import Button from '@/ui/Button/Button';
 import Confirm from '@/ui/Confirm/Confirm';
 
+import { useEmergencyPanel } from './useEmergencyPanel';
 import styles from './EmergencyPanel.module.scss';
 
 /**
@@ -31,79 +20,13 @@ import styles from './EmergencyPanel.module.scss';
 const EmergencyPanel: React.FC<{ vault: Address }> = ({ vault }) => {
   const t = useTranslations('Emergency');
   const tr = useTranslations('StopReason');
-  // The panel shows only on a stopped vault; why it stopped names the badge ("Stopped" until the chain answers).
-  const reason = stopReasonKey(useStopReason(vault));
-  const actions = useVaultActions(vault);
-  const account = useCoreAccount(vault);
-  const markets = useMarkets();
-  const openMarkets = useOpenMarkets(vault);
-  const now = useNow(1_000);
-  const reads = useReadContracts({
-    contracts: [
-      { address: vault, abi: OpenVault.emergencyAt, functionName: 'emergencyAt' },
-      { address: vault, abi: OpenVault.lastEmergencyCloseAt, functionName: 'lastEmergencyCloseAt' },
-      { address: vault, abi: OpenVault.paidPerShare, functionName: 'paidPerShare' },
-      { address: vault, abi: OpenVault.distributeCursor, functionName: 'distributeCursor' },
-      { address: vault, abi: OpenVault.holderCount, functionName: 'holderCount' },
-      { address: vault, abi: OpenVault.idleAssets, functionName: 'idleAssets' },
-    ],
-    query: { refetchInterval: 5_000 },
-  });
-  const stoppedAt = Number(reads.data?.[0]?.result ?? 0n);
-  const lastStep = Number(reads.data?.[1]?.result ?? 0n);
-  const paidPerShare = reads.data?.[2]?.result ?? 0n;
-  const paidHolders = Number(reads.data?.[3]?.result ?? 0n);
-  const holders = Number(reads.data?.[4]?.result ?? 0n);
-  const idle = reads.data?.[5]?.result ?? 0n;
-  const nextStepIn = lastStep === 0 ? 0 : Math.max(0, lastStep + EMERGENCY_STEP_S - now);
-  const bandBps = emergencyBandBps(now - stoppedAt);
-  const positions = account.data?.positions ?? [];
-  const orders = account.data?.openOrders ?? [];
-  const exposure = positions.reduce((sum, p) => sum + p.positionValue, 0);
-  // A round has gone through every holder, and less than a new round's minimum (10 USDC) has arrived since.
-  const distributed = paidPerShare > 0n && paidHolders >= holders && idle < MIN_ROUND_USDC;
-  const perShare = formatUsd(paidPerShare / 10n ** 12n);
-  // Coins the page could not match to a market, so it could not send their order: said instead of skipped.
-  const [missing, setMissing] = useState<string[]>([]);
-
-  const cancelAll = async () => {
-    const found = orders.flatMap((order) => {
-      const market = markets.data?.find((m) => m.coin === order.coin);
-      return market ? [{ asset: market.asset, oid: order.oid }] : [];
-    });
-    setMissing([...new Set(orders.filter((o) => !markets.data?.some((m) => m.coin === o.coin)).map((o) => o.coin))]);
-    txFlow.start(found.length);
-    for (const { asset, oid } of found) {
-      if (!(await actions.emergencyCancel(asset, BigInt(oid)))) break;
-    }
-  };
-
-  const closeRest = () => {
-    txFlow.start(1);
-    void actions.emergencyClose(openMarkets);
-  };
-
-  // A call that only asked Hyperliquid for USDC pays nobody: the USDC lands a block later, for the next call.
-  const [fundsComing, setFundsComing] = useState(false);
-  const distribute = async () => {
-    txFlow.start(1);
-    setFundsComing(false);
-    const receipt = await actions.distribute(DISTRIBUTE_BATCH);
-    if (!receipt) return;
-    const events = parseEventLogs({
-      abi: [...OpenVault.Distributed, ...OpenVault.DistributionRound, ...OpenVault.CoreFundsRequested],
-      logs: receipt.logs,
-      eventName: ['Distributed', 'DistributionRound', 'CoreFundsRequested'],
-    });
-    const paid = events.some((e) => e.eventName !== 'CoreFundsRequested');
-    const asked = events.some((e) => e.eventName === 'CoreFundsRequested' && e.args.usd > 0n);
-    setFundsComing(!paid && asked);
-  };
+  const vm = useEmergencyPanel(vault);
+  const { positions, orders, holders, paidHolders, perShare } = vm;
 
   return (
     <section className={styles.panel}>
       <div className={styles.head}>
-        <span className={styles.badge}>{reason ? tr(reason) : t('badge')}</span>
+        <span className={styles.badge}>{vm.reason ? tr(vm.reason) : t('badge')}</span>
         <h2>{t('title')}</h2>
       </div>
       <div className={styles.columns}>
@@ -126,8 +49,8 @@ const EmergencyPanel: React.FC<{ vault: Address }> = ({ vault }) => {
       {positions.length > 0 ? (
         <div className={styles.action}>
           <span>
-            {t('open', { count: positions.length, value: formatUsdValue(exposure) })}{' '}
-            {t('stepBand', { band: (bandBps / 100).toFixed(1) })}
+            {t('open', { count: positions.length, value: formatUsdValue(vm.exposure) })}{' '}
+            {t('stepBand', { band: (vm.bandBps / 100).toFixed(1) })}
           </span>
           <Confirm
             title={t('closeConfirm.title')}
@@ -135,15 +58,15 @@ const EmergencyPanel: React.FC<{ vault: Address }> = ({ vault }) => {
             confirmLabel={t('closeStep')}
             cancelLabel={t('closeConfirm.cancel')}
             tone="danger"
-            onConfirm={closeRest}
+            onConfirm={vm.closeRest}
             trigger={(open) => (
               <Button
                 theme="danger"
-                loading={actions.pending}
-                disabled={nextStepIn > 0 || openMarkets.length === 0}
+                loading={vm.pending}
+                disabled={vm.nextStepIn > 0 || !vm.canClose}
                 onClick={open}
               >
-                {nextStepIn > 0 ? t('nextStepIn', { secs: nextStepIn }) : t('closeStep')}
+                {vm.nextStepIn > 0 ? t('nextStepIn', { secs: vm.nextStepIn }) : t('closeStep')}
               </Button>
             )}
           />
@@ -151,17 +74,17 @@ const EmergencyPanel: React.FC<{ vault: Address }> = ({ vault }) => {
       ) : (
         <div className={styles.action}>
           <span>
-            {distributed
+            {vm.phase === 'distributed'
               ? t('distributed', { holders, price: perShare })
-              : paidPerShare > 0n && paidHolders < holders
+              : vm.phase === 'distributing'
                 ? t('distributing', { paid: paidHolders, holders, price: perShare })
                 : t('readyToDistribute', { holders })}
           </span>
           {/* Never disabled: USDC that Hyperliquid frees later is only asked for, and paid, by another call. */}
           <Button
             theme="primary"
-            loading={actions.pending}
-            onClick={() => void distribute()}
+            loading={vm.pending}
+            onClick={vm.distribute}
           >
             {t('distribute')}
           </Button>
@@ -172,17 +95,17 @@ const EmergencyPanel: React.FC<{ vault: Address }> = ({ vault }) => {
           <span>{t('orders', { count: orders.length })}</span>
           <Button
             theme="secondary"
-            loading={actions.pending}
-            disabled={!markets.data}
-            onClick={cancelAll}
+            loading={vm.pending}
+            disabled={!vm.marketsKnown}
+            onClick={vm.cancelAll}
           >
             {t('cancelAll')}
           </Button>
         </div>
       ) : null}
-      {fundsComing ? <p className={styles.note}>{t('fundsComing')}</p> : null}
-      {missing.length > 0 ? <p className={styles.error}>{t('noMarket', { coins: missing.join(', ') })}</p> : null}
-      {actions.error ? <p className={styles.error}>{actions.error}</p> : null}
+      {vm.fundsComing ? <p className={styles.note}>{t('fundsComing')}</p> : null}
+      {vm.missing.length > 0 ? <p className={styles.error}>{t('noMarket', { coins: vm.missing.join(', ') })}</p> : null}
+      {vm.error ? <p className={styles.error}>{vm.error}</p> : null}
     </section>
   );
 };

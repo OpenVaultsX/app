@@ -4,13 +4,15 @@ import React from 'react';
 import { useTranslations } from 'next-intl';
 import type { Address } from 'viem';
 
-import { useHiddenMarkets, type HiddenMarketState } from '@/lib/hooks/useHiddenMarkets';
-import { useVaultActions } from '@/lib/hooks/useVaultActions';
+import type { HiddenMarketState } from '@/lib/hooks/useHiddenMarkets';
 import { formatCompactUsd, formatDateTime, shortAddress } from '@/lib/utils/format';
 import type { OutsideItem } from '@/lib/vaults/outside';
 import Button from '@/ui/Button/Button';
 
+import { useOutsideFundsPanel } from './useOutsideFundsPanel';
 import styles from './OutsideFunds.module.scss';
+
+type OutsideFundsModel = ReturnType<typeof useOutsideFundsPanel>;
 
 type Props = { vault: Address; items: OutsideItem[]; total: number };
 
@@ -20,18 +22,14 @@ type Props = { vault: Address; items: OutsideItem[]; total: number };
  */
 const OutsideFunds: React.FC<Props> = ({ vault, items: all, total }) => {
   const t = useTranslations('OutsideFunds');
-  const actions = useVaultActions(vault);
-  const hidden = useHiddenMarkets(vault);
-  // A listed token that `reactivate` can bring back is shown there, not as a token counted at zero.
-  const items = all.filter(
-    (item) => item.kind !== 'token' || !hidden.some((h) => h.label.startsWith(`${item.where}/`)),
-  );
+  const vm = useOutsideFundsPanel(vault, all);
+  const { items, hidden } = vm;
   if (items.length === 0 && hidden.length === 0) return null;
   if (items.length === 0)
     return (
       <Hidden
         markets={hidden}
-        actions={actions}
+        vm={vm}
       />
     );
 
@@ -39,12 +37,12 @@ const OutsideFunds: React.FC<Props> = ({ vault, items: all, total }) => {
   const action = (item: OutsideItem) => {
     const call = item.recover;
     if (!call) return <span className={styles.where}>{t('noCall')}</span>;
-    const run = () => actions.recover(call.kind, call.args);
+    const run = () => vm.recover(call);
     return (
       <Button
         size="small"
         theme="secondary"
-        loading={actions.pending}
+        loading={vm.pending}
         onClick={run}
       >
         {item.lockedUntil ? t('reportLocked') : t('bringBack')}
@@ -80,11 +78,11 @@ const OutsideFunds: React.FC<Props> = ({ vault, items: all, total }) => {
         </tbody>
       </table>
       <p className={styles.note}>{t('note')}</p>
-      {actions.error ? <p className={styles.error}>{actions.error}</p> : null}
+      {vm.error ? <p className={styles.error}>{vm.error}</p> : null}
       {hidden.length ? (
         <Hidden
           markets={hidden}
-          actions={actions}
+          vm={vm}
           nested
         />
       ) : null}
@@ -98,9 +96,9 @@ const OutsideFunds: React.FC<Props> = ({ vault, items: all, total }) => {
  */
 const Hidden: React.FC<{
   markets: HiddenMarketState[];
-  actions: ReturnType<typeof useVaultActions>;
+  vm: Pick<OutsideFundsModel, 'pending' | 'error' | 'reactivate'>;
   nested?: boolean;
-}> = ({ markets, actions, nested }) => {
+}> = ({ markets, vm, nested }) => {
   const t = useTranslations('OutsideFunds');
   const rows = (
     <>
@@ -120,8 +118,8 @@ const Hidden: React.FC<{
                   size="small"
                   theme="secondary"
                   disabled={market.state === 'waits'}
-                  loading={actions.pending}
-                  onClick={() => void actions.reactivate(market.asset)}
+                  loading={vm.pending}
+                  onClick={() => vm.reactivate(market.asset)}
                 >
                   {t('hidden.cta')}
                 </Button>
@@ -139,7 +137,7 @@ const Hidden: React.FC<{
       aria-label={t('hidden.title')}
     >
       {rows}
-      {actions.error ? <p className={styles.error}>{actions.error}</p> : null}
+      {vm.error ? <p className={styles.error}>{vm.error}</p> : null}
     </section>
   );
 };

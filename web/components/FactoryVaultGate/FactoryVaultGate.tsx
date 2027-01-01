@@ -4,11 +4,9 @@ import React from 'react';
 import { useTranslations } from 'next-intl';
 import type { Address } from 'viem';
 
-import { useSyncReport } from '@/components/SyncStatus/SyncStatus';
 import { Link } from '@/i18n/routing';
-import { useFactoryVault } from '@/lib/hooks/useFactoryVault';
-import { settled } from '@/lib/sync/status';
 
+import { useFactoryVaultGate } from './useFactoryVaultGate';
 import styles from './FactoryVaultGate.module.scss';
 
 /**
@@ -18,14 +16,7 @@ import styles from './FactoryVaultGate.module.scss';
  */
 const FactoryVaultGate: React.FC<{ vault: Address; children: React.ReactNode }> = ({ vault, children }) => {
   const t = useTranslations('FactoryCheck');
-  const { check } = useFactoryVault(vault);
-  // The factory's answer is the page's first HyperEVM read: the shell's sync bar counts it.
-  useSyncReport({
-    hyperevm: settled(check === 'vault' || check === 'notVault', {
-      fetching: check === 'loading',
-      failed: check === 'failed',
-    }),
-  });
+  const { check } = useFactoryVaultGate(vault);
 
   if (check === 'vault') return <>{children}</>;
   if (check === 'loading') return <p className={styles.note}>{t('loading')}</p>;

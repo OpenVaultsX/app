@@ -5,12 +5,13 @@ import clsx from 'clsx';
 import { useTranslations } from 'next-intl';
 
 import InkArt from '@/components/VaultArt/InkArt';
-import { Link, useRouter } from '@/i18n/routing';
+import { Link } from '@/i18n/routing';
 import { formatCompactUsd, formatFraction, formatSignedFraction, shortAddress } from '@/lib/utils/format';
 import type { VaultStats } from '@/lib/vaults/stats';
 
 import { ModeTag, PriceCell } from './VaultCells';
 import styles from './Landing.module.scss';
+import { useOpen } from './useVaultTables';
 
 /** The tones of the little ink beside a vault's name: the panel's own colour as the paper. */
 const ROW_INK = { paper: '#0f1112', indigo: '#2a3340' };
@@ -23,15 +24,6 @@ type Props = {
 
 const tone = (value: number | null | undefined) =>
   value === null || value === undefined ? undefined : value >= 0 ? styles.up : styles.down;
-
-/** A row opens its vault; the name is the link for keyboards and screen readers. */
-function useOpen() {
-  const router = useRouter();
-  return (event: React.MouseEvent<HTMLTableRowElement>, address: string) => {
-    if ((event.target as HTMLElement).closest('a')) return;
-    router.push(`/vault/${address}`);
-  };
-}
 
 /** What shows instead of rows: loading, no factory on this network, or no vault yet. */
 const Empty: React.FC<{ loading: boolean; deployed: boolean; columns: number }> = ({ loading, deployed, columns }) => {

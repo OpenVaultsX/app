@@ -1,14 +1,14 @@
 'use client';
 
-import React, { useState } from 'react';
+import React from 'react';
 import clsx from 'clsx';
 import { useTranslations } from 'next-intl';
 
 import { vaultHref } from '@/components/AppShell/appPaths';
 import ShareChart from '@/components/ShareChart/ShareChart';
-import { LeaderMark, leaderName, RiskBadge, useGapHint } from '@/components/VaultBits/VaultBits';
+import { LeaderMark, leaderName, RiskBadge } from '@/components/VaultBits/VaultBits';
+import { useGapHint } from '@/components/VaultBits/useVaultBits';
 import { Link } from '@/i18n/routing';
-import { useStableRanking } from '@/lib/hooks/useStableRanking';
 import {
   formatBps,
   formatCompactUsd,
@@ -18,15 +18,11 @@ import {
   formatWholeUsd,
 } from '@/lib/utils/format';
 import {
-  curated,
   CURATED_KEYS,
-  type CuratedKey,
   heroSeries,
   PERIOD_DAYS,
   RANKED_MIN_TVL,
   STAKE_FULL,
-  topThisMonth,
-  vaultOfTheWeek,
   VOTW_MIN_DAYS,
   VOTW_MIN_DRAWDOWN,
 } from '@/lib/vaults/discover';
@@ -35,29 +31,12 @@ import DotBar from '@/ui/DotBar/DotBar';
 
 import BigTrades from './BigTrades';
 import styles from './Discover.module.scss';
+import { DEPOSIT, useDiscoverTop } from './useDiscoverTop';
 import VaultCard from './VaultCard';
 
 /** The least value a ranked vault holds and the drawdown floor of the score, as the ranking rules print them. */
 const RANKED_MIN_TVL_TEXT = formatCompactUsd(RANKED_MIN_TVL);
 const VOTW_FLOOR_TEXT = formatFraction(VOTW_MIN_DRAWDOWN, 0);
-
-/** How many vaults the month's list ranks under the vault of the week. */
-const TOP_COUNT = 5;
-/** The deposit each row follows through the 30 days, USD. */
-const DEPOSIT = 1_000;
-
-/** A point of a vault's record: unix seconds and the value the return is read from (share price or PnL index). */
-type Point = { time: number; value: number };
-
-/** A deposit of DEPOSIT at the start of the record: what it is worth now and the least it was worth on the way; null
- *  under two points. */
-function followDeposit(points: readonly Point[]): { now: number; low: number } | null {
-  if (points.length < 2 || points[0].value <= 0) return null;
-  const start = points[0].value;
-  let min = Infinity;
-  for (const p of points) min = Math.min(min, p.value);
-  return { now: (DEPOSIT * points[points.length - 1].value) / start, low: (DEPOSIT * min) / start };
-}
 
 const toneOf = (value: number | null) => ((value ?? 0) >= 0 ? styles.up : styles.dn);
 
@@ -183,15 +162,8 @@ const Week: React.FC<{ vault: VaultStats | null }> = ({ vault: v }) => {
  */
 const DiscoverTop: React.FC<{ vaults: VaultStats[]; settled: boolean }> = ({ vaults, settled }) => {
   const t = useTranslations('Discover');
-  const [tab, setTab] = useState<CuratedKey>('top');
-  const candidates = settled ? vaults : null;
-  const weekRank = useStableRanking(candidates, (list) => {
-    const best = vaultOfTheWeek(list);
-    return best ? [best] : [];
-  });
-  const month = useStableRanking(candidates, (list) => topThisMonth(list, TOP_COUNT + 1));
-  const list = useStableRanking(candidates, (list) => curated(list, tab), tab);
-  if (!month || !weekRank || !list) {
+  const vm = useDiscoverTop({ vaults, settled });
+  if (!vm.ready) {
     return (
       <div className={styles.dtop}>
         <section className={styles.toplist}>
@@ -203,8 +175,7 @@ const DiscoverTop: React.FC<{ vaults: VaultStats[]; settled: boolean }> = ({ vau
       </div>
     );
   }
-  const week = weekRank[0] ?? null;
-  const top = month.filter((v) => v.address !== week?.address).slice(0, TOP_COUNT);
+  const { week, top, list, tab } = vm;
   const days = PERIOD_DAYS.month;
   // The head row's labels, each with its rule as the tooltip.
   const heads = [
@@ -216,9 +187,7 @@ const DiscoverTop: React.FC<{ vaults: VaultStats[]; settled: boolean }> = ({ vau
   // A deposit of DEPOSIT 30 days ago: worth now, its low on the way (red only when it went under what was put in, in
   // whole dollars as shown), and the leader's own money in the vault.
   const cells = (v: VaultStats): React.ReactNode => {
-    const d = followDeposit(heroSeries(v));
-    const now = d ? Math.round(d.now) : null;
-    const low = d ? Math.round(d.low) : null;
+    const { now, low } = vm.followed(v);
     return (
       <>
         <span className={clsx(styles.fig, styles.lead, now !== null && toneOf(now - DEPOSIT))}>
@@ -315,7 +284,7 @@ const DiscoverTop: React.FC<{ vaults: VaultStats[]; settled: boolean }> = ({ vau
                 role="tab"
                 aria-selected={tab === key}
                 className={clsx(tab === key && styles.on)}
-                onClick={() => setTab(key)}
+                onClick={() => vm.setTab(key)}
               >
                 {t(`curated.${key}`)}
               </button>

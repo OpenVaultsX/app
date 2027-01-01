@@ -3,30 +3,20 @@
 import React from 'react';
 import clsx from 'clsx';
 import { useTranslations } from 'next-intl';
-import { useReadContracts } from 'wagmi';
-
 import { terminalHref } from '@/components/AppShell/appPaths';
 import PositionsTable from '@/components/Positions/PositionsTable';
 import { Link } from '@/i18n/routing';
-import { OpenVault } from '@/lib/contracts';
 import { vaultConstants } from '@/lib/contracts/generated/constants';
-import { useCoreAccount } from '@/lib/hooks/useCoreAccount';
-import { useMarkets } from '@/lib/hooks/useMarkets';
-import { marketLabel } from '@/lib/types/market';
-import { TradingMode } from '@/lib/types/vault';
-import { formatBps, formatMultiple, formatUsdValue, usdcToNumber } from '@/lib/utils/format';
-import { exposureCap } from '@/lib/vaults/discover';
-import { exposureNow } from '@/lib/vaults/studio';
+import { formatBps, formatMultiple, formatUsdValue } from '@/lib/utils/format';
 import { buttonClass } from '@/ui/Button/Button';
 import DotBar from '@/ui/DotBar/DotBar';
 
 import type { StudioProps } from './Studio';
 import EmptyState from '@/ui/EmptyState/EmptyState';
+import { useStudioTrading } from './useStudioTrading';
 import styles from './Studio.module.scss';
 
 const MAX_ACTIVE = Number(vaultConstants.MAX_ACTIVE);
-/** Exposure past this share of the cap shows in the warning colour. */
-const NEAR_CAP = 0.8;
 
 /**
  * Trading: exposure as the contract checks it (open perp notional plus counted resting orders) against the vault's
@@ -34,31 +24,11 @@ const NEAR_CAP = 0.8;
  */
 const StudioTrading: React.FC<StudioProps> = ({ vault, details, stat }) => {
   const t = useTranslations('Studio');
-  const account = useCoreAccount(vault);
-  const markets = useMarkets();
-  const strict = details.state.mode === TradingMode.Strict;
-  const reads = useReadContracts({
-    contracts: [
-      { address: vault, abi: OpenVault.restingOpen, functionName: 'restingOpen' },
-      { address: vault, abi: OpenVault.activeMarkets, functionName: 'activeMarkets', args: [0] },
-      { address: vault, abi: OpenVault.lists, functionName: 'lists' },
-    ],
-    query: { enabled: strict, refetchInterval: 15_000 },
+  const { strict, resting, active, loading, positions, notional, exposure, cap, capX, hot, label } = useStudioTrading({
+    vault,
+    details,
+    stat,
   });
-  const resting = reads.data?.[0]?.status === 'success' ? usdcToNumber(reads.data[0].result) : 0;
-  const activePerps = reads.data?.[1]?.status === 'success' ? reads.data[1].result[0].length : null;
-  const spots = reads.data?.[2]?.status === 'success' ? reads.data[2].result[2].length : null;
-  const active = activePerps !== null && spots !== null ? activePerps + spots : null;
-  const positions = account.data?.positions ?? [];
-  const notional = positions.reduce((sum, p) => sum + p.positionValue, 0);
-  const nav = usdcToNumber(details.netAssets ?? 0n);
-  // As OpenVaultOps._addExposure: the perp notional of every dex the vault reads (ntlPos) and the counted resting
-  // opening orders, over the NAV at the mark.
-  const exposure = exposureNow(account.data?.exposure ?? notional, strict ? resting : 0, nav);
-  const cap = stat ? exposureCap(stat) : strict ? null : 'offchain';
-  const capX = typeof cap === 'number' ? cap : null;
-  const label = (asset: number) => marketLabel(markets.data, asset);
-  const hot = capX !== null && exposure.ofNav !== null && exposure.ofNav > capX * NEAR_CAP;
 
   return (
     <div className={styles.grid}>
@@ -143,8 +113,8 @@ const StudioTrading: React.FC<StudioProps> = ({ vault, details, stat }) => {
           {positions.length ? (
             <PositionsTable positions={positions} />
           ) : (
-            <EmptyState title={account.isLoading ? t('loading') : t('trade.none')}>
-              {account.isLoading ? null : <p>{t('trade.noneBody')}</p>}
+            <EmptyState title={loading ? t('loading') : t('trade.none')}>
+              {loading ? null : <p>{t('trade.noneBody')}</p>}
             </EmptyState>
           )}
           {strict && details.markets.length ? (

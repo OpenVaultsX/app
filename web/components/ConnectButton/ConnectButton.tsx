@@ -1,34 +1,18 @@
 'use client';
 
-import React, { useEffect, useRef, useState } from 'react';
+import React from 'react';
 import clsx from 'clsx';
 import { useTranslations } from 'next-intl';
 import { BaseError, formatEther } from 'viem';
-import { useAccount, useConnect, useDisconnect, useSwitchChain, type Connector } from 'wagmi';
 
 import { Link } from '@/i18n/routing';
-import { chain, explorerUrl } from '@/lib/config/network';
-import { useFactoryStatus } from '@/lib/hooks/useFactoryStatus';
-import { useHydrated } from '@/lib/hooks/useHydrated';
-import { useHyperEvmBalances } from '@/lib/hooks/useHyperEvmBalances';
+import { chain } from '@/lib/config/network';
 import { formatCoinAmount, formatUsd, shortAddress } from '@/lib/utils/format';
 import { isMobileBrowser, metaMaskAppLink } from '@/lib/utils/mobileWallet';
 import Button, { buttonClass } from '@/ui/Button/Button';
 
+import { useConnectButton } from './useConnectButton';
 import styles from './ConnectButton.module.scss';
-
-/**
- * Wallets announced by their extensions (EIP-6963), so with several installed (e.g. MetaMask and Phantom) the user
- * picks one and stays on it. The generic `window.ethereum` connector is offered only when no wallet announces
- * itself: whichever extension grabs that object first changes from one page load to the next.
- */
-function useWallets(connectors: readonly Connector[]) {
-  const named = connectors.filter((c) => c.id !== 'injected');
-  const unique = named.filter((c, i) => named.findIndex((other) => other.name === c.name) === i);
-  return unique.length > 0 ? unique : connectors;
-}
-
-const DISCONNECTED = { address: undefined, chainId: undefined, isConnected: false, status: 'disconnected' } as const;
 
 type Props = {
   /** As a page's main button: full width, with what it opens under it (`down`) or, from a bar at the bottom of the
@@ -39,45 +23,9 @@ type Props = {
 const ConnectButton: React.FC<Props> = ({ main }) => {
   const t = useTranslations('Wallet');
   const ta = useTranslations('App');
-  const { creationPaused } = useFactoryStatus();
+  const vm = useConnectButton();
   const look = main ? ({ size: 'medium', fullwidth: true } as const) : ({ size: 'small' } as const);
   const rootClass = clsx(styles.root, main && styles.main, main === 'up' && styles.up);
-  // While React hydrates, the wallet the server saw (none): wagmi may already have restored it from localStorage.
-  const hydrated = useHydrated();
-  const account = useAccount();
-  const { address, chainId, isConnected, status } = hydrated ? account : DISCONNECTED;
-  const { connect, connectors, isPending, error: connectError, reset: resetConnect } = useConnect();
-  const { disconnect } = useDisconnect();
-  const { switchChain, isPending: isSwitching, error: switchError, reset: resetSwitch } = useSwitchChain();
-  const wallets = useWallets(connectors);
-  const [open, setOpen] = useState(false);
-  const [copied, setCopied] = useState(false);
-  const { usdc, hype } = useHyperEvmBalances();
-  const root = useRef<HTMLDivElement>(null);
-  // A wallet that never answers would leave "Connecting…" up forever; give it two seconds.
-  const [patient, setPatient] = useState(true);
-  const restoring = (status === 'reconnecting' || status === 'connecting') && !isPending;
-  useEffect(() => {
-    if (!restoring) return setPatient(true);
-    const id = setTimeout(() => setPatient(false), 2_000);
-    return () => clearTimeout(id);
-  }, [restoring]);
-
-  useEffect(() => {
-    if (!open) return;
-    const close = (event: MouseEvent | KeyboardEvent) => {
-      if (event instanceof KeyboardEvent ? event.key === 'Escape' : !root.current?.contains(event.target as Node)) {
-        setOpen(false);
-      }
-    };
-    document.addEventListener('mousedown', close);
-    document.addEventListener('keydown', close);
-    return () => {
-      document.removeEventListener('mousedown', close);
-      document.removeEventListener('keydown', close);
-    };
-  }, [open]);
-
   const problem = (error: Error | null, reset: () => void) =>
     error ? (
       <div
@@ -96,8 +44,7 @@ const ConnectButton: React.FC<Props> = ({ main }) => {
       </div>
     ) : null;
 
-  // While wagmi restores the last session, show that instead of flashing "Connect".
-  if (restoring && patient) {
+  if (vm.reconnecting) {
     return (
       <Button
         {...look}
@@ -109,40 +56,35 @@ const ConnectButton: React.FC<Props> = ({ main }) => {
     );
   }
 
-  if (!isConnected) {
-    const pick = (connector: Connector) => {
-      setOpen(false);
-      resetConnect();
-      connect({ connector, chainId: chain.id });
-    };
+  if (!vm.isConnected) {
     return (
       <div
-        ref={root}
+        ref={vm.root}
         className={rootClass}
       >
         <Button
           {...look}
-          loading={isPending}
-          aria-haspopup={wallets.length !== 1 ? 'menu' : undefined}
-          aria-expanded={wallets.length !== 1 ? open : undefined}
-          onClick={() => (wallets.length === 1 ? pick(wallets[0]) : setOpen((value) => !value))}
+          loading={vm.isPending}
+          aria-haspopup={vm.hasMenu ? 'menu' : undefined}
+          aria-expanded={vm.hasMenu ? vm.open : undefined}
+          onClick={vm.connectClicked}
         >
           {t('connect')}
         </Button>
-        {open && wallets.length === 0 ? (
+        {vm.open && vm.wallets.length === 0 ? (
           <NoWallet />
-        ) : open ? (
+        ) : vm.open ? (
           <ul
             className={styles.menu}
             role="menu"
           >
-            {wallets.map((connector) => (
+            {vm.wallets.map((connector) => (
               <li key={connector.uid}>
                 <button
                   type="button"
                   role="menuitem"
                   className={styles.wallet}
-                  onClick={() => pick(connector)}
+                  onClick={() => vm.pick(connector)}
                 >
                   {connector.icon ? (
                     <img
@@ -161,48 +103,44 @@ const ConnectButton: React.FC<Props> = ({ main }) => {
             ))}
           </ul>
         ) : null}
-        {open ? null : problem(connectError, resetConnect)}
+        {vm.open ? null : problem(vm.connectError, vm.resetConnect)}
       </div>
     );
   }
 
-  if (chainId !== chain.id) {
+  if (vm.wrongChain) {
     return (
       <div className={rootClass}>
         <Button
           {...look}
           theme={main ? 'primary' : 'danger'}
-          loading={isSwitching}
-          onClick={() => {
-            resetSwitch();
-            switchChain({ chainId: chain.id });
-          }}
+          loading={vm.isSwitching}
+          onClick={vm.switchNetwork}
         >
           {t('switch', { network: chain.name })}
         </Button>
-        {problem(switchError, resetSwitch)}
+        {problem(vm.switchError, vm.resetSwitch)}
       </div>
     );
   }
 
-  const explorer = address ? explorerUrl('address', address) : null;
   return (
     <div
-      ref={root}
+      ref={vm.root}
       className={styles.root}
     >
       <button
         type="button"
         className={styles.account}
         aria-haspopup="menu"
-        aria-expanded={open}
+        aria-expanded={vm.open}
         aria-label={t('account')}
-        onClick={() => setOpen((value) => !value)}
+        onClick={vm.toggle}
       >
-        <Avatar address={address ?? ''} />
+        <Avatar address={vm.address} />
         <span className={styles.accountText}>
-          <span className={styles.address}>{shortAddress(address ?? '')}</span>
-          {usdc !== undefined ? <span className={styles.balance}>{formatUsd(usdc)}</span> : null}
+          <span className={styles.address}>{shortAddress(vm.address)}</span>
+          {vm.usdc !== undefined ? <span className={styles.balance}>{formatUsd(vm.usdc)}</span> : null}
         </span>
         <svg
           className={styles.chevron}
@@ -212,18 +150,18 @@ const ConnectButton: React.FC<Props> = ({ main }) => {
           <path d="M3 4.5 6 7.5 9 4.5" />
         </svg>
       </button>
-      {open ? (
+      {vm.open ? (
         <div
           className={styles.sheet}
           role="menu"
         >
           <div className={styles.who}>
             <Avatar
-              address={address ?? ''}
+              address={vm.address}
               large
             />
             <div>
-              <strong>{shortAddress(address ?? '')}</strong>
+              <strong>{shortAddress(vm.address)}</strong>
               <span>{chain.name}</span>
             </div>
           </div>
@@ -231,18 +169,14 @@ const ConnectButton: React.FC<Props> = ({ main }) => {
             <button
               type="button"
               role="menuitem"
-              onClick={() => {
-                void navigator.clipboard?.writeText(address ?? '');
-                setCopied(true);
-                setTimeout(() => setCopied(false), 1500);
-              }}
+              onClick={vm.copy}
             >
-              {copied ? t('copied') : t('copy')}
+              {vm.copied ? t('copied') : t('copy')}
             </button>
-            {explorer ? (
+            {vm.explorer ? (
               <a
                 role="menuitem"
-                href={explorer}
+                href={vm.explorer}
                 target="_blank"
                 rel="noreferrer"
               >
@@ -254,14 +188,14 @@ const ConnectButton: React.FC<Props> = ({ main }) => {
             <dt>{t('balances')}</dt>
             <dd>
               <span>USDC</span>
-              <b>{usdc !== undefined ? formatUsd(usdc) : '—'}</b>
+              <b>{vm.usdc !== undefined ? formatUsd(vm.usdc) : '—'}</b>
             </dd>
             <dd>
               <span>HYPE</span>
-              <b>{hype !== undefined ? formatCoinAmount(Number(formatEther(hype)), 4) : '—'}</b>
+              <b>{vm.hype !== undefined ? formatCoinAmount(Number(formatEther(vm.hype)), 4) : '—'}</b>
             </dd>
           </dl>
-          {creationPaused ? (
+          {vm.creationPaused ? (
             <button
               type="button"
               role="menuitem"
@@ -276,7 +210,7 @@ const ConnectButton: React.FC<Props> = ({ main }) => {
               href="/create"
               role="menuitem"
               className={styles.menuLink}
-              onClick={() => setOpen(false)}
+              onClick={vm.close}
             >
               {t('createVault')}
             </Link>
@@ -285,10 +219,7 @@ const ConnectButton: React.FC<Props> = ({ main }) => {
             type="button"
             role="menuitem"
             className={styles.disconnect}
-            onClick={() => {
-              setOpen(false);
-              disconnect();
-            }}
+            onClick={vm.disconnect}
           >
             {t('disconnect')}
           </button>

@@ -2,30 +2,16 @@
 
 import React from 'react';
 import { useTranslations } from 'next-intl';
-import type { Address, Hex } from 'viem';
+import type { Address } from 'viem';
 
-import { useVault, type VaultAction, type VaultAlert, type VaultMoneyRow } from '@/lib/data';
-import { useCloseList } from '@/lib/hooks/useCloseList';
-import { useVaultActions } from '@/lib/hooks/useVaultActions';
+import type { VaultAlert, VaultMoneyRow } from '@/lib/data';
 import { formatCoinAmount, formatDateTime, formatUsdValue, shortAddress } from '@/lib/utils/format';
 import Button from '@/ui/Button/Button';
 
 import styles from './MoneyPanel.module.scss';
+import { useMoneyPanel } from './useMoneyPanel';
 
 type Props = { vault: Address; kind: 'public' | 'api'; isLeader: boolean };
-
-/** HYPE sent by `fundCoreGas` from the panel: about 250 transfers from HyperCore to HyperEVM at 200k gas and 0.1 gwei (W10). */
-const GAS_TOPUP_WEI = 5_000_000_000_000_000n;
-
-/** The calls the panel sends itself; the rest (a stop) is stated, not offered. */
-const OFFERED: ReadonlySet<VaultAction['kind']> = new Set([
-  'processWithdrawal',
-  'recover',
-  'reactivate',
-  'fundCoreGas',
-  'emergencyClose',
-  'distribute',
-]);
 
 /**
  * Where the vault's money is and which permissionless call moves it towards the withdrawals waiting for it, from the
@@ -35,11 +21,9 @@ const OFFERED: ReadonlySet<VaultAction['kind']> = new Set([
  */
 const MoneyPanel: React.FC<Props> = ({ vault, kind, isLeader }) => {
   const t = useTranslations('MoneyPanel');
-  const { record } = useVault({ address: vault, kind });
-  const actions = useVaultActions(vault);
-  const closeList = useCloseList(vault);
-  const money = record?.money;
-  if (!money?.rows.length) return null;
+  const vm = useMoneyPanel({ vault, kind, isLeader });
+  const { money, offered, stated, alerts } = vm;
+  if (!money) return null;
 
   const time = (s: number) => formatDateTime(s * 1000);
   const where = (w: string | null | undefined) => (w && w.startsWith('0x') ? shortAddress(w) : (w ?? ''));
@@ -50,36 +34,12 @@ const MoneyPanel: React.FC<Props> = ({ vault, kind, isLeader }) => {
         ? `${formatCoinAmount(row.amount, 4)} HYPE`
         : '—';
 
-  const send = (a: VaultAction) => {
-    const p = a.params;
-    switch (a.kind) {
-      case 'processWithdrawal':
-        return actions.processWithdrawal(BigInt(p.id ?? '0'), closeList);
-      case 'recover':
-        return actions.recover(p.kind ?? 0, (p.args ?? '0x') as Hex);
-      case 'reactivate':
-        return actions.reactivate(p.asset ?? 0);
-      case 'fundCoreGas':
-        return actions.fundCoreGas(GAS_TOPUP_WEI);
-      case 'emergencyClose':
-        return actions.emergencyClose(p.markets ?? []);
-      case 'distribute':
-        return actions.distribute(BigInt(p.maxHolders ?? '50'));
-      default:
-        return undefined;
-    }
-  };
-
   const vars = (x: { usd?: number; where?: string | null; until?: number; detail?: string }) => ({
     usd: formatUsdValue(x.usd ?? 0),
     where: where(x.where),
     until: x.until ? time(x.until) : '',
     detail: x.detail ?? '',
   });
-
-  const offered = money.actions.filter((a) => !a.stops && OFFERED.has(a.kind));
-  const stated = money.actions.filter((a) => a.stops || !OFFERED.has(a.kind));
-  const alerts = money.alerts.filter((a) => isLeader || !a.leaderOnly);
 
   return (
     <section
@@ -143,8 +103,8 @@ const MoneyPanel: React.FC<Props> = ({ vault, kind, isLeader }) => {
                 <Button
                   size="small"
                   theme="secondary"
-                  loading={actions.pending}
-                  onClick={() => void send(a)}
+                  loading={vm.pending}
+                  onClick={() => vm.send(a)}
                 >
                   {t('cta')}
                 </Button>
