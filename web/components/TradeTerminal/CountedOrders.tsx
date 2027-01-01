@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React from 'react';
 import { useTranslations } from 'next-intl';
 
 import type { CountedOrder } from '@/lib/hooks/useReleaseRestingOrders';
@@ -8,6 +8,7 @@ import { RELEASE_BLOCKS, RELEASE_SECONDS, type TrackedOrder } from '@/lib/vaults
 import Button from '@/ui/Button/Button';
 
 import styles from './TradeTerminal.module.scss';
+import { useCountedOrders } from './useCountedOrders';
 
 type Props = {
   orders: CountedOrder[];
@@ -23,14 +24,8 @@ type Props = {
  */
 const CountedOrders: React.FC<Props> = ({ orders, coinOf, keyActive, onRelease }) => {
   const t = useTranslations('Terminal');
-  const [now, setNow] = useState(() => Date.now());
-  const [busy, setBusy] = useState<string | null>(null);
-  const waiting = orders.filter((o) => !o.inBook || o.cancelSent);
-  useEffect(() => {
-    if (!waiting.length) return;
-    const id = setInterval(() => setNow(Date.now()), 1_000);
-    return () => clearInterval(id);
-  }, [waiting.length]);
+  const vm = useCountedOrders(orders, onRelease);
+  const { waiting } = vm;
   if (!waiting.length) return null;
 
   return (
@@ -41,7 +36,7 @@ const CountedOrders: React.FC<Props> = ({ orders, coinOf, keyActive, onRelease }
       <p className={styles.countedHead}>{t('counted.title')}</p>
       <ul>
         {waiting.map((o) => {
-          const left = o.freesAt === null ? null : Math.max(0, Math.ceil((o.freesAt - now) / 1000));
+          const left = vm.secondsLeft(o);
           return (
             <li key={o.cloid}>
               <span>{coinOf(o.asset)}</span>
@@ -58,15 +53,8 @@ const CountedOrders: React.FC<Props> = ({ orders, coinOf, keyActive, onRelease }
                 <Button
                   size="small"
                   theme="secondary"
-                  loading={busy === o.cloid}
-                  onClick={async () => {
-                    setBusy(o.cloid);
-                    try {
-                      await onRelease(o);
-                    } finally {
-                      setBusy(null);
-                    }
-                  }}
+                  loading={vm.busy === o.cloid}
+                  onClick={() => vm.release(o)}
                 >
                   {t('counted.release')}
                 </Button>

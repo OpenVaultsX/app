@@ -1,18 +1,18 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React from 'react';
 import clsx from 'clsx';
 import { useTranslations } from 'next-intl';
 
 import MarketSelector from '@/components/MarketSelector/MarketSelector';
 import type { MarketAdder } from '@/lib/hooks/useAddMarket';
-import { useFavorites } from '@/lib/hooks/useFavorites';
 import type { MarketStats } from '@/lib/hooks/useMarketData';
 import type { TerminalMarket } from '@/lib/terminal/markets';
 import type { Market } from '@/lib/types/market';
 import { NUMBER_LOCALE, formatFundingRate, formatPct } from '@/lib/utils/format';
 
 import styles from './TradeTerminal.module.scss';
+import { useFundingCountdown, useMarketBar } from './useMarketBar';
 
 type Props = {
   markets: TerminalMarket[];
@@ -35,28 +35,15 @@ const fullUsd = (value: number) =>
   });
 
 /** Time left to the next hourly funding payment, hh:mm:ss. */
-const FundingCountdown: React.FC = () => {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    const id = setInterval(() => setNow(Date.now()), 1_000);
-    return () => clearInterval(id);
-  }, []);
-  const left = Math.floor((3_600_000 - (now % 3_600_000)) / 1000);
-  const pad = (n: number) => String(n).padStart(2, '0');
-  return <>{`${pad(Math.floor(left / 3600))}:${pad(Math.floor((left % 3600) / 60))}:${pad(left % 60)}`}</>;
-};
+const FundingCountdown: React.FC = () => <>{useFundingCountdown()}</>;
 
 /** The market strip: what is being traded and its 24 h figures, the first thing a trader reads. */
 const MarketBar: React.FC<Props> = ({ markets, market, mids, stats, priceDecimals, onSelect, adder }) => {
   const t = useTranslations('Terminal');
   const px = (value: number) =>
     value.toLocaleString(NUMBER_LOCALE, { minimumFractionDigits: priceDecimals, maximumFractionDigits: priceDecimals });
-  const change = stats && stats.prevDayPx > 0 ? stats.markPx - stats.prevDayPx : null;
-  const changePct = change !== null && stats ? (change / stats.prevDayPx) * 100 : null;
-  const up = (change ?? 0) >= 0;
-
-  const { isFavorite, toggle } = useFavorites();
-  const starred = market ? isFavorite(market.coin) : false;
+  const vm = useMarketBar(market, stats);
+  const { change, changePct, up, starred } = vm;
 
   return (
     <div className={styles.marketBar}>
@@ -67,7 +54,7 @@ const MarketBar: React.FC<Props> = ({ markets, market, mids, stats, priceDecimal
           aria-pressed={starred}
           aria-label={t('favorite')}
           title={t('favorite')}
-          onClick={() => toggle(market.coin)}
+          onClick={vm.toggleStar}
         >
           {starred ? '★' : '☆'}
         </button>

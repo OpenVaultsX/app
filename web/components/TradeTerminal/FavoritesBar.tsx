@@ -4,24 +4,18 @@ import React from 'react';
 import clsx from 'clsx';
 import { useTranslations } from 'next-intl';
 
-import { useFavorites } from '@/lib/hooks/useFavorites';
-import { useAllMarketStats } from '@/lib/hooks/useMarketData';
 import type { Market } from '@/lib/types/market';
 
 import { formatPct } from '@/lib/utils/format';
 import styles from './TradeTerminal.module.scss';
+import { useFavoritesBar } from './useFavoritesBar';
 
 type Props = { markets: Market[]; selected: Market | undefined; onSelect: (market: Market) => void };
 
 /** Starred markets across the top with their 24 h change, one click to switch, as on Hyperliquid. */
 const FavoritesBar: React.FC<Props> = ({ markets, selected, onSelect }) => {
   const t = useTranslations('Terminal');
-  const { favorites } = useFavorites();
-  const stats = useAllMarketStats(true);
-  const items = favorites.flatMap((coin) => {
-    const market = markets.find((m) => m.coin === coin);
-    return market ? [market] : [];
-  });
+  const vm = useFavoritesBar(markets);
 
   return (
     <nav
@@ -34,10 +28,8 @@ const FavoritesBar: React.FC<Props> = ({ markets, selected, onSelect }) => {
       >
         ★
       </span>
-      {items.length === 0 ? <span className={styles.muted}>{t('noFavoritesBar')}</span> : null}
-      {items.map((market) => {
-        const row = stats.get(market.coin);
-        const change = row && row.prevDayPx > 0 ? (row.markPx / row.prevDayPx - 1) * 100 : null;
+      {vm.items.length === 0 ? <span className={styles.muted}>{t('noFavoritesBar')}</span> : null}
+      {vm.items.map(({ market, change }) => {
         return (
           <button
             key={market.coin}
