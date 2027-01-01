@@ -12,17 +12,9 @@ import {CloseArgs, CloseResult, Closed, Reading, TradingMode} from "./types/Vaul
 import {OpenVaultBase} from "./OpenVaultBase.sol";
 
 /// @title OpenVaultQueue
-/// @notice The vault's withdrawals, paid at fulfilment (ERC-7540-style): a withdrawal locks its shares in a queue;
-///         every call that prices the vault (a deposit, a withdrawal, anyone's `processWithdrawal`) pays the head
-///         of the queue as many shares as the USDC on HyperEVM covers at that call's exit price, takes the
-///         performance fee on them, burns the rest and sends their worth less the platform's close fee and, once a
-///         closing round went out for the request, the round fee (`OpenVaultBase._paymentFees`). Nothing is fixed
-///         at the request: a fall or a rise of the vault while shares wait is theirs as any holder's. When the USDC
-///         is short, the call sends a closing round: reduce-only IOCs for the fraction of every position and balance
-///         that the queue's need beyond the free USDC (plus ROUND_BUFFER_BPS of it) is of the HyperCore account's
-///         value less its free USDC, within each market's closing band, and asks HyperCore for the USDC (a block
-///         later any call pays). OpenVault forwards these calls here by DELEGATECALL, so they run on the vault's own
-///         storage. Deposits and the distribution after a stop run in OpenVaultHolders (size).
+/// @notice The vault's withdrawal queue, paid at fulfilment (ERC-7540-style): `withdraw`, `processWithdrawal`,
+///         `withdrawFromCore` and `moveUsdc`, run on the vault's storage by DELEGATECALL from OpenVault. The queue
+///         and its closing rounds: ARCHITECTURE.md, section 3; the user-facing rules: OpenVault.withdraw.
 /// @dev Deployed once and shared by every vault. Kept apart from OpenVault for the 24 KB contract size limit.
 contract OpenVaultQueue is OpenVaultBase {
     /*//////////////////////////////////////////////////////////////
@@ -53,20 +45,18 @@ contract OpenVaultQueue is OpenVaultBase {
         emit Withdrawn(id, msg.sender, shares, pOut);
 
         // A strict round over more than one call is left to `processWithdrawal`: this call's walks already read the
-        // whole active set. The caller's list serves this call's round alone (review 14, R14-1).
+        // whole active set. The caller's list serves this call's round alone.
         bool fits = mode == TradingMode.Agent || _active.length + _trackedSpots.length <= CLOSES_PER_CALL;
         (uint256 paid, bool done) =
             _settleQueue(id, Settle(fits ? 1 : ON_THE_SIDE, ON_THE_SIDE, fits, held), pOut, notional, markets);
         // `minAssets` applies to a request paid whole in this call; what waits is paid at the price of the moment it
-        // is paid (owner decision 2a).
+        // is paid.
         if (done && paid < minAssets) revert Slippage(paid, minAssets);
     }
 
-    /// @dev A request's reading, in one walk: this call's exit price, which pays what the cash covers, and the
-    ///      positions and balances the platform's close fee of a payment is charged on (`_closeBase`). Reverts
+    /// @dev A request's reading, in one walk: this call's exit price and the close fee's base (`_closeBase`). Reverts
     ///      for more shares than the caller holds free of the queue, an Agent-mode list that holds no position while
-    ///      perps are open (the closing rounds could free nothing for it, and only the overdue stop could pay it;
-    ///      review 11 info ii), and a request under the platform's minimum that is not the caller's whole holding.
+    ///      perps are open, and a request under the platform's minimum that is not the caller's whole holding.
     function _quoteRequest(uint256 shares, bool held) internal returns (uint256 pOut, uint256 notional) {
         uint256 free = balanceOf(msg.sender) - locked[msg.sender];
         if (shares > free) revert ERC20InsufficientBalance(msg.sender, free, shares);
@@ -80,9 +70,8 @@ contract OpenVaultQueue is OpenVaultBase {
         }
     }
 
-    /// @dev An Agent-mode request's perp list, checked at the request so the rounds can always be sent (review 11,
-    ///      R11-1): at most MAX_WITHDRAW_MARKETS (what fits a small block), strictly sorted (no market twice), each a
-    ///      perp HyperCore knows and no spot pair. Returns whether the vault holds a position on one of them.
+    /// @dev Checks an Agent-mode perp list so its rounds can always be sent: at most MAX_WITHDRAW_MARKETS, strictly
+    ///      sorted, each a perp HyperCore knows. Returns whether the vault holds a position on one of them.
     function _checkMarkets(uint32[] calldata markets) internal view returns (bool held) {
         if (markets.length > MAX_WITHDRAW_MARKETS) revert TooMany();
         for (uint256 i = 0; i < markets.length; i++) {
@@ -95,12 +84,9 @@ contract OpenVaultQueue is OpenVaultBase {
         }
     }
 
-    /// @dev See OpenVault.processWithdrawal. `markets`, the perps an Agent-mode round reduces, is checked as a
-    ///      withdrawal's list is (`_checkMarkets`; a strict vault ignores it). A strict vault whose active set does
-    ///      not fit one call closes in chunks; a call that sends one (a round partly out, or a new one due on
-    ///      `queueNeed`, the need at the last pricing, with something to close) does not walk the account (the two
-    ///      would not fit a small block together, M9): it pays nothing and sizes the round and the funds request on
-    ///      `queueNeed`. Every other call prices the vault and pays the queue.
+    /// @dev See OpenVault.processWithdrawal. `markets` is checked by `_checkMarkets` (a strict vault ignores it). A
+    ///      strict call that sends a chunk of a round does not walk the account (both would not fit a small block):
+    ///      it pays nothing and sizes on `queueNeed`. Every other call prices the vault and pays the queue.
     function processWithdrawal(uint256 id, uint32[] calldata markets) external nonReentrant {
         if (id >= nextWithdrawalId) revert UnknownWithdrawal();
         Settle memory s = Settle(ON_THE_SIDE, MAX_PER_CALL, true, false);
@@ -111,7 +97,7 @@ contract OpenVaultQueue is OpenVaultBase {
         if (chunk) {
             s.payWithRound = 0;
         } else {
-            // (A strict vault that closes in chunks pays fewer records per call: its walk is the larger, M9.)
+            // (A strict vault that closes in chunks pays fewer records per call: its walk is the larger.)
             if (chunked) s.payAlone = ON_THE_SIDE;
             // The walk, with the transit account settled; a vault worth nothing at the exit side pays nothing but
             // still closes and asks for USDC.
@@ -147,15 +133,11 @@ contract OpenVaultQueue is OpenVaultBase {
                              Paying the queue
     //////////////////////////////////////////////////////////////*/
 
-    /// @dev Pays the queue in request order up to `id` at the call's exit price (`pOut`; 0: a call that did not
-    ///      price, pays nothing and sizes the rest on `queueNeed`; at most `s.payWithRound` records when a closing
-    ///      round goes out in this call, else `s.payAlone`, so both fit a small block), sends the round when one is
-    ///      due (a strict round partly out goes on; otherwise, with `s.mayStart`, a new one when the queue needs
-    ///      more than HyperEVM and HyperCore's free USDC can pay and none went out within `coreCreditBlocks`: the last
-    ///      one's orders are landing and the need they leave is not known yet), and asks HyperCore for the USDC the
-    ///      queue needs, which lands a block later. An Agent-mode round reduces the caller's `markets` (`s.held`: one
-    ///      of them holds a position). HyperCore's free USDC is read once for the call. Returns what record `id` was
-    ///      paid and whether it is done.
+    /// @dev Pays the queue up to `id` at exit price `pOut` (0: the call did not price; it pays nothing and sizes on
+    ///      `queueNeed`), at most `s.payWithRound` records when a round goes out, else `s.payAlone`; sends a round when
+    ///      due (a strict round partly out goes on; a new one, with `s.mayStart`, when free USDC on both sides falls
+    ///      short and none went out within `coreCreditBlocks`); asks HyperCore for what the queue still needs (lands a
+    ///      block later). Returns what record `id` was paid and whether it is done.
     function _settleQueue(uint256 id, Settle memory s, uint256 pOut, uint256 notional, uint32[] calldata markets)
         internal
         returns (uint256 paid, bool done)
@@ -181,19 +163,12 @@ contract OpenVaultQueue is OpenVaultBase {
         _requestFunds(need);
     }
 
-    /// @dev Sends a closing round, or (Strict mode) the next chunk of one partly out: reduce-only IOCs for the
-    ///      fraction of every position and balance that the queue's need (USDC at the exit price, `need`) beyond the
-    ///      free USDC on HyperEVM and HyperCore (`coreFree`), plus ROUND_BUFFER_BPS of it, is of what closing
-    ///      everything would free (the HyperCore account's value less its free USDC; `VaultMath.roundFraction`), each
-    ///      within its market's closing band
-    ///      (`VaultFactory.closeBps`), a slice under the exchange minimum grown to it only until what the round's
-    ///      orders are estimated to free covers the shortfall (`CloseArgs.need`, review 14, R14-5). A strict vault
-    ///      closes its active set, at most CLOSES_PER_CALL per call (`CoreOrders.closeRound` walks on from where the
-    ///      last call stopped, at the fraction the round started with); an Agent-mode vault the perps the caller
-    ///      listed (`markets`, checked as a withdrawal's list is; `NothingToClose` when none of them holds a
-    ///      position, `s.held`, while the vault holds perps: such a call would only spend the round's window, review
-    ///      14, R14-1); both sell the fraction of the tracked tokens and leave the HyperCore vaults. Nothing when the
-    ///      queue is not short or HyperCore holds nothing to close.
+    /// @dev Sends a closing round, or (Strict mode) the next chunk of one: reduce-only IOCs, each within its market's
+    ///      closing band (`VaultFactory.closeBps`), for the fraction `VaultMath.roundFraction` gives of the queue's
+    ///      `need` beyond the free USDC (`coreFree` and HyperEVM's), plus ROUND_BUFFER_BPS. A strict vault closes its
+    ///      active set, CLOSES_PER_CALL per call; an Agent-mode vault the caller's `markets` (`NothingToClose` when
+    ///      none holds a position while the vault holds perps). Both sell the fraction of the tracked tokens and leave
+    ///      the HyperCore vaults. Nothing when the queue is not short or there is nothing to close.
     function _sendRound(uint32[] calldata markets, Settle memory s, uint256 need, uint256 coreFree) internal {
         uint256 fraction = _walk.fraction;
         uint256 shortfall;

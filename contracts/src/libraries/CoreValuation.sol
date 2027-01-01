@@ -19,12 +19,11 @@ library CoreValuation {
     /// @dev Gas for a precompile read that may fail: its cost is 2000 + 65 per byte of input and output.
     uint256 internal constant PRECOMPILE_GAS = 30_000;
 
-    /// @notice Strict mode: lists each of `assets` (one already listed is skipped), against `factory`'s allowlist now:
-    ///         validator-operated perps (asset ids below 10000) HyperCore knows, the spot pairs the factory allows (each
-    ///         kept with the oracle of the same coin's perp, by which its orders are banded and its token valued), and
-    ///         the perps of the HIP-3 dexes the factory allows; any other spot pair or dex reverts `MarketNotAllowed`.
-    ///         Listing reads nothing into the NAV: a market counts from the vault's first order that may open it. The
-    ///         creation's list and each `listMarkets` of a draft; the list is fixed once the vault started.
+    /// @notice Strict mode: lists each of `assets` (one already listed is skipped) against `factory`'s allowlist:
+    ///         validator perps HyperCore knows, the spot pairs the factory allows (kept with the oracle of the same
+    ///         coin's perp, which bands their orders and values the token) and the perps of allowed HIP-3 dexes. Any
+    ///         other spot pair or dex reverts `MarketNotAllowed`. Listing adds nothing to the NAV: a market counts from
+    ///         the first order that may open it.
     function listMarkets(
         mapping(uint32 => bool) storage isMarket,
         uint32[] storage markets,
@@ -55,7 +54,7 @@ library CoreValuation {
         }
     }
 
-    /// @notice Appends `spot` to the tracked list unless it is USDC or already tracked.
+    /// @notice Appends `spot` to the tracked list unless it is USDC or already tracked; `TooMany` past `max`.
     function trackSpot(
         TrackedSpot[] storage spots,
         mapping(uint64 => bool) storage isTracked,
@@ -152,15 +151,12 @@ library CoreValuation {
         (value,,,) = _valueAndClosable(dexes, spots, vaults, false);
     }
 
-    /// @notice One walk for one call: `coreValue` and, from the same reads, every other number the one asset function
-    ///         needs (`Reading`): the perp notional of every dex, each tracked token's value and the part of it no
-    ///         sale can take (`unsellable`), and over `active` (Strict mode) how far the account value, which values
-    ///         every perp position at its mark (knowledge M2), is from the side worse for someone entering (`gapUp`:
-    ///         longs at max(mark, oracle), shorts at min) or leaving (`gapDown`: the other way round), with each
-    ///         position's size and the price its close is banded from (`perps`). A mark pushed away from the oracle
-    ///         then moves neither price in favour of the person trading shares.
-    /// @dev Size (10^szDecimals units) times a perp price (10^(6 - szDecimals) decimals) is USD with 6 decimals, so the
-    ///      raw values multiply without scaling.
+    /// @notice One walk for one call: `coreValue` and, from the same reads, every other number the asset function
+    ///         needs (`Reading`; ARCHITECTURE.md, "One model"): the perp notional of every dex, each tracked token's
+    ///         value and its `unsellable` part, and over `active` (Strict mode) the gap between the mark (knowledge
+    ///         M2) and the side worse for someone entering (`gapUp`) or leaving (`gapDown`), with each position's
+    ///         size and close price (`perps`).
+    /// @dev Size (10^szDecimals units) times a perp price (10^(6 - szDecimals) decimals) is USD with 6 decimals.
     function read(
         uint32[] storage dexes,
         TrackedSpot[] storage spots,
@@ -214,9 +210,9 @@ library CoreValuation {
         return PrecompileLib.accountMarginSummary(HLConstants.DEFAULT_PERP_DEX, address(this)).accountValue;
     }
 
-    /// @notice What `user` owes HyperCore lending in `token` (token wei; knowledge R2). The precompile fails for an
-    ///         account that never used lending (knowledge P6), which means no debt; a failing precompile call uses up
-    ///         all the gas it is given (knowledge P3), so it gets a fixed allowance, not the rest of the transaction.
+    /// @notice What `user` owes HyperCore lending in `token` (token wei; knowledge R2). A failing precompile (an
+    ///         account that never used lending, knowledge P6) means no debt; the read gets PRECOMPILE_GAS, since a
+    ///         failing precompile uses up all the gas it is given (knowledge P3).
     function borrowed(address user, uint64 token) internal view returns (uint64) {
         (bool ok, bytes memory result) = HLConstants.BORROW_LEND_USER_STATE_PRECOMPILE_ADDRESS
         .staticcall{gas: PRECOMPILE_GAS}(
@@ -226,19 +222,15 @@ library CoreValuation {
         return abi.decode(result, (PrecompileLib.BorrowLendUserTokenState)).borrow.value;
     }
 
-    /// @notice Value of a tracked spot token balance in USDC (6 decimals), at its perp's oracle price; zero while that
-    ///         oracle cannot be read (deposits wait meanwhile, see `spotOraclesOk`). The NAV's own figure
-    ///         (`_spotValues`).
+    /// @notice Value of a tracked spot token balance in USDC (6 decimals), at its perp's oracle price, as the NAV
+    ///         counts it; zero while that oracle cannot be read (deposits wait meanwhile, see `spotOraclesOk`).
     function spotValue(TrackedSpot memory spot) public view returns (uint256 total) {
         (total,) = _spotValues(spot);
     }
 
-    /// @dev `spotValue` of `spot` and the part of it that is unsellable, from one balance read: the value at its
-    ///      oracle of what no sale can take of the balance (USDC, 6 decimals), all of it when its whole lots are worth
-    ///      less than the exchange minimum in full (`CoreOrders._sellSpot` sends no order for it), else the sub-lot
-    ///      rest. A withdrawal is priced without it (`Reading.unsellable`: a leaver can be paid only out of what the
-    ///      vault can sell; it stays with the holders who remain, anyone's gift included), a deposit with it. Both
-    ///      zero for a token whose oracle cannot be read.
+    /// @dev `spotValue` of `spot` and its unsellable part (USDC, 6 decimals), from one balance read: all of it when
+    ///      its whole lots are worth less than the exchange minimum, else the sub-lot rest. A withdrawal is priced
+    ///      without that part (`Reading.unsellable`), a deposit with it. Both zero when the oracle cannot be read.
     function _spotValues(TrackedSpot memory spot) private view returns (uint256 total, uint256 stuck) {
         // Every tracked token has a perp oracle (factory-allowed pairs only); one without would not be priced.
         if (spot.oracle == 0) return (0, 0);
@@ -253,9 +245,8 @@ library CoreValuation {
         stuck = lots >= MIN_ORDER_USD ? total - lots : total;
     }
 
-    /// @notice Value at its oracle of the whole lots (10^(weiDecimals - szDecimals) wei) of a tracked spot balance: what
-    ///         a sale of all of it orders (`CoreOrders._sellSpot` sells whole lots and skips a sale under the exchange
-    ///         minimum). Zero while the oracle cannot be read, as `spotValue`.
+    /// @notice Value at its oracle (USDC, 6 decimals) of the whole lots (10^(weiDecimals - szDecimals) wei) of a
+    ///         tracked spot balance: what a sale of all of it orders. Zero while the oracle cannot be read.
     function sellable(TrackedSpot memory spot) internal view returns (uint256) {
         if (spot.oracle == 0) return 0;
         uint256 lot = 10 ** (spot.weiDecimals - spot.szDecimals);
@@ -273,8 +264,8 @@ library CoreValuation {
     }
 
     /// @notice Price of a spot token (1e8 × USD per whole token): the oracle of the same coin's perp when it has one
-    ///         (tracked tokens always do), which a push on the spot book cannot move (knowledge M1, M3), or 0 while
-    ///         it cannot be read; otherwise the spot price, used only to sell untracked tokens after a stop.
+    ///         (tracked tokens always do; knowledge M1, M3), 0 while it cannot be read; otherwise the spot price, used
+    ///         only to sell untracked tokens after a stop.
     function spotPriceE8(TrackedSpot memory spot) internal view returns (uint256) {
         return spot.oracle != 0 ? tryOracleE8(spot.oracle - 1) : PrecompileLib.normalizedSpotPx(spot.spotIndex);
     }
@@ -288,9 +279,8 @@ library CoreValuation {
         return true;
     }
 
-    /// @notice `oracleE8`, or 0 if the oracle precompile fails. A failing precompile uses up all the gas it is given
-    ///         (knowledge P3), so it gets a fixed allowance: a broken oracle values its token at zero instead of
-    ///         freezing every NAV read, and with it every withdrawal and the stop.
+    /// @notice `oracleE8`, or 0 if the oracle precompile fails (read with PRECOMPILE_GAS, knowledge P3), so a broken
+    ///         oracle values its token at zero instead of blocking every NAV read.
     function tryOracleE8(uint32 asset) internal view returns (uint256) {
         uint32 perp = perpIndex(asset);
         uint256 raw = _tryOracleRaw(perp);
@@ -321,15 +311,18 @@ library CoreValuation {
         close = size << 128 | (szi < 0 ? Math.min(markPx, oraclePx) : Math.max(markPx, oraclePx));
     }
 
-    /// @notice Reverts `QueueOwed` unless the free USDC on HyperCore (spot USDC not held by orders, plus the
-    ///         withdrawable perp margin) covers `missing`, the USDC unpaid withdrawals still need beyond HyperEVM, with
-    ///         the margin an opening order of `notional` takes on top: its notional over the market's leverage for a
-    ///         perp (`asset`), the whole notional for a token buy. Called on the vault's storage (delegatecall).
-    /// @param sum The margin the credit window's earlier opening orders take together, `base` the free USDC the first
-    ///        of them read (0: none yet): what the free USDC has fallen by since is theirs landed, the rest is still
-    ///        on its way (knowledge W5) and counts (review 11 R11-2, review 12 R12-5). A funds request of the block
-    ///        changes nothing: what it takes off HyperCore is the queue's own.
-    /// @return margin This order's. @return free The free USDC read now (spot USDC not held + withdrawable margin).
+    /// @notice Reverts `QueueOwed` unless the free USDC on HyperCore (spot USDC not on hold plus withdrawable perp
+    ///         margin) covers `missing`, what unpaid withdrawals still need beyond HyperEVM, plus the earlier orders'
+    ///         margin still on its way, plus this opening order's margin.
+    /// @param asset The order's market.
+    /// @param perp Whether it is a perp (margin = notional over the leverage) or a token buy (margin = notional).
+    /// @param notional The order's notional (USDC, 6 decimals).
+    /// @param missing The USDC the queue needs beyond HyperEVM.
+    /// @param sum The margin the credit window's earlier opening orders take together.
+    /// @param base The free USDC the first of them read (0: none yet); what the free USDC has fallen by since has
+    ///        landed, the rest of `sum` is still on its way (knowledge W5) and counts.
+    /// @return margin This order's margin.
+    /// @return free The free USDC read now.
     function requireQueueCovered(uint32 asset, bool perp, uint256 notional, uint256 missing, uint256 sum, uint256 base)
         external
         view
@@ -351,10 +344,8 @@ library CoreValuation {
         }
     }
 
-    /// @notice Whether nothing is left to close: the positions of each dex, the part of each tracked spot balance a
-    ///         sale can order (`sellable`) and each HyperCore vault equity below `dust` (USDC), which HyperCore would
-    ///         not take as an order (knowledge X9). A token balance worth more whose whole lots are worth less can
-    ///         never be sold, so it does not hold up the distribution.
+    /// @notice Whether nothing is left to close: the positions of each dex, the `sellable` part of each tracked spot
+    ///         balance and each HyperCore vault equity all below `dust` (USDC, 6 decimals; knowledge X9).
     function onlyDust(uint32[] storage dexes, TrackedSpot[] storage spots, address[] storage vaults, uint256 dust)
         external
         view

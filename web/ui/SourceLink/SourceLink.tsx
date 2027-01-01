@@ -43,7 +43,7 @@ const SourceLink: React.FC<Props> = ({ symbol, at, children, className }) => {
     </>
   );
 
-  // Source paths are relative to contracts/ (scripts/sync-sources.mjs).
+  // Source paths are relative to contracts/ (scripts/contracts/sources.mjs).
   const href = repoFileUrl(`contracts/${ref.file}`, ref.line);
   return href ? (
     <a

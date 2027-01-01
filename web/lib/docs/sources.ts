@@ -5,7 +5,7 @@ import path from 'node:path';
 export type SourceRef = { file: string; line: number; sig: string };
 
 /**
- * Every such name, bare or qualified ("VaultAccount.withdraw"), as scripts/sync-sources.mjs indexed the Solidity
+ * Every such name, bare or qualified ("VaultAccount.withdraw"), as scripts/contracts/sources.mjs indexed the Solidity
  * sources. Read on the server: the index is large and never goes to the browser.
  */
 export const SOURCES: Record<string, SourceRef> = JSON.parse(

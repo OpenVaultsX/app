@@ -23,17 +23,10 @@ import {
 } from "./types/VaultTypes.sol";
 
 /// @title VaultFactory
-/// @notice Creates OpenVault clones. The creation fee is paid in HYPE and kept in the FeeRouter; the leader's
-///         USDC seed becomes the first deposit. Platform settings changed here apply to new vaults only: the owner
-///         can pause creation, switch trading modes on and off and tighten parameter limits. The one exception is
-///         `tunables` (smallest withdrawal, taker fee, widest closing band, wait between closing rounds, longest
-///         trading-key validity, HyperCore credit window, the platform's trading fee on strict vaults' market orders
-///         and whether resting orders pay it too), which every vault reads when it uses them, each within
-///         hard bounds written here; beyond those the owner has no power over a vault once it exists. A leader may
-///         create a vault with a referral code (ReferralRouter): its owner becomes the vault's leader referrer and gets
-///         the referrers' shares (`referralShares`) of the platform fees the leader pays: the creation fee now, the
-///         trading fee and the leader's own entry fee later, out of the platform's take. A depositor's fees are shared
-///         with the depositor's own referrer alone.
+/// @notice Creates OpenVault clones. The creation fee is paid in HYPE and kept in the FeeRouter; the leader's USDC
+///         seed becomes the first deposit. Settings changed here apply to new vaults only, except `tunables` and the
+///         per-market closing bands, which every vault reads when it uses them, each within hard bounds written here;
+///         beyond those the owner has no power over an existing vault (ARCHITECTURE.md, trust model).
 contract VaultFactory is Ownable2Step, ISpotAllowlist, IClosingBands {
     using SafeERC20 for IERC20;
 
@@ -48,19 +41,16 @@ contract VaultFactory is Ownable2Step, ISpotAllowlist, IClosingBands {
     uint16 public constant MAX_CLOSE_FEE_BPS = 100;
     /// @dev Highest platform fee on deposits, in millionths (1%). The unit lets the owner set it below 0.01%.
     uint32 public constant MAX_PLATFORM_ENTRY_FEE_PPM = 10_000;
-    /// @dev Most of the platform's part of a fee a referrer can be given: all of it. A referrer's share is a share of
-    ///      the platform's part only (of the creation fee, the platform entry fee, the platform's part of the
-    ///      performance fee), so no setting here reaches the leader's own fees or what a payer pays.
+    /// @dev Most of the platform's part of a fee a referrer can be given: all of it. A referrer's share comes out of
+    ///      the platform's part only, never the leader's fees or what a payer pays.
     uint16 public constant MAX_REFERRAL_SHARE_BPS = uint16(Constants.BPS);
     /// @dev Most of the platform's trading fee on a strict vault's orders a referrer can be given: half. The fee is
     ///      paid in the leader's shares and the leader referrer gets their part as shares, so a leader whose referrer
     ///      is an accomplice gets at most half of every fee back.
     uint16 public constant MAX_REFERRAL_TRADE_SHARE_BPS = 5000;
-    /// @dev Highest builder fee rate a vault approves, in tenths of a basis point (HyperCore's unit for
-    ///      `approveBuilderFee`, knowledge W2): 100 = 0.1% of each order's notional sent through the API. Every
-    ///      vault can be made to approve the factory's current rate (`OpenVault.approveBuilder`), so this bounds what
-    ///      the owner can ever let the builder take from existing vaults; a vault approves a raise only when its
-    ///      leader calls. Hyperliquid caps builder fees at 0.1% on perps and 1% on spot (knowledge V10).
+    /// @dev Highest builder fee rate a vault approves, in tenths of a basis point (knowledge W2): 100 = 0.1% of each
+    ///      API order's notional. It bounds what the builder can take from existing vaults (`OpenVault.approveBuilder`;
+    ///      a raise needs the leader). Hyperliquid caps builder fees at 0.1% on perps (knowledge V10).
     uint64 public constant MAX_BUILDER_FEE_RATE = 100;
     /// @dev Smallest drawdown limit a vault may set (3%): HyperCore keeps 1 USDC of the seed, so a tighter limit could
     ///      be tripped right after creation. Constants.BPS (100%) turns the drawdown stop off.
@@ -122,21 +112,17 @@ contract VaultFactory is Ownable2Step, ISpotAllowlist, IClosingBands {
     address payable public feeRouter;
     /// @dev Creation fee in HYPE (18 decimals), e.g. 10e18.
     uint256 public creationFee;
-    /// @notice Least HYPE (18 decimals) a new vault must get for its HyperCore gas, on top of the creation fee.
-    ///         HyperCore takes its new-account fee (about 1 USD) from the first HYPE that arrives (knowledge X3a); the
-    ///         rest pays the gas of payouts to HyperEVM, 200k gas each at the base fee (knowledge W10). Without HYPE the
-    ///         fee is taken in USDC, so a transfer of the whole free USDC (a payout round after a stop) is refused
-    ///         until someone calls `fundCoreGas`.
+    /// @notice Least HYPE (18 decimals) a new vault must get for its HyperCore gas, on top of the creation fee. The
+    ///         new-account fee comes from it (knowledge X3a), the rest pays payouts to HyperEVM (knowledge W10).
+    ///         With no HYPE a transfer of the whole free USDC is refused until someone calls `fundCoreGas`.
     uint256 public minCoreGas;
     uint16 public platformFeeShareBps;
     address public builder;
     uint64 public builderMaxFeeRate;
     /// @dev Platform fee on deposits into new vaults, in millionths (1 = 0.0001%); 0 until the owner sets it.
     uint32 public platformEntryFeePpm;
-    /// @notice Referrers' shares of the platform's fees (ReferralShares), for new vaults (the creation share for
-    ///         vaults created from now on); each at most MAX_REFERRAL_SHARE_BPS, the trading fee's at most
-    ///         MAX_REFERRAL_TRADE_SHARE_BPS. Taken out of the platform's part: what leaders and depositors pay is the
-    ///         same with or without a code.
+    /// @notice Referrers' shares of the platform's fees for new vaults; each at most MAX_REFERRAL_SHARE_BPS, the
+    ///         trading fee's at most MAX_REFERRAL_TRADE_SHARE_BPS. Out of the platform's part: payers pay the same.
     ReferralShares public referralShares;
 
     /// @notice When true nobody can create a vault. Existing vaults are unaffected.
@@ -251,22 +237,19 @@ contract VaultFactory is Ownable2Step, ISpotAllowlist, IClosingBands {
 
     /// @notice Creates a vault led by the caller. Pulls `seed` USDC from the caller. An active referrer the router
     ///         keeps for the caller becomes the vault's leader referrer (see the overload with a code).
-    /// @dev msg.value = creationFee (HYPE, kept in the FeeRouter) + at least `minCoreGas` HYPE for the vault's
-    ///      HyperCore gas (Core -> EVM transfers pay gas from it). A strict vault is created as a draft: its leader
-    ///      may list more markets (`listMarkets`) and starts it (`start`, from the next block), which activates it.
-    ///      An Agent-mode vault activates itself on its first call from the next block (or anyone calls `activate()`).
+    /// @dev msg.value = creationFee (HYPE, to the FeeRouter) + at least `minCoreGas` HYPE for the vault's HyperCore
+    ///      gas. A strict vault starts as a draft (`listMarkets`, then `start` from the next block); an Agent-mode
+    ///      vault activates on its first call from the next block, or by anyone's `activate()`.
     function createVault(VaultParams calldata params, uint256 seed) external payable returns (address vault) {
         return _createVault(params, seed, bytes32(0));
     }
 
-    /// @notice `createVault` with a referral code (its bytes32 key, as `ReferralRouter.key` gives it; 0 for none). The
-    ///         code binds the leader on the router as a deposit with it would (for the router's `referralDuration`,
-    ///         unless an active binding stands), and the leader's active referrer becomes the vault's leader referrer
-    ///         until that binding runs out (`leaderReferrerUntil`): they get the referrers' share of the creation fee
-    ///         now (`referralShares.creationBps`) and, meanwhile, of the platform fees the leader pays: the platform's
-    ///         trading fee on a strict vault's orders and the platform entry fee on the leader's own deposits, all out
-    ///         of the platform's part; a depositor's fees are shared with the depositor's own referrer alone. A code
-    ///         nobody owns reverts `UnknownReferralCode`; the leader's own code is ignored.
+    /// @notice `createVault` with a referral code (its bytes32 key, `ReferralRouter.key`; 0 for none). The code binds
+    ///         the leader on the router as a deposit would, unless a binding is active. The leader's active referrer
+    ///         becomes the vault's leader referrer until the binding ends (`leaderReferrerUntil`) and gets
+    ///         `referralShares.creationBps` of the creation fee now, then shares of the trading fee and the leader's
+    ///         own platform entry fee. Reverts `UnknownReferralCode` for a code nobody owns; the leader's own code is
+    ///         ignored.
     function createVault(VaultParams calldata params, uint256 seed, bytes32 referralCode)
         external
         payable
@@ -323,10 +306,8 @@ contract VaultFactory is Ownable2Step, ISpotAllowlist, IClosingBands {
         if (referrer != address(0)) emit VaultReferred(vault, referrer, referralCode);
     }
 
-    /// @dev The leader's referrer for the vault: the router's active binding for the leader, which `referralCode`
-    ///      (0 for none) sets first when they have none active, as a deposit with the code would (the leader's own
-    ///      code, or oneself, binds nothing; a code nobody owns reverts there). Returns it (0 for none) with the
-    ///      moment the binding runs out.
+    /// @dev The leader's referrer for the vault (0: none) and when the binding ends: the router's active binding,
+    ///      which `referralCode` sets first when none is active (the leader's own code binds nothing).
     function _resolveReferrer(bytes32 referralCode) internal returns (address referrer, uint64 until) {
         IReferralRouter router = IReferralRouter(referralRouter);
         if (referralCode != bytes32(0)) router.setReferrerFor(msg.sender, referralCode);

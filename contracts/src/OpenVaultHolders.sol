@@ -14,10 +14,9 @@ import {FeeKind, Reading, Side} from "./types/VaultTypes.sol";
 import {OpenVaultBase} from "./OpenVaultBase.sol";
 
 /// @title OpenVaultHolders
-/// @notice The vault's deposits (a holder enters, with or without a referral code), the distribution after a stop
-///         (every holder is paid), `claimHeld` and `checkpoint`. OpenVault forwards these calls here by DELEGATECALL,
-///         so they run on the vault's own storage and HyperCore account. Both share the platform's part of a fee with
-///         the payer's referrer (`_referrerFor`), out of the platform's take.
+/// @notice The vault's deposits, the distribution after a stop, `claimHeld` and `checkpoint`, run on the vault's
+///         storage by DELEGATECALL from OpenVault. Both share the platform's part of a fee with the payer's referrer
+///         (`_referrerFor`).
 /// @dev Deployed once and shared by every vault. Kept apart from OpenVault, OpenVaultQueue and OpenVaultStop for the
 ///      24 KB contract size limit.
 contract OpenVaultHolders is OpenVaultBase {
@@ -88,7 +87,7 @@ contract OpenVaultHolders is OpenVaultBase {
         // One walk: the deposit is priced at the entry side (held perps at the side of mark and oracle worse for the
         // depositor, so shares never sell below fair value on a pushed mark; the tracked token value no sale can take
         // counted, as the holders already in own it), and reverts while the vault is worth nothing at the leaver's
-        // side, like a withdrawal (review 6: a vault worth its dust alone took deposits priced on the dust).
+        // side, like a withdrawal.
         Reading memory r = _read();
         (VaultMath.Assets memory a, uint256 exit) = _sync(r);
         // The platform's fee: nothing while the depositor is within the router's `refereeDiscount` of their referral
@@ -105,7 +104,7 @@ contract OpenVaultHolders is OpenVaultBase {
         if (price > maxPrice) revert Slippage(maxPrice, price);
         if (price < MIN_DEPOSIT_PRICE) revert VaultInsolvent();
         // The smallest deposit is the smallest withdrawal: a holding too small to withdraw lengthens every
-        // distribution round for nothing (outside finding #23).
+        // distribution round for nothing.
         if (assets < _tunables().minWithdrawal) revert BelowMinimum(_tunables().minWithdrawal);
         if (msg.sender != leader) _requireLeaderShare(shares);
 
@@ -177,7 +176,7 @@ contract OpenVaultHolders is OpenVaultBase {
             if (shares == 0 || last == index) continue;
             holderPaidPerShare[holder] = index;
             // The performance fee on the holder's own gain, as a withdrawal takes it: on what the payout per share has
-            // gone past their entry price, computed once on this payout and never above it (review 10, R10-1).
+            // gone past their entry price, computed once on this payout and never above it.
             (uint256 gross, uint256 fee) = VaultMath.distributionPayout(
                 shares, index, last, entryPrice[holder], performanceFeeBps, holder == leader || holder == feeRouter
             );

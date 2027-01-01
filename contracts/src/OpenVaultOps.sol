@@ -107,8 +107,8 @@ contract OpenVaultOps is OpenVaultBase {
         // on A and its fee priced at the exit side, from the same reads.
         Reading memory r = _read();
         bool opening = perp ? !reduceOnly : isBuy;
-        // An order that only closes never waits on an unseen deposit: the leader can always cut a position (review
-        // 11, R11-3); the transit account is settled either way.
+        // An order that only closes never waits on an unseen deposit: the leader can always cut a position; the
+        // transit account is settled either way.
         if (opening) _settled(r.core);
         else _settleAt(r.core);
         VaultMath.Assets memory a = _assetsOf(r);
@@ -123,21 +123,13 @@ contract OpenVaultOps is OpenVaultBase {
         if (opening) _openOn(asset, perp, notional, tif, cloid);
         CoreWriterLib.placeLimitOrder(asset, isBuy, limitPx, sz, reduceOnly, tif, cloid);
         emit OrderPlaced(asset, isBuy, limitPx, sz, reduceOnly, cloid);
-        // The platform's trading fee on a market order, paid by the leader alone and in their own shares: their share
-        // (their shares / supply) of the rate on at most the order cap of the notional, as shares at the exit price,
-        // moved to the FeeRouter and the leader referrer in this call. Nothing leaves the vault and the supply is the
-        // same, so everyone else's price stays (the vault's own closes pay none). An order that only closes never
-        // fails for it; one that may open fails when the leader's shares above the vault's minimum leader share
-        // cannot cover it.
+        // The platform's trading fee on a market order, paid by the leader in their own shares (`_chargeTradeFee`).
         _chargeTradeFee(asset, uint256(sz) * limitPx / 1e10, tif, perp ? reduceOnly : !isBuy, maxNotional, a);
     }
 
-    /// @dev An opening order never uses margin the queue needs: what the shares locked in the withdrawal queue are
-    ///      worth at this call's exit price (`_need`, from the order's walk) beyond the USDC on HyperEVM
-    ///      (freed on HyperCore by their closes) must stay free there after this order's margin and the margin of
-    ///      the credit window's earlier opening orders that the positions do not show yet
-    ///      (`CoreValuation.requireQueueCovered`; review 11 R11-2, review 12 R12-5). A funds request of the block
-    ///      changes nothing: what it takes off HyperCore is the queue's own. Closing orders are never refused.
+    /// @dev An opening order never uses margin the queue needs: what the queued shares are worth at this call's exit
+    ///      price beyond the USDC on HyperEVM must stay free on HyperCore after this order's margin and that of the
+    ///      credit window's earlier opening orders (`CoreValuation.requireQueueCovered`). Closing orders pass.
     function _requireQueueCovered(uint32 asset, bool perp, uint256 notional, VaultMath.Assets memory a) internal {
         if (lockedShares == 0) return;
         uint256 need = _need(VaultMath.price(VaultMath.exitValue(a), a.supply));
@@ -150,21 +142,11 @@ contract OpenVaultOps is OpenVaultBase {
         openMarginInBlock += margin;
     }
 
-    /// @dev `placeOrder`'s trading fee (see there and OpenVault.placeOrder). `notional` is the order's (6 decimals),
-    ///      `maxNotional` its cap: the fee is charged on at most the cap, so a reduce-only perp order, which is not
-    ///      sized, pays no more than a sized one (audit H-1). Priced in shares as a withdrawal is (the exit side of
-    ///      `a`), rounded up against the leader: the leader could otherwise pay a fee with fewer shares than any leaver
-    ///      would have to give for the same money (review 5). While the vault is worth nothing at that side (deposits
-    ///      and withdrawals revert the same) an opening order reverts `VaultInsolvent`; a closing one (`closing`: a
-    ///      reduce-only perp order, a spot sell) pays nothing, as when the leader's free shares cannot cover the fee:
-    ///      closing is never blocked. Nothing on a resting order (Gtc, Alo), with a rate of 0 or a fee of 0 (a leader
-    ///      with no shares), or while the vault is worth nothing at the mark. The referrer's part
-    ///      (`referralTradeShareBps` of the shares, to the vault's active leader referrer) is moved as a performance
-    ///      fee's is (OpenVaultBase._payPerformanceFee): they hold the shares as a depositor who bought them at this
-    ///      price would, with no lock and no wait of their own; while the leader is locked it goes to the FeeRouter
-    ///      instead (`_moveTradeFee`). ERC20._update: past the no-transfer rule and the leader's own lock-up (the fee
-    ///      is not the leader cashing out) and the minimum-share check, which `VaultMath.tradeFee`'s `free` has
-    ///      already applied.
+    /// @dev `placeOrder`'s trading fee (see OpenVault.placeOrder): charged on at most `maxNotional` of `notional` (6
+    ///      decimals), in shares at the exit side of `a`, rounded up against the leader. An opening order reverts
+    ///      `VaultInsolvent` while the exit value is 0, and `LeaderStakeTooLow` when the leader's free shares cannot
+    ///      cover it; a `closing` one (reduce-only perp, spot sell) then pays nothing. Nothing on a resting order, at a
+    ///      rate or fee of 0, or while the vault is worth nothing at the mark. Moved by `_moveTradeFee`.
     function _chargeTradeFee(
         uint32 asset,
         uint256 notional,
@@ -195,13 +177,10 @@ contract OpenVaultOps is OpenVaultBase {
         _moveTradeFee(asset, Math.min(notional, maxNotional), fee, shares, price);
     }
 
-    /// @dev Moves the `shares` of a trading fee of `fee` USDC on an order of `notional` on `asset`, priced at `price`,
-    ///      from the leader to the leader referrer (their part) and the FeeRouter (see `_chargeTradeFee`). While the
-    ///      leader's own shares are locked (their latest deposit within `lockupSeconds`) the whole fee goes to the
-    ///      FeeRouter: a locked leader could otherwise cash locked shares out through an accomplice referrer at once
-    ///      (review 6). The referrer's own `lockedUntil` and `depositBlock` are never written here (review 7): both
-    ///      are per holder, so passing the leader's lock or a deposit's wait on would lock or hold up the referrer's
-    ///      own deposit, which the leader could renew at will with a tiny deposit and one fee-paying IOC.
+    /// @dev Moves the `shares` of a trading fee of `fee` USDC (order of `notional` on `asset`, at `price`) from the
+    ///      leader to the leader referrer (`referralTradeShareBps`) and the FeeRouter, with ERC20._update. While the
+    ///      leader's shares are locked the whole fee goes to the FeeRouter, so locked shares cannot leave through a
+    ///      referrer. The referrer's `lockedUntil` and `depositBlock` are never written here.
     function _moveTradeFee(uint32 asset, uint256 notional, uint256 fee, uint256 shares, uint256 price) internal {
         address referrer = _activeLeaderReferrer();
         (uint256 referralShares, uint256 platformShares,) = VaultMath.referralSplit(
@@ -221,7 +200,7 @@ contract OpenVaultOps is OpenVaultBase {
     /// @dev Checks an order against the band and the size cap and, for a perp order that may open, the exposure cap.
     ///      Returns its notional (0 for a reduce-only perp order, which is not sized against the NAV: HyperCore clamps
     ///      it to the position) and the size cap (`maxOrderNotionalBps` of A), which bounds the trading fee of every
-    ///      order, the unsized one included (audit H-1: one unsized order must not cost more than a sized one).
+    ///      order, the unsized one included.
     function _checkOrder(
         uint32 asset,
         bool perp,
