@@ -27,7 +27,7 @@ export function payState(input: {
 }): PayState {
   if (input.paid) return 'paid';
   if (input.cash >= input.needThrough) return 'covered';
-  // Unknown gas (not read yet, or the devnet's simulator, which keeps none) is not a shortage.
+  // Unknown gas (not read yet) is not a shortage.
   if (input.gas.transfers !== null && input.gas.transfers < 1) return 'gas';
   return 'transit';
 }

@@ -24,7 +24,7 @@ const cut = <P extends { time: number }>(points: readonly P[], period: ChartPeri
   return windowed(points, days === null ? null : days * DAY);
 };
 
-/** Our vaults without `portfolio` (the devnet, or the info API down): the share-price samples (sharePrice, nav,
+/** Our vaults without `portfolio` (the info API down): the share-price samples (sharePrice, nav,
  *  earned) cut to the period, the PnL from `earned` (an approximation of trading PnL, pnl.ts cumulativeEarned). */
 export function seriesFromHistory(points: readonly HistoryPoint[], period: ChartPeriod): PerfSeries {
   const shown = cut(points, period);

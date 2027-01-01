@@ -29,8 +29,8 @@ type OpenOrders = Awaited<ReturnType<InfoClient['frontendOpenOrders']>>;
 
 /** react-query keys, one per address (and dex set), shared by every component that reads the same account. */
 export const accountKeys = {
-  core: (user: Address | undefined, local: boolean, dexes: readonly string[] = []) =>
-    ['core-account', user?.toLowerCase(), local, dexes.join(',')] as const,
+  core: (user: Address | undefined, dexes: readonly string[] = []) =>
+    ['core-account', user?.toLowerCase(), dexes.join(',')] as const,
   portfolio: (user: Address | undefined) => ['portfolio', user?.toLowerCase()] as const,
   referral: (user: Address | undefined) => ['referral', user?.toLowerCase()] as const,
 };

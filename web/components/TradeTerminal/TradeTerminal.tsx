@@ -13,9 +13,7 @@ import SetupLine from '@/components/VaultReadiness/SetupLine';
 import PriceChart from '@/components/PriceChart/PriceChart';
 import { useSyncReport } from '@/components/SyncStatus/SyncStatus';
 import { Link } from '@/i18n/routing';
-import { isLocal } from '@/lib/config/network';
 import { fromQuery, mergeStates } from '@/lib/sync/status';
-import { useLocalAgentOrder } from '@/lib/hooks/useLocalAgentOrder';
 import { useAgentExchange } from '@/lib/hooks/useAgentExchange';
 import { useCoreAccount } from '@/lib/hooks/useCoreAccount';
 import { useApplyReferral } from '@/lib/hooks/useApplyReferral';
@@ -79,14 +77,13 @@ const TradeTerminal: React.FC<{ vault: Address }> = ({ vault }) => {
     readiness.steps,
     roleSettled && sameAddress(user, details?.state.leader),
   );
-  const { exchange, agentAddress } = useAgentExchange(vault);
-  const localOrder = useLocalAgentOrder(vault);
+  const { exchange } = useAgentExchange(vault);
   const actions = useVaultActions(vault);
   const { requireAccepted } = useTermsAcceptance();
   const [market, setMarket] = useState<Market | undefined>();
   const [interval, setCandleInterval] = useState<CandleInterval>('15m');
   const [pickedPrice, setPickedPrice] = useState<{ price: number; nonce: number } | null>(null);
-  const orders = usePlaceOrder(vault, details, exchange, agentAddress);
+  const orders = usePlaceOrder(vault, details, exchange);
   const { traderKey } = orders;
   const leaderView = !!details && sameAddress(user, details.state.leader);
   const releases = useReleaseRestingOrders(
@@ -96,7 +93,7 @@ const TradeTerminal: React.FC<{ vault: Address }> = ({ vault }) => {
     leaderView && details?.state.mode === TradingMode.Strict,
     (asset, cloid) => actions.cancelOrder(asset, cloid).then(Boolean),
   );
-  const fills = useFills(vault, markets.data);
+  const fills = useFills(vault);
 
   // Only what the vault may trade and counts in its NAV (lib/terminal/markets): a strict vault's listed markets; an API
   // vault's main perps plus the HIP-3 dexes and spot tokens it tracks. Favourites and the first pick use `tradable`; the
@@ -258,15 +255,11 @@ const TradeTerminal: React.FC<{ vault: Address }> = ({ vault }) => {
           markCancelSent(vault, cloid);
           releases.refresh();
         }
-      : isLocal && agentAddress
+      : exchange
         ? async (order) => {
-            await localOrder.cancel(order.oid);
+            await exchange.cancel({ cancels: [{ a: assetOf(order.coin), o: order.oid }] });
           }
-        : exchange
-          ? async (order) => {
-              await exchange.cancel({ cancels: [{ a: assetOf(order.coin), o: order.oid }] });
-            }
-          : undefined;
+        : undefined;
 
   // A cancel is a write too: the signed Terms come first, whichever route it takes.
   const cancel =
@@ -416,7 +409,6 @@ const TradeTerminal: React.FC<{ vault: Address }> = ({ vault }) => {
             mid={mid}
             pickedPrice={pickedPrice}
             exchange={exchange}
-            agentAddress={agentAddress}
             isLeader={isLeader}
             account={summary}
           />

@@ -85,7 +85,7 @@ export function useVaultActions(vault: Address) {
             chainId: chain.id,
           }),
         ]);
-        // The chain's clock, not the browser's: they can differ (a devnet, a wrong system clock).
+        // The chain's clock, not the browser's: they can differ (a wrong system clock).
         const latest = await getBlock(config, { chainId: chain.id });
         const deadline = latest.timestamp + PERMIT_TTL_S;
         permitFailed.current = false;

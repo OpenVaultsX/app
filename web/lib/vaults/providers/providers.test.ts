@@ -100,7 +100,7 @@ describe('API vault provider (our first vault)', () => {
     expect(partial.series.priceSamples).toEqual({ asked: 24, failed: 3 });
   });
 
-  it('uses the share-price samples where there is no Hyperliquid account (devnet)', () => {
+  it('uses the share-price samples where there is no portfolio', () => {
     const local = publicProvider.detail(input({ portfolio: undefined }));
     expect(local.series.source).toBe('chain-samples');
     expect(local.series.byPeriod.allTime.price).toHaveLength(1);

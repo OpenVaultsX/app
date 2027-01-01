@@ -4,7 +4,7 @@ import { useCallback, useMemo } from 'react';
 import type { Address } from 'viem';
 import { useReadContract } from 'wagmi';
 
-import { chain, isLocal } from '@/lib/config/network';
+import { chain } from '@/lib/config/network';
 import { OpenVault } from '@/lib/contracts';
 import { useCoreAccount } from '@/lib/hooks/useCoreAccount';
 import { useHyperEvmBalances } from '@/lib/hooks/useHyperEvmBalances';
@@ -16,7 +16,7 @@ import { payState, type PayState } from '@/lib/vaults/unpaid';
  * (`idleAssets`, the contract's own `_cash`: the balance less what is held for refused payments and set aside by the
  * distribution), its exit price (`quotePrices`, what the queue is paid at, before each payment's fees), the HYPE on
  * its HyperCore account (useCoreAccount,
- * one cache entry per vault; none on the devnet, whose simulator keeps no gas) and the connected wallet's HYPE, which
+ * one cache entry per vault) and the connected wallet's HYPE, which
  * decides whether it can send the top-up. `enabled` false leaves the chain alone.
  */
 export function usePayState(vault: Address, enabled = true) {
@@ -26,7 +26,7 @@ export function usePayState(vault: Address, enabled = true) {
   const core = useCoreAccount(enabled ? vault : undefined);
   const wallet = useHyperEvmBalances();
 
-  const hype = isLocal ? null : gasHypeOf(core.data?.spot);
+  const hype = gasHypeOf(core.data?.spot);
   const gas = useMemo(() => gasState(hype), [hype]);
   const cash = idle.data ?? 0n;
   const pOut = quotes.data?.[1];

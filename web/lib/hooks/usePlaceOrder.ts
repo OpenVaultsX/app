@@ -7,9 +7,8 @@ import { useAccount, useConfig } from 'wagmi';
 import { readContract } from 'wagmi/actions';
 import { zeroAddress, type Address } from 'viem';
 
-import { builderFee, chain, isLocal } from '@/lib/config/network';
+import { builderFee, chain } from '@/lib/config/network';
 import { OpenVault } from '@/lib/contracts';
-import { useLocalAgentOrder } from '@/lib/hooks/useLocalAgentOrder';
 import { useTermsAcceptance } from '@/lib/hooks/useTermsAcceptance';
 import type { VaultDetails } from '@/lib/hooks/useVault';
 import { useVaultActions } from '@/lib/hooks/useVaultActions';
@@ -107,20 +106,17 @@ function readOutcome(statuses: unknown[], rejected: (reason: string) => Error): 
 }
 
 /**
- * One way to place an order for the vault, whatever its mode: through the contract (rules on-chain), signed by the API
- * key and delivered by the devnet (local), or through Hyperliquid's exchange API. Throws with the reason on refusal.
+ * One way to place an order for the vault, whatever its mode: through the contract (rules on-chain) or through
+ * Hyperliquid's exchange API, signed by the API key. Throws with the reason on refusal.
  */
 export function usePlaceOrder(
   vault: Address,
   details: VaultDetails | null | undefined,
   exchange: ExchangeClient | null,
-  /** The address of the API key this browser holds (the key itself stays in storage until it signs). */
-  agentAddress: Address | null,
 ) {
   const t = useTranslations('OrderForm');
   const config = useConfig();
   const actions = useVaultActions(vault);
-  const localOrder = useLocalAgentOrder(vault);
   const { requireAccepted } = useTermsAcceptance();
   const strict = details?.state.mode === TradingMode.Strict;
   const { address: user } = useAccount();
@@ -129,19 +125,16 @@ export function usePlaceOrder(
   const traderKey = useTraderKey(vault, strict && isLeader);
   const builder = details?.builder ?? zeroAddress;
   const withBuilder = builder !== zeroAddress && builderFee > 0;
-  const ready = strict || Boolean(exchange) || (isLocal && Boolean(agentAddress));
-  const viaDevnet = !strict && isLocal && Boolean(agentAddress);
+  const ready = strict || Boolean(exchange);
 
   // A public vault's orders are CoreWriter limit orders (knowledge W2: action 1 is a limit order with a tif), so no
-  // trigger, TWAP or leverage action exists for it; the devnet simulates those limit orders only.
+  // trigger, TWAP or leverage action exists for it.
   const capabilities = useMemo<OrderCapabilities>(
     () =>
       strict
         ? { trigger: false, batch: false, twap: false, leverage: false, reason: t('strictLimitOnly') }
-        : viaDevnet
-          ? { trigger: false, batch: false, twap: false, leverage: true, reason: t('devnetLimitOnly') }
-          : { trigger: true, batch: true, twap: true, leverage: true, reason: null },
-    [strict, viaDevnet, t],
+        : { trigger: true, batch: true, twap: true, leverage: true, reason: null },
+    [strict, t],
   );
 
   /** One order through the vault contract: a fresh client id, the rules checked on-chain. */
@@ -194,29 +187,17 @@ export function usePlaceOrder(
 
   /**
    * Several orders in one request, grouped as Hyperliquid takes them (an entry with its TP/SL, a scale ladder). Only
-   * the exchange API takes a group: a public vault sends one contract order per request and the devnet one signed
-   * order, so a group of one goes through them and a larger one is refused with the reason.
+   * the exchange API takes a group: a public vault sends one contract order per request, so a group of one goes
+   * through it and a larger one is refused with the reason.
    */
   const placeGroup = useCallback(
     async (orders: OrderRequest[], grouping: OrderGrouping = 'na'): Promise<OrderOutcome> => {
       if (!orders.length) throw new Error(t('failed'));
       // Every route below is a write: the signed Terms come first (throws TermsDeclinedError if declined).
       await requireAccepted();
-      if (strict || viaDevnet) {
+      if (strict) {
         if (orders.length > 1 || orders.some((o) => o.trigger)) throw new Error(capabilities.reason ?? t('failed'));
-        const [order] = orders;
-        if (strict) return placeStrict(order);
-        await localOrder.place({
-          asset: order.asset,
-          isBuy: order.isBuy,
-          limitPx: toCoreWriterUnits(order.price),
-          sz: toCoreWriterUnits(order.size),
-          reduceOnly: order.reduceOnly,
-          tif: CORE_WRITER_TIF[order.tif],
-          builder: withBuilder ? builder : zeroAddress,
-          builderFee: withBuilder ? BigInt(builderFee) : 0n,
-        });
-        return { kind: 'sent' };
+        return placeStrict(orders[0]);
       }
       if (!exchange) throw new Error(t('noKey'));
       const response = await exchange.order({
@@ -233,18 +214,7 @@ export function usePlaceOrder(
       }
       return readOutcome(statuses, (reason) => new Error(t('rejected', { reason })));
     },
-    [
-      strict,
-      viaDevnet,
-      capabilities.reason,
-      placeStrict,
-      localOrder,
-      exchange,
-      withBuilder,
-      builder,
-      t,
-      requireAccepted,
-    ],
+    [strict, capabilities.reason, placeStrict, exchange, withBuilder, builder, t, requireAccepted],
   );
 
   const place = useCallback((order: OrderRequest) => placeGroup([order], 'na'), [placeGroup]);
@@ -273,11 +243,10 @@ export function usePlaceOrder(
   const setLeverage = useCallback(
     async (asset: number, leverage: number) => {
       await requireAccepted();
-      if (isLocal && agentAddress) await localOrder.setLeverage(asset, leverage);
-      else if (exchange) await exchange.updateLeverage({ asset, isCross: true, leverage });
+      if (exchange) await exchange.updateLeverage({ asset, isCross: true, leverage });
       else throw new Error(t('noKey'));
     },
-    [agentAddress, exchange, localOrder, t, requireAccepted],
+    [exchange, t, requireAccepted],
   );
 
   return { place, placeGroup, twap, setLeverage, ready, strict, withBuilder, actions, traderKey, capabilities };

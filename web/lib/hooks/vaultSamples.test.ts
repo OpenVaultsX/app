@@ -34,10 +34,10 @@ const rateLimited = () =>
   );
 
 /**
- * A chain like the demo devnet: Multicall3 appears at block `multicallFrom` (set with `anvil_setCode` after the
- * replay), the vault's own reads work at every block. Prices climb one cent a block from 1.00; 12-second blocks.
+ * A chain whose Multicall3 appears at block `multicallFrom` (after the vault was created): the vault's own reads work
+ * at every block. Prices climb one cent a block from 1.00; 12-second blocks.
  */
-function devnet(multicallFrom: bigint) {
+function chainWithLateMulticall(multicallFrom: bigint) {
   const price = (block: bigint) => 10n ** 18n + block * 10n ** 16n;
   const client = {
     multicall: vi.fn(async ({ blockNumber }: { blockNumber?: bigint }) => {
@@ -79,7 +79,7 @@ describe('isMissingMulticall', () => {
 
 describe('readSample', () => {
   it('reads through Multicall3 where it has code', async () => {
-    const client = devnet(0n);
+    const client = chainWithLateMulticall(0n);
     await expect(readSample(client, VAULT, 10n)).resolves.toEqual([
       10n ** 18n + 10n * 10n ** 16n,
       1000n * 10n ** 18n,
@@ -90,7 +90,7 @@ describe('readSample', () => {
   });
 
   it('falls back to the three direct reads at a block before Multicall3 existed', async () => {
-    const client = devnet(1_000n);
+    const client = chainWithLateMulticall(1_000n);
     await expect(readSample(client, VAULT, 10n)).resolves.toEqual([
       10n ** 18n + 10n * 10n ** 16n,
       1000n * 10n ** 18n,
@@ -106,7 +106,7 @@ describe('readSample', () => {
   });
 
   it('does not retry on other failures (a rate-limited public RPC stays a failed sample)', async () => {
-    const client = devnet(0n);
+    const client = chainWithLateMulticall(0n);
     client.multicall.mockRejectedValueOnce(rateLimited());
     await expect(readSample(client, VAULT, 10n)).rejects.toThrow(/rate limited/);
     expect(client.readContract).not.toHaveBeenCalled();
@@ -114,8 +114,8 @@ describe('readSample', () => {
 });
 
 describe('samplePrices', () => {
-  it('gives every sample on a chain whose Multicall3 came after the vault (the demo devnet), none counted failed', async () => {
-    const client = devnet(1_400n);
+  it('gives every sample on a chain whose Multicall3 came after the vault, none counted failed', async () => {
+    const client = chainWithLateMulticall(1_400n);
     const sampled = await samplePrices(client, VAULT, 64n, 1_435n, 24);
     expect(sampled.asked).toBe(24);
     expect(sampled.failed).toBe(0);
@@ -127,7 +127,7 @@ describe('samplePrices', () => {
   });
 
   it('still counts samples that failed for other reasons and throws when all did', async () => {
-    const client = devnet(0n);
+    const client = chainWithLateMulticall(0n);
     client.multicall.mockRejectedValue(rateLimited());
     await expect(samplePrices(client, VAULT, 0n, 100n, 5)).rejects.toThrow(/all 5 samples failed/);
   });

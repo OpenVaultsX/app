@@ -19,12 +19,6 @@ const artifacts = {
   referralRouterAbi: 'ReferralRouter.sol/ReferralRouter.json',
 };
 
-// Dev only: the simulated HyperCore used by scripts/devnet.sh (compiled from contracts/script/local).
-const optional = { localCoreAbi: 'LocalCore.sol/LocalCore.json' };
-for (const [name, file] of Object.entries(optional)) {
-  if (fs.existsSync(path.join(contracts, 'out', file))) artifacts[name] = file;
-}
-
 const abis = Object.fromEntries(
   Object.entries(artifacts).map(([name, file]) => [
     name,
@@ -37,22 +31,20 @@ const abiLines = Object.entries(abis).map(
 
 // The same ABIs one name at a time (fragments.ts): `OpenVault.deposit` is the list of every `deposit` overload, an
 // event or error sits under its own name. A call typed against its own entry costs the type checker a fraction of the
-// whole ABI. The dev-only simulator has none.
-const fragmentLines = Object.entries(artifacts)
-  .filter(([name]) => !(name in optional))
-  .map(([name, file]) => {
-    const byName = {};
-    for (const item of abis[name]) {
-      if (!['function', 'event', 'error'].includes(item.type)) continue;
-      const kind = byName[item.name]?.[0].type;
-      if (kind && kind !== item.type) throw new Error(`${file}: ${item.name} names both a ${kind} and an ${item.type}`);
-      (byName[item.name] ??= []).push(item);
-    }
-    const entries = Object.entries(byName).map(
-      ([key, items]) => `  ${key}: [\n${items.map((item) => `    ${JSON.stringify(item)},\n`).join('')}  ],\n`,
-    );
-    return `export const ${path.basename(file, '.json')} = {\n${entries.join('')}} as const;\n`;
-  });
+// whole ABI.
+const fragmentLines = Object.entries(artifacts).map(([name, file]) => {
+  const byName = {};
+  for (const item of abis[name]) {
+    if (!['function', 'event', 'error'].includes(item.type)) continue;
+    const kind = byName[item.name]?.[0].type;
+    if (kind && kind !== item.type) throw new Error(`${file}: ${item.name} names both a ${kind} and an ${item.type}`);
+    (byName[item.name] ??= []).push(item);
+  }
+  const entries = Object.entries(byName).map(
+    ([key, items]) => `  ${key}: [\n${items.map((item) => `    ${JSON.stringify(item)},\n`).join('')}  ],\n`,
+  );
+  return `export const ${path.basename(file, '.json')} = {\n${entries.join('')}} as const;\n`;
+});
 
 const deploymentsDir = path.join(contracts, 'deployments');
 const readDeployments = (dir) =>
@@ -250,7 +242,7 @@ fs.writeFileSync(
     'export type PreviousDeployment = { factory: Address; startBlock: number; implementation: Address; feeRouter: Address; vaultProfiles?: Address };\n\n' +
     "/** The current platform. `profileRegistry` holds the profiles of every factory's vaults; `vaultProfiles` is only set on a\n" +
     ' *  deployment from before the registry (its profiles are imported, then it is read no more). */\n' +
-    'export type Deployment = { chainId: number; startBlock: number; factory: Address; feeRouter: Address; implementation: Address; accountFactory?: Address; profileRegistry?: Address; vaultProfiles?: Address; referralRouter?: Address; previous?: PreviousDeployment[]; localCore?: Address; localMarkets?: string[]; localSpots?: number[] };\n\n' +
+    'export type Deployment = { chainId: number; startBlock: number; factory: Address; feeRouter: Address; implementation: Address; accountFactory?: Address; profileRegistry?: Address; vaultProfiles?: Address; referralRouter?: Address; previous?: PreviousDeployment[] };\n\n' +
     `export const deployments: Record<number, Deployment> = ${JSON.stringify(deployments, null, 2)};\n`,
 );
 console.log(

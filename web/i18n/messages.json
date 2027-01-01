@@ -481,7 +481,6 @@
       "botHowTo": "For a bot (freqtrade, your scripts): trade the vault’s Hyperliquid account with this API key. Keep the key secret: it can trade the vault (it cannot withdraw).",
       "botWallet": "Account (walletAddress)",
       "botKey": "API key (privateKey)",
-      "botLocal": "This is the demo devnet: there is no Hyperliquid API here, so bots only work once the vault is on Hyperliquid testnet or mainnet.",
       "confirm": {
         "cancel": "Cancel",
         "toEvm": {
@@ -733,7 +732,6 @@
       "sentStrict": "Sent to the vault. It will appear in open orders or positions in a few seconds.",
       "leverageSet": "Leverage set to {leverage}x",
       "failed": "Order failed",
-      "sentLocal": "Order sent: filled at once if the price crossed, otherwise resting in the book (Open orders below).",
       "cross": "Cross",
       "leverageFixed": "Rules-on-chain vaults trade at Hyperliquid’s default leverage: no on-chain action can change it.",
       "available": "Available to trade",
@@ -755,7 +753,6 @@
       "submitShort": "Short {coin}",
       "idleMargin": "{amount} of the vault is on HyperEVM, not on Hyperliquid, so it is not margin yet.",
       "moveToCore": "Move {amount} to Hyperliquid",
-      "noLocalKey": "No API key for this vault in this browser yet.",
       "tooLarge": "Over this vault’s order limit: at most {max} per order ({pct}% of the vault’s value). Reduce the size.",
       "outOfBand": "Price is more than {pct}% from the mid. This vault’s contract refuses prices outside ±{pct}% of the oracle, so it will likely refuse this order.",
       "strictLimits": "This vault’s rules: up to {max} per order, price within {band}% of the oracle.",
@@ -822,8 +819,7 @@
       "twapStarted": "TWAP started: Hyperliquid sends it in slices over the running time.",
       "submitTwap": "Start TWAP",
       "tooSmall": "Below Hyperliquid’s minimum order value of $10.",
-      "strictLimitOnly": "Public vaults send limit orders only: the vault contract has no stop, take profit, TWAP or leverage action, so those are not offered here.",
-      "devnetLimitOnly": "The demo devnet simulates limit orders only: stop, take profit and TWAP orders trade on Hyperliquid testnet and mainnet."
+      "strictLimitOnly": "Public vaults send limit orders only: the vault contract has no stop, take profit, TWAP or leverage action, so those are not offered here."
     },
     "Withdrawals": {
       "title": "Withdrawals",
@@ -1226,9 +1222,7 @@
       "theWallet": "The wallet",
       "reverted": "The transaction was reverted on-chain.",
       "failed": "Failed",
-      "localCoreMissing": "The simulated exchange (LocalCore) is not deployed on this devnet.",
       "noKey": "The vault's API key is not in this browser.",
-      "simulatedRejected": "Rejected by the simulated exchange.",
       "errors": {
         "usdcBalance": "Not enough USDC: you have {have}, this needs {need}.",
         "usdcBalanceShort": "Not enough USDC in your wallet for this.",
@@ -1397,14 +1391,11 @@
       "getHype": "Get HYPE for gas via Relay",
       "preset": "Relay opens in a new tab with HyperEVM and your address {address} filled in. It asks you to confirm that address: check it’s yours, then choose what you pay with.",
       "lowGas": "You have no HYPE for gas yet: get a few dollars’ worth first, or together with your USDC.",
-      "localNote": "This demo runs on a local test chain: take test USDC and HYPE from the faucet.",
       "testnetNote": "Relay works only on mainnet. On testnet, claim test USDC at Hyperliquid’s faucet (it needs a mainnet deposit from the same address), then move it to HyperEVM in the Hyperliquid app.",
       "testnetFaucet": "Open the testnet faucet",
       "close": "Close",
       "none": "No USDC on HyperEVM yet.",
       "short": "Not enough USDC on HyperEVM: you have {balance}.",
-      "localRelay": "This is the real network: on mainnet you add funds here. Do not pay from the demo. The money would arrive on the real HyperEVM, not here.",
-      "localRelayOpen": "Look at Relay",
       "relayFrom": "Bridge from Ethereum, Base, Arbitrum and more",
       "relayGas": "A few dollars of HYPE is enough"
     },
@@ -1920,8 +1911,7 @@
       "live": "live",
       "network": {
         "mainnet": "mainnet",
-        "testnet": "testnet",
-        "local": "local devnet"
+        "testnet": "testnet"
       },
       "navBar": {
         "home": "OpenVaults home",
@@ -3730,15 +3720,6 @@
       "pasteNote": "The field is masked and cleared when you leave it. If your password manager offers to save it, decline: the key belongs in this browser and your bot only.",
       "notAKey": "That is not a private key: 64 hex characters, with or without 0x.",
       "notThisVault": "That key is not this vault's API key."
-    },
-    "Faucet": {
-      "faucet": "Get 10k USDC + 100 HYPE",
-      "faucetShort": "Faucet",
-      "faucetDone": "Funded ✓",
-      "faucetRetry": "Faucet failed, retry",
-      "walletElsewhereShort": "Your wallet points to another node",
-      "walletElsewhereClose": "Close",
-      "walletElsewhere": "Your wallet’s chain 31337 points to another node, so its transactions will not reach this demo. In the wallet, set the network’s RPC URL to {rpc}."
     },
     "UnderConstruction": {
       "title": "Under construction",

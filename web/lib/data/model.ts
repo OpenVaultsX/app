@@ -176,7 +176,7 @@ export type Fill = {
   /** Realized PnL of a closing fill, USD (before the fee); null where unknown. */
   closedPnl: number | null;
   liquidation: boolean;
-  /** Hyperliquid transaction hash, for the explorer link; null on the devnet. */
+  /** Hyperliquid transaction hash, for the explorer link; null when unknown. */
   hash: string | null;
 };
 

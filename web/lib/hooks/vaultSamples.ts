@@ -64,8 +64,8 @@ export async function samplePrices(
 
 /**
  * One block's [sharePrice, totalSupply, netAssets]: a Multicall3 call, or the three reads on their own where Multicall3
- * has no code at that block. On the devnet Multicall3 is set with `anvil_setCode` after the demo's month was replayed,
- * so every sample before that returned no data; the same happens on any chain to vaults older than its Multicall3.
+ * has no code at that block: on any chain, vaults older than its Multicall3 get no data from it for their early
+ * samples.
  */
 export async function readSample(
   client: SampleClient,

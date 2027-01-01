@@ -143,7 +143,7 @@ npm run dev
 
 The static site: `cd web && npm run build:pages` writes `web/out/`, which the
 [Pages workflow](.github/workflows/pages.yml) publishes on every push to `main`. The chain it talks to comes from the
-repository's Actions variables `PAGES_NETWORK` and `PAGES_RPC_URL`, not from the code; `PAGES_DOMAIN` (required for
+repository's Actions variable `PAGES_NETWORK` (`testnet` or `mainnet`), not from the code; `PAGES_DOMAIN` (required for
 mainnet) is the Pages site's own domain, so it does not share browser storage with other `<org>.github.io` sites. Both
 sites show the commit they were built from next to the GitHub link.
 

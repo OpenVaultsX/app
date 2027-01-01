@@ -8,7 +8,7 @@ import { chain } from '@/lib/config/network';
 
 /**
  * Current unix time in seconds on the chain's clock, updated every `intervalMs`. The chain's latest block sets the
- * offset from this computer's clock (the demo devnet runs a day behind, to replay a month of history), so ages and
+ * offset from this computer's clock (a wrong system clock, a chain running behind), so ages and
  * deadlines match what the contracts see.
  */
 /** This computer's unix time in seconds, updated every `intervalMs`: for ages of things this browser did itself

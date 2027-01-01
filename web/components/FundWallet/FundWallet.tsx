@@ -5,8 +5,7 @@ import clsx from 'clsx';
 import { useTranslations } from 'next-intl';
 import { formatUnits } from 'viem';
 
-import FaucetButton from '@/components/FaucetButton/FaucetButton';
-import { isLocal, isTestnet } from '@/lib/config/network';
+import { isTestnet } from '@/lib/config/network';
 import { relayFundingUrl } from '@/lib/funding/relay';
 import { useHyperEvmBalances } from '@/lib/hooks/useHyperEvmBalances';
 import { formatCoinAmount, formatUsd, shortAddress } from '@/lib/utils/format';
@@ -83,7 +82,7 @@ type Props = {
 
 /**
  * "Add funds to HyperEVM": what HyperEVM is, the wallet's USDC and HYPE there, and Relay opened on HyperEVM with the
- * wallet as recipient. The local devnet gets the faucet instead, testnet a pointer to Hyperliquid's faucet.
+ * wallet as recipient. Testnet gets a pointer to Hyperliquid's faucet instead.
  */
 const FundWallet: React.FC<Props> = ({ variant = 'button', label }) => {
   const t = useTranslations('Funding');
@@ -157,18 +156,7 @@ const FundWallet: React.FC<Props> = ({ variant = 'button', label }) => {
             </section>
           ) : null}
 
-          {isLocal ? (
-            <section className={styles.actions}>
-              <p className={styles.note}>{t('localNote')}</p>
-              <FaucetButton />
-              <RelayCard
-                href={relayFundingUrl('usdc')}
-                title={t('localRelayOpen')}
-                subtitle={t('relayFrom')}
-              />
-              <p className={styles.caution}>{t('localRelay')}</p>
-            </section>
-          ) : isTestnet ? (
+          {isTestnet ? (
             <section className={styles.actions}>
               <p className={styles.note}>{t('testnetNote')}</p>
               <a

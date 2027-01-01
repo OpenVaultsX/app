@@ -8,7 +8,7 @@ import type { Fill, TradeRow } from './model';
 /**
  * Raw fills as rows of the trades table (components/Trades/TradesTable), for a vault page without the indexer: one
  * row per fill, its class from Hyperliquid's `dir` (lib/math/trades.classOf), notional = price × size, no share of
- * the vault (that needs the TVL at the time, which only the indexer keeps). A fill without a time (the devnet) gets
+ * the vault (that needs the TVL at the time, which only the indexer keeps). A fill without a time gets
  * 0, which the table shows as "—".
  */
 export function fillsToTradeRows(fills: readonly Fill[], vault: Address, vaultKind: VaultKind): TradeRow[] {

@@ -3,7 +3,6 @@ import { erc20Abi } from 'viem';
 export {
   feeRouterAbi,
   openVaultAbi,
-  localCoreAbi,
   referralRouterAbi,
   vaultFactoryAbi,
   vaultAccountAbi,

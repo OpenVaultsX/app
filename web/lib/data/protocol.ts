@@ -34,7 +34,7 @@ export interface DataSource<I, T> {
   readonly id: SourceId;
   /** Milliseconds the resolver waits for this source; the entity's default when unset. */
   readonly timeoutMs?: number;
-  /** Whether the source can serve this input at all (the indexer is off, the devnet has no Hyperliquid account). A
+  /** Whether the source can serve this input at all (the indexer is off). A
    *  source that cannot is left out of the chain for the request, not blamed for it. */
   serves(input: I, env: ReadEnv): boolean;
   read(input: I, ctx: ReadContext): Promise<Answer<T>>;

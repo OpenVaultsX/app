@@ -8,8 +8,7 @@ import { fromHyperliquid, type HyperliquidVaultStats } from '@/lib/vaults/listin
 const STATS_URL = `https://stats-data.hyperliquid.xyz/${isTestnet ? 'Testnet' : 'Mainnet'}/vaults`;
 
 /**
- * Native Hyperliquid vaults, from the same public stats file app.hyperliquid.xyz loads for its vault list. The local
- * devnet shows mainnet's, like its market data.
+ * Native Hyperliquid vaults, from the same public stats file app.hyperliquid.xyz loads for its vault list.
  */
 export function useHyperliquidVaults(enabled = true) {
   return useQuery({

@@ -13,17 +13,15 @@ import type { Address, PublicClient } from 'viem';
 import { useConfig, usePublicClient } from 'wagmi';
 import { readContractsQueryOptions } from 'wagmi/query';
 
-import { chain, factories, isLocal } from '@/lib/config/network';
+import { chain, factories } from '@/lib/config/network';
 import { OpenVault, VaultFactory } from '@/lib/contracts';
 import { portfolioQueryOptions } from '@/lib/hooks/useAccountPortfolio';
 import { fillsQueryOptions } from '@/lib/hooks/useFills';
 import { hyperliquidVaultQueryOptions } from '@/lib/hooks/useHyperliquidVault';
-import { useMarkets } from '@/lib/hooks/useMarkets';
 import { historyQueryOptions } from '@/lib/hooks/useVaultHistory';
 import type { VaultStateResult } from '@/lib/hooks/useVaults';
 import { getInfoClient } from '@/lib/hyperliquid/clients';
 import type { QueryLike } from '@/lib/sync/status';
-import type { Market } from '@/lib/types/market';
 import { TradingMode } from '@/lib/types/vault';
 import { usdcToNumber } from '@/lib/utils/format';
 import { accountKeys, readAccount } from '@/lib/vaults/sources/account';
@@ -123,19 +121,18 @@ function directReads(
   queryClient: QueryClient,
   client: PublicClient | undefined,
   config: ReturnType<typeof useConfig>,
-  markets: Market[] | undefined,
 ): DirectReads {
   return {
     history: (vault) => queryClient.fetchQuery(historyQueryOptions(client, vault)),
-    portfolio: (user) => (isLocal ? Promise.resolve(null) : queryClient.fetchQuery(portfolioQueryOptions(user))),
+    portfolio: (user) => queryClient.fetchQuery(portfolioQueryOptions(user)),
     hyperliquidVault: (vault) => queryClient.fetchQuery(hyperliquidVaultQueryOptions(vault)),
     account: (user) =>
       queryClient.fetchQuery({
-        queryKey: accountKeys.core(user, false, []),
+        queryKey: accountKeys.core(user, []),
         staleTime: 15_000,
         queryFn: () => readAccount(getInfoClient(), user, []),
       }),
-    fills: (vault) => queryClient.fetchQuery(fillsQueryOptions(client, vault, markets, isLocal)),
+    fills: (vault) => queryClient.fetchQuery(fillsQueryOptions(vault)),
     funding: async (user, fromMs) =>
       (await getInfoClient().userFunding({ user, startTime: fromMs })).map((f) => ({
         time: f.time,
@@ -194,12 +191,9 @@ function useReadEnv(): ReadEnv {
   const queryClient = useQueryClient();
   const client = usePublicClient({ chainId: chain.id });
   const config = useConfig();
-  // The devnet's fill log needs the market list to name coins; Hyperliquid's fills do not.
-  const markets = useMarkets();
-  const marketData = isLocal ? markets.data : undefined;
   return useMemo(
-    () => ({ reads: directReads(queryClient, client, config, marketData), indexer: indexerClient }),
-    [queryClient, client, config, marketData],
+    () => ({ reads: directReads(queryClient, client, config), indexer: indexerClient }),
+    [queryClient, client, config],
   );
 }
 

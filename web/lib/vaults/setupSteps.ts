@@ -71,7 +71,7 @@ export type SetupFacts = {
    *  creationGas). */
   bigBlock?: boolean;
   /** The creator's wallet is set to big blocks on HyperEVM (eth_usingBigBlocks); undefined when not read (another
-   *  wallet's vault, the devnet). */
+   *  wallet's vault). */
   bigBlocksOn?: boolean;
   /** Only before the vault exists: the draft's `listMarkets` calls after the creation (lib/create/draftPlan). */
   batches?: number;
@@ -139,15 +139,12 @@ type FactReads = {
   strict: boolean;
   activated: boolean;
   hasAgent: boolean;
-  /** The devnet with its simulated HyperCore: the key is read from the LocalCore contract. */
-  local: boolean;
   /** The site has a referral code to check. */
   referralOn: boolean;
   /** The connected wallet is the leader: its big-blocks setting is read. */
   leaderHere: boolean;
   settled: {
     account: boolean;
-    localAgent: boolean;
     liveAgents: boolean;
     referral: boolean;
     bigBlocks: boolean;
@@ -162,7 +159,7 @@ export function readinessPending(facts: FactReads): boolean {
   if (!facts.activated && !facts.settled.account) return true;
   if (facts.strict && facts.settled.draft === false) return true;
   if (!facts.strict) {
-    if (facts.hasAgent && !(facts.local ? facts.settled.localAgent : facts.settled.liveAgents)) return true;
+    if (facts.hasAgent && !facts.settled.liveAgents) return true;
     if (facts.referralOn && !facts.settled.referral) return true;
   }
   if (facts.leaderHere && !facts.settled.bigBlocks) return true;

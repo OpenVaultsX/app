@@ -8,14 +8,12 @@
  * blocks it. No imports: Node runs this file as it is (scripts/build-pages.mjs, next.config.ts).
  */
 
-type CspNetwork = 'mainnet' | 'testnet' | 'local';
+type CspNetwork = 'mainnet' | 'testnet';
 
 type CspOptions = {
   network: CspNetwork;
   /** NEXT_PUBLIC_INDEXER_URL; empty when the indexer is off. */
   indexerUrl?: string;
-  /** NEXT_PUBLIC_LOCAL_RPC_URL (network local): the devnet's JSON-RPC, on the hosted demo the site's own /rpc. */
-  localRpcUrl?: string;
   /** The request's nonce (server build): Next puts it on its inline scripts. */
   nonce?: string;
   /** `sha256-…` of a static page's inline scripts (static export, where no nonce exists). */
@@ -26,14 +24,14 @@ type CspOptions = {
   dev?: boolean;
 };
 
-/** Hyperliquid API hosts (@nktkas/hyperliquid HttpTransport/WebSocketTransport defaults). The devnet reads mainnet. */
-const HYPERLIQUID_API: Record<'mainnet' | 'testnet', string> = {
+/** Hyperliquid API hosts (@nktkas/hyperliquid HttpTransport/WebSocketTransport defaults). */
+const HYPERLIQUID_API: Record<CspNetwork, string> = {
   mainnet: 'api.hyperliquid.xyz',
   testnet: 'api.hyperliquid-testnet.xyz',
 };
 
 /** HyperEVM JSON-RPC origins, as lib/config/network.ts defines the chains (csp.test.ts keeps them equal). */
-export const HYPEREVM_RPC: Record<'mainnet' | 'testnet', string> = {
+export const HYPEREVM_RPC: Record<CspNetwork, string> = {
   mainnet: 'https://rpc.hyperliquid.xyz',
   testnet: 'https://rpc.hyperliquid-testnet.xyz',
 };
@@ -41,10 +39,8 @@ export const HYPEREVM_RPC: Record<'mainnet' | 'testnet', string> = {
 /** Hyperliquid's public vault stats file (lib/hooks/useHyperliquidVaults.ts). */
 export const STATS_ORIGIN = 'https://stats-data.hyperliquid.xyz';
 
-const DEFAULT_LOCAL_RPC = 'http://127.0.0.1:8545';
-
 function networkOf(value: string | undefined): CspNetwork {
-  return value === 'testnet' || value === 'local' ? value : 'mainnet';
+  return value === 'testnet' ? value : 'mainnet';
 }
 
 /** `scheme://host[:port]` of a URL, or null when it is not absolute. */
@@ -61,15 +57,10 @@ export function originOf(url: string | undefined): string | null {
 /** Where fetch, XHR, WebSocket and EventSource may go. */
 export function connectSources(options: CspOptions): string[] {
   const sources = new Set<string>(["'self'"]);
-  const api = HYPERLIQUID_API[options.network === 'testnet' ? 'testnet' : 'mainnet'];
+  const api = HYPERLIQUID_API[options.network];
   sources.add(`https://${api}`);
   sources.add(`wss://${api}`);
-  if (options.network === 'local') {
-    const rpc = originOf(options.localRpcUrl) ?? DEFAULT_LOCAL_RPC;
-    sources.add(rpc);
-  } else {
-    sources.add(HYPEREVM_RPC[options.network]);
-  }
+  sources.add(HYPEREVM_RPC[options.network]);
   sources.add(STATS_ORIGIN);
   const indexer = originOf(options.indexerUrl);
   if (indexer) {
@@ -113,8 +104,8 @@ export function contentSecurityPolicy(options: CspOptions): string {
 export type Header = { key: string; value: string };
 
 /**
- * The fixed headers of every response (next.config.ts). Strict-Transport-Security is set by nginx, which terminates
- * TLS (deploy/nginx/site.https.conf.template): `next start` itself answers over plain HTTP behind it.
+ * The fixed headers of every response (next.config.ts). Strict-Transport-Security is set by the proxy that terminates
+ * TLS in front of the server: `next start` itself answers over plain HTTP behind it.
  */
 export function securityHeaders(): Header[] {
   return [
@@ -132,7 +123,6 @@ export function cspOptionsFromEnv(env: Record<string, string | undefined>): CspO
   return {
     network: networkOf(env.NEXT_PUBLIC_NETWORK),
     indexerUrl: env.NEXT_PUBLIC_INDEXER_URL,
-    localRpcUrl: env.NEXT_PUBLIC_LOCAL_RPC_URL,
     dev: env.NODE_ENV === 'development',
   };
 }

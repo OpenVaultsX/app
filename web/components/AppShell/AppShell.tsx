@@ -10,7 +10,6 @@ import { useAccount } from 'wagmi';
 import { productFonts } from '@/app/fonts';
 import BrandMark from '@/components/BrandMark/BrandMark';
 import ConnectButton from '@/components/ConnectButton/ConnectButton';
-import FaucetButton from '@/components/FaucetButton/FaucetButton';
 import MaintenanceBar from '@/components/MaintenanceBar/MaintenanceBar';
 import NoticeBar from '@/components/NoticeBar/NoticeBar';
 import Sparkline from '@/components/Sparkline/Sparkline';
@@ -153,8 +152,6 @@ const Shell: React.FC<Props> = ({ title, parent, middle, prerendered = false, wi
             <b>{title}</b>
           </div>
           <span className={styles.spacer} />
-          {/* The devnet's test USDC (nothing elsewhere). */}
-          <FaucetButton />
           <ConnectButton />
         </header>
         <SyncBar />

@@ -1,4 +1,4 @@
-/** The vault's HyperCore account as the UI shows it, whether read from the Hyperliquid API or the local devnet. */
+/** The vault's HyperCore account as the UI shows it, read from the Hyperliquid API. */
 export type CorePositionView = {
   /** Hyperliquid's coin key: "BTC" on the main dex, "xyz:XYZ100" on a HIP-3 dex. */
   coin: string;
@@ -29,7 +29,7 @@ export type CoreOrderView = {
   /** Size when placed, before partial fills. */
   origSz: string;
   reduceOnly: boolean;
-  /** Placement time in ms; null where unknown (the devnet does not keep it). */
+  /** Placement time in ms; null where unknown. */
   timestamp: number | null;
   /** Trigger condition of a stop or take-profit order, as Hyperliquid writes it; null for plain limits. */
   trigger: string | null;
@@ -67,9 +67,9 @@ export type CoreAccountView = {
   /** Positions and resting orders of every dex read, main dex first. */
   positions: CorePositionView[];
   openOrders: CoreOrderView[];
-  /** Each perp dex read on its own (Hyperliquid only; absent on the devnet). */
+  /** Each perp dex read on its own (absent where not read). */
   dexes?: PerDexView[];
   /** Spot balances: the token's index (what OpenVault.lists' tracked spots name), the balance in whole tokens, and
-   *  `entryNtl`, Hyperliquid's cost basis in USDC (null on the devnet, which does not keep one). */
+   *  `entryNtl`, Hyperliquid's cost basis in USDC (null where unknown). */
   spot: { coin: string; token: number; total: number; entryNtl: number | null }[];
 };

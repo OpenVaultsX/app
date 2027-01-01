@@ -225,7 +225,7 @@ export function quoteOrder(input: OrderInput): OrderQuote {
     const mark = position?.markPx || fill;
     const rate = 1 / (2 * (market.maxLeverage ?? 1));
     const others = account.positions.filter((p) => p.coin !== market.coin && !p.coin.includes(':'));
-    // Without Hyperliquid's figure (the devnet), each other position at half the initial margin of its leverage.
+    // Without Hyperliquid's figure, each other position at half the initial margin of its leverage.
     const otherMaintenance =
       account.maintenanceMargin != null
         ? Math.max(0, account.maintenanceMargin - rate * heldAbs * mark)

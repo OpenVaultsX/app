@@ -5,7 +5,7 @@ import { useQuery } from '@tanstack/react-query';
 import type { Address } from 'viem';
 import { useReadContract, useReadContracts } from 'wagmi';
 
-import { chain, deployment, isLocal } from '@/lib/config/network';
+import { chain, deployment } from '@/lib/config/network';
 import { OpenVault, VaultFactory } from '@/lib/contracts';
 import { getInfoClient } from '@/lib/hyperliquid/clients';
 import { dexNames } from '@/lib/vaults/sources/account';
@@ -14,7 +14,6 @@ import { dexNames } from '@/lib/vaults/sources/account';
 export function usePerpDexs() {
   return useQuery({
     queryKey: ['perp-dexs'],
-    enabled: !isLocal,
     staleTime: 10 * 60_000,
     queryFn: () => getInfoClient().perpDexs(),
   });
@@ -46,7 +45,7 @@ export function useVaultLists(vault: Address | undefined) {
       })),
     [lists.data],
   );
-  const ready = !vault || isLocal || ((lists.isSuccess || lists.isError) && (perpDexs.isSuccess || perpDexs.isError));
+  const ready = !vault || ((lists.isSuccess || lists.isError) && (perpDexs.isSuccess || perpDexs.isError));
   return { trackedDexes: tracked, dexNames: names, trackedSpots: spots, ready, refetch: lists.refetch };
 }
 

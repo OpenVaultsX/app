@@ -5,7 +5,6 @@ import { useTranslations } from 'next-intl';
 import type { Address } from 'viem';
 
 import KeyHere from '@/components/KeyHere/KeyHere';
-import { isLocal } from '@/lib/config/network';
 import type { VaultDetails } from '@/lib/hooks/useVault';
 import { formatUsd, formatUsdValue } from '@/lib/utils/format';
 
@@ -17,8 +16,6 @@ type Props = {
   details: VaultDetails;
   isLeader: boolean;
   strict: boolean;
-  /** A local devnet API key is set. */
-  hasAgentKey: boolean;
   /** A Hyperliquid exchange client is ready. */
   hasExchange: boolean;
   strictBlocked: boolean;
@@ -43,7 +40,6 @@ const OrderNotices: React.FC<Props> = ({
   details,
   isLeader,
   strict,
-  hasAgentKey,
   hasExchange,
   strictBlocked,
   tooLarge,
@@ -73,10 +69,9 @@ const OrderNotices: React.FC<Props> = ({
           </button>
         </div>
       ) : null}
-      {isLeader && isLocal && !strict && !hasAgentKey ? <p className={styles.warning}>{t('noLocalKey')}</p> : null}
       {details.state.emergency ? <p className={styles.warning}>{t('emergencyBlocked')}</p> : null}
       {!isLeader ? <p className={styles.note}>{t('leaderOnly')}</p> : null}
-      {isLeader && !strict && !hasExchange && !isLocal && !details.state.emergency ? (
+      {isLeader && !strict && !hasExchange && !details.state.emergency ? (
         <KeyHere
           vault={vault}
           agent={details.state.agent}

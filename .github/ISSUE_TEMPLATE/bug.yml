@@ -7,7 +7,7 @@ body:
     attributes:
       label: Where
       options:
-        - Demo site (openvaultsx.github.io/app or openvaults.io)
+        - Site (openvaults.io or openvaultsx.github.io/app)
         - Contracts
         - Docs
     validations:

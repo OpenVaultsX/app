@@ -5,16 +5,11 @@ import type { Address } from 'viem';
 import { useConfig } from 'wagmi';
 import { readContract } from 'wagmi/actions';
 
-import { deployment, isLocal } from '@/lib/config/network';
-import { OpenVault, localCoreAbi } from '@/lib/contracts';
+import { OpenVault } from '@/lib/contracts';
 import { getInfoClient } from '@/lib/hyperliquid/clients';
 import type { VaultDetails } from '@/lib/hooks/useVault';
 import { TradingMode } from '@/lib/types/vault';
-import { usdcToNumber } from '@/lib/utils/format';
 import { outsideFunds, outsideTotal, type OutsideInput, type OutsideItem } from '@/lib/vaults/outside';
-
-/** HLP, the one Hyperliquid vault the local devnet simulates. */
-const LOCAL_HLP: Address = '0xdfc24b077bc1425AD1DEA75bCB6f8158E10Df303';
 
 /**
  * Money on a strict vault's Hyperliquid account that the share price does not count, from the Hyperliquid API. An API
@@ -41,37 +36,7 @@ export function useOutsideFunds(vault: Address, details: VaultDetails | null) {
         trackedTokens: spots.map((spot) => Number(spot.token)),
         now: Math.floor(Date.now() / 1000),
       };
-      return outsideFunds({ ...base, ...(isLocal ? await readLocal(vault) : await readLive(vault)) });
-
-      async function readLocal(user: Address) {
-        // The simulator only has HLP among these places.
-        const core = deployment?.localCore;
-        const [equity, lockedUntil] = core
-          ? await Promise.all([
-              readContract(config, {
-                address: core,
-                abi: localCoreAbi,
-                functionName: 'vaultEquity',
-                args: [user, LOCAL_HLP],
-              }),
-              readContract(config, {
-                address: core,
-                abi: localCoreAbi,
-                functionName: 'vaultLockedUntil',
-                args: [user, LOCAL_HLP],
-              }),
-            ])
-          : [0n, 0n];
-        return {
-          subAccounts: [],
-          vaultEquities: [{ vault: LOCAL_HLP, equity: usdcToNumber(equity), lockedUntil: Number(lockedUntil) * 1000 }],
-          staking: null,
-          lendingUsdc: 0,
-          dexes: [],
-          accountMode: null,
-          tokens: [],
-        };
-      }
+      return outsideFunds({ ...base, ...(await readLive(vault)) });
     },
   });
   const items = query.data ?? [];

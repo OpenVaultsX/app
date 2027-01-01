@@ -25,39 +25,21 @@ export const hyperEvmTestnet = defineChain({
   testnet: true,
 });
 
-/** Local anvil devnet with a simulated HyperCore (scripts/devnet.sh). Uses mainnet constants and market data. */
-export const localDevnet = defineChain({
-  id: 31337,
-  name: 'Local devnet',
-  nativeCurrency: { name: 'HYPE', symbol: 'HYPE', decimals: 18 },
-  // On the hosted demo the devnet sits behind the site's /rpc proxy.
-  rpcUrls: { default: { http: [process.env.NEXT_PUBLIC_LOCAL_RPC_URL || 'http://127.0.0.1:8545'] } },
-  // scripts/devnet.sh copies Multicall3 to the same address as on HyperEVM.
-  contracts: { multicall3: { address: '0xcA11bde05977b3631167028862bE2a173976CA11' } },
-  testnet: true,
-});
+export type Network = 'mainnet' | 'testnet';
 
-export type Network = 'mainnet' | 'testnet' | 'local';
-
-/** USDC on HyperEVM (Circle native), as in hyper-evm-lib HLConstants. The devnet uses the mainnet address. */
+/** USDC on HyperEVM (Circle native), as in hyper-evm-lib HLConstants. */
 const USDC: Record<Network, Address> = {
   mainnet: '0xb88339CB7199b77E23DB6E890353E22632Ba630f',
   testnet: '0x2B3370eE501B4a559b57D449569354196457D8Ab',
-  local: '0xb88339CB7199b77E23DB6E890353E22632Ba630f',
 };
 
-const CHAINS = { mainnet: hyperEvmMainnet, testnet: hyperEvmTestnet, local: localDevnet } as const;
+const CHAINS = { mainnet: hyperEvmMainnet, testnet: hyperEvmTestnet } as const;
 
-export const network: Network = (['mainnet', 'testnet', 'local'] as const).includes(
-  process.env.NEXT_PUBLIC_NETWORK as Network,
-)
-  ? (process.env.NEXT_PUBLIC_NETWORK as Network)
-  : 'mainnet';
-// Typed as any chain, not the union of the three: wagmi's types carry the chain through every hook and call, and a
+export const network: Network = process.env.NEXT_PUBLIC_NETWORK === 'testnet' ? 'testnet' : 'mainnet';
+// Typed as any chain, not the union of the two: wagmi's types carry the chain through every hook and call, and a
 // union of literal chains multiplies that work.
 export const chain: Chain = CHAINS[network];
-export const isLocal = network === 'local';
-/** Hyperliquid API network: the devnet reads mainnet market data. */
+/** Hyperliquid API network. */
 export const isTestnet = network === 'testnet';
 export const usdcAddress = USDC[network];
 export const deployment = deployments[chain.id];
@@ -108,11 +90,6 @@ export const explorerUrl = (kind: 'address' | 'tx', id: string): string | null =
 };
 /** Share holders that are not depositors: a FeeRouter (each platform's) holds the platform's part of performance fees. */
 export const feeHolders: readonly Address[] = [...new Set(factories.map((f) => f.feeRouter))];
-
-/** Perps the devnet simulates: scripts/devnet.sh writes them into the deployment. */
-export const LOCAL_MARKETS: readonly string[] = deployment?.localMarkets ?? ['BTC', 'ETH', 'SOL', 'HYPE'];
-/** Spot pairs (spot index, mainnet ids) the devnet simulates and the factory allows: scripts/devnet.sh. */
-export const LOCAL_SPOTS: readonly number[] = deployment?.localSpots ?? [];
 
 /**
  * Platform referral code (created on app.hyperliquid.xyz/referrals). The vault's API key applies it right after the

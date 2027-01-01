@@ -15,13 +15,13 @@ import type { Fill, FundingRow } from './model';
 export type DirectReads = {
   /** One of our vaults' event history and share-price samples (useVaultHistory's entry). */
   history(vault: Address): Promise<VaultHistory>;
-  /** The account's `portfolio` (useAccountPortfolio's entry); null where there is none (the devnet). */
+  /** The account's `portfolio` (useAccountPortfolio's entry); null where there is none. */
   portfolio(user: Address): Promise<readonly (readonly [string, PortfolioPeriod])[] | null>;
   /** A native vault's vaultDetails with its figures (useHyperliquidVault's entry). */
   hyperliquidVault(vault: Address): Promise<HyperliquidVault>;
   /** The HyperCore account at an address on the main dex (useCoreAccount's entry without HIP-3 dexes). */
   account(user: Address): Promise<CoreAccountView>;
-  /** The account's latest fills, newest first (useFills' entry: Hyperliquid's userFills, or the devnet's log). */
+  /** The account's latest fills, newest first (useFills' entry: Hyperliquid's userFills). */
   fills(vault: Address): Promise<Fill[]>;
   /** Funding payments since `fromMs` (info `userFunding`). */
   funding(user: Address, fromMs: number): Promise<FundingRow[]>;

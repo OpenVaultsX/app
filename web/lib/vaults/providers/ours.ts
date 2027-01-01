@@ -28,7 +28,7 @@ function sharePriceLine(input: Pick<OurDetailInput, 'samples' | 'sharePriceNow' 
  * The chart of one of our vaults. PnL, account value and return come from the vault's HyperCore account `portfolio`
  * (perp windows: the plain ones would count the HYPE kept for gas), exactly as Hyperliquid's vault page charts its own
  * vaults; the contract has no trading data for API vaults at all. The share price, read from the contract, is the
- * fourth line for depositors. Without a portfolio (the devnet) everything comes from share-price samples.
+ * fourth line for depositors. Without a portfolio everything comes from share-price samples.
  */
 function ourSeries(input: OurDetailInput): DetailSeries {
   const price = sharePriceLine(input);

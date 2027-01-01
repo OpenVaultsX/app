@@ -3,8 +3,7 @@
 // repository's name. The 404 page runs public/redirect.js, which sends /vault/<address>(/trade|/welcome|/studio|/created)
 // and /hyperliquid/<address> to the page prebuilt for them (components/RouteAddress).
 //
-//   NEXT_PUBLIC_BASE_PATH=/app NEXT_PUBLIC_NETWORK=local NEXT_PUBLIC_LOCAL_RPC_URL=<chain's JSON-RPC> \
-//     node scripts/build-pages.mjs
+//   NEXT_PUBLIC_BASE_PATH=/app NEXT_PUBLIC_NETWORK=testnet node scripts/build-pages.mjs
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
@@ -21,7 +20,7 @@ const env = {
   STATIC_EXPORT: '1',
   NEXT_PUBLIC_STATIC_EXPORT: '1',
   NEXT_PUBLIC_BASE_PATH: base,
-  NEXT_PUBLIC_NETWORK: process.env.NEXT_PUBLIC_NETWORK ?? 'local',
+  NEXT_PUBLIC_NETWORK: process.env.NEXT_PUBLIC_NETWORK ?? 'mainnet',
 };
 
 const { status } = spawnSync('npx', ['next', 'build'], { cwd: web, env, stdio: 'inherit' });
