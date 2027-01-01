@@ -5,7 +5,7 @@ import { useTranslations } from 'next-intl';
 
 import Steps from '@/ui/Steps/Steps';
 
-import { confirmationLines, type Confirmation } from './useConfirmations';
+import { confirmationLines, type Confirmation } from '@/lib/create/confirmations';
 
 type Props = {
   steps: readonly Confirmation[];

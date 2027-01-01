@@ -23,7 +23,7 @@ import Button from '@/ui/Button/Button';
 import Confirmations from './Confirmations';
 import Hero from './Hero';
 import type { Cost, Part } from './Settings';
-import { confirmationLines, planOf, type Confirmation } from './useConfirmations';
+import { confirmationLines, planOf, type Confirmation } from '@/lib/create/confirmations';
 import { percent, usdcAmount } from './useDraftText';
 import styles from './CreateVaultForm.module.scss';
 import review from './Review.module.scss';

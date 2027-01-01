@@ -12,8 +12,8 @@ import Button from '@/ui/Button/Button';
 
 import Confirmations from './Confirmations';
 import Hero from './Hero';
-import { CONFIRMATIONS, confirmationLines, linesBefore, type Confirmation } from './useConfirmations';
-import type { Halt, Making } from './useCreateVault';
+import { CONFIRMATIONS, confirmationLines, linesBefore, type Confirmation } from '@/lib/create/confirmations';
+import type { Halt, Making } from '@/lib/create/createFlow';
 import styles from './Review.module.scss';
 
 type Props = {
