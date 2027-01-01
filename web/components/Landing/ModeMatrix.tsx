@@ -49,7 +49,7 @@ const ModeMatrix: React.FC = () => {
 
   return (
     <div className={styles.panel}>
-      <div className={clsx(styles.panelBody, styles.scroll)}>
+      <div className={clsx(styles.panelBody, styles.fit)}>
         <table className={styles.matrix}>
           <thead>
             <tr>

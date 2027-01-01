@@ -476,8 +476,14 @@ a.liveTag:hover {
   }
 }
 
-.scroll {
-  overflow-x: auto;
+// Vault tables fit their box: the box is a size container, and as it narrows a table folds its secondary columns
+// into the cells that stay (the mode tags under the name, the 30d return under the share price), then tightens. The
+// name column takes what is left and cuts a long name with an ellipsis, so a table never scrolls sideways. Each step is
+// the narrowest box that still holds the columns shown before it with their widest values (TVL "$999.9K", 30d
+// "−100.0%", share price "$1.0234", DD "−100.0%": 7 mono figures, 63px at 15px; headers 13px mono, "Share price" and
+// "Max DD, 30d" 86px; the tags PUBLIC + STOPPED 136px) and at least 120px of name.
+.fit {
+  container-type: inline-size;
 }
 
 .table {
@@ -518,13 +524,110 @@ a.liveTag:hover {
     color: $faint;
   }
 
-  @include mixins.mobile {
+  td small.up {
+    color: variables.$positive;
+  }
+
+  td small.down {
+    color: variables.$negative;
+  }
+
+  .sub {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 2px variables.$space1;
+
+    // The gap spaces the folded tags.
+    .tag {
+      margin: 0;
+    }
+  }
+
+  .foldMode,
+  .foldMonth {
+    display: none;
+  }
+}
+
+// The name column: everything the other columns leave, never wider.
+.vaultCell {
+  width: 100%;
+  max-width: 0;
+  overflow: hidden;
+}
+
+.addr {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+// $mode: below it the Mode column folds under the name. $drawdown: below it Max DD goes (the factsheet has it).
+// $month: below it 30d folds under the share price and the cells tighten to 10px. $tight: below it the headers may
+// wrap ("Share price" on two lines). $bare: below it the row ink goes.
+@mixin fitSteps($mode, $month, $tight, $drawdown: null, $bare: null) {
+  @container (width < #{$mode}) {
+    .colMode {
+      display: none;
+    }
+
+    .foldMode {
+      display: contents;
+    }
+  }
+
+  @if $drawdown {
+    @container (width < #{$drawdown}) {
+      .colDrawdown {
+        display: none;
+      }
+    }
+  }
+
+  @container (width < #{$month}) {
+    .colMonth {
+      display: none;
+    }
+
+    .foldMonth {
+      display: block;
+    }
+
     th,
     td {
       padding-left: 10px;
       padding-right: 10px;
     }
   }
+
+  @container (width < #{$tight}) {
+    th {
+      white-space: normal;
+    }
+  }
+
+  @if $bare {
+    @container (width < #{$bare}) {
+      .ink {
+        display: none;
+      }
+    }
+  }
+}
+
+// Hero: Vault, Mode, TVL, 30d, Share price. What the columns other than the name take at each step, and the name
+// left at the step's lower edge: all 488px (132px at 620px); no Mode 324px (126px at 450px); 30d folded 209px (121px
+// at 330px); headers wrapping 186px (96px in the 282px box of a 320px phone).
+.heroTable {
+  @include fitSteps($mode: 620px, $month: 450px, $tight: 330px);
+}
+
+// Section 07: Vault with its ink, Mode, TVL, 30d, Max DD, Share price. All 634px (126px at 760px); no Mode 470px
+// (130px at 600px); no Max DD 356px (124px at 480px); 30d folded 241px (121px at 362px); headers wrapping 218px
+// (102px at 320px); no ink 186px (96px at 282px).
+.listTable {
+  @include fitSteps($mode: 760px, $drawdown: 600px, $month: 480px, $tight: 362px, $bare: 320px);
 }
 
 .table .num,
@@ -535,6 +638,9 @@ a.liveTag:hover {
 }
 
 .name {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
   font-weight: variables.$weightMedium;
   text-decoration: none;
 }
@@ -577,14 +683,14 @@ a.liveTag:hover {
 
   b {
     display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
     font-weight: variables.$weightMedium;
   }
+}
 
-  small {
-    display: flex;
-    align-items: center;
-    gap: variables.$space1;
-  }
+.vaultText {
+  min-width: 0;
 }
 
 .ink {
@@ -623,21 +729,6 @@ a.liveTag:hover {
 .tagStopped {
   background: var(--landing-negative-wash);
   color: variables.$negative;
-}
-
-.wideOnly {
-  @include mixins.mobile {
-    display: none;
-  }
-}
-
-.narrowOnly {
-  display: none;
-
-  @include mixins.mobile {
-    display: inline-block;
-    padding: 0 4px;
-  }
 }
 
 // Sections: a statement on the left, the product's panel on the right
@@ -867,22 +958,42 @@ a.liveTag:hover {
     border-radius: var(--radius-tiny);
   }
 
-  @include mixins.mobile {
+  // By the panel's own width (.fit): at full size the widest row needs 438px ("The leader tries to", "Impossible"
+  // with its mark, "No list: any market" on one line). Below 460px the cells wrap, the marks go and the cells tighten
+  // to 6px: 258px ("Withdraw", "Impossible" twice). Below 270px the cells take 4px and a size down: 233px, which the
+  // 246px panel of a 320px phone holds.
+  @container (width < 460px) {
     th,
     td {
       padding: 10px 6px;
+    }
+
+    thead th,
+    td {
+      white-space: normal;
     }
 
     tbody th {
       width: auto;
     }
 
-    td {
-      white-space: normal;
-    }
-
     td i {
       display: none;
+    }
+  }
+
+  @container (width < 270px) {
+    th,
+    td {
+      padding: 10px variables.$space1;
+    }
+
+    tbody th {
+      font-size: variables.$textSizeXS;
+    }
+
+    td {
+      font-size: variables.$textSize2XS;
     }
   }
 }

@@ -33,6 +33,29 @@ function useOpen() {
 const tone = (value: number | null | undefined) =>
   value === null || value === undefined ? undefined : value >= 0 ? styles.up : styles.down;
 
+/**
+ * The line under a vault's name: its leader, and its mode tags once the table is too narrow for the Mode column
+ * (Landing.module.scss, "Vault tables fit their box").
+ */
+const Sub: React.FC<{ vault: VaultStats }> = ({ vault }) => (
+  <small className={styles.sub}>
+    <span className={styles.addr}>{shortAddress(vault.leader)}</span>
+    <span className={styles.foldMode}>
+      <ModeTag vault={vault} />
+    </span>
+  </small>
+);
+
+/** The 30-day return as its own column, while the table is wide enough for it. */
+const MonthCell: React.FC<{ month: number | null }> = ({ month }) => (
+  <td className={clsx(styles.num, styles.colMonth, tone(month))}>{formatSignedFraction(month, 1)}</td>
+);
+
+/** The same return under the share price, once the 30d column has folded. */
+const MonthFold: React.FC<{ month: number | null }> = ({ month }) => (
+  <small className={clsx(styles.foldMonth, tone(month))}>{formatSignedFraction(month, 1)}</small>
+);
+
 /** What shows instead of rows: loading, no factory on this network, or no vault yet. */
 const Empty: React.FC<{ loading: boolean; deployed: boolean; columns: number }> = ({ loading, deployed, columns }) => {
   const t = useTranslations('Landing');
@@ -68,14 +91,14 @@ export const HeroTable: React.FC<Props & { total: number }> = ({ vaults, loading
         <span className={styles.spacer} />
         <Link href="/app">{t('table.all', { count: total })}</Link>
       </header>
-      <div className={styles.scroll}>
-        <table className={styles.table}>
+      <div className={styles.fit}>
+        <table className={clsx(styles.table, styles.heroTable)}>
           <thead>
             <tr>
               <th scope="col">{t('table.vault')}</th>
               <th
                 scope="col"
-                className={styles.wideOnly}
+                className={styles.colMode}
               >
                 {t('table.mode')}
               </th>
@@ -87,7 +110,7 @@ export const HeroTable: React.FC<Props & { total: number }> = ({ vaults, loading
               </th>
               <th
                 scope="col"
-                className={styles.num}
+                className={clsx(styles.num, styles.colMonth)}
               >
                 {t('table.month')}
               </th>
@@ -112,21 +135,23 @@ export const HeroTable: React.FC<Props & { total: number }> = ({ vaults, loading
                   key={vault.address}
                   onClick={(event) => open(event, vault.address)}
                 >
-                  <td>
+                  <td className={styles.vaultCell}>
                     <Link
                       href={`/vault/${vault.address}`}
                       className={styles.name}
                     >
                       {vault.name}
                     </Link>
-                    <small>{shortAddress(vault.leader)}</small>
+                    <Sub vault={vault} />
                   </td>
-                  <td className={styles.wideOnly}>
+                  <td className={styles.colMode}>
                     <ModeTag vault={vault} />
                   </td>
                   <td className={styles.num}>{formatCompactUsd(vault.tvl)}</td>
-                  <td className={clsx(styles.num, tone(vault.month))}>{formatSignedFraction(vault.month, 1)}</td>
-                  <PriceCell price={vault.sharePrice} />
+                  <MonthCell month={vault.month} />
+                  <PriceCell price={vault.sharePrice}>
+                    <MonthFold month={vault.month} />
+                  </PriceCell>
                 </tr>
               ))
             )}
@@ -145,14 +170,14 @@ export const VaultTable: React.FC<Props> = ({ vaults, loading, deployed }) => {
   const t = useTranslations('Landing');
   const open = useOpen();
   return (
-    <div className={styles.scroll}>
-      <table className={styles.table}>
+    <div className={styles.fit}>
+      <table className={clsx(styles.table, styles.listTable)}>
         <thead>
           <tr>
             <th scope="col">{t('table.vault')}</th>
             <th
               scope="col"
-              className={styles.wideOnly}
+              className={styles.colMode}
             >
               {t('table.mode')}
             </th>
@@ -164,19 +189,19 @@ export const VaultTable: React.FC<Props> = ({ vaults, loading, deployed }) => {
             </th>
             <th
               scope="col"
-              className={styles.num}
+              className={clsx(styles.num, styles.colMonth)}
             >
               {t('table.month')}
             </th>
             <th
               scope="col"
-              className={clsx(styles.num, styles.wideOnly)}
+              className={clsx(styles.num, styles.colDrawdown)}
             >
               {t('table.drawdown')}
             </th>
             <th
               scope="col"
-              className={clsx(styles.num, styles.wideOnly)}
+              className={styles.num}
             >
               {t('table.price')}
             </th>
@@ -195,7 +220,7 @@ export const VaultTable: React.FC<Props> = ({ vaults, loading, deployed }) => {
                 key={vault.address}
                 onClick={(event) => open(event, vault.address)}
               >
-                <td>
+                <td className={styles.vaultCell}>
                   <Link
                     href={`/vault/${vault.address}`}
                     className={styles.vaultName}
@@ -207,30 +232,23 @@ export const VaultTable: React.FC<Props> = ({ vaults, loading, deployed }) => {
                         tones={ROW_INK}
                       />
                     </span>
-                    <span>
+                    <span className={styles.vaultText}>
                       <b>{vault.name}</b>
-                      <small>
-                        {shortAddress(vault.leader)}
-                        <ModeTag
-                          vault={vault}
-                          className={styles.narrowOnly}
-                        />
-                      </small>
+                      <Sub vault={vault} />
                     </span>
                   </Link>
                 </td>
-                <td className={styles.wideOnly}>
+                <td className={styles.colMode}>
                   <ModeTag vault={vault} />
                 </td>
                 <td className={styles.num}>{formatCompactUsd(vault.tvl)}</td>
-                <td className={clsx(styles.num, tone(vault.month))}>{formatSignedFraction(vault.month, 1)}</td>
-                <td className={clsx(styles.num, styles.wideOnly)}>
+                <MonthCell month={vault.month} />
+                <td className={clsx(styles.num, styles.colDrawdown)}>
                   {vault.monthDrawdown == null ? '—' : `−${formatFraction(vault.monthDrawdown)}`}
                 </td>
-                <PriceCell
-                  price={vault.sharePrice}
-                  className={styles.wideOnly}
-                />
+                <PriceCell price={vault.sharePrice}>
+                  <MonthFold month={vault.month} />
+                </PriceCell>
               </tr>
             ))
           )}
