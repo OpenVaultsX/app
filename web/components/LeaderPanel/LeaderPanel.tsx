@@ -1,14 +1,12 @@
 'use client';
 
-import React, { useState } from 'react';
+import React from 'react';
 import { useTranslations } from 'next-intl';
 import type { Address } from 'viem';
 
-import { useCoreAccount } from '@/lib/hooks/useCoreAccount';
 import type { VaultDetails } from '@/lib/hooks/useVault';
-import { useVaultActions } from '@/lib/hooks/useVaultActions';
 import { TradingMode } from '@/lib/types/vault';
-import { formatUsd, formatUsdValue, parseAmount, USDC_DECIMALS } from '@/lib/utils/format';
+import { formatUsd, formatUsdValue } from '@/lib/utils/format';
 import { GAS_TOPUP_HYPE } from '@/lib/vaults/leader';
 import Button from '@/ui/Button/Button';
 import Card from '@/ui/Card/Card';
@@ -16,6 +14,7 @@ import Confirm from '@/ui/Confirm/Confirm';
 import Input from '@/ui/Input/Input';
 
 import styles from './LeaderPanel.module.scss';
+import { useLeaderPanel } from './useLeaderPanel';
 
 type Props = { vault: Address; details: VaultDetails };
 
@@ -28,18 +27,8 @@ type Props = { vault: Address; details: VaultDetails };
  */
 const LeaderPanel: React.FC<Props> = ({ vault, details }) => {
   const t = useTranslations('LeaderPanel');
-  const actions = useVaultActions(vault);
-  const core = useCoreAccount(vault);
+  const vm = useLeaderPanel({ vault, details });
   const { state } = details;
-  const [backAmount, setBackAmount] = useState('');
-  const [spotAmount, setSpotAmount] = useState('');
-  const [gasAmount, setGasAmount] = useState('');
-
-  const backValue = parseAmount(backAmount, USDC_DECIMALS);
-  const spotValue = parseAmount(spotAmount, USDC_DECIMALS);
-  const gasValue = parseAmount(gasAmount, 18);
-  const locked = actions.pending || state.emergency || !state.activated;
-  const spotUsdc = core.data?.spot.find((b) => b.coin === 'USDC')?.total;
 
   return (
     <Card title={t('title')}>
@@ -47,8 +36,8 @@ const LeaderPanel: React.FC<Props> = ({ vault, details }) => {
         <div className={styles.block}>
           <p className={styles.note}>{t('activateNote')}</p>
           <Button
-            loading={actions.pending}
-            onClick={() => actions.activate()}
+            loading={vm.pending}
+            onClick={vm.activate}
           >
             {t('activate')}
           </Button>
@@ -62,9 +51,9 @@ const LeaderPanel: React.FC<Props> = ({ vault, details }) => {
             <tr>
               <th>{t('onCore')}</th>
               <td>
-                {core.data ? formatUsdValue(core.data.accountValue) : '—'}
+                {vm.account ? formatUsdValue(vm.account.accountValue) : '—'}
                 <small>
-                  {core.data ? t('onCoreFree', { free: formatUsdValue(core.data.withdrawable) }) : t('onCoreNote')}
+                  {vm.account ? t('onCoreFree', { free: formatUsdValue(vm.account.withdrawable) }) : t('onCoreNote')}
                 </small>
               </td>
               <td />
@@ -80,9 +69,9 @@ const LeaderPanel: React.FC<Props> = ({ vault, details }) => {
                   <Button
                     size="small"
                     theme="secondary"
-                    disabled={locked}
-                    loading={actions.pending}
-                    onClick={() => actions.deployToCore()}
+                    disabled={vm.locked}
+                    loading={vm.pending}
+                    onClick={vm.deployToCore}
                   >
                     {t('toCore')}
                   </Button>
@@ -104,8 +93,8 @@ const LeaderPanel: React.FC<Props> = ({ vault, details }) => {
               type="number"
               placeholder="0.00"
               suffix="USDC"
-              value={backAmount}
-              onChange={(event) => setBackAmount(event.target.value)}
+              value={vm.backAmount}
+              onChange={(event) => vm.setBackAmount(event.target.value)}
             />
             <Confirm
               title={t('confirm.toEvm.title')}
@@ -113,12 +102,12 @@ const LeaderPanel: React.FC<Props> = ({ vault, details }) => {
               confirmLabel={t('confirm.toEvm.ok')}
               cancelLabel={t('confirm.cancel')}
               tone="default"
-              onConfirm={() => actions.withdrawFromCore(backValue).then((ok) => ok && setBackAmount(''))}
+              onConfirm={vm.withdrawFromCore}
               trigger={(open) => (
                 <Button
                   theme="secondary"
-                  disabled={backValue === 0n || locked}
-                  loading={actions.pending}
+                  disabled={vm.backValue === 0n || vm.locked}
+                  loading={vm.pending}
                   onClick={open}
                 >
                   {t('toEvm')}
@@ -131,7 +120,7 @@ const LeaderPanel: React.FC<Props> = ({ vault, details }) => {
           <h3 className={styles.heading}>{t('spot')}</h3>
           <p className={styles.note}>
             {t('spotNote')}
-            {spotUsdc !== undefined ? ` ${t('spotNow', { amount: formatUsdValue(spotUsdc) })}` : null}
+            {vm.spotUsdc !== undefined ? ` ${t('spotNow', { amount: formatUsdValue(vm.spotUsdc) })}` : null}
           </p>
           <div className={styles.inline}>
             <Input
@@ -139,23 +128,23 @@ const LeaderPanel: React.FC<Props> = ({ vault, details }) => {
               type="number"
               placeholder="0.00"
               suffix="USDC"
-              value={spotAmount}
-              onChange={(event) => setSpotAmount(event.target.value)}
+              value={vm.spotAmount}
+              onChange={(event) => vm.setSpotAmount(event.target.value)}
             />
             <div className={styles.pair}>
               <Button
                 theme="secondary"
-                disabled={spotValue === 0n || locked}
-                loading={actions.pending}
-                onClick={() => actions.moveUsdc(spotValue, false).then((ok) => ok && setSpotAmount(''))}
+                disabled={vm.spotValue === 0n || vm.locked}
+                loading={vm.pending}
+                onClick={() => vm.moveUsdc(false)}
               >
                 {t('toSpot')}
               </Button>
               <Button
                 theme="secondary"
-                disabled={spotValue === 0n || locked}
-                loading={actions.pending}
-                onClick={() => actions.moveUsdc(spotValue, true).then((ok) => ok && setSpotAmount(''))}
+                disabled={vm.spotValue === 0n || vm.locked}
+                loading={vm.pending}
+                onClick={() => vm.moveUsdc(true)}
               >
                 {t('toPerp')}
               </Button>
@@ -171,20 +160,20 @@ const LeaderPanel: React.FC<Props> = ({ vault, details }) => {
               type="number"
               placeholder={String(GAS_TOPUP_HYPE)}
               suffix="HYPE"
-              value={gasAmount}
-              onChange={(event) => setGasAmount(event.target.value)}
+              value={vm.gasAmount}
+              onChange={(event) => vm.setGasAmount(event.target.value)}
             />
             <Confirm
-              title={t('confirm.fundGas.title', { amount: gasAmount })}
+              title={t('confirm.fundGas.title', { amount: vm.gasAmount })}
               points={t.raw('confirm.fundGas.points') as string[]}
               confirmLabel={t('confirm.fundGas.ok')}
               cancelLabel={t('confirm.cancel')}
-              onConfirm={() => actions.fundCoreGas(gasValue).then((ok) => ok && setGasAmount(''))}
+              onConfirm={vm.fundCoreGas}
               trigger={(open) => (
                 <Button
                   theme="secondary"
-                  disabled={gasValue === 0n || actions.pending}
-                  loading={actions.pending}
+                  disabled={vm.gasValue === 0n || vm.pending}
+                  loading={vm.pending}
                   onClick={open}
                 >
                   {t('fundGas')}
@@ -195,7 +184,7 @@ const LeaderPanel: React.FC<Props> = ({ vault, details }) => {
         </div>
       </details>
 
-      {actions.error ? <p className={styles.error}>{actions.error}</p> : null}
+      {vm.error ? <p className={styles.error}>{vm.error}</p> : null}
     </Card>
   );
 };
