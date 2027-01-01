@@ -2,13 +2,10 @@
 
 import React from 'react';
 import { useTranslations } from 'next-intl';
-import { formatEther, isAddress, zeroAddress, type Abi, type Address } from 'viem';
-import { useAccount } from 'wagmi';
+import { formatEther, isAddress, zeroAddress, type Address } from 'viem';
 
-import { vaultFactoryAbi } from '@/lib/contracts';
 import { factoryConstants as F } from '@/lib/contracts/generated/constants';
 import { TradingMode } from '@/lib/types/vault';
-import { sameAddress } from '@/lib/utils/address';
 import { formatBps, formatPpm, shortAddress } from '@/lib/utils/format';
 import Badge from '@/ui/Badge/Badge';
 import Button from '@/ui/Button/Button';
@@ -18,22 +15,15 @@ import AdminRow from './AdminRow';
 import FactoryLimits from './FactoryLimits';
 import OwnerBadge from './OwnerBadge';
 import PauseSwitch from './PauseSwitch';
-import { parseBuilder, parseHype, withBps, withPpm, type Limits, type Send } from './admin';
-import { useFactorySettings } from './useFactorySettings';
+import { parseBuilder, parseHype, withBps, withPpm, type Send } from './admin';
+import { useFactoryCard } from './useFactoryCard';
 
 import styles from './AdminPanel.module.scss';
 
 /** VaultFactory: vault creation and modes, platform fees, builder, fee router and the limits on vault terms. */
 const FactoryCard: React.FC<{ factory: Address; send: Send; pending: boolean }> = ({ factory, send, pending }) => {
   const t = useTranslations('Admin');
-  const { address: user } = useAccount();
-  const s = useFactorySettings(factory);
-  const isOwner = sameAddress(user, s.owner);
-
-  const factoryCall = (functionName: string, args: unknown[]) =>
-    send(factory, vaultFactoryAbi as Abi, functionName, args);
-  const setLimit = (key: keyof Limits, value: number | bigint | null) =>
-    value === null || !s.limits ? null : factoryCall('setLimits', [{ ...s.limits, [key]: value }]);
+  const { s, isOwner, factoryCall, setLimit } = useFactoryCard(factory, send);
 
   return (
     <Card

@@ -2,25 +2,14 @@
 
 import React from 'react';
 import { useTranslations } from 'next-intl';
-import { useReadContracts } from 'wagmi';
 import type { Address } from 'viem';
 
-import { AGENT_WITHDRAW_MARKETS } from '@/lib/config/constants';
-import { chain, deployment } from '@/lib/config/network';
-import { FeeRouter, OpenVault } from '@/lib/contracts';
-import { writeContract } from '@/lib/contracts/write';
-import { useCoreAccount } from '@/lib/hooks/useCoreAccount';
-import { useMarkets } from '@/lib/hooks/useMarkets';
-import { useTx } from '@/lib/hooks/useTx';
-import { useVaultList } from '@/lib/hooks/useVaults';
 import { formatShares, formatUsd } from '@/lib/utils/format';
-import { sharesValue } from '@/lib/vaults/math';
-import { closeMarketsFor } from '@/lib/vaults/quotes';
 import Button from '@/ui/Button/Button';
 import Confirm from '@/ui/Confirm/Confirm';
-import { useConfig } from 'wagmi';
 
 import styles from './AdminPanel.module.scss';
+import { usePlatformShares, useShareRow } from './usePlatformShares';
 
 /** One vault's platform shares with a redeem button (FeeRouter owner only). */
 const Row: React.FC<{ vault: Address; name: string; shares: bigint; price: bigint | null; canRedeem: boolean }> = ({
@@ -31,44 +20,24 @@ const Row: React.FC<{ vault: Address; name: string; shares: bigint; price: bigin
   canRedeem,
 }) => {
   const t = useTranslations('Admin');
-  const config = useConfig();
-  const tx = useTx();
-  const router = deployment?.feeRouter;
-  const value = price !== null ? sharesValue(shares, price) : null;
-  // An API vault's redemption lists the perps to close (the largest, sorted, at most the contract's cap); a public
-  // vault closes its own markets and ignores the list.
-  const core = useCoreAccount(vault);
-  const marketList = useMarkets();
-  const markets = closeMarketsFor(core.data, marketList.data ?? [], AGENT_WITHDRAW_MARKETS).markets;
+  const vm = useShareRow(vault, name, shares, price);
   return (
     <div className={styles.shareRow}>
       <span>{name}</span>
       <span className={styles.mono}>{formatShares(shares)}</span>
-      <span className={styles.mono}>{value !== null ? formatUsd(value) : '—'}</span>
-      {canRedeem && router ? (
+      <span className={styles.mono}>{vm.value !== null ? formatUsd(vm.value) : '—'}</span>
+      {canRedeem && vm.hasRouter ? (
         <Confirm
           title={t('redeemTitle', { name })}
           points={t.raw('redeemPoints') as string[]}
           confirmLabel={t('redeem')}
           cancelLabel={t('cancel')}
-          onConfirm={() =>
-            void tx.run(
-              () =>
-                writeContract(config, {
-                  address: router,
-                  abi: FeeRouter.redeemVaultShares,
-                  functionName: 'redeemVaultShares',
-                  args: [vault, shares, 0n, markets],
-                  chainId: chain.id,
-                }),
-              { title: t('redeemTitle', { name }) },
-            )
-          }
+          onConfirm={vm.redeem}
           trigger={(open) => (
             <Button
               size="small"
               theme="secondary"
-              loading={tx.pending}
+              loading={vm.pending}
               onClick={open}
             >
               {t('redeem')}
@@ -78,7 +47,7 @@ const Row: React.FC<{ vault: Address; name: string; shares: bigint; price: bigin
       ) : (
         <span />
       )}
-      {tx.error ? <span className={styles.rowError}>{tx.error}</span> : null}
+      {vm.error ? <span className={styles.rowError}>{vm.error}</span> : null}
     </div>
   );
 };
@@ -86,27 +55,7 @@ const Row: React.FC<{ vault: Address; name: string; shares: bigint; price: bigin
 /** The platform's performance-fee shares in every vault, their value, and redeeming them. */
 const PlatformShares: React.FC<{ isOwner: boolean }> = ({ isOwner }) => {
   const t = useTranslations('Admin');
-  const { vaults } = useVaultList();
-  const router = deployment?.feeRouter;
-  const balances = useReadContracts({
-    contracts: vaults.map(
-      (vault) =>
-        ({
-          address: vault.address,
-          abi: OpenVault.balanceOf,
-          functionName: 'balanceOf',
-          args: [router as Address],
-        }) as const,
-    ),
-    query: { enabled: Boolean(router) && vaults.length > 0, refetchInterval: 15_000 },
-  });
-  const rows = vaults
-    .map((vault, i) => ({ vault, shares: (balances.data?.[i]?.result as bigint | undefined) ?? 0n }))
-    .filter((row) => row.shares > 0n);
-  const total = rows.reduce(
-    (sum, row) => sum + (row.vault.sharePrice !== null ? sharesValue(row.shares, row.vault.sharePrice) : 0n),
-    0n,
-  );
+  const { rows, total } = usePlatformShares();
 
   return (
     <div className={styles.shares}>
