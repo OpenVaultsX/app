@@ -1,5 +1,5 @@
 import { pointAt, type Point } from './series.ts';
-import { MONTH, YEAR } from './thresholds.ts';
+import { DAY, MONTH, YEAR } from './thresholds.ts';
 
 /**
  * The one return over a window, for every kind of vault and both packages. The line it reads is time-weighted
@@ -49,6 +49,6 @@ export function apr(points: readonly Point[]): number | null {
   const last = points[points.length - 1];
   const start = pointAt(points, last.time - MONTH) ?? points[0];
   const span = last.time - start.time;
-  if (span < 86_400 || start.value <= 0) return null;
+  if (span < DAY || start.value <= 0) return null;
   return annualise(last.value / start.value - 1, span);
 }

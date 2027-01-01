@@ -2,6 +2,7 @@ import { parseEther } from 'viem';
 
 import allowlistRules from './allowlist-rules.json';
 import { vaultConstants } from '@/lib/contracts/generated/constants';
+import { DAY } from '@/lib/math/thresholds';
 
 /**
  * Every value the site hard-codes that changes what a user gets or signs. Contract constants come from the contract
@@ -42,7 +43,7 @@ export const MARKET_SLIPPAGE = 0.01;
 /** Strict mode trading key: how long it stays valid, in seconds (the platform's `maxTraderTtl` is at most 180 days,
  *  MAX_MAX_TRADER_TTL; a day less leaves room for the blocks between reading the chain's time and the transaction
  *  landing). Never past the vault's platform's own `maxTraderTtl` (lib/vaults/leader `traderTtl`). */
-export const TRADER_TTL_S = 179 * 86_400;
+export const TRADER_TTL_S = 179 * DAY;
 /** HYPE sent to the trading key with Enable trading and with each top-up. */
 export const TRADER_GAS_HYPE = parseEther('0.02');
 /** Gas of one strict order at most (OpenVault.placeOrder in the tests); a cancel costs less. */

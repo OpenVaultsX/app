@@ -1,6 +1,7 @@
 import type { Address } from 'viem';
 
 import { depositState } from '@/lib/math/deposits';
+import { DAY } from '@/lib/math/thresholds';
 import { avatarSrc } from '@/lib/types/profile';
 
 import { IndexerError, seconds } from '@/lib/indexer/client';
@@ -114,7 +115,7 @@ export function figuresOf(v: Vault): VaultFigures {
       : hl?.leaderCommission === null || hl?.leaderCommission === undefined
         ? null
         : Math.round(hl.leaderCommission * 10_000),
-    lockupSeconds: ov ? ov.lockupSeconds : hl ? (hl.relationship === 'parent' ? 4 : 1) * 86_400 : null,
+    lockupSeconds: ov ? ov.lockupSeconds : hl ? (hl.relationship === 'parent' ? 4 : 1) * DAY : null,
     markets: ov?.mode === 'strict' ? ov.markets : null,
     exposureCapBps: ov?.mode === 'strict' ? ov.maxExposureBps : null,
     pnlMonth: v.performance.pnl.month,

@@ -1,6 +1,7 @@
 import { formatEther } from 'viem';
 
 import * as site from '@/lib/config/constants';
+import { DAY, HOUR } from '@/lib/math/thresholds';
 import { NUMBER_LOCALE } from '@/lib/utils/format';
 import {
   accountConstants,
@@ -22,8 +23,8 @@ const RAW = new Set(['BPS', 'PRICE_SCALE', 'INITIAL_PRICE', 'DEAD_SHARES', 'USDC
 const DURATION = /(_DELAY|_WINDOW|_GRACE|_TTL|^MAX_LOCKUP)$/;
 
 const duration = (seconds: number) => {
-  if (seconds % 86_400 === 0) return `${seconds / 86_400} ${seconds === 86_400 ? 'day' : 'days'}`;
-  if (seconds % 3600 === 0) return `${seconds / 3600} h`;
+  if (seconds % DAY === 0) return `${seconds / DAY} ${seconds === DAY ? 'day' : 'days'}`;
+  if (seconds % HOUR === 0) return `${seconds / HOUR} h`;
   if (seconds % 60 === 0) return `${seconds / 60} min`;
   return `${seconds} s`;
 };

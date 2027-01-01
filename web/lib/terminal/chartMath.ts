@@ -28,17 +28,6 @@ export function intervalSeconds(interval: string): number {
   return Number(match[1]) * unit;
 }
 
-/** A span written short, two units at most: "45m", "3h 15m", "2d 4h", "0m" for nothing. */
-export function formatDuration(seconds: number): string {
-  const total = Math.round(Math.abs(seconds) / 60);
-  const days = Math.floor(total / 1440);
-  const hours = Math.floor((total % 1440) / 60);
-  const minutes = total % 60;
-  if (days) return hours ? `${days}d ${hours}h` : `${days}d`;
-  if (hours) return minutes ? `${hours}h ${minutes}m` : `${hours}h`;
-  return `${minutes}m`;
-}
-
 /** Decimals that show a price change clearly: more for small prices. */
 export function changeDecimals(price: number): number {
   return Math.abs(price) >= 100 ? 2 : Math.abs(price) >= 1 ? 4 : 6;

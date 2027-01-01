@@ -8,6 +8,7 @@ import { useAccount, useReadContract } from 'wagmi';
 import { vaultFactoryAbi, VaultFactory } from '@/lib/contracts';
 import { factoryConstants as F } from '@/lib/contracts/generated/constants';
 import { usePlatformTunables, type PlatformTunables } from '@/lib/hooks/usePlatformTunables';
+import { DAY } from '@/lib/math/thresholds';
 import { sameAddress } from '@/lib/utils/address';
 import { formatBps, formatDuration, formatUsd } from '@/lib/utils/format';
 import Card from '@/ui/Card/Card';
@@ -16,8 +17,6 @@ import AdminRow from './AdminRow';
 import OwnerBadge from './OwnerBadge';
 import { inRange, parseUsdc, toBps, toWhole, type Send } from './admin';
 import styles from './AdminPanel.module.scss';
-
-const DAY = 86_400;
 
 /**
  * VaultFactory.tunables(): the platform parameters every vault reads live, existing vaults included. The owner may

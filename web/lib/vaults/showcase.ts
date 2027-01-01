@@ -1,7 +1,7 @@
 import { maxDrawdown } from '@/lib/math/drawdown';
 import { returnOver } from '@/lib/math/returns';
 import { toPoints, type HistoryPoint } from '@/lib/math/series';
-import { MONTH } from '@/lib/math/thresholds';
+import { DAY, MONTH } from '@/lib/math/thresholds';
 import { usdcToNumber } from '@/lib/math/units';
 
 /**
@@ -52,7 +52,7 @@ export function showcaseNumbers(input: {
     drawdown: known && points.length ? maxDrawdown(toPoints(points)) : null,
     historyDays:
       input.points && input.points.length >= 2
-        ? (input.points[input.points.length - 1].time - input.points[0].time) / 86_400
+        ? (input.points[input.points.length - 1].time - input.points[0].time) / DAY
         : null,
   };
 }

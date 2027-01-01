@@ -1,11 +1,10 @@
 import { formatUnits, parseUnits } from 'viem';
 
-/** USDC on HyperEVM has 6 decimals. */
-export const USDC_DECIMALS = 6;
-/** Vault shares have 18 decimals. */
-export const SHARE_DECIMALS = 18;
-/** OpenVault.PRICE_SCALE: share price = USDC (6 dec) * 1e30 / shares (18 dec), i.e. USDC per share with 18 decimals. */
-export const PRICE_DECIMALS = 18;
+import { DAY, HOUR } from '@/lib/math/thresholds';
+import { PRICE_DECIMALS, SHARE_DECIMALS, USDC_DECIMALS } from '@/lib/math/units';
+
+/** Decimals of USDC, of vault shares and of share prices: one spelling in lib/math/units, shared with the indexer. */
+export { PRICE_DECIMALS, SHARE_DECIMALS, USDC_DECIMALS } from '@/lib/math/units';
 /** The site is in English: numbers as 1,234.56, dates day before month (12 Dec 2026). */
 export const NUMBER_LOCALE = 'en-US';
 export const DATE_LOCALE = 'en-GB';
@@ -91,9 +90,9 @@ export function formatSignedFraction(value: number | null, digits = 2): string {
 export function formatAge(seconds: number): string {
   const s = Math.max(0, Math.floor(seconds));
   if (s < 60) return `${s} s`;
-  if (s < 3600) return `${Math.floor(s / 60)} min`;
-  if (s < 86_400) return `${Math.floor(s / 3600)} h`;
-  return `${Math.floor(s / 86_400)} d`;
+  if (s < HOUR) return `${Math.floor(s / 60)} min`;
+  if (s < DAY) return `${Math.floor(s / HOUR)} h`;
+  return `${Math.floor(s / DAY)} d`;
 }
 
 /** An amount of a coin (a position's size, an order's size, a balance): up to `digits` decimals, grouped. Hyperliquid
@@ -174,9 +173,9 @@ export function formatDay(time: number): string {
 /** Seconds to a compact "1d 4h" / "3h 12m" / "45s" string; a zero second unit is left out ("180d", "2h"). */
 export function formatDuration(seconds: number): string {
   if (seconds <= 0) return '0s';
-  const d = Math.floor(seconds / 86400);
-  const h = Math.floor((seconds % 86400) / 3600);
-  const m = Math.floor((seconds % 3600) / 60);
+  const d = Math.floor(seconds / DAY);
+  const h = Math.floor((seconds % DAY) / HOUR);
+  const m = Math.floor((seconds % HOUR) / 60);
   if (d > 0) return h ? `${d}d ${h}h` : `${d}d`;
   if (h > 0) return m ? `${h}h ${m}m` : `${h}h`;
   if (m > 0) return `${m}m`;

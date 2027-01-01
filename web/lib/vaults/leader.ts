@@ -15,7 +15,7 @@ export const TRANSFER_GAS_HYPE = 200_000 * 0.1e-9;
  * The vault's gas HYPE drains only by funds requests (withdrawals, the leader's moves), so 50 is weeks for most
  * vaults and a day for a busy one.
  */
-import { GAS_LOW_HYPE, KEY_WARN_DAYS as KEY_EXPIRY_WARN_DAYS } from '@/lib/math/thresholds';
+import { DAY, GAS_LOW_HYPE, KEY_WARN_DAYS as KEY_EXPIRY_WARN_DAYS } from '@/lib/math/thresholds';
 
 export { GAS_LOW_HYPE, KEY_WARN_DAYS as KEY_EXPIRY_WARN_DAYS } from '@/lib/math/thresholds';
 
@@ -74,7 +74,7 @@ export function keyExpiry(
   if (!mine) return { status: 'missing' };
   if (mine.validUntil === null) return { status: 'live', expiresAt: null, daysLeft: null, soon: false };
   if (mine.validUntil <= nowMs) return { status: 'expired', expiresAt: mine.validUntil };
-  const daysLeft = Math.floor((mine.validUntil - nowMs) / 86_400_000);
+  const daysLeft = Math.floor((mine.validUntil - nowMs) / (DAY * 1000));
   return { status: 'live', expiresAt: mine.validUntil, daysLeft, soon: daysLeft < KEY_EXPIRY_WARN_DAYS };
 }
 
@@ -85,5 +85,5 @@ export function keyExpiry(
  */
 export function traderTtl(siteTtl: number, maxTraderTtl: number | undefined): number {
   if (maxTraderTtl === undefined) return siteTtl;
-  return Math.max(0, Math.min(siteTtl, maxTraderTtl - Math.min(86_400, Math.floor(maxTraderTtl / 2))));
+  return Math.max(0, Math.min(siteTtl, maxTraderTtl - Math.min(DAY, Math.floor(maxTraderTtl / 2))));
 }
