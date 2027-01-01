@@ -12,7 +12,8 @@ import {VaultTestBase} from "../utils/VaultTestBase.sol";
 ///         code. Written to `gas/creation.json`, which `web/scripts/sync-contracts.mjs` turns into the site's creation
 ///         gas model (`creationGas` in lib/contracts/generated/constants.ts, used by lib/create/formMath.ts); the
 ///         `samples` arrays let the site's test check the model against whole lists. The simulator prices precompile
-///         reads and CoreWriter as the chain does (knowledge W9); the site adds 30% on top.
+///         reads and CoreWriter as the chain does (knowledge W9); the site adds 30% on top. Rewritten only with
+///         WRITE_GENERATED=true: `WRITE_GENERATED=true forge test --match-path 'test/{vectors,gas}/*'`.
 contract CreateGasTest is VaultTestBase {
     uint32 internal constant PERPS = 30;
     uint32 internal constant SPOTS = 15;
@@ -193,6 +194,8 @@ contract CreateGasTest is VaultTestBase {
         vm.serializeUint(key, "sampleDexes", sDexes);
         vm.serializeBool(key, "sampleReferral", sReferral);
         string memory json = vm.serializeUint(key, "sampleGas", sGas);
+        // Written only on request (WRITE_GENERATED=true): a plain `forge test` leaves the committed file alone.
+        if (!vm.envOr("WRITE_GENERATED", false)) return;
         string memory dir = string.concat(vm.projectRoot(), "/gas");
         vm.createDir(dir, true);
         vm.writeJson(json, string.concat(dir, "/creation.json"));
