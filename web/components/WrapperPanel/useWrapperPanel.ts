@@ -195,8 +195,8 @@ export function useWrapperPanel({ target, deposits }: { target: Address; deposit
   // Without an open vault there is no deposit side: the withdraw side when there is equity, else nothing to fill in.
   const activeSide: Side = !open ? 'withdraw' : account && account.equity > 0n ? side : 'deposit';
   const [gateError, setGateError] = useState<string | null>(null);
-  const { value, fee, first, tooSmall, laterTooSmall, lockLeft, most, max, leavesTooLittle, wholeWhileTrading } =
-    amountChecks({ amount, feeBps, account, activeSide, usdcBalance, vaultFlat, now });
+  const checks = amountChecks({ amount, feeBps, account, activeSide, usdcBalance, vaultFlat, now });
+  const { value, tooSmall, laterTooSmall, lockLeft, max, leavesTooLittle, wholeWhileTrading } = checks;
 
   const submit = async () => {
     if (!factory) return;
@@ -296,16 +296,7 @@ export function useWrapperPanel({ target, deposits }: { target: Address; deposit
       setSide(next);
       setAmount('');
     },
-    value,
-    fee,
-    first,
-    tooSmall,
-    laterTooSmall,
-    lockLeft,
-    most,
-    max,
-    leavesTooLittle,
-    wholeWhileTrading,
+    ...checks,
     canSubmit: !(
       value === 0n ||
       value > max ||
