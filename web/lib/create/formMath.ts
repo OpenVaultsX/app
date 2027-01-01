@@ -28,6 +28,7 @@ export function readLimits(data: FactoryLimits | undefined) {
   return {
     performance: (data ? data.maxPerformanceFeeBps : Number(F.MAX_PERFORMANCE_FEE_BPS)) / 100,
     entry: (data ? data.maxEntryFeeBps : Number(F.MAX_ENTRY_FEE_BPS)) / 100,
+    close: (data ? data.maxCloseFeeBps : Number(F.MAX_CLOSE_FEE_BPS)) / 100,
     band: (data ? data.maxPriceBandBps : Number(F.MAX_PRICE_BAND_BPS)) / 100,
     minShare: data ? data.minLeaderShareBps / 100 : 0,
     seed: data?.minSeed !== undefined ? usdcToNumber(data.minSeed) : MIN_SEED_USDC,
@@ -41,6 +42,7 @@ export function ranges(limit: Limits) {
   return {
     performanceFeePct: { min: 0, max: limit.performance },
     entryFeePct: { min: 0, max: limit.entry },
+    closeFeePct: { min: 0, max: limit.close },
     minLeaderSharePct: { min: limit.minShare, max: Number(F.MAX_MIN_LEADER_SHARE_BPS) / 100 },
     priceBandPct: { min: 0.1, max: limit.band },
     maxOrderNotionalPct: { min: MIN_ORDER_NOTIONAL_PCT, max: 100 },

@@ -209,7 +209,7 @@ seconds at most; without an answer the vault's address stands for its name. Any 
 Two screens, then the wallet. Settings (`Settings.tsx`): the name and symbol on the vault's own ink (`NameHero`), the
 mode (`KindBlock`), markets and limits (`MarketsBlock` with `MarketsDialog`, each market with Hyperliquid's picture of
 it, `ui/CoinIcon`; `RiskBlock`; public) or the trading key and the stop (`KeyBlock`, `StopBlock`; api), the rarer terms
-(`Customization`: min share, buffer, entry fee, lock-up (no close fee: the site creates vaults with none and sends 0), close slippage, each with what it changes in the
+(`Customization`: min share, buffer, entry fee, lock-up, and under More settings the platform fee on withdrawals (`closeFeeBps`: optional, 0 by default; the review names it only above 0), close slippage, each with what it changes in the
 leader's income), the fee (`FeeBlock`), the seed (`SeedBlock`) and the calculator of the leader's income for a year
 (`Calculator`, worked out in `earnings.ts`; its return and amount of depositors' money are an example and no part of the
 draft). Every value starts at one that works; on a phone each block is a row to open. What the presets mean is in

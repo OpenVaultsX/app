@@ -9,6 +9,7 @@ const base = {
   seedUsdc: 1000,
   performanceFeePct: 20,
   entryFeePct: 0.1,
+  closeFeePct: 0,
   minLeaderSharePct: 5,
   maxDrawdownPct: 20,
   priceBandPct: 0,
@@ -73,10 +74,10 @@ describe('toVaultParams', () => {
     expect(params.liquidityBufferBps).toBe(500);
   });
 
-  it('sends no close fee: the site creates vaults without one, whatever a kept draft says', () => {
-    expect(toVaultParams(createVaultSchema.parse(base)).closeFeeBps).toBe(0);
-    const kept = { ...base, closeFeePct: 0.5 } as typeof base;
-    expect(toVaultParams(createVaultSchema.parse(kept)).closeFeeBps).toBe(0);
+  it('sends the platform fee on withdrawals the leader chose, 0 by default, at most the contract cap', () => {
+    expect(toVaultParams(createVaultSchema.parse({ ...base, closeFeePct: 0 })).closeFeeBps).toBe(0);
+    expect(toVaultParams(createVaultSchema.parse({ ...base, closeFeePct: 0.25 })).closeFeeBps).toBe(25);
+    expect(createVaultSchema.safeParse({ ...base, closeFeePct: 1.01 }).success).toBe(false);
   });
 
   it('rejects a lock-up or buffer past the factory caps', () => {

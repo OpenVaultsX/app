@@ -8,7 +8,7 @@ import { useAccount, useGasPrice } from 'wagmi';
 import ConnectButton from '@/components/ConnectButton/ConnectButton';
 import FundWallet from '@/components/FundWallet/FundWallet';
 import { chain } from '@/lib/config/network';
-import { TERM_KEYS, type BlockKey, type TermKey } from '@/lib/create/draft';
+import { MORE_TERM_KEYS, TERM_KEYS, type BlockKey, type TermKey } from '@/lib/create/draft';
 import { planGas, planTransactions } from '@/lib/create/draftPlan';
 import { hypeAmount } from '@/lib/create/formMath';
 import { pointTo, spotId } from '@/lib/create/pointTo';
@@ -131,9 +131,11 @@ const Review: React.FC<Props> = (props) => {
   const lacks = usdcAmount(Math.ceil((draft.seedUsdc - (wallet.usdc ?? 0)) * 100) / 100);
   const instead = Math.floor(wallet.usdc ?? 0);
 
-  // The minimum share and the cash are said only when there are any.
-  const said = (key: TermKey) => (key === 'minLeaderSharePct' || key === 'liquidityBufferPct' ? draft[key] > 0 : true);
-  const terms = TERM_KEYS.filter(said)
+  // The minimum share, the cash and the platform fee on withdrawals are said only when there are any.
+  const said = (key: TermKey) =>
+    key === 'minLeaderSharePct' || key === 'liquidityBufferPct' || key === 'closeFeePct' ? draft[key] > 0 : true;
+  const terms = [...TERM_KEYS, ...MORE_TERM_KEYS]
+    .filter(said)
     .map((key) => text.terms[key])
     .join(', ');
   const capital = (words: string) => words[0].toUpperCase() + words.slice(1);

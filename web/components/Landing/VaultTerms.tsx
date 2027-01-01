@@ -73,7 +73,7 @@ const TermsTable: React.FC<{ address: Address }> = ({ address }) => {
           },
         ]
       : []),
-    // Only a vault created with one (earlier ones, or a direct call): the site creates vaults with none.
+    // Only where the vault has one: optional at creation, 0 by default.
     ...(details.closeFeeBps > 0
       ? [
           {

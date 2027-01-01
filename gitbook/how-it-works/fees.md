@@ -4,11 +4,11 @@ Every fee has a ceiling written into the contracts. The values for a vault are f
 
 ## Set by the leader
 
-| Fee             | Charged                                                                                                               | Goes to                                  |
-| --------------- | --------------------------------------------------------------------------------------------------------------------- | ---------------------------------------- |
-| Performance fee | On your own gain, when you withdraw, as part of your shares                                                           | The leader; part of it to the platform   |
-| Entry fee       | On deposits, when the shares are minted, at most 1%                                                                   | Stays in the vault, for those already in |
-| Close fee       | On each payment of a withdrawal: the fee on the paid shares' part of the vault's positions at that moment, at most 1% | The platform (FeeRouter)                 |
+| Fee             | Charged                                                                                                                                                                                                                                | Goes to                                  |
+| --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------- |
+| Performance fee | On your own gain, when you withdraw, as part of your shares                                                                                                                                                                            | The leader; part of it to the platform   |
+| Entry fee       | On deposits, when the shares are minted, at most 1%                                                                                                                                                                                    | Stays in the vault, for those already in |
+| Close fee       | Optional, 0 by default, chosen by the leader at creation; paid by depositors who withdraw, goes to the platform. On each payment of a withdrawal: the fee on the paid shares' part of the vault's positions at that moment, at most 1% | The platform (FeeRouter)                 |
 
 The platform's share is taken from the leader's performance fee, not added on top of it.
 

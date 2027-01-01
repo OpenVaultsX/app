@@ -56,7 +56,7 @@ export function useShowcaseFigure(details: VaultContract, numbers: ShowcaseNumbe
       case 'fees':
         return {
           value: t('value.performance', { fee: formatBps(details.performanceFeeBps) }),
-          // A close fee only where the vault has one (the site creates vaults with none).
+          // The withdrawal fee to the platform only where the vault has one (optional at creation, 0 by default).
           note: t(
             details.closeFeeBps > 0
               ? details.platformEntryFeePpm > 0

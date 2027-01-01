@@ -362,7 +362,7 @@ describe('a public vault with a long list', () => {
     await create({ ...values(TradingMode.Strict), markets }, steps);
     expect(calls()).toEqual(['approve', 'createVault']);
     expect(paramsOf(sent[1].data).markets).toEqual(plan.create);
-    // The site creates vaults with no close fee.
+    // No platform fee on withdrawals unless the leader chooses one.
     expect(paramsOf(sent[1].data).closeFeeBps).toBe(0);
     expect(loadDraft(ME, VAULT)).toEqual({ vault: VAULT, name: 'Desk', markets, batches: plan.batches });
     expect(making()).toMatchObject({
@@ -373,6 +373,15 @@ describe('a public vault with a long list', () => {
       created: plan.create.length,
     });
     expect(page.opened).toEqual([]);
+  });
+});
+
+describe('the platform fee on withdrawals', () => {
+  it('is sent as the leader chose it under More settings', async () => {
+    const { create } = await open();
+    await create({ ...values(TradingMode.Strict), closeFeePct: 0.25 }, steps);
+    expect(calls()).toEqual(['approve', 'createVault']);
+    expect(paramsOf(sent[1].data).closeFeeBps).toBe(25);
   });
 });
 
