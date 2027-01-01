@@ -1,12 +1,11 @@
 'use client';
 
-import React from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import clsx from 'clsx';
 import { useTranslations } from 'next-intl';
 
 import { PRO_TYPES, type OrderType } from './orderMath';
 import styles from './OrderForm.module.scss';
-import { useOrderTabs } from './useOrderTabs';
 
 type Props = {
   type: OrderType;
@@ -22,7 +21,23 @@ type Props = {
 /** Market / Limit / Pro tabs (Pro opens the list of trigger, scale and TWAP types), then the buy and sell sides. */
 const OrderTabs: React.FC<Props> = ({ type, onType, isBuy, onSide, perp, pro }) => {
   const t = useTranslations('OrderForm');
-  const vm = useOrderTabs();
+  // The Pro menu: open or shut, closed by Esc or a click outside it.
+  const [open, setOpen] = useState(false);
+  const wrap = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const close = (event: MouseEvent | KeyboardEvent) => {
+      if (event instanceof KeyboardEvent ? event.key === 'Escape' : !wrap.current?.contains(event.target as Node)) {
+        setOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', close);
+    document.addEventListener('keydown', close);
+    return () => {
+      document.removeEventListener('mousedown', close);
+      document.removeEventListener('keydown', close);
+    };
+  }, [open]);
   const isPro = PRO_TYPES.includes(type);
 
   return (
@@ -46,7 +61,7 @@ const OrderTabs: React.FC<Props> = ({ type, onType, isBuy, onSide, perp, pro }) 
         ))}
         {pro ? (
           <div
-            ref={vm.wrap}
+            ref={wrap}
             className={styles.proWrap}
           >
             <button
@@ -54,13 +69,13 @@ const OrderTabs: React.FC<Props> = ({ type, onType, isBuy, onSide, perp, pro }) 
               role="tab"
               aria-selected={isPro}
               aria-haspopup="menu"
-              aria-expanded={vm.open}
+              aria-expanded={open}
               className={clsx(styles.typeTab, isPro && styles.typeActive)}
-              onClick={vm.toggle}
+              onClick={() => setOpen((value) => !value)}
             >
               {isPro ? t(type) : t('pro')} ▾
             </button>
-            {vm.open ? (
+            {open ? (
               <div
                 className={styles.proMenu}
                 role="menu"
@@ -74,7 +89,7 @@ const OrderTabs: React.FC<Props> = ({ type, onType, isBuy, onSide, perp, pro }) 
                     className={clsx(styles.proItem, type === value && styles.proItemOn)}
                     onClick={() => {
                       onType(value);
-                      vm.close();
+                      setOpen(false);
                     }}
                   >
                     {t(value)}

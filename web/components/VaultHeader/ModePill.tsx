@@ -3,10 +3,12 @@
 import React from 'react';
 import { useTranslations } from 'next-intl';
 
+import { useMarkets } from '@/lib/hooks/useMarkets';
+import { isHip3Asset } from '@/lib/types/market';
+import { TradingMode } from '@/lib/types/vault';
 import type { VaultContract } from '@/lib/vaults/contract';
 import { formatBps } from '@/lib/utils/format';
 
-import { useModePill } from './useModePill';
 import styles from './ModePill.module.scss';
 
 /**
@@ -15,7 +17,10 @@ import styles from './ModePill.module.scss';
  */
 const ModePill: React.FC<{ details: VaultContract }> = ({ details }) => {
   const t = useTranslations('VaultOverview');
-  const { strict, names, hip3 } = useModePill(details);
+  const markets = useMarkets();
+  const strict = details.state.mode === TradingMode.Strict;
+  const names = details.markets.map((asset) => markets.data?.find((m) => m.asset === asset)?.coin ?? `#${asset}`);
+  const hip3 = details.markets.some(isHip3Asset);
 
   return (
     <details className={styles.mode}>

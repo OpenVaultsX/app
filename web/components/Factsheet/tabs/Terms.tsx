@@ -4,7 +4,10 @@ import React from 'react';
 import clsx from 'clsx';
 import { useTranslations } from 'next-intl';
 
+import { explorerUrl } from '@/lib/config/network';
 import { factoryConstants as F } from '@/lib/contracts/generated/constants';
+import { usePlatformTunables } from '@/lib/hooks/usePlatformTunables';
+import { TradingMode } from '@/lib/types/vault';
 
 import {
   formatBps,
@@ -16,6 +19,8 @@ import {
   shortAddress,
 } from '@/lib/utils/format';
 
+import { withdrawalFeeBps } from '@/lib/vaults/contract';
+import { exposureCap } from '@/lib/vaults/discover';
 import { drawdownStopOff } from '@/lib/vaults/math';
 
 import InfoTip from '@/ui/InfoTip/InfoTip';
@@ -23,11 +28,16 @@ import InfoTip from '@/ui/InfoTip/InfoTip';
 import styles from '../Factsheet.module.scss';
 
 import type { Props } from './props';
-import { useTermsTab } from './useTermsTab';
 
 const Terms: React.FC<Props> = ({ vault, details, stat }) => {
   const t = useTranslations('Factsheet');
-  const { tunables, strict, cap, explorer, withdrawalFee } = useTermsTab(vault, details, stat);
+  // The vault's own rules beside the platform's tunables of its factory.
+  const tunables = usePlatformTunables(details.factory ?? undefined);
+  const strict = details.state.mode === TradingMode.Strict;
+  const cap = stat ? exposureCap(stat) : null;
+  const explorer = explorerUrl('address', vault);
+  /** The withdrawal fee to the platform, bps; null when the vault has none (no row). */
+  const withdrawalFee = withdrawalFeeBps(details);
   const row = (k: string, v: React.ReactNode, help?: string, warn?: boolean) => (
     <tr
       key={k}

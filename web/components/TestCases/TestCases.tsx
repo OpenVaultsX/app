@@ -7,11 +7,12 @@ import { vaultHref } from '@/components/AppShell/appPaths';
 import { ModeTag } from '@/components/VaultBits/VaultBits';
 import VaultName from '@/components/VaultBits/VaultName';
 import { explorerUrl } from '@/lib/config/network';
+import { testCases } from '@/lib/config/testCases';
+import { useVaultStats } from '@/lib/data';
 import { formatCompactUsd, shortAddress } from '@/lib/utils/format';
 
 import EmptyState from '@/ui/EmptyState/EmptyState';
 import styles from './TestCases.module.scss';
-import { useTestCases } from './useTestCases';
 
 /**
  * The mainnet test cases: vaults made to run each scenario on the new factory, with what was done in each and the
@@ -19,7 +20,8 @@ import { useTestCases } from './useTestCases';
  */
 const TestCases: React.FC = () => {
   const t = useTranslations('TestCases');
-  const { list, byAddress } = useTestCases();
+  const { byAddress } = useVaultStats();
+  const list = testCases();
 
   return (
     <div className={styles.page}>

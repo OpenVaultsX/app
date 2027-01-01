@@ -2,14 +2,15 @@
 
 import React from 'react';
 import { useTranslations } from 'next-intl';
-import { type Address } from 'viem';
+import { parseEther, type Address } from 'viem';
 
+import { useCoreAccount } from '@/lib/hooks/useCoreAccount';
+import { useVaultActions } from '@/lib/hooks/useVaultActions';
 import { formatCoinAmount } from '@/lib/utils/format';
-import { GAS_TOPUP_HYPE } from '@/lib/vaults/leader';
+import { GAS_TOPUP_HYPE, gasHypeOf, gasNeedsTopUp, gasState } from '@/lib/vaults/leader';
 import Button from '@/ui/Button/Button';
 
 import styles from './Ticket.module.scss';
-import { useGasNotice } from './useGasNotice';
 
 /**
  * A withdrawal's USDC comes back from HyperCore in a transfer the vault's account pays for in HYPE (knowledge W10).
@@ -18,9 +19,10 @@ import { useGasNotice } from './useGasNotice';
  */
 const GasNotice: React.FC<{ vault: Address }> = ({ vault }) => {
   const t = useTranslations('Ticket');
-  const vm = useGasNotice(vault);
-  const { gas } = vm;
-  if (!vm.shown) return null;
+  const core = useCoreAccount(vault);
+  const actions = useVaultActions(vault);
+  const gas = gasState(gasHypeOf(core.data?.spot));
+  if (!gasNeedsTopUp(gas)) return null;
   return (
     <div
       className={styles.gas}
@@ -34,12 +36,12 @@ const GasNotice: React.FC<{ vault: Address }> = ({ vault }) => {
       <Button
         size="small"
         theme="secondary"
-        loading={vm.pending}
-        onClick={vm.topUp}
+        loading={actions.pending}
+        onClick={() => void actions.fundCoreGas(parseEther(String(GAS_TOPUP_HYPE)))}
       >
         {t('gas.add', { amount: formatCoinAmount(GAS_TOPUP_HYPE, 4) })}
       </Button>
-      {vm.error ? <span className={styles.err}>{vm.error}</span> : null}
+      {actions.error ? <span className={styles.err}>{actions.error}</span> : null}
     </div>
   );
 };

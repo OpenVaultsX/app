@@ -6,7 +6,9 @@ import { useTranslations } from 'next-intl';
 
 import PositionsTable from '@/components/Positions/PositionsTable';
 
-import { formatCompactUsd } from '@/lib/utils/format';
+import { useCoreAccount } from '@/lib/hooks/useCoreAccount';
+import { formatCompactUsd, usdcToNumber } from '@/lib/utils/format';
+import { exposureCap } from '@/lib/vaults/discover';
 
 import EmptyState from '@/ui/EmptyState/EmptyState';
 import InfoTip from '@/ui/InfoTip/InfoTip';
@@ -14,12 +16,18 @@ import InfoTip from '@/ui/InfoTip/InfoTip';
 import styles from '../Factsheet.module.scss';
 import HoldingsTables from '../HoldingsTables';
 import type { Props } from './props';
-import { usePositionsTab } from './usePositionsTab';
 
 const Positions: React.FC<Props> = ({ vault, details, stat }) => {
   const t = useTranslations('Factsheet');
-  const { loading, positions, spot, orders, nav, total, cap } = usePositionsTab(vault, details, stat);
-  if (loading) return <p className={styles.note}>{t('pos.loading')}</p>;
+  // The vault's HyperCore account, its exposure against the net assets and the cap.
+  const core = useCoreAccount(vault);
+  const positions = core.data?.positions ?? [];
+  const spot = core.data?.spot ?? [];
+  const orders = core.data?.openOrders ?? [];
+  const nav = usdcToNumber(details.netAssets ?? 0n);
+  const total = positions.reduce((sum, p) => sum + Math.abs(p.positionValue), 0);
+  const cap = stat ? exposureCap(stat) : null;
+  if (core.isLoading) return <p className={styles.note}>{t('pos.loading')}</p>;
   const holdings = (
     <HoldingsTables
       spot={spot}

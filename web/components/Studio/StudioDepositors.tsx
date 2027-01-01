@@ -1,6 +1,6 @@
 'use client';
 
-import React from 'react';
+import React, { useState } from 'react';
 import clsx from 'clsx';
 import { useTranslations } from 'next-intl';
 
@@ -9,7 +9,7 @@ import { formatDay, formatFraction, formatSignedFraction, formatUsdValue, shortA
 import EmptyState from '@/ui/EmptyState/EmptyState';
 import InfoTip from '@/ui/InfoTip/InfoTip';
 
-import { useStudioDepositors, type SortKey } from './useStudioDepositors';
+import { sortHolders, type Sort, type SortKey } from './sortHolders';
 import styles from './Studio.module.scss';
 
 /** Everyone holding shares: the leader pinned first, the depositors sorted, the platform's fee shares last; first
@@ -21,7 +21,10 @@ const StudioDepositors: React.FC<{
   median: number | null;
 }> = ({ rows: all, depositors, inProfit, median }) => {
   const t = useTranslations('Studio');
-  const { sort, rows, sortBy } = useStudioDepositors(all);
+  // By value, largest first, until a header is clicked (again: the other way).
+  const [sort, setSort] = useState<Sort>({ key: 'value', asc: false });
+  const rows = sortHolders(all, sort);
+  const sortBy = (key: SortKey) => setSort((s) => ({ key, asc: s.key === key ? !s.asc : false }));
   const th = (key: SortKey, label: string) => (
     <th
       className={styles.n}

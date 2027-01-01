@@ -7,7 +7,13 @@ import { useTranslations } from 'next-intl';
 import ApiKeyPanel from '@/components/LeaderPanel/ApiKeyPanel';
 import LeaderPanel from '@/components/LeaderPanel/LeaderPanel';
 import { Link } from '@/i18n/routing';
+import { explorerUrl } from '@/lib/config/network';
+import { useMarkets } from '@/lib/hooks/useMarkets';
+import { marketLabel } from '@/lib/types/market';
+import { TradingMode } from '@/lib/types/vault';
 import { formatBps, formatDate, formatDuration, shortAddress } from '@/lib/utils/format';
+import { withdrawalFeeBps } from '@/lib/vaults/contract';
+import { exposureCap } from '@/lib/vaults/discover';
 import { drawdownStopOff } from '@/lib/vaults/math';
 import { buttonClass } from '@/ui/Button/Button';
 import InfoTip from '@/ui/InfoTip/InfoTip';
@@ -15,7 +21,6 @@ import InfoTip from '@/ui/InfoTip/InfoTip';
 import BuilderCard from './BuilderCard';
 import StopCard from './StopCard';
 import type { StudioProps } from './Studio';
-import { useStudioSettings } from './useStudioSettings';
 import styles from './Studio.module.scss';
 
 /**
@@ -25,7 +30,13 @@ import styles from './Studio.module.scss';
  */
 const StudioSettings: React.FC<StudioProps> = ({ vault, details, stat }) => {
   const t = useTranslations('Studio');
-  const { strict, explorer, marketNames, cap, withdrawalFee } = useStudioSettings({ vault, details, stat });
+  const markets = useMarkets();
+  const strict = details.state.mode === TradingMode.Strict;
+  const explorer = explorerUrl('address', vault);
+  const marketNames = details.markets.map((asset) => marketLabel(markets.data, asset)).join(', ');
+  const cap = stat ? exposureCap(stat) : null;
+  /** The withdrawal fee to the platform, bps; null when the vault has none (no row). */
+  const withdrawalFee = withdrawalFeeBps(details);
   const rows: [string, React.ReactNode, string?][] = [
     [t('terms.mode'), strict ? t('terms.public') : t('terms.api'), strict ? t('terms.publicNote') : t('terms.apiNote')],
     [t('terms.fee'), formatBps(details.performanceFeeBps), t('terms.feeNote')],

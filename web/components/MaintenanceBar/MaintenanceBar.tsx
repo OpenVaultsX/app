@@ -4,8 +4,8 @@ import React from 'react';
 import { useTranslations } from 'next-intl';
 
 import NoticeBar from '@/components/NoticeBar/NoticeBar';
+import { useFactoryStatus } from '@/lib/hooks/useFactoryStatus';
 
-import { useMaintenanceBar } from './useMaintenanceBar';
 import styles from './MaintenanceBar.module.scss';
 
 /**
@@ -15,8 +15,8 @@ import styles from './MaintenanceBar.module.scss';
  */
 const MaintenanceBar: React.FC = () => {
   const t = useTranslations('App');
-  const { shown } = useMaintenanceBar();
-  if (!shown) return null;
+  const { creationPaused } = useFactoryStatus();
+  if (!creationPaused) return null;
   return (
     <NoticeBar
       tone="warning"

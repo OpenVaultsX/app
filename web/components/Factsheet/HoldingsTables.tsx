@@ -4,12 +4,13 @@ import React from 'react';
 import { useTranslations } from 'next-intl';
 
 import OrdersTable from '@/components/Positions/OrdersTable';
+import { useMids } from '@/lib/hooks/useMarketData';
+import { useMarkets } from '@/lib/hooks/useMarkets';
 import type { CoreAccountView } from '@/lib/types/core';
 import { formatCoinAmount, formatUsdValue } from '@/lib/utils/format';
 import InfoTip from '@/ui/InfoTip/InfoTip';
 
 import styles from './Factsheet.module.scss';
-import { useHoldingsTables } from './useHoldingsTables';
 
 type Props = {
   spot: CoreAccountView['spot'];
@@ -19,7 +20,14 @@ type Props = {
 /** Spot tokens (USDC aside) and resting orders of the vault's HyperCore account, under its perp positions. */
 const HoldingsTables: React.FC<Props> = ({ spot, orders }) => {
   const t = useTranslations('Factsheet');
-  const { tokens, midOf } = useHoldingsTables(spot);
+  const mids = useMids();
+  const markets = useMarkets().data;
+  // The spot tokens (USDC aside), each priced at its /USDC market's mid; NaN where the market is not known.
+  const tokens = spot.filter((b) => b.coin !== 'USDC' && b.total > 0);
+  const midOf = (token: string) => {
+    const coin = markets?.find((m) => m.kind === 'spot' && m.label === `${token}/USDC`)?.coin;
+    return coin ? Number(mids[coin]) : NaN;
+  };
   return (
     <>
       {tokens.length ? (

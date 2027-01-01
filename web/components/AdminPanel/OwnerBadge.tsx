@@ -2,15 +2,15 @@
 
 import React from 'react';
 import { useTranslations } from 'next-intl';
-import Badge from '@/ui/Badge/Badge';
+import { useAccount } from 'wagmi';
 
-import { useOwnerBadge } from './useOwnerBadge';
+import Badge from '@/ui/Badge/Badge';
 
 /** Card header badge: whether the connected wallet owns this contract, or a prompt to connect. */
 const OwnerBadge: React.FC<{ isOwner: boolean }> = ({ isOwner }) => {
   const t = useTranslations('Admin');
-  const vm = useOwnerBadge();
-  return vm.connected ? (
+  const { address: user } = useAccount();
+  return user ? (
     <Badge tone={isOwner ? 'accent' : 'neutral'}>{isOwner ? t('youAreOwner') : t('readOnly')}</Badge>
   ) : (
     <Badge tone="neutral">{t('connectToEdit')}</Badge>

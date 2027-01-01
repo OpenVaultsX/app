@@ -1,12 +1,11 @@
 'use client';
 
-import React from 'react';
+import React, { useState } from 'react';
 import { useTranslations } from 'next-intl';
 
 import Button from '@/ui/Button/Button';
 
 import styles from './AdminPanel.module.scss';
-import { useAdminRow } from './useAdminRow';
 
 type Props = {
   label: string;
@@ -26,7 +25,16 @@ type Props = {
 /** One platform setting: its name and meaning, the value on-chain and, for the owner, a field to change it. */
 const AdminRow: React.FC<Props> = ({ label, hint, current, edit, canEdit, pending }) => {
   const t = useTranslations('Admin');
-  const vm = useAdminRow(edit);
+  const [value, setValue] = useState('');
+  const [invalid, setInvalid] = useState(false);
+  // Invalid input is flagged; a sent call clears the field.
+  const save = async () => {
+    if (!edit) return;
+    const call = edit.save(value.trim());
+    if (call === null) return setInvalid(true);
+    // tx.run resolves to the receipt, or null if the call failed or was declined: keep the input then.
+    if (await call) setValue('');
+  };
 
   return (
     <div className={styles.row}>
@@ -39,23 +47,26 @@ const AdminRow: React.FC<Props> = ({ label, hint, current, edit, canEdit, pendin
         <div className={styles.edit}>
           <input
             className={styles.input}
-            value={vm.value}
+            value={value}
             placeholder={edit.placeholder}
             disabled={!canEdit}
             aria-label={label}
-            aria-invalid={vm.invalid}
-            onChange={(event) => vm.change(event.target.value)}
+            aria-invalid={invalid}
+            onChange={(event) => {
+              setValue(event.target.value);
+              setInvalid(false);
+            }}
           />
           <Button
             size="small"
             theme="secondary"
-            disabled={!canEdit || !vm.value}
+            disabled={!canEdit || !value}
             loading={pending}
-            onClick={vm.save}
+            onClick={save}
           >
             {t('save')}
           </Button>
-          {vm.invalid ? (
+          {invalid ? (
             <span className={styles.invalidHint}>{t('invalidInput', { example: edit.placeholder })}</span>
           ) : null}
         </div>

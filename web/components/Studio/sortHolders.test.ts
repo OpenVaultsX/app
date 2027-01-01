@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { sortHolders } from './useStudioDepositors';
+import { sortHolders } from './sortHolders';
 
 const row = (role: 'leader' | 'depositor' | 'platform', value: number, since = 0) => ({
   role,

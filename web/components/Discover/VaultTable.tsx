@@ -1,13 +1,15 @@
 'use client';
 
-import React from 'react';
+import React, { useState } from 'react';
 import clsx from 'clsx';
 import { useTranslations } from 'next-intl';
+import { useAccount } from 'wagmi';
 
 import { vaultHref } from '@/components/AppShell/appPaths';
 import { DepositAction, ModeTag, RiskBadge, SaveButton } from '@/components/VaultBits/VaultBits';
 import { useGapHint } from '@/components/VaultBits/useVaultBits';
 import VaultName from '@/components/VaultBits/VaultName';
+import { useRouter } from '@/i18n/routing';
 import {
   formatBps,
   formatCompactUsd,
@@ -16,11 +18,18 @@ import {
   formatSignedFraction,
   shortAddress,
 } from '@/lib/utils/format';
-import { hasPeriod, periodReturn, type Period, type TableSort } from '@/lib/vaults/discover';
-import type { VaultStats } from '@/lib/vaults/stats';
+import {
+  hasPeriod,
+  isLedBy,
+  PERIOD_FIELD,
+  periodReturn,
+  sortTable,
+  type Period,
+  type TableSort,
+} from '@/lib/vaults/discover';
+import type { GapField, VaultStats } from '@/lib/vaults/stats';
 
 import styles from './Discover.module.scss';
-import { useVaultTable } from './useVaultTable';
 
 const COLUMNS: TableSort[] = ['return', 'maxDrawdown', 'leaderStake', 'ageDays', 'tvl', 'feeBps'];
 
@@ -33,8 +42,13 @@ const VaultTable: React.FC<{ vaults: VaultStats[]; period: Period; empty: React.
 }) => {
   const t = useTranslations('Discover');
   const hint = useGapHint();
-  const vm = useVaultTable({ vaults, period });
-  const { sort, rows, gapField } = vm;
+  const { address } = useAccount();
+  const router = useRouter();
+  const [sort, setSort] = useState<{ key: TableSort; ascending: boolean } | null>(null);
+  const rows = sort ? sortTable(vaults, sort.key, sort.ascending, period) : vaults;
+  /** The field whose gap explains a "—" in a column. */
+  const gapField = (key: TableSort): GapField | null =>
+    key === 'return' ? PERIOD_FIELD[period] : key === 'tvl' ? null : key;
 
   const cell = (v: VaultStats, key: TableSort) => {
     switch (key) {
@@ -71,7 +85,8 @@ const VaultTable: React.FC<{ vaults: VaultStats[]; period: Period; empty: React.
               >
                 <button
                   type="button"
-                  onClick={() => vm.sortBy(key)}
+                  // That column, descending first, then the other way.
+                  onClick={() => setSort({ key, ascending: sort?.key === key ? !sort.ascending : false })}
                 >
                   {key === 'return' ? t(`table.returns.${period}`) : t(`table.${key}`)}
                   {sort?.key === key ? (sort.ascending ? ' ↑' : ' ↓') : ''}
@@ -88,13 +103,13 @@ const VaultTable: React.FC<{ vaults: VaultStats[]; period: Period; empty: React.
             </tr>
           ) : (
             rows.map((v) => {
-              const you = vm.isYours(v);
+              const you = isLedBy(v, address);
               const href = vaultHref(v);
               return (
                 <tr
                   key={v.address}
                   className={styles.click}
-                  onClick={() => vm.open(href)}
+                  onClick={() => router.push(href)}
                 >
                   <td>
                     <VaultName
