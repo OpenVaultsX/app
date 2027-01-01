@@ -1,68 +1,76 @@
 # OpenVaults
 
-[![CI](https://github.com/OpenVaultsX/app/actions/workflows/ci.yml/badge.svg)](https://github.com/OpenVaultsX/app/actions/workflows/ci.yml)
-[![Pages](https://github.com/OpenVaultsX/app/actions/workflows/pages.yml/badge.svg)](https://github.com/OpenVaultsX/app/actions/workflows/pages.yml)
-[![License: BUSL-1.1](https://img.shields.io/badge/license-BUSL--1.1-blue)](LICENSE)
-[![Factory](https://img.shields.io/endpoint?url=https%3A%2F%2Findexer.openvaults.io%2Fv1%2Fstatus%2Ffactory&cacheSeconds=300)](https://openvaults.io)
+[![ci](https://img.shields.io/github/actions/workflow/status/OpenVaultsX/app/ci.yml?branch=main&label=ci&style=flat)](https://github.com/OpenVaultsX/app/actions/workflows/ci.yml)
+[![pages](https://img.shields.io/github/actions/workflow/status/OpenVaultsX/app/pages.yml?branch=main&label=pages&style=flat)](https://github.com/OpenVaultsX/app/actions/workflows/pages.yml)
+[![license](https://img.shields.io/badge/license-busl--1.1-blue?style=flat)](LICENSE)
+[![factory](https://img.shields.io/endpoint?url=https%3A%2F%2Findexer.openvaults.io%2Fv1%2Fstatus%2Ffactory&cacheSeconds=300&style=flat)](https://openvaults.io)
 
-Trading vaults on [Hyperliquid](https://hyperliquid.xyz), held by HyperEVM contracts as
-[Hyperliquid's vault docs](https://hyperliquid.gitbook.io/hyperliquid-docs/hypercore/vaults) describe: spot and perps,
-accounting on-chain. Anyone can open a vault, with no 10,000 USDC fee.
+![Create a vault on openvaults.io: trading mode, markets, fee and seed, with the cost and a yearly income estimate](docs/images/create-vault.jpg)
 
-**Site:** [openvaults.io](https://openvaults.io) · **Built by GitHub from this repository:**
-[gh.openvaults.io](https://gh.openvaults.io) · **Docs:** [on the site](https://openvaults.io/en/docs) or
-[in this repo](gitbook/README.md) · **Security:**
-[review and fixes](docs/SECURITY_REVIEW.md), [reporting](SECURITY.md)
+OpenVaults runs trading vaults on [Hyperliquid](https://hyperliquid.xyz). A vault is a contract on HyperEVM with its
+own HyperCore account: a leader trades it, depositors hold shares, and the contract keeps the accounting. Use it at
+[openvaults.io](https://openvaults.io); the docs are at [openvaults.io/en/docs](https://openvaults.io/en/docs) and in
+[gitbook/](gitbook/README.md).
 
-The screenshots were taken on a test chain before launch, with test money.
+## For depositors
 
-![Vault list: OpenVaults vaults next to Hyperliquid's own, with 30-day return, value locked and the leader's stake](docs/images/vaults.jpg)
+- **Deposit.** USDC on HyperEVM, priced at once at the live share price. The first deposit in a vault asks for a free
+  permit signature, then the transaction. The platform takes 0.01% of a deposit; the leader's entry fee, 0 to 1%,
+  stays in the vault for those already in.
+- **Lock-up.** Set by the leader, from none to 7 days, counted from your latest deposit. Shares cannot be transferred.
+- **Withdraw.** Your shares join a queue and are paid at the share price of the moment they are paid. If the vault
+  has the USDC, you are paid in the same transaction. If it must close positions first, it sends a closing round and
+  pays you in one or more parts, each at the price when it is paid. The smallest withdrawal is 10 USDC unless you take
+  everything.
+- **Fees on the way out.** The leader's performance fee applies only to your own gain above the average price you
+  paid per share, nothing on a loss. The close fee, 0 to 1%, is charged on your part of the open positions. When a
+  closing round was needed, a round fee (Hyperliquid's taker fee, 0.05%) stays in the vault for the holders who stay.
+- **Stop.** Anyone can stop a vault whose withdrawal has waited a day unpaid, or whose share price stays past the
+  leader's drawdown limit for 10 minutes. The stop closes every position and pays every share the same amount, the
+  leader's too.
+- **Public or API vault.** In a public vault the contract checks every order. An API vault trades through a key the
+  contract cannot see: deposit there only if you trust the leader.
 
-| A vault                                                                                         | The leader's terminal                                                                                               |
-| ----------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
-| ![Vault page: value, PnL, exposure, margin and fees read from the chain](docs/images/vault.jpg) | ![Trading terminal: Hyperliquid's chart and order book, the vault's positions and margin](docs/images/terminal.jpg) |
+[Deposit and withdraw](gitbook/using/deposit-and-withdraw.md) · [Fees](gitbook/how-it-works/fees.md) ·
+[Emergency stop](gitbook/how-it-works/emergency-stop.md) · [Risks](gitbook/security/risks.md)
 
-| The leader's showcase                                                                                                                                                                        |
-| -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| ![Showcase: the leader's own text, stored in a contract, next to figures the site reads from the chain and the leader cannot edit](docs/images/showcase.jpg)                                 |
-| A full-screen page a leader can share. The text is theirs, kept on-chain in `VaultProfileRegistry`; the figures are read from the vault and Hyperliquid. [More](gitbook/leaders/showcase.md) |
+## For leaders
 
-| Creating a vault                                                                                                                                         |
-| -------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| ![Create flow: name, mode, markets and risk, fees and terms, seed; a live preview of the card and the terms depositors will see](docs/images/create.jpg) |
+- **Cost.** 0.0015 HYPE creation fee plus 0.05 HYPE for the vault's HyperCore gas, and a seed of at least 100 USDC
+  that stays yours as shares. HyperCore keeps 1 USDC of the seed to open the account.
+- **Fees you set.** Performance fee up to 50%; the platform's 5% share is taken out of it, not added on top. Entry fee
+  and close fee, each 0 to 1%. A minimum share you must keep, up to 90%.
+- **Fixed for good.** Fees, lock-up, drawdown limit and, in a public vault, the market list and limits cannot be
+  changed after creation, by you or by the platform.
+- **Public vault.** Perps, the spot pairs the platform allows and HIP-3 perps of allowed dexes. It is created as a
+  draft: you add markets, then press Start, and the list is fixed from then on. Drafts take no deposits and are not
+  listed in Discover. It holds at most 30 markets and spot tokens at once, of them at most 8 spot tokens. You choose
+  an exposure cap from 1x to 50x the vault's value and the largest order, 10% to 100% of it. Orders go through the
+  contract and take a few seconds; market orders pay the platform 0.01% of notional, from your own shares.
+- **API vault.** You trade on Hyperliquid directly with a key generated in your browser, any market, no delay. Orders
+  from the OpenVaults terminal carry a builder fee of at most 0.05%.
+- **Hyperliquid referral.** Each vault's account uses the code OPENVAULTS: 4% off its trading fees for its first $25M
+  of volume.
 
-## How a vault works
+[Create a vault](gitbook/leaders/create-a-vault.md) · [Public vault or API vault](gitbook/leaders/trading-modes.md) ·
+[Showcase](gitbook/leaders/showcase.md)
 
-A vault is a contract on HyperEVM with its own HyperCore account at the same address. Depositors hold shares that
-cannot be transferred; the leader trades the account but cannot withdraw it, and money leaves HyperCore only through
-the contract, pro rata to shares. A public vault's orders are checked on-chain against the markets and limits it was
-created with; an API vault trades through a key the contract registers and is meant only for people who trust the
-leader. Anyone can stop a vault whose withdrawals wait a day unpaid or whose share price falls past the leader's
-drawdown limit. The full picture, for users: [the docs' overview](gitbook/README.md); for engineers:
-[ARCHITECTURE.md](ARCHITECTURE.md).
+## For referrers
 
-The site also puts USDC from HyperEVM into Hyperliquid's own vaults (HLP, a leader's vault) through a personal
-`VaultAccount`: [Hyperliquid's own vaults](gitbook/using/hyperliquid-vaults.md).
+![Referral calculator on openvaults.io: followers, deposits and the leaders a code brings, and what it earns in a year](docs/images/referral-calculator.jpg)
 
-## Where to look
+- **Register a code** on the `ReferralRouter`: 3 to 32 characters (letters, digits, dashes), one per address, kept
+  for good. Share it as a link with `?ref=CODE`.
+- **What you earn.** 25% of the platform fees paid by the people who used your code. From a depositor: their part of
+  the platform entry fee and of the platform's performance-fee share. From a leader: the creation fee and the trading
+  fee. It comes out of the platform's part; they pay the same with or without a code.
+- **Terms.** A binding lasts 365 days; a referred depositor pays no platform entry fee for the first 30 days. The
+  Referrals page of the site shows the live values, which the contracts hold
+  (`ReferralRouter.referralDuration`, `ReferralRouter.refereeDiscount`).
 
-| Topic                                                  | Page                                                                                                                                                             |
-| ------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Deposit, withdraw, lock-up, what you are paid          | [Deposit and withdraw](gitbook/using/deposit-and-withdraw.md)                                                                                                    |
-| Open a vault, every setting                            | [Create a vault](gitbook/leaders/create-a-vault.md) · [Public vault or API vault](gitbook/leaders/trading-modes.md)                                              |
-| Fees: creation, entry, performance, closing            | [Fees](gitbook/how-it-works/fees.md) · [All parameters](docs/PARAMETERS.md)                                                                                      |
-| Contracts, money flows, NAV                            | [Architecture (site docs)](gitbook/how-it-works/architecture.md) · [Architecture (engineering)](ARCHITECTURE.md)                                                 |
-| What happens on a stop                                 | [Emergency stop](gitbook/how-it-works/emergency-stop.md)                                                                                                         |
-| What the code guarantees, what can go wrong            | [Guarantees](gitbook/security/guarantees.md) · [Risks](gitbook/security/risks.md) · [Open risks](docs/knowledge/open-risks.md)                                   |
-| Tests and invariants                                   | [Tests and invariants](gitbook/security/tests.md) · [`contracts/test/`](contracts/test)                                                                          |
-| Security reviews and their fixes                       | [docs/SECURITY_REVIEW.md](docs/SECURITY_REVIEW.md) · [issues](https://github.com/OpenVaultsX/app/issues?q=is%3Aissue) · [regression tests](contracts/test/audit) |
-| Hyperliquid behaviour the code relies on, with sources | [Knowledge base](docs/knowledge/README.md) · [Hyperliquid facts](docs/knowledge/hyperliquid-facts.md)                                                            |
-| Deploying a new factory, the run on mainnet after it   | [Deploy runbook](docs/DEPLOY.md) · [Mainnet run](docs/MAINNET_RUN.md)                                                                                            |
-| Contract reference (functions, events, errors)         | [Contracts](gitbook/reference/contracts/README.md) · [Addresses](gitbook/reference/addresses.md)                                                                 |
+## Contracts on HyperEVM mainnet
 
-## Deployed on HyperEVM mainnet
-
-Chain 999, deployed on 31 December 2026 from `main` (block 55384611). Every contract's source is verified on
+Chain 999, deployed on 31 December 2026 from `main` (block 55384611). Every source is verified on
 [Sourcify](https://sourcify.dev): each address below opens its verified code. The same addresses are in
 [`contracts/deployments/999.json`](contracts/deployments/999.json).
 
@@ -70,10 +78,10 @@ Chain 999, deployed on 31 December 2026 from `main` (block 55384611). Every cont
 | ----------------------------- | ------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------ |
 | VaultFactory                  | [`0x42504c975C205Ce1846a9f86F684e1C6A7dbAdaD`](https://repo.sourcify.dev/999/0x42504c975C205Ce1846a9f86F684e1C6A7dbAdaD) | creates vaults; platform settings for new vaults |
 | OpenVault (implementation)    | [`0x45eDE8b33b635Bf12862AcCBF0fcb1d08AF54554`](https://repo.sourcify.dev/999/0x45eDE8b33b635Bf12862AcCBF0fcb1d08AF54554) | the code every vault runs                        |
-| OpenVaultQueue                | [`0x977C98B04De6daB98ae005ebe2790E0603aBe777`](https://repo.sourcify.dev/999/0x977C98B04De6daB98ae005ebe2790E0603aBe777) | deposits and withdrawals                         |
-| OpenVaultHolders              | [`0x024b4B21dDC4BDC987F934F2f6499b8855ba56bf`](https://repo.sourcify.dev/999/0x024b4B21dDC4BDC987F934F2f6499b8855ba56bf) | holders, fees, referral shares                   |
+| OpenVaultQueue                | [`0x977C98B04De6daB98ae005ebe2790E0603aBe777`](https://repo.sourcify.dev/999/0x977C98B04De6daB98ae005ebe2790E0603aBe777) | withdrawal queue, closing rounds                 |
+| OpenVaultHolders              | [`0x024b4B21dDC4BDC987F934F2f6499b8855ba56bf`](https://repo.sourcify.dev/999/0x024b4B21dDC4BDC987F934F2f6499b8855ba56bf) | deposits, distribution after a stop              |
 | OpenVaultOps                  | [`0x4FdD97A31c6b8a3c78ff59a5C18D98BdB9dFa92F`](https://repo.sourcify.dev/999/0x4FdD97A31c6b8a3c78ff59a5C18D98BdB9dFa92F) | leader, orders, trading key                      |
-| OpenVaultStop                 | [`0x38d1631B30cB202b8432866D7d376b587c4dbEB7`](https://repo.sourcify.dev/999/0x38d1631B30cB202b8432866D7d376b587c4dbEB7) | stop, distribution, recovery                     |
+| OpenVaultStop                 | [`0x38d1631B30cB202b8432866D7d376b587c4dbEB7`](https://repo.sourcify.dev/999/0x38d1631B30cB202b8432866D7d376b587c4dbEB7) | stop, closes after it, recovery                  |
 | FeeRouter                     | [`0x538e520f4f4c73309c2940c097f98335736dc607`](https://repo.sourcify.dev/999/0x538e520f4f4c73309c2940c097f98335736dc607) | platform treasury                                |
 | ReferralRouter                | [`0xee17b3C005d02c1D0257BE80794BCed68f93e163`](https://repo.sourcify.dev/999/0xee17b3C005d02c1D0257BE80794BCed68f93e163) | referral codes and bindings                      |
 | VaultProfileRegistry          | [`0xc52A9273ADb81051019d9416647D665bf284c0b1`](https://repo.sourcify.dev/999/0xc52A9273ADb81051019d9416647D665bf284c0b1) | leaders' public profiles                         |
@@ -84,46 +92,27 @@ Chain 999, deployed on 31 December 2026 from `main` (block 55384611). Every cont
 | CoreRecovery (library)        | [`0xB6A8D0C8e908A52E965a8b511100F01960C3056d`](https://repo.sourcify.dev/999/0xB6A8D0C8e908A52E965a8b511100F01960C3056d) | recovery                                         |
 | VaultMath (library)           | [`0x8081Ae1aC3907A4d75aee726839184006a14b543`](https://repo.sourcify.dev/999/0x8081Ae1aC3907A4d75aee726839184006a14b543) | the vault's formulas                             |
 
-Every vault is an EIP-1167 clone of the `OpenVault` implementation: its own code is a 45-byte proxy that runs the
-verified implementation above, so explorers show the implementation's source for it. A vault is genuine when
-`VaultFactory.isVault(vault)` returns true; the site checks this before it shows a vault. A vault's Hyperliquid account
-has the same address as its contract. Each depositor's `VaultAccount` is a clone of the `VaultAccount` implementation,
-created by `VaultAccountFactory`.
+Each vault is an EIP-1167 clone of the `OpenVault` implementation, and its Hyperliquid account has the same address as
+the contract. A vault is genuine when `VaultFactory.isVault(vault)` returns true. How the contracts fit together:
+[ARCHITECTURE.md](ARCHITECTURE.md) and [the contract reference](gitbook/reference/contracts/README.md). Every
+parameter and its bounds: [docs/PARAMETERS.md](docs/PARAMETERS.md).
 
-The platform settings at launch (fees, gas, builder, referral code) are in
-[docs/PARAMETERS.md](docs/PARAMETERS.md#values-on-mainnet-at-launch-31-december-2026). Most settings change only for
-vaults created after the change; six operational limits are read live by every vault, within bounds written in the
-factory. Nobody can change a vault's own fees, markets or limits once it exists.
+The site reads the chain and Hyperliquid directly, plus a read-only indexer for history and rankings. The indexer holds
+no keys and sends no transactions; the site works without it.
 
-The site at [openvaults.io](https://openvaults.io) reads the chain and Hyperliquid directly, and also a read-only
-indexer for history, depositors and rankings. The indexer holds no keys, sends no transactions and cannot move funds;
-the site works without it. The site is run by the project's contributors; there is no company behind it yet. Its
-[Terms](https://openvaults.io/terms) say so and will name a legal entity when one takes over.
+## Security
 
-## Contracts
+The contracts have not been audited by a security firm. They are reviewed by contributors, by a team member
+(Audit #1) and with frontier AI models; findings are tracked as
+[GitHub issues](https://github.com/OpenVaultsX/app/issues) and every fix comes with a regression test. They are
+tested against a HyperCore simulator, and the Hyperliquid behaviour they rely on was confirmed by the mainnet runs of
+23–24 December 2026 and 31 December 2026 ([docs/MAINNET_RUN.md](docs/MAINNET_RUN.md)). The audit workflow checks
+that what is deployed is the reviewed code: [contracts/audit/](contracts/audit/README.md).
 
-The sources are in [`contracts/src`](contracts/src); the reference for every function, event and error is
-[gitbook/reference/contracts](gitbook/reference/contracts/README.md). HyperCore is reached through
-[hyper-evm-lib](https://github.com/hyperliquid-dev/hyper-evm-lib) (CoreWriter actions and precompile reads), USDC
-through Circle's
-[CoreDepositWallet](https://github.com/circlefin/hyperevm-circle-contracts/blob/master/src/CoreDepositWallet.sol).
-The Hyperliquid behaviour the design relies on, with Hyperliquid's docs as sources, is in the
-[knowledge base](docs/knowledge/hyperliquid-facts.md).
+Reviews and the current model: [docs/SECURITY_REVIEW.md](docs/SECURITY_REVIEW.md). Open risks:
+[docs/knowledge/open-risks.md](docs/knowledge/open-risks.md). To report a vulnerability: [SECURITY.md](SECURITY.md).
 
-## Repository
-
-| Folder                    | What is there                                                                                                               |
-| ------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
-| [`contracts/`](contracts) | Foundry project: contracts, unit, fuzz and invariant tests, the audit regression tests, the deploy scripts                  |
-| [`web/`](web)             | Next.js site: vault list, create flow, vault page, trading terminal, docs at `/docs`; builds as a server or as static files |
-| [`gitbook/`](gitbook)     | public docs in Markdown, rendered at `/docs`; contract reference and test list are generated                                |
-| [`docs/`](docs)           | engineering docs: parameters, deploy runbook, mainnet run, security review, knowledge base; `history/` is the record        |
-| [`scripts/`](scripts)     | the mainnet test run                                                                                                        |
-
-Contributors start with [CONTRIBUTING.md](CONTRIBUTING.md): issues, labels, pull requests, engineering rules. Coding
-agents also read [AGENTS.md](AGENTS.md) and [ARCHITECTURE.md](ARCHITECTURE.md).
-
-## Run it
+## Development
 
 ```sh
 git clone --recurse-submodules https://github.com/OpenVaultsX/app.git && cd app
@@ -142,33 +131,15 @@ npm run dev
 ```
 
 The static site: `cd web && npm run build:pages` writes `web/out/`, which the
-[Pages workflow](.github/workflows/pages.yml) publishes on every push to `main`. The chain it talks to comes from the
-repository's Actions variable `PAGES_NETWORK` (`testnet` or `mainnet`), not from the code; `PAGES_DOMAIN` (required for
-mainnet) is the Pages site's own domain, so it does not share browser storage with other `<org>.github.io` sites. Both
-sites show the commit they were built from next to the GitHub link.
-
-`gitbook/` is the public documentation, shown on the site at `/docs` and readable here on GitHub. Pages under
-`gitbook/reference/contracts/` and `gitbook/security/tests.md` are generated from the contracts' ABI, NatSpec and
-tests by `cd web && npm run contracts:sync`. To change them, edit the NatSpec, not those files.
-
-## Status
-
-- **Mainnet.** Live on HyperEVM mainnet since 31 December 2026 (addresses above).
-- **Audit.** Not audited by a security firm. A security review by a team member (0xKube, December 2026,
-  [issues](https://github.com/OpenVaultsX/app/issues?q=is%3Aissue)), the reviews that followed, done by contributors
-  and with AI models, and their fixes are in [docs/SECURITY_REVIEW.md](docs/SECURITY_REVIEW.md).
-- **Testing.** The contracts are tested against a HyperCore simulator. The Hyperliquid behaviour they rely on was
-  confirmed by the mainnet runs of 23–24 December 2026, where every function the platform offers ran, and of
-  31 December 2026 on the current model, where all 22 steps passed ([docs/MAINNET_RUN.md](docs/MAINNET_RUN.md)).
+[Pages workflow](.github/workflows/pages.yml) publishes to [gh.openvaults.io](https://gh.openvaults.io) on every push
+to `main`. Pages under `gitbook/reference/contracts/` and `gitbook/security/tests.md` are generated by
+`npm run contracts:sync`; edit the NatSpec, not those files. Start with [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## License
 
-[Business Source License 1.1](LICENSE): the code is source-available, not open source in the OSI sense, until it
-becomes MIT on the change date.
+[Business Source License 1.1](LICENSE): source-available, not open source in the OSI sense, until the change date.
 
-- **Allowed:** using, changing and deploying OpenVaults for yourself and people you know.
-- **Not allowed:** running it as a service for others, or charging its users platform fees.
-- **Interfaces:** those in `contracts/src/interfaces/` are MIT now, so other contracts can import them.
-- **Change date:** on 2030-12-15 the code becomes MIT.
-
-Security reports: [SECURITY.md](SECURITY.md).
+- Allowed: using, changing and deploying OpenVaults for yourself and people you know.
+- Not allowed: running it as a service for others, or charging its users platform fees.
+- The interfaces in `contracts/src/interfaces/` are MIT now, so other contracts can import them.
+- On 2030-12-15 the code becomes MIT.
