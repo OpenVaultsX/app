@@ -7,7 +7,7 @@ import { formatUnits, zeroAddress, type TransactionReceipt } from 'viem';
 import { useReadContract } from 'wagmi';
 
 import { AGENT_WITHDRAW_MARKETS, WITHDRAW_SLIPPAGE_BPS } from '@/lib/config/constants';
-import { openVaultAbi } from '@/lib/contracts';
+import { OpenVault } from '@/lib/contracts';
 import { useCloseBase } from '@/lib/hooks/useCloseBase';
 import { useCoreAccount } from '@/lib/hooks/useCoreAccount';
 import { useMarkets } from '@/lib/hooks/useMarkets';
@@ -56,14 +56,14 @@ const WithdrawSide: React.FC<Props> = ({ vault, details, position, user, price, 
   const holder = user ?? zeroAddress;
   const locked = useReadContract({
     address: vault,
-    abi: openVaultAbi,
+    abi: OpenVault.lockedUntil,
     functionName: 'lockedUntil',
     args: [holder],
     query: { enabled: Boolean(user), refetchInterval: 15_000 },
   });
   const held = useReadContract({
     address: vault,
-    abi: openVaultAbi,
+    abi: OpenVault.unclaimed,
     functionName: 'unclaimed',
     args: [holder],
     query: { enabled: Boolean(user), refetchInterval: 15_000 },

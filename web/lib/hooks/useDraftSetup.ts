@@ -15,7 +15,7 @@ import {
 } from 'wagmi/actions';
 
 import { chain } from '@/lib/config/network';
-import { openVaultAbi } from '@/lib/contracts';
+import { OpenVault } from '@/lib/contracts';
 import { bundlingOf, isBundleUnsupported, isRefused, type Bundling } from '@/lib/contracts/bundles';
 import { decodeRevert } from '@/lib/contracts/revert';
 import { writeContract } from '@/lib/contracts/write';
@@ -66,7 +66,7 @@ export function useDraftSetup(vault: Address | undefined, leader: Address | unde
   const draft = useVaultDraft(vault);
   const lists = useReadContract({
     address: vault,
-    abi: openVaultAbi,
+    abi: OpenVault.lists,
     functionName: 'lists',
     chainId: chain.id,
     query: { enabled: Boolean(vault), refetchInterval: draft.draft ? 15_000 : false },
@@ -99,20 +99,27 @@ export function useDraftSetup(vault: Address | undefined, leader: Address | unde
   const chosen = stored?.markets ?? null;
 
   const listCall = (markets: readonly number[]) =>
-    ({ address: vault!, abi: openVaultAbi, functionName: 'listMarkets', args: [markets], chainId: chain.id }) as const;
-  const startCall = () => ({ address: vault!, abi: openVaultAbi, functionName: 'start', chainId: chain.id }) as const;
+    ({
+      address: vault!,
+      abi: OpenVault.listMarkets,
+      functionName: 'listMarkets',
+      args: [markets],
+      chainId: chain.id,
+    }) as const;
+  const startCall = () =>
+    ({ address: vault!, abi: OpenVault.start, functionName: 'start', chainId: chain.id }) as const;
   const encoded = (markets: readonly number[] | null): Call => ({
     to: vault!,
     data: markets
-      ? encodeFunctionData({ abi: openVaultAbi, functionName: 'listMarkets', args: [markets] })
-      : encodeFunctionData({ abi: openVaultAbi, functionName: 'start' }),
+      ? encodeFunctionData({ abi: OpenVault.listMarkets, functionName: 'listMarkets', args: [markets] })
+      : encodeFunctionData({ abi: OpenVault.start, functionName: 'start' }),
   });
 
   /** What the chain says now, not what a query kept. */
   const readChain = async () => {
     const [isDraft, [markets]] = await Promise.all([
-      readContract(config, { address: vault!, abi: openVaultAbi, functionName: 'draft', chainId: chain.id }),
-      readContract(config, { address: vault!, abi: openVaultAbi, functionName: 'lists', chainId: chain.id }),
+      readContract(config, { address: vault!, abi: OpenVault.draft, functionName: 'draft', chainId: chain.id }),
+      readContract(config, { address: vault!, abi: OpenVault.lists, functionName: 'lists', chainId: chain.id }),
     ]);
     return { isDraft, listed: new Set(markets.map(Number)) };
   };

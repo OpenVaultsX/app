@@ -5,7 +5,7 @@ import { useTranslations } from 'next-intl';
 import type { Abi, Address } from 'viem';
 import { useAccount, useReadContract } from 'wagmi';
 
-import { vaultFactoryAbi } from '@/lib/contracts';
+import { vaultFactoryAbi, VaultFactory } from '@/lib/contracts';
 import { factoryConstants as F } from '@/lib/contracts/generated/constants';
 import { usePlatformTunables, type PlatformTunables } from '@/lib/hooks/usePlatformTunables';
 import { sameAddress } from '@/lib/utils/address';
@@ -27,7 +27,7 @@ const DAY = 86_400;
 const TunablesCard: React.FC<{ factory: Address; send: Send; pending: boolean }> = ({ factory, send, pending }) => {
   const t = useTranslations('Admin');
   const { address: user } = useAccount();
-  const owner = useReadContract({ address: factory, abi: vaultFactoryAbi, functionName: 'owner' });
+  const owner = useReadContract({ address: factory, abi: VaultFactory.owner, functionName: 'owner' });
   const isOwner = sameAddress(user, owner.data);
   const tunables = usePlatformTunables();
 

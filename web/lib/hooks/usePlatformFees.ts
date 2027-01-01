@@ -3,7 +3,7 @@
 import { useReadContracts } from 'wagmi';
 
 import { deployment } from '@/lib/config/network';
-import { vaultFactoryAbi } from '@/lib/contracts';
+import { VaultFactory } from '@/lib/contracts';
 
 export type PlatformFees = {
   /** HYPE (18 decimals) paid to create a vault. */
@@ -24,10 +24,10 @@ export function usePlatformFees(): PlatformFees | null {
   const factory = deployment?.factory;
   const reads = useReadContracts({
     contracts: [
-      { address: factory, abi: vaultFactoryAbi, functionName: 'creationFee' },
-      { address: factory, abi: vaultFactoryAbi, functionName: 'platformEntryFeePpm' },
-      { address: factory, abi: vaultFactoryAbi, functionName: 'platformFeeShareBps' },
-      { address: factory, abi: vaultFactoryAbi, functionName: 'referralShares' },
+      { address: factory, abi: VaultFactory.creationFee, functionName: 'creationFee' },
+      { address: factory, abi: VaultFactory.platformEntryFeePpm, functionName: 'platformEntryFeePpm' },
+      { address: factory, abi: VaultFactory.platformFeeShareBps, functionName: 'platformFeeShareBps' },
+      { address: factory, abi: VaultFactory.referralShares, functionName: 'referralShares' },
     ],
     query: { enabled: Boolean(factory) },
   });

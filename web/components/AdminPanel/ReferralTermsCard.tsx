@@ -5,7 +5,7 @@ import { useTranslations } from 'next-intl';
 import type { Abi } from 'viem';
 import { useAccount, useReadContract } from 'wagmi';
 
-import { referralRouterAbi } from '@/lib/contracts';
+import { referralRouterAbi, ReferralRouter } from '@/lib/contracts';
 import { referralConstants as R } from '@/lib/contracts/generated/constants';
 import { referralRouter, useReferralTerms } from '@/lib/hooks/useReferrals';
 import { sameAddress } from '@/lib/utils/address';
@@ -29,7 +29,7 @@ const ReferralTermsCard: React.FC<{ send: Send; pending: boolean }> = ({ send, p
   const { address: user } = useAccount();
   const owner = useReadContract({
     address: referralRouter,
-    abi: referralRouterAbi,
+    abi: ReferralRouter.owner,
     functionName: 'owner',
     query: { enabled: Boolean(referralRouter) },
   });

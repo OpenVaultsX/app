@@ -6,7 +6,7 @@ import { parseEventLogs, type Address } from 'viem';
 
 import { useReadContracts } from 'wagmi';
 
-import { openVaultAbi } from '@/lib/contracts';
+import { OpenVault } from '@/lib/contracts';
 import { useCoreAccount } from '@/lib/hooks/useCoreAccount';
 import { useMarkets } from '@/lib/hooks/useMarkets';
 import { useNow } from '@/lib/hooks/useNow';
@@ -35,12 +35,12 @@ const EmergencyPanel: React.FC<{ vault: Address }> = ({ vault }) => {
   const now = useNow(1_000);
   const reads = useReadContracts({
     contracts: [
-      { address: vault, abi: openVaultAbi, functionName: 'emergencyAt' },
-      { address: vault, abi: openVaultAbi, functionName: 'lastEmergencyCloseAt' },
-      { address: vault, abi: openVaultAbi, functionName: 'paidPerShare' },
-      { address: vault, abi: openVaultAbi, functionName: 'distributeCursor' },
-      { address: vault, abi: openVaultAbi, functionName: 'holderCount' },
-      { address: vault, abi: openVaultAbi, functionName: 'idleAssets' },
+      { address: vault, abi: OpenVault.emergencyAt, functionName: 'emergencyAt' },
+      { address: vault, abi: OpenVault.lastEmergencyCloseAt, functionName: 'lastEmergencyCloseAt' },
+      { address: vault, abi: OpenVault.paidPerShare, functionName: 'paidPerShare' },
+      { address: vault, abi: OpenVault.distributeCursor, functionName: 'distributeCursor' },
+      { address: vault, abi: OpenVault.holderCount, functionName: 'holderCount' },
+      { address: vault, abi: OpenVault.idleAssets, functionName: 'idleAssets' },
     ],
     query: { refetchInterval: 5_000 },
   });
@@ -86,7 +86,7 @@ const EmergencyPanel: React.FC<{ vault: Address }> = ({ vault }) => {
     const receipt = await actions.distribute(DISTRIBUTE_BATCH);
     if (!receipt) return;
     const events = parseEventLogs({
-      abi: openVaultAbi,
+      abi: [...OpenVault.Distributed, ...OpenVault.DistributionRound, ...OpenVault.CoreFundsRequested],
       logs: receipt.logs,
       eventName: ['Distributed', 'DistributionRound', 'CoreFundsRequested'],
     });

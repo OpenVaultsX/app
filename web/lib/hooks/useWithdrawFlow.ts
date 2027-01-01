@@ -7,7 +7,7 @@ import { useBlockNumber, useReadContract, useReadContracts } from 'wagmi';
 import { chain } from '@/lib/config/network';
 import { useCloseBase } from '@/lib/hooks/useCloseBase';
 import { useCloseList } from '@/lib/hooks/useCloseList';
-import { openVaultAbi } from '@/lib/contracts';
+import { OpenVault } from '@/lib/contracts';
 import { vaultConstants } from '@/lib/contracts/generated/constants';
 import { useNow } from '@/lib/hooks/useNow';
 import { usePayState } from '@/lib/hooks/usePayState';
@@ -68,7 +68,7 @@ export function useWithdrawFlow(vault: Address, nextWithdrawalId: bigint | undef
   // The vault's own factory's tunables (an earlier platform's vault reads its own).
   const factory = useReadContract({
     address: vault,
-    abi: openVaultAbi,
+    abi: OpenVault.factory,
     functionName: 'factory',
     query: { staleTime: Infinity },
   });
@@ -94,13 +94,13 @@ export function useWithdrawFlow(vault: Address, nextWithdrawalId: bigint | undef
   // last round went out in full.
   const round = useReadContract({
     address: vault,
-    abi: openVaultAbi,
+    abi: OpenVault.openRound,
     functionName: 'openRound',
     query: { enabled: live, refetchInterval: 3_000 },
   });
   const lastRound = useReadContract({
     address: vault,
-    abi: openVaultAbi,
+    abi: OpenVault.lastRoundBlock,
     functionName: 'lastRoundBlock',
     query: { enabled: live, refetchInterval: 3_000 },
   });
@@ -108,7 +108,7 @@ export function useWithdrawFlow(vault: Address, nextWithdrawalId: bigint | undef
   // After the emergency stop the queue pays nothing: the distribution pays the locked shares as their holders'.
   const emergency = useReadContract({
     address: vault,
-    abi: openVaultAbi,
+    abi: OpenVault.emergency,
     functionName: 'emergency',
     query: { enabled: live, refetchInterval: 5_000 },
   });
@@ -117,14 +117,14 @@ export function useWithdrawFlow(vault: Address, nextWithdrawalId: bigint | undef
   // The markets a strict round walks: the active perps and the tracked tokens (spot tokens as 10000 + spot index).
   const active = useReadContract({
     address: vault,
-    abi: openVaultAbi,
+    abi: OpenVault.activeMarkets,
     functionName: 'activeMarkets',
     args: [0],
     query: { enabled: live, refetchInterval: 5_000 },
   });
   const lists = useReadContract({
     address: vault,
-    abi: openVaultAbi,
+    abi: OpenVault.lists,
     functionName: 'lists',
     query: { enabled: live, staleTime: 30_000 },
   });
@@ -141,13 +141,13 @@ export function useWithdrawFlow(vault: Address, nextWithdrawalId: bigint | undef
   // positions and tracked balances the fees are charged on.
   const terms = useReadContracts({
     contracts: [
-      { address: vault, abi: openVaultAbi, functionName: 'performanceFeeBps' },
-      { address: vault, abi: openVaultAbi, functionName: 'closeFeeBps' },
-      { address: vault, abi: openVaultAbi, functionName: 'leader' },
-      { address: vault, abi: openVaultAbi, functionName: 'feeRouter' },
-      { address: vault, abi: openVaultAbi, functionName: 'totalSupply' },
-      { address: vault, abi: openVaultAbi, functionName: 'lockedShares' },
-      { address: vault, abi: openVaultAbi, functionName: 'entryPrice', args: [user ?? vault] },
+      { address: vault, abi: OpenVault.performanceFeeBps, functionName: 'performanceFeeBps' },
+      { address: vault, abi: OpenVault.closeFeeBps, functionName: 'closeFeeBps' },
+      { address: vault, abi: OpenVault.leader, functionName: 'leader' },
+      { address: vault, abi: OpenVault.feeRouter, functionName: 'feeRouter' },
+      { address: vault, abi: OpenVault.totalSupply, functionName: 'totalSupply' },
+      { address: vault, abi: OpenVault.lockedShares, functionName: 'lockedShares' },
+      { address: vault, abi: OpenVault.entryPrice, functionName: 'entryPrice', args: [user ?? vault] },
     ],
     query: { enabled: live && Boolean(user), refetchInterval: 5_000 },
   });
@@ -265,7 +265,7 @@ export function useWithdrawFlow(vault: Address, nextWithdrawalId: bigint | undef
   /** Follow a withdrawal just made on this page (from its receipt), and remember the vault for the portfolio. */
   const startFrom = useCallback(
     (receipt: TransactionReceipt) => {
-      const [made] = parseEventLogs({ abi: openVaultAbi, logs: receipt.logs, eventName: 'Withdrawn' });
+      const [made] = parseEventLogs({ abi: OpenVault.Withdrawn, logs: receipt.logs, eventName: 'Withdrawn' });
       if (!made) return;
       const key = (made.args.id as bigint).toString();
       lastSent.current.set(key, now);

@@ -3,7 +3,7 @@
 import { useReadContract } from 'wagmi';
 
 import { chain, deployment } from '@/lib/config/network';
-import { vaultFactoryAbi } from '@/lib/contracts';
+import { VaultFactory } from '@/lib/contracts';
 
 /** What the current VaultFactory says about itself, for the site's maintenance notice. */
 export type FactoryStatus = {
@@ -27,7 +27,7 @@ export function factoryStatus(read: FactoryRead): FactoryStatus {
 export function useFactoryStatus(): FactoryStatus {
   const read = useReadContract({
     address: deployment?.factory,
-    abi: vaultFactoryAbi,
+    abi: VaultFactory.creationPaused,
     functionName: 'creationPaused',
     chainId: chain.id,
     query: { enabled: Boolean(deployment?.factory), staleTime: 60_000, refetchInterval: 60_000 },

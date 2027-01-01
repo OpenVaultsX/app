@@ -5,7 +5,7 @@ import { useTranslations } from 'next-intl';
 import { type Address } from 'viem';
 import { useReadContract } from 'wagmi';
 
-import { openVaultAbi } from '@/lib/contracts';
+import { OpenVault } from '@/lib/contracts';
 
 import { useVault } from '@/lib/hooks/useVault';
 
@@ -43,7 +43,7 @@ const Ticket: React.FC<Props> = ({ vault, initialSide = 'deposit' }) => {
   const flow = useWithdrawFlow(vault, details?.state.nextWithdrawalId, user);
   const quotes = useReadContract({
     address: vault,
-    abi: openVaultAbi,
+    abi: OpenVault.quotePrices,
     functionName: 'quotePrices',
     query: { refetchInterval: 10_000 },
   });

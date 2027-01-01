@@ -22,7 +22,7 @@ import {
 
 import { useRouter } from '@/i18n/routing';
 import { chain, deployment, usdcAddress } from '@/lib/config/network';
-import { erc20Abi, openVaultAbi, vaultFactoryAbi } from '@/lib/contracts';
+import { erc20Abi, OpenVault, VaultFactory } from '@/lib/contracts';
 import { decodeRevert } from '@/lib/contracts/revert';
 import { writeContract } from '@/lib/contracts/write';
 import { keepDraft } from '@/lib/create/draftStore';
@@ -273,7 +273,7 @@ export function useCreateVault({
   const activate = async (vault: Address) => {
     const isOn = begin();
     update({ at: 'activate', waits: 'deposit', halt: null, vault });
-    const call = { address: vault, abi: openVaultAbi, functionName: 'activate', chainId: chain.id } as const;
+    const call = { address: vault, abi: OpenVault.activate, functionName: 'activate', chainId: chain.id } as const;
     const until = Date.now() + FUNDED_TIMEOUT_MS;
     for (;;) {
       const account = getAccount(config).address;
@@ -405,7 +405,9 @@ export function useCreateVault({
     const reason = tx.lastError();
     const { hash } = creation.pending;
     const mined = receipt ?? (hash ? await getTransactionReceipt(config, { hash }).catch(() => null) : null);
-    const [event] = mined ? parseEventLogs({ abi: vaultFactoryAbi, logs: mined.logs, eventName: 'VaultCreated' }) : [];
+    const [event] = mined
+      ? parseEventLogs({ abi: VaultFactory.VaultCreated, logs: mined.logs, eventName: 'VaultCreated' })
+      : [];
     // Mined under another hash it was sped up in the wallet, or a later creation has taken the nonce of this one after
     // the network had lost it. The key or the name on the vault says whose it is.
     if (event && mined?.transactionHash !== hash) return void (await look(creation.from));
@@ -565,7 +567,7 @@ export function useCreateVault({
     };
     const call = {
       address: factory,
-      abi: vaultFactoryAbi,
+      abi: VaultFactory.createVault,
       functionName: 'createVault',
       // The third argument is the referral code's key (zero for none): its owner becomes the vault's leader referrer.
       args: [toVaultParams(values), seed, referralKey(values.referralCode)],
@@ -578,7 +580,7 @@ export function useCreateVault({
     const ask = async (): Promise<Creation | undefined> => {
       const before = await readContract(config, {
         address: factory,
-        abi: vaultFactoryAbi,
+        abi: VaultFactory.vaultCount,
         functionName: 'vaultCount',
         chainId: chain.id,
       });

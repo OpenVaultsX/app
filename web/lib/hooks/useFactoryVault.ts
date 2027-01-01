@@ -4,7 +4,7 @@ import type { Address } from 'viem';
 import { useReadContracts } from 'wagmi';
 
 import { chain, factories, factoryAt, type Factory } from '@/lib/config/network';
-import { vaultFactoryAbi } from '@/lib/contracts';
+import { VaultFactory } from '@/lib/contracts';
 import { factoryCheck, type FactoryCheck } from '@/lib/vaults/factoryCheck';
 
 /**
@@ -15,7 +15,7 @@ export function useFactoryVault(vault: Address): { check: FactoryCheck; factory:
   const reads = useReadContracts({
     contracts: factories.map((f) => ({
       address: f.address,
-      abi: vaultFactoryAbi,
+      abi: VaultFactory.isVault,
       functionName: 'isVault' as const,
       args: [vault] as const,
       chainId: chain.id,

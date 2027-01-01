@@ -6,7 +6,7 @@ import { useAccount, useConfig } from 'wagmi';
 import { getPublicClient, readContract, readContracts } from 'wagmi/actions';
 
 import { chain, deployment } from '@/lib/config/network';
-import { openVaultAbi, vaultAccountAbi, vaultAccountFactoryAbi } from '@/lib/contracts';
+import { OpenVault, VaultAccount, VaultAccountFactory } from '@/lib/contracts';
 import { usdcToNumber } from '@/lib/utils/format';
 import { sharesValue } from '@/lib/vaults/math';
 
@@ -44,8 +44,14 @@ export function useMyDeposits(ourVaults: readonly Address[]) {
         const reads = await readContracts(config, {
           allowFailure: true,
           contracts: ourVaults.flatMap((vault) => [
-            { address: vault, abi: openVaultAbi, functionName: 'balanceOf', args: [me], chainId: chain.id } as const,
-            { address: vault, abi: openVaultAbi, functionName: 'sharePrice', chainId: chain.id } as const,
+            {
+              address: vault,
+              abi: OpenVault.balanceOf,
+              functionName: 'balanceOf',
+              args: [me],
+              chainId: chain.id,
+            } as const,
+            { address: vault, abi: OpenVault.sharePrice, functionName: 'sharePrice', chainId: chain.id } as const,
           ]),
         });
         ourVaults.forEach((vault, i) => {
@@ -59,7 +65,7 @@ export function useMyDeposits(ourVaults: readonly Address[]) {
       if (!factory) return { byVault: mine, wrapper: null };
       const account = await readContract(config, {
         address: factory,
-        abi: vaultAccountFactoryAbi,
+        abi: VaultAccountFactory.accountOf,
         functionName: 'accountOf',
         args: [me],
         chainId: chain.id,
@@ -69,13 +75,13 @@ export function useMyDeposits(ourVaults: readonly Address[]) {
       const client = getPublicClient(config, { chainId: chain.id });
       const invested = await client!.getContractEvents({
         address: account,
-        abi: vaultAccountAbi,
+        abi: VaultAccount.Invested,
         eventName: 'Invested',
         fromBlock: 0n,
       });
       const pending = await readContract(config, {
         address: account,
-        abi: vaultAccountAbi,
+        abi: VaultAccount.pendingTarget,
         functionName: 'pendingTarget',
         chainId: chain.id,
       });
@@ -89,7 +95,7 @@ export function useMyDeposits(ourVaults: readonly Address[]) {
           (target) =>
             ({
               address: account,
-              abi: vaultAccountAbi,
+              abi: VaultAccount.position,
               functionName: 'position',
               args: [target],
               chainId: chain.id,

@@ -14,7 +14,7 @@ import { useConfig, usePublicClient } from 'wagmi';
 import { readContractsQueryOptions } from 'wagmi/query';
 
 import { chain, factories, isLocal } from '@/lib/config/network';
-import { openVaultAbi, vaultFactoryAbi } from '@/lib/contracts';
+import { OpenVault, VaultFactory } from '@/lib/contracts';
 import { portfolioQueryOptions } from '@/lib/hooks/useAccountPortfolio';
 import { fillsQueryOptions } from '@/lib/hooks/useFills';
 import { hyperliquidVaultQueryOptions } from '@/lib/hooks/useHyperliquidVault';
@@ -151,7 +151,7 @@ export function directReads(
         readContractsQueryOptions(config, {
           contracts: factories.map((f) => ({
             address: f.address,
-            abi: vaultFactoryAbi,
+            abi: VaultFactory.vaults,
             functionName: 'vaults' as const,
           })),
         }),
@@ -164,10 +164,10 @@ export function directReads(
       const reads = await queryClient.fetchQuery(
         readContractsQueryOptions(config, {
           contracts: list.flatMap((address) => [
-            { address, abi: openVaultAbi, functionName: 'name' } as const,
-            { address, abi: openVaultAbi, functionName: 'state' } as const,
-            { address, abi: openVaultAbi, functionName: 'netAssets' } as const,
-            { address, abi: openVaultAbi, functionName: 'sharePrice' } as const,
+            { address, abi: OpenVault.name, functionName: 'name' } as const,
+            { address, abi: OpenVault.state, functionName: 'state' } as const,
+            { address, abi: OpenVault.netAssets, functionName: 'netAssets' } as const,
+            { address, abi: OpenVault.sharePrice, functionName: 'sharePrice' } as const,
           ]),
         }),
       );

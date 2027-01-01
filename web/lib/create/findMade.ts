@@ -3,7 +3,7 @@ import type { Config } from 'wagmi';
 import { readContract, readContracts } from 'wagmi/actions';
 
 import { chain } from '@/lib/config/network';
-import { openVaultAbi, vaultFactoryAbi } from '@/lib/contracts';
+import { OpenVault, VaultFactory } from '@/lib/contracts';
 import { TradingMode } from '@/lib/types/vault';
 import { sameAddress } from '@/lib/utils/address';
 
@@ -24,21 +24,21 @@ export async function findMade(
   const first = Math.min(...asked.map(({ before }) => before));
   const all = await readContract(config, {
     address: factory,
-    abi: vaultFactoryAbi,
+    abi: VaultFactory.vaults,
     functionName: 'vaults',
     chainId: chain.id,
   });
   const vaults = all.slice(first);
   if (!vaults.length) return made;
 
-  const calls = vaults.map((address) => ({ address, abi: openVaultAbi, chainId: chain.id }) as const);
+  const calls = vaults.map((address) => ({ address, chainId: chain.id }) as const);
   const [names, states] = await Promise.all([
     readContracts(config, {
-      contracts: calls.map((call) => ({ ...call, functionName: 'name' }) as const),
+      contracts: calls.map((call) => ({ ...call, abi: OpenVault.name, functionName: 'name' }) as const),
       allowFailure: false,
     }),
     readContracts(config, {
-      contracts: calls.map((call) => ({ ...call, functionName: 'state' }) as const),
+      contracts: calls.map((call) => ({ ...call, abi: OpenVault.state, functionName: 'state' }) as const),
       allowFailure: false,
     }),
   ]);

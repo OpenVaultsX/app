@@ -6,7 +6,7 @@ import { useConfig } from 'wagmi';
 import { readContract } from 'wagmi/actions';
 
 import { deployment, isLocal } from '@/lib/config/network';
-import { openVaultAbi, localCoreAbi } from '@/lib/contracts';
+import { OpenVault, localCoreAbi } from '@/lib/contracts';
 import { getInfoClient } from '@/lib/hyperliquid/clients';
 import type { VaultDetails } from '@/lib/hooks/useVault';
 import { TradingMode } from '@/lib/types/vault';
@@ -26,7 +26,7 @@ export function useOutsideFunds(vault: Address, details: VaultDetails | null) {
     queryFn: async (): Promise<{ items: OutsideItem[]; trackedVaults: readonly Address[] }> => {
       const [, perpDexes, spots, coreVaults] = await readContract(config, {
         address: vault,
-        abi: openVaultAbi,
+        abi: OpenVault.lists,
         functionName: 'lists',
       });
       const base: Omit<

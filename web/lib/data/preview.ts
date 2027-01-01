@@ -1,7 +1,7 @@
 import { createPublicClient, http, type Address } from 'viem';
 
 import { chain, deployment } from '@/lib/config/network';
-import { openVaultAbi, vaultFactoryAbi, vaultProfilesAbi } from '@/lib/contracts';
+import { OpenVault, VaultFactory, VaultProfiles } from '@/lib/contracts';
 import { ageDays } from '@/lib/math/record';
 import { leaderStake } from '@/lib/math/stake';
 import type { CardVault } from '@/lib/share/card';
@@ -56,7 +56,7 @@ async function readOurs(factory: Address): Promise<void> {
     ours = new Set([...ours, ...vaults.map((vault) => vault.toLowerCase())]);
   };
   try {
-    add(await client.readContract({ address: factory, abi: vaultFactoryAbi, functionName: 'vaults' }));
+    add(await client.readContract({ address: factory, abi: VaultFactory.vaults, functionName: 'vaults' }));
   } catch (cause) {
     if (indexerClient) {
       const list = indexerVaults.read({ ours: [] }, indexerContext(Math.floor(Date.now() / 1000)));
@@ -85,25 +85,25 @@ async function fromIndexer(address: Address, now: number): Promise<CardVault | n
 }
 
 async function fromChain(address: Address, vaultProfiles: Address | undefined, now: number): Promise<CardVault> {
-  const vault = { address, abi: openVaultAbi } as const;
+  const vault = { address } as const;
   const [name, leader, mode, feeBps, supply, createdBlock, profile] = await Promise.all([
-    client.readContract({ ...vault, functionName: 'name' }),
-    client.readContract({ ...vault, functionName: 'leader' }),
-    client.readContract({ ...vault, functionName: 'mode' }),
-    client.readContract({ ...vault, functionName: 'performanceFeeBps' }),
-    client.readContract({ ...vault, functionName: 'totalSupply' }),
-    client.readContract({ ...vault, functionName: 'createdBlock' }),
+    client.readContract({ ...vault, abi: OpenVault.name, functionName: 'name' }),
+    client.readContract({ ...vault, abi: OpenVault.leader, functionName: 'leader' }),
+    client.readContract({ ...vault, abi: OpenVault.mode, functionName: 'mode' }),
+    client.readContract({ ...vault, abi: OpenVault.performanceFeeBps, functionName: 'performanceFeeBps' }),
+    client.readContract({ ...vault, abi: OpenVault.totalSupply, functionName: 'totalSupply' }),
+    client.readContract({ ...vault, abi: OpenVault.createdBlock, functionName: 'createdBlock' }),
     vaultProfiles
       ? client.readContract({
           address: vaultProfiles,
-          abi: vaultProfilesAbi,
+          abi: VaultProfiles.profile,
           functionName: 'profile',
           args: [address],
         })
       : null,
   ]);
   const [shares, block] = await Promise.all([
-    client.readContract({ ...vault, functionName: 'balanceOf', args: [leader] }),
+    client.readContract({ ...vault, abi: OpenVault.balanceOf, functionName: 'balanceOf', args: [leader] }),
     // How old the vault is only decides whether the card says "New".
     client.getBlock({ blockNumber: BigInt(createdBlock) }).catch(() => null),
   ]);

@@ -3,7 +3,7 @@
 import type { Address } from 'viem';
 import { useReadContract } from 'wagmi';
 
-import { openVaultAbi } from '@/lib/contracts';
+import { OpenVault } from '@/lib/contracts';
 import { isEmptyVault } from '@/lib/vaults/empty';
 import { showcaseNumbers, type ShowcaseNumbers } from '@/lib/vaults/showcase';
 
@@ -20,14 +20,14 @@ export function useShowcaseNumbers(
   const leader = details?.state.leader;
   const leaderShares = useReadContract({
     address: vault,
-    abi: openVaultAbi,
+    abi: OpenVault.balanceOf,
     functionName: 'balanceOf',
     args: leader ? [leader] : undefined,
     query: { enabled: Boolean(leader), refetchInterval: 15_000 },
   });
   const leaderLocked = useReadContract({
     address: vault,
-    abi: openVaultAbi,
+    abi: OpenVault.locked,
     functionName: 'locked',
     args: leader ? [leader] : undefined,
     query: { enabled: Boolean(leader), refetchInterval: 15_000 },

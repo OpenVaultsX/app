@@ -4,7 +4,7 @@ import { zeroAddress, type Address } from 'viem';
 import { useAccount, useReadContract, useReadContracts } from 'wagmi';
 
 import { deployment, usdcAddress } from '@/lib/config/network';
-import { erc20Abi, vaultAccountAbi, vaultAccountFactoryAbi } from '@/lib/contracts';
+import { erc20Abi, VaultAccount, VaultAccountFactory } from '@/lib/contracts';
 
 export type VaultAccountState = {
   address: Address;
@@ -29,10 +29,10 @@ export function useVaultAccount(target: Address) {
 
   const base = useReadContracts({
     contracts: [
-      { address: factory, abi: vaultAccountFactoryAbi, functionName: 'accountOf', args: [me] },
-      { address: factory, abi: vaultAccountFactoryAbi, functionName: 'platformEntryFeeBps' },
-      { address: factory, abi: vaultAccountFactoryAbi, functionName: 'depositsPaused' },
-      { address: factory, abi: vaultAccountFactoryAbi, functionName: 'targetPaused', args: [target] },
+      { address: factory, abi: VaultAccountFactory.accountOf, functionName: 'accountOf', args: [me] },
+      { address: factory, abi: VaultAccountFactory.platformEntryFeeBps, functionName: 'platformEntryFeeBps' },
+      { address: factory, abi: VaultAccountFactory.depositsPaused, functionName: 'depositsPaused' },
+      { address: factory, abi: VaultAccountFactory.targetPaused, functionName: 'targetPaused', args: [target] },
       { address: usdcAddress, abi: erc20Abi, functionName: 'balanceOf', args: [me] },
       { address: usdcAddress, abi: erc20Abi, functionName: 'allowance', args: [me, factory ?? zeroAddress] },
     ],
@@ -47,7 +47,7 @@ export function useVaultAccount(target: Address) {
 
   const position = useReadContract({
     address: hasAccount ? accountAddress : undefined,
-    abi: vaultAccountAbi,
+    abi: VaultAccount.position,
     functionName: 'position',
     args: [target],
     query: { enabled: hasAccount, refetchInterval: 5_000 },
@@ -56,7 +56,7 @@ export function useVaultAccount(target: Address) {
     readonly [bigint, bigint, bigint, bigint] | undefined) ?? [0n, 0n, 0n, 0n];
   const pendingTarget = useReadContract({
     address: hasAccount ? accountAddress : undefined,
-    abi: vaultAccountAbi,
+    abi: VaultAccount.pendingTarget,
     functionName: 'pendingTarget',
     query: { enabled: hasAccount, refetchInterval: 4_000 },
   });

@@ -8,7 +8,7 @@ import { readContract } from 'wagmi/actions';
 import { zeroAddress, type Address } from 'viem';
 
 import { builderFee, chain, isLocal } from '@/lib/config/network';
-import { openVaultAbi } from '@/lib/contracts';
+import { OpenVault } from '@/lib/contracts';
 import { useLocalAgentOrder } from '@/lib/hooks/useLocalAgentOrder';
 import { useTermsAcceptance } from '@/lib/hooks/useTermsAcceptance';
 import type { VaultDetails } from '@/lib/hooks/useVault';
@@ -153,7 +153,7 @@ export function usePlaceOrder(
       for (;;) {
         const [placedBlock] = await readContract(config, {
           address: vault,
-          abi: openVaultAbi,
+          abi: OpenVault.cloidPlaced,
           functionName: 'cloidPlaced',
           args: [cloid],
           chainId: chain.id,

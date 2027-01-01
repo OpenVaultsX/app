@@ -5,7 +5,7 @@ import { decodeErrorResult, decodeEventLog, encodeFunctionData, type Address, ty
 import { usePublicClient } from 'wagmi';
 
 import { chain } from '@/lib/config/network';
-import { openVaultAbi } from '@/lib/contracts';
+import { openVaultAbi, OpenVault } from '@/lib/contracts';
 
 export type WithdrawPreview =
   /** `assets` and `fee`: what the call's own payment of the request gives and the platform's close fee on it;
@@ -52,7 +52,7 @@ export function useWithdrawPreview(
                       from: user,
                       to: vault,
                       data: encodeFunctionData({
-                        abi: openVaultAbi,
+                        abi: OpenVault.withdraw,
                         functionName: 'withdraw',
                         args: [shares, 0n, markets],
                       }),
@@ -86,15 +86,16 @@ export function useWithdrawPreview(
       let round = false;
       for (const log of call.logs) {
         try {
-          const event = decodeEventLog({ abi: openVaultAbi, topics: log.topics as [Hex], data: log.data }) as {
-            eventName: string;
-            args: Record<string, unknown>;
-          };
+          const event = decodeEventLog({
+            abi: [...OpenVault.ClosingRound, ...OpenVault.WithdrawalPaid],
+            topics: log.topics as [Hex, ...Hex[]],
+            data: log.data,
+          });
           if (event.eventName === 'ClosingRound') round = true;
           if (event.eventName === 'WithdrawalPaid' && event.args.id === nextWithdrawalId) {
-            assets += event.args.assets as bigint;
-            fee += event.args.fee as bigint;
-            paidNow = event.args.done as boolean;
+            assets += event.args.assets;
+            fee += event.args.fee;
+            paidNow = event.args.done;
           }
         } catch {
           // Another contract's log (HyperCore system calls).

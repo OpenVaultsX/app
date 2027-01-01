@@ -8,7 +8,7 @@ import { useBalance, useConfig, usePublicClient, useReadContracts } from 'wagmi'
 import { sendTransaction, waitForTransactionReceipt } from 'wagmi/actions';
 
 import { chain } from '@/lib/config/network';
-import { openVaultAbi } from '@/lib/contracts';
+import { openVaultAbi, OpenVault } from '@/lib/contracts';
 import { usePlatformTunables } from '@/lib/hooks/usePlatformTunables';
 import { useTermsAcceptance } from '@/lib/hooks/useTermsAcceptance';
 import { useVaultActions } from '@/lib/hooks/useVaultActions';
@@ -66,9 +66,9 @@ export function useTraderKey(vault: Address, enabled: boolean) {
 
   const reads = useReadContracts({
     contracts: [
-      { address: vault, abi: openVaultAbi, functionName: 'trader' },
-      { address: vault, abi: openVaultAbi, functionName: 'traderExpiry' },
-      { address: vault, abi: openVaultAbi, functionName: 'factory' },
+      { address: vault, abi: OpenVault.trader, functionName: 'trader' },
+      { address: vault, abi: OpenVault.traderExpiry, functionName: 'traderExpiry' },
+      { address: vault, abi: OpenVault.factory, functionName: 'factory' },
     ],
     query: { enabled, refetchInterval: 30_000 },
   });

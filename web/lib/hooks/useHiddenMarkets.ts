@@ -1,11 +1,12 @@
 'use client';
 
 import { useQuery } from '@tanstack/react-query';
-import { BaseError, ContractFunctionRevertedError, type Address } from 'viem';
+import type { Address } from 'viem';
 import { usePublicClient, useReadContracts } from 'wagmi';
 
 import { chain } from '@/lib/config/network';
-import { openVaultAbi } from '@/lib/contracts';
+import { OpenVault } from '@/lib/contracts';
+import { decodeRevert } from '@/lib/contracts/revert';
 import { spotAsset } from '@/lib/types/market';
 import { TradingMode } from '@/lib/types/vault';
 import { hiddenMarketCandidates, type HiddenMarket } from '@/lib/vaults/outside';
@@ -26,9 +27,9 @@ export function useHiddenMarkets(vault: Address): HiddenMarketState[] {
   const markets = useMarkets();
   const reads = useReadContracts({
     contracts: [
-      { address: vault, abi: openVaultAbi, functionName: 'mode' },
-      { address: vault, abi: openVaultAbi, functionName: 'lists' },
-      { address: vault, abi: openVaultAbi, functionName: 'activeMarkets', args: [0] },
+      { address: vault, abi: OpenVault.mode, functionName: 'mode' },
+      { address: vault, abi: OpenVault.lists, functionName: 'lists' },
+      { address: vault, abi: OpenVault.activeMarkets, functionName: 'activeMarkets', args: [0] },
     ],
     query: { refetchInterval: 30_000 },
   });
@@ -57,16 +58,13 @@ export function useHiddenMarkets(vault: Address): HiddenMarketState[] {
           try {
             await client!.simulateContract({
               address: vault,
-              abi: openVaultAbi,
+              abi: OpenVault.reactivate,
               functionName: 'reactivate',
               args: [market.asset],
             });
             return { ...market, state: 'ready' };
           } catch (error) {
-            const reverted =
-              error instanceof BaseError ? error.walk((e) => e instanceof ContractFunctionRevertedError) : null;
-            const name = reverted instanceof ContractFunctionRevertedError ? reverted.data?.errorName : undefined;
-            return name === 'NotReady' ? { ...market, state: 'waits' } : null;
+            return decodeRevert(error)?.name === 'NotReady' ? { ...market, state: 'waits' } : null;
           }
         }),
       );

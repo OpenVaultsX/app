@@ -5,7 +5,7 @@ import { formatUnits, parseEventLogs, zeroAddress, type Address, type PublicClie
 import { usePublicClient } from 'wagmi';
 
 import { chain, factories } from '@/lib/config/network';
-import { openVaultAbi, vaultFactoryAbi } from '@/lib/contracts';
+import { OpenVault, VaultFactory } from '@/lib/contracts';
 import { samplePrices } from '@/lib/hooks/vaultSamples';
 import { valueOf } from '@/lib/vaults/math';
 import type { HistoryPoint } from '@/lib/math/series';
@@ -80,7 +80,7 @@ async function readHistory(client: PublicClient, vault: Address, samples: number
   for (const factory of factories) {
     const created = await client.getContractEvents({
       address: factory.address,
-      abi: vaultFactoryAbi,
+      abi: VaultFactory.VaultCreated,
       eventName: 'VaultCreated',
       args: { vault },
       fromBlock: BigInt(factory.startBlock),
@@ -95,7 +95,16 @@ async function readHistory(client: PublicClient, vault: Address, samples: number
     samplePrices(client, vault, start, latest, samples),
     client.getLogs({ address: vault, fromBlock: start, toBlock: latest }),
   ]);
-  const events = parseEventLogs({ abi: openVaultAbi, logs });
+  const events = parseEventLogs({
+    abi: [
+      ...OpenVault.Deposited,
+      ...OpenVault.Withdrawn,
+      ...OpenVault.WithdrawalPaid,
+      ...OpenVault.EmergencyTriggered,
+      ...OpenVault.Transfer,
+    ],
+    logs,
+  });
   const times = await blockTimes(client, [...new Set(events.map((event) => event.blockNumber))]);
 
   const activity: ActivityItem[] = [];

@@ -10,7 +10,7 @@ import ApiKeyPanel from '@/components/LeaderPanel/ApiKeyPanel';
 import LeaderPanel from '@/components/LeaderPanel/LeaderPanel';
 import { Link } from '@/i18n/routing';
 import { chain, deployment, explorerUrl } from '@/lib/config/network';
-import { openVaultAbi, vaultFactoryAbi } from '@/lib/contracts';
+import { OpenVault, VaultFactory } from '@/lib/contracts';
 import { useMarkets } from '@/lib/hooks/useMarkets';
 import { useStopArgs } from '@/lib/hooks/useStopArgs';
 import { useVaultActions } from '@/lib/hooks/useVaultActions';
@@ -201,21 +201,22 @@ const BuilderCard: React.FC<{ vault: StudioProps['vault']; strict: boolean; stop
   const actions = useVaultActions(vault);
   const own = useReadContracts({
     contracts: [
-      { address: vault, abi: openVaultAbi, functionName: 'builder' },
-      { address: vault, abi: openVaultAbi, functionName: 'builderMaxFeeRate' },
+      { address: vault, abi: OpenVault.builder, functionName: 'builder' },
+      { address: vault, abi: OpenVault.builderMaxFeeRate, functionName: 'builderMaxFeeRate' },
     ],
     query: { refetchInterval: 30_000 },
   });
-  const factory = { address: deployment?.factory, abi: vaultFactoryAbi, chainId: chain.id } as const;
+  const factory = { address: deployment?.factory, chainId: chain.id } as const;
   const platform = useReadContracts({
     contracts: [
-      { ...factory, functionName: 'builder' },
-      { ...factory, functionName: 'builderMaxFeeRate' },
+      { ...factory, abi: VaultFactory.builder, functionName: 'builder' },
+      { ...factory, abi: VaultFactory.builderMaxFeeRate, functionName: 'builderMaxFeeRate' },
     ],
     query: { enabled: Boolean(deployment?.factory), refetchInterval: 60_000 },
   });
   const cap = useReadContract({
     ...factory,
+    abi: VaultFactory.MAX_BUILDER_FEE_RATE,
     functionName: 'MAX_BUILDER_FEE_RATE',
     query: { enabled: Boolean(deployment?.factory), staleTime: Infinity },
   });
