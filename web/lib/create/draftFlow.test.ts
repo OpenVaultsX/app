@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+  BaseError,
   decodeFunctionData,
   encodeAbiParameters,
   encodeErrorResult,
@@ -7,48 +8,54 @@ import {
   multicall3Abi,
   numberToHex,
   pad,
+  type Hash,
   type Hex,
 } from 'viem';
-import { connect } from 'wagmi/actions';
-import { createConfig, createConnector, custom } from 'wagmi';
+import { connect, waitForTransactionReceipt } from 'wagmi/actions';
+import { createConfig, createConnector, custom, type Config } from 'wagmi';
 
 import { chain as network } from '@/lib/config/network';
 import { openVaultAbi } from '@/lib/contracts';
+import { isUserRejection } from '@/lib/contracts/rejection';
+import { decodeRevert } from '@/lib/contracts/revert';
 import { splitMarkets } from '@/lib/create/draftPlan';
-import { keepDraft, loadDraft } from '@/lib/create/draftStore';
+import { dropDraft, dropMarket, keepDraft, loadDraft } from '@/lib/create/draftStore';
 
-import { useDraftSetup as callHook, type DraftHalt } from './useDraftSetup';
+import type { TxRunner } from './createFlow';
+import { draftFlow } from './draftFlow';
 
-/** The hook against a wallet and a vault that answer as each test says, called once outside React (as
- *  useCreateVault.test does): its state lives in `page.states`. */
-const page = vi.hoisted(() => ({ states: [] as { value: unknown }[], config: null as never }));
-vi.mock('react', async (original) => ({
-  ...(await original<typeof import('react')>()),
-  useState: (value: unknown) => {
-    const state = { value: typeof value === 'function' ? (value as () => unknown)() : value };
-    page.states.push(state);
-    return [state.value, (next: unknown) => (state.value = typeof next === 'function' ? next(state.value) : next)];
-  },
-  useRef: (current: unknown) => ({ current }),
-  useCallback: (callback: unknown) => callback,
-  useMemo: (make: () => unknown) => make(),
-  useEffect: () => undefined,
-}));
-vi.mock('wagmi', async (original) => ({
-  ...(await original<typeof import('wagmi')>()),
-  useConfig: () => page.config,
-  useReadContract: () => ({ data: undefined, isPending: false, isError: false, refetch: async () => ({}) }),
-}));
-vi.mock('@tanstack/react-query', async (original) => ({
-  ...(await original<typeof import('@tanstack/react-query')>()),
-  useQueryClient: () => ({ invalidateQueries: async () => undefined }),
-}));
-vi.mock('@/lib/hooks/useTermsAcceptance', () => ({
-  useTermsAcceptance: () => ({ ensureAccepted: async () => true }),
-}));
-vi.mock('next-intl', () => ({
-  useTranslations: () => Object.assign((key: string) => key, { has: () => true }),
-}));
+/** The flow against a wallet and a vault that answer as each test says (wagmi over a fake provider and RPC), as
+ *  createFlow.test does; `open` is a page opening, with a new flow. */
+
+/** useTx's runner without React (see createFlow.test). */
+function txRunner(config: Config): TxRunner {
+  let lastError: string | null = null;
+  let declined = false;
+  return {
+    lastError: () => lastError,
+    declined: () => declined,
+    async run(send: () => Promise<Hash>) {
+      lastError = null;
+      declined = false;
+      try {
+        const receipt = await waitForTransactionReceipt(config, { hash: await send() });
+        if (receipt.status !== 'success') throw new Error('reverted');
+        return receipt;
+      } catch (cause) {
+        const revert = decodeRevert(cause);
+        lastError = revert
+          ? `errors.${revert.name}`
+          : cause instanceof BaseError
+            ? cause.shortMessage
+            : cause instanceof Error
+              ? cause.message
+              : 'failed';
+        declined = isUserRejection(cause);
+        return null;
+      }
+    },
+  };
+}
 
 const ME = '0x1111111111111111111111111111111111111111';
 const VAULT = '0x2222222222222222222222222222222222222222';
@@ -139,8 +146,7 @@ async function rpc({ method, params }: { method: string; params?: unknown }): Pr
   }
 }
 
-async function open(onStarted = () => undefined) {
-  page.states.length = 0;
+async function open(onStarted: () => void = () => undefined) {
   let sent = 0;
   const bundles = new Map<string, Hex[]>();
   const provider = {
@@ -200,11 +206,30 @@ async function open(onStarted = () => undefined) {
     transports: { [network.id]: custom({ request: rpc }, { retryCount: 0 }) } as never,
   });
   await connect(config, { connector: config.connectors[0] } as never);
-  page.config = config as never;
-  const setup = callHook(VAULT, ME, onStarted);
-  // Its own states, in the order the hook declares them (after useTx's two).
-  const [, , , , halt] = page.states.slice(-6);
-  return { ...setup, halt: () => halt.value as DraftHalt | null };
+  const flow = draftFlow({
+    config,
+    vault: () => VAULT,
+    leader: () => ME,
+    planned: () => loadDraft(ME, VAULT)?.batches ?? [],
+    tx: txRunner(config),
+    ensureAccepted: async () => true,
+    invalidate: async () => undefined,
+    finished: async () => {
+      dropDraft(ME, VAULT);
+      onStarted();
+    },
+    refresh: () => undefined,
+    text: { switched: () => 'switched', revert: (name) => `errors.${name}`, failed: () => 'failed' },
+  });
+  return {
+    ...flow,
+    halt: () => flow.state().halt,
+    /** The hook's removeAndRun: the market off the kept list, then every step left. */
+    removeAndRun: (asset: number) => {
+      dropMarket(ME, VAULT, asset);
+      return flow.run();
+    },
+  };
 }
 
 let kept: Map<string, string>;
