@@ -68,6 +68,41 @@ own HyperCore account: a leader trades it, depositors hold shares, and the contr
   Referrals page of the site shows the live values, which the contracts hold
   (`ReferralRouter.referralDuration`, `ReferralRouter.refereeDiscount`).
 
+## How a vault works
+
+![Contracts and money flows](docs/images/contracts-diagram.jpg)
+
+A vault is a contract with a HyperCore account at the same address
+([HyperEVM and HyperCore](https://hyperliquid.gitbook.io/hyperliquid-docs/for-developers/hyperevm/interacting-with-hypercore)).
+Depositors hold non-transferable shares. Deposits mint at the live share price in the same transaction. A withdrawal
+locks shares in a FIFO queue; any deposit, withdrawal or anyone's `processWithdrawal` pays the head of the queue at
+the price of that call, and sends reduce-only closing rounds when HyperEVM is short of USDC. The leader trades the
+account but has no function that moves its money; USDC leaves HyperCore only through the contract, pro rata to shares.
+
+The four modules are deployed once, shared by every vault and run on the calling vault's storage; the split keeps each
+contract under the 24 KB limit. Libraries `CoreValuation`, `CoreOrders`, `CoreRecovery` and `VaultMath`
+([src](contracts/src/libraries)) value the account, send closes and recover stray funds. HyperCore is reached through
+[hyper-evm-lib](https://github.com/hyperliquid-dev/hyper-evm-lib) (CoreWriter actions, precompile reads), USDC through
+Circle's [CoreDepositWallet](https://github.com/circlefin/hyperevm-circle-contracts/blob/master/src/CoreDepositWallet.sol).
+Full picture: [ARCHITECTURE.md](ARCHITECTURE.md), [money flows](gitbook/how-it-works/architecture.md),
+[contract reference](gitbook/reference/contracts/README.md).
+
+### Trust model
+
+|                     | Public vault (`TradingMode.Strict`)                                                                                          | API vault (`TradingMode.Agent`)                                                                              |
+| ------------------- | ---------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| Who checks an order | the contract, in `placeOrder`, before CoreWriter sends it                                                                    | Hyperliquid only; the contract does not see the orders                                                       |
+| Checks              | listed market, price band around the oracle, order size cap, exposure cap 1x to 50x, at most 30 markets held (8 spot tokens) | none                                                                                                         |
+| Markets             | listed while the vault is a draft, fixed for good by `start()`                                                               | any                                                                                                          |
+| Key                 | a browser key that can only call `placeOrder`, `cancelOrder` and `moveUsdc`, for up to 180 days                              | a Hyperliquid API key; it can move money within the account (sub-accounts, Earn, other vaults), not withdraw |
+| For                 | depositors who do not want to trust the leader                                                                               | depositors who trust the leader                                                                              |
+
+In both modes anyone can call `triggerEmergency` when the head of the withdrawal queue has waited a day unpaid, or when
+the share price stays past the leader's drawdown limit for 10 minutes. The stop replaces the trading key, closes every
+position and pays every share the same amount through `distribute`. A vault's own fees, markets and limits cannot be
+changed after creation; six operational parameters are read live from the factory, within bounds written in its code
+([docs/PARAMETERS.md](docs/PARAMETERS.md)).
+
 ## Contracts on HyperEVM mainnet
 
 Chain 999, deployed on 31 December 2026 from `main` (block 55384611). Every source is verified on
@@ -112,28 +147,37 @@ that what is deployed is the reviewed code: [contracts/audit/](contracts/audit/R
 Reviews and the current model: [docs/SECURITY_REVIEW.md](docs/SECURITY_REVIEW.md). Open risks:
 [docs/knowledge/open-risks.md](docs/knowledge/open-risks.md). To report a vulnerability: [SECURITY.md](SECURITY.md).
 
-## Development
+## Tests and commands
 
 ```sh
 git clone --recurse-submodules https://github.com/OpenVaultsX/app.git && cd app
 
-# contracts
 cd contracts
-forge test                         # offline, no RPC needed
+forge test                         # unit, fuzz and invariant tests, offline, no RPC needed
 FOUNDRY_PROFILE=ci forge test      # 1024 fuzz runs
+FOUNDRY_PROFILE=deep forge test    # long campaign: 50,000 fuzz runs, 5,000 invariant runs
 
-# the site, against mainnet
 cd ../web
 npm install
 cp .env.example .env.local         # NEXT_PUBLIC_NETWORK=mainnet
-npm run contracts:sync             # ABIs and deployed addresses from ../contracts
-npm run dev
+npm run contracts:sync             # ABIs, addresses, generated contract docs from ../contracts
+npm run dev                        # http://localhost:3000
+npm run build:pages                # static site in web/out/, published by the Pages workflow
 ```
 
-The static site: `cd web && npm run build:pages` writes `web/out/`, which the
-[Pages workflow](.github/workflows/pages.yml) publishes to [gh.openvaults.io](https://gh.openvaults.io) on every push
-to `main`. Pages under `gitbook/reference/contracts/` and `gitbook/security/tests.md` are generated by
-`npm run contracts:sync`; edit the NatSpec, not those files. Start with [CONTRIBUTING.md](CONTRIBUTING.md).
+The list of tests and invariants: [gitbook/security/tests.md](gitbook/security/tests.md). Pages under
+`gitbook/reference/contracts/` and `gitbook/security/tests.md` are generated from the ABI, NatSpec and tests by
+`npm run contracts:sync`; edit the NatSpec, not those files. The [Pages workflow](.github/workflows/pages.yml)
+publishes to [gh.openvaults.io](https://gh.openvaults.io) on every push to `main`.
+
+| Folder                    | What is there                                                                                    |
+| ------------------------- | ------------------------------------------------------------------------------------------------ |
+| [`contracts/`](contracts) | Foundry project: sources, unit, fuzz and invariant tests, audit regression tests, deploy scripts |
+| [`web/`](web)             | Next.js site; builds as a server or as static files                                              |
+| [`gitbook/`](gitbook)     | user docs in Markdown, shown at `/docs`                                                          |
+| [`docs/`](docs)           | engineering docs: parameters, deploy runbook, mainnet run, security review, knowledge base       |
+
+Contributors start with [CONTRIBUTING.md](CONTRIBUTING.md); coding agents also read [AGENTS.md](AGENTS.md).
 
 ## License
 
