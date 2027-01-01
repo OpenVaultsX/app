@@ -16,14 +16,17 @@ import { outsideFunds, outsideTotal, type OutsideInput, type OutsideItem } from 
 /** HLP, the one Hyperliquid vault the local devnet simulates. */
 const LOCAL_HLP: Address = '0xdfc24b077bc1425AD1DEA75bCB6f8158E10Df303';
 
-/** Money on the vault's Hyperliquid account that the share price does not count, from the Hyperliquid API. */
+/**
+ * Money on a strict vault's Hyperliquid account that the share price does not count, from the Hyperliquid API. An API
+ * vault's account is its leader's to run: nothing is read for one.
+ */
 export function useOutsideFunds(vault: Address, details: VaultDetails | null) {
   const config = useConfig();
   const query = useQuery({
     queryKey: ['outside-funds', vault],
-    enabled: Boolean(details),
+    enabled: details?.state.mode === TradingMode.Strict,
     refetchInterval: 30_000,
-    queryFn: async (): Promise<{ items: OutsideItem[]; trackedVaults: readonly Address[] }> => {
+    queryFn: async (): Promise<OutsideItem[]> => {
       const [, perpDexes, spots, coreVaults] = await readContract(config, {
         address: vault,
         abi: OpenVault.lists,
@@ -33,14 +36,12 @@ export function useOutsideFunds(vault: Address, details: VaultDetails | null) {
         OutsideInput,
         'subAccounts' | 'vaultEquities' | 'staking' | 'lendingUsdc' | 'dexes' | 'accountMode' | 'tokens'
       > = {
-        agentMode: details?.state.mode === TradingMode.Agent,
         trackedDexes: perpDexes,
         trackedVaults: coreVaults,
         trackedTokens: spots.map((spot) => Number(spot.token)),
         now: Math.floor(Date.now() / 1000),
       };
-      const items = outsideFunds({ ...base, ...(isLocal ? await readLocal(vault) : await readLive(vault)) });
-      return { items, trackedVaults: coreVaults };
+      return outsideFunds({ ...base, ...(isLocal ? await readLocal(vault) : await readLive(vault)) });
 
       async function readLocal(user: Address) {
         // The simulator only has HLP among these places.
@@ -73,13 +74,8 @@ export function useOutsideFunds(vault: Address, details: VaultDetails | null) {
       }
     },
   });
-  const items = query.data?.items ?? [];
-  return {
-    items,
-    trackedVaults: query.data?.trackedVaults ?? [],
-    total: outsideTotal(items),
-    loading: query.isLoading,
-  };
+  const items = query.data ?? [];
+  return { items, total: outsideTotal(items), loading: query.isLoading };
 }
 
 /** Each read on its own: one Hyperliquid answer failing (Earn fails for accounts that never lent) leaves the rest. */

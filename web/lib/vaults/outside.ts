@@ -25,14 +25,11 @@ export type OutsideItem = {
   recoverableUsd: number;
   /** recover() call that brings it back, when anyone can make one. */
   recover: { kind: number; args: Hex } | null;
-  /** Bringing it back stops the vault for good: only the vault's API key could have put it there. */
-  stops: boolean;
   /** When a Hyperliquid vault deposit can be withdrawn (ms), if still locked. */
   lockedUntil?: number;
 };
 
 export type OutsideInput = {
-  agentMode: boolean;
   /** Perp DEX indexes and HyperCore vaults the vault tracks (the share price counts them). */
   trackedDexes: readonly number[];
   trackedVaults: readonly Address[];
@@ -68,7 +65,6 @@ export function outsideFunds(input: OutsideInput): OutsideItem[] {
       usd: total,
       recoverableUsd: sub.withdrawable + sub.spotUsdc,
       recover: { kind: RECOVER.subAccount, args: address(sub.address) },
-      stops: false,
     });
   }
   for (const equity of input.vaultEquities) {
@@ -81,7 +77,6 @@ export function outsideFunds(input: OutsideInput): OutsideItem[] {
       recoverableUsd: locked ? 0 : equity.equity,
       // Called while locked it already stops the vault (the money is reported); a later call withdraws it.
       recover: { kind: RECOVER.coreVault, args: address(equity.vault) },
-      stops: input.agentMode,
       lockedUntil: locked ? equity.lockedUntil : undefined,
     });
   }
@@ -94,12 +89,11 @@ export function outsideFunds(input: OutsideInput): OutsideItem[] {
         usd: null,
         recoverableUsd: 0,
         recover: { kind: RECOVER.stake, args: '0x' },
-        stops: input.agentMode,
       });
     }
     if (delegated + pendingWithdrawal > 0) {
       // Delegated HYPE can only be undelegated by the key; recover() reaches the undelegated balance only.
-      items.push({ kind: 'delegated', where: 'HYPE', usd: null, recoverableUsd: 0, recover: null, stops: false });
+      items.push({ kind: 'delegated', where: 'HYPE', usd: null, recoverableUsd: 0, recover: null });
     }
   }
   if (input.lendingUsdc > 0) {
@@ -109,7 +103,6 @@ export function outsideFunds(input: OutsideInput): OutsideItem[] {
       usd: input.lendingUsdc,
       recoverableUsd: input.lendingUsdc,
       recover: { kind: RECOVER.lend, args: '0x' },
-      stops: input.agentMode,
     });
   }
   for (const dex of input.dexes) {
@@ -120,7 +113,6 @@ export function outsideFunds(input: OutsideInput): OutsideItem[] {
       usd: dex.accountValue,
       recoverableUsd: dex.withdrawable,
       recover: { kind: RECOVER.perpDex, args: encodeAbiParameters([{ type: 'uint32' }], [dex.index]) },
-      stops: false,
     });
   }
   if (input.accountMode && input.accountMode !== 'disabled' && input.accountMode !== 'default') {
@@ -130,13 +122,12 @@ export function outsideFunds(input: OutsideInput): OutsideItem[] {
       usd: null,
       recoverableUsd: 0,
       recover: { kind: RECOVER.accountMode, args: '0x' },
-      stops: false,
     });
   }
   for (const token of input.tokens) {
     if (token.total <= 0 || input.trackedTokens.includes(token.token)) continue;
     // Only a trade turns it back into USDC; the contract values it at zero.
-    items.push({ kind: 'token', where: token.coin, usd: null, recoverableUsd: 0, recover: null, stops: false });
+    items.push({ kind: 'token', where: token.coin, usd: null, recoverableUsd: 0, recover: null });
   }
   return items.sort((a, b) => (b.usd ?? 0) - (a.usd ?? 0));
 }

@@ -7,7 +7,6 @@ import type { Address } from 'viem';
 
 import { terminalHref, vaultHref } from '@/components/AppShell/appPaths';
 import EmergencyPanel from '@/components/EmergencyPanel/EmergencyPanel';
-import SuspicionNotice from '@/components/SuspicionNotice/SuspicionNotice';
 import { useSyncReport } from '@/components/SyncStatus/SyncStatus';
 import OutsideFunds from '@/components/OutsideFunds/OutsideFunds';
 import InkDot from '@/components/VaultArt/InkDot';
@@ -20,7 +19,6 @@ import { useVaultHistory, type VaultHistory } from '@/lib/hooks/useVaultHistory'
 import { useVaultReadiness } from '@/lib/hooks/useVaultReadiness';
 import { useRoleSettled } from '@/lib/hooks/useRoleSettled';
 import { useVaultStats } from '@/lib/hooks/useVaultStats';
-import { useVaultSuspicion } from '@/lib/hooks/useVaultSuspicion';
 import { useOurVaultSync } from '@/lib/hooks/useVaultSync';
 import { TradingMode } from '@/lib/types/vault';
 import { sameAddress } from '@/lib/utils/address';
@@ -46,7 +44,7 @@ export type StudioProps = {
 /**
  * The leader's studio for one vault: Overview, Trading and Settings (the sidebar picks the section), with Share as a
  * dialog and Trade as the way to the terminal. Figures come from the chain reads and the vault's event log, as on
- * the public page; "—" where unknown. The notices that need the leader (outside funds, suspicion, a stop) and the
+ * the public page; "—" where unknown. The notices that need the leader (outside funds, a stop) and the
  * setup steps of a new vault sit above every section until they are done.
  */
 const Studio: React.FC<{ vault: Address; tab: StudioTab }> = ({ vault, tab }) => {
@@ -66,11 +64,6 @@ const Studio: React.FC<{ vault: Address; tab: StudioTab }> = ({ vault, tab }) =>
   const readiness = useVaultReadiness(vault, details ?? null);
   const roleSettled = useRoleSettled();
   const outside = useOutsideFunds(vault, details ?? null);
-  const suspicion = useVaultSuspicion(vault, {
-    hasKey: details?.state.mode === TradingMode.Agent,
-    trackedVaults: outside.trackedVaults,
-    outside: outside.items,
-  });
 
   // The wallet's reconnect decides who is looking: nothing role-dependent (the gate, the studio) until it is known.
   if (isLoading || !roleSettled) return <p className={styles.note}>{t('loading')}</p>;
@@ -97,7 +90,6 @@ const Studio: React.FC<{ vault: Address; tab: StudioTab }> = ({ vault, tab }) =>
   return (
     <div className={styles.page}>
       {details.state.emergency ? <EmergencyPanel vault={vault} /> : null}
-      <SuspicionNotice suspicion={suspicion} />
       {/* An API vault is on the leader's conscience: no "outside the share price" warning (owner, 2026-12-27). */}
       {details.state.mode === TradingMode.Strict ? (
         <OutsideFunds

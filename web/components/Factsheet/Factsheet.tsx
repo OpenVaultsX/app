@@ -10,7 +10,6 @@ import EmergencyPanel from '@/components/EmergencyPanel/EmergencyPanel';
 import MoneyPanel from '@/components/MoneyPanel/MoneyPanel';
 import OutsideFunds from '@/components/OutsideFunds/OutsideFunds';
 import { studioHref } from '@/components/Studio/tabs';
-import SuspicionNotice from '@/components/SuspicionNotice/SuspicionNotice';
 import { useSyncReport } from '@/components/SyncStatus/SyncStatus';
 import Ticket from '@/components/Ticket/Ticket';
 import KeyFigure, { KeyStrip } from '@/components/KeyFigure/KeyFigure';
@@ -27,7 +26,6 @@ import { useVaultDraft } from '@/lib/hooks/useVaultDraft';
 import { useVaultReadiness } from '@/lib/hooks/useVaultReadiness';
 import { useRoleSettled } from '@/lib/hooks/useRoleSettled';
 import { useVaultStats } from '@/lib/hooks/useVaultStats';
-import { useVaultSuspicion } from '@/lib/hooks/useVaultSuspicion';
 import { useOurVaultSync } from '@/lib/hooks/useVaultSync';
 import { TradingMode } from '@/lib/types/vault';
 import { sameAddress } from '@/lib/utils/address';
@@ -77,11 +75,6 @@ const Factsheet: React.FC<{ vault: Address }> = ({ vault }) => {
   const { draft } = useVaultDraft(details?.state.mode === TradingMode.Strict ? vault : undefined);
   const roleSettled = useRoleSettled();
   const outside = useOutsideFunds(vault, details ?? null);
-  const suspicion = useVaultSuspicion(vault, {
-    hasKey: details?.state.mode === TradingMode.Agent,
-    trackedVaults: outside.trackedVaults,
-    outside: outside.items,
-  });
 
   // From a Deposit link (#deposit, #withdraw): the ticket exists once the vault has loaded; go there then.
   const jumped = useRef(false);
@@ -147,7 +140,6 @@ const Factsheet: React.FC<{ vault: Address }> = ({ vault }) => {
         </div>
       ) : null}
       {details.state.emergency ? <EmergencyPanel vault={vault} /> : null}
-      <SuspicionNotice suspicion={suspicion} />
       {/* An API vault is on the leader's conscience: no "outside the share price" warning (owner, 2026-12-27). */}
       {details.state.mode === TradingMode.Strict ? (
         <OutsideFunds
