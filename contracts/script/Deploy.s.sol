@@ -21,15 +21,16 @@ import {SafeBatchWriter} from "./SafeBatch.s.sol";
 
 /// @notice Deploys the vault system: the libraries CoreValuation, CoreOrders and CoreRecovery (linked by forge, which
 ///         deploys them first), OpenVaultOps, OpenVaultQueue, OpenVaultStop, OpenVaultHolders, the OpenVault
-///         implementation, VaultFactory and VaultProfileRegistry; FeeRouter, ReferralRouter and VaultAccountFactory
-///         (with its VaultAccount implementation) are deployed or reused. Every new owned contract is created with
+///         implementation and VaultFactory; FeeRouter, ReferralRouter, VaultAccountFactory (with its VaultAccount
+///         implementation) and VaultProfileRegistry are deployed or reused. Every new owned contract is created with
 ///         OWNER as its owner, so nothing is left to transfer; a reused one keeps its own owner, which the script reads
 ///         on-chain (`owner()`), records in the detail file and addresses the calls it has for that contract to.
 ///         Writes `deployments/<chainId>.json` for the web app (the previous file of that chain is kept in
 ///         `deployments/previous/`), the full record in `deployments/detail/<chainId>.json`, and Safe Transaction
 ///         Builder batches in `deployments/safe/`: the allowlist (ALLOWLIST) and the owner calls after the deploy, if
 ///         any, one batch per owner: `<chainId>-owner-calls.json` for OWNER and `<chainId>-owner-calls-<owner>.json`
-///         for every other owner (an earlier factory's Safe, a reused router's), each to be loaded in that Safe.
+///         for every other owner (an earlier factory's Safe, a reused router's or registry's), each to be loaded in
+///         that Safe.
 /// @dev Required (no defaults, so nothing is deployed with a value nobody chose): OWNER (the Safe), CREATION_FEE
 ///      (HYPE wei), MIN_CORE_GAS (HYPE wei), PLATFORM_FEE_SHARE_BPS, PLATFORM_ENTRY_FEE_PPM (millionths: 100 =
 ///      0.01%), BUILDER, BUILDER_MAX_FEE_RATE (tenths of a bp, at most VaultFactory.MAX_BUILDER_FEE_RATE),
@@ -39,11 +40,11 @@ import {SafeBatchWriter} from "./SafeBatch.s.sol";
 ///      VaultFactory.MAX_PLATFORM_TRADE_FEE_BPS; a tunable the owner changes later with setTunables); for a new
 ///      ReferralRouter REFERRAL_DURATION_DAYS and
 ///      REFEREE_DISCOUNT_DAYS (its terms, days; see ReferralRouter for the bounds).
-///      FEE_ROUTER / ACCOUNT_FACTORY / REFERRAL_ROUTER: an existing contract to reuse, or 0x0 to deploy a new one;
-///      unset means new (a local chain). On mainnet (chain 999) all three must be set explicitly, and ALLOWLIST too. A
-///      new VaultAccountFactory needs ACCOUNT_ENTRY_FEE_BPS. A ReferralRouter must allow the new factory
-///      (`setFactory`): the script sends that call itself when the broadcaster is the router's owner (a local chain),
-///      otherwise it goes into the owner-calls batch.
+///      FEE_ROUTER / ACCOUNT_FACTORY / REFERRAL_ROUTER / PROFILE_REGISTRY: an existing contract to reuse, or 0x0 to
+///      deploy a new one; unset means new (a local chain). On mainnet (chain 999) all four must be set explicitly, and
+///      ALLOWLIST too. A new VaultAccountFactory needs ACCOUNT_ENTRY_FEE_BPS. A ReferralRouter must allow the new
+///      factory (`setFactory`): the script sends that call itself when the broadcaster is the router's owner (a local
+///      chain), otherwise it goes into that owner's batch.
 ///      Mainnet guards: BUILDER 0x0 is refused unless ALLOW_NO_BUILDER=true; an OWNER, or a reused contract's owner,
 ///      without code (not a Safe) is refused unless ALLOW_EOA_OWNER=true. A reused contract need not be owned by
 ///      OWNER: the script prints its owner, and the deploy needs no call on FeeRouter or VaultAccountFactory.
@@ -53,11 +54,13 @@ import {SafeBatchWriter} from "./SafeBatch.s.sol";
 ///      TUNABLE_PLATFORM_TRADE_FEE_BPS (setTunables, when any differs from the default), OLD_FACTORY
 ///      (setCreationPaused(true) on it, in the batch of that factory's own owner, read on-chain; one already paused
 ///      is skipped; several separated by commas).
-///      The VaultProfileRegistry is owned by OWNER and starts empty: `setFactory(factory, true)` for the new factory
-///      and every OLD_FACTORY (their vaults keep their profiles), and `setLegacy(store, true)` for every
-///      LEGACY_PROFILES store (the earlier factories' VaultProfiles, separated by commas, each bound to an
-///      OLD_FACTORY) go to the owner-calls batch, or are sent by the script when the broadcaster is OWNER (a
-///      local chain). After the batch, script/ImportProfiles.s.sol copies the existing profiles over.
+///      The VaultProfileRegistry must allow the new factory and every OLD_FACTORY (`setFactory(factory, true)`: their
+///      vaults keep their profiles) and name every LEGACY_PROFILES store (`setLegacy(store, true)`: the earlier
+///      factories' VaultProfiles, separated by commas, each bound to an OLD_FACTORY). A new registry is owned by OWNER
+///      and starts empty; a reused one (PROFILE_REGISTRY) keeps its owner and what it holds: the script reads
+///      `isFactory` / `isLegacy` on it and writes only the calls still missing, each once. They go to the batch of
+///      the registry's owner, or are sent by the script when the broadcaster is that owner (a local chain). After the
+///      batch, script/ImportProfiles.s.sol copies the existing profiles over.
 ///      DEPLOYMENTS_DIR (default "deployments", must stay under it: foundry.toml fs_permissions).
 ///      Runbook: docs/DEPLOY.md, "New factory on mainnet".
 ///      Every variable, with the mainnet values: deploy.env.example.
@@ -75,10 +78,12 @@ contract Deploy is SafeBatchWriter {
         address feeRouter; // 0 = deploy a new one
         address accountFactory; // 0 = deploy a new one
         address referralRouter; // 0 = deploy a new one
-        // The owners of the three above: OWNER for a new one, read on-chain for a reused one.
+        address profileRegistry; // 0 = deploy a new one
+        // The owners of the four above: OWNER for a new one, read on-chain for a reused one.
         address feeRouterOwner;
         address accountFactoryOwner;
         address referralRouterOwner;
+        address profileRegistryOwner;
         ReferralShares referralShares;
         uint16 platformTradeFeeBps;
         uint32 referralDuration; // seconds, a new router's
@@ -100,6 +105,7 @@ contract Deploy is SafeBatchWriter {
         bool newFeeRouter;
         bool newAccountFactory;
         bool newReferralRouter;
+        bool newProfileRegistry;
         uint256 startBlock;
     }
 
@@ -134,6 +140,7 @@ contract Deploy is SafeBatchWriter {
         cfg.feeRouter = vm.envOr("FEE_ROUTER", address(0));
         cfg.accountFactory = vm.envOr("ACCOUNT_FACTORY", address(0));
         cfg.referralRouter = vm.envOr("REFERRAL_ROUTER", address(0));
+        cfg.profileRegistry = vm.envOr("PROFILE_REGISTRY", address(0));
         cfg.platformTradeFeeBps = _u16(vm.envUint("PLATFORM_TRADE_FEE_BPS"), "PLATFORM_TRADE_FEE_BPS");
         cfg.referralShares = ReferralShares({
             creationBps: _u16(vm.envUint("REFERRAL_CREATION_SHARE_BPS"), "REFERRAL_CREATION_SHARE_BPS"),
@@ -176,8 +183,9 @@ contract Deploy is SafeBatchWriter {
                 "mainnet: OWNER has no code (not a Safe). ALLOW_EOA_OWNER=true only for a rehearsal"
             );
             require(
-                vm.envExists("FEE_ROUTER") && vm.envExists("ACCOUNT_FACTORY") && vm.envExists("REFERRAL_ROUTER"),
-                "mainnet: set FEE_ROUTER, ACCOUNT_FACTORY and REFERRAL_ROUTER (existing address to reuse, or 0x0 for new)"
+                vm.envExists("FEE_ROUTER") && vm.envExists("ACCOUNT_FACTORY") && vm.envExists("REFERRAL_ROUTER")
+                    && vm.envExists("PROFILE_REGISTRY"),
+                "mainnet: set FEE_ROUTER, ACCOUNT_FACTORY, REFERRAL_ROUTER and PROFILE_REGISTRY (existing address to reuse, or 0x0 for new)"
             );
             require(vm.envExists("ALLOWLIST"), "mainnet: set ALLOWLIST (script/allowlist/mainnet.json)");
         }
@@ -187,6 +195,7 @@ contract Deploy is SafeBatchWriter {
         cfg.feeRouterOwner = _reusedOwner(cfg, "FEE_ROUTER", cfg.feeRouter);
         cfg.referralRouterOwner = _reusedOwner(cfg, "REFERRAL_ROUTER", cfg.referralRouter);
         cfg.accountFactoryOwner = _reusedOwner(cfg, "ACCOUNT_FACTORY", cfg.accountFactory);
+        cfg.profileRegistryOwner = _reusedOwner(cfg, "PROFILE_REGISTRY", cfg.profileRegistry);
         if (cfg.accountFactory != address(0) && cfg.feeRouter != address(0)) {
             require(
                 VaultAccountFactory(payable(cfg.accountFactory)).feeRouter() == cfg.feeRouter,
@@ -236,6 +245,7 @@ contract Deploy is SafeBatchWriter {
         d.newFeeRouter = cfg.feeRouter == address(0);
         d.newAccountFactory = cfg.accountFactory == address(0);
         d.newReferralRouter = cfg.referralRouter == address(0);
+        d.newProfileRegistry = cfg.profileRegistry == address(0);
         uint16 accountEntryFeeBps;
         if (d.newAccountFactory) {
             accountEntryFeeBps = _u16(vm.envUint("ACCOUNT_ENTRY_FEE_BPS"), "ACCOUNT_ENTRY_FEE_BPS");
@@ -274,19 +284,23 @@ contract Deploy is SafeBatchWriter {
             d.accountFactory = VaultAccountFactory(payable(cfg.accountFactory));
             d.accountImplementation = d.accountFactory.implementation();
         }
-        d.profileRegistry = new VaultProfileRegistry(cfg.owner);
+        d.profileRegistry =
+            d.newProfileRegistry ? new VaultProfileRegistry(cfg.owner) : VaultProfileRegistry(cfg.profileRegistry);
         // The router must allow the factory before anyone creates a vault, and the registry must allow the factories
         // and name the legacy stores before a leader writes or a profile is imported. The broadcaster can do it only
-        // when it is the owner (a local chain); otherwise the Safe does (owner-calls batch).
+        // when it is the contract's owner (a local chain); otherwise that owner's Safe does (its batch). A reused
+        // registry gets only what it lacks.
         (, address broadcaster,) = vm.readCallers();
-        if (broadcaster == cfg.owner) {
+        if (broadcaster == cfg.referralRouterOwner && !d.referralRouter.isFactory(address(d.factory))) {
             d.referralRouter.setFactory(address(d.factory), true);
+        }
+        if (broadcaster == cfg.profileRegistryOwner) {
             (address[] memory allowed, address[] memory legacies) = _registryTargets(d);
             for (uint256 i; i < allowed.length; i++) {
-                d.profileRegistry.setFactory(allowed[i], true);
+                if (!d.profileRegistry.isFactory(allowed[i])) d.profileRegistry.setFactory(allowed[i], true);
             }
             for (uint256 i; i < legacies.length; i++) {
-                d.profileRegistry.setLegacy(legacies[i], true);
+                if (!d.profileRegistry.isLegacy(legacies[i])) d.profileRegistry.setLegacy(legacies[i], true);
             }
         }
         vm.stopBroadcast();
@@ -294,7 +308,8 @@ contract Deploy is SafeBatchWriter {
 
     /// @dev What the VaultProfileRegistry must allow: the new factory and every OLD_FACTORY (their vaults keep a
     ///      profile), and the LEGACY_PROFILES stores the import reads, each checked to be bound to one of those
-    ///      factories (so a profile can only come from a store of this platform).
+    ///      factories (so a profile can only come from a store of this platform). Each address once: a repeated
+    ///      entry of either list is left out.
     function _registryTargets(Deployed memory d)
         internal
         view
@@ -306,7 +321,8 @@ contract Deploy is SafeBatchWriter {
         for (uint256 i; i < olds.length; i++) {
             allowed[i + 1] = olds[i];
         }
-        legacies = _addresses("LEGACY_PROFILES");
+        allowed = _unique(allowed);
+        legacies = _unique(_addresses("LEGACY_PROFILES"));
         for (uint256 i; i < legacies.length; i++) {
             require(legacies[i].code.length > 0, "LEGACY_PROFILES has no code");
             address bound = address(VaultProfiles(legacies[i]).factory());
@@ -315,6 +331,22 @@ contract Deploy is SafeBatchWriter {
                 known = known || olds[j] == bound;
             }
             require(known, "LEGACY_PROFILES store is not bound to an OLD_FACTORY");
+        }
+    }
+
+    /// @dev `list` without its repeated entries, first occurrences in their order.
+    function _unique(address[] memory list) internal pure returns (address[] memory out) {
+        out = new address[](list.length);
+        uint256 n;
+        for (uint256 i; i < list.length; i++) {
+            bool seen;
+            for (uint256 j; j < n; j++) {
+                seen = seen || out[j] == list[i];
+            }
+            if (!seen) out[n++] = list[i];
+        }
+        assembly {
+            mstore(out, n)
         }
     }
 
@@ -362,10 +394,10 @@ contract Deploy is SafeBatchWriter {
                 && d.implementation.STOP() == address(d.stop) && d.implementation.HOLDERS() == address(d.holders),
             "implementation modules"
         );
-        require(
-            d.profileRegistry.owner() == cfg.owner && d.profileRegistry.pendingOwner() == address(0),
-            "VaultProfileRegistry owner"
-        );
+        require(d.profileRegistry.owner() == cfg.profileRegistryOwner, "VaultProfileRegistry owner");
+        if (d.newProfileRegistry) {
+            require(d.profileRegistry.pendingOwner() == address(0), "VaultProfileRegistry owner");
+        }
         require(d.feeRouter.owner() == cfg.feeRouterOwner, "FeeRouter owner");
         require(d.accountFactory.owner() == cfg.accountFactoryOwner, "VaultAccountFactory owner");
     }
@@ -418,6 +450,8 @@ contract Deploy is SafeBatchWriter {
         vm.serializeAddress(detailKey, "referralRouter", address(d.referralRouter));
         vm.serializeBool(detailKey, "referralRouterReused", !d.newReferralRouter);
         vm.serializeAddress(detailKey, "profileRegistry", address(d.profileRegistry));
+        vm.serializeBool(detailKey, "profileRegistryReused", !d.newProfileRegistry);
+        vm.serializeAddress(detailKey, "profileRegistryOwner", cfg.profileRegistryOwner);
         vm.serializeAddress(detailKey, "referralRouterOwner", cfg.referralRouterOwner);
         vm.serializeAddress(detailKey, "feeRouter", address(d.feeRouter));
         vm.serializeBool(detailKey, "feeRouterReused", !d.newFeeRouter);
@@ -518,14 +552,15 @@ contract Deploy is SafeBatchWriter {
             );
         }
 
-        // The registry's factories and legacy stores, those not yet set (a broadcaster that is OWNER set them at deploy).
+        // The registry's factories and legacy stores, those not yet set: a reused registry holds the earlier ones
+        // already, and a broadcaster that owns the registry set them at deploy. Its owner's batch gets the rest.
         (address[] memory allowed, address[] memory legacies) = _registryTargets(d);
         for (uint256 i = 0; i < allowed.length; i++) {
             if (d.profileRegistry.isFactory(allowed[i])) continue;
             bytes memory call = abi.encodeCall(VaultProfileRegistry.setFactory, (allowed[i], true));
-            _tryAsOwner(cfg.owner, address(d.profileRegistry), call);
+            _tryAsOwner(cfg.profileRegistryOwner, address(d.profileRegistry), call);
             _queue(
-                cfg.owner,
+                cfg.profileRegistryOwner,
                 _rawTx(address(d.profileRegistry), call),
                 string.concat("VaultProfileRegistry.setFactory(", vm.toString(allowed[i]), ", true); ")
             );
@@ -533,9 +568,9 @@ contract Deploy is SafeBatchWriter {
         for (uint256 i = 0; i < legacies.length; i++) {
             if (d.profileRegistry.isLegacy(legacies[i])) continue;
             bytes memory call = abi.encodeCall(VaultProfileRegistry.setLegacy, (legacies[i], true));
-            _tryAsOwner(cfg.owner, address(d.profileRegistry), call);
+            _tryAsOwner(cfg.profileRegistryOwner, address(d.profileRegistry), call);
             _queue(
-                cfg.owner,
+                cfg.profileRegistryOwner,
                 _rawTx(address(d.profileRegistry), call),
                 string.concat("VaultProfileRegistry.setLegacy(", vm.toString(legacies[i]), ", true); ")
             );
@@ -545,7 +580,7 @@ contract Deploy is SafeBatchWriter {
             // One address, or several separated by commas: every earlier factory still open gets paused, by its own
             // owner (read on-chain: the first mainnet factory is owned by another Safe than later ones), so the call
             // goes into that owner's batch. One that is paused already is skipped.
-            address[] memory olds = vm.envAddress("OLD_FACTORY", ",");
+            address[] memory olds = _unique(vm.envAddress("OLD_FACTORY", ","));
             for (uint256 i = 0; i < olds.length; i++) {
                 address old = olds[i];
                 require(old != address(d.factory), "OLD_FACTORY is the new factory");
@@ -655,10 +690,11 @@ contract Deploy is SafeBatchWriter {
             console.log("  VaultAccount (impl.) ", d.accountImplementation);
             console.log("  VaultAccountFactory  ", address(d.accountFactory));
         }
-        console.log("  VaultProfileRegistry ", address(d.profileRegistry));
+        if (d.newProfileRegistry) console.log("  VaultProfileRegistry ", address(d.profileRegistry));
         if (!d.newFeeRouter) console.log("Reused FeeRouter      ", address(d.feeRouter));
         if (!d.newAccountFactory) console.log("Reused AccountFactory ", address(d.accountFactory));
         if (!d.newReferralRouter) console.log("Reused ReferralRouter ", address(d.referralRouter));
+        if (!d.newProfileRegistry) console.log("Reused ProfileRegistry", address(d.profileRegistry));
         console.log("Libraries (deployed first by forge): see the `libraries` list of the broadcast file.");
     }
 

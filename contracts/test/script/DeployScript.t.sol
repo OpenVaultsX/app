@@ -8,6 +8,7 @@ import {FeeRouter} from "../../src/FeeRouter.sol";
 import {VaultAccount} from "../../src/VaultAccount.sol";
 import {VaultAccountFactory} from "../../src/VaultAccountFactory.sol";
 import {VaultFactory} from "../../src/VaultFactory.sol";
+import {VaultProfileRegistry} from "../../src/VaultProfileRegistry.sol";
 
 /// @dev A contract with code, standing in for a Safe.
 contract SafeStandIn {}
@@ -41,7 +42,8 @@ contract LegacyStoreStandIn {
 ///         nothing sent: stand-ins for the reused FeeRouter and VaultAccountFactory owned by another Safe than OWNER
 ///         (as on mainnet: the first platform's contracts have their own Safe), three earlier factories (one owned by
 ///         OWNER, one by the other Safe, one paused already) and two legacy stores. Checks what the script writes:
-///         the owners it read, one owner-calls batch per owner, and that it stops on an owner without code. Output
+///         the owners it read, one owner-calls batch per owner, that a reused VaultProfileRegistry gets only the calls
+///         it lacks, and that it stops on an owner without code. Output
 ///         goes to `deployments/rehearsal/script-test` (git-ignored) and is removed at the end.
 contract DeployScriptTest is Test {
     string internal constant DIR = "deployments/rehearsal/script-test";
@@ -54,6 +56,8 @@ contract DeployScriptTest is Test {
     OldFactoryStandIn internal oldOurs;
     OldFactoryStandIn internal oldTheirs;
     OldFactoryStandIn internal oldPaused;
+    address internal storeOurs;
+    address internal storeTheirs;
 
     function setUp() public {
         vm.chainId(999);
@@ -64,8 +68,8 @@ contract DeployScriptTest is Test {
         oldOurs = new OldFactoryStandIn(safe, false);
         oldTheirs = new OldFactoryStandIn(otherSafe, false);
         oldPaused = new OldFactoryStandIn(otherSafe, true);
-        address storeOurs = address(new LegacyStoreStandIn(address(oldOurs)));
-        address storeTheirs = address(new LegacyStoreStandIn(address(oldTheirs)));
+        storeOurs = address(new LegacyStoreStandIn(address(oldOurs)));
+        storeTheirs = address(new LegacyStoreStandIn(address(oldTheirs)));
 
         // The keys of deploy.env.example, with the stand-ins' addresses.
         vm.setEnv("OWNER", vm.toString(safe));
@@ -86,6 +90,7 @@ contract DeployScriptTest is Test {
         vm.setEnv("ACCOUNT_FACTORY", vm.toString(address(accounts)));
         vm.setEnv("ACCOUNT_ENTRY_FEE_BPS", "1");
         vm.setEnv("REFERRAL_ROUTER", vm.toString(address(0)));
+        vm.setEnv("PROFILE_REGISTRY", vm.toString(address(0)));
         vm.setEnv("ALLOWLIST", "script/allowlist/mainnet.json");
         vm.setEnv(
             "OLD_FACTORY",
@@ -168,7 +173,58 @@ contract DeployScriptTest is Test {
         assertEq(vm.parseJsonAddress(theirs, ".transactions[0].to"), address(oldTheirs));
         assertEq(vm.parseJsonString(theirs, ".transactions[0].contractMethod.name"), "setCreationPaused");
         assertTrue(vm.isFile(string.concat(_root(), "/safe/999-allowlist.json")), "the allowlist batch");
+        assertFalse(vm.parseJsonBool(detail, ".profileRegistryReused"), "a new registry");
         _clean();
+
+        // A reused VaultProfileRegistry (owned by OWNER, as on mainnet) that already allows one old factory and
+        // names one store keeps its address, and OWNER's batch holds only what it lacks, each once, although
+        // OLD_FACTORY names a factory twice: setFactory for the new factory and the two others, setLegacy for the
+        // other store, next to the router's call and the pause.
+        VaultProfileRegistry registry = new VaultProfileRegistry(safe);
+        vm.startPrank(safe);
+        registry.setFactory(address(oldOurs), true);
+        registry.setLegacy(storeOurs, true);
+        vm.stopPrank();
+        vm.setEnv("PROFILE_REGISTRY", vm.toString(address(registry)));
+        vm.setEnv(
+            "OLD_FACTORY",
+            string.concat(
+                vm.toString(address(oldOurs)),
+                ",",
+                vm.toString(address(oldTheirs)),
+                ",",
+                vm.toString(address(oldPaused)),
+                ",",
+                vm.toString(address(oldOurs))
+            )
+        );
+        VaultFactory second = new Deploy().run();
+        deployment = vm.readFile(string.concat(_root(), "/999.json"));
+        assertEq(vm.parseJsonAddress(deployment, ".profileRegistry"), address(registry), "the registry is reused");
+        assertEq(vm.parseJsonAddress(deployment, ".feeRouter"), address(feeRouter), "the FeeRouter is reused");
+        detail = vm.readFile(string.concat(_root(), "/detail/999.json"));
+        assertTrue(vm.parseJsonBool(detail, ".profileRegistryReused"));
+        assertEq(vm.parseJsonAddress(detail, ".profileRegistryOwner"), safe, "recorded");
+        ours = vm.readFile(string.concat(_root(), "/safe/999-owner-calls.json"));
+        assertEq(_txCount(ours), 6, "OWNER's calls on a reused registry");
+        what = vm.parseJsonString(ours, ".meta.description");
+        assertTrue(vm.contains(what, string.concat("VaultProfileRegistry.setFactory(", vm.toString(address(second)))));
+        assertTrue(
+            vm.contains(what, string.concat("VaultProfileRegistry.setFactory(", vm.toString(address(oldTheirs))))
+        );
+        assertTrue(
+            vm.contains(what, string.concat("VaultProfileRegistry.setFactory(", vm.toString(address(oldPaused))))
+        );
+        assertFalse(
+            vm.contains(what, string.concat("VaultProfileRegistry.setFactory(", vm.toString(address(oldOurs)))),
+            "allowed already"
+        );
+        assertTrue(vm.contains(what, string.concat("VaultProfileRegistry.setLegacy(", vm.toString(storeTheirs))));
+        assertFalse(vm.contains(what, string.concat("setLegacy(", vm.toString(storeOurs))), "named already");
+        assertEq(registry.owner(), safe, "the registry kept its owner");
+        assertFalse(registry.isFactory(address(second)), "nothing sent: the call is the Safe's");
+        _clean();
+        vm.setEnv("PROFILE_REGISTRY", vm.toString(address(0)));
 
         // The guard, in the same test (the environment is the process's: tests must not race on it): a reused
         // contract owned by an address without code (not a Safe) stops the script on mainnet with a message naming

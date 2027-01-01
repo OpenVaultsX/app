@@ -14,23 +14,29 @@ The first mainnet deploy, the testnet flow and the earlier factories' runbooks a
 The live platform (since 31 December 2026, block 55384611; all addresses in the README and
 [`contracts/deployments/999.json`](../contracts/deployments/999.json)) keeps these four contracts:
 
-| Contract             | Address                                      | Env variable      |
-| -------------------- | -------------------------------------------- | ----------------- |
-| FeeRouter            | `0x538e520f4f4c73309c2940c097f98335736dc607` | `FEE_ROUTER`      |
-| VaultAccountFactory  | `0x0a95e14C8Ef7B5b22d88F94499Bea6C51F5E6284` | `ACCOUNT_FACTORY` |
-| ReferralRouter       | `0xee17b3C005d02c1D0257BE80794BCed68f93e163` | `REFERRAL_ROUTER` |
-| VaultProfileRegistry | `0xc52A9273ADb81051019d9416647D665bf284c0b1` | see below         |
+| Contract             | Address                                      | Env variable       |
+| -------------------- | -------------------------------------------- | ------------------ |
+| FeeRouter            | `0x538e520f4f4c73309c2940c097f98335736dc607` | `FEE_ROUTER`       |
+| VaultAccountFactory  | `0x0a95e14C8Ef7B5b22d88F94499Bea6C51F5E6284` | `ACCOUNT_FACTORY`  |
+| ReferralRouter       | `0xee17b3C005d02c1D0257BE80794BCed68f93e163` | `REFERRAL_ROUTER`  |
+| VaultProfileRegistry | `0xc52A9273ADb81051019d9416647D665bf284c0b1` | `PROFILE_REGISTRY` |
 
-The deploy creates the libraries (`CoreRecovery`, `CoreValuation`, `CoreOrders`), the four modules, the `OpenVault`
-implementation and the `VaultFactory`, each owned by the Safe (`OWNER`) from its constructor, so there is no
-ownership transfer. A reused contract keeps its owner: the script reads `owner()` on each, prints it and records it in
-`deployments/detail/999.json`. The calls a reused contract needs (`setFactory` on the router and the registry, the old
-factory's pause) go into a Safe batch for its owner.
+The deploy creates the libraries (`CoreRecovery`, `VaultMath`, `CoreValuation`, `CoreOrders`), the four modules, the
+`OpenVault` implementation and the `VaultFactory`, each owned by the Safe (`OWNER`) from its constructor, so there is
+no ownership transfer. A reused contract keeps its owner: the script reads `owner()` on each, prints it and records it
+in `deployments/detail/999.json`. The calls a reused contract needs (`setFactory` on the router and the registry, the
+old factory's pause) go into a Safe batch for its owner.
 
-**Blocker: the profile registry.** `contracts/script/Deploy.s.sol` always deploys a new `VaultProfileRegistry`; it has
-no variable to reuse one. A new registry would start empty, and `ImportProfiles.s.sol` copies profiles only from the
-older per-factory `VaultProfiles` stores, not from a registry. Until the script can reuse `0xc52A…c0b1`, a deploy loses
-the leaders' profiles on the site. Settle this before step 4.
+The profile registry is reused so the leaders' profiles stay: a new registry would start empty, and
+`ImportProfiles.s.sol` copies only from the older per-factory `VaultProfiles` stores, not from a registry. The script
+reads `isFactory` and `isLegacy` on the reused registry and writes only the calls it lacks, each once. The last
+deploy's owner-calls batch allowed the four earlier factories and named both legacy stores on `0xc52A…c0b1`; if it
+ran, the batch holds `setFactory(newFactory, true)` alone. The simulation in step 4 reads the real state.
+
+The reused contracts' bytecode at the commit to deploy must equal the live one's, CBOR metadata aside: build that
+commit and the one they were deployed from (b1e5767; `ReferralRouter` 8811ab0) with the same settings and compare
+`bytecode` and `deployedBytecode` of `FeeRouter`, `VaultAccountFactory`, `VaultAccount`, `ReferralRouter` and
+`VaultProfileRegistry` in `out/`. A contract whose code differs cannot be reused as is.
 
 ## 1. Before you start
 
@@ -38,12 +44,12 @@ the leaders' profiles on the site. Settle this before step 4.
 | ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Code              | The commit to deploy is merged to `main` and `forge test` passes on it. Write the commit down. `forge build` must compile the tests too before `forge verify-contract` runs.                                                                                                            |
 | Deployer          | Any EOA in a Foundry keystore: `cast wallet import <keystore> --interactive`. It owns nothing afterwards. It must exist on HyperCore (send it 1 USDC there) to switch big blocks.                                                                                                       |
-| HYPE for gas      | About 50M gas over 11 transactions, about 0.05 HYPE at 1 gwei. Keep 0.5 HYPE on the deployer for a high big-block fee and a retry.                                                                                                                                                      |
+| HYPE for gas      | About 50M gas over 10 transactions, about 0.05 HYPE at 1 gwei. Keep 0.5 HYPE on the deployer for a high big-block fee and a retry.                                                                                                                                                      |
 | Builder           | An EOA (builder fees are claimed with the user-signed `claimRewards`, which a contract cannot send; knowledge V10), in standard account mode with at least 100 USDC of perp account value on HyperCore. Vaults send `approveBuilderFee` at activation, which fails while it lacks this. |
 | Builder fee       | `BUILDER_MAX_FEE_RATE` (at most 100 tenths of a bp) and the site's `NEXT_PUBLIC_BUILDER_FEE` (at most that) agreed with the owner.                                                                                                                                                      |
 | Safe signers      | Enough signers of `OWNER` for two batches (allowlist; owner calls) and HYPE on the signer that executes. For an old factory owned by another Safe, that Safe's signers for its pause batch.                                                                                             |
 | Owners of reused  | `cast call <address> "owner()(address)" --rpc-url hyperliquid` on each reused contract and each old factory. They need not equal `OWNER`; write them down for steps 6 and 7.                                                                                                            |
-| Earlier factories | `OLD_FACTORY` lists the factories to pause: at least the live `0x42504c975C205Ce1846a9f86F684e1C6A7dbAdaD`. `cast call <factory> "creationPaused()(bool)"` tells whether one is paused already; the script skips a paused one.                                                          |
+| Earlier factories | `OLD_FACTORY` lists every earlier factory whose vaults still exist: the live one in `deployments/999.json` and each in `deployments/previous/`. `cast call <factory> "creationPaused()(bool)"` tells whether one is paused already; the script skips a paused one.                      |
 | Allowlist         | Re-run `python3 -I contracts/script/allowlist/allowlist.py mainnet` if `contracts/script/allowlist/mainnet.json` is days old, diff it and review it (a spot pair must be the same coin as its perp: knowledge X15).                                                                     |
 
 Big blocks: the implementation and the modules are near 24 KB each and do not fit a small HyperEVM block (3M gas).
@@ -63,14 +69,16 @@ set -a; . ./deploy.env; set +a
 Set or confirm:
 
 - `OWNER`: the Safe that will own the new factory. The example holds a placeholder on which the script stops.
-- `FEE_ROUTER`, `ACCOUNT_FACTORY`, `REFERRAL_ROUTER`: the live addresses in the table above. On mainnet all three must
-  be set; `0x0…0` would deploy a new one.
+- `FEE_ROUTER`, `ACCOUNT_FACTORY`, `REFERRAL_ROUTER`, `PROFILE_REGISTRY`: the live addresses in the table above. On
+  mainnet all four must be set; `0x0…0` would deploy a new one.
 - `BUILDER` (a placeholder in the example) and `BUILDER_MAX_FEE_RATE`.
 - `CREATION_FEE`, `MIN_CORE_GAS`, `PLATFORM_FEE_SHARE_BPS`, `PLATFORM_ENTRY_FEE_PPM`, `PLATFORM_TRADE_FEE_BPS`, the
   four `REFERRAL_*_SHARE_BPS`: confirmed by the owner. The launch values are in [docs/PARAMETERS.md](PARAMETERS.md) section 1.
 - `ALLOWLIST=script/allowlist/mainnet.json`.
-- `OLD_FACTORY`: the factories to pause, comma-separated. `LEGACY_PROFILES`: only old `VaultProfiles` stores not yet
-  named on the registry.
+- `OLD_FACTORY`: every earlier factory, comma-separated, newest first; today four, the live
+  `0x42504c975C205Ce1846a9f86F684e1C6A7dbAdaD` and the three in `deployments/previous/`. The script reads only this
+  list, not the files. Each still open is paused; the registry must allow each. `LEGACY_PROFILES`: the old
+  `VaultProfiles` stores (the example's two); those the registry names already cost no call.
 - Optional: `TUNABLE_*` for tunables other than the defaults, `POST_BUILDER*` for a builder set after the deploy.
 
 Guards on chain 999: `BUILDER=0x0…0` is refused unless `ALLOW_NO_BUILDER=true`; an `OWNER` without code, or a reused
@@ -88,15 +96,21 @@ forge test --match-contract DeployScriptTest          # the mainnet path against
 Safe than `OWNER`, and old factories (one paused already), and checks the files it writes: the recorded owners, the
 owner-calls batch for `OWNER`, one batch per other owner, and that an owner without code stops the script.
 
-To see the gas of every transaction, run the same path on a local chain that calls itself 999:
+To see the gas of every transaction, run the same path on a local chain that calls itself 999, with the example's
+settings. `DeployRehearsal.s.sol` deploys stand-ins for the four reused contracts first (owned by `OWNER`; the
+registry stand-in already allows every `OLD_FACTORY` and names every `LEGACY_PROFILES` store, as the live one does),
+so only the new contracts are the deploy's:
 
 ```sh
 anvil --chain-id 999 --port 8599 &
-BUILDER=0x000000000000000000000000000000000000bEEF \
-  forge script script/local/DeployRehearsal.s.sol --sig "rehearse()" \
-  --rpc-url http://127.0.0.1:8599 --sender 0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266
-rm -rf deployments/rehearsal broadcast/DeployRehearsal.s.sol; kill %1
+set -a; . ./deploy.env.example; set +a
+OWNER=0x70997970C51812dc3A010C7d01b50e0d17dc79C8 BUILDER=0x000000000000000000000000000000000000bEEF \
+  forge script script/local/DeployRehearsal.s.sol:DeployRehearsal --sig "rehearse()" \
+  --rpc-url http://127.0.0.1:8599 --sender 0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266 --disable-block-gas-limit
+rm -rf deployments/rehearsal broadcast/DeployRehearsal.s.sol cache/DeployRehearsal.s.sol; kill %1
 ```
+
+Add `--unlocked --broadcast` to send it to anvil and read the factory back with `cast call` (step 6).
 
 ## 4. Simulate, then deploy
 
@@ -142,6 +156,7 @@ J=deployments/detail/999.json; B=broadcast/Deploy.s.sol/999/run-latest.json
 lib() { jq -r '.libraries[]' $B | grep ":$1:" | cut -d: -f3; }
 V="forge verify-contract --chain 999 --verifier sourcify --watch"
 $V $(lib CoreRecovery)  src/libraries/CoreRecovery.sol:CoreRecovery
+$V $(lib VaultMath)     src/libraries/VaultMath.sol:VaultMath
 $V $(lib CoreValuation) src/libraries/CoreValuation.sol:CoreValuation
 $V $(lib CoreOrders)    src/libraries/CoreOrders.sol:CoreOrders
 $V $(jq -r .openVaultOps $J)     src/OpenVaultOps.sol:OpenVaultOps
@@ -192,9 +207,10 @@ The expected tunables and limits are in [docs/PARAMETERS.md](PARAMETERS.md) sect
    without redeploying: `SAFE=<safe> ALLOWLIST=script/allowlist/mainnet.json forge script script/SafeBatch.s.sol`.
 2. **Owner calls**, one batch per owner, right after the allowlist: nobody can create a vault on the new factory before
    `ReferralRouter.setFactory(newFactory, true)` runs (`createVault` reverts `NotAllowed`). The batch also holds
-   `VaultProfileRegistry.setFactory(newFactory, true)`, `setCreationPaused(true)` on each old factory the owner holds,
-   and `setTunables` or `setBuilder` when those were asked for. An old factory owned by another Safe gets its pause in
-   `999-owner-calls-<owner>.json`, signed by that Safe; the new factory works without it.
+   `VaultProfileRegistry.setFactory(newFactory, true)` (plus any `setFactory` / `setLegacy` the registry still
+   lacks; the calls of a contract go to its own owner's batch), `setCreationPaused(true)` on each old factory the
+   owner holds, and `setTunables` or `setBuilder` when those were asked for. An old factory owned by another Safe gets
+   its pause in `999-owner-calls-<owner>.json`, signed by that Safe; the new factory works without it.
 3. After execution: `cast call $F "spotMarkets()(uint64[])" $R` and `cast call $F "hip3Dexes()(uint32[])" $R` match
    the allowlist; `isFactory` on the router and the registry is true; `creationPaused()` is true on each old factory
    once its owner's batch ran.
