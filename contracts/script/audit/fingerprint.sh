@@ -10,7 +10,7 @@
 # settings changes it.
 #
 # Usage: contracts/script/audit/fingerprint.sh [rev] [--list|--json|--short]
-#   (default: prints the fingerprint alone)
+#   (default: prints the fingerprint alone; --json needs jq)
 set -euo pipefail
 
 rev="HEAD"
@@ -52,13 +52,7 @@ plain) echo "$fingerprint" ;;
 short) echo "${fingerprint:0:12}" ;;
 list) printf '%s\n' "$listing" ;;
 json)
-    printf '{\n  "fingerprint": "%s",\n  "commit": "%s",\n  "components": {\n' "$fingerprint" "$commit"
-    first=1
-    while IFS='=' read -r path hash; do
-        [ $first -eq 1 ] || printf ',\n'
-        first=0
-        printf '    "%s": "%s"' "$path" "$hash"
-    done <<<"$listing"
-    printf '\n  }\n}\n'
+    printf '%s\n' "$listing" | jq -Rn --arg fingerprint "$fingerprint" --arg commit "$commit" \
+        '{fingerprint: $fingerprint, commit: $commit, components: ([inputs | capture("^(?<k>[^=]+)=(?<v>.*)$") | {(.k): .v}] | add)}'
     ;;
 esac
