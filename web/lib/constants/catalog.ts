@@ -2,7 +2,7 @@ import { formatEther } from 'viem';
 
 import * as site from '@/lib/config/constants';
 import { DAY, HOUR } from '@/lib/math/thresholds';
-import { NUMBER_LOCALE } from '@/lib/utils/format';
+import { NUMBER_LOCALE, usdcToNumber } from '@/lib/utils/format';
 import {
   accountConstants,
   constantDocs,
@@ -34,7 +34,7 @@ function contractValue(name: string, value: bigint): string {
   if (RAW.has(name)) return value.toString();
   if (name.endsWith('_BPS')) return pct(Number(value));
   if (DURATION.test(name)) return duration(Number(value));
-  if (USDC_6.has(name)) return `$${(Number(value) / 1e6).toLocaleString(NUMBER_LOCALE)}`;
+  if (USDC_6.has(name)) return `$${usdcToNumber(value).toLocaleString(NUMBER_LOCALE)}`;
   if (name === 'PRECOMPILE_GAS') return `${Number(value).toLocaleString(NUMBER_LOCALE)} gas`;
   return Number(value).toLocaleString(NUMBER_LOCALE);
 }
@@ -97,7 +97,7 @@ export function constantGroups(): ConstantGroup[] {
         },
         {
           name: 'MIN_USEFUL_DEPOSIT',
-          value: `$${Number(site.MIN_USEFUL_DEPOSIT) / 1e6}`,
+          value: `$${usdcToNumber(site.MIN_USEFUL_DEPOSIT)}`,
           meaning: 'Under this room a vault is shown as closed to deposits.',
         },
         {

@@ -4,6 +4,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { formatEther, type Address } from 'viem';
 
+import { sharedConstants } from '@/lib/contracts/generated/constants';
 import { firstMissing, type BlockKey } from '@/lib/create/draft';
 import { coreGasWei, hypeAmount } from '@/lib/create/formMath';
 import { useDraftSetup } from '@/lib/hooks/useDraftSetup';
@@ -29,6 +30,8 @@ import { useNextVault } from './useNextVault';
 import styles from './CreateVaultForm.module.scss';
 
 const REVIEW = '#review';
+/** The platform's share of the performance fee the examples use until the factory's is read: 5%. */
+const PLATFORM_SHARE_UNTIL_READ_BPS = 500;
 
 /** The review as a step of the browser's history, so Back returns to the settings, on a phone's own button too. */
 function useReviewStep() {
@@ -153,8 +156,7 @@ const CreateVaultForm: React.FC = () => {
             allowedSpots: reads.allowedSpots,
             allowedHip3: reads.allowedHip3,
           }}
-          // 5% until it is read.
-          platformShare={(reads.platformShare ?? 500) / 10_000}
+          platformShare={(reads.platformShare ?? PLATFORM_SHARE_UNTIL_READ_BPS) / Number(sharedConstants.BPS)}
           balance={balances.usdc}
           onCode={setStoredCode}
           cost={cost}

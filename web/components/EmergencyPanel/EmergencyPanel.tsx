@@ -13,7 +13,7 @@ import { useNow } from '@/lib/hooks/useNow';
 import { useOpenMarkets } from '@/lib/hooks/useOpenMarkets';
 import { useVaultActions } from '@/lib/hooks/useVaultActions';
 import { txFlow } from '@/lib/txStatus';
-import { formatUsd } from '@/lib/utils/format';
+import { formatUsd, formatUsdValue } from '@/lib/utils/format';
 import { DISTRIBUTE_BATCH, emergencyBandBps, EMERGENCY_STEP_S, MIN_ROUND_USDC } from '@/lib/vaults/math';
 import Button from '@/ui/Button/Button';
 import Confirm from '@/ui/Confirm/Confirm';
@@ -121,7 +121,7 @@ const EmergencyPanel: React.FC<{ vault: Address }> = ({ vault }) => {
       {positions.length > 0 ? (
         <div className={styles.action}>
           <span>
-            {t('open', { count: positions.length, value: formatUsd(BigInt(Math.round(exposure * 1e6))) })}{' '}
+            {t('open', { count: positions.length, value: formatUsdValue(exposure) })}{' '}
             {t('stepBand', { band: (bandBps / 100).toFixed(1) })}
           </span>
           <Confirm
