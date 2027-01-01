@@ -16,7 +16,8 @@ import {
 
 import { chain } from '@/lib/config/network';
 import { OpenVault } from '@/lib/contracts';
-import { bundlingOf, isBundleUnsupported, isRefused, type Bundling } from '@/lib/contracts/bundles';
+import { bundlingOf, isBundleUnsupported, type Bundling } from '@/lib/contracts/bundles';
+import { isUserRejection } from '@/lib/contracts/rejection';
 import { decodeRevert } from '@/lib/contracts/revert';
 import { writeContract } from '@/lib/contracts/write';
 import { batchesLeft, listingLimit, packCalls, startLimit } from '@/lib/create/draftPlan';
@@ -174,7 +175,7 @@ export function useDraftSetup(vault: Address | undefined, leader: Address | unde
     if (receipt) return true;
     const error = tx.lastError();
     setHalt(
-      !isSent && (!error || /reject|denied|cancel/i.test(error))
+      !isSent && (!error || tx.declined())
         ? { kind: 'declined', at: where }
         : { kind: 'failed', at: where, reason: error ?? tt('failed') },
     );
@@ -203,7 +204,7 @@ export function useDraftSetup(vault: Address | undefined, leader: Address | unde
           return 'fallback' as const;
         }
         setHalt(
-          isRefused(cause)
+          isUserRejection(cause)
             ? { kind: 'declined', at: bundle.at }
             : { kind: 'failed', at: bundle.at, reason: reason(cause) },
         );

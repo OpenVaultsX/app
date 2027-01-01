@@ -23,6 +23,7 @@ import {
 import { useRouter } from '@/i18n/routing';
 import { chain, deployment, usdcAddress } from '@/lib/config/network';
 import { erc20Abi, OpenVault, VaultFactory } from '@/lib/contracts';
+import { isUserRejection } from '@/lib/contracts/rejection';
 import { decodeRevert } from '@/lib/contracts/revert';
 import { writeContract } from '@/lib/contracts/write';
 import { keepDraft } from '@/lib/create/draftStore';
@@ -72,7 +73,6 @@ const LOST_MS = 10 * 60_000;
 /** How often the vault of a creation is looked for on chain. */
 const LOOK_MS = 4_000;
 
-const isRefusal = (message: string) => /reject|denied|cancel/i.test(message);
 const messageOf = (cause: unknown) =>
   cause instanceof BaseError ? cause.shortMessage : cause instanceof Error ? cause.message : '';
 
@@ -177,8 +177,8 @@ export function useCreateVault({
   /** wagmi has no reason, or an "unknown" one, for a transaction that ran out of gas. */
   const fail = (reason: string | null) =>
     update({ halt: { kind: 'failed', reason: reason && reason !== 'unknown reason' ? reason : tt('reverted') } });
-  const stop = (reason: string | null) =>
-    !reason || isRefusal(reason) ? update({ halt: { kind: 'declined' } }) : fail(reason);
+  /** Nothing sent: declined (in the wallet, or the Terms) when there is no reason, failed otherwise. */
+  const stop = (reason: string | null) => (reason ? fail(reason) : update({ halt: { kind: 'declined' } }));
 
   /** Every confirmation comes from the wallet whose balance and allowance were checked, not from the one the leader
    *  switched to meanwhile. */
@@ -210,7 +210,7 @@ export function useCreateVault({
     if (receipt) return true;
     // Once it is sent nobody declined it any more, whatever the reason says.
     if (isSent) fail(tx.lastError());
-    else stop(tx.lastError());
+    else stop(tx.declined() ? null : tx.lastError());
     return false;
   };
 
@@ -231,7 +231,7 @@ export function useCreateVault({
       if (isNoCoreAccount(cause)) fail(t('bigBlocks.noAccount', { max: SMALL_BLOCK_PERPS }));
       else if (isBigBlocksRefused(cause)) fail(t('bigBlocks.refused', { max: SMALL_BLOCK_PERPS }));
       else if (isBigBlocksSlow(cause)) fail(t('bigBlocks.slow'));
-      else if (isRefusal(message)) stop(null);
+      else if (isUserRejection(cause)) stop(null);
       else fail(t('bigBlocks.failed', { reason: message || tt('failed') }));
       return false;
     } finally {
@@ -614,7 +614,7 @@ export function useCreateVault({
           : writeContract(config, call)
       )
         .catch((cause: unknown) => {
-          isDeclined = isRefusal(messageOf(cause));
+          isDeclined = isUserRejection(cause);
           throw cause;
         })
         .finally(() => clearTimeout(asked.late));
@@ -624,7 +624,7 @@ export function useCreateVault({
     });
     const reason = tx.lastError();
     // The wallet was not asked.
-    if (!creation) return (await resume(from, isOn)) ? undefined : stop(reason);
+    if (!creation) return (await resume(from, isOn)) ? undefined : stop(tx.declined() ? null : reason);
     creation.isAwaited = false;
     // Its vault was found on chain before the wallet answered.
     if (arrived.current === creation) return;

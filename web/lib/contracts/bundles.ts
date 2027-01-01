@@ -1,5 +1,7 @@
 import { BaseError } from 'viem';
 
+import { isUserRejection } from './rejection';
+
 /**
  * Whether a wallet takes several calls in one confirmation (EIP-5792 `wallet_getCapabilities` / `wallet_sendCalls`) on
  * this chain, and how:
@@ -30,9 +32,4 @@ const UNSUPPORTED = new Set([4200, -32601, 5700, 5710, 5740, 5750, 5760]);
 export const isBundleUnsupported = (cause: unknown): boolean =>
   cause instanceof BaseError &&
   Boolean(cause.walk((e) => UNSUPPORTED.has((e as { code?: number }).code ?? 0))) &&
-  !isRefused(cause);
-
-/** EIP-1193 4001: the leader declined in the wallet. */
-export const isRefused = (cause: unknown): boolean =>
-  (cause instanceof BaseError && Boolean(cause.walk((e) => (e as { code?: number }).code === 4001))) ||
-  /reject|denied|cancel/i.test(cause instanceof Error ? cause.message : '');
+  !isUserRejection(cause);

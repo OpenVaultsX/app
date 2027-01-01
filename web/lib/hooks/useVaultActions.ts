@@ -7,6 +7,7 @@ import { useConfig } from 'wagmi';
 import { getAccount, getBlock, readContract, signTypedData } from 'wagmi/actions';
 
 import { PERMIT_TTL_S } from '@/lib/config/constants';
+import { isUserRejection } from '@/lib/contracts/rejection';
 import { writeContract } from '@/lib/contracts/write';
 import { chain, usdcAddress } from '@/lib/config/network';
 import { erc20Abi, OpenVault } from '@/lib/contracts';
@@ -102,7 +103,7 @@ export function useVaultActions(vault: Address) {
           primaryType: 'Permit',
           message: { owner, spender: vault, value: assets, nonce, deadline },
         }).catch((cause: unknown) => {
-          permitFailed.current = !/reject|denied|cancel/i.test(String((cause as Error)?.message ?? cause));
+          permitFailed.current = !isUserRejection(cause);
           throw cause;
         });
         const { r, s, v, yParity } = parseSignature(signature);
