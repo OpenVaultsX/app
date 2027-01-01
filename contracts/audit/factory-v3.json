@@ -105,243 +105,30 @@
     "slither": "0.11.6"
   },
   "lastCheck": {
-    "date": "2026-12-30",
-    "run": "https://github.com/OpenVaultsX/app/actions/runs/52752339066",
-    "status": "deployed = audited, checked 2026-12-30",
-    "fingerprintStatus": "same",
+    "date": "2027-01-01",
+    "run": "https://github.com/OpenVaultsX/app/actions/runs/53130688359",
+    "status": "repository contracts differ from the audited version (repository fingerprint d41b3980ffb0 at c4cfb7c); deployed contracts match factory-v3 (fingerprint e9d8374f6478)",
+    "fingerprintStatus": "differs",
     "repository": {
-      "commit": "115cfbfd0085161f8f73b61487cc098cc4077b6d",
-      "fingerprint": "e9d8374f647800311ba63e6fa1da68661a762bfd8dba056dd4ef4882505c4117"
+      "commit": "c4cfb7cf13a7ad20dfe7931ecbf01c48420958e0",
+      "fingerprint": "d41b3980ffb03f04135b62fac998ac260ec6e6c2d23a40ef23ee4304e540f123"
     },
-    "bytecode": {
-      "verdict": "all-match",
-      "block": "latest",
-      "rpc": "https://rpc.hyperliquid.xyz/evm",
-      "checkedAt": "2026-12-30T12:46:45.451Z",
-      "contracts": {
-        "VaultFactory": {
-          "address": "0xed4Bb420CD02F9681863203eAf3F6CfB66951e12",
-          "scope": "deployment",
-          "status": "match",
-          "masked": {
-            "libraries": [],
-            "immutables": [
-              "0x5adf10fbaf6ec2b0cbfd630fc81be32ab73f5a18 (OpenVault)",
-              "0xb88339cb7199b77e23db6e890353e22632ba630f (USDC)",
-              "0xee17b3c005d02c1d0257be80794bced68f93e163 (ReferralRouter)"
-            ],
-            "callProtection": false,
-            "metadataStripped": false
-          },
-          "notes": []
-        },
-        "OpenVault": {
-          "address": "0x5aDf10fbaF6ec2b0Cbfd630fc81BE32ab73F5A18",
-          "scope": "deployment",
-          "status": "match",
-          "masked": {
-            "libraries": [
-              "CoreOrders",
-              "CoreValuation"
-            ],
-            "immutables": [
-              "0x228588d424cc7ae897478724ce8c84213f05278a (OpenVaultOps)",
-              "0x8c93fd97cc6a3d86a3475577227f3391a62cb399 (OpenVaultQueue)",
-              "0xfd62b6c8f1bec69dc554c2cdf929ba3a6251ee39 (OpenVaultStop)",
-              "0x80c34d2c0786ebb640787090f0d18d657ce246c8 (OpenVaultHolders)"
-            ],
-            "callProtection": false,
-            "metadataStripped": false
-          },
-          "notes": []
-        },
-        "ReferralRouter": {
-          "address": "0xee17b3C005d02c1D0257BE80794BCed68f93e163",
-          "scope": "deployment",
-          "status": "match",
-          "masked": {
-            "libraries": [],
-            "immutables": [
-              "0xb88339cb7199b77e23db6e890353e22632ba630f (USDC)"
-            ],
-            "callProtection": false,
-            "metadataStripped": false
-          },
-          "notes": []
-        },
-        "VaultProfileRegistry": {
-          "address": "0x5d6fcD6555e7cee8207fA248B742c0c0Ff2B81e6",
-          "scope": "deployment",
-          "status": "match",
-          "masked": {
-            "libraries": [],
-            "immutables": [],
-            "callProtection": false,
-            "metadataStripped": false
-          },
-          "notes": []
-        },
-        "FeeRouter": {
-          "address": "0x7b49c12fb4A92ADAB613eF0C7C99345c05606822",
-          "scope": "reused",
-          "status": "match-metadata-differs",
-          "masked": {
-            "libraries": [],
-            "immutables": [],
-            "callProtection": false,
-            "metadataStripped": true
-          },
-          "notes": [
-            "code equal, metadata tail differs (53 bytes)"
-          ]
-        },
-        "VaultAccountFactory": {
-          "address": "0x90B9a305c94f06B6FbA9924DD535952ac94886e8",
-          "scope": "reused",
-          "status": "match-metadata-differs",
-          "masked": {
-            "libraries": [],
-            "immutables": [
-              "0x1baa1f6e91021b26154e97670ad4c6682878587d (VaultAccount)",
-              "0xb88339cb7199b77e23db6e890353e22632ba630f (USDC)"
-            ],
-            "callProtection": false,
-            "metadataStripped": true
-          },
-          "notes": [
-            "code equal, metadata tail differs (53 bytes)"
-          ]
-        },
-        "CoreOrders": {
-          "address": "0xEB6c71Acdeeb46Bce778affc9423bD8d2Da31359",
-          "scope": "deployment",
-          "status": "match",
-          "masked": {
-            "libraries": [
-              "CoreValuation"
-            ],
-            "immutables": [],
-            "callProtection": true,
-            "metadataStripped": false
-          },
-          "notes": []
-        },
-        "CoreRecovery": {
-          "address": "0xF80bA08Ff71338D8577C5a13E4668Fa825A2272e",
-          "scope": "deployment",
-          "status": "match",
-          "masked": {
-            "libraries": [],
-            "immutables": [],
-            "callProtection": true,
-            "metadataStripped": false
-          },
-          "notes": []
-        },
-        "CoreValuation": {
-          "address": "0x1144F80c68353bBa3e5224F921E770242F07Afe6",
-          "scope": "deployment",
-          "status": "match",
-          "masked": {
-            "libraries": [],
-            "immutables": [],
-            "callProtection": true,
-            "metadataStripped": false
-          },
-          "notes": []
-        },
-        "OpenVaultOps": {
-          "address": "0x228588d424cc7Ae897478724CE8C84213f05278a",
-          "scope": "deployment",
-          "status": "match",
-          "masked": {
-            "libraries": [
-              "CoreOrders",
-              "CoreValuation"
-            ],
-            "immutables": [],
-            "callProtection": false,
-            "metadataStripped": false
-          },
-          "notes": []
-        },
-        "OpenVaultQueue": {
-          "address": "0x8C93fD97CC6A3d86a3475577227F3391A62Cb399",
-          "scope": "deployment",
-          "status": "match",
-          "masked": {
-            "libraries": [
-              "CoreOrders",
-              "CoreValuation"
-            ],
-            "immutables": [],
-            "callProtection": false,
-            "metadataStripped": false
-          },
-          "notes": []
-        },
-        "OpenVaultStop": {
-          "address": "0xfd62B6C8F1bEc69Dc554C2cDf929ba3a6251ee39",
-          "scope": "deployment",
-          "status": "match",
-          "masked": {
-            "libraries": [
-              "CoreOrders",
-              "CoreRecovery",
-              "CoreValuation"
-            ],
-            "immutables": [],
-            "callProtection": false,
-            "metadataStripped": false
-          },
-          "notes": []
-        },
-        "OpenVaultHolders": {
-          "address": "0x80c34d2C0786ebB640787090F0d18D657Ce246c8",
-          "scope": "deployment",
-          "status": "match",
-          "masked": {
-            "libraries": [
-              "CoreOrders",
-              "CoreValuation"
-            ],
-            "immutables": [],
-            "callProtection": false,
-            "metadataStripped": false
-          },
-          "notes": []
-        },
-        "VaultAccount": {
-          "address": "0x1baa1f6e91021b26154e97670ad4c6682878587d",
-          "scope": "reused",
-          "status": "match-metadata-differs",
-          "masked": {
-            "libraries": [],
-            "immutables": [],
-            "callProtection": false,
-            "metadataStripped": true
-          },
-          "notes": [
-            "code equal, metadata tail differs (53 bytes)"
-          ]
-        }
-      }
-    },
+    "bytecode": null,
     "tests": {
       "ci": {
         "profile": "ci",
-        "passed": 578,
+        "passed": 599,
         "failed": 0,
         "skipped": 0,
-        "seconds": 252,
+        "seconds": 207,
         "complete": true
       },
       "deep": {
         "profile": "deep",
-        "passed": 23,
+        "passed": 36,
         "failed": 0,
         "skipped": 0,
-        "seconds": 688,
+        "seconds": 624,
         "runs": 500,
         "depth": 100,
         "complete": true
@@ -350,10 +137,10 @@
     "staticAnalysis": {
       "slither": {
         "counts": {
-          "High": 65,
-          "Medium": 58,
-          "Low": 81,
-          "Informational": 61,
+          "High": 59,
+          "Medium": 62,
+          "Low": 85,
+          "Informational": 52,
           "Optimization": 47
         },
         "triage": {
@@ -363,7 +150,7 @@
           "date": "2026-12-30"
         },
         "verdicts": {
-          "false-positive": 119,
+          "false-positive": 43,
           "accepted": 4,
           "fixed": 0,
           "open": 0
@@ -371,7 +158,7 @@
         "byDetector": {
           "shadowing-local": {
             "impact": "Low",
-            "count": 4,
+            "count": 5,
             "recorded": 4,
             "verdict": "false-positive"
           },
@@ -383,7 +170,7 @@
           },
           "calls-loop": {
             "impact": "Low",
-            "count": 21,
+            "count": 24,
             "recorded": 21,
             "verdict": "accepted"
           },
@@ -395,13 +182,13 @@
           },
           "reentrancy-events": {
             "impact": "Low",
-            "count": 12,
+            "count": 13,
             "recorded": 12,
             "verdict": "false-positive"
           },
           "timestamp": {
             "impact": "Low",
-            "count": 27,
+            "count": 26,
             "recorded": 27,
             "verdict": "accepted"
           },
@@ -419,7 +206,7 @@
           },
           "cyclomatic-complexity": {
             "impact": "Informational",
-            "count": 4,
+            "count": 2,
             "recorded": 4,
             "verdict": "accepted"
           },
@@ -441,12 +228,6 @@
             "recorded": 4,
             "verdict": "accepted"
           },
-          "redundant-statements": {
-            "impact": "Informational",
-            "count": 1,
-            "recorded": 1,
-            "verdict": "false-positive"
-          },
           "unindexed-event-address": {
             "impact": "Informational",
             "count": 5,
@@ -455,7 +236,7 @@
           },
           "unused-state": {
             "impact": "Informational",
-            "count": 31,
+            "count": 25,
             "recorded": 31,
             "verdict": "false-positive"
           },
@@ -473,12 +254,534 @@
           }
         },
         "open": {
-          "count": 0,
-          "findings": []
+          "count": 74,
+          "findings": [
+            {
+              "id": "uninitialized-state:OpenVaultBase.referralPerfShareBps:143aac1f196d",
+              "impact": "High",
+              "detector": "uninitialized-state",
+              "location": "src/OpenVaultBase.sol:335"
+            },
+            {
+              "id": "uninitialized-state:OpenVaultBase.maxExposureBps:d45b995a178c",
+              "impact": "High",
+              "detector": "uninitialized-state",
+              "location": "src/OpenVaultBase.sol:250"
+            },
+            {
+              "id": "uninitialized-state:OpenVaultBase.platformFeeShareBps:5e1015955159",
+              "impact": "High",
+              "detector": "uninitialized-state",
+              "location": "src/OpenVaultBase.sol:183"
+            },
+            {
+              "id": "uninitialized-state:OpenVaultBase._walk:8cc247cdb003",
+              "impact": "High",
+              "detector": "uninitialized-state",
+              "location": "src/OpenVaultBase.sol:325"
+            },
+            {
+              "id": "uninitialized-state:OpenVaultBase.maxOrderNotionalBps:77dc9f140ab6",
+              "impact": "High",
+              "detector": "uninitialized-state",
+              "location": "src/OpenVaultBase.sol:180"
+            },
+            {
+              "id": "uninitialized-state:OpenVaultBase.leader:c50d18ae41d6",
+              "impact": "High",
+              "detector": "uninitialized-state",
+              "location": "src/OpenVaultBase.sol:168"
+            },
+            {
+              "id": "uninitialized-state:OpenVaultBase.leader:75a91e94e7ea",
+              "impact": "High",
+              "detector": "uninitialized-state",
+              "location": "src/OpenVaultBase.sol:168"
+            },
+            {
+              "id": "uninitialized-state:OpenVaultBase.minLeaderShareBps:c09cbbfabce0",
+              "impact": "High",
+              "detector": "uninitialized-state",
+              "location": "src/OpenVaultBase.sol:177"
+            },
+            {
+              "id": "uninitialized-state:OpenVaultBase.drawdownSeenAt:4d263cd0565d",
+              "impact": "High",
+              "detector": "uninitialized-state",
+              "location": "src/OpenVaultBase.sol:205"
+            },
+            {
+              "id": "uninitialized-state:OpenVaultBase.leader:645edcd95e4d",
+              "impact": "High",
+              "detector": "uninitialized-state",
+              "location": "src/OpenVaultBase.sol:168"
+            },
+            {
+              "id": "uninitialized-state:OpenVaultBase.lastRoundBlock:d330f137434a",
+              "impact": "High",
+              "detector": "uninitialized-state",
+              "location": "src/OpenVaultBase.sol:243"
+            },
+            {
+              "id": "uninitialized-state:OpenVaultBase.distributionOwed:28eaa4ab7e79",
+              "impact": "High",
+              "detector": "uninitialized-state",
+              "location": "src/OpenVaultBase.sol:308"
+            },
+            {
+              "id": "uninitialized-state:OpenVaultBase.referralPerfShareBps:870273c53632",
+              "impact": "High",
+              "detector": "uninitialized-state",
+              "location": "src/OpenVaultBase.sol:335"
+            },
+            {
+              "id": "uninitialized-state:OpenVaultBase.platformEntryFeePpm:c1240ecc51cc",
+              "impact": "High",
+              "detector": "uninitialized-state",
+              "location": "src/OpenVaultBase.sol:186"
+            },
+            {
+              "id": "uninitialized-state:OpenVaultBase.performanceFeeBps:edc79827fdc2",
+              "impact": "High",
+              "detector": "uninitialized-state",
+              "location": "src/OpenVaultBase.sol:174"
+            },
+            {
+              "id": "uninitialized-state:OpenVaultBase.factory:69d955ecf0d6",
+              "impact": "High",
+              "detector": "uninitialized-state",
+              "location": "src/OpenVaultBase.sol:167"
+            },
+            {
+              "id": "uninitialized-state:OpenVaultBase.platformFeeShareBps:ee7c604317f2",
+              "impact": "High",
+              "detector": "uninitialized-state",
+              "location": "src/OpenVaultBase.sol:183"
+            },
+            {
+              "id": "uninitialized-state:OpenVaultBase.mode:16177c66b3f2",
+              "impact": "High",
+              "detector": "uninitialized-state",
+              "location": "src/OpenVaultBase.sol:173"
+            },
+            {
+              "id": "uninitialized-state:OpenVaultBase.usdc:a6d3fd243bb0",
+              "impact": "High",
+              "detector": "uninitialized-state",
+              "location": "src/OpenVaultBase.sol:166"
+            },
+            {
+              "id": "uninitialized-state:OpenVaultBase.usdc:c8c521beccb1",
+              "impact": "High",
+              "detector": "uninitialized-state",
+              "location": "src/OpenVaultBase.sol:166"
+            },
+            {
+              "id": "uninitialized-state:OpenVaultBase.mode:a1f995ccf675",
+              "impact": "High",
+              "detector": "uninitialized-state",
+              "location": "src/OpenVaultBase.sol:173"
+            },
+            {
+              "id": "uninitialized-state:OpenVaultBase.feeRouter:44caea6b1d90",
+              "impact": "High",
+              "detector": "uninitialized-state",
+              "location": "src/OpenVaultBase.sol:182"
+            },
+            {
+              "id": "uninitialized-state:OpenVaultBase.leader:dfbbecc69eb5",
+              "impact": "High",
+              "detector": "uninitialized-state",
+              "location": "src/OpenVaultBase.sol:168"
+            },
+            {
+              "id": "uninitialized-state:OpenVaultBase.liquidityBufferBps:f51f7417a359",
+              "impact": "High",
+              "detector": "uninitialized-state",
+              "location": "src/OpenVaultBase.sol:247"
+            },
+            {
+              "id": "uninitialized-state:OpenVaultBase.priceBandBps:cfa11140d5bd",
+              "impact": "High",
+              "detector": "uninitialized-state",
+              "location": "src/OpenVaultBase.sol:179"
+            },
+            {
+              "id": "uninitialized-state:OpenVaultBase.factory:31d544053199",
+              "impact": "High",
+              "detector": "uninitialized-state",
+              "location": "src/OpenVaultBase.sol:167"
+            },
+            {
+              "id": "uninitialized-state:OpenVaultBase.feeRouter:a90da29a3182",
+              "impact": "High",
+              "detector": "uninitialized-state",
+              "location": "src/OpenVaultBase.sol:182"
+            },
+            {
+              "id": "uninitialized-state:OpenVaultBase.minLeaderShareBps:314f8a5a018d",
+              "impact": "High",
+              "detector": "uninitialized-state",
+              "location": "src/OpenVaultBase.sol:177"
+            },
+            {
+              "id": "uninitialized-state:OpenVaultBase.closeFeeBps:1af31b400901",
+              "impact": "High",
+              "detector": "uninitialized-state",
+              "location": "src/OpenVaultBase.sol:176"
+            },
+            {
+              "id": "uninitialized-state:OpenVaultBase.maxDrawdownBps:a45ce7ce9ba8",
+              "impact": "High",
+              "detector": "uninitialized-state",
+              "location": "src/OpenVaultBase.sol:178"
+            },
+            {
+              "id": "uninitialized-state:OpenVaultBase.feeRouter:8c8bc4a83a17",
+              "impact": "High",
+              "detector": "uninitialized-state",
+              "location": "src/OpenVaultBase.sol:182"
+            },
+            {
+              "id": "uninitialized-state:OpenVaultBase.mode:a9dd1f0ec0c0",
+              "impact": "High",
+              "detector": "uninitialized-state",
+              "location": "src/OpenVaultBase.sol:173"
+            },
+            {
+              "id": "uninitialized-state:OpenVaultBase.performanceFeeBps:32ee785c1119",
+              "impact": "High",
+              "detector": "uninitialized-state",
+              "location": "src/OpenVaultBase.sol:174"
+            },
+            {
+              "id": "uninitialized-state:OpenVaultBase.mode:ce7ef41595e6",
+              "impact": "High",
+              "detector": "uninitialized-state",
+              "location": "src/OpenVaultBase.sol:173"
+            },
+            {
+              "id": "uninitialized-state:OpenVaultBase.factory:3ac329f453cf",
+              "impact": "High",
+              "detector": "uninitialized-state",
+              "location": "src/OpenVaultBase.sol:167"
+            },
+            {
+              "id": "uninitialized-state:OpenVaultBase.drawdownLastSeenAt:365e54ba52d4",
+              "impact": "High",
+              "detector": "uninitialized-state",
+              "location": "src/OpenVaultBase.sol:278"
+            },
+            {
+              "id": "divide-before-multiply:VaultMath.referralSplit:363ff7a3d56e",
+              "impact": "Medium",
+              "detector": "divide-before-multiply",
+              "location": "src/libraries/VaultMath.sol:134"
+            },
+            {
+              "id": "incorrect-equality:OpenVaultBase._settle:57edd88ca1ca",
+              "impact": "Medium",
+              "detector": "incorrect-equality",
+              "location": "src/OpenVaultBase.sol:556"
+            },
+            {
+              "id": "incorrect-equality:OpenVaultOps._chargeTradeFee:6c42c1e370b1",
+              "impact": "Medium",
+              "detector": "incorrect-equality",
+              "location": "src/OpenVaultOps.sol:192"
+            },
+            {
+              "id": "incorrect-equality:OpenVaultBase._payRecord:29f47d1d0965",
+              "impact": "Medium",
+              "detector": "incorrect-equality",
+              "location": "src/OpenVaultBase.sol:781"
+            },
+            {
+              "id": "incorrect-equality:OpenVaultBase._payRecord:56586ce207bd",
+              "impact": "Medium",
+              "detector": "incorrect-equality",
+              "location": "src/OpenVaultBase.sol:775"
+            },
+            {
+              "id": "incorrect-equality:OpenVaultBase._freeCash:099cb0d8b4ca",
+              "impact": "Medium",
+              "detector": "incorrect-equality",
+              "location": "src/OpenVaultBase.sol:458"
+            },
+            {
+              "id": "incorrect-equality:OpenVaultOps._chargeTradeFee:8190d1bae7ab",
+              "impact": "Medium",
+              "detector": "incorrect-equality",
+              "location": "src/OpenVaultOps.sol:190"
+            },
+            {
+              "id": "incorrect-equality:OpenVaultBase._requestFunds:22e9e7603fd8",
+              "impact": "Medium",
+              "detector": "incorrect-equality",
+              "location": "src/OpenVaultBase.sol:644"
+            },
+            {
+              "id": "incorrect-equality:OpenVaultBase._settleAt:6a124a0c74c3",
+              "impact": "Medium",
+              "detector": "incorrect-equality",
+              "location": "src/OpenVaultBase.sol:562"
+            },
+            {
+              "id": "incorrect-equality:OpenVaultBase._sync:cc2f557a275f",
+              "impact": "Medium",
+              "detector": "incorrect-equality",
+              "location": "src/OpenVaultBase.sol:604"
+            },
+            {
+              "id": "incorrect-equality:OpenVaultBase._payRecord:684cf01c5088",
+              "impact": "Medium",
+              "detector": "incorrect-equality",
+              "location": "src/OpenVaultBase.sol:788"
+            },
+            {
+              "id": "incorrect-equality:OpenVaultOps._requireQueueCovered:a212b6fbec00",
+              "impact": "Medium",
+              "detector": "incorrect-equality",
+              "location": "src/OpenVaultOps.sol:142"
+            },
+            {
+              "id": "incorrect-equality:OpenVaultQueue._settleQueue:4e9796d04569",
+              "impact": "Medium",
+              "detector": "incorrect-equality",
+              "location": "src/OpenVaultQueue.sol:163"
+            },
+            {
+              "id": "incorrect-equality:OpenVaultStop._overdue:e1a69fcb91da",
+              "impact": "Medium",
+              "detector": "incorrect-equality",
+              "location": "src/OpenVaultStop.sol:108"
+            },
+            {
+              "id": "incorrect-equality:OpenVaultOps.deployToCore:8d7790ed6174",
+              "impact": "Medium",
+              "detector": "incorrect-equality",
+              "location": "src/OpenVaultOps.sol:58"
+            },
+            {
+              "id": "incorrect-equality:OpenVaultBase._payInOrder:e28d0a65f604",
+              "impact": "Medium",
+              "detector": "incorrect-equality",
+              "location": "src/OpenVaultBase.sol:728"
+            },
+            {
+              "id": "incorrect-equality:OpenVaultHolders._newRound:05a7b78e7c44",
+              "impact": "Medium",
+              "detector": "incorrect-equality",
+              "location": "src/OpenVaultHolders.sol:209"
+            },
+            {
+              "id": "incorrect-equality:OpenVaultOps._chargeTradeFee:27a8e0fd8e62",
+              "impact": "Medium",
+              "detector": "incorrect-equality",
+              "location": "src/OpenVaultOps.sol:189"
+            },
+            {
+              "id": "incorrect-equality:OpenVaultHolders._deposit:768986f809e2",
+              "impact": "Medium",
+              "detector": "incorrect-equality",
+              "location": "src/OpenVaultHolders.sol:118"
+            },
+            {
+              "id": "incorrect-equality:OpenVaultHolders._newRound:640d9f810372",
+              "impact": "Medium",
+              "detector": "incorrect-equality",
+              "location": "src/OpenVaultHolders.sol:213"
+            },
+            {
+              "id": "incorrect-equality:OpenVaultHolders._payDistributionFee:3da87a369ebb",
+              "impact": "Medium",
+              "detector": "incorrect-equality",
+              "location": "src/OpenVaultHolders.sol:199"
+            },
+            {
+              "id": "incorrect-equality:OpenVault.quotePrices:0168269b18f4",
+              "impact": "Medium",
+              "detector": "incorrect-equality",
+              "location": "src/OpenVault.sol:518"
+            },
+            {
+              "id": "reentrancy-no-eth:OpenVaultHolders._payDistributionFee:35a44997a9cc",
+              "impact": "Medium",
+              "detector": "reentrancy-no-eth",
+              "location": "src/OpenVaultHolders.sol:199"
+            },
+            {
+              "id": "reentrancy-no-eth:OpenVaultBase._payInOrder:76f05984a778",
+              "impact": "Medium",
+              "detector": "reentrancy-no-eth",
+              "location": "src/OpenVaultBase.sol:735"
+            },
+            {
+              "id": "reentrancy-no-eth:OpenVaultBase._payInOrder:a5b748e12908",
+              "impact": "Medium",
+              "detector": "reentrancy-no-eth",
+              "location": "src/OpenVaultBase.sol:735"
+            },
+            {
+              "id": "reentrancy-no-eth:OpenVaultStop._closeStep:e2fe05ac876a",
+              "impact": "Medium",
+              "detector": "reentrancy-no-eth",
+              "location": "src/OpenVaultStop.sol:135"
+            },
+            {
+              "id": "reentrancy-no-eth:OpenVaultBase._deployIdle:2c7246679e20",
+              "impact": "Medium",
+              "detector": "reentrancy-no-eth",
+              "location": "src/OpenVaultBase.sol:678"
+            },
+            {
+              "id": "reentrancy-no-eth:OpenVaultQueue._settleQueue:53f9a278745d",
+              "impact": "Medium",
+              "detector": "reentrancy-no-eth",
+              "location": "src/OpenVaultQueue.sol:172"
+            },
+            {
+              "id": "reentrancy-no-eth:OpenVaultStop._closeStep:b02e499f1478",
+              "impact": "Medium",
+              "detector": "reentrancy-no-eth",
+              "location": "src/OpenVaultStop.sol:151"
+            },
+            {
+              "id": "uninitialized-local:OpenVaultQueue._settleQueue.coreFree:355d0ee7a053",
+              "impact": "Medium",
+              "detector": "uninitialized-local",
+              "location": "src/OpenVaultQueue.sol:166"
+            },
+            {
+              "id": "uninitialized-local:OpenVaultBase._navAt.r:4853de1cc9bc",
+              "impact": "Medium",
+              "detector": "uninitialized-local",
+              "location": "src/OpenVaultBase.sol:488"
+            },
+            {
+              "id": "uninitialized-local:OpenVaultQueue._sendRound.shortfall:21d75036d31c",
+              "impact": "Medium",
+              "detector": "uninitialized-local",
+              "location": "src/OpenVaultQueue.sol:199"
+            },
+            {
+              "id": "uninitialized-local:OpenVaultQueue._sendRound.closed:31bcd55c602f",
+              "impact": "Medium",
+              "detector": "uninitialized-local",
+              "location": "src/OpenVaultQueue.sol:210"
+            },
+            {
+              "id": "unused-return:CoreValuation.listMarkets:da904dc5f891",
+              "impact": "Medium",
+              "detector": "unused-return",
+              "location": "src/libraries/CoreValuation.sol:50"
+            },
+            {
+              "id": "unused-return:OpenVaultHolders._deposit:233c13630778",
+              "impact": "Medium",
+              "detector": "unused-return",
+              "location": "src/OpenVaultHolders.sol:97"
+            },
+            {
+              "id": "unused-return:OpenVaultHolders._deposit:3cb82be17759",
+              "impact": "Medium",
+              "detector": "unused-return",
+              "location": "src/OpenVaultHolders.sol:116"
+            },
+            {
+              "id": "unused-return:OpenVaultHolders._deposit:f444f60cfb8e",
+              "impact": "Medium",
+              "detector": "unused-return",
+              "location": "src/OpenVaultHolders.sol:97"
+            },
+            {
+              "id": "unused-return:OpenVaultOps._moveTradeFee:08b56774d3bc",
+              "impact": "Medium",
+              "detector": "unused-return",
+              "location": "src/OpenVaultOps.sol:207"
+            }
+          ]
         },
         "stale": {
-          "count": 0,
-          "ids": []
+          "count": 76,
+          "ids": [
+            "weak-prng:OpenVaultQueue._baseline:c8c3c36c48f4",
+            "uninitialized-state:OpenVaultBase.maxOrderNotionalBps:ebbea6c8b388",
+            "uninitialized-state:OpenVaultBase.mode:c1c9f6ed1850",
+            "uninitialized-state:OpenVaultBase.mode:317696304930",
+            "uninitialized-state:OpenVaultBase.usdc:a7f1ec6d3d49",
+            "uninitialized-state:OpenVaultBase.drawdownLastSeenAt:3dbfa3b1292e",
+            "uninitialized-state:OpenVaultBase.minLeaderShareBps:7b56eb422a1f",
+            "uninitialized-state:OpenVaultBase.feeRouter:95d602408726",
+            "uninitialized-state:OpenVaultBase._restClosedInRound:f7b965de1c87",
+            "uninitialized-state:OpenVaultBase.platformFeeShareBps:54c4ff8a9d18",
+            "uninitialized-state:OpenVaultBase.closeSlippageBps:9ac3e1cbef21",
+            "uninitialized-state:OpenVaultBase.leader:d1fc27fd3b08",
+            "uninitialized-state:OpenVaultBase.leader:279ee8573abe",
+            "uninitialized-state:OpenVaultBase.platformEntryFeePpm:b01fc608ee87",
+            "uninitialized-state:OpenVaultBase.feeRouter:254bc2bd052e",
+            "uninitialized-state:OpenVaultBase.referralPerfShareBps:9b7221842bd1",
+            "uninitialized-state:OpenVaultBase.usdc:edf13236a03c",
+            "uninitialized-state:OpenVaultBase.factory:896ee8431111",
+            "uninitialized-state:OpenVaultBase.priceBandBps:c12df8d7fa4e",
+            "uninitialized-state:OpenVaultBase.mode:cd554e6104ea",
+            "uninitialized-state:OpenVaultBase.leader:169634c0e490",
+            "uninitialized-state:OpenVaultBase.liquidityBufferBps:6d7a5a124655",
+            "uninitialized-state:OpenVaultBase.feeRouter:6b0f12515ce8",
+            "uninitialized-state:OpenVaultBase.feeRouter:5feb4f2ccd5e",
+            "uninitialized-state:OpenVaultBase.entryPrice:864799c2f3af",
+            "uninitialized-state:OpenVaultBase.maxExposureBps:08871eec8864",
+            "uninitialized-state:OpenVaultBase.platformFeeShareBps:ff6c827f5b35",
+            "uninitialized-state:OpenVaultBase.performanceFeeBps:a5cb8d15da28",
+            "uninitialized-state:OpenVaultBase._restClosedInRound:fe7158d6b150",
+            "uninitialized-state:OpenVaultBase._closedInRound:8918b288a125",
+            "uninitialized-state:OpenVaultBase.maxDrawdownBps:c0c14033597f",
+            "uninitialized-state:OpenVaultBase.performanceFeeBps:e8292b91017a",
+            "uninitialized-state:OpenVaultBase.minLeaderShareBps:7dc3b001b3d3",
+            "uninitialized-state:OpenVaultBase.factory:a597889499d8",
+            "uninitialized-state:OpenVaultBase.referralPerfShareBps:97c7d94a6dcc",
+            "uninitialized-state:OpenVaultBase.mode:fa76db4a49b1",
+            "uninitialized-state:OpenVaultBase.distributionOwed:15bd9950ef85",
+            "uninitialized-state:OpenVaultBase.closeSends:f696e9dc0528",
+            "uninitialized-state:OpenVaultBase.minLeaderShareBps:b9f258115ceb",
+            "uninitialized-state:OpenVaultBase.closeFeeBps:146302f2998c",
+            "uninitialized-state:OpenVaultBase.leader:3e3e24404301",
+            "uninitialized-state:OpenVaultBase.drawdownSeenAt:e611e63e7c27",
+            "incorrect-equality:OpenVaultBase._freeCash:c0820c804046",
+            "incorrect-equality:OpenVaultBase._settleCost:905183739e42",
+            "incorrect-equality:OpenVaultQueue._payPerformanceFee:9eb86f2aacfc",
+            "incorrect-equality:OpenVaultQueue._sendCloses:da80e7773ccf",
+            "incorrect-equality:OpenVaultBase._payInOrder:9ad64098d0e0",
+            "incorrect-equality:OpenVaultBase._settleInFlightAt:62e1919a202d",
+            "incorrect-equality:OpenVaultBase._deployIdle:7bf446dc6906",
+            "incorrect-equality:OpenVaultOps._chargeTradeFee:e19e7a3d0feb",
+            "incorrect-equality:OpenVaultBase._settleInFlight:325ffadeeb27",
+            "incorrect-equality:OpenVaultQueue._closeCharge:601a2b70a068",
+            "incorrect-equality:OpenVault.closedInRound:eaaaa36f8356",
+            "incorrect-equality:OpenVaultBase._settleCost:4633cc092d73",
+            "incorrect-equality:OpenVaultBase._requestFunds:54c1a0a20ce8",
+            "incorrect-equality:OpenVaultHolders._newRound:3f6c17b2c1f0",
+            "incorrect-equality:OpenVaultOps.deployToCore:4ec7785602db",
+            "incorrect-equality:OpenVaultOps._chargeTradeFee:1744b161a25a",
+            "incorrect-equality:OpenVault.closedInRound:00854729273b",
+            "incorrect-equality:OpenVaultBase._deployIdle:9b79046dce14",
+            "incorrect-equality:OpenVaultHolders._newRound:596eb6648f73",
+            "reentrancy-no-eth:OpenVaultHolders._deposit:bf1789ad7a68",
+            "reentrancy-no-eth:OpenVaultQueue._payOrClose:45ffb0a28b4b",
+            "reentrancy-no-eth:OpenVaultBase._deployIdle:fd5366e3dd6c",
+            "reentrancy-no-eth:OpenVaultStop._closeStep:074a48cf0b4a",
+            "reentrancy-no-eth:OpenVaultStop._closeStep:69336a671a12",
+            "reentrancy-no-eth:OpenVaultHolders.distribute:b576aecaee52",
+            "reentrancy-no-eth:OpenVaultBase._payInOrder:523a32c95159",
+            "reentrancy-no-eth:OpenVaultQueue._closeListed:20cd16855a4d",
+            "uninitialized-local:OpenVaultBase._settleCost.refundId:e22598ceccfb",
+            "uninitialized-local:CoreOrders.positionsHash.sum:56d660a710e3",
+            "unused-return:OpenVaultHolders._deposit:aa46362f1daf",
+            "unused-return:OpenVaultBase._addMarket:867991dc60b8",
+            "unused-return:OpenVaultQueue._exitQuote:390542157f30",
+            "unused-return:OpenVaultOps._tradeFeeShares:ef83f282c35e",
+            "unused-return:OpenVaultHolders._deposit:3e53ff4fde15"
+          ]
         }
       }
     }
