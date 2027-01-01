@@ -3,7 +3,7 @@
 import type { Address } from 'viem';
 
 import { vaultHref } from '@/components/AppShell/appPaths';
-import { useSyncReport } from '@/components/SyncStatus/SyncStatus';
+import { useSyncReport } from '@/components/SyncStatus/useSyncStatus';
 import { useOutsideFunds } from '@/lib/hooks/useOutsideFunds';
 import { useVault } from '@/lib/hooks/useVault';
 import { useVaultHistory } from '@/lib/hooks/useVaultHistory';

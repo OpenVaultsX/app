@@ -5,7 +5,7 @@ import { useTranslations } from 'next-intl';
 
 import fs from '@/components/Factsheet/Factsheet.module.scss';
 import KeyFigure, { KeyStrip } from '@/components/KeyFigure/KeyFigure';
-import { useGapHint } from '@/components/VaultBits/VaultBits';
+import { useGapHint } from '@/components/VaultBits/useVaultBits';
 import { formatBps, formatCompactUsd, formatDrawdown, formatFraction, formatSignedFraction } from '@/lib/utils/format';
 import { formatAxisDate, LONG_SPAN } from '@/lib/utils/chartAxis';
 import { depositorsText } from '@/lib/vaults/discover';

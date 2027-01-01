@@ -3,8 +3,8 @@
 import { useState } from 'react';
 import type { Address } from 'viem';
 
-import { useSyncReport } from '@/components/SyncStatus/SyncStatus';
-import { useTradesClock } from '@/components/Trades/TradesTable';
+import { useSyncReport } from '@/components/SyncStatus/useSyncStatus';
+import { useTradesClock } from '@/components/Trades/useTradesTable';
 import { useDepositors, useTrades, useVault, withHlRecord } from '@/lib/data';
 import { useCoreAccount } from '@/lib/hooks/useCoreAccount';
 import { useHyperliquidVaultDetail } from '@/lib/hooks/useVaultDetail';

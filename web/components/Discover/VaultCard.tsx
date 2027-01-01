@@ -13,8 +13,8 @@ import {
   ModeTag,
   RiskBadge,
   SaveButton,
-  useGapHint,
 } from '@/components/VaultBits/VaultBits';
+import { useGapHint } from '@/components/VaultBits/useVaultBits';
 import { Link } from '@/i18n/routing';
 import type { CardStyle } from '@/lib/discoverPrefs';
 import {

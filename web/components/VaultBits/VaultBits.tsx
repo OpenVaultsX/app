@@ -16,9 +16,6 @@ import Tag, { type TagTone } from '@/ui/Tag/Tag';
 import { useDepositReason, useGapHint, useSaveButton } from './useVaultBits';
 import styles from './VaultBits.module.scss';
 
-// The translation helpers live with the view models; other components import them from here too.
-export { useDepositReason, useGapHint };
-
 /** The tag tone of each risk level: none on record, low, medium, high, very high (solid). */
 const RISK_TONE: readonly TagTone[] = ['neutral', 'up', 'warn', 'down', 'danger'];
 

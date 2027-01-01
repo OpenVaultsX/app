@@ -4,7 +4,7 @@ import { useRef, useState, type MouseEvent } from 'react';
 import { zeroAddress, type Address } from 'viem';
 import { useAccount, useReadContract, useReadContracts } from 'wagmi';
 
-import { useSyncReport } from '@/components/SyncStatus/SyncStatus';
+import { useSyncReport } from '@/components/SyncStatus/useSyncStatus';
 import { OpenVault } from '@/lib/contracts';
 import { useNow } from '@/lib/hooks/useNow';
 import { useWithdrawnVaults } from '@/lib/hooks/useStored';

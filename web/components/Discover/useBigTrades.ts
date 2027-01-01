@@ -2,7 +2,7 @@
 
 import { useMemo } from 'react';
 
-import { useTradesClock } from '@/components/Trades/TradesTable';
+import { useTradesClock } from '@/components/Trades/useTradesTable';
 import { capPerVault, usePlatform, useTrades } from '@/lib/data';
 import { discoverable } from '@/lib/vaults/discover';
 import type { VaultStats } from '@/lib/vaults/stats';

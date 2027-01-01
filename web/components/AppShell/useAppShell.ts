@@ -3,7 +3,7 @@
 import { useAccount } from 'wagmi';
 
 import { studioHref } from '@/components/Studio/tabs';
-import { useSyncStatus } from '@/components/SyncStatus/SyncStatus';
+import { useSyncStatus } from '@/components/SyncStatus/useSyncStatus';
 import { useFactoryStatus } from '@/lib/hooks/useFactoryStatus';
 import { useHydrated } from '@/lib/hooks/useHydrated';
 import { useVaultStats } from '@/lib/hooks/useVaultStats';

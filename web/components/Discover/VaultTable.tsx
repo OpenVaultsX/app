@@ -5,7 +5,8 @@ import clsx from 'clsx';
 import { useTranslations } from 'next-intl';
 
 import { vaultHref } from '@/components/AppShell/appPaths';
-import { DepositAction, ModeTag, RiskBadge, SaveButton, useGapHint } from '@/components/VaultBits/VaultBits';
+import { DepositAction, ModeTag, RiskBadge, SaveButton } from '@/components/VaultBits/VaultBits';
+import { useGapHint } from '@/components/VaultBits/useVaultBits';
 import VaultName from '@/components/VaultBits/VaultName';
 import {
   formatBps,

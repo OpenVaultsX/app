@@ -6,7 +6,7 @@ import type { Address } from 'viem';
 import { useAccount } from 'wagmi';
 
 import { isStudioTab } from '@/components/Studio/tabs';
-import { useSyncReport } from '@/components/SyncStatus/SyncStatus';
+import { useSyncReport } from '@/components/SyncStatus/useSyncStatus';
 import { useSavedVaults } from '@/lib/hooks/useStored';
 import { useNow } from '@/lib/hooks/useNow';
 import { useVault } from '@/lib/hooks/useVault';

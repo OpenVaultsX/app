@@ -37,8 +37,6 @@ type Props = {
   now: number;
 };
 
-export { useTradesClock } from './useTradesTable';
-
 /** The trade's label: open, close, flip by side; the three others by class. */
 function tradeLabelKey(t: Pick<TradeRow, 'class' | 'side'>): string {
   switch (t.class) {

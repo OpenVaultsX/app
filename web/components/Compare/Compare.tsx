@@ -6,7 +6,8 @@ import { useTranslations } from 'next-intl';
 
 import { vaultHref } from '@/components/AppShell/appPaths';
 import Sparkline from '@/components/Sparkline/Sparkline';
-import { leaderName, ModeTag, RiskBadge, useGapHint } from '@/components/VaultBits/VaultBits';
+import { leaderName, ModeTag, RiskBadge } from '@/components/VaultBits/VaultBits';
+import { useGapHint } from '@/components/VaultBits/useVaultBits';
 import VaultName from '@/components/VaultBits/VaultName';
 import {
   formatBps,

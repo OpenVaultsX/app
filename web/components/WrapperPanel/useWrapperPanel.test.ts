@@ -1,9 +1,6 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 
 import { amountChecks } from './useWrapperPanel';
-
-// The view model's hooks are not called here; this keeps the page's routing out of the test.
-vi.mock('@/components/VaultBits/VaultBits', () => ({ useDepositReason: () => () => '' }));
 
 const base = {
   amount: '',

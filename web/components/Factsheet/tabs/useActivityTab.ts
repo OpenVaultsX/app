@@ -2,7 +2,7 @@
 
 import type { Address } from 'viem';
 
-import { useTradesClock } from '@/components/Trades/TradesTable';
+import { useTradesClock } from '@/components/Trades/useTradesTable';
 import { fillsToTradeRows, useActivity, useFills, useTrades } from '@/lib/data';
 import type { VaultDetails } from '@/lib/hooks/useVault';
 import { kindOfMode } from '@/lib/vaults/kinds';

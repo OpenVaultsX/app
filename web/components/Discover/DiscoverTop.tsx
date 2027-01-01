@@ -6,7 +6,8 @@ import { useTranslations } from 'next-intl';
 
 import { vaultHref } from '@/components/AppShell/appPaths';
 import ShareChart from '@/components/ShareChart/ShareChart';
-import { LeaderMark, leaderName, RiskBadge, useGapHint } from '@/components/VaultBits/VaultBits';
+import { LeaderMark, leaderName, RiskBadge } from '@/components/VaultBits/VaultBits';
+import { useGapHint } from '@/components/VaultBits/useVaultBits';
 import { Link } from '@/i18n/routing';
 import {
   formatBps,

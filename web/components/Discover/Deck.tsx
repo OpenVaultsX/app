@@ -5,7 +5,7 @@ import clsx from 'clsx';
 import { useTranslations } from 'next-intl';
 
 import { vaultHref } from '@/components/AppShell/appPaths';
-import { useDepositReason, useGapHint } from '@/components/VaultBits/VaultBits';
+import { useDepositReason, useGapHint } from '@/components/VaultBits/useVaultBits';
 import { Link } from '@/i18n/routing';
 import {
   formatBps,

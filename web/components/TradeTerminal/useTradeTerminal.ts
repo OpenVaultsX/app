@@ -7,7 +7,7 @@ import { useReadContract } from 'wagmi';
 
 import type { Aggregation } from '@/components/OrderBook/OrderBook';
 import { TRIGGER_MARKET_SLIPPAGE } from '@/components/OrderForm/orderMath';
-import { useSyncReport } from '@/components/SyncStatus/SyncStatus';
+import { useSyncReport } from '@/components/SyncStatus/useSyncStatus';
 import { fromQuery, mergeStates } from '@/lib/sync/status';
 import { useAgentExchange } from '@/lib/hooks/useAgentExchange';
 import { useCoreAccount } from '@/lib/hooks/useCoreAccount';

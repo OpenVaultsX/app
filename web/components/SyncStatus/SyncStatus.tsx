@@ -8,9 +8,6 @@ import CheckIcon from '@/ui/CheckIcon/CheckIcon';
 
 import { ReportContext, ReportsContext, useSyncBar, useSyncStatusProvider } from './useSyncStatus';
 
-// The hooks views call live with the view model; imported from here across the app.
-export { useSyncReport, useSyncStatus } from './useSyncStatus';
-
 /** Holds what every component on the page reads (the sidebar, the page itself) for the shell's sync bar. */
 export const SyncStatusProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { report, reports } = useSyncStatusProvider();

@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Address } from 'viem';
 
-import { useSyncReport } from '@/components/SyncStatus/SyncStatus';
+import { useSyncReport } from '@/components/SyncStatus/useSyncStatus';
 import { explorerUrl } from '@/lib/config/network';
 import { useOutsideFunds } from '@/lib/hooks/useOutsideFunds';
 import { useVault } from '@/lib/hooks/useVault';

@@ -5,7 +5,7 @@ import { useTranslations } from 'next-intl';
 import { type Address, maxUint256 } from 'viem';
 import { useConfig } from 'wagmi';
 
-import { useDepositReason } from '@/components/VaultBits/VaultBits';
+import { useDepositReason } from '@/components/VaultBits/useVaultBits';
 import { writeContract } from '@/lib/contracts/write';
 import { chain, usdcAddress } from '@/lib/config/network';
 import { erc20Abi, VaultAccount, VaultAccountFactory } from '@/lib/contracts';

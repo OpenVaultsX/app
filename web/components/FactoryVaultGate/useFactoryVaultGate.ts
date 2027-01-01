@@ -2,7 +2,7 @@
 
 import type { Address } from 'viem';
 
-import { useSyncReport } from '@/components/SyncStatus/SyncStatus';
+import { useSyncReport } from '@/components/SyncStatus/useSyncStatus';
 import { useFactoryVault } from '@/lib/hooks/useFactoryVault';
 import { settled } from '@/lib/sync/status';
 
