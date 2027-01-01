@@ -254,7 +254,7 @@ const FLOW_TYPES: Record<string, ActivityItem['kind']> = {
   EmergencyTriggered: 'emergency',
 };
 
-function activityItem(a: Activity): ActivityItem | null {
+export function activityItem(a: Activity): ActivityItem | null {
   const kind = FLOW_TYPES[a.type];
   if (!kind || a.chain !== 'hyperevm' || !a.account) return null;
   // The indexer signs amounts from the vault's side (− for money out); the feed shows sizes.
