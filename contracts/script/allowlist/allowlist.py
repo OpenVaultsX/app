@@ -2,32 +2,55 @@
 """Markets a strict vault may list, for VaultFactory.setSpotMarket / setHip3Dex (script/Allowlist.s.sol).
 
 Rules (open-risks R16, R17; facts H4, H8):
-- Spot: pairs quoted in USDC whose base token is the coin of a listed main-dex perp ("HYPE") or its Unit wrapper
-  ("UBTC" for BTC) or a reviewed bridge wrapper listed in SPOT_ALIASES ("HXMR" for XMR), AND whose spot price is within MAX_DEVIATION of that perp's oracle, AND that trade at least
-  MIN_VOLUME a day. Spot names are first come, first served: on 2026-12-13 "TRUMP", "PUMP", "BERA" and "MON" were
-  other tokens priced 60-99% away from the perp, which a name match alone would have valued at the real coin's price.
-  Orders are banded by, and the token valued at, the perp's oracle; a wrapper that later de-pegs is over-valued, so
-  review the list before sending it. SPOT_ALIASES holds only wrappers checked by hand (full name, issuer, price tracking the perp), never a
-  guess from the name: a wrapper of another bridge may de-peg on its own.
-- HIP-3: dexes in APPROVED_DEXES whose collateral is USDC and that have live markets.
+- Spot: pairs quoted in USDC whose base token is the coin of a listed main-dex perp ("HYPE"), its Unit wrapper
+  ("UBTC" for BTC) or a reviewed bridge wrapper listed in the rules' spotAliases ("HXMR" for XMR); whose spot price is
+  within maxDeviation of that perp's oracle; and that trade at least minVolumeUsd a day. Spot names are first come,
+  first served: on 2026-12-13 "TRUMP", "PUMP", "BERA" and "MON" were other tokens priced 60-99% away from the perp,
+  which a name match alone would have valued at the real coin's price. Orders are banded by, and the token valued at,
+  the perp's oracle; a wrapper that later de-pegs is over-valued, so review the list before sending it. spotAliases
+  holds only wrappers checked by hand (full name, issuer, price tracking the perp), never a guess from the name: a
+  wrapper of another bridge may de-peg on its own.
+- HIP-3: dexes in approvedDexes whose collateral is USDC and that have live markets.
 
-Usage: scripts/allowlist.py mainnet|testnet  -> contracts/script/allowlist/<network>.json
+The rules are shared with the site's hardcoded-values page: web/lib/config/allowlist-rules.json.
+
+Usage: python3 contracts/script/allowlist/allowlist.py [mainnet|testnet]  -> <network>.json next to this file
 """
-import json, sys, urllib.request
+import json
+import os
+import sys
+import urllib.request
 
-# Shared with the site's hardcoded-values page (web/lib/config/constants.ts).
-_RULES = json.load(open(__import__("os").path.join(__import__("os").path.dirname(__file__), "../web/lib/config/allowlist-rules.json")))
-APPROVED_DEXES = set(_RULES["approvedDexes"])
-MAX_DEVIATION = _RULES["maxDeviation"]
-MIN_VOLUME = _RULES["minVolumeUsd"]
-SPOT_ALIASES = _RULES["spotAliases"]
+HERE = os.path.dirname(os.path.abspath(__file__))
+RULES_FILE = os.path.join(HERE, "../../../web/lib/config/allowlist-rules.json")
+API = {"mainnet": "https://api.hyperliquid.xyz/info", "testnet": "https://api.hyperliquid-testnet.xyz/info"}
+
+with open(RULES_FILE) as f:
+    RULES = json.load(f)
+APPROVED_DEXES = set(RULES["approvedDexes"])
+MAX_DEVIATION = RULES["maxDeviation"]
+MIN_VOLUME = RULES["minVolumeUsd"]
+SPOT_ALIASES = RULES["spotAliases"]
+
 network = sys.argv[1] if len(sys.argv) > 1 else "mainnet"
-url = {"mainnet": "https://api.hyperliquid.xyz/info", "testnet": "https://api.hyperliquid-testnet.xyz/info"}[network]
+if network not in API:
+    sys.exit(__doc__)
+url = API[network]
 
 
 def info(body):
     req = urllib.request.Request(url, json.dumps(body).encode(), {"Content-Type": "application/json"})
     return json.load(urllib.request.urlopen(req, timeout=20))
+
+
+def perp_coin(base, perps):
+    """The main-dex perp coin a spot base token stands for, or None."""
+    if base in perps:
+        return base
+    if base.startswith("U") and base[1:] in perps:  # Unit's wrapper: UBTC for BTC
+        return base[1:]
+    alias = SPOT_ALIASES.get(base)  # a bridge wrapper reviewed by hand
+    return alias if alias in perps else None
 
 
 meta, perp_ctxs = info({"type": "metaAndAssetCtxs"})
@@ -42,8 +65,7 @@ for pair in spot["universe"]:
     if pair["tokens"][1] != usdc:
         continue
     base = tokens[pair["tokens"][0]]["name"]
-    coin = (base if base in perps else base[1:] if base.startswith("U") and base[1:] in perps
-            else SPOT_ALIASES[base] if SPOT_ALIASES.get(base) in perps else None)
+    coin = perp_coin(base, perps)
     if not coin:
         continue
     ctx = ctx_by_coin.get(pair["name"], {})
@@ -69,17 +91,17 @@ for i, dex in enumerate(info({"type": "perpDexs"})):
         dexes.append({"dex": i, "name": dex["name"], "fullName": dex["fullName"], "liveMarkets": live})
 
 bands = []
-for name, bps in sorted(_RULES.get("closeBps", {}).items()):
+for name, bps in sorted(RULES.get("closeBps", {}).items()):
     if name in perps:
         bands.append((perps[name], int(bps)))
-    else:
-        match = [s for s in spots if s["pair"] == name]
-        if not match:
-            print(f"  closeBps: {name} is neither a perp coin nor an allowed pair, skipped")
-            continue
-        bands.append((10_000 + match[0]["spotIndex"], int(bps)))
+        continue
+    match = [s for s in spots if s["pair"] == name]
+    if not match:
+        print(f"  closeBps: {name} is neither a perp coin nor an allowed pair, skipped")
+        continue
+    bands.append((10_000 + match[0]["spotIndex"], int(bps)))
 
-out = f"contracts/script/allowlist/{network}.json"
+out = os.path.join(HERE, f"{network}.json")
 with open(out, "w") as f:
     json.dump(
         {
@@ -100,7 +122,7 @@ with open(out, "w") as f:
         indent=2,
     )
     f.write("\n")
-print(f"{out}: {len(spots)} spot pairs, {len(dexes)} HIP-3 dexes")
+print(f"{os.path.relpath(out)}: {len(spots)} spot pairs, {len(dexes)} HIP-3 dexes")
 for s in spots:
     print(f"  spot {s['spotIndex']:>4} {s['pair']:<14} oracle {s['perp']} (perp {s['oraclePerp']})")
 for d in dexes:
