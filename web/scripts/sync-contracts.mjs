@@ -25,10 +25,34 @@ for (const [name, file] of Object.entries(optional)) {
   if (fs.existsSync(path.join(contracts, 'out', file))) artifacts[name] = file;
 }
 
-const abiLines = Object.entries(artifacts).map(([name, file]) => {
-  const artifact = JSON.parse(fs.readFileSync(path.join(contracts, 'out', file), 'utf8'));
-  return `export const ${name} = ${JSON.stringify(artifact.abi, null, 2)} as const;\n`;
-});
+const abis = Object.fromEntries(
+  Object.entries(artifacts).map(([name, file]) => [
+    name,
+    JSON.parse(fs.readFileSync(path.join(contracts, 'out', file), 'utf8')).abi,
+  ]),
+);
+const abiLines = Object.entries(abis).map(
+  ([name, abi]) => `export const ${name} = ${JSON.stringify(abi, null, 2)} as const;\n`,
+);
+
+// The same ABIs one name at a time (fragments.ts): `OpenVault.deposit` is the list of every `deposit` overload, an
+// event or error sits under its own name. A call typed against its own entry costs the type checker a fraction of the
+// whole ABI. The dev-only simulator has none.
+const fragmentLines = Object.entries(artifacts)
+  .filter(([name]) => !(name in optional))
+  .map(([name, file]) => {
+    const byName = {};
+    for (const item of abis[name]) {
+      if (!['function', 'event', 'error'].includes(item.type)) continue;
+      const kind = byName[item.name]?.[0].type;
+      if (kind && kind !== item.type) throw new Error(`${file}: ${item.name} names both a ${kind} and an ${item.type}`);
+      (byName[item.name] ??= []).push(item);
+    }
+    const entries = Object.entries(byName).map(
+      ([key, items]) => `  ${key}: [\n${items.map((item) => `    ${JSON.stringify(item)},\n`).join('')}  ],\n`,
+    );
+    return `export const ${path.basename(file, '.json')} = {\n${entries.join('')}} as const;\n`;
+  });
 
 const deploymentsDir = path.join(contracts, 'deployments');
 const readDeployments = (dir) =>
@@ -207,6 +231,7 @@ for (const name of ['vault-payments', 'vault-caps']) {
   fs.copyFileSync(from, path.join(outDir, `${name}.json`));
 }
 fs.writeFileSync(path.join(outDir, 'abis.ts'), header + abiLines.join('\n'));
+fs.writeFileSync(path.join(outDir, 'fragments.ts'), header + fragmentLines.join('\n'));
 fs.writeFileSync(
   path.join(outDir, 'constants.ts'),
   header +
