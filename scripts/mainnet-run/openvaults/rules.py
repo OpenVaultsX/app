@@ -444,3 +444,15 @@ def tokens_to_prune(tracked_tokens: Sequence[int], buying: Iterable[int], cap: i
 def leader_stop(reasons: Sequence[int]) -> bool:
     """A stop by the leader: exactly one `EmergencyTriggered` in the receipt, with reason 1 (EMERGENCY_LEADER)."""
     return list(reasons) == [EMERGENCY_LEADER]
+
+
+# The stop sells a token at no less than its oracle less the stop's band, 50 bps at first and 50 more an hour
+# (contracts/src/types/Constants.sol, EMERGENCY_BAND_START_BPS); a token held at a stop has its book at most this far
+# from the oracle, which leaves room for the spread and a move while the stop runs.
+STOP_TOKEN_OFF_ORACLE_BPS = 15
+
+
+def stop_closes(book: int, oracle: int, most_bps: int = STOP_TOKEN_OFF_ORACLE_BPS) -> bool:
+    """Whether the stop's closes can sell a token: its book within `most_bps` of the oracle perp's oracle, which
+    prices the stop's sale (a pair trading further off, as HXMR under XMR, is not sold until the band widens)."""
+    return oracle > 0 and abs(book - oracle) * BPS <= oracle * most_bps

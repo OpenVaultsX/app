@@ -78,5 +78,14 @@ class LeaderStop(unittest.TestCase):
         self.assertFalse(rules.leader_stop([1, 1]))
 
 
+class StopCloses(unittest.TestCase):
+    def test_a_book_near_the_oracle_is_sold_by_the_stop(self) -> None:
+        self.assertTrue(rules.stop_closes(99_900, 100_000))
+        self.assertTrue(rules.stop_closes(100_150, 100_000))
+        self.assertFalse(rules.stop_closes(99_800, 100_000))  # HSEI on 1 Jan: 20 bps under SEI
+        self.assertFalse(rules.stop_closes(99_000, 100_000))  # HXMR on 1 Jan: 98 bps under XMR
+        self.assertFalse(rules.stop_closes(100, 0))
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -420,8 +420,12 @@ class Scenario:
         run.expect(a.position(m).lots == 0, "the dust was bought up and sold with the rest", Usd(a.token_value(m)))
 
     def stop_a(self) -> None:
-        traded = [m for m in moves.test_tokens(self.run, self.markets_a) if self.run.record.market_done(m.name)][:2]
-        moves.stop_with_positions_and_distribute(self.run, "A", self.a, [self.first_hip3_a, *traded])
+        run, pricer = self.run, self.run.platform.pricer
+        traded = [m for m in moves.test_tokens(run, self.markets_a) if run.record.market_done(m.name)]
+        closable = [m for m in traded if rules.stop_closes(pricer.prices(m).book, pricer.prices(m).oracle)]
+        if left := [m.name for m in traded if m not in closable]:
+            run.note(f"not held at the stop, the book is more than {rules.STOP_TOKEN_OFF_ORACLE_BPS} bps off its oracle: {', '.join(left)}")
+        moves.stop_with_positions_and_distribute(run, "A", self.a, [self.first_hip3_a, *closable[:2]])
 
     # ---- vault B
 

@@ -456,3 +456,7 @@ markets with `listMarkets(uint32[])`. The harness:
 - `reactivate` walks at most 32 assets (`MAX_WALKED`); the run never calls it.
 - Both stops (`stopA`, `stopB`) are the leader's `triggerEmergency` (the site's "Retire"): the harness checks the
   receipt's `EmergencyTriggered` has reason 1 and records it (`stopReason`).
+- The two tokens vault A holds at its stop are traded tokens whose book is within 15 bps of the oracle: the stop sells
+  a token at no less than its oracle less the stop's band (50 bps at first, 50 more an hour), and a pair trading
+  further off is not sold in the minutes the step waits (HXMR sat 98 bps under the XMR oracle on 1 Jan, and eight
+  `emergencyClose` calls left it whole). The others are noted.
