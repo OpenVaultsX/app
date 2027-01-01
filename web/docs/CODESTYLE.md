@@ -1,6 +1,6 @@
 # TypeScript / Next.js — Code Style (OpenVaults web)
 
-> Inherits `../../docs/codestyle/README.md`. Adds the TypeScript and Next.js rules.
+> Inherits the engineering rules in `../../CONTRIBUTING.md`. Adds the TypeScript and Next.js rules.
 
 ## Lint & format
 
@@ -22,7 +22,7 @@ app/fonts.ts             the product's two faces (next/font), the only place tha
 assets/fonts/            the same faces as TrueType, for the pictures; their measures are generated (fonts:sync)
 components/{Name}/       {Name}.tsx + {Name}.module.scss — features; AppShell/appPaths.ts holds the app's routes
 ui/{Name}/               primitives: Button, Card, Input, Tabs (segmented), TabBar (underline), Tag, EmptyState, Badge,
-                         DotBar, Range, Choice, Steps, Confirm… (the design system, docs/design/UI_DUPLICATES.md)
+                         DotBar, Range, Choice, Steps, Confirm… (the design system, web/docs/UI_DUPLICATES.md)
 lib/
   config/                network.ts (chain, USDC, deployment, explorerUrl), constants.ts (site values), wagmi.ts
   contracts/             index.ts + generated/ (from Foundry, do not edit; constants.ts has every contract constant)
@@ -57,7 +57,7 @@ styles/                  variables (forwards tokens/_ink.scss), mixins, reset, s
   (`limits()`, `tunables()`), never a literal; units are named at the boundary (`usdcToNumber`, `sharesToNumber`,
   bps vs tenths of a bp).
 - A formula or format used by two components goes to `lib/vaults` or `lib/utils` with a test, not into either one.
-- One component per thing (`docs/design/UI_DUPLICATES.md`): a tag is `ui/Tag`, a tab strip `ui/TabBar`, an empty
+- One component per thing (`web/docs/UI_DUPLICATES.md`): a tag is `ui/Tag`, a tab strip `ui/TabBar`, an empty
   block `ui/EmptyState`, a card `ui/Card`, a slider `ui/Range`, a card radio `ui/Choice`, a list of steps `ui/Steps`,
   a positions or orders table `components/Positions`, a trades list `components/Trades`, a key-figure strip
   `components/KeyFigure`, a vault's ink-and-name cell `components/VaultBits/VaultName`. A second look of the same

@@ -1,6 +1,6 @@
 # Solidity — Code Style (OpenVaults contracts)
 
-> Inherits `../../docs/codestyle/README.md`. Documents what this package already does — match it.
+> Inherits the engineering rules in `../../CONTRIBUTING.md`. Documents what this package already does — match it.
 
 ## Toolchain
 - Foundry, solc **0.8.28**, `evm_version = cancun`, optimizer 200 runs, **`via_ir = false`**

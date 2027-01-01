@@ -3,7 +3,7 @@ import type { IndexerClient } from '@/lib/indexer/client';
 import type { DirectReads } from './reads';
 
 /**
- * The data-source protocol (docs/design/APP_MAP.md "Data sources"). Every entity the pages need (vault records,
+ * The data-source protocol (web/docs/APP_MAP.md "Data sources"). Every entity the pages need (vault records,
  * depositors, activity, fills, funding, positions, series, platform totals) has one typed interface: an input, a
  * normalised domain model (lib/data/model.ts: the shapes the components already render) and an ordered chain of
  * sources that produce it. A source is either the read-only indexer (`indexer`, when `NEXT_PUBLIC_INDEXER_URL` is

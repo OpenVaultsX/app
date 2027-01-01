@@ -4,14 +4,19 @@ This folder is the public security record of the contracts deployed on HyperEVM,
 every claim in it with free tools, without trusting the people who run the project. It is produced by the GitHub
 Actions workflows in this repository and comes back to the repository as pull requests, never as direct pushes.
 
-| File | What |
-|---|---|
-| [factory-v3.json](factory-v3.json) | The record of the current deployment: audited version, addresses, results of the last check |
-| [factory-v3.md](factory-v3.md) | The same, readable; generated from the JSON |
-| [slither-triage.json](slither-triage.json) | Verdict and reason for every High and Medium Slither finding, the lower severities by detector |
-| [slither-triage.md](slither-triage.md) | The same, readable; generated from the JSON |
-| `ai-review-<fingerprint>.md` | Adversarial reviews of the sources by Claude, one per reviewed version |
-| [prompts/security-review.md](prompts/security-review.md) | The prompt those reviews run with |
+"Audited" in this folder means an AI-reviewed fingerprint record: the sources of a fixed version, the checks that ran
+on them and the AI reviews they passed. It is not a security firm's audit; no firm has audited the contracts
+([SECURITY.md](../../SECURITY.md)). The record currently describes the previous factory (block 55277990), not the one
+live since 31 December 2026, until it is regenerated.
+
+| File                                                     | What                                                                                           |
+| -------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| [factory-v3.json](factory-v3.json)                       | The record of the current deployment: audited version, addresses, results of the last check    |
+| [factory-v3.md](factory-v3.md)                           | The same, readable; generated from the JSON                                                    |
+| [slither-triage.json](slither-triage.json)               | Verdict and reason for every High and Medium Slither finding, the lower severities by detector |
+| [slither-triage.md](slither-triage.md)                   | The same, readable; generated from the JSON                                                    |
+| `ai-review-<fingerprint>.md`                             | Adversarial reviews of the sources by Claude, one per reviewed version                         |
+| [prompts/security-review.md](prompts/security-review.md) | The prompt those reviews run with                                                              |
 
 The checks run from `.github/workflows/contracts-audit.yml` (tests, static analysis, bytecode match, the record)
 and `.github/workflows/claude-security-review.yml` (the AI review). The scripts they call are in

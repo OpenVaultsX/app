@@ -3,7 +3,7 @@
 Questions that come up when changing the contracts, the site or the docs, and the answer each fact supports. Fact IDs
 point to [hyperliquid-facts.md](hyperliquid-facts.md); risks to [open-risks.md](open-risks.md).
 
-**General rule.** Where a fact is U (unknown), design for the outcome worse for depositors, and add a testnet item.
+**General rule.** Where a fact is U (unknown), design for the outcome worse for depositors, and add a step to the next mainnet run ([MAINNET_RUN.md](../MAINNET_RUN.md)).
 Never decide from memory: find the fact, or research it from a primary source and add it first.
 
 ## 1. Can the leader's API key do X?
@@ -17,7 +17,7 @@ Is X a user-signed action (EIP-712 "HyperliquidTransaction:…")?          [A1]
     ├── is there an "agent" variant with a restriction? → that restriction  [A4 same address only, A5 no delegation]
     ├── does the official frontend sign it with the agent key?
     │   ├── yes → assume the key can do it                                  [A7 vaults, A8 borrow/lend, A9 sub-accounts, deploys]
-    │   └── no evidence → U: assume it can; add a testnet item              [A10 sub-account transfers]
+    │   └── no evidence → U: assume it can; add a mainnet run step          [A10 sub-account transfers]
     └── trading actions → yes, also for sub-accounts                        [A3, A11]
 ```
 
@@ -46,7 +46,7 @@ Does the vault's HyperCore account exist before this EVM block?            [W7]
 | Spot USDC, perp account value on tracked dexes                              | yes, in standard mode                                                                                                                   | X8 → R3                                        |
 | Tracked spot tokens (factory-allowed pairs)                                 | at the same coin's perp oracle only                                                                                                     | P4, M1, M3 → R16                               |
 | Tracked Hyperliquid vaults                                                  | at `equity`                                                                                                                             | X6, X7 → R7                                    |
-| Borrowed USDC                                                               | counted as cash, debt subtracted (`CoreValuation.borrowed` reads the borrow-lend precompile with 30k gas; a failing read means no debt) | A8, P6 → R2; units: testnet item 42            |
+| Borrowed USDC                                                               | counted as cash, debt subtracted (`CoreValuation.borrowed` reads the borrow-lend precompile with 30k gas; a failing read means no debt) | A8, P6 → R2; units: A8, P6                     |
 | Sub-accounts, staking, lending supply, untracked vaults/dexes/tokens        | no                                                                                                                                      | the contract cannot see or value them on-chain |
 
 ## 4. Can the contract bring money back from P?
@@ -80,7 +80,7 @@ CoreWriter USDC amounts are in those units (×100 from 6-decimal USD).
 
 ```
 Public (strict) vault:
-  listed markets    → no cap; a permission list only                          [W9 → R12, design NO_LIST_CAPS]
+  listed markets    → no cap; a permission list only                          [W9 → R12, history/no-list-caps]
   held at once      → at most 30 active assets (perps + tokens): each held one is read on every
                       deposit and withdrawal, and 30 is what fits a small block with room   [W9, V9: median vault holds 2]
   closing           → in chunks of CLOSES_PER_CALL per call, continued by anyone
