@@ -8,7 +8,8 @@ import { depositState } from '@/lib/math/deposits';
 import { depositorFigures } from '@/lib/math/depositors';
 import { lineFigures } from '@/lib/math/figures';
 import { dayFlow } from '@/lib/math/flows';
-import { pnlIndex, windowFigures, type PortfolioRaw } from '@/lib/math/portfolio';
+import { pnlIndex, windowFigures } from '@/lib/math/portfolio';
+import type { PortfolioState } from '@/lib/data/model';
 import { votwOf } from '@/lib/math/ranking';
 import { ageDays as ageDaysOf } from '@/lib/math/record';
 import { toPoints, type HistoryPoint, type Point } from '@/lib/math/series';
@@ -39,7 +40,6 @@ import {
  * same time-weighted return Hyperliquid's vaults get, so rankings compare like with like. Without a portfolio to read
  * (`portfolio` undefined) they come from the share-price samples.
  */
-export type PortfolioState = { status: 'ready'; raw: PortfolioRaw } | { status: 'loading' | 'error' };
 
 type OurVaultInput = {
   vault: VaultSummary;

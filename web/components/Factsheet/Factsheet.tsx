@@ -20,7 +20,7 @@ import { Link } from '@/i18n/routing';
 import { explorerUrl } from '@/lib/config/network';
 import { useOutsideFunds } from '@/lib/hooks/useOutsideFunds';
 import { useVaultContract } from '@/lib/hooks/useVaultContract';
-import { useOurVaultDetail } from '@/lib/hooks/useVaultDetail';
+import { useOurVaultDetail } from '@/lib/data';
 import { useVaultHistory } from '@/lib/hooks/useVaultHistory';
 import { useVaultDraft } from '@/lib/hooks/useVaultDraft';
 import { useVaultReadiness } from '@/lib/hooks/useVaultReadiness';

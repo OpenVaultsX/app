@@ -15,7 +15,7 @@ import { SHARE_DECIMALS, USDC_DECIMALS } from '@/lib/utils/format';
 
 /**
  * Share-price samples per history, the same for the vault page and the vault list so both share one cache entry. The
- * page's PnL, account value and return come from the account's `portfolio` (lib/vaults/providers); these samples only
+ * page's PnL, account value and return come from the account's `portfolio` (lib/data/direct/detail.ts); these samples only
  * draw the share-price line and the 24-hour change. Each sample is one Multicall3 eth_call (share price, supply, NAV
  * at that block) plus its block header: 24 × 2 = 48 calls, three JSON-RPC batches of at most 20 (lib/config/wagmi.ts),
  * where the old 120 × 3 reads + 120 headers hit the public RPC's `-32005 rate limited`.

@@ -3,9 +3,10 @@ import type { Address } from 'viem';
 import type { Alert, MoneyRow, QueueItem, SuggestedAction } from '@/lib/indexer/model';
 import type { DepositReason, DepositState } from '@/lib/math/deposits';
 import type { TradeClass } from '@/lib/math/trades';
-import type { Series } from '@/lib/math/perfSeries';
+import type { ChartPeriod, PerfSeries, Series } from '@/lib/math/perfSeries';
+import type { PortfolioRaw, PortfolioScope } from '@/lib/math/portfolio';
 import type { RiskLevel } from '@/lib/math/risk';
-import type { CorePositionView } from '@/lib/types/core';
+import type { CoreAccountView, CorePositionView } from '@/lib/types/core';
 import type { VaultKind } from '@/lib/vaults/kinds';
 import type { GapReason, LeaderProfile } from '@/lib/vaults/stats';
 
@@ -130,6 +131,58 @@ export type VaultRecord = {
   ledger: HyperliquidLedger | null;
   gaps: Partial<Record<RecordField, GapReason>>;
 };
+
+/* ------------------------------------------------------------------------------------------ vault detail */
+
+/**
+ * VaultDetail: the full picture of one vault for its page (and the account parts of Studio and the terminal), the same
+ * type for all three kinds (APP_MAP §0.3): the chart series and the HyperCore account. The direct reads build it
+ * (direct/detail.ts) and the vault's record puts in the exact share-price line where a source has one
+ * (apply.ts `enrichDetail`). Components render this type only.
+ */
+
+/** Where a vault's chart comes from: the account's `portfolio`, share-price samples read from HyperEVM blocks, or the
+ *  indexer. */
+type SeriesSource = 'portfolio' | 'chain-samples' | 'indexer';
+
+export type DetailSeries = {
+  /** The chart lines for each period (pnl, value, index; `price` for our vaults). */
+  byPeriod: Record<ChartPeriod, PerfSeries>;
+  /** Where pnl / value / index come from. */
+  source: SeriesSource;
+  /** Which `portfolio` windows (perp only, or spot included); null when the source is not `portfolio`. */
+  scope: PortfolioScope | null;
+  /** Share-price samples asked for and failed (our vaults); null for Hyperliquid's. */
+  priceSamples: { asked: number; failed: number } | null;
+  /** 'loading' until the first answer; 'error' when no source answered (the chart says so, it never shows "no history"). */
+  status: 'ready' | 'loading' | 'error';
+};
+
+/** The leader's account set-up as the API knows it (API vaults). */
+export type LeaderData = {
+  /** The platform referral code on the vault's account: 'set' (with its code), 'missing', 'notApplicable' (Hyperliquid
+   *  would not take it for this vault), or still loading / not used. */
+  referral:
+    | { status: 'set'; code: string }
+    | { status: 'missing' }
+    | { status: 'notApplicable' }
+    | { status: 'loading' | 'off' };
+};
+
+/** Fields of VaultDetail that can carry a gap reason. */
+type DetailField = 'series' | 'account' | 'sharePrice' | 'leader';
+
+export type VaultDetail = {
+  kind: VaultKind;
+  series: DetailSeries;
+  /** The HyperCore account at the vault's address: main dex and every HIP-3 dex read (useCoreAccount). */
+  account: CoreAccountView | null;
+  leader: LeaderData | null;
+  gaps: Partial<Record<DetailField, GapReason>>;
+};
+
+/** How far a vault account's `portfolio` read has got (useAccountPortfolio `portfolioState`). */
+export type PortfolioState = { status: 'ready'; raw: PortfolioRaw } | { status: 'loading' | 'error' };
 
 /* ------------------------------------------------------------------------------------------------ rows */
 
