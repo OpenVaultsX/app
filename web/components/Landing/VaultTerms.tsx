@@ -9,7 +9,7 @@ import { deployments } from '@/lib/contracts/generated/deployments';
 import { chain } from '@/lib/config/network';
 import { useMarkets } from '@/lib/hooks/useMarkets';
 import { usePlatformTunables } from '@/lib/hooks/usePlatformTunables';
-import { useVault } from '@/lib/hooks/useVault';
+import { useVaultContract } from '@/lib/hooks/useVaultContract';
 import { TradingMode } from '@/lib/types/vault';
 import { formatBps, formatDuration, formatPpm, shortAddress } from '@/lib/utils/format';
 import { drawdownStopOff } from '@/lib/vaults/math';
@@ -27,7 +27,7 @@ type Row = { label: string; value: string; note?: string };
 /** The fixed terms of one live vault, read from its contract. */
 const TermsTable: React.FC<{ address: Address }> = ({ address }) => {
   const t = useTranslations('Landing');
-  const { details } = useVault(address);
+  const { details } = useVaultContract(address);
   const tunables = usePlatformTunables(details?.factory ?? undefined);
   const markets = useMarkets();
 

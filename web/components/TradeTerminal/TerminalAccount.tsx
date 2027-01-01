@@ -8,7 +8,7 @@ import { marketSlippage } from '@/components/OrderForm/orderMath';
 import OrdersTable, { type OrderColumn } from '@/components/Positions/OrdersTable';
 import PositionsTable, { type PositionColumn } from '@/components/Positions/PositionsTable';
 import { hyperliquidAppUrl } from '@/lib/config/network';
-import type { Fill } from '@/lib/hooks/useFills';
+import type { Fill } from '@/lib/data';
 import { isTermsDeclined } from '@/lib/hooks/useTermsAcceptance';
 import { formatSize, marketPrice } from '@/lib/hyperliquid/precision';
 import type { CoreAccountView, CoreOrderView, CorePositionView } from '@/lib/types/core';

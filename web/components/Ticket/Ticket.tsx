@@ -7,7 +7,7 @@ import { useReadContract } from 'wagmi';
 
 import { OpenVault } from '@/lib/contracts';
 
-import { useVault } from '@/lib/hooks/useVault';
+import { useVaultContract } from '@/lib/hooks/useVaultContract';
 
 import { useWithdrawFlow } from '@/lib/hooks/useWithdrawFlow';
 
@@ -38,7 +38,7 @@ type Props = {
  */
 const Ticket: React.FC<Props> = ({ vault, initialSide = 'deposit' }) => {
   const t = useTranslations('Ticket');
-  const { details, position, user, error: readError } = useVault(vault);
+  const { details, position, user, error: readError } = useVaultContract(vault);
   const [side, setSide] = useState<Side>(initialSide);
   const flow = useWithdrawFlow(vault, details?.state.nextWithdrawalId, user);
   const quotes = useReadContract({

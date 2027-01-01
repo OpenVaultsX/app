@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import type { VaultSummary } from '@/lib/hooks/useVaults';
+import type { VaultSummary } from '@/lib/hooks/useVaultList';
 import { TradingMode } from '@/lib/types/vault';
 
 import { DAY } from '../stats';

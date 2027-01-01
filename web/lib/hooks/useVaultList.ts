@@ -8,24 +8,7 @@ import { factories } from '@/lib/config/network';
 import { fromQuery, mergeStates, type SourceState } from '@/lib/sync/status';
 import { depositCap, MIN_USEFUL_DEPOSIT } from '@/lib/vaults/math';
 import { OpenVault, VaultFactory } from '@/lib/contracts';
-
-/** Mirrors VaultState in contracts/src/types/VaultTypes.sol. */
-export type VaultStateResult = {
-  leader: Address;
-  mode: number;
-  activated: boolean;
-  emergency: boolean;
-  agent: Address;
-  totalSupply: bigint;
-  checkpointPrice: bigint;
-  checkpointAt: bigint;
-  lockedShares: bigint;
-  idleAssets: bigint;
-  nextWithdrawalId: bigint;
-  /** Deposited USDC whose shares are not minted yet (kept apart on HyperEVM, not in the NAV). */
-  /** When the emergency stop started (0: running). */
-  emergencyAt: bigint;
-};
+import type { VaultStateResult } from '@/lib/vaults/contract';
 
 export type VaultSummary = {
   address: Address;

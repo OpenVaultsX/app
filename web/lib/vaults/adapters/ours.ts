@@ -3,7 +3,7 @@ import type { Address } from 'viem';
 import { feeHolders } from '@/lib/config/network';
 import { isTestCase } from '@/lib/config/testCases';
 import type { VaultHistory } from '@/lib/hooks/useVaultHistory';
-import type { VaultSummary } from '@/lib/hooks/useVaults';
+import type { VaultSummary } from '@/lib/hooks/useVaultList';
 import { depositState } from '@/lib/math/deposits';
 import { depositorFigures } from '@/lib/math/depositors';
 import { lineFigures } from '@/lib/math/figures';

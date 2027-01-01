@@ -7,57 +7,16 @@ import { useAccount, useReadContracts } from 'wagmi';
 import { usdcAddress } from '@/lib/config/network';
 import { erc20Abi, OpenVault } from '@/lib/contracts';
 import { fromQuery } from '@/lib/sync/status';
-import { parseVaultDetails, vaultDetailContracts } from '@/lib/vaults/details';
-import type { VaultFeatures } from '@/lib/vaults/features';
+import { parseVaultContract, vaultContractReads, type UserPosition, type VaultContract } from '@/lib/vaults/contract';
 
-import type { VaultStateResult } from './useVaults';
-
-export type VaultDetails = {
-  name: string;
-  symbol: string;
-  state: VaultStateResult;
-  netAssets: bigint | null;
-  sharePrice: bigint | null;
-  performanceFeeBps: number;
-  entryFeeBps: number;
-  /** Platform fee on deposits, in millionths (1 = 0.0001%), sent to the FeeRouter (less the referrer's part). An
-   *  earlier platform's vault keeps it in basis points; it is shown here in millionths all the same. */
-  platformEntryFeePpm: number;
-  closeFeeBps: number;
-  minLeaderShareBps: number;
-  maxDrawdownBps: number;
-  priceBandBps: number;
-  maxOrderNotionalBps: number;
-  builder: Address;
-  markets: readonly number[];
-  /** Seconds a depositor's shares stay locked after their latest deposit (0: never). */
-  lockupSeconds: number;
-  /** Share of the NAV kept as USDC on HyperEVM for instant withdrawals, in bps. */
-  liquidityBufferBps: number;
-  /** What this vault's implementation supports (a vault of an earlier factory lacks the referral platform's). */
-  features: VaultFeatures;
-  /** The VaultFactory it was created on (whose platform tunables it reads); null until read. */
-  factory: Address | null;
-};
-
-export type UserPosition = {
-  /** The wallet's share balance, and the part of it locked in the withdrawal queue (`locked`, 0 on a vault that keeps
-   *  none): a new withdrawal may take only the rest (OpenVaultQueue._quoteRequest). */
-  shares: bigint;
-  locked: bigint;
-  /** Average price paid per share (18 decimals): the performance fee is due on the gain above it. */
-  entryPrice: bigint;
-  usdcBalance: bigint;
-  usdcAllowance: bigint;
-};
-
-/** Everything the vault page shows about one vault and the connected wallet's position in it. */
-export function useVault(vault: Address) {
+/** What one vault's contract says (its state, terms and NAV) and the connected wallet's position in it: the contract
+ *  reads of the vault pages. The vault's record from the data sources is lib/data's `useVault`. */
+export function useVaultContract(vault: Address) {
   const { address: user } = useAccount();
   const contract = { address: vault } as const;
 
   const vaultReads = useReadContracts({
-    contracts: vaultDetailContracts(vault),
+    contracts: vaultContractReads(vault),
     query: { refetchInterval: 10_000 },
   });
 
@@ -75,8 +34,8 @@ export function useVault(vault: Address) {
 
   // A refetch the RPC refused (rate limit, a lagging node) must not blank a vault that has loaded: keep the last good
   // read until a new one arrives.
-  const lastDetails = useRef<VaultDetails | null>(null);
-  const fresh = parseVaultDetails(vaultReads.data);
+  const lastDetails = useRef<VaultContract | null>(null);
+  const fresh = parseVaultContract(vaultReads.data);
   if (fresh) lastDetails.current = fresh;
   const details = fresh ?? lastDetails.current;
 

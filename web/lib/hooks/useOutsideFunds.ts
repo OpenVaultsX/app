@@ -7,7 +7,7 @@ import { readContract } from 'wagmi/actions';
 
 import { OpenVault } from '@/lib/contracts';
 import { getInfoClient } from '@/lib/hyperliquid/clients';
-import type { VaultDetails } from '@/lib/hooks/useVault';
+import type { VaultContract } from '@/lib/vaults/contract';
 import { TradingMode } from '@/lib/types/vault';
 import { outsideFunds, outsideTotal, type OutsideInput, type OutsideItem } from '@/lib/vaults/outside';
 
@@ -15,7 +15,7 @@ import { outsideFunds, outsideTotal, type OutsideInput, type OutsideItem } from 
  * Money on a strict vault's Hyperliquid account that the share price does not count, from the Hyperliquid API. An API
  * vault's account is its leader's to run: nothing is read for one.
  */
-export function useOutsideFunds(vault: Address, details: VaultDetails | null) {
+export function useOutsideFunds(vault: Address, details: VaultContract | null) {
   const config = useConfig();
   const query = useQuery({
     queryKey: ['outside-funds', vault],

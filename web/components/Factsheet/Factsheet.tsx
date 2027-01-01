@@ -19,7 +19,7 @@ import VaultReadiness from '@/components/VaultReadiness/VaultReadiness';
 import { Link } from '@/i18n/routing';
 import { explorerUrl } from '@/lib/config/network';
 import { useOutsideFunds } from '@/lib/hooks/useOutsideFunds';
-import { useVault } from '@/lib/hooks/useVault';
+import { useVaultContract } from '@/lib/hooks/useVaultContract';
 import { useOurVaultDetail } from '@/lib/hooks/useVaultDetail';
 import { useVaultHistory } from '@/lib/hooks/useVaultHistory';
 import { useVaultDraft } from '@/lib/hooks/useVaultDraft';
@@ -58,7 +58,7 @@ import HistoryChart from './HistoryChart';
 const Factsheet: React.FC<{ vault: Address }> = ({ vault }) => {
   const t = useTranslations('Factsheet');
   const tc = useTranslations('PerfChart');
-  const { details, user, isLoading, error, sync } = useVault(vault);
+  const { details, user, isLoading, error, sync } = useVaultContract(vault);
   const history = useVaultHistory(vault);
   const priceNow = details?.sharePrice != null ? sharesToNumber(details.sharePrice) : null;
   const detail = useOurVaultDetail(vault, details ? kindOfMode(details.state.mode) : 'public', priceNow);

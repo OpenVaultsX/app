@@ -5,7 +5,7 @@ import { useTranslations } from 'next-intl';
 import type { Address } from 'viem';
 
 import { useCoreAccount } from '@/lib/hooks/useCoreAccount';
-import type { VaultDetails } from '@/lib/hooks/useVault';
+import type { VaultContract } from '@/lib/vaults/contract';
 import { useVaultActions } from '@/lib/hooks/useVaultActions';
 import { TradingMode } from '@/lib/types/vault';
 import { formatUsd, formatUsdValue, parseAmount, USDC_DECIMALS } from '@/lib/utils/format';
@@ -17,7 +17,7 @@ import Input from '@/ui/Input/Input';
 
 import styles from './LeaderPanel.module.scss';
 
-type Props = { vault: Address; details: VaultDetails };
+type Props = { vault: Address; details: VaultContract };
 
 /**
  * The leader's money controls, in the vault's Settings: where the vault's USDC is (Hyperliquid margin, the HyperEVM

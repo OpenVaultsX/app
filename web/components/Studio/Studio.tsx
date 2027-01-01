@@ -14,7 +14,8 @@ import { ModeTag, RiskBadge } from '@/components/VaultBits/VaultBits';
 import SetupLine from '@/components/VaultReadiness/SetupLine';
 import { Link } from '@/i18n/routing';
 import { useOutsideFunds } from '@/lib/hooks/useOutsideFunds';
-import { useVault, type VaultDetails } from '@/lib/hooks/useVault';
+import { useVaultContract } from '@/lib/hooks/useVaultContract';
+import type { VaultContract } from '@/lib/vaults/contract';
 import { useVaultHistory, type VaultHistory } from '@/lib/hooks/useVaultHistory';
 import { useVaultReadiness } from '@/lib/hooks/useVaultReadiness';
 import { useRoleSettled } from '@/lib/hooks/useRoleSettled';
@@ -36,7 +37,7 @@ import styles from './Studio.module.scss';
 /** What every section gets: the vault's reads, its history and its statistics. */
 export type StudioProps = {
   vault: Address;
-  details: VaultDetails;
+  details: VaultContract;
   history: VaultHistory | undefined;
   stat: VaultStats | undefined;
 };
@@ -49,7 +50,7 @@ export type StudioProps = {
  */
 const Studio: React.FC<{ vault: Address; tab: StudioTab }> = ({ vault, tab }) => {
   const t = useTranslations('Studio');
-  const { details, user, isLoading, error, sync } = useVault(vault);
+  const { details, user, isLoading, error, sync } = useVaultContract(vault);
   const history = useVaultHistory(vault);
   const { byAddress, sync: listSync } = useVaultStats();
   const stat = byAddress(vault);

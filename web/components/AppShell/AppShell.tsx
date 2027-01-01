@@ -22,7 +22,7 @@ import { useFactoryStatus } from '@/lib/hooks/useFactoryStatus';
 import { useHydrated } from '@/lib/hooks/useHydrated';
 import { useSavedVaults } from '@/lib/hooks/useStored';
 import { useNow } from '@/lib/hooks/useNow';
-import { useVault } from '@/lib/hooks/useVault';
+import { useVaultContract } from '@/lib/hooks/useVaultContract';
 import { useVaultReadiness } from '@/lib/hooks/useVaultReadiness';
 import { useVaultStats } from '@/lib/hooks/useVaultStats';
 import { useTheme } from '@/lib/theme';
@@ -374,7 +374,7 @@ const Sidebar: React.FC<{ isOn: (href: string) => boolean; hydrated: boolean }> 
  */
 const SetupNote: React.FC<{ vault: Address }> = ({ vault }) => {
   const ts = useTranslations('Setup');
-  const { details, user } = useVault(vault);
+  const { details, user } = useVaultContract(vault);
   const readiness = useVaultReadiness(vault, details);
   if (!details || readiness.ready || readiness.loading || details.state.emergency) return null;
   if (!sameAddress(user, details.state.leader) || !readiness.next) return null;

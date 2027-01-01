@@ -1,6 +1,6 @@
 import type { Address } from 'viem';
 
-import type { VaultDetails } from '@/lib/hooks/useVault';
+import type { VaultContract } from '@/lib/vaults/contract';
 import type { VaultHistory } from '@/lib/hooks/useVaultHistory';
 import type { VaultStats } from '@/lib/vaults/stats';
 
@@ -10,7 +10,7 @@ export const TABS: FactsheetTab[] = ['positions', 'activity', 'depositors', 'ter
 /** What every tab of the factsheet gets (FactsheetTabs passes its own props through). */
 export type Props = {
   vault: Address;
-  details: VaultDetails;
+  details: VaultContract;
   history: VaultHistory | undefined;
   stat: VaultStats | undefined;
   all: VaultStats[];

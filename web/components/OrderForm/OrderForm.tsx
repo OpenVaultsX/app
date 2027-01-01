@@ -9,7 +9,7 @@ import { useReadContract } from 'wagmi';
 import { OpenVault } from '@/lib/contracts';
 import { useAssetLeverage } from '@/lib/hooks/useAssetLeverage';
 import { usePlaceOrder, type OrderRequest, type Tif } from '@/lib/hooks/usePlaceOrder';
-import type { VaultDetails } from '@/lib/hooks/useVault';
+import type { VaultContract } from '@/lib/vaults/contract';
 import { formatPrice, formatSize, marketPrice } from '@/lib/hyperliquid/precision';
 import { useSteady } from '@/lib/terminal/useSteady';
 import type { CoreAccountView } from '@/lib/types/core';
@@ -43,7 +43,7 @@ import styles from './OrderForm.module.scss';
 
 type Props = {
   vault: Address;
-  details: VaultDetails;
+  details: VaultContract;
   market: Market;
   mid: number | null;
   /** A price tapped in the order book, with a nonce so the same price fills the field again. */

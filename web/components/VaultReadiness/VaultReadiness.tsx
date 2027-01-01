@@ -10,7 +10,7 @@ import { useAccount, useConfig } from 'wagmi';
 import { studioHref } from '@/components/Studio/tabs';
 import { Link } from '@/i18n/routing';
 import { isUserRejection } from '@/lib/contracts/rejection';
-import type { VaultDetails } from '@/lib/hooks/useVault';
+import type { VaultContract } from '@/lib/vaults/contract';
 import { useApplyReferral } from '@/lib/hooks/useApplyReferral';
 import { bigBlocksKey, setBigBlocks } from '@/lib/hooks/useBigBlocks';
 import { useTermsAcceptance } from '@/lib/hooks/useTermsAcceptance';
@@ -27,7 +27,7 @@ import styles from './VaultReadiness.module.scss';
 
 type Props = {
   vault: Address;
-  details: VaultDetails;
+  details: VaultContract;
   steps: ReadinessStep[];
   isLeader: boolean;
   compact?: boolean;

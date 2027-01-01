@@ -2,7 +2,7 @@
 
 import { useTranslations } from 'next-intl';
 
-import type { VaultDetails } from '@/lib/hooks/useVault';
+import type { VaultContract } from '@/lib/vaults/contract';
 import { DAY } from '@/lib/math/thresholds';
 import type { MetricKey } from '@/lib/types/profile';
 import {
@@ -26,7 +26,7 @@ const lockupText = (seconds: number, days: (count: number) => string) =>
   seconds % DAY === 0 ? days(seconds / DAY) : formatDuration(seconds);
 
 /** How a showcase words each of the vault's figures: on the page itself and wherever a leader sees it before saving. */
-export function useShowcaseFigure(details: VaultDetails, numbers: ShowcaseNumbers) {
+export function useShowcaseFigure(details: VaultContract, numbers: ShowcaseNumbers) {
   const t = useTranslations('Showcase');
   return (key: MetricKey): ShowcaseFigure => {
     const n = numbers;

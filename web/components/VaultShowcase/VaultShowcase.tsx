@@ -9,7 +9,7 @@ import ConnectButton from '@/components/ConnectButton/ConnectButton';
 import ShowcaseEditor from '@/components/ShowcaseEditor/ShowcaseEditor';
 import { Link } from '@/i18n/routing';
 import { useShowcaseNumbers } from '@/lib/hooks/useShowcaseNumbers';
-import { useVault } from '@/lib/hooks/useVault';
+import { useVaultContract } from '@/lib/hooks/useVaultContract';
 import { useVaultProfile } from '@/lib/hooks/useVaultProfile';
 import { useTheme } from '@/lib/theme';
 import { toFormValues } from '@/lib/types/profile';
@@ -44,7 +44,7 @@ function useEditHash(): [boolean, (on: boolean) => void] {
 const VaultShowcase: React.FC<{ vault: Address }> = ({ vault }) => {
   const t = useTranslations('Showcase');
   const { icon } = useTheme();
-  const { details, user, isLoading, error } = useVault(vault);
+  const { details, user, isLoading, error } = useVaultContract(vault);
   const { numbers, leaderShares, leaderLocked } = useShowcaseNumbers(vault, details);
   const showcase = useVaultProfile(vault);
   const [editing, setEditing] = useEditHash();

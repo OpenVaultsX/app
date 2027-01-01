@@ -7,7 +7,7 @@ import type { Address } from 'viem';
 
 import FinishWithGas from '@/components/Ticket/FinishWithGas';
 import GasNotice from '@/components/Ticket/GasNotice';
-import type { VaultDetails } from '@/lib/hooks/useVault';
+import type { VaultContract } from '@/lib/vaults/contract';
 import { useNow } from '@/lib/hooks/useNow';
 import { usePayState } from '@/lib/hooks/usePayState';
 import { useCloseList } from '@/lib/hooks/useCloseList';
@@ -26,7 +26,7 @@ import Confirm from '@/ui/Confirm/Confirm';
 
 import styles from './WithdrawalsPanel.module.scss';
 
-type Props = { vault: Address; details: VaultDetails; user?: Address };
+type Props = { vault: Address; details: VaultContract; user?: Address };
 
 /**
  * Withdrawals waiting for USDC from HyperCore, each with what its payment waits for (lib/vaults/unpaid). Anyone can

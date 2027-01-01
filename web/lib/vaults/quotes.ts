@@ -1,4 +1,4 @@
-import type { VaultDetails } from '@/lib/hooks/useVault';
+import type { VaultContract } from '@/lib/vaults/contract';
 import type { CoreAccountView } from '@/lib/types/core';
 import type { Market } from '@/lib/types/market';
 
@@ -41,7 +41,7 @@ export function withdrawQuoteFor(input: {
   /** The withdrawer's average entry price (OpenVault.entryPrice) and whether they are the leader. */
   entryPrice: bigint;
   isLeader: boolean;
-  details: VaultDetails;
+  details: VaultContract;
   /** What the fees are charged on (`closableNotional`). */
   notional: bigint;
   /** The platform's taker fee and whether a closing round goes out for the request (the simulated call sent one). */
@@ -68,7 +68,7 @@ export function withdrawQuoteFor(input: {
  *  balance and `leaderLocked` the part of it in the withdrawal queue (`locked(leader)`); `price` the deposit side of
  *  quotePrices, what the contract prices the deposit at (the share price where the page has not read it). */
 export function depositCapFor(
-  details: VaultDetails,
+  details: VaultContract,
   leaderShares: bigint,
   isLeader: boolean,
   leaderLocked = 0n,

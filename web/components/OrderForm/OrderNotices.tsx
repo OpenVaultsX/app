@@ -5,7 +5,7 @@ import { useTranslations } from 'next-intl';
 import type { Address } from 'viem';
 
 import KeyHere from '@/components/KeyHere/KeyHere';
-import type { VaultDetails } from '@/lib/hooks/useVault';
+import type { VaultContract } from '@/lib/vaults/contract';
 import { formatUsd, formatUsdValue } from '@/lib/utils/format';
 
 import styles from './OrderForm.module.scss';
@@ -13,7 +13,7 @@ import styles from './OrderForm.module.scss';
 type Props = {
   vault: Address;
   status: { tone: 'ok' | 'error'; text: string } | null;
-  details: VaultDetails;
+  details: VaultContract;
   isLeader: boolean;
   strict: boolean;
   /** A Hyperliquid exchange client is ready. */

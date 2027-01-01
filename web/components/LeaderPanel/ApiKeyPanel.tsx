@@ -10,7 +10,7 @@ import { referralCode } from '@/lib/config/network';
 import { useNow } from '@/lib/hooks/useNow';
 import { useReferral } from '@/lib/hooks/useReferral';
 import { useTermsAcceptance } from '@/lib/hooks/useTermsAcceptance';
-import type { VaultDetails } from '@/lib/hooks/useVault';
+import type { VaultContract } from '@/lib/vaults/contract';
 import { useVaultActions } from '@/lib/hooks/useVaultActions';
 import {
   AGENT_KEY_EVENT,
@@ -32,7 +32,7 @@ import Confirm from '@/ui/Confirm/Confirm';
 
 import styles from './LeaderPanel.module.scss';
 
-type Props = { vault: Address; details: VaultDetails };
+type Props = { vault: Address; details: VaultContract };
 
 /**
  * The leader's API key, on the vault page itself (API vault): the key the vault registered and how long Hyperliquid

@@ -12,7 +12,8 @@ import { Link, useRouter } from '@/i18n/routing';
 import { useNarrow } from '@/lib/hooks/useNarrow';
 import { useRoleSettled } from '@/lib/hooks/useRoleSettled';
 import { useShowcaseNumbers } from '@/lib/hooks/useShowcaseNumbers';
-import { useVault, type VaultDetails } from '@/lib/hooks/useVault';
+import { useVaultContract } from '@/lib/hooks/useVaultContract';
+import type { VaultContract } from '@/lib/vaults/contract';
 import { useVaultDraft } from '@/lib/hooks/useVaultDraft';
 import { useVaultProfile } from '@/lib/hooks/useVaultProfile';
 import { useVaultReadiness } from '@/lib/hooks/useVaultReadiness';
@@ -32,7 +33,7 @@ export type CardKey = 'signatures' | 'profile' | 'more' | 'look';
 
 type CreatedProps = {
   vault: Address;
-  details: VaultDetails;
+  details: VaultContract;
   numbers: ShowcaseNumbers;
   profile: VaultProfile | null;
   /** VaultProfiles is deployed on this network and could be read: saving writes the whole profile, so it must be known
@@ -140,7 +141,7 @@ const Created: React.FC<CreatedProps> = ({ vault, details, numbers, profile, pro
 const VaultCreated: React.FC<{ vault: Address }> = ({ vault }) => {
   const t = useTranslations('VaultCreated');
   const router = useRouter();
-  const { details, user, isLoading, error } = useVault(vault);
+  const { details, user, isLoading, error } = useVaultContract(vault);
   const { numbers } = useShowcaseNumbers(vault, details);
   const showcase = useVaultProfile(vault);
   const roleSettled = useRoleSettled();

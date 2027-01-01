@@ -19,7 +19,7 @@ import { isStudioTab, resolveStudioTab, studioHref } from '@/components/Studio/t
 import { Link, useRouter } from '@/i18n/routing';
 import { OpenVault } from '@/lib/contracts';
 import { useHydrated } from '@/lib/hooks/useHydrated';
-import { useVault } from '@/lib/hooks/useVault';
+import { useVaultContract } from '@/lib/hooks/useVaultContract';
 import { sameAddress } from '@/lib/utils/address';
 import { shortAddress } from '@/lib/utils/format';
 import { ADDRESS_PLACEHOLDER } from '@/lib/vaults/routeAddress';
@@ -111,7 +111,7 @@ export function TradeRoute({ address }: { address: string }) {
   const t = useTranslations('App');
   const tt = useTranslations('Terminal');
   const vault = useRouteAddress(address);
-  const { details, user } = useVault(vault ?? zeroAddress);
+  const { details, user } = useVaultContract(vault ?? zeroAddress);
   // Before hydration the wallet is unknown: no notice rather than "view only" for the leader.
   const hydrated = useHydrated();
   if (!vault) return <NotFound />;

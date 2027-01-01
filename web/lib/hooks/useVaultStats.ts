@@ -25,7 +25,7 @@ import { useNow } from '@/lib/hooks/useNow';
 import { useSavedVaults } from '@/lib/hooks/useStored';
 import { useVaultHistories } from '@/lib/hooks/useVaultHistory';
 import { profileRegistryAddress, useProfiles } from '@/lib/hooks/useVaultProfile';
-import { useVaultList } from '@/lib/hooks/useVaults';
+import { useVaultList } from '@/lib/hooks/useVaultList';
 import { resultOf } from '@/lib/math/depositors';
 import { fromQuery, mergeStates, settled as settledState, type SyncInput } from '@/lib/sync/status';
 import { marketLabel } from '@/lib/types/market';
