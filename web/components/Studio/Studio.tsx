@@ -5,24 +5,16 @@ import clsx from 'clsx';
 import { useTranslations } from 'next-intl';
 import type { Address } from 'viem';
 
-import { terminalHref, vaultHref } from '@/components/AppShell/appPaths';
+import { terminalHref } from '@/components/AppShell/appPaths';
 import EmergencyPanel from '@/components/EmergencyPanel/EmergencyPanel';
-import { useSyncReport } from '@/components/SyncStatus/SyncStatus';
 import OutsideFunds from '@/components/OutsideFunds/OutsideFunds';
 import InkDot from '@/components/VaultArt/InkDot';
 import { ModeTag, RiskBadge } from '@/components/VaultBits/VaultBits';
 import SetupLine from '@/components/VaultReadiness/SetupLine';
 import { Link } from '@/i18n/routing';
-import { useOutsideFunds } from '@/lib/hooks/useOutsideFunds';
-import { useVault, type VaultDetails } from '@/lib/hooks/useVault';
-import { useVaultHistory, type VaultHistory } from '@/lib/hooks/useVaultHistory';
-import { useVaultReadiness } from '@/lib/hooks/useVaultReadiness';
-import { useRoleSettled } from '@/lib/hooks/useRoleSettled';
-import { useVaultStats } from '@/lib/hooks/useVaultStats';
-import { useOurVaultSync } from '@/lib/hooks/useVaultSync';
+import type { VaultDetails } from '@/lib/hooks/useVault';
+import type { VaultHistory } from '@/lib/hooks/useVaultHistory';
 import { TradingMode } from '@/lib/types/vault';
-import { sameAddress } from '@/lib/utils/address';
-import { kindOfMode } from '@/lib/vaults/kinds';
 import type { VaultStats } from '@/lib/vaults/stats';
 import { buttonClass } from '@/ui/Button/Button';
 
@@ -31,6 +23,7 @@ import StudioOverview from './StudioOverview';
 import StudioSettings from './StudioSettings';
 import StudioTrading from './StudioTrading';
 import type { StudioTab } from './tabs';
+import { useStudio } from './useStudio';
 import styles from './Studio.module.scss';
 
 /** What every section gets: the vault's reads, its history and its statistics. */
@@ -49,43 +42,24 @@ export type StudioProps = {
  */
 const Studio: React.FC<{ vault: Address; tab: StudioTab }> = ({ vault, tab }) => {
   const t = useTranslations('Studio');
-  const { details, user, isLoading, error, sync } = useVault(vault);
-  const history = useVaultHistory(vault);
-  const { byAddress, sync: listSync } = useVaultStats();
-  const stat = byAddress(vault);
-  // The shell's sync bar: the vault's reads and the list's (the statistics), its portfolio, and the HyperCore account
-  // where a section shows it (Trading; Overview and Settings read the chain only).
-  useSyncReport(
-    useOurVaultSync(vault, sync, listSync, {
-      account: tab === 'trading',
-      kind: details ? kindOfMode(details.state.mode) : undefined,
-    }),
-  );
-  const readiness = useVaultReadiness(vault, details ?? null);
-  const roleSettled = useRoleSettled();
-  const outside = useOutsideFunds(vault, details ?? null);
+  const vm = useStudio(vault, tab);
 
-  // The wallet's reconnect decides who is looking: nothing role-dependent (the gate, the studio) until it is known.
-  if (isLoading || !roleSettled) return <p className={styles.note}>{t('loading')}</p>;
-  if (error || !details) return <p className={styles.note}>{t('notFound')}</p>;
-  const isLeader = sameAddress(user, details.state.leader);
-  const publicHref = vaultHref({ address: vault, mode: 'public' });
-  if (!isLeader)
+  if (vm.state === 'loading') return <p className={styles.note}>{t('loading')}</p>;
+  if (vm.state === 'missing') return <p className={styles.note}>{t('notFound')}</p>;
+  if (vm.state === 'notLeader')
     return (
       <div className={styles.gate}>
         <h3>{t('notLeader.title')}</h3>
-        <p>{user ? t('notLeader.body') : t('notLeader.connect')}</p>
+        <p>{vm.connected ? t('notLeader.body') : t('notLeader.connect')}</p>
         <Link
-          href={publicHref}
+          href={vm.publicHref}
           className={buttonClass({ theme: 'secondary', size: 'small' })}
         >
           {t('publicPage')}
         </Link>
       </div>
     );
-
-  const strict = details.state.mode === TradingMode.Strict;
-  const props: StudioProps = { vault, details, history: history.data, stat };
+  const { details, stat, readiness, props } = vm;
 
   return (
     <div className={styles.page}>
@@ -94,8 +68,8 @@ const Studio: React.FC<{ vault: Address; tab: StudioTab }> = ({ vault, tab }) =>
       {details.state.mode === TradingMode.Strict ? (
         <OutsideFunds
           vault={vault}
-          items={outside.items}
-          total={outside.total}
+          items={vm.outside.items}
+          total={vm.outside.total}
         />
       ) : null}
       {/* The setup list itself lives on the vault page; here one line says what is left (nothing once done). A
@@ -125,9 +99,9 @@ const Studio: React.FC<{ vault: Address; tab: StudioTab }> = ({ vault, tab }) =>
             <span className={clsx(details.state.emergency && styles.dn)}>
               {details.state.emergency ? t('stopped') : t('live')}
             </span>
-            <ModeTag vault={{ mode: strict ? 'public' : 'api' }} />
+            <ModeTag vault={{ mode: vm.strict ? 'public' : 'api' }} />
             {stat ? <RiskBadge vault={stat} /> : null}
-            <Link href={publicHref}>{t('publicPage')}</Link>
+            <Link href={vm.publicHref}>{t('publicPage')}</Link>
           </p>
         </div>
         <div className={styles.acts}>
