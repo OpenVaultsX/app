@@ -4,12 +4,12 @@ import React from 'react';
 import clsx from 'clsx';
 import { useTranslations } from 'next-intl';
 
-import { useMarkets } from '@/lib/hooks/useMarkets';
 import type { CoreOrderView } from '@/lib/types/core';
 import { formatCoinAmount, formatDateTime, formatPrice, formatUsdValue } from '@/lib/utils/format';
 
 import { ORDER_COLUMNS, type TableVariant } from './columns';
 import styles from './Positions.module.scss';
+import { useOrdersTable } from './useOrdersTable';
 
 /** A column a page adds after the shared ones (the terminal's cancel button, Cancel all in its header). */
 export type OrderColumn = {
@@ -38,8 +38,7 @@ type Props = {
  */
 const OrdersTable: React.FC<Props> = ({ orders, onPickCoin, extra = [], variant = 'page' }) => {
   const t = useTranslations('Orders');
-  const markets = useMarkets().data;
-  const marketOf = (coin: string) => markets?.find((m) => m.coin === coin);
+  const { marketOf } = useOrdersTable();
   const direction = (o: CoreOrderView, spot: boolean) => {
     const buy = o.side === 'B';
     if (spot) return t(buy ? 'buy' : 'sell');
