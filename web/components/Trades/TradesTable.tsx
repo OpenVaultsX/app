@@ -1,20 +1,18 @@
 'use client';
 
-import React, { useEffect, useRef, useState } from 'react';
+import React from 'react';
 import clsx from 'clsx';
 import { useTranslations } from 'next-intl';
 
-import { vaultHref } from '@/components/AppShell/appPaths';
 import { ModeTag } from '@/components/VaultBits/VaultBits';
 import VaultName from '@/components/VaultBits/VaultName';
-import { Link, useRouter } from '@/i18n/routing';
+import { Link } from '@/i18n/routing';
 import type { TradeRow } from '@/lib/data';
-import { useNarrow } from '@/lib/hooks/useNarrow';
-import { useNow } from '@/lib/hooks/useNow';
 import { formatAge, formatCompactUsd, formatFraction, formatPrice, formatSignedUsd } from '@/lib/utils/format';
 import type { VaultStats } from '@/lib/vaults/stats';
 
 import styles from './Trades.module.scss';
+import { useTradesTable } from './useTradesTable';
 
 /**
  * Trades as a table (the Discover feed and a vault page's trade list share it): time, vault, trade, coin, size,
@@ -39,10 +37,7 @@ type Props = {
   now: number;
 };
 
-/** Unix seconds on the chain's clock, ticking every 10 s: the relative times re-render together (lib/hooks/useNow). */
-export function useTradesClock(): number {
-  return useNow(10_000);
-}
+export { useTradesClock } from './useTradesTable';
 
 /** The trade's label: open, close, flip by side; the three others by class. */
 function tradeLabelKey(t: Pick<TradeRow, 'class' | 'side'>): string {
@@ -72,31 +67,10 @@ const pnlTone = (pnl: number | null) => (pnl === null || pnl === 0 ? undefined :
 const formatShare = (fraction: number | null): string =>
   fraction === null ? '—' : fraction >= 1 ? `${fraction.toFixed(1)}×` : formatFraction(fraction, 1);
 
-/** Ids seen in an earlier render: a row not among them is new and gets the tint. */
-function useFresh(rows: TradeRow[] | null): Set<string> {
-  const seen = useRef<Set<string> | null>(null);
-  const [fresh, setFresh] = useState<Set<string>>(() => new Set());
-  useEffect(() => {
-    if (!rows) return;
-    const ids = new Set(rows.map((r) => r.id));
-    if (seen.current) {
-      const added = new Set([...ids].filter((id) => !seen.current!.has(id)));
-      seen.current = ids;
-      if (!added.size) return;
-      setFresh(added);
-      const t = setTimeout(() => setFresh(new Set()), 1200);
-      return () => clearTimeout(t);
-    }
-    seen.current = ids;
-  }, [rows]);
-  return fresh;
-}
-
 const TradesTable: React.FC<Props> = ({ rows, limit, showVault = true, compact, stats, emptyText, now }) => {
   const t = useTranslations('Trades');
-  const router = useRouter();
-  const narrow = useNarrow();
-  const fresh = useFresh(rows);
+  const vm = useTradesTable(rows, stats);
+  const { vaultOf, hrefOf, nameOf } = vm;
   const shown = rows;
   // The compact block (a narrow column on Discover) folds the coin into the trade cell and leaves the share out.
   const columns = (showVault ? 1 : 0) + (compact ? 4 : 8);
@@ -121,11 +95,8 @@ const TradesTable: React.FC<Props> = ({ rows, limit, showVault = true, compact, 
     );
   const pnl = (r: TradeRow) =>
     r.closedPnl === null ? '—' : formatSignedUsd(r.closedPnl, Math.abs(r.closedPnl) >= 100_000);
-  const vaultOf = (r: TradeRow) => stats?.get(r.vault.toLowerCase());
-  const hrefOf = (r: TradeRow) => vaultHref({ address: r.vault, mode: r.vaultKind });
-  const nameOf = (r: TradeRow) => vaultOf(r)?.name ?? r.vaultName ?? r.vault;
 
-  if (narrow) {
+  if (vm.narrow) {
     return (
       <ul className={styles.list}>
         {shown === null
@@ -160,7 +131,7 @@ const TradesTable: React.FC<Props> = ({ rows, limit, showVault = true, compact, 
           return (
             <li
               key={r.id}
-              className={clsx(fresh.has(r.id) && styles.fresh)}
+              className={clsx(vm.isFresh(r) && styles.fresh)}
             >
               {showVault ? <Link href={hrefOf(r)}>{inner}</Link> : <span className={styles.plain}>{inner}</span>}
             </li>
@@ -248,8 +219,8 @@ const TradesTable: React.FC<Props> = ({ rows, limit, showVault = true, compact, 
             return (
               <tr
                 key={r.id}
-                className={clsx(showVault && styles.click, fresh.has(r.id) && styles.fresh)}
-                onClick={showVault ? () => router.push(hrefOf(r)) : undefined}
+                className={clsx(showVault && styles.click, vm.isFresh(r) && styles.fresh)}
+                onClick={showVault ? () => vm.openVault(r) : undefined}
               >
                 <td className={styles.n}>{age(r)}</td>
                 {showVault ? (
