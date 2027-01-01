@@ -16,7 +16,7 @@ import { drawCard, png, withBorrowedLetters } from '../draw';
  *
  * X keeps the picture it fetched for days, so an old one must never be served: caches in front hold it for a minute,
  * and the drawings kept here are found by what they say. The static export (GitHub Pages) has no server to draw one:
- * scripts/build-pages.mjs leaves this route out and those pages show the site's picture.
+ * its build leaves this route out (the `.server.ts` extension, next.config.ts) and those pages show the site's picture.
  */
 
 const MAX_AGE_S = 60;
