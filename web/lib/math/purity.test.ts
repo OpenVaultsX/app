@@ -9,7 +9,7 @@ const dir = __dirname;
 const files = fs.readdirSync(dir).filter((f) => f.endsWith('.ts') && !f.endsWith('.test.ts'));
 
 describe('lib/math stays importable by the indexer', () => {
-  it('has at least the modules the parity doc names', () => {
+  it('has at least the modules the indexer imports', () => {
     for (const name of [
       'units',
       'series',

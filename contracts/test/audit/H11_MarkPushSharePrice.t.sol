@@ -23,7 +23,7 @@ import {VaultTestBase} from "../utils/VaultTestBase.sol";
 ///         First fix (December 2026): deposits and withdrawals refused while a held perp's mark was more than 1% from
 ///         its oracle (`MARK_BAND_BPS`), with f x L x X <= 3% let through inside the band.
 ///
-///         Current fix (owner decision 2026-12-25, docs/design/NO_LIST_CAPS.md): no pause. Each side is priced at the
+///         Current fix (owner decision 2026-12-25, docs/history/no-list-caps-2026-12.md): no pause. Each side is priced at the
 ///         worse price for the person entering or leaving (`CoreValuation.markSkew`): a deposit values held longs at
 ///         max(mark, oracle) and shorts at min(mark, oracle), a withdrawal longs at min and shorts at max. These tests
 ///         push the mark up and down, 1% and 10%, under a long and a short of about 3 x NAV, and assert that the

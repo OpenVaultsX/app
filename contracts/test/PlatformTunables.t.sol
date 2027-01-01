@@ -13,7 +13,7 @@ import {PRICE_SCALE} from "../src/types/Constants.sol";
 import {PlatformTunables, TradingMode, VaultParams} from "../src/types/VaultTypes.sol";
 import {VaultTestBase} from "./utils/VaultTestBase.sol";
 
-/// @notice Owner decisions of 2026-12-25 (docs/design/NO_LIST_CAPS.md, second pass): the exposure cap is a creation
+/// @notice Owner decisions of 2026-12-25 (docs/history/no-list-caps-2026-12.md, second pass): the exposure cap is a creation
 ///         parameter (none at 50x or more), every withdrawal closes its share and pays for it, and six platform
 ///         parameters live in the VaultFactory, bounded in code, evented, and read by every vault when it uses them.
 contract PlatformTunablesTest is VaultTestBase {

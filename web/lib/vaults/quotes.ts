@@ -5,8 +5,7 @@ import type { Market } from '@/lib/types/market';
 import { depositCap, valueOf, withdrawQuote } from './math';
 
 /**
- * What the vault page derives from on-chain reads, as plain functions: the page and the parity tests against the
- * contracts (scripts/parity) run exactly this code.
+ * What the vault page derives from on-chain reads, as plain functions.
  */
 
 /** A HyperCore USD amount the page holds as a number, back in USDC units. */
@@ -20,8 +19,8 @@ type TrackedValue = { token: number; oraclePx: number | null };
  * What the platform's close fee and the round fee are charged on (OpenVaultBase._closeBase): the perp notional of
  * every dex the account reads (`ntlPos`, what the account view's `exposure` sums) and the tracked tokens' balances at
  * their perp's oracle (CoreValuation.spotValue). Tokens the vault does not track count for nothing, as on the
- * chain; a tracked token whose oracle the page has not read yet counts at Hyperliquid's cost basis (the devnet keeps
- * none: 0) until it is.
+ * chain; a tracked token whose oracle the page has not read yet counts at Hyperliquid's cost basis (0 where
+ * unknown) until it is.
  */
 export function closableNotional(core: CoreAccountView | undefined, tracked: readonly TrackedValue[] = []): bigint {
   if (!core) return 0n;

@@ -340,7 +340,7 @@ def day2():
     if to:
         stage(s, "W1 home", lambda: sweep("w1", to))
     R.balances()
-    say("\nThe rehearsal is over. Send rehearsal.log: it has the transaction hashes for TESTNET_CHECKLIST.md.")
+    say("\nThe rehearsal is over. Send rehearsal.log: it has the transaction hashes of the run.")
 
 
 def status():

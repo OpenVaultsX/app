@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { earnedBy, EXAMPLE_CASE, MONTH_SECONDS, referralEarnings, type ReferralTerms } from './earnings';
 
-/** The terms of deploy/mainnet.env.example: 25% shares, 0.01% entry fee, 5% platform part, 0.01% trade fee. */
+/** The terms of contracts/deploy.env.example: 25% shares, 0.01% entry fee, 5% platform part, 0.01% trade fee. */
 const TERMS: ReferralTerms = {
   creationShareBps: 2500,
   entryShareBps: 2500,

@@ -3,7 +3,7 @@ import type { Address, Hash } from 'viem';
 import { network, type Network } from '@/lib/config/network';
 
 /**
- * Vaults created to run the mainnet scenarios on a new factory (docs/MAINNET_RUN.md, docs/design/NO_LIST_CAPS.md
+ * Vaults created to run the mainnet scenarios on a new factory (docs/MAINNET_RUN.md, docs/history/no-list-caps-2026-12.md
  * "mainnet test cases"). They stay ordinary vaults on-chain; the site lists them under Test cases with a note on what
  * was done in each and links to the transactions, and keeps them out of Discover's lists.
  */

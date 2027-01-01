@@ -13,7 +13,7 @@ import {IOpenVault} from "../src/interfaces/IOpenVault.sol";
 import {AssetState, TradingMode, VaultParams} from "../src/types/VaultTypes.sol";
 import {VaultTestBase} from "./utils/VaultTestBase.sol";
 
-/// @notice Strict vaults without list caps (docs/design/NO_LIST_CAPS.md): the listed markets are permissions, the
+/// @notice Strict vaults without list caps (docs/history/no-list-caps-2026-12.md): the listed markets are permissions, the
 ///         contract keeps the active ones (a perp from its first order that may open, a spot token from its first
 ///         buy, a HIP-3 dex from the first USDC moved to it), anyone prunes an empty one, and closing rounds and stop
 ///         steps take CLOSES_PER_CALL markets per call. Agent-mode leaders can untrack an empty item.

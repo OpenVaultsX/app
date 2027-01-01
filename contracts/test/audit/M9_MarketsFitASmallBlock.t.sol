@@ -7,7 +7,7 @@ import {OpenVault} from "../../src/OpenVault.sol";
 import {IOpenVault} from "../../src/interfaces/IOpenVault.sol";
 import {ManyMarketsGasBase} from "../utils/ManyMarketsGasBase.sol";
 
-/// @notice Regression for audit M-9 (issue #1), rule since the list caps were removed (docs/design/NO_LIST_CAPS.md):
+/// @notice Regression for audit M-9 (issue #1), rule since the list caps were removed (docs/history/no-list-caps-2026-12.md):
 ///         a strict vault closed every listed market in one transaction, and 14-16 markets did not fit a small
 ///         HyperEVM block (3M gas, knowledge W9). The fix was a cap of 6 markets (`MAX_MARKETS`); now the list has no
 ///         cap, the walks read only the markets the vault holds (the active set) and a closing round or a stop step

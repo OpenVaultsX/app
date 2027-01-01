@@ -150,7 +150,7 @@ Styles merged in this pass (mixin), the component is left for the next.
 - share price `$x.xxxx` from a number: `Landing/VaultCells` 49, `Factsheet/HistoryChart` 16, `ShareChart` 64;
 - percent change: `MarketSelector` 209, 217, `MarketBar` 93, 111, `FavoritesBar` 51 (`formatPct` exists);
 - times: `TerminalAccount` `clock()`, `FactsheetTabs` 203, `Ticket` 392, `OutsideFunds` 96, `MoneyPanel` 43,
-  `StudioSettings` 67, `ApiKeyPanel` 63, `SuspicionNotice` 17, `TraderKeyBar` 57: six spellings of a date;
+  `StudioSettings` 67, `ApiKeyPanel` 63, `TraderKeyBar` 57: six spellings of a date;
 - HYPE amounts: `FundWallet` 20 and `Ticket/GasNotice` 16 each make the same `Intl.NumberFormat`;
 - percents from bps or fractions: `CreatePreview` 67, `TermsPreview` 23, `EmergencyPanel` 125, `OrderSummary` 96.
 
@@ -229,7 +229,7 @@ Left for a next pass:
 - 8 — the studio's KPI cards (`Studio .kpis/.kpi`) are a second key-figure design to decide on.
 - `HyperliquidVaultView.module.scss` `.grid .keys dd:not(.ks)` names a class of another module (`.ks` is local to
   the key strip), so that selector matches every `dd`; found while moving the strip, not changed.
-- Found on the way: `TradesTable` now shows "—" for a row without a time (devnet fills).
+- Found on the way: `TradesTable` now shows "—" for a row without a time.
 
 ## Design system (2026-12-29, branch `feat/design-system`, on #55 and #56)
 

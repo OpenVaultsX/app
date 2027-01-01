@@ -71,8 +71,7 @@ What can make it cost more:
 | `contracts/test/mainnet-run/`      | the model, and the run as Foundry tests                                        |
 | `scripts/mainnet-run/run.py`       | the whole run from one funded wallet: setup, deploy, the steps, the money back |
 
-The run scripts are in `scripts/mainnet-run/`; until 2027-01-01 they were in `web/scripts/mainnet-run/`. Use whichever
-of the two your checkout has. `keys.mjs` loads its packages from `web/node_modules`.
+The run scripts are in `scripts/mainnet-run/`. `keys.mjs` loads its packages from `web/node_modules`.
 
 Needs Foundry, Node and Python 3. Use a separate clone, on the release commit, and run everything in
 `scripts/mainnet-run`:

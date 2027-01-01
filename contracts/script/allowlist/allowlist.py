@@ -3,7 +3,7 @@
 
 Rules (open-risks R16, R17; facts H4, H8):
 - Spot: pairs quoted in USDC whose base token is the coin of a listed main-dex perp ("HYPE"), its Unit wrapper
-  ("UBTC" for BTC) or a reviewed bridge wrapper listed in the rules' spotAliases ("HXMR" for XMR); whose spot price is
+  ("UBTC" for BTC) or a reviewed bridge wrapper listed in the rules' spotAliases ("HSEI" for SEI); whose spot price is
   within maxDeviation of that perp's oracle; and that trade at least minVolumeUsd a day. Spot names are first come,
   first served: on 2026-12-13 "TRUMP", "PUMP", "BERA" and "MON" were other tokens priced 60-99% away from the perp,
   which a name match alone would have valued at the real coin's price. Orders are banded by, and the token valued at,

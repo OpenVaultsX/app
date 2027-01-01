@@ -16,7 +16,7 @@ export const MAINTENANCE = false;
 
 export const HL_TAKER_FEE_PCT = 0.045;
 export const HL_MAKER_FEE_PCT = 0.015;
-/** Base-tier spot taker fee in percent, as the devnet charges it (SPOT_TAKER_FEE in LocalCore). */
+/** Base-tier spot taker fee in percent (knowledge V12). */
 export const HL_SPOT_TAKER_FEE_PCT = 0.07;
 
 /** A deposit reverts if the share price rises more than this above the quote before it lands (maxPrice), in bps. */
@@ -61,5 +61,5 @@ export const IPFS_GATEWAY = 'https://ipfs.io/ipfs/';
 /** HYPE a vault keeps on HyperCore to pay for moving USDC back to HyperEVM: hidden from its trading balances. */
 export const CORE_GAS_HYPE = 0.1;
 
-/** What scripts/allowlist.py lets the platform allow for strict vaults (it reads this file). */
+/** What contracts/script/allowlist/allowlist.py lets the platform allow for strict vaults (it reads this file). */
 export const ALLOWLIST_RULES = allowlistRules;

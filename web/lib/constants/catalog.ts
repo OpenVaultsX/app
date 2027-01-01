@@ -154,24 +154,27 @@ export function constantGroups(): ConstantGroup[] {
         {
           name: 'allowlist.maxDeviation',
           value: `${site.ALLOWLIST_RULES.maxDeviation * 100}%`,
-          meaning: "scripts/allowlist.py: a spot pair is allowed only if it trades this close to its perp's oracle.",
+          meaning:
+            "contracts/script/allowlist/allowlist.py: a spot pair is allowed only if it trades this close to its perp's oracle.",
         },
         {
           name: 'allowlist.minVolumeUsd',
           value: `$${site.ALLOWLIST_RULES.minVolumeUsd.toLocaleString(NUMBER_LOCALE)}`,
-          meaning: 'scripts/allowlist.py: and trades at least this much a day.',
+          meaning: 'contracts/script/allowlist/allowlist.py: and trades at least this much a day.',
         },
         {
           name: 'allowlist.spotAliases',
           value: Object.entries(site.ALLOWLIST_RULES.spotAliases)
             .map(([token, perp]) => `${token}: ${perp}`)
             .join(', '),
-          meaning: "scripts/allowlist.py: bridge wrappers checked by hand, priced at that perp's oracle.",
+          meaning:
+            "contracts/script/allowlist/allowlist.py: bridge wrappers checked by hand, priced at that perp's oracle.",
         },
         {
           name: 'allowlist.approvedDexes',
           value: site.ALLOWLIST_RULES.approvedDexes.join(', '),
-          meaning: 'scripts/allowlist.py: HIP-3 dexes it may allow (USDC collateral and live markets also required).',
+          meaning:
+            'contracts/script/allowlist/allowlist.py: HIP-3 dexes it may allow (USDC collateral and live markets also required).',
         },
       ],
     },

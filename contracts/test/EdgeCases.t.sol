@@ -201,7 +201,7 @@ contract StrictCancelTest is VaultTestBase {
         vm.stopPrank();
     }
 
-    /// @dev Rule since the list caps were removed (docs/design/NO_LIST_CAPS.md): a strict vault's market list has no
+    /// @dev Rule since the list caps were removed (docs/history/no-list-caps-2026-12.md): a strict vault's market list has no
     ///      cap (was `TooMany` past MAX_MARKETS); listing walks nothing until the vault trades a market.
     function test_strictMarketLimit() public {
         VaultParams memory params = _params(TradingMode.Strict);
