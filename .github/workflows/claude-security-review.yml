@@ -25,10 +25,6 @@ on:
         description: "Most agent turns before the run stops"
         default: "120"
         type: string
-  push:
-    branches: [main]
-    paths:
-      - "contracts/src/**"
 
 permissions: {}
 
