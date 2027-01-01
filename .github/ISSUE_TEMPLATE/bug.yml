@@ -9,7 +9,6 @@ body:
       options:
         - Demo site (openvaultsx.github.io/app or openvaults.io)
         - Contracts
-        - Local devnet
         - Docs
     validations:
       required: true

@@ -40,9 +40,9 @@ import {SafeBatchWriter} from "./SafeBatch.s.sol";
 ///      ReferralRouter REFERRAL_DURATION_DAYS and
 ///      REFEREE_DISCOUNT_DAYS (its terms, days; see ReferralRouter for the bounds).
 ///      FEE_ROUTER / ACCOUNT_FACTORY / REFERRAL_ROUTER: an existing contract to reuse, or 0x0 to deploy a new one;
-///      unset means new (the devnet). On mainnet (chain 999) all three must be set explicitly, and ALLOWLIST too. A
+///      unset means new (a local chain). On mainnet (chain 999) all three must be set explicitly, and ALLOWLIST too. A
 ///      new VaultAccountFactory needs ACCOUNT_ENTRY_FEE_BPS. A ReferralRouter must allow the new factory
-///      (`setFactory`): the script sends that call itself when the broadcaster is the router's owner (the devnet),
+///      (`setFactory`): the script sends that call itself when the broadcaster is the router's owner (a local chain),
 ///      otherwise it goes into the owner-calls batch.
 ///      Mainnet guards: BUILDER 0x0 is refused unless ALLOW_NO_BUILDER=true; an OWNER, or a reused contract's owner,
 ///      without code (not a Safe) is refused unless ALLOW_EOA_OWNER=true. A reused contract need not be owned by
@@ -56,10 +56,11 @@ import {SafeBatchWriter} from "./SafeBatch.s.sol";
 ///      The VaultProfileRegistry is owned by OWNER and starts empty: `setFactory(factory, true)` for the new factory
 ///      and every OLD_FACTORY (their vaults keep their profiles), and `setLegacy(store, true)` for every
 ///      LEGACY_PROFILES store (the earlier factories' VaultProfiles, separated by commas, each bound to an
-///      OLD_FACTORY) go to the owner-calls batch, or are sent by the script when the broadcaster is OWNER (the
-///      devnet). After the batch, script/ImportProfiles.s.sol copies the existing profiles over.
+///      OLD_FACTORY) go to the owner-calls batch, or are sent by the script when the broadcaster is OWNER (a
+///      local chain). After the batch, script/ImportProfiles.s.sol copies the existing profiles over.
 ///      DEPLOYMENTS_DIR (default "deployments", must stay under it: foundry.toml fs_permissions).
 ///      Runbook: docs/DEPLOY.md, "New factory on mainnet".
+///      Every variable, with the mainnet values: deploy.env.example.
 contract Deploy is SafeBatchWriter {
     uint256 internal constant MAINNET = 999;
 
@@ -227,7 +228,7 @@ contract Deploy is SafeBatchWriter {
 
     /*////// Deploy //////*/
 
-    /// @dev Order kept from the earlier script when the optional contracts are new (the devnet's addresses depend on
+    /// @dev Order kept from the earlier script when the optional contracts are new (local chains' addresses depend on
     ///      it): FeeRouter, OpenVaultOps, OpenVaultQueue, OpenVaultStop, OpenVaultHolders, ReferralRouter, OpenVault,
     ///      VaultFactory, VaultAccount, VaultAccountFactory, VaultProfileRegistry. Forge deploys the linked libraries
     ///      before all of them.
@@ -276,7 +277,7 @@ contract Deploy is SafeBatchWriter {
         d.profileRegistry = new VaultProfileRegistry(cfg.owner);
         // The router must allow the factory before anyone creates a vault, and the registry must allow the factories
         // and name the legacy stores before a leader writes or a profile is imported. The broadcaster can do it only
-        // when it is the owner (the devnet); otherwise the Safe does (owner-calls batch).
+        // when it is the owner (a local chain); otherwise the Safe does (owner-calls batch).
         (, address broadcaster,) = vm.readCallers();
         if (broadcaster == cfg.owner) {
             d.referralRouter.setFactory(address(d.factory), true);
@@ -517,7 +518,7 @@ contract Deploy is SafeBatchWriter {
             );
         }
 
-        // The registry's factories and legacy stores, those not yet set (the devnet broadcaster set them at deploy).
+        // The registry's factories and legacy stores, those not yet set (a broadcaster that is OWNER set them at deploy).
         (address[] memory allowed, address[] memory legacies) = _registryTargets(d);
         for (uint256 i = 0; i < allowed.length; i++) {
             if (d.profileRegistry.isFactory(allowed[i])) continue;

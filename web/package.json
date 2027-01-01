@@ -4,7 +4,6 @@
   "private": true,
   "scripts": {
     "dev": "next dev --turbopack",
-    "dev:local": "NEXT_PUBLIC_NETWORK=local next dev --turbopack",
     "build": "next build",
     "start": "next start",
     "lint": "eslint .",
@@ -13,11 +12,9 @@
     "format": "prettier --write .",
     "build:pages": "node scripts/build-pages.mjs",
     "contracts:sync": "node scripts/sync-contracts.mjs && node scripts/sync-sources.mjs && node scripts/sync-docs.mjs && node scripts/sync-gitbook.mjs",
-    "e2e:local": "node scripts/e2e-local.mjs",
     "design:check": "node scripts/design-check.mjs",
     "fonts:sync": "node scripts/sync-fonts.mjs",
-    "tokens:sync": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/sync-tokens.mjs",
-    "parity:local": "vitest run -c vitest.parity.mts"
+    "tokens:sync": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/sync-tokens.mjs"
   },
   "dependencies": {
     "@hookform/resolvers": "5.9.2",
