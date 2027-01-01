@@ -1,4 +1,4 @@
-import { defineChain, type Address } from 'viem';
+import { defineChain, type Address, type Chain } from 'viem';
 
 import { deployments } from '@/lib/contracts/generated/deployments';
 
@@ -53,7 +53,9 @@ export const network: Network = (['mainnet', 'testnet', 'local'] as const).inclu
 )
   ? (process.env.NEXT_PUBLIC_NETWORK as Network)
   : 'mainnet';
-export const chain = CHAINS[network];
+// Typed as any chain, not the union of the three: wagmi's types carry the chain through every hook and call, and a
+// union of literal chains multiplies that work.
+export const chain: Chain = CHAINS[network];
 export const isLocal = network === 'local';
 /** Hyperliquid API network: the devnet reads mainnet market data. */
 export const isTestnet = network === 'testnet';
