@@ -3,12 +3,10 @@
 import React from 'react';
 import { useTranslations } from 'next-intl';
 
-import { useMarkets } from '@/lib/hooks/useMarkets';
 import type { VaultDetails } from '@/lib/hooks/useVault';
-import { isHip3Asset } from '@/lib/types/market';
-import { TradingMode } from '@/lib/types/vault';
 import { formatBps } from '@/lib/utils/format';
 
+import { useModePill } from './useModePill';
 import styles from './ModePill.module.scss';
 
 /**
@@ -17,9 +15,7 @@ import styles from './ModePill.module.scss';
  */
 const ModePill: React.FC<{ details: VaultDetails }> = ({ details }) => {
   const t = useTranslations('VaultOverview');
-  const markets = useMarkets();
-  const strict = details.state.mode === TradingMode.Strict;
-  const names = details.markets.map((asset) => markets.data?.find((m) => m.asset === asset)?.coin ?? `#${asset}`);
+  const { strict, names, hip3 } = useModePill(details);
 
   return (
     <details className={styles.mode}>
@@ -42,7 +38,7 @@ const ModePill: React.FC<{ details: VaultDetails }> = ({ details }) => {
                 <li key={name}>{name}</li>
               ))}
             </ul>
-            {details.markets.some(isHip3Asset) ? <p className={styles.lead}>{t('modePill.hip3')}</p> : null}
+            {hip3 ? <p className={styles.lead}>{t('modePill.hip3')}</p> : null}
             <dl className={styles.limits}>
               <div>
                 <dt>{t('priceBand')}</dt>
