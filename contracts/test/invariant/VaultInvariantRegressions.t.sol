@@ -286,4 +286,40 @@ contract VaultInvariantRegressionsTest is VaultInvariantBase {
         assertTrue(_paid(vault, handler.ids(0)), "paid");
         assertFalse(vault.emergency(), "paid without the backstop: the deposit pulled the USDC first");
     }
+
+    /// @notice Review 20 (`_leaderKeepsMinimumShare`, also on main). The leader queued 80% of their shares, alice
+    ///         queued 34,000 shares, and while both waited alice deposited 14,600 more. The contract's rule
+    ///         (`_requireLeaderShare`) counts the queued shares as gone, the leader's and alice's: 2,195 free shares
+    ///         against 16,800 staying is 13%, so the deposit passed; the invariant compared the leader's balance with
+    ///         5% of the whole supply (2,196 < 2,540) once the leader's queued shares were paid and burned. Not a
+    ///         contract bug: a queued share leaves at the next payment and nothing cancels it, so the stayers are the
+    ///         right base; the invariant now checks the contract's rule. The handler's own check (`leaderShareBroken`)
+    ///         never fired.
+    function test_leaderShareCountsQueuedSharesAsGone_depositBehindALargeQueue() public {
+        handler.referral(2_640_000_000_000, 21_173, 14_000_000_000);
+        handler.leaderDeposit(10_050);
+        handler.leaderDeposit(121);
+        handler.referral(15_000_000_000_000_000, 5963, 8000);
+        handler.deposit(4_761_096_859_061_533_242_506_997_914_687_371_400, 51_520_492);
+        handler.openLong(10);
+        handler.leaderWithdraw(8005);
+        handler.withdraw(2060, 2_592_000);
+        handler.pnl(15_000_000_000);
+        handler.withdraw(50_400_000_000, 10_000_000_000_000_000_000);
+        handler.deposit(1_005_000_000, 10_100);
+        // The leader's queued shares are paid and burned; alice's large request still waits.
+        assertTrue(_paid(vault, handler.ids(0)), "the leader's withdrawal was paid");
+        assertGt(vault.lockedShares(), 30_000e18, "alice's request waits");
+        uint256 own = vault.balanceOf(leader) - vault.locked(leader);
+        uint256 out = vault.totalSupply() - vault.lockedShares();
+        assertGe(own * 10_000, out * vault.minLeaderShareBps(), "the leader holds the minimum of the stayers");
+        assertLt(
+            vault.balanceOf(leader) * 10_000,
+            vault.totalSupply() * vault.minLeaderShareBps(),
+            "but not of the whole supply while the queue waits (what the old invariant asked)"
+        );
+        _end();
+        own = vault.balanceOf(leader) - vault.locked(leader);
+        assertGe(own * 10_000, vault.totalSupply() * vault.minLeaderShareBps(), "once the queue is paid, of all shares");
+    }
 }

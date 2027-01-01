@@ -194,14 +194,19 @@ contract VaultInvariantTest is VaultInvariantBase {
         assertFalse(handler.priceMovedByEntryOrExit(), "an entry or exit moved the price for the others");
     }
 
-    /// @notice Outside an emergency the leader always holds at least minLeaderShareBps of all shares: deposits by
-    ///         others, the leader's withdrawals and the leader's transfers can never push them below it.
+    /// @notice Outside an emergency the leader always holds at least minLeaderShareBps of the shares that stay: the
+    ///         contract's rule (`_requireLeaderShare`) counts the shares locked in the withdrawal queue as gone, the
+    ///         leader's and everyone's, since a queued share leaves at the next payment and nothing cancels it. So
+    ///         deposits by others, the leader's withdrawals and the leader's transfers never push the leader's free
+    ///         shares under the minimum of the free supply; fee shares (the leader's part is the larger) cannot either.
+    ///         (Checked against the whole supply until review 20, which a deposit behind a large queued withdrawal
+    ///         legitimately breaks: `VaultInvariantRegressions.test_leaderShareCountsQueuedSharesAsGone_*`.)
     function _leaderKeepsMinimumShare() internal view {
         assertFalse(handler.leaderShareBroken(), "an action left the leader below the minimum share");
         if (vault.emergency()) return;
-        // Pending deposits are sized at the last synced price, so allow a rounding margin of a millionth.
-        uint256 required = handler._sharesCounted() * vault.minLeaderShareBps() / 10_000;
-        assertGe(handler.leaderCounted() + required / 1e6 + 1, required);
+        uint256 own = vault.balanceOf(leader) - vault.locked(leader);
+        uint256 out = vault.totalSupply() - vault.lockedShares();
+        assertGe(own * 10_000, out * vault.minLeaderShareBps(), "the leader holds less than the minimum share");
     }
 
     /// @notice Every payment was at the call's price (never above the shares at the exit price, never for nothing;
