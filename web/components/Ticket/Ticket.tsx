@@ -1,26 +1,16 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React from 'react';
 import { useTranslations } from 'next-intl';
 import { type Address } from 'viem';
-import { useReadContract } from 'wagmi';
-
-import { OpenVault } from '@/lib/contracts';
-
-import { useVault } from '@/lib/hooks/useVault';
-
-import { useWithdrawFlow } from '@/lib/hooks/useWithdrawFlow';
 
 import { type Side } from '@/lib/types/vault';
 import { formatUsd } from '@/lib/utils/format';
-
-import { sharesValue } from '@/lib/vaults/math';
-
 import TabBar from '@/ui/TabBar/TabBar';
 
 import DepositSide from './DepositSide';
-
 import styles from './Ticket.module.scss';
+import { useTicket } from './useTicket';
 import WithdrawProgress from './WithdrawProgress';
 import WithdrawSide from './WithdrawSide';
 
@@ -38,32 +28,22 @@ type Props = {
  */
 const Ticket: React.FC<Props> = ({ vault, initialSide = 'deposit' }) => {
   const t = useTranslations('Ticket');
-  const { details, position, user, error: readError } = useVault(vault);
-  const [side, setSide] = useState<Side>(initialSide);
-  const flow = useWithdrawFlow(vault, details?.state.nextWithdrawalId, user);
-  const quotes = useReadContract({
-    address: vault,
-    abi: OpenVault.quotePrices,
-    functionName: 'quotePrices',
-    query: { refetchInterval: 10_000 },
-  });
-  useEffect(() => setSide(initialSide), [initialSide]);
+  const vm = useTicket(vault, initialSide);
+  const { details, position, user, flow } = vm;
   // Never an empty box: until the vault's reads arrive say so, and if they fail say that (wagmi retries every 10 s).
   if (!details)
     return (
       <div className={styles.ticket}>
         <div className={styles.tbody}>
           <p
-            className={readError ? styles.locked : styles.tempty}
+            className={vm.readError ? styles.locked : styles.tempty}
             role="status"
           >
-            {readError ? t('readFailed') : t('reading')}
+            {vm.readError ? t('readFailed') : t('reading')}
           </p>
         </div>
       </div>
     );
-  const holding = position && details.sharePrice ? sharesValue(position.shares, details.sharePrice) : 0n;
-  const [depositPrice, withdrawPrice] = quotes.data ?? [details.sharePrice ?? 0n, details.sharePrice ?? 0n];
 
   return (
     <div
@@ -73,30 +53,30 @@ const Ticket: React.FC<Props> = ({ vault, initialSide = 'deposit' }) => {
       <TabBar
         fill
         label={t('label')}
-        value={side}
+        value={vm.side}
         options={(['deposit', 'withdraw'] as const).map((s) => ({
           value: s,
           label: (
             <>
               {t(s)}
-              {s === 'withdraw' && holding > 0n ? <span className={styles.num}>{formatUsd(holding)}</span> : null}
+              {s === 'withdraw' && vm.holding > 0n ? <span className={styles.num}>{formatUsd(vm.holding)}</span> : null}
             </>
           ),
         }))}
-        onChange={setSide}
+        onChange={vm.setSide}
       />
       <div
         className={styles.tbody}
         role="tabpanel"
       >
         {flow.items.length ? <WithdrawProgress flow={flow} /> : null}
-        {side === 'deposit' ? (
+        {vm.side === 'deposit' ? (
           <DepositSide
             vault={vault}
             details={details}
             position={position}
             user={user}
-            price={depositPrice}
+            price={vm.depositPrice}
           />
         ) : (
           <WithdrawSide
@@ -104,7 +84,7 @@ const Ticket: React.FC<Props> = ({ vault, initialSide = 'deposit' }) => {
             details={details}
             position={position}
             user={user}
-            price={withdrawPrice}
+            price={vm.withdrawPrice}
             onMade={flow.startFrom}
           />
         )}
