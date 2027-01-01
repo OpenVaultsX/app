@@ -5,7 +5,8 @@ import type { VaultDetails } from '@/lib/hooks/useVault';
 import type { VaultStateResult } from '@/lib/hooks/useVaults';
 import { vaultFeatures } from '@/lib/vaults/features';
 
-/** The vault reads behind VaultDetails, in the order `parseVaultDetails` expects. Shared by the page and the tests. */
+/** The vault reads behind VaultDetails (`parseVaultDetails` finds each result by its name here). Shared by the page and
+ *  the tests. */
 export const VAULT_DETAIL_READS = [
   'name',
   'symbol',
@@ -36,7 +37,7 @@ const legacyAbi = parseAbi(['function platformEntryFeeBps() view returns (uint16
 const LEGACY_READS: ReadonlySet<string> = new Set(['platformEntryFeeBps']);
 
 /** The ABI widened to `Abi`: wagmi's result typing over this many reads is deeper than tsc allows, and
- *  `parseVaultDetails` reads each result by position anyway. */
+ *  `parseVaultDetails` reads each result by its name anyway. */
 export const vaultDetailContracts = (vault: Address) =>
   VAULT_DETAIL_READS.map((functionName) => ({
     address: vault,
@@ -45,33 +46,39 @@ export const vaultDetailContracts = (vault: Address) =>
   }));
 
 type Read = { status: 'success'; result: unknown } | { status: 'failure'; error: unknown };
+type DetailRead = (typeof VAULT_DETAIL_READS)[number];
 
 /** VaultDetails from the results of `vaultDetailContracts`; null until `state` is read. */
 export function parseVaultDetails(data: readonly Read[] | undefined): VaultDetails | null {
-  if (!data || data[2]?.status !== 'success') return null;
-  const result = <T>(i: number, fallback: T) => (data[i]?.status === 'success' ? (data[i].result as T) : fallback);
+  const at = (name: DetailRead) => data?.[VAULT_DETAIL_READS.indexOf(name)];
+  const state = at('state');
+  if (state?.status !== 'success') return null;
+  const read = <T>(name: DetailRead, fallback: T): T => {
+    const answer = at(name);
+    return answer?.status === 'success' ? (answer.result as T) : fallback;
+  };
   // The probe: only the referral platform's vaults keep the platform entry fee in millionths.
-  const referralPlatform = data[14]?.status === 'success';
+  const referralPlatform = at('platformEntryFeePpm')?.status === 'success';
   return {
-    name: result(0, ''),
-    symbol: result(1, ''),
-    state: data[2].result as VaultStateResult,
-    netAssets: result<bigint | null>(3, null),
-    sharePrice: result<bigint | null>(4, null),
-    performanceFeeBps: result(5, 0),
-    entryFeeBps: result(6, 0),
-    closeFeeBps: result(7, 0),
-    minLeaderShareBps: result(8, 0),
-    maxDrawdownBps: result(9, 0),
-    priceBandBps: result(10, 0),
-    maxOrderNotionalBps: result(11, 0),
-    builder: result(12, zeroAddress as Address),
-    markets: result<readonly [readonly number[], ...unknown[]] | null>(13, null)?.[0] ?? [],
+    name: read('name', ''),
+    symbol: read('symbol', ''),
+    state: state.result as VaultStateResult,
+    netAssets: read<bigint | null>('netAssets', null),
+    sharePrice: read<bigint | null>('sharePrice', null),
+    performanceFeeBps: read('performanceFeeBps', 0),
+    entryFeeBps: read('entryFeeBps', 0),
+    closeFeeBps: read('closeFeeBps', 0),
+    minLeaderShareBps: read('minLeaderShareBps', 0),
+    maxDrawdownBps: read('maxDrawdownBps', 0),
+    priceBandBps: read('priceBandBps', 0),
+    maxOrderNotionalBps: read('maxOrderNotionalBps', 0),
+    builder: read('builder', zeroAddress as Address),
+    markets: read<readonly [readonly number[], ...unknown[]] | null>('lists', null)?.[0] ?? [],
     // An earlier vault's fee in basis points, shown in the same unit (1 bp = 100 ppm).
-    platformEntryFeePpm: referralPlatform ? result(14, 0) : result(17, 0) * 100,
-    lockupSeconds: result(15, 0),
-    liquidityBufferBps: result(16, 0),
+    platformEntryFeePpm: referralPlatform ? read('platformEntryFeePpm', 0) : read('platformEntryFeeBps', 0) * 100,
+    lockupSeconds: read('lockupSeconds', 0),
+    liquidityBufferBps: read('liquidityBufferBps', 0),
     features: vaultFeatures(referralPlatform),
-    factory: result<Address | null>(18, null),
+    factory: read<Address | null>('factory', null),
   };
 }
