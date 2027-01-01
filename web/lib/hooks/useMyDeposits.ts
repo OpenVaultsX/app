@@ -1,7 +1,7 @@
 'use client';
 
 import { useQuery } from '@tanstack/react-query';
-import type { Address } from 'viem';
+import { zeroAddress, type Address } from 'viem';
 import { useAccount, useConfig } from 'wagmi';
 import { getPublicClient, readContract, readContracts } from 'wagmi/actions';
 
@@ -70,7 +70,7 @@ export function useMyDeposits(ourVaults: readonly Address[]) {
         args: [me],
         chainId: chain.id,
       });
-      if (/^0x0+$/.test(account)) return { byVault: mine, wrapper: null };
+      if (account === zeroAddress) return { byVault: mine, wrapper: null };
 
       const client = getPublicClient(config, { chainId: chain.id });
       const invested = await client!.getContractEvents({
@@ -87,7 +87,7 @@ export function useMyDeposits(ourVaults: readonly Address[]) {
       });
       const targets = [...new Set(invested.map((log) => (log.args.target as Address).toLowerCase()))] as Address[];
       // The pending first deposit's target counts too: its page is where the money is put in or brought back.
-      if (!/^0x0+$/.test(pending) && !targets.includes(pending.toLowerCase() as Address))
+      if (pending !== zeroAddress && !targets.includes(pending.toLowerCase() as Address))
         targets.push(pending.toLowerCase() as Address);
       const positions = await readContracts(config, {
         allowFailure: true,
@@ -112,7 +112,7 @@ export function useMyDeposits(ourVaults: readonly Address[]) {
         if (usd > 0) mine.set(target, usd);
         // `onCore` and `claimable` are the account's, not the target's: one reading is the whole figure.
         if (!wrapper)
-          wrapper = { account, usd: usdcToNumber(onCore + claimable), pending: !/^0x0+$/.test(pending), target };
+          wrapper = { account, usd: usdcToNumber(onCore + claimable), pending: pending !== zeroAddress, target };
       });
       return { byVault: mine, wrapper };
     },
