@@ -9,7 +9,7 @@ const base = {
   seedUsdc: 1000,
   performanceFeePct: 20,
   entryFeePct: 0.1,
-  closeFeePct: 0.05,
+  closeFeePct: 0,
   minLeaderSharePct: 5,
   maxDrawdownPct: 20,
   priceBandPct: 0,
@@ -67,12 +67,17 @@ describe('toVaultParams', () => {
     const params = toVaultParams(createVaultSchema.parse(base));
     expect(params.performanceFeeBps).toBe(2000);
     expect(params.entryFeeBps).toBe(10);
-    expect(params.closeFeeBps).toBe(5);
     expect(params.minLeaderShareBps).toBe(500);
     expect(params.initialAgent).toBe('0x0000000000000000000000000000000000000000');
     expect(params.markets).toEqual([]); // agent vaults send no market list
     expect(params.lockupSeconds).toBe(86_400);
     expect(params.liquidityBufferBps).toBe(500);
+  });
+
+  it('sends the platform fee on withdrawals the leader chose, 0 by default, at most the contract cap', () => {
+    expect(toVaultParams(createVaultSchema.parse({ ...base, closeFeePct: 0 })).closeFeeBps).toBe(0);
+    expect(toVaultParams(createVaultSchema.parse({ ...base, closeFeePct: 0.25 })).closeFeeBps).toBe(25);
+    expect(createVaultSchema.safeParse({ ...base, closeFeePct: 1.01 }).success).toBe(false);
   });
 
   it('rejects a lock-up or buffer past the factory caps', () => {

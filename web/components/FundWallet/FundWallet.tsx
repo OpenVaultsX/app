@@ -113,8 +113,8 @@ const FundWallet: React.FC<Props> = ({ variant = 'button', label }) => {
         ref={dialog}
         className={styles.dialog}
         aria-labelledby="fund-wallet-title"
+        // A click on the backdrop (the dialog element itself, outside the panel) closes it.
         onClick={(event) => {
-          // A click on the backdrop (the dialog element itself, outside the panel) closes it.
           if (event.target === dialog.current) dialog.current?.close();
         }}
       >

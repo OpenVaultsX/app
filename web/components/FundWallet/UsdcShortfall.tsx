@@ -13,6 +13,7 @@ import styles from './FundWallet.module.scss';
 const UsdcShortfall: React.FC<{ amount: bigint }> = ({ amount }) => {
   const t = useTranslations('Funding');
   const { usdc } = useHyperEvmBalances();
+  // Nothing while the balance is unknown, or while it covers the amount typed.
   if (usdc === undefined || (usdc > 0n && amount <= usdc)) return null;
 
   return (

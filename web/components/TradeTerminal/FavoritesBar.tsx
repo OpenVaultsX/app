@@ -18,9 +18,13 @@ const FavoritesBar: React.FC<Props> = ({ markets, selected, onSelect }) => {
   const t = useTranslations('Terminal');
   const { favorites } = useFavorites();
   const stats = useAllMarketStats(true);
+  // The starred markets the vault may trade, in the order starred, with their 24 h change in %.
   const items = favorites.flatMap((coin) => {
     const market = markets.find((m) => m.coin === coin);
-    return market ? [market] : [];
+    if (!market) return [];
+    const row = stats.get(market.coin);
+    const change = row && row.prevDayPx > 0 ? (row.markPx / row.prevDayPx - 1) * 100 : null;
+    return [{ market, change }];
   });
 
   return (
@@ -35,9 +39,7 @@ const FavoritesBar: React.FC<Props> = ({ markets, selected, onSelect }) => {
         ★
       </span>
       {items.length === 0 ? <span className={styles.muted}>{t('noFavoritesBar')}</span> : null}
-      {items.map((market) => {
-        const row = stats.get(market.coin);
-        const change = row && row.prevDayPx > 0 ? (row.markPx / row.prevDayPx - 1) * 100 : null;
+      {items.map(({ market, change }) => {
         return (
           <button
             key={market.coin}

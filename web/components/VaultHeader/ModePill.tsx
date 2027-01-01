@@ -4,9 +4,9 @@ import React from 'react';
 import { useTranslations } from 'next-intl';
 
 import { useMarkets } from '@/lib/hooks/useMarkets';
-import type { VaultDetails } from '@/lib/hooks/useVault';
 import { isHip3Asset } from '@/lib/types/market';
 import { TradingMode } from '@/lib/types/vault';
+import type { VaultContract } from '@/lib/vaults/contract';
 import { formatBps } from '@/lib/utils/format';
 
 import styles from './ModePill.module.scss';
@@ -15,11 +15,12 @@ import styles from './ModePill.module.scss';
  * The trading-mode pill on the vault's showcase. It opens what the mode means for this vault: in strict mode the markets
  * the leader may trade, the price band and the largest order; with an API key, what that key can do.
  */
-const ModePill: React.FC<{ details: VaultDetails }> = ({ details }) => {
+const ModePill: React.FC<{ details: VaultContract }> = ({ details }) => {
   const t = useTranslations('VaultOverview');
   const markets = useMarkets();
   const strict = details.state.mode === TradingMode.Strict;
   const names = details.markets.map((asset) => markets.data?.find((m) => m.asset === asset)?.coin ?? `#${asset}`);
+  const hip3 = details.markets.some(isHip3Asset);
 
   return (
     <details className={styles.mode}>
@@ -42,7 +43,7 @@ const ModePill: React.FC<{ details: VaultDetails }> = ({ details }) => {
                 <li key={name}>{name}</li>
               ))}
             </ul>
-            {details.markets.some(isHip3Asset) ? <p className={styles.lead}>{t('modePill.hip3')}</p> : null}
+            {hip3 ? <p className={styles.lead}>{t('modePill.hip3')}</p> : null}
             <dl className={styles.limits}>
               <div>
                 <dt>{t('priceBand')}</dt>

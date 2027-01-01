@@ -34,7 +34,7 @@ const fullUsd = (value: number) =>
     maximumFractionDigits: 2,
   });
 
-/** Time left to the next hourly funding payment, hh:mm:ss. */
+/** Time left to the next hourly funding payment, hh:mm:ss, ticking each second. */
 const FundingCountdown: React.FC = () => {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
@@ -51,12 +51,12 @@ const MarketBar: React.FC<Props> = ({ markets, market, mids, stats, priceDecimal
   const t = useTranslations('Terminal');
   const px = (value: number) =>
     value.toLocaleString(NUMBER_LOCALE, { minimumFractionDigits: priceDecimals, maximumFractionDigits: priceDecimals });
+  const { isFavorite, toggle } = useFavorites();
+  const starred = market ? isFavorite(market.coin) : false;
+  // The 24 h change of the mark price.
   const change = stats && stats.prevDayPx > 0 ? stats.markPx - stats.prevDayPx : null;
   const changePct = change !== null && stats ? (change / stats.prevDayPx) * 100 : null;
   const up = (change ?? 0) >= 0;
-
-  const { isFavorite, toggle } = useFavorites();
-  const starred = market ? isFavorite(market.coin) : false;
 
   return (
     <div className={styles.marketBar}>

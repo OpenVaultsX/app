@@ -16,22 +16,22 @@ import {
 } from "../types/Constants.sol";
 
 /// @title VaultMath
-/// @notice Every formula of the vault's accounting, in one place: the one asset function and its three sides, the
-///         deposit and withdrawal quotes, the fees, the close and round fees and the closing rounds' fraction, the
-///         distribution after a stop, the drawdown test and the emergency band. Pure: the modules read HyperCore and
-///         their storage, pass the numbers in and write or send what comes out; they keep no arithmetic of their own.
-///         `test/vectors/VaultMathVectors.t.sol` writes golden vectors of every function (`vectors/vault-math.json`)
-///         that the site's mirror (`web/lib/vaults/math.ts`) is checked against.
-/// @dev External library, linked at deploy like CoreValuation and CoreOrders; the small helpers the walks call per
-///      market are internal (inlined). Units: USDC and USD amounts 6 decimals; shares 18 decimals; prices USDC per
-///      share with 18 decimals (PRICE_SCALE); `*Bps` basis points, `*Ppm` millionths.
+/// @notice Every formula of the vault's accounting (ARCHITECTURE.md, "One model"), pure: the modules read HyperCore
+///         and their storage, pass the numbers in and act on what comes out. The site's mirror
+///         (`web/lib/vaults/math.ts`) is checked against golden vectors of every function (`vectors/vault-math.json`).
+/// @dev External library, linked at deploy; the helpers called per market are internal. Units: USDC and USD amounts
+///      6 decimals; shares 18 decimals; prices USDC per share with 18 decimals (PRICE_SCALE); `*Bps` basis points,
+///      `*Ppm` millionths.
 library VaultMath {
-    /// @notice What the one asset function reads, as of the block's start (see ARCHITECTURE.md, "One model").
-    /// @param evm E: USDC the contract holds on HyperEVM. @param reserved R: unclaimed payouts and USDC set aside by
-    ///        the distribution (not the holders'). @param transit T: USDC sent to HyperCore that HyperCore does not show yet. @param core C: the HyperCore account
-    ///        at the mark. @param unsellable U: tracked token value no order can sell.
+    /// @notice What the one asset function reads, as of the block's start (ARCHITECTURE.md, "One model").
+    /// @param evm E: USDC the contract holds on HyperEVM.
+    /// @param reserved R: unclaimed payouts and USDC set aside by the distribution (not the holders').
+    /// @param transit T: USDC sent to HyperCore that HyperCore does not show yet.
+    /// @param core C: the HyperCore account at the mark.
+    /// @param unsellable U: tracked token value no order can sell.
     /// @param gapUp G⁺: what held perps are worth more at the side of mark and oracle worse for an entrant.
-    /// @param gapDown G⁻: what they are worth less at the side worse for a leaver. @param supply S: the share supply.
+    /// @param gapDown G⁻: what they are worth less at the side worse for a leaver.
+    /// @param supply S: the share supply.
     struct Assets {
         uint256 evm;
         uint256 reserved;
@@ -47,9 +47,7 @@ library VaultMath {
                         One asset function, one price
     //////////////////////////////////////////////////////////////*/
 
-    /// @notice A = E − R + T + C: what the shares are worth at the mark (signed; the share price, the drawdown, order
-    ///         sizing and the liquidity buffer read it). The shares locked in the withdrawal queue are in the supply
-    ///         and own their part of it like any other.
+    /// @notice A = E − R + T + C: what the shares are worth at the mark (signed), the queued shares' part included.
     function assets(Assets memory a) public pure returns (int256) {
         return int256(a.evm) - int256(a.reserved) + int256(a.transit) + a.core;
     }
@@ -149,12 +147,10 @@ library VaultMath {
         return Math.min(payout, Math.mulDiv(notional * closeFeeBps / BPS, shares, supply));
     }
 
-    /// @notice The round fee a payment of `shares` out of `supply` pays the vault once a closing round went out for
-    ///         it: `takerBps` (Hyperliquid's taker fee, the platform tunable) of their part of `notional` (the
-    ///         positions and tracked balances at the payment), times the stayers' part of the supply (the shares not
-    ///         in the queue, `supply - locked`), floored, at most `payout`. What the stayers bear of the rounds'
-    ///         fees for the leaver's part of the closes; the leaver's own part comes through the price. It stays
-    ///         with the holders.
+    /// @notice The round fee a payment of `shares` out of `supply` pays the vault (kept for the holders) once a
+    ///         closing round went out for it: `takerBps` of their part of `notional` (positions and tracked balances
+    ///         at the payment, USDC 6 decimals), times the part of the supply not in the queue (`supply - locked`),
+    ///         floored, at most `payout`.
     function roundFee(uint256 notional, uint16 takerBps, uint256 shares, uint256 supply, uint256 locked, uint256 payout)
         internal
         pure
@@ -200,11 +196,11 @@ library VaultMath {
                                   Trading
     //////////////////////////////////////////////////////////////*/
 
-    /// @notice The platform's trading fee on a market order of `notional` (at most `cap`, the order cap): `rateBps` of
-    ///         it times the leader's share of the vault (`leaderShares / supply`), as `fee` USDC; the leader's
-    ///         `shares` worth it at the exit price (`exitAssets` over `supply`, rounded up against the leader; 0 while
-    ///         the vault is worth nothing at that side); the leader's `free` shares above the vault's minimum share
-    ///         (`minShareBps` of the supply, which the move leaves as it is); and that `price_`.
+    /// @notice The platform's trading fee on a market order of `notional` (counted up to `cap`, the order cap).
+    /// @return fee `rateBps` of the notional times the leader's share of the supply (USDC, 6 decimals).
+    /// @return shares The leader's shares worth `fee` at the exit price, rounded up (0 while `exitAssets` is 0).
+    /// @return free The leader's shares above the minimum leader share (`minShareBps` of the supply).
+    /// @return price_ The exit price (`exitAssets` over `supply`).
     function tradeFee(
         uint256 notional,
         uint256 cap,

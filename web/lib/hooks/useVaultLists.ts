@@ -8,7 +8,7 @@ import { useReadContract, useReadContracts } from 'wagmi';
 import { chain, deployment } from '@/lib/config/network';
 import { OpenVault, VaultFactory } from '@/lib/contracts';
 import { getInfoClient } from '@/lib/hyperliquid/clients';
-import { dexNames } from '@/lib/vaults/sources/account';
+import { dexNames } from '@/lib/data/account';
 
 /** Hyperliquid's perp dex list (entry i is dex i; 0, the main dex, is null). Shared by every component, 10 min. */
 export function usePerpDexs() {

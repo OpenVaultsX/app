@@ -6,7 +6,7 @@ import { useAccount } from 'wagmi';
 
 import { useBigBlocks } from '@/lib/hooks/useBigBlocks';
 import { useCoreAccount } from '@/lib/hooks/useCoreAccount';
-import type { VaultDetails } from '@/lib/hooks/useVault';
+import type { VaultContract } from '@/lib/vaults/contract';
 import { getInfoClient } from '@/lib/hyperliquid/clients';
 import { TradingMode } from '@/lib/types/vault';
 import { sameAddress } from '@/lib/utils/address';
@@ -23,7 +23,7 @@ export type ReadinessStep = SetupStep;
  * (optional: `tradeReady` does not wait for it). Polls until everything is done. `loading` stays true until every
  * fact a step depends on has answered (setupSteps `readinessPending`), so the list never shows a partial state.
  */
-export function useVaultReadiness(vault: Address, details: VaultDetails | null) {
+export function useVaultReadiness(vault: Address, details: VaultContract | null) {
   const strict = details?.state.mode === TradingMode.Strict;
   const agent = details?.state.agent ?? zeroAddress;
   const core = useCoreAccount(vault);

@@ -5,7 +5,7 @@ import { useTranslations } from 'next-intl';
 import type { Address } from 'viem';
 
 import ShowcaseView from '@/components/VaultShowcase/ShowcaseView';
-import type { VaultDetails } from '@/lib/hooks/useVault';
+import type { VaultContract } from '@/lib/vaults/contract';
 import { MAX_HEADLINE, MAX_NAME, MAX_PITCH, MAX_URL, byteLength, type ProfileFormValues } from '@/lib/types/profile';
 import type { ShowcaseNumbers } from '@/lib/vaults/showcase';
 import Button from '@/ui/Button/Button';
@@ -15,11 +15,11 @@ import Textarea from '@/ui/Textarea/Textarea';
 
 import { AccentPicker, FigurePicker } from './LookPickers';
 import styles from './ShowcaseEditor.module.scss';
-import { useProfileForm } from './useProfileForm';
+import { useShowcaseEditor } from './useShowcaseEditor';
 
 type Props = {
   vault: Address;
-  details: VaultDetails;
+  details: VaultContract;
   /** The saved profile as form values, or an empty one. */
   initial: ProfileFormValues;
   /** Whether the registry holds a profile for this vault (Remove is offered; a save sends only what changed). */
@@ -34,26 +34,15 @@ const LINK_FIELDS = ['x', 'telegram', 'discord', 'website'] as const;
 /** The leader's form for the showcase, with the page itself as the live preview. A save writes only the fields that changed. */
 const ShowcaseEditor: React.FC<Props> = ({ vault, details, initial, exists, numbers, depositsClosed, onDone }) => {
   const t = useTranslations('ShowcaseEditor');
-  const { form, actions, problem: error } = useProfileForm(vault, initial);
-  const {
-    register,
-    handleSubmit,
-    watch,
-    setValue,
-    formState: { isDirty },
-  } = form;
-  const draft = watch();
+  const vm = useShowcaseEditor(vault, initial, exists, onDone);
+  const { register, draft, error } = vm;
   const bytes = (value: string, max: number) => t('bytes', { used: byteLength(value ?? ''), max });
-
-  const onSubmit = async (values: ProfileFormValues) => {
-    if (await actions.save(values, exists ? initial : null)) onDone();
-  };
 
   return (
     <div className={styles.editor}>
       <form
         className={styles.form}
-        onSubmit={handleSubmit(onSubmit)}
+        onSubmit={vm.submit}
         noValidate
       >
         <header className={styles.head}>
@@ -127,30 +116,30 @@ const ShowcaseEditor: React.FC<Props> = ({ vault, details, initial, exists, numb
 
         <AccentPicker
           value={draft.accent}
-          onChange={(accent) => setValue('accent', accent, { shouldDirty: true })}
+          onChange={vm.setAccent}
         />
         <div className={styles.group}>
           <FigurePicker
             value={draft.metrics}
-            onChange={(metrics) => setValue('metrics', metrics, { shouldDirty: true })}
+            onChange={vm.setMetrics}
           />
           <p className={styles.hint}>{t('featuredHint')}</p>
         </div>
 
-        {actions.error ? <p className={styles.error}>{actions.error}</p> : null}
+        {vm.saveError ? <p className={styles.error}>{vm.saveError}</p> : null}
 
         <div className={styles.buttons}>
           <Button
             type="submit"
-            loading={actions.pending}
-            disabled={exists && !isDirty}
+            loading={vm.pending}
+            disabled={exists && !vm.isDirty}
           >
             {t('save')}
           </Button>
           <Button
             theme="secondary"
             onClick={onDone}
-            disabled={actions.pending}
+            disabled={vm.pending}
           >
             {t('cancel')}
           </Button>
@@ -161,14 +150,12 @@ const ShowcaseEditor: React.FC<Props> = ({ vault, details, initial, exists, numb
               confirmLabel={t('remove.confirm')}
               cancelLabel={t('cancel')}
               tone="danger"
-              onConfirm={async () => {
-                if (await actions.clear()) onDone();
-              }}
+              onConfirm={vm.remove}
               trigger={(open) => (
                 <Button
                   theme="danger"
                   onClick={open}
-                  disabled={actions.pending}
+                  disabled={vm.pending}
                   className={styles.remove}
                 >
                   {t('remove.button')}

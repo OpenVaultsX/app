@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import alpha032 from '@/lib/vaults/__fixtures__/alpha-032.vaultDetails.json';
 import winwin from '@/lib/vaults/__fixtures__/winwin.vaultDetails.json';
-import { hyperliquidDetailFigures, type HyperliquidDetailsInput } from '@/lib/vaults/adapters/hyperliquid';
+import { hyperliquidDetailFigures, type HyperliquidDetailsInput } from '@/lib/vaults/hyperliquid';
 
 import type { HistoryPoint } from './series.ts';
 import {

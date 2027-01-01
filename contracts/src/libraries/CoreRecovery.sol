@@ -37,11 +37,16 @@ library CoreRecovery {
     error TrackedCoreVault(address vault);
     error UnknownKind(uint8 kind);
 
+    /// @notice Moves the money of recovery `kind` (the constants above) back to the vault's main perp or spot balance.
+    ///         Reverts `UnknownKind`, `NothingToRecover` when there is none (or `kind` names a tracked dex), and
+    ///         `TrackedCoreVault` for a tracked Hyperliquid vault.
+    /// @param kind One of CORE_VAULT … SUB_ACCOUNT_DEX.
+    /// @param args ABI-encoded arguments of the kind (see each constant).
     /// @param trackedVaults The vault's tracked HyperCore vaults: their equity is in the NAV and the leader manages it,
     ///        so it is not pulled out here.
+    /// @param trackedDexes The vault's perp dexes: the leader trades on them, so their margin is not swept here.
     /// @return keyOnly True when money was found where only the vault's own API key can put it (a Hyperliquid vault,
     ///         staking, lending): nobody else can deposit there on the vault's behalf.
-    /// @param trackedDexes The vault's perp dexes: the leader trades on them, so their margin is not swept here.
     function recover(uint8 kind, bytes calldata args, address[] storage trackedVaults, uint32[] storage trackedDexes)
         external
         returns (bool keyOnly)

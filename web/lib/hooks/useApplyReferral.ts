@@ -6,7 +6,7 @@ import type { Address } from 'viem';
 
 import { AGENT_KEY_EVENT, loadAgentAddress } from '@/lib/hyperliquid/agentKey';
 import { applyReferral } from '@/lib/hyperliquid/referral';
-import { accountKeys } from '@/lib/vaults/sources/account';
+import { accountKeys } from '@/lib/data/account';
 import type { SetupStep } from '@/lib/vaults/setupSteps';
 
 /** How long a page waits for the code to land before going on without it. */

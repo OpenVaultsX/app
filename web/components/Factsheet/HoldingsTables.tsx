@@ -22,8 +22,12 @@ const HoldingsTables: React.FC<Props> = ({ spot, orders }) => {
   const t = useTranslations('Factsheet');
   const mids = useMids();
   const markets = useMarkets().data;
+  // The spot tokens (USDC aside), each priced at its /USDC market's mid; NaN where the market is not known.
   const tokens = spot.filter((b) => b.coin !== 'USDC' && b.total > 0);
-  const spotCoin = (token: string) => markets?.find((m) => m.kind === 'spot' && m.label === `${token}/USDC`)?.coin;
+  const midOf = (token: string) => {
+    const coin = markets?.find((m) => m.kind === 'spot' && m.label === `${token}/USDC`)?.coin;
+    return coin ? Number(mids[coin]) : NaN;
+  };
   return (
     <>
       {tokens.length ? (
@@ -43,8 +47,7 @@ const HoldingsTables: React.FC<Props> = ({ spot, orders }) => {
               </thead>
               <tbody>
                 {tokens.map((b) => {
-                  const coin = spotCoin(b.coin);
-                  const mid = coin ? Number(mids[coin]) : NaN;
+                  const mid = midOf(b.coin);
                   return (
                     <tr key={b.coin}>
                       <td>{b.coin}</td>

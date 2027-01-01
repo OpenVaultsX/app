@@ -9,7 +9,7 @@ import {VaultTestBase} from "../utils/VaultTestBase.sol";
 
 /// @notice What `createVault` costs on the simulator, by kind: the vault itself (a 48-byte name and every rule set),
 ///         each validator perp, spot pair and HIP-3 perp on its list, each HIP-3 dex those come from, and a referral
-///         code. Written to `gas/creation.json`, which `web/scripts/sync-contracts.mjs` turns into the site's creation
+///         code. Written to `gas/creation.json`, which `web/scripts/contracts/gas.mjs` turns into the site's creation
 ///         gas model (`creationGas` in lib/contracts/generated/constants.ts, used by lib/create/formMath.ts); the
 ///         `samples` arrays let the site's test check the model against whole lists. The simulator prices precompile
 ///         reads and CoreWriter as the chain does (knowledge W9); the site adds 30% on top. Rewritten only with
@@ -176,7 +176,7 @@ contract CreateGasTest is VaultTestBase {
         sGas.push(_gas(_params(TradingMode.Strict), false));
 
         // The per-kind figures above are first readings; the site fits its model to the samples by least squares
-        // (web/scripts/sync-contracts.mjs) and its test holds it within a few percent of each (formMath.test.ts).
+        // (web/scripts/contracts/gas.mjs) and its test holds it within a few percent of each (formMath.test.ts).
         for (uint256 i; i < sGas.length; i++) {
             assertGt(sGas[i], vault / 2, "every list costs at least a vault");
         }

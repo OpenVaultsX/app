@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useMemo, useState } from 'react';
+import React from 'react';
 import clsx from 'clsx';
 import { useTranslations } from 'next-intl';
 
@@ -17,6 +17,7 @@ import DotBar from '@/ui/DotBar/DotBar';
 
 import { POSITION_COLUMNS, type TableVariant } from './columns';
 import styles from './Positions.module.scss';
+import { usePositionsTable, type Column, type SortKey } from './usePositionsTable';
 
 /** A position as Hyperliquid reports it; the trading details (entry, mark, liquidation, margin, funding) show where
  *  the source has them and read "—" where it does not. */
@@ -45,10 +46,6 @@ type Props<P extends PositionRow> = {
   variant?: TableVariant;
 };
 
-type SortKey = 'coin' | 'notional' | 'pnl';
-type Column = 'market' | 'notional' | 'share' | 'pnl';
-type Sort = { key: SortKey; column: Column; ascending: boolean };
-
 const tone = (value: number | null | undefined) =>
   value == null || value === 0 ? undefined : value > 0 ? styles.up : styles.dn;
 
@@ -61,28 +58,17 @@ const tone = (value: number | null | undefined) =>
  */
 function PagePositions<P extends PositionRow>({ positions, onPickCoin, extra = [] }: Props<P>) {
   const t = useTranslations('Positions');
-  const total = positions.reduce((sum, p) => sum + Math.abs(p.positionValue), 0);
-  const dexes = positions.some((p) => p.dex);
-  const [sort, setSort] = useState<Sort>({ key: 'notional', column: 'notional', ascending: false });
-  const rows = useMemo(() => {
-    const value = (p: P) =>
-      sort.key === 'coin' ? p.coin : sort.key === 'pnl' ? p.unrealizedPnl : Math.abs(p.positionValue);
-    return [...positions].sort((a, b) => {
-      const x = value(a);
-      const y = value(b);
-      const order = typeof x === 'string' ? x.localeCompare(String(y)) : x - (y as number);
-      return sort.ascending ? order : -order;
-    });
-  }, [positions, sort]);
+  const vm = usePositionsTable(positions);
+  const { rows, total, dexes } = vm;
   // The arrow shows on the header clicked; the share orders rows by the notional it follows.
   const head = (column: Column, key: SortKey, label: string, numeric: boolean) => (
     <th
       className={clsx(numeric && styles.n, styles.sortable)}
-      aria-sort={sort.column === column ? (sort.ascending ? 'ascending' : 'descending') : 'none'}
+      aria-sort={vm.sortOf(column)}
     >
       <button
         type="button"
-        onClick={() => setSort({ key, column, ascending: sort.column === column ? !sort.ascending : key === 'coin' })}
+        onClick={() => vm.sortBy(column, key)}
       >
         {label}
       </button>

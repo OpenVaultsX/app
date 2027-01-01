@@ -10,7 +10,7 @@ type VaultTag = 'agent' | 'strict' | 'protocol' | 'leader' | 'stopped';
 
 /**
  * A row of Hyperliquid's stats file: the identity and the figures the file itself carries. Returns, drawdowns and
- * the rest come from vaultDetails through the adapter (adapters/hyperliquid.ts) or from the indexer; the stats file's
+ * the rest come from vaultDetails through lib/data/direct/stats.ts or from the indexer; the stats file's
  * `apr` is Hyperliquid's own method and is not shown as a return.
  */
 export type ListedVault = {
@@ -55,7 +55,7 @@ function pnlFigures(pnls: [string, string[]][]) {
 
 /** Open, top-level Hyperliquid vaults that take deposits (HLP's internal strategies are children, and protocol vaults
  *  other than HLP refuse deposits; both are skipped): the stats-file half of a Hyperliquid vault's figures.
- *  adapters/hyperliquid.ts turns a row into VaultStats. */
+ *  lib/data/direct/stats.ts turns a row into VaultStats. */
 export function fromHyperliquid(stats: HyperliquidVaultStats[]): ListedVault[] {
   return stats
     .filter(

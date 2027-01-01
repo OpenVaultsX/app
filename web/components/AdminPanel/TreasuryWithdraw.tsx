@@ -5,12 +5,12 @@ import { useTranslations } from 'next-intl';
 import { isAddress, parseEther, parseUnits, type Address } from 'viem';
 
 import { shortAddress, USDC_DECIMALS } from '@/lib/utils/format';
+
 import Button from '@/ui/Button/Button';
 import Confirm from '@/ui/Confirm/Confirm';
 import Input from '@/ui/Input/Input';
 
 import { isAmount } from './admin';
-
 import styles from './AdminPanel.module.scss';
 
 type Props = {
@@ -26,6 +26,7 @@ const TreasuryWithdraw: React.FC<Props> = ({ disabled, pending, onHype, onUsdc }
   const [to, setTo] = useState('');
   const [amount, setAmount] = useState('');
   const ok = isAddress(to) && isAmount(amount);
+  const shortTo = ok ? shortAddress(to) : '';
   return (
     <div className={styles.createGrid}>
       <Input
@@ -43,7 +44,7 @@ const TreasuryWithdraw: React.FC<Props> = ({ disabled, pending, onHype, onUsdc }
       />
       <div className={styles.inline}>
         <Confirm
-          title={t('confirm.withdraw.title', { amount: `${amount} HYPE`, to: ok ? shortAddress(to) : '' })}
+          title={t('confirm.withdraw.title', { amount: `${amount} HYPE`, to: shortTo })}
           points={t.raw('confirm.withdraw.points') as string[]}
           confirmLabel={t('withdrawHype')}
           cancelLabel={t('confirm.cancel')}
@@ -60,7 +61,7 @@ const TreasuryWithdraw: React.FC<Props> = ({ disabled, pending, onHype, onUsdc }
           )}
         />
         <Confirm
-          title={t('confirm.withdraw.title', { amount: `${amount} USDC`, to: ok ? shortAddress(to) : '' })}
+          title={t('confirm.withdraw.title', { amount: `${amount} USDC`, to: shortTo })}
           points={t.raw('confirm.withdraw.points') as string[]}
           confirmLabel={t('withdrawUsdc')}
           cancelLabel={t('confirm.cancel')}

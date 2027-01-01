@@ -5,7 +5,7 @@ import type { Address } from 'viem';
 
 import { referralCode } from '@/lib/config/network';
 import { getInfoClient } from '@/lib/hyperliquid/clients';
-import { accountKeys, readReferral } from '@/lib/vaults/sources/account';
+import { accountKeys, readReferral } from '@/lib/data/account';
 
 /** Whether the site has a referral code to apply at all (none without NEXT_PUBLIC_REFERRAL_CODE). */
 export const referralEnabled = Boolean(referralCode);

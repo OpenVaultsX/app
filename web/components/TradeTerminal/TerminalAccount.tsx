@@ -1,26 +1,22 @@
 'use client';
 
-import React, { useState } from 'react';
+import React from 'react';
 import clsx from 'clsx';
 import { useTranslations } from 'next-intl';
 
-import { marketSlippage } from '@/components/OrderForm/orderMath';
 import OrdersTable, { type OrderColumn } from '@/components/Positions/OrdersTable';
 import PositionsTable, { type PositionColumn } from '@/components/Positions/PositionsTable';
 import { hyperliquidAppUrl } from '@/lib/config/network';
-import type { Fill } from '@/lib/hooks/useFills';
-import { isTermsDeclined } from '@/lib/hooks/useTermsAcceptance';
-import { formatSize, marketPrice } from '@/lib/hyperliquid/precision';
+import type { Fill } from '@/lib/data';
 import type { CoreAccountView, CoreOrderView, CorePositionView } from '@/lib/types/core';
 import type { Market } from '@/lib/types/market';
 import Confirm from '@/ui/Confirm/Confirm';
 import TabBar from '@/ui/TabBar/TabBar';
 
-import { CORE_GAS_HYPE } from '@/lib/config/constants';
-
 import ClosePositionDialog, { type CloseOrder } from './ClosePositionDialog';
 import TpslDialog, { type TpslRequest } from './TpslDialog';
 import styles from './TradeTerminal.module.scss';
+import { SECTIONS, useTerminalAccount } from './useTerminalAccount';
 import { formatCoinAmount, formatDateTime, formatPrice, formatSignedUsd, formatUsdValue } from '@/lib/utils/format';
 
 type Props = {
@@ -41,19 +37,6 @@ type Props = {
   onPickCoin: (coin: string) => void;
 };
 
-/** A position's resting TP/SL: its reduce-only trigger orders, take-profits and stops apart. */
-const tpslOf = (orders: CoreOrderView[] | undefined, coin: string) => {
-  const legs = (orders ?? []).filter((o) => o.coin === coin && o.trigger !== null && o.reduceOnly);
-  return {
-    legs,
-    tp: legs.find((o) => o.orderType.startsWith('Take Profit')) ?? null,
-    sl: legs.find((o) => o.orderType.startsWith('Stop')) ?? null,
-  };
-};
-
-type Section = 'positions' | 'orders' | 'history' | 'balances';
-const SECTIONS: Section[] = ['positions', 'orders', 'history', 'balances'];
-
 /** The vault account under the chart: positions (with close), resting orders, trade history and spot balances. */
 const TerminalAccount: React.FC<Props> = ({
   account,
@@ -69,65 +52,18 @@ const TerminalAccount: React.FC<Props> = ({
   onPickCoin,
 }) => {
   const t = useTranslations('Terminal');
-  const [section, setSection] = useState<Section>('positions');
-  const [working, setWorking] = useState<string[]>([]);
-  const [error, setError] = useState<string | null>(null);
-
-  const track = async (key: string, task: () => Promise<void>) => {
-    setError(null);
-    setWorking((list) => [...list, key]);
-    try {
-      await task();
-    } catch (cause) {
-      if (!isTermsDeclined(cause)) setError(cause instanceof Error ? cause.message : t('cancelFailed'));
-    } finally {
-      setWorking((list) => list.filter((item) => item !== key));
-    }
-  };
-  // The whole position at market: a reduce-only IOC within the usual slippage of the mid (strict vaults: within
-  // their price band), as the Market button and Close all send it.
-  const wholeAtMarket = (p: CorePositionView): CloseOrder | null => {
-    const market = marketOf(p.coin);
-    const mid = midOf(p.coin) ?? p.markPx;
-    if (!market || !(mid > 0)) return null;
-    return {
-      type: 'market',
-      price: marketPrice(mid, p.size < 0, marketSlippage(strict, priceBandBps), market.szDecimals, market.kind),
-      size: formatSize(Math.abs(p.size), market.szDecimals),
-    };
-  };
-  const closeWhole = async (p: CorePositionView) => {
-    const order = wholeAtMarket(p);
-    if (!order || !onClose) throw new Error(t('unknownMarket', { coin: p.coin }));
-    await onClose(p, order);
-  };
-  // Balances as on Hyperliquid: the perp account's USDC first (all trades settle into it), then spot tokens.
-  const balances = account
-    ? [
-        {
-          coin: t('perpUsdc'),
-          total: account.accountValue,
-          available: account.withdrawable,
-          value: account.accountValue,
-        },
-        ...account.spot
-          .filter((b) => !(b.coin === 'HYPE' && b.total <= CORE_GAS_HYPE))
-          .map((b) => ({
-            coin: b.coin === 'USDC' ? t('spotUsdc') : b.coin,
-            total: b.total,
-            available: b.total,
-            value: b.coin === 'USDC' ? b.total : null,
-          })),
-      ]
-    : [];
-  const cancellable = (account?.openOrders ?? []).filter((o) => onCancel && (canCancel?.(o) ?? true));
-  const counts: Record<Section, number> = {
-    positions: account?.positions.length ?? 0,
-    orders: account?.openOrders.length ?? 0,
-    history: 0,
-    balances: balances.length,
-  };
-  const empty = section === 'history' ? (fills?.length ?? 0) === 0 : counts[section] === 0;
+  const vm = useTerminalAccount({
+    account,
+    fills,
+    onCancel,
+    canCancel,
+    onClose,
+    marketOf,
+    midOf,
+    strict,
+    priceBandBps,
+  });
+  const { section } = vm;
   // After the shared columns: the position's TP/SL (its resting trigger orders; the dialog edits them) and its close
   // buttons, Close all in the header once there is more than one position.
   const positionColumns: PositionColumn<CorePositionView>[] = [
@@ -135,7 +71,7 @@ const TerminalAccount: React.FC<Props> = ({
       key: 'tpsl',
       head: t('col.tpsl'),
       cell: (p) => {
-        const legs = tpslOf(account?.openOrders, p.coin);
+        const legs = vm.tpslOf(p.coin);
         const market = marketOf(p.coin);
         const label = `${legs.tp ? formatPrice(legs.tp.triggerPx ?? 0) : '—'} / ${legs.sl ? formatPrice(legs.sl.triggerPx ?? 0) : '—'}`;
         if (!tpsl || !market) return <span className={styles.muted}>{label}</span>;
@@ -172,33 +108,28 @@ const TerminalAccount: React.FC<Props> = ({
     },
     {
       key: 'close',
-      head:
-        onClose && (account?.positions.length ?? 0) > 1 ? (
-          <Confirm
-            title={t('closeAllTitle')}
-            points={t.raw('closeAllPoints') as string[]}
-            confirmLabel={t('closeAll')}
-            cancelLabel={t('keep')}
-            tone="danger"
-            onConfirm={() =>
-              void track('all', async () => {
-                for (const p of account?.positions ?? []) await closeWhole(p);
-              })
-            }
-            trigger={(open) => (
-              <button
-                type="button"
-                className={styles.linkButton}
-                disabled={working.includes('all')}
-                onClick={open}
-              >
-                {working.includes('all') ? t('closing') : t('closeAll')}
-              </button>
-            )}
-          />
-        ) : (
-          t('col.close')
-        ),
+      head: vm.canCloseAll ? (
+        <Confirm
+          title={t('closeAllTitle')}
+          points={t.raw('closeAllPoints') as string[]}
+          confirmLabel={t('closeAll')}
+          cancelLabel={t('keep')}
+          tone="danger"
+          onConfirm={vm.closeAll}
+          trigger={(open) => (
+            <button
+              type="button"
+              className={styles.linkButton}
+              disabled={vm.isWorking('all')}
+              onClick={open}
+            >
+              {vm.isWorking('all') ? t('closing') : t('closeAll')}
+            </button>
+          )}
+        />
+      ) : (
+        t('col.close')
+      ),
       cell: (p) => {
         const market = marketOf(p.coin);
         if (!onClose || !market) return null;
@@ -220,7 +151,7 @@ const TerminalAccount: React.FC<Props> = ({
                   <button
                     type="button"
                     className={styles.linkButton}
-                    disabled={working.includes('all')}
+                    disabled={vm.isWorking('all')}
                     onClick={open}
                   >
                     {t(type === 'limit' ? 'closeLimit' : 'closeMarket')}
@@ -237,30 +168,25 @@ const TerminalAccount: React.FC<Props> = ({
   const orderColumns: OrderColumn[] = [
     {
       key: 'cancel',
-      head:
-        cancellable.length > 1 ? (
-          <button
-            type="button"
-            className={styles.linkButton}
-            disabled={working.includes('cancel-all')}
-            onClick={() =>
-              void track('cancel-all', async () => {
-                for (const o of cancellable) await onCancel!(o);
-              })
-            }
-          >
-            {working.includes('cancel-all') ? t('cancelling') : t('cancelAll')}
-          </button>
-        ) : null,
+      head: vm.canCancelAll ? (
+        <button
+          type="button"
+          className={styles.linkButton}
+          disabled={vm.isWorking('cancel-all')}
+          onClick={vm.cancelAll}
+        >
+          {vm.isWorking('cancel-all') ? t('cancelling') : t('cancelAll')}
+        </button>
+      ) : null,
       cell: (o) =>
-        onCancel && (canCancel?.(o) ?? true) ? (
+        vm.canCancelOrder(o) ? (
           <button
             type="button"
             className={styles.linkButton}
-            disabled={working.includes(`o${o.oid}`) || working.includes('cancel-all')}
-            onClick={() => void track(`o${o.oid}`, () => onCancel(o))}
+            disabled={vm.isWorking(`o${o.oid}`) || vm.isWorking('cancel-all')}
+            onClick={() => vm.cancelOrder(o)}
           >
-            {working.includes(`o${o.oid}`) ? t('cancelling') : t('cancel')}
+            {vm.isWorking(`o${o.oid}`) ? t('cancelling') : t('cancel')}
           </button>
         ) : null,
     },
@@ -274,9 +200,9 @@ const TerminalAccount: React.FC<Props> = ({
         value={section}
         options={SECTIONS.map((value) => ({
           value,
-          label: `${t(`section.${value}`)}${counts[value] ? ` (${counts[value]})` : ''}`,
+          label: `${t(`section.${value}`)}${vm.counts[value] ? ` (${vm.counts[value]})` : ''}`,
         }))}
-        onChange={setSection}
+        onChange={vm.setSection}
       />
       <div className={styles.tableWrap}>
         {section === 'positions' ? (
@@ -365,7 +291,7 @@ const TerminalAccount: React.FC<Props> = ({
               </tr>
             </thead>
             <tbody>
-              {balances.map((b) => (
+              {vm.balances.map((b) => (
                 <tr key={b.coin}>
                   <td>{b.coin}</td>
                   <td>{formatCoinAmount(b.total, 2)}</td>
@@ -376,8 +302,8 @@ const TerminalAccount: React.FC<Props> = ({
             </tbody>
           </table>
         ) : null}
-        {empty ? <p className={styles.emptyRow}>{t(`empty.${section}`)}</p> : null}
-        {error ? <p className={styles.cancelError}>{error}</p> : null}
+        {vm.empty ? <p className={styles.emptyRow}>{t(`empty.${section}`)}</p> : null}
+        {vm.error ? <p className={styles.cancelError}>{vm.error}</p> : null}
       </div>
     </div>
   );

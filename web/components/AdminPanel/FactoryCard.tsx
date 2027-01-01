@@ -29,7 +29,6 @@ const FactoryCard: React.FC<{ factory: Address; send: Send; pending: boolean }> 
   const { address: user } = useAccount();
   const s = useFactorySettings(factory);
   const isOwner = sameAddress(user, s.owner);
-
   const factoryCall = (functionName: string, args: unknown[]) =>
     send(factory, vaultFactoryAbi as Abi, functionName, args);
   const setLimit = (key: keyof Limits, value: number | bigint | null) =>

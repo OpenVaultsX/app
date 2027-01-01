@@ -16,15 +16,15 @@ import { readContractsQueryOptions } from 'wagmi/query';
 import { chain, factories } from '@/lib/config/network';
 import { OpenVault, VaultFactory } from '@/lib/contracts';
 import { portfolioQueryOptions } from '@/lib/hooks/useAccountPortfolio';
-import { fillsQueryOptions } from '@/lib/hooks/useFills';
+import { fillsQueryOptions } from '@/lib/hooks/useLiveFills';
 import { hyperliquidVaultQueryOptions } from '@/lib/hooks/useHyperliquidVault';
 import { historyQueryOptions } from '@/lib/hooks/useVaultHistory';
-import type { VaultStateResult } from '@/lib/hooks/useVaults';
+import type { VaultStateResult } from '@/lib/vaults/contract';
 import { getInfoClient } from '@/lib/hyperliquid/clients';
 import type { QueryLike } from '@/lib/sync/status';
 import { TradingMode } from '@/lib/types/vault';
 import { usdcToNumber } from '@/lib/utils/format';
-import { accountKeys, readAccount } from '@/lib/vaults/sources/account';
+import { accountKeys, readAccount } from '@/lib/data/account';
 
 import {
   activityEntity,

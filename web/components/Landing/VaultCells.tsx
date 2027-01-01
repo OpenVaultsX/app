@@ -33,19 +33,20 @@ export const ModeTag: React.FC<{ vault: Pick<VaultStats, 'mode' | 'stopped'>; cl
 
 /** A share price (USDC per share) that flashes green or red for a moment when a new read moves it. */
 export const PriceCell: React.FC<{ price: number | null; className?: string }> = ({ price, className }) => {
+  // Which way the price last moved, until the flash has played.
   const previous = useRef(price);
   const [flash, setFlash] = useState<'up' | 'down' | null>(null);
-
   useEffect(() => {
     const before = previous.current;
     previous.current = price;
     if (before !== null && price !== null && price !== before) setFlash(price > before ? 'up' : 'down');
   }, [price]);
+  const played = () => setFlash(null);
 
   return (
     <td
       className={clsx(styles.num, className, flash === 'up' && styles.flashUp, flash === 'down' && styles.flashDown)}
-      onAnimationEnd={() => setFlash(null)}
+      onAnimationEnd={played}
     >
       {price === null ? '—' : formatSharePriceValue(price)}
     </td>

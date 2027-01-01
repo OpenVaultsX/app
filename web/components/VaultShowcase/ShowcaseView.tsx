@@ -9,7 +9,7 @@ import VaultArt from '@/components/VaultArt/VaultArt';
 import ModePill from '@/components/VaultHeader/ModePill';
 import { Link } from '@/i18n/routing';
 import { hyperliquidAppUrl } from '@/lib/config/network';
-import type { VaultDetails } from '@/lib/hooks/useVault';
+import type { VaultContract } from '@/lib/vaults/contract';
 import { profileRegistryAddress } from '@/lib/hooks/useVaultProfile';
 import { METRICS, accentOf, metricsOf, type ProfileFormValues } from '@/lib/types/profile';
 import { shortAddress } from '@/lib/utils/format';
@@ -23,7 +23,7 @@ import styles from './VaultShowcase.module.scss';
 
 type Props = {
   vault: Address;
-  details: VaultDetails;
+  details: VaultContract;
   /** The leader's text: from VaultProfileRegistry, or the editor's draft. */
   profile: ProfileFormValues;
   numbers: ShowcaseNumbers;

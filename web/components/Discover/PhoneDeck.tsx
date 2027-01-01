@@ -1,34 +1,21 @@
 'use client';
 
-import React, { useState } from 'react';
+import React from 'react';
 import { useTranslations } from 'next-intl';
-import { useAccount } from 'wagmi';
 
 import { vaultHref } from '@/components/AppShell/appPaths';
-import { studioHref } from '@/components/Studio/tabs';
 import InkDot from '@/components/VaultArt/InkDot';
-import { Link, useRouter } from '@/i18n/routing';
-import { useSavedVaults } from '@/lib/hooks/useStored';
-import { useVaultStats } from '@/lib/hooks/useVaultStats';
+import { Link } from '@/i18n/routing';
 import { formatSignedFraction } from '@/lib/utils/format';
-import {
-  commit,
-  COMPARE_MAX,
-  deckCards,
-  EMPTY_DECK,
-  toFront,
-  toggleCompare,
-  undo,
-  type DeckMove,
-  type DeckState,
-} from '@/lib/vaults/deck';
-import { hasPeriod, isLedBy, periodReturn, pickVaults, type Period } from '@/lib/vaults/discover';
+import { COMPARE_MAX } from '@/lib/vaults/deck';
+import { hasPeriod, periodReturn, type Period } from '@/lib/vaults/discover';
 import type { VaultStats } from '@/lib/vaults/stats';
 import Button, { buttonClass } from '@/ui/Button/Button';
 
 import Deck from './Deck';
 import Sheet from './Sheet';
 import styles from './Discover.module.scss';
+import { usePhoneDeck } from './usePhoneDeck';
 
 type Props = { list: VaultStats[]; period: Period; empty: React.ReactNode; filters: React.ReactNode };
 
@@ -38,45 +25,8 @@ type Props = { list: VaultStats[]; period: Period; empty: React.ReactNode; filte
  */
 const PhoneDeck: React.FC<Props> = ({ list, period, empty, filters }) => {
   const t = useTranslations('Discover');
-  const router = useRouter();
-  const { address } = useAccount();
-  const { stats } = useVaultStats();
-  const [saved, setSaved] = useSavedVaults();
-  const [state, setState] = useState<DeckState>(EMPTY_DECK);
-  const [front, setFront] = useState<string | null>(null);
-  const [sheet, setSheet] = useState<'filters' | 'saved' | null>(null);
-  const [picks, setPicks] = useState<string[]>([]);
-  const [refused, setRefused] = useState(false);
-  const cards = toFront(deckCards(list, state, saved), front);
-  const savedRows = pickVaults(stats, saved);
-
-  const move = (vault: VaultStats, kind: DeckMove) => {
-    const key = vault.address.toLowerCase();
-    setFront(null);
-    if (kind === 'save' && !saved.includes(key)) setSaved([...saved, key]);
-    setState((s) => commit(s, key, kind));
-    // "Back it" opens the ticket only for a vault that takes deposits; otherwise the page, which says why not.
-    if (kind === 'back')
-      router.push(
-        isLedBy(vault, address)
-          ? studioHref(vault.address)
-          : vault.depositState === 'open'
-            ? `${vaultHref(vault)}#deposit`
-            : vaultHref(vault),
-      );
-  };
-  const back = () => {
-    const { state: next, undone } = undo(state);
-    if (!undone) return;
-    if (undone.move === 'save') setSaved(saved.filter((a) => a !== undone.address));
-    setState(next);
-    setFront(undone.address);
-  };
-  const pick = (vault: VaultStats) => {
-    const next = toggleCompare(picks, vault.address);
-    setPicks(next.picks);
-    setRefused(next.refused);
-  };
+  const vm = usePhoneDeck(list);
+  const { savedRows } = vm;
 
   return (
     <>
@@ -84,14 +34,14 @@ const PhoneDeck: React.FC<Props> = ({ list, period, empty, filters }) => {
         <Button
           theme="secondary"
           size="small"
-          onClick={() => setSheet('filters')}
+          onClick={() => vm.openSheet('filters')}
         >
           {t('deck.filters')}
         </Button>
         <Button
           theme="secondary"
           size="small"
-          onClick={() => setSheet('saved')}
+          onClick={() => vm.openSheet('saved')}
         >
           {t('deck.saved', { count: savedRows.length })}
         </Button>
@@ -99,21 +49,21 @@ const PhoneDeck: React.FC<Props> = ({ list, period, empty, filters }) => {
         <span className={styles.note}>{t('filters.count', { count: list.length })}</span>
       </div>
       <Deck
-        cards={cards}
+        cards={vm.cards}
         period={period}
-        isOwn={(v) => isLedBy(v, address)}
-        onMove={move}
-        onUndo={state.history.length ? back : undefined}
+        isOwn={vm.isOwn}
+        onMove={vm.move}
+        onUndo={vm.undo}
         empty={
           <>
             <h3>{t('deck.emptyTitle')}</h3>
-            <p>{state.history.length || saved.length ? t('deck.emptySeen') : t('deck.emptyNone')}</p>
+            <p>{vm.anySeen ? t('deck.emptySeen') : t('deck.emptyNone')}</p>
             <div className={styles.deckTop}>
-              {state.skipped.length ? (
+              {vm.anySkipped ? (
                 <Button
                   theme="secondary"
                   size="small"
-                  onClick={() => setState({ ...state, skipped: [] })}
+                  onClick={vm.again}
                 >
                   {t('deck.again')}
                 </Button>
@@ -121,41 +71,41 @@ const PhoneDeck: React.FC<Props> = ({ list, period, empty, filters }) => {
               {savedRows.length >= 2 ? (
                 <Button
                   size="small"
-                  onClick={() => setSheet('saved')}
+                  onClick={() => vm.openSheet('saved')}
                 >
                   {t('deck.compare')}
                 </Button>
               ) : null}
             </div>
-            {state.history.length ? null : empty}
+            {vm.moved ? null : empty}
           </>
         }
       />
       <Sheet
-        open={sheet === 'filters'}
+        open={vm.sheet === 'filters'}
         title={t('deck.filters')}
-        onClose={() => setSheet(null)}
+        onClose={vm.closeSheet}
       >
         {filters}
       </Sheet>
       <Sheet
-        open={sheet === 'saved'}
+        open={vm.sheet === 'saved'}
         title={t('deck.savedTitle')}
-        onClose={() => setSheet(null)}
+        onClose={vm.closeSheet}
       >
         {savedRows.length ? (
           <>
             <p className={styles.note}>{t('deck.pickNote', { max: COMPARE_MAX })}</p>
             <ul className={styles.slist}>
               {savedRows.map((v) => {
-                const on = picks.includes(v.address.toLowerCase());
+                const on = vm.isPicked(v);
                 return (
                   <li key={v.address}>
                     <input
                       type="checkbox"
                       checked={on}
                       aria-label={t('deck.pick', { name: v.name })}
-                      onChange={() => pick(v)}
+                      onChange={() => vm.pick(v)}
                     />
                     <InkDot
                       seed={v.address}
@@ -174,7 +124,7 @@ const PhoneDeck: React.FC<Props> = ({ list, period, empty, filters }) => {
                     <button
                       type="button"
                       className={styles.sheetClose}
-                      onClick={() => setSaved(saved.filter((a) => a !== v.address.toLowerCase()))}
+                      onClick={() => vm.unsave(v)}
                     >
                       {t('deck.remove')}
                     </button>
@@ -182,13 +132,13 @@ const PhoneDeck: React.FC<Props> = ({ list, period, empty, filters }) => {
                 );
               })}
             </ul>
-            {refused ? <p className={styles.note}>{t('deck.pickMax', { max: COMPARE_MAX })}</p> : null}
-            {picks.length >= 2 ? (
+            {vm.refused ? <p className={styles.note}>{t('deck.pickMax', { max: COMPARE_MAX })}</p> : null}
+            {vm.picks.length >= 2 ? (
               <Link
-                href={`/compare?v=${picks.join(',')}`}
+                href={`/compare?v=${vm.picks.join(',')}`}
                 className={buttonClass({ size: 'small' })}
               >
-                {t('deck.compareN', { count: picks.length })}
+                {t('deck.compareN', { count: vm.picks.length })}
               </Link>
             ) : (
               <p className={styles.note}>{t('deck.pickTwo')}</p>

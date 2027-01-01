@@ -21,10 +21,9 @@ type Props = {
 /** Market / Limit / Pro tabs (Pro opens the list of trigger, scale and TWAP types), then the buy and sell sides. */
 const OrderTabs: React.FC<Props> = ({ type, onType, isBuy, onSide, perp, pro }) => {
   const t = useTranslations('OrderForm');
+  // The Pro menu: open or shut, closed by Esc or a click outside it.
   const [open, setOpen] = useState(false);
   const wrap = useRef<HTMLDivElement>(null);
-  const isPro = PRO_TYPES.includes(type);
-
   useEffect(() => {
     if (!open) return;
     const close = (event: MouseEvent | KeyboardEvent) => {
@@ -39,6 +38,7 @@ const OrderTabs: React.FC<Props> = ({ type, onType, isBuy, onSide, perp, pro }) 
       document.removeEventListener('keydown', close);
     };
   }, [open]);
+  const isPro = PRO_TYPES.includes(type);
 
   return (
     <>

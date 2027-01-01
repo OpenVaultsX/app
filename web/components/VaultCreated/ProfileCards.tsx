@@ -1,15 +1,13 @@
 'use client';
 
 import React from 'react';
-import { flushSync } from 'react-dom';
 import { useTranslations } from 'next-intl';
-import type { FieldErrors } from 'react-hook-form';
 import type { Address } from 'viem';
 
 import { AccentPicker, FigurePicker } from '@/components/ShowcaseEditor/LookPickers';
 import type { ProfileForm } from '@/components/ShowcaseEditor/useProfileForm';
-import type { VaultDetails } from '@/lib/hooks/useVault';
-import { accentOf, type ProfileFormValues } from '@/lib/types/profile';
+import type { VaultContract } from '@/lib/vaults/contract';
+import { accentOf } from '@/lib/types/profile';
 import type { ShowcaseNumbers } from '@/lib/vaults/showcase';
 import Button from '@/ui/Button/Button';
 import Fold from '@/ui/Fold/Fold';
@@ -17,30 +15,19 @@ import Input from '@/ui/Input/Input';
 import Textarea from '@/ui/Textarea/Textarea';
 
 import LookPreview from './LookPreview';
-import type { CardKey } from './VaultCreated';
+import { useProfileCards } from './useProfileCards';
+import type { CardKey } from './useVaultCreated';
 import styles from './VaultCreated.module.scss';
 
 type Props = ProfileForm & {
   vault: Address;
-  details: VaultDetails;
+  details: VaultContract;
   numbers: ShowcaseNumbers;
   /** VaultProfiles holds a profile for this vault. */
   exists: boolean;
   isOpen: (key: CardKey) => boolean;
   setOpen: (key: CardKey, open: boolean) => void;
 };
-
-/** The fields in the order they stand, and what has to be open to see each. */
-const FIELDS: readonly [keyof ProfileFormValues, ...CardKey[]][] = [
-  ['name', 'profile'],
-  ['headline', 'profile'],
-  ['x', 'profile'],
-  ['telegram', 'profile'],
-  ['pitch', 'profile', 'more'],
-  ['discord', 'profile', 'more'],
-  ['website', 'profile', 'more'],
-  ['avatar', 'look'],
-];
 
 /**
  * The leader's public profile and its look as two cards of one form, saved together in one transaction
@@ -59,36 +46,9 @@ const ProfileCards: React.FC<Props> = ({
 }) => {
   const t = useTranslations('VaultCreated');
   const te = useTranslations('ShowcaseEditor');
-  const {
-    register,
-    handleSubmit,
-    watch,
-    setValue,
-    reset,
-    setFocus,
-    formState: { isDirty },
-  } = form;
-  const draft = watch();
-  const filled = FIELDS.some(([key]) => key !== 'avatar' && String(draft[key]).trim());
+  const vm = useProfileCards({ form, actions, problem }, setOpen);
+  const { draft, field } = vm;
 
-  // What the registry holds after each save here: the next save sends only what changed since.
-  const saved = React.useRef<ProfileFormValues | null>(null);
-  const save = async (values: ProfileFormValues) => {
-    if (await actions.save(values, saved.current)) {
-      saved.current = values;
-      reset(values);
-    }
-  };
-  const showMistake = (errors: FieldErrors<ProfileFormValues>) => {
-    const wrong = FIELDS.find(([key]) => errors[key]);
-    if (!wrong) return;
-    const [key, ...cards] = wrong;
-    flushSync(() => cards.forEach((card) => setOpen(card, true)));
-    setFocus(key);
-  };
-
-  /** What every text field of the form shares. */
-  const field = (key: (typeof FIELDS)[number][0]) => ({ id: `profile-${key}`, error: problem(key), ...register(key) });
   const link = (key: 'x' | 'telegram' | 'discord' | 'website') => (
     <Input
       label={te(`link.${key}`)}
@@ -101,15 +61,15 @@ const ProfileCards: React.FC<Props> = ({
   return (
     <form
       className={styles.cards}
-      onSubmit={handleSubmit(save, showMistake)}
+      onSubmit={vm.submit}
       noValidate
     >
       <Fold
         title={t('profile.title')}
         status={
-          exists && !isDirty
+          exists && !vm.isDirty
             ? t('profile.saved')
-            : filled
+            : vm.filled
               ? draft.name.trim() || t('profile.unsaved')
               : t('profile.empty')
         }
@@ -175,11 +135,11 @@ const ProfileCards: React.FC<Props> = ({
         ) : null}
         <AccentPicker
           value={draft.accent}
-          onChange={(accent) => setValue('accent', accent, { shouldDirty: true })}
+          onChange={vm.setAccent}
         />
         <FigurePicker
           value={draft.metrics}
-          onChange={(metrics) => setValue('metrics', metrics, { shouldDirty: true })}
+          onChange={vm.setMetrics}
         />
         <Input
           label={te('avatar')}
@@ -190,12 +150,12 @@ const ProfileCards: React.FC<Props> = ({
         />
       </Fold>
 
-      {isDirty ? (
+      {vm.isDirty ? (
         <div className={styles.save}>
-          <p role={actions.error ? 'alert' : undefined}>{actions.error ?? t('save.dirty')}</p>
+          <p role={vm.error ? 'alert' : undefined}>{vm.error ?? t('save.dirty')}</p>
           <Button
             type="submit"
-            loading={actions.pending}
+            loading={vm.pending}
           >
             {t('save.button')}
           </Button>

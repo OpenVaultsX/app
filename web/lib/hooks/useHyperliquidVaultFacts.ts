@@ -4,7 +4,7 @@ import { useQueries, type UseQueryResult } from '@tanstack/react-query';
 import type { Address } from 'viem';
 
 import { getInfoClient } from '@/lib/hyperliquid/clients';
-import { hyperliquidDetailFigures, type HyperliquidDetailFigures } from '@/lib/vaults/adapters/hyperliquid';
+import { hyperliquidDetailFigures, type HyperliquidDetailFigures } from '@/lib/vaults/hyperliquid';
 
 /** What the vault list shows about a native Hyperliquid vault beyond the stats file (the adapter's figures). */
 type VaultFacts = HyperliquidDetailFigures;

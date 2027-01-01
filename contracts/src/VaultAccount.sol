@@ -36,8 +36,8 @@ contract VaultAccount is Initializable {
     ///         same block, so that deposit only arrives; `investPending` puts it in from the next block.
     address public pendingTarget;
     /// @notice What the first deposit(s) queued for `pendingTarget` (USD, 6 decimals, as bridged): `investPending`
-    ///         puts in at most this, so USDC that reaches the account later is the owner's to collect (issue #71;
-    ///         HyperCore's account fee comes off the credit, so at most that 1 USDC of later USDC can go in with it).
+    ///         puts in at most this, so USDC that reaches the account later is the owner's to collect (the account
+    ///         fee comes off the credit, so at most that 1 USDC of later USDC can go in with it).
     uint64 public pendingAmount;
     event Invested(address indexed target, uint64 usd);
     event InvestPending(address indexed target, uint64 usd);
@@ -108,13 +108,11 @@ contract VaultAccount is Initializable {
     }
 
     /// @notice Takes `fromVault` USD (6 decimals; 0 = everything) out of `target` into this account's perp balance.
-    ///         HyperCore runs a vault transfer a few seconds after the block, behind the block's other actions, so
-    ///         nothing here can move that money on: once it shows in `position`, `collect` sends it to HyperEVM.
-    ///         Reverts while Hyperliquid still locks the deposit, and for a part that would leave less than $5 in
-    ///         the vault, which HyperCore refuses (`most` is the largest part it takes).
-    ///         Everything (0) is asked as the equity of this block, and HyperCore takes only the exact equity of the
-    ///         moment it runs the transfer: while the vault holds positions that rarely matches and the transfer is
-    ///         dropped, with nothing lost (knowledge V7, risk R20). The owner then takes a part and the rest later.
+    ///         HyperCore runs it a few seconds after the block; once it shows in `position`, `collect` sends it to
+    ///         HyperEVM. Reverts while Hyperliquid still locks the deposit, and for a part that would leave less than
+    ///         $5 in the vault (`most` is the largest part allowed). Everything (0) asks for this block's equity,
+    ///         which HyperCore drops unless it is exact at run time, nothing lost (knowledge V7, risk R20): while the
+    ///         vault holds positions, take a part and the rest later.
     function withdraw(address target, uint64 fromVault) external {
         if (msg.sender != owner) revert OnlyOwner();
         PrecompileLib.UserVaultEquity memory invested = PrecompileLib.userVaultEquity(address(this), target);
@@ -126,8 +124,8 @@ contract VaultAccount is Initializable {
         if (block.timestamp * 1000 <= invested.lockedUntilTimestamp) {
             revert Locked(uint64(invested.lockedUntilTimestamp / 1000));
         }
-        // What comes out is for `collect`, not for a first deposit's target still recorded here (review 10, R10-14:
-        // anyone's `investPending` could send it into that vault, locked for a day).
+        // What comes out is for `collect`, not for a first deposit's target still recorded here: anyone's
+        // `investPending` could otherwise send it into that vault, locked for a day.
         (pendingTarget, pendingAmount) = (address(0), 0);
         CoreWriterLib.vaultTransfer(target, false, fromVault);
         emit WithdrawalStarted(target, fromVault);
@@ -142,7 +140,7 @@ contract VaultAccount is Initializable {
         uint64 spot = uint64(PrecompileLib.spotBalance(self, USDC_TOKEN).total / 100);
         uint64 perp = uint64(PrecompileLib.withdrawable(self));
         if (perp + spot == 0) revert NothingToWithdraw();
-        // The owner takes the free USDC: nothing stays pending for a first deposit's target (R10-14).
+        // The owner takes the free USDC: nothing stays pending for a first deposit's target.
         (pendingTarget, pendingAmount) = (address(0), 0);
         if (perp > 0) CoreWriterLib.transferUsdClass(perp, false);
         CoreWriterLib.bridgeToEvm(USDC_TOKEN, uint256(perp + spot) * 100, false);

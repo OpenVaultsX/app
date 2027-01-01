@@ -13,15 +13,14 @@ interface IOpenVault {
     event BuilderApproved(address indexed builder, uint64 maxFeeRate);
     /// @notice Shares minted for a deposit (`assets` after the platform fee) at `price`.
     event Deposited(address indexed user, uint256 assets, uint256 shares, uint256 price);
-    /// @notice `shares` of `user` locked in the withdrawal queue as record `id`, to be paid in request order at the
-    ///         exit price of the moment of payment less the platform's close fee; `price` is the exit price now (USDC
-    ///         per share, 18 decimals), an estimate of what they will get.
+    /// @notice `shares` of `user` locked in the withdrawal queue as record `id`, paid later at the exit price of the
+    ///         paying call; `price` is the exit price now (USDC per share, 18 decimals), an estimate.
     event Withdrawn(uint256 indexed id, address indexed user, uint256 shares, uint256 price);
     /// @notice After a stop, `notional` (USDC) of untracked spot token `token` was offered on its book.
     event UntrackedSpotSold(address indexed caller, uint64 indexed token, uint256 notional);
-    /// @notice A closing round went out: reduce-only IOCs for `fraction` (FRACTION_ONE = all) of every position and
-    ///         balance, the queue's shortfall over what closing everything would free, `closedNotional` of them in
-    ///         this call (a strict round over several calls: one event per call; `done` once the last went out).
+    /// @notice A closing round sent reduce-only IOCs for `fraction` (FRACTION_ONE = all) of every position and balance,
+    ///         `closedNotional` of them in this call. A strict round over several calls emits one per call; `done` on
+    ///         the last.
     event ClosingRound(address indexed caller, uint256 fraction, uint256 closedNotional, bool done);
     event EmergencyCloseStep(address indexed caller, uint256 closedNotional, uint256 bandBps);
     event DrawdownSeen(uint256 price);
@@ -29,10 +28,9 @@ interface IOpenVault {
     event PaymentHeld(address indexed owner, uint256 amount);
     /// @notice `owner` claimed `amount` of what was held for them (`claimHeld`), sent to `to`.
     event HeldClaimed(address indexed owner, address indexed to, uint256 amount);
-    /// @notice `shares` of withdrawal `id` paid: `assets` USDC sent to `user` (the shares at the exit price of this
-    ///         call, after the performance fee on them, the platform's close fee, `fee`, sent to the FeeRouter, and
-    ///         `roundFee`, kept by the vault once a round went out for them), the rest burned; `done` once none of
-    ///         the record's shares are left.
+    /// @notice `shares` of withdrawal `id` paid and burned: `assets` USDC sent to `user`, after the performance fee,
+    ///         the close fee `fee` (to the FeeRouter) and the round fee `roundFee` (kept by the vault); `done` once the
+    ///         record is paid whole.
     event WithdrawalPaid(
         uint256 indexed id,
         address indexed user,
@@ -50,9 +48,8 @@ interface IOpenVault {
     ///         leader (`leaderAssets`) and the platform (`platformAssets`, after the referrer's part).
     event DistributionFeePaid(address indexed holder, uint256 leaderAssets, uint256 platformAssets);
     /// @notice `referrer`'s part of the platform's share of a fee `user` paid in shares: `shares` moved from `user` to
-    ///         the referrer at share `price` (the referrer holds them as any depositor would, bought at that price).
-    ///         Of a performance fee (`user` the withdrawer) or, in Strict mode, of the platform's trading fee (`user`
-    ///         the leader, `referrer` the vault's leader referrer; see PlatformTradeFeePaid).
+    ///         the referrer at `price`, held as any depositor's. From a performance fee (`user` the withdrawer) or the
+    ///         strict-mode trading fee (`user` the leader; see PlatformTradeFeePaid).
     event ReferralSharesPaid(address indexed referrer, address indexed user, uint256 shares, uint256 price);
     event Checkpoint(uint256 price);
     event AgentSet(address indexed agent);
@@ -63,12 +60,9 @@ interface IOpenVault {
     event DeployedToCore(uint256 assets);
     event CoreGasFunded(uint256 amount);
     event OrderPlaced(uint32 indexed asset, bool isBuy, uint64 limitPx, uint64 sz, bool reduceOnly, uint128 cloid);
-    /// @notice Strict mode: the platform's trading fee of `fee` (USDC, 6 decimals: the leader's share of the rate on
-    ///         `notional`, the order's notional at most the order cap) on a market order on `asset` was paid in the
-    ///         leader's shares: shares worth the fee at the withdrawal price moved from the leader in the same call,
-    ///         `shares` of them to the platform (`to`, the FeeRouter), the leader referrer's part to them
-    ///         (ReferralSharesPaid). Nothing leaves the vault and the supply is the same: the leader paid it alone,
-    ///         the other holders' share price did not move.
+    /// @notice Strict mode: the trading fee `fee` (USDC, 6 decimals; the leader's share of the rate on `notional`) on a
+    ///         market order on `asset`, paid in the leader's shares at the withdrawal price: `shares` to `to` (the
+    ///         FeeRouter), the leader referrer's part to them (ReferralSharesPaid). The supply does not change.
     event PlatformTradeFeePaid(uint32 indexed asset, uint256 notional, uint256 fee, address to, uint256 shares);
     event OrderCancelled(uint32 indexed asset, uint128 cloid);
     event MarketAdded(uint32 indexed asset);
@@ -150,8 +144,8 @@ interface IOpenVault {
     error TransferFailed();
     /// @notice Shares cannot move between addresses: only a deposit mints them and only a withdrawal burns them.
     error SharesNotTransferable();
-    /// @notice Nobody owns the referral code passed with the deposit. Raised by the ReferralRouter the deposit passes
-    ///         the code to; declared here so the vault's ABI can decode it.
+    /// @notice Nobody owns the referral code passed with the deposit. Raised by the ReferralRouter; declared here for
+    ///         the vault's ABI.
     error UnknownReferralCode(bytes32 code);
 }
 

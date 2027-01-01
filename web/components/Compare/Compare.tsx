@@ -2,16 +2,13 @@
 
 import React from 'react';
 import clsx from 'clsx';
-import { useSearchParams } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 
 import { vaultHref } from '@/components/AppShell/appPaths';
 import Sparkline from '@/components/Sparkline/Sparkline';
-import { leaderName, ModeTag, RiskBadge, useGapHint } from '@/components/VaultBits/VaultBits';
+import { leaderName, ModeTag, RiskBadge } from '@/components/VaultBits/VaultBits';
+import { useGapHint } from '@/components/VaultBits/useVaultBits';
 import VaultName from '@/components/VaultBits/VaultName';
-import { useRouter } from '@/i18n/routing';
-import { useSavedVaults } from '@/lib/hooks/useStored';
-import { useVaultStats } from '@/lib/hooks/useVaultStats';
 import {
   formatBps,
   formatCompactUsd,
@@ -20,11 +17,12 @@ import {
   formatFraction,
   formatSignedFraction,
 } from '@/lib/utils/format';
-import { COMPARE_MAX, parseCompare, toggleCompare } from '@/lib/vaults/deck';
-import { depositorsText, exposureCap, hasMonth, pickVaults } from '@/lib/vaults/discover';
+import { COMPARE_MAX } from '@/lib/vaults/deck';
+import { depositorsText, exposureCap, hasMonth } from '@/lib/vaults/discover';
 import type { GapField, VaultStats } from '@/lib/vaults/stats';
 
 import styles from './Compare.module.scss';
+import { useCompare } from './useCompare';
 
 /**
  * Up to three saved vaults side by side: the same figures as their cards and pages, "—" where one is not known.
@@ -32,16 +30,7 @@ import styles from './Compare.module.scss';
  */
 const Compare: React.FC = () => {
   const t = useTranslations('Compare');
-  const router = useRouter();
-  const picked = parseCompare(useSearchParams().get('v'));
-  const { stats } = useVaultStats();
-  const [saved] = useSavedVaults();
-  const vaults = pickVaults(stats, picked);
-  const savedRows = pickVaults(stats, saved);
-  const toggle = (address: string) => {
-    const next = toggleCompare(picked, address);
-    if (!next.refused) router.replace(`/compare?v=${next.picks.join(',')}`);
-  };
+  const { picked, vaults, savedRows, isPicked, toggle } = useCompare();
   const hint = useGapHint();
   const tone = (value: number | null | undefined) => (value == null ? undefined : value >= 0 ? styles.up : styles.dn);
   const rows: [string, (v: VaultStats) => React.ReactNode, GapField?][] = [
@@ -106,7 +95,7 @@ const Compare: React.FC = () => {
         {savedRows.length ? (
           <ul className={styles.picks}>
             {savedRows.map((v) => {
-              const on = picked.includes(v.address.toLowerCase());
+              const on = isPicked(v.address);
               return (
                 <li key={v.address}>
                   <label>

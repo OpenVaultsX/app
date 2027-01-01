@@ -7,7 +7,6 @@ import { useTranslations } from 'next-intl';
 import PositionsTable from '@/components/Positions/PositionsTable';
 
 import { useCoreAccount } from '@/lib/hooks/useCoreAccount';
-
 import { formatCompactUsd, usdcToNumber } from '@/lib/utils/format';
 import { exposureCap } from '@/lib/vaults/discover';
 
@@ -20,16 +19,19 @@ import type { Props } from './props';
 
 const Positions: React.FC<Props> = ({ vault, details, stat }) => {
   const t = useTranslations('Factsheet');
+  // The vault's HyperCore account, its exposure against the net assets and the cap.
   const core = useCoreAccount(vault);
   const positions = core.data?.positions ?? [];
+  const spot = core.data?.spot ?? [];
+  const orders = core.data?.openOrders ?? [];
   const nav = usdcToNumber(details.netAssets ?? 0n);
   const total = positions.reduce((sum, p) => sum + Math.abs(p.positionValue), 0);
   const cap = stat ? exposureCap(stat) : null;
   if (core.isLoading) return <p className={styles.note}>{t('pos.loading')}</p>;
   const holdings = (
     <HoldingsTables
-      spot={core.data?.spot ?? []}
-      orders={core.data?.openOrders ?? []}
+      spot={spot}
+      orders={orders}
     />
   );
   if (!positions.length)

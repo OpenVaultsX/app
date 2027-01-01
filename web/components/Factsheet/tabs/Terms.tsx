@@ -6,10 +6,9 @@ import { useTranslations } from 'next-intl';
 
 import { explorerUrl } from '@/lib/config/network';
 import { factoryConstants as F } from '@/lib/contracts/generated/constants';
-
 import { usePlatformTunables } from '@/lib/hooks/usePlatformTunables';
-
 import { TradingMode } from '@/lib/types/vault';
+
 import {
   formatBps,
   formatPpm,
@@ -19,8 +18,9 @@ import {
   formatUsd,
   shortAddress,
 } from '@/lib/utils/format';
-import { exposureCap } from '@/lib/vaults/discover';
 
+import { withdrawalFeeBps } from '@/lib/vaults/contract';
+import { exposureCap } from '@/lib/vaults/discover';
 import { drawdownStopOff } from '@/lib/vaults/math';
 
 import InfoTip from '@/ui/InfoTip/InfoTip';
@@ -31,10 +31,13 @@ import type { Props } from './props';
 
 const Terms: React.FC<Props> = ({ vault, details, stat }) => {
   const t = useTranslations('Factsheet');
+  // The vault's own rules beside the platform's tunables of its factory.
   const tunables = usePlatformTunables(details.factory ?? undefined);
   const strict = details.state.mode === TradingMode.Strict;
   const cap = stat ? exposureCap(stat) : null;
   const explorer = explorerUrl('address', vault);
+  /** The withdrawal fee to the platform, bps; null when the vault has none (no row). */
+  const withdrawalFee = withdrawalFeeBps(details);
   const row = (k: string, v: React.ReactNode, help?: string, warn?: boolean) => (
     <tr
       key={k}
@@ -86,7 +89,7 @@ const Terms: React.FC<Props> = ({ vault, details, stat }) => {
                 t('terms.tradeFeeHelp', { max: formatBps(Number(F.MAX_PLATFORM_TRADE_FEE_BPS)) }),
               )
             : null}
-          {row(t('terms.close'), formatBps(details.closeFeeBps), t('terms.closeHelp'))}
+          {withdrawalFee !== null ? row(t('terms.close'), formatBps(withdrawalFee), t('terms.closeHelp')) : null}
           {row(
             t('terms.lockup'),
             details.lockupSeconds ? formatDuration(details.lockupSeconds) : t('terms.none'),

@@ -2,14 +2,9 @@
 
 import React from 'react';
 import { useTranslations } from 'next-intl';
-import type { Abi } from 'viem';
-import { useAccount, useReadContract } from 'wagmi';
 
-import { referralRouterAbi, ReferralRouter } from '@/lib/contracts';
 import { referralConstants as R } from '@/lib/contracts/generated/constants';
-import { referralRouter, useReferralTerms } from '@/lib/hooks/useReferrals';
 import { DAY } from '@/lib/math/thresholds';
-import { sameAddress } from '@/lib/utils/address';
 import { formatDuration } from '@/lib/utils/format';
 import Card from '@/ui/Card/Card';
 
@@ -17,6 +12,7 @@ import AdminRow from './AdminRow';
 import OwnerBadge from './OwnerBadge';
 import { inRange, toWhole, type Send } from './admin';
 import styles from './AdminPanel.module.scss';
+import { useReferralTermsCard } from './useReferralTermsCard';
 
 /**
  * ReferralRouter.setReferralTerms: how long a referral binding lasts and how long a referred depositor pays no
@@ -25,23 +21,9 @@ import styles from './AdminPanel.module.scss';
  */
 const ReferralTermsCard: React.FC<{ send: Send; pending: boolean }> = ({ send, pending }) => {
   const t = useTranslations('Admin');
-  const { address: user } = useAccount();
-  const owner = useReadContract({
-    address: referralRouter,
-    abi: ReferralRouter.owner,
-    functionName: 'owner',
-    query: { enabled: Boolean(referralRouter) },
-  });
-  const isOwner = sameAddress(user, owner.data);
-  const terms = useReferralTerms();
-  if (!referralRouter) return null;
+  const { deployed, isOwner, terms, set } = useReferralTermsCard(send);
+  if (!deployed) return null;
 
-  // setReferralTerms takes both values: the current ones with one replaced.
-  const set = (key: 'duration' | 'discount', days: number | null) => {
-    if (days === null || !terms) return null;
-    const next = { ...terms, [key]: days * DAY };
-    return send(referralRouter, referralRouterAbi as Abi, 'setReferralTerms', [next.duration, next.discount]);
-  };
   const row = (key: 'duration' | 'discount', min: number, max: number, placeholder: string) => (
     <AdminRow
       key={key}

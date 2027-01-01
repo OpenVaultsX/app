@@ -1,16 +1,16 @@
 'use client';
 
-import React, { useRef, useState } from 'react';
+import React from 'react';
 import clsx from 'clsx';
 import { useTranslations } from 'next-intl';
 
 import ShareCard from '@/components/ShareCard/ShareCard';
 import { Link } from '@/i18n/routing';
-import { DEFAULT_CARD, newVaultCard, type CardOptions } from '@/lib/share/card';
-import { hasMonth } from '@/lib/vaults/discover';
+import { newVaultCard, type CardOptions } from '@/lib/share/card';
 import Button, { buttonClass } from '@/ui/Button/Button';
 
 import type { StudioProps } from './Studio';
+import { useShareDialog } from './useShareDialog';
 import styles from './Studio.module.scss';
 
 const METRICS: readonly CardOptions['metric'][] = ['month', 'since'];
@@ -21,48 +21,33 @@ const METRICS: readonly CardOptions['metric'][] = ['month', 'since'];
  */
 const ShareDialog: React.FC<StudioProps> = ({ vault, details, stat }) => {
   const t = useTranslations('Studio');
-  const dialog = useRef<HTMLDialogElement>(null);
-  const [open, setOpen] = useState(false);
-  const [options, setOptions] = useState<CardOptions>(DEFAULT_CARD);
-  const [copied, setCopied] = useState(false);
-  // Under 30 days the card says "New": there is no figure to choose, and no drawdown to show.
-  const measured = stat !== undefined && hasMonth(stat);
+  const vm = useShareDialog(vault, stat);
   const toggle = (key: 'drawdown' | 'stake', label: string) => (
     <label>
       <input
         type="checkbox"
-        checked={options[key]}
-        onChange={(event) => setOptions((now) => ({ ...now, [key]: event.target.checked }))}
+        checked={vm.options[key]}
+        onChange={(event) => vm.setShown(key, event.target.checked)}
       />
       {label}
     </label>
   );
-  const copyShowcase = () => {
-    const root = `${window.location.origin}${window.location.pathname.split('/vault/')[0]}`;
-    void navigator.clipboard?.writeText(`${root}/vault/${vault}/welcome`).then(() => {
-      setCopied(true);
-      setTimeout(() => setCopied(false), 1500);
-    });
-  };
 
   return (
     <>
       <Button
         size="small"
-        onClick={() => {
-          setOpen(true);
-          dialog.current?.showModal();
-        }}
+        onClick={vm.show}
       >
         {t('share')}
       </Button>
       <dialog
-        ref={dialog}
+        ref={vm.dialog}
         className={clsx(styles.dialog, styles.shareDialog)}
         aria-label={t('card.title')}
-        onClose={() => setOpen(false)}
+        onClose={vm.closed}
         onClick={(event) => {
-          if (event.target === dialog.current) dialog.current?.close();
+          if (event.target === vm.dialog.current) vm.close();
         }}
       >
         <div className={styles.shareBody}>
@@ -71,18 +56,18 @@ const ShareDialog: React.FC<StudioProps> = ({ vault, details, stat }) => {
             <Button
               size="small"
               theme="secondary"
-              onClick={() => dialog.current?.close()}
+              onClick={vm.close}
             >
               {t('close')}
             </Button>
           </div>
-          {open ? (
+          {vm.open ? (
             <ShareCard
               vault={stat ?? newVaultCard(vault, details, null, null)}
-              options={options}
+              options={vm.options}
             >
               <div className={styles.ctl}>
-                {measured ? (
+                {vm.measured ? (
                   <div className={styles.ctlRow}>
                     <span className={styles.lab}>{t('card.headline')}</span>
                     <span
@@ -94,9 +79,9 @@ const ShareDialog: React.FC<StudioProps> = ({ vault, details, stat }) => {
                         <button
                           key={metric}
                           type="button"
-                          aria-pressed={options.metric === metric}
-                          className={clsx(options.metric === metric && styles.on)}
-                          onClick={() => setOptions((now) => ({ ...now, metric }))}
+                          aria-pressed={vm.options.metric === metric}
+                          className={clsx(vm.options.metric === metric && styles.on)}
+                          onClick={() => vm.setMetric(metric)}
                         >
                           {t(`card.${metric}`)}
                         </button>
@@ -104,7 +89,7 @@ const ShareDialog: React.FC<StudioProps> = ({ vault, details, stat }) => {
                     </span>
                   </div>
                 ) : null}
-                {measured ? toggle('drawdown', t('card.showDrawdown')) : null}
+                {vm.measured ? toggle('drawdown', t('card.showDrawdown')) : null}
                 {toggle('stake', t('card.showStake'))}
               </div>
             </ShareCard>
@@ -119,9 +104,9 @@ const ShareDialog: React.FC<StudioProps> = ({ vault, details, stat }) => {
             <Button
               size="small"
               theme="secondary"
-              onClick={copyShowcase}
+              onClick={vm.copyShowcase}
             >
-              {copied ? t('copied') : t('links.showcase')}
+              {vm.copied ? t('copied') : t('links.showcase')}
             </Button>
           </div>
         </div>

@@ -21,7 +21,7 @@ export type DirectReads = {
   hyperliquidVault(vault: Address): Promise<HyperliquidVault>;
   /** The HyperCore account at an address on the main dex (useCoreAccount's entry without HIP-3 dexes). */
   account(user: Address): Promise<CoreAccountView>;
-  /** The account's latest fills, newest first (useFills' entry: Hyperliquid's userFills). */
+  /** The account's latest fills, newest first (useLiveFills' entry: Hyperliquid's userFills). */
   fills(vault: Address): Promise<Fill[]>;
   /** Funding payments since `fromMs` (info `userFunding`). */
   funding(user: Address, fromMs: number): Promise<FundingRow[]>;

@@ -21,9 +21,6 @@ type Props = {
   deployed: boolean;
 };
 
-const tone = (value: number | null | undefined) =>
-  value === null || value === undefined ? undefined : value >= 0 ? styles.up : styles.down;
-
 /** A row opens its vault; the name is the link for keyboards and screen readers. */
 function useOpen() {
   const router = useRouter();
@@ -32,6 +29,9 @@ function useOpen() {
     router.push(`/vault/${address}`);
   };
 }
+
+const tone = (value: number | null | undefined) =>
+  value === null || value === undefined ? undefined : value >= 0 ? styles.up : styles.down;
 
 /** What shows instead of rows: loading, no factory on this network, or no vault yet. */
 const Empty: React.FC<{ loading: boolean; deployed: boolean; columns: number }> = ({ loading, deployed, columns }) => {

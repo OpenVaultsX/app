@@ -7,7 +7,7 @@ import type { Address } from 'viem';
 import { getInfoClient, getSubscriptionClient } from '@/lib/hyperliquid/clients';
 import { useVaultLists } from '@/lib/hooks/useVaultLists';
 import type { CoreAccountView } from '@/lib/types/core';
-import { accountKeys, ordersView, patchDex, perpsPart, readAccount, spotView } from '@/lib/vaults/sources/account';
+import { accountKeys, ordersView, patchDex, perpsPart, readAccount, spotView } from '@/lib/data/account';
 
 /**
  * The HyperCore account of an address: perp positions and margin on the main dex and on every HIP-3 dex the vault

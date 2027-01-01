@@ -27,6 +27,14 @@ const AdminRow: React.FC<Props> = ({ label, hint, current, edit, canEdit, pendin
   const t = useTranslations('Admin');
   const [value, setValue] = useState('');
   const [invalid, setInvalid] = useState(false);
+  // Invalid input is flagged; a sent call clears the field.
+  const save = async () => {
+    if (!edit) return;
+    const call = edit.save(value.trim());
+    if (call === null) return setInvalid(true);
+    // tx.run resolves to the receipt, or null if the call failed or was declined: keep the input then.
+    if (await call) setValue('');
+  };
 
   return (
     <div className={styles.row}>
@@ -54,12 +62,7 @@ const AdminRow: React.FC<Props> = ({ label, hint, current, edit, canEdit, pendin
             theme="secondary"
             disabled={!canEdit || !value}
             loading={pending}
-            onClick={async () => {
-              const call = edit.save(value.trim());
-              if (call === null) return setInvalid(true);
-              // tx.run resolves to the receipt, or null if the call failed or was declined: keep the input then.
-              if (await call) setValue('');
-            }}
+            onClick={save}
           >
             {t('save')}
           </Button>

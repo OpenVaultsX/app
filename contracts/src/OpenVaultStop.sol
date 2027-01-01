@@ -19,10 +19,8 @@ import {OpenVaultBase} from "./OpenVaultBase.sol";
 
 /// @title OpenVaultStop
 /// @notice The vault's emergency stop, the closes after it, recovery, `reactivate`, `prune`, `approveBuilder` and the
-///         leader's changes to what the NAV counts (perp dexes, spot tokens, HyperCore vaults). OpenVault forwards
-///         these calls here by DELEGATECALL, so they run on the vault's own storage and HyperCore account. (Deposits
-///         and the distribution after a stop run in OpenVaultHolders; the list functions sit here rather than in
-///         OpenVaultOps only for the 24 KB contract size limit.)
+///         leader's changes to what the NAV counts (perp dexes, spot tokens, HyperCore vaults), run on the vault's
+///         storage by DELEGATECALL from OpenVault.
 /// @dev Deployed once and shared by every vault. Kept apart from OpenVault for the 24 KB contract size limit.
 contract OpenVaultStop is OpenVaultBase {
     using SafeERC20 for IERC20;
@@ -30,11 +28,9 @@ contract OpenVaultStop is OpenVaultBase {
     /// @dev Past MAX_ACTIVE anyone's `reactivate` takes back a listed token only if its balance is worth at least this
     ///      share of the NAV (1%).
     uint256 internal constant REACTIVATE_PAST_MAX_BPS = 100;
-    /// @dev The hard maximum of assets the walks read (active perps and tracked tokens) that `reactivate` takes a
-    ///      token to: MAX_ACTIVE and two more. With at most MAX_TRACKED_SPOTS tokens, the worst walk is 24 perps and 8
-    ///      tokens (review 18 R18-1; R18_SpotCapGas measures every walking call of it within 2.5M). A token past it
-    ///      stays off the walks (its gift uncounted) until room is made; it can be sold, and after a stop
-    ///      `sellUntrackedSpot` sells it.
+    /// @dev Most assets the walks read (active perps and tracked tokens) that `reactivate` takes a token to: MAX_ACTIVE
+    ///      and two more, which keeps every walking call within 2.5M gas. A token past it stays uncounted until room is
+    ///      made; after a stop `sellUntrackedSpot` sells it.
     uint256 internal constant MAX_WALKED = 32;
 
     /*//////////////////////////////////////////////////////////////
@@ -61,13 +57,10 @@ contract OpenVaultStop is OpenVaultBase {
         _closeStep(markets);
     }
 
-    /// @dev Whether the drawdown has been seen continuously for PRICE_CONFIRM_DELAY: anyone's sightings (this call)
-    ///      must follow each other within PRICE_CONFIRM_DELAY / 4, otherwise nobody saw the price stay down and the
-    ///      confirmation starts again. Calls that see the price back above the limit `coreCreditBlocks` apart forget
-    ///      the drawdown, so a lift for a moment cannot; with none seen, it reverts. The price read is the entry side
-    ///      (held perps at the side of mark and oracle worth more) against a checkpoint taken at the exit side: a mark
-    ///      pushed down for a block cannot start a sighting, nor one pushed up raise the checkpoint (outside finding
-    ///      #15). A landed deposit is settled first, so a loss cannot make the price count it again (see `prune`).
+    /// @dev Records a drawdown sighting and returns whether it has been seen for PRICE_CONFIRM_DELAY, sightings at
+    ///      most PRICE_CONFIRM_DELAY / 4 apart (else it starts again). Sightings read the entry side against the
+    ///      exit-side checkpoint; a price back above the limit for `coreCreditBlocks` forgets it. Reverts with none
+    ///      seen. A landed deposit is settled first.
     function _drawdownConfirmed() internal returns (bool) {
         Reading memory r = _read();
         _settleAt(r.core);
@@ -92,11 +85,9 @@ contract OpenVaultStop is OpenVaultBase {
         return block.timestamp >= drawdownSeenAt + PRICE_CONFIRM_DELAY;
     }
 
-    /// @dev The head of the withdrawal queue (`id` names any record with shares left; the head decides, it was
-    ///      requested first) waited WITHDRAWAL_GRACE with shares unpaid and cannot be paid now: neither HyperEVM nor
-    ///      free USDC on HyperCore holds what is left of it at this call's exit price (the closing rounds anyone could
-    ///      send for a day did not free what it needs), or that price is nothing (the vault worth nothing at the exit
-    ///      side), so no call pays it. (Paying is open to anyone, so an unclaimed payout is not overdue.)
+    /// @dev Whether the queue's head (`id` names any record with shares left; the head decides) waited WITHDRAWAL_GRACE
+    ///      unpaid and cannot be paid now: free USDC on HyperEVM and HyperCore does not cover what is left of it at
+    ///      this call's exit price, or that price is 0. An unclaimed payout is not overdue.
     function _overdue(uint256 id) internal view returns (bool) {
         if (id >= nextWithdrawalId || payHead >= nextWithdrawalId) return false;
         Withdrawal storage head = withdrawals[payHead];
@@ -225,8 +216,8 @@ contract OpenVaultStop is OpenVaultBase {
                 revert CannotPrune();
             }
             if (_isSpotAsset(asset)) {
-                // USDC on hold is what the vault's resting spot buys lock (perp margin not included; the owner's
-                // fact, see SECURITY_REVIEW H-2): while any rests, a cancel may have failed (W6, W8) and its fill
+                // USDC on hold is what the vault's resting spot buys lock (perp margin not included): while any
+                // rests, a cancel may have failed (W6, W8) and its fill
                 // would land on a token the NAV no longer reads, so no token leaves. The token's own hold (a resting
                 // sell) is refused in `untrackSpot`. Dust (below HyperCore's 10 USD minimum) may stay: anyone can
                 // send a token to the vault's account.

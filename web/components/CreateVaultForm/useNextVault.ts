@@ -1,4 +1,4 @@
-import { getContractAddress, type Address } from 'viem';
+import { getContractAddress } from 'viem';
 import { useTransactionCount } from 'wagmi';
 
 import { chain, deployment } from '@/lib/config/network';
@@ -8,7 +8,7 @@ import { chain, deployment } from '@/lib/config/network';
  * it. It gives the card on the create form the art the vault will have. Someone who creates a vault first takes the
  * address; the page after the creation shows the real one.
  */
-export function useNextVault(): Address | undefined {
+export function useNextVault() {
   const factory = deployment?.factory;
   const nonce = useTransactionCount({
     address: factory,

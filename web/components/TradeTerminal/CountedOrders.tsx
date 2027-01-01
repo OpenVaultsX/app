@@ -26,12 +26,25 @@ const CountedOrders: React.FC<Props> = ({ orders, coinOf, keyActive, onRelease }
   const [now, setNow] = useState(() => Date.now());
   const [busy, setBusy] = useState<string | null>(null);
   const waiting = orders.filter((o) => !o.inBook || o.cancelSent);
+  // The countdowns tick while any order waits.
   useEffect(() => {
     if (!waiting.length) return;
     const id = setInterval(() => setNow(Date.now()), 1_000);
     return () => clearInterval(id);
   }, [waiting.length]);
   if (!waiting.length) return null;
+
+  /** Seconds until the order frees; null while it is not known. */
+  const secondsLeft = (o: CountedOrder) =>
+    o.freesAt === null ? null : Math.max(0, Math.ceil((o.freesAt - now) / 1000));
+  const release = async (o: CountedOrder) => {
+    setBusy(o.cloid);
+    try {
+      await onRelease?.(o);
+    } finally {
+      setBusy(null);
+    }
+  };
 
   return (
     <div
@@ -41,7 +54,7 @@ const CountedOrders: React.FC<Props> = ({ orders, coinOf, keyActive, onRelease }
       <p className={styles.countedHead}>{t('counted.title')}</p>
       <ul>
         {waiting.map((o) => {
-          const left = o.freesAt === null ? null : Math.max(0, Math.ceil((o.freesAt - now) / 1000));
+          const left = secondsLeft(o);
           return (
             <li key={o.cloid}>
               <span>{coinOf(o.asset)}</span>
@@ -59,14 +72,7 @@ const CountedOrders: React.FC<Props> = ({ orders, coinOf, keyActive, onRelease }
                   size="small"
                   theme="secondary"
                   loading={busy === o.cloid}
-                  onClick={async () => {
-                    setBusy(o.cloid);
-                    try {
-                      await onRelease(o);
-                    } finally {
-                      setBusy(null);
-                    }
-                  }}
+                  onClick={() => void release(o)}
                 >
                   {t('counted.release')}
                 </Button>

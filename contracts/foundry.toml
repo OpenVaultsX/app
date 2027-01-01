@@ -9,7 +9,11 @@ evm_version = "cancun"
 optimizer = true
 optimizer_runs = 200
 via_ir = false
-fs_permissions = [{ access = "read-write", path = "./deployments" }, { access = "read", path = "./script/allowlist" }, { access = "read-write", path = "./gas" }, { access = "read-write", path = "./vectors" }]
+# The solc AST of every source, with its text, in out/build-info: web/scripts/contracts reads the declarations, their
+# lines and NatSpec from it (npm run contracts:sync).
+ast = true
+build_info = true
+fs_permissions = [{ access = "read-write", path = "./deployments" }, { access = "read", path = "./script/allowlist" }, { access = "read-write", path = "./gas" }, { access = "read-write", path = "./constants.json" }, { access = "read-write", path = "./vectors" }]
 remappings = [
   "@openzeppelin/contracts/=lib/openzeppelin-contracts/contracts/",
   "@hyper-evm-lib/=lib/hyper-evm-lib/",

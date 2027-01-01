@@ -4,7 +4,7 @@ import React from 'react';
 import { useTranslations } from 'next-intl';
 import type { Address } from 'viem';
 
-import { useSyncReport } from '@/components/SyncStatus/SyncStatus';
+import { useSyncReport } from '@/components/SyncStatus/useSyncStatus';
 import { Link } from '@/i18n/routing';
 import { useFactoryVault } from '@/lib/hooks/useFactoryVault';
 import { settled } from '@/lib/sync/status';
