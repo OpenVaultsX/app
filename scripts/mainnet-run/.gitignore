@@ -1,9 +1,10 @@
-# Written by run.py and local.py; rehearsal.env holds the API keys.
-rehearsal.env
-rehearsal.log
-rehearsal.state.json
-rehearsal.vaults.json
+# The repository is public. Run records and logs hold wallet addresses: they stay on the owner's machine (the
+# Markdown record goes to a private repository through `run.py export PATH`).
+runs/
+*.log
+*.out
+# Written by `run.py local start`.
 local.env
 local.json
-local.*.json
-allowlist.safe.json
+# A test fixture copied from a real run record (tests/fixtures/run-redacted.json is the committed, redacted one).
+tests/fixtures/local-*.json

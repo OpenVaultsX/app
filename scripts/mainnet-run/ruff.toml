@@ -1,0 +1,7 @@
+line-length = 140
+target-version = "py311"
+
+[lint]
+select = ["E", "F", "W", "I", "B", "UP", "N", "SIM"]
+# Long lines are check texts, kept on one line so they can be found in the log; the ABI caches live as long as the run.
+ignore = ["E501", "B019", "UP038", "SIM108"]
