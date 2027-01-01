@@ -63,24 +63,24 @@ What can make it cost more:
 
 ## 3. Setup
 
-| File                                   | What it is                                                                     |
-| -------------------------------------- | ------------------------------------------------------------------------------ |
-| `web/scripts/mainnet-run/rehearsal.py` | the steps, with their checks                                                   |
-| `web/scripts/mainnet-run/keys.mjs`     | what the API keys do; the big-block switch                                     |
-| `web/scripts/mainnet-run/local.py`     | a local chain with a model of HyperCore: the same run without money            |
-| `contracts/test/mainnet-run/`          | the model, and the run as Foundry tests                                        |
-| `web/scripts/mainnet-run/run.py`       | the whole run from one funded wallet: setup, deploy, the steps, the money back |
+| File                               | What it is                                                                     |
+| ---------------------------------- | ------------------------------------------------------------------------------ |
+| `scripts/mainnet-run/rehearsal.py` | the steps, with their checks                                                   |
+| `scripts/mainnet-run/keys.mjs`     | what the API keys do; the big-block switch                                     |
+| `scripts/mainnet-run/local.py`     | a local chain with a model of HyperCore: the same run without money            |
+| `contracts/test/mainnet-run/`      | the model, and the run as Foundry tests                                        |
+| `scripts/mainnet-run/run.py`       | the whole run from one funded wallet: setup, deploy, the steps, the money back |
 
-The run scripts are in `web/scripts/mainnet-run/`. They may move to `scripts/mainnet-run/` at the repository root: use
-whichever of the two exists, and read the paths on this page with that folder.
+The run scripts are in `scripts/mainnet-run/`; until 2027-01-01 they were in `web/scripts/mainnet-run/`. Use whichever
+of the two your checkout has. `keys.mjs` loads its packages from `web/node_modules`.
 
 Needs Foundry, Node and Python 3. Use a separate clone, on the release commit, and run everything in
-`web/scripts/mainnet-run`:
+`scripts/mainnet-run`:
 
 ```sh
 git clone --recurse-submodules https://github.com/OpenVaultsX/app.git openvaults-rehearsal
 cd openvaults-rehearsal && git checkout <release commit> && git submodule update --recursive
-cd web/scripts/mainnet-run
+cd scripts/mainnet-run
 python3 run.py setup             # wallets, keys, settings, npm install, forge build; prints W1
 # send W1 230 USDC and 0.4 HYPE on HyperEVM; USDC is 0xb88339CB7199b77E23DB6E890353E22632Ba630f
 python3 run.py day1              # any time, about 25 minutes
