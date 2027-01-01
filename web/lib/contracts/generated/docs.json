@@ -544,14 +544,14 @@
       },
       {
         "name": "moveUsdc",
-        "line": 332,
+        "line": 333,
         "head": "function moveUsdc(uint64, bool) external",
         "mutability": "nonpayable",
         "access": [
           "not in emergency",
           "after activation"
         ],
-        "notice": "Moves `usd` USDC (6 decimals) between the vault's perp and spot balances on HyperCore (spot orders pay from spot). The leader or, in strict mode, the trading key.",
+        "notice": "Moves `usd` USDC (6 decimals) between the vault's perp and spot balances on HyperCore (spot orders pay from spot). The leader or, in strict mode, the trading key; not while the withdrawal queue needs USDC HyperEVM does not hold (`QueueOwed`: a move ahead of the queue's request in its block would fail it).",
         "details": "",
         "params": [
           {
@@ -569,7 +569,7 @@
       },
       {
         "name": "moveDexUsdc",
-        "line": 339,
+        "line": 340,
         "head": "function moveDexUsdc(uint32, uint64, bool) external",
         "mutability": "nonpayable",
         "access": [
@@ -599,7 +599,7 @@
       },
       {
         "name": "addPerpDex",
-        "line": 347,
+        "line": 348,
         "head": "function addPerpDex(uint32) external",
         "mutability": "nonpayable",
         "access": [
@@ -619,7 +619,7 @@
       },
       {
         "name": "removePerpDex",
-        "line": 352,
+        "line": 353,
         "head": "function removePerpDex(uint32) external",
         "mutability": "nonpayable",
         "access": [
@@ -639,7 +639,7 @@
       },
       {
         "name": "trackSpot",
-        "line": 360,
+        "line": 361,
         "head": "function trackSpot(uint64, uint64) external",
         "mutability": "nonpayable",
         "access": [
@@ -664,7 +664,7 @@
       },
       {
         "name": "untrackSpot",
-        "line": 365,
+        "line": 366,
         "head": "function untrackSpot(uint64) external",
         "mutability": "nonpayable",
         "access": [
@@ -684,7 +684,7 @@
       },
       {
         "name": "trackCoreVault",
-        "line": 370,
+        "line": 371,
         "head": "function trackCoreVault(address) external",
         "mutability": "nonpayable",
         "access": [
@@ -704,7 +704,7 @@
       },
       {
         "name": "untrackCoreVault",
-        "line": 375,
+        "line": 376,
         "head": "function untrackCoreVault(address) external",
         "mutability": "nonpayable",
         "access": [
@@ -724,7 +724,7 @@
       },
       {
         "name": "triggerEmergency",
-        "line": 389,
+        "line": 390,
         "head": "function triggerEmergency(uint256, uint32[] calldata, uint32[] calldata, uint64[] calldata) external",
         "mutability": "nonpayable",
         "access": [
@@ -759,7 +759,7 @@
       },
       {
         "name": "emergencyClose",
-        "line": 399,
+        "line": 400,
         "head": "function emergencyClose(uint32[] calldata) external",
         "mutability": "nonpayable",
         "access": [],
@@ -776,7 +776,7 @@
       },
       {
         "name": "distribute",
-        "line": 410,
+        "line": 411,
         "head": "function distribute(uint256) external returns (uint256)",
         "mutability": "nonpayable",
         "access": [],
@@ -799,7 +799,7 @@
       },
       {
         "name": "sellUntrackedSpot",
-        "line": 419,
+        "line": 420,
         "head": "function sellUntrackedSpot(uint64 token, uint64 spotIndex) external nonReentrant",
         "mutability": "nonpayable",
         "access": [],
@@ -821,7 +821,7 @@
       },
       {
         "name": "revokeAgent",
-        "line": 436,
+        "line": 437,
         "head": "function revokeAgent() external",
         "mutability": "nonpayable",
         "access": [],
@@ -832,7 +832,7 @@
       },
       {
         "name": "emergencyCancel",
-        "line": 441,
+        "line": 442,
         "head": "function emergencyCancel(uint32, uint64) external",
         "mutability": "nonpayable",
         "access": [],
@@ -854,7 +854,7 @@
       },
       {
         "name": "recover",
-        "line": 449,
+        "line": 450,
         "head": "function recover(uint8, bytes calldata) external",
         "mutability": "nonpayable",
         "access": [
@@ -878,7 +878,7 @@
       },
       {
         "name": "netAssets",
-        "line": 460,
+        "line": 461,
         "head": "function netAssets() external view returns (int256)",
         "mutability": "view",
         "access": [],
@@ -895,7 +895,7 @@
       },
       {
         "name": "sharePrice",
-        "line": 466,
+        "line": 467,
         "head": "function sharePrice() external view returns (uint256)",
         "mutability": "view",
         "access": [],
@@ -912,7 +912,7 @@
       },
       {
         "name": "quotePrices",
-        "line": 478,
+        "line": 479,
         "head": "function quotePrices() external view returns (uint256 depositPrice, uint256 withdrawalPrice)",
         "mutability": "view",
         "access": [],
@@ -934,7 +934,7 @@
       },
       {
         "name": "draft",
-        "line": 487,
+        "line": 488,
         "head": "function draft() external view returns (bool)",
         "mutability": "view",
         "access": [],
@@ -951,7 +951,7 @@
       },
       {
         "name": "holderCount",
-        "line": 492,
+        "line": 493,
         "head": "function holderCount() external view returns (uint256)",
         "mutability": "view",
         "access": [],
@@ -968,7 +968,7 @@
       },
       {
         "name": "withdrawal",
-        "line": 497,
+        "line": 498,
         "head": "function withdrawal(uint256 id) external view returns (Withdrawal memory)",
         "mutability": "view",
         "access": [],
@@ -991,7 +991,7 @@
       },
       {
         "name": "lists",
-        "line": 502,
+        "line": 503,
         "head": "function lists() external view returns (uint32[] memory, uint32[] memory, TrackedSpot[] memory, address[] memory)",
         "mutability": "view",
         "access": [],
@@ -1023,7 +1023,7 @@
       },
       {
         "name": "activeMarkets",
-        "line": 507,
+        "line": 508,
         "head": "function activeMarkets(uint32 asset) external view returns (uint32[] memory, AssetState memory)",
         "mutability": "view",
         "access": [],
@@ -1051,7 +1051,7 @@
       },
       {
         "name": "openRound",
-        "line": 514,
+        "line": 515,
         "head": "function openRound() external view returns (uint256 fraction, uint32 perpsWalked, uint32 spotsWalked)",
         "mutability": "view",
         "access": [],
@@ -1078,7 +1078,7 @@
       },
       {
         "name": "state",
-        "line": 518,
+        "line": 519,
         "head": "function state() external view returns (VaultState memory)",
         "mutability": "view",
         "access": [],

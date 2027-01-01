@@ -138,7 +138,8 @@ withdraw(shares, minAssets, markets)
   call); `minAssets` applies when the request is paid whole in this call (Slippage), what waits is paid at the price
   of the moment it is paid (owner decision 2a); no cancellation (1a)
   a closing round when one is due (below; a strict vault's in this call only when its active set fits one call) ·
-  ask Core for the free USDC the queue needs (spot minus holds + withdrawable), once per block
+  ask Core for the free USDC the queue needs (spot minus holds + withdrawable), once per block (the trading key's
+  `moveUsdc` is refused while the queue needs it, R20-1: a move ahead of the request in its block would fail its send)
 paying the queue (_payInOrder, _payRecord)  — every call that prices the vault: deposit, withdraw, processWithdrawal
   the head record: k = min(unpaid, cash / P_out) shares (all of them when their worth fits the cash,
   VaultMath.payableShares) · the performance fee on k at P_out above the owner's entry (perfFeeShares, moved to the

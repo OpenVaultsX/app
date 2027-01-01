@@ -328,7 +328,8 @@ contract OpenVault is OpenVaultBase, IOpenVaultCore {
     }
 
     /// @notice Moves `usd` USDC (6 decimals) between the vault's perp and spot balances on HyperCore (spot orders pay
-    ///         from spot). The leader or, in strict mode, the trading key.
+    ///         from spot). The leader or, in strict mode, the trading key; not while the withdrawal queue needs USDC
+    ///         HyperEVM does not hold (`QueueOwed`: a move ahead of the queue's request in its block would fail it).
     function moveUsdc(uint64, bool) external {
         _delegate(QUEUE);
     }
