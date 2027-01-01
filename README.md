@@ -5,7 +5,7 @@
 [![license](https://img.shields.io/badge/license-busl--1.1-blue?style=flat)](LICENSE)
 [![factory](https://img.shields.io/endpoint?url=https%3A%2F%2Findexer.openvaults.io%2Fv1%2Fstatus%2Ffactory&cacheSeconds=300&style=flat)](https://openvaults.io)
 
-![Create a vault on openvaults.io: trading mode, markets, fee and seed, with the cost and a yearly income estimate](docs/images/create-vault.jpg)
+![openvaults.io: vaults on Hyperliquid held by HyperEVM contracts, with the live vault list](docs/images/landing.jpg)
 
 OpenVaults runs trading vaults on [Hyperliquid](https://hyperliquid.xyz). A vault is a contract on HyperEVM with its
 own HyperCore account: a leader trades it, depositors hold shares, and the contract keeps the accounting. Use it at
@@ -13,6 +13,8 @@ own HyperCore account: a leader trades it, depositors hold shares, and the contr
 [gitbook/](gitbook/README.md).
 
 ## For depositors
+
+![A vault page: its PnL, terms and risk, and the deposit form](docs/images/vault-page.jpg)
 
 - **Deposit.** USDC on HyperEVM, priced at once at the live share price. The first deposit in a vault asks for a free
   permit signature, then the transaction. The platform takes 0.01% of a deposit; the leader's entry fee, 0 to 1%,
@@ -36,6 +38,8 @@ own HyperCore account: a leader trades it, depositors hold shares, and the contr
 
 ## For leaders
 
+![The trading terminal a leader trades the vault from: chart, order book and the vault's positions](docs/images/terminal.jpg)
+
 - **Cost.** 0.0015 HYPE creation fee plus 0.05 HYPE for the vault's HyperCore gas, and a seed of at least 100 USDC
   that stays yours as shares. HyperCore keeps 1 USDC of the seed to open the account.
 - **Fees you set.** Performance fee up to 50%; the platform's 5% share is taken out of it, not added on top. Entry fee
@@ -57,7 +61,6 @@ own HyperCore account: a leader trades it, depositors hold shares, and the contr
 
 ## For referrers
 
-![Referral calculator on openvaults.io: followers, deposits and the leaders a code brings, and what it earns in a year](docs/images/referral-calculator.jpg)
 
 - **Register a code** on the `ReferralRouter`: 3 to 32 characters (letters, digits, dashes), one per address, kept
   for good. Share it as a link with `?ref=CODE`.
