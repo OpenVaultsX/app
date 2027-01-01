@@ -46,6 +46,7 @@ export const react = {
       queued.push({ slot: effectSlot, effect });
     }
   },
+  useLayoutEffect: (effect: Effect, deps?: readonly unknown[]) => react.useEffect(effect, deps),
 };
 
 /** Renders `hook` once with a fresh set of slots; `rerender` renders it again as React would after a state change. */
