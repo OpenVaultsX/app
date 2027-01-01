@@ -24,6 +24,7 @@ import {
 import { SourceHealth } from './health';
 import { INDEXER_HISTORY_STALE_S, INDEXER_STALE_S } from './indexer/client';
 import {
+  activityItem,
   indexerActivity,
   indexerDepositors,
   indexerFills,
@@ -934,5 +935,28 @@ describe('withHlRecord', () => {
     expect(withHlRecord(small, recordFromVault(hlp, NOW))).toBe(small);
     expect(withHlRecord(capped, null)).toBe(capped);
     expect(withHlRecord(capped, recordFromVault(answer(), NOW))).toBe(capped);
+  });
+});
+
+describe('activityItem: a stop and its reason', () => {
+  const stop = (detail: Record<string, unknown>): Activity => ({
+    ...activityRow('EmergencyTriggered', LEADER, '0'),
+    kind: 'emergency',
+    detail,
+  });
+
+  it('reads the reason from the row detail, as a number or a string', () => {
+    expect(activityItem(stop({ reason: 1 }))).toMatchObject({ kind: 'emergency', account: LEADER, reason: 1 });
+    expect(activityItem(stop({ reason: '3' }))?.reason).toBe(3);
+  });
+
+  it('keeps the row with a null reason when the indexer gives none', () => {
+    const row = activityItem(stop({}));
+    expect(row?.kind).toBe('emergency');
+    expect(row?.reason).toBeNull();
+  });
+
+  it('adds no reason to other rows', () => {
+    expect(activityItem(activityRow('Deposited', LEADER, '100000000'))).not.toHaveProperty('reason');
   });
 });

@@ -158,6 +158,8 @@ export type ActivityItem = {
   /** USDC, 6 decimals. */
   amount: bigint;
   txHash: string;
+  /** A stop's `EmergencyTriggered` reason code (lib/vaults/stopReason); null where the source did not give it. */
+  reason?: number | null;
 };
 
 export type Fill = {

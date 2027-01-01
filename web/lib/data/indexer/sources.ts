@@ -2,6 +2,7 @@ import type { Address } from 'viem';
 
 import { depositState } from '@/lib/math/deposits';
 import { avatarSrc } from '@/lib/types/profile';
+import { stopReasonCode } from '@/lib/vaults/stopReason';
 
 import { IndexerError, seconds } from '@/lib/indexer/client';
 import type {
@@ -263,6 +264,8 @@ export function activityItem(a: Activity): ActivityItem | null {
     amount: raw < 0n ? -raw : raw,
     time: Math.floor(a.time.ms / 1000),
     txHash: a.hash,
+    // A stop's reason where the indexer's row carries the event's arguments; absent, the page says only "Stopped".
+    ...(kind === 'emergency' ? { reason: stopReasonCode(a.detail?.reason) } : {}),
   };
 }
 

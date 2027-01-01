@@ -8,6 +8,7 @@ import { chain, factories } from '@/lib/config/network';
 import { openVaultAbi, vaultFactoryAbi } from '@/lib/contracts';
 import { samplePrices } from '@/lib/hooks/vaultSamples';
 import { valueOf } from '@/lib/vaults/math';
+import { stopReasonCode } from '@/lib/vaults/stopReason';
 import type { HistoryPoint } from '@/lib/math/series';
 import type { HolderEvent } from '@/lib/math/depositors';
 import { SHARE_DECIMALS, USDC_DECIMALS } from '@/lib/utils/format';
@@ -73,6 +74,13 @@ export const historyQueryOptions = (client: PublicClient | undefined, vault: Add
   queryFn: () => readHistory(client as PublicClient, vault, samples),
 });
 
+/** The feed's row for an `EmergencyTriggered` event, with the stop's reason code (null if it is not a known one). */
+export const emergencyItem = (
+  base: { time: number; txHash: string },
+  caller: Address,
+  reason: unknown,
+): ActivityItem => ({ ...base, kind: 'emergency', account: caller, amount: 0n, reason: stopReasonCode(reason) });
+
 async function readHistory(client: PublicClient, vault: Address, samples: number): Promise<VaultHistory> {
   const latest = await client.getBlockNumber();
   // The vault's creation, from whichever factory created it (the current platform's is asked first).
@@ -124,7 +132,7 @@ async function readHistory(client: PublicClient, vault: Address, samples: number
         holderEvents.push({ time, kind: 'out', account: event.args.user, usd: usd(event.args.assets) });
         break;
       case 'EmergencyTriggered':
-        activity.push({ ...base, kind: 'emergency', account: event.args.caller, amount: 0n });
+        activity.push(emergencyItem(base, event.args.caller, event.args.reason));
         break;
       case 'Transfer': {
         const { from, to, value } = event.args;
