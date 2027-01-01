@@ -1,27 +1,16 @@
 'use client';
 
-import React, { useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import React from 'react';
 import type { ExchangeClient } from '@nktkas/hyperliquid';
 import { useTranslations } from 'next-intl';
 import type { Address } from 'viem';
 
-import { isTermsDeclined, useTermsAcceptance } from '@/lib/hooks/useTermsAcceptance';
 import type { TraderKey } from '@/lib/hooks/useTraderKey';
-import { useVaultActions } from '@/lib/hooks/useVaultActions';
-import { getInfoClient } from '@/lib/hyperliquid/clients';
-import {
-  agentMoveParams,
-  contractMoveArgs,
-  dexApiName,
-  normalizeUsdcAmount,
-  usdcToken,
-  usdcUnits,
-} from '@/lib/terminal/dexMargin';
 import type { Market } from '@/lib/types/market';
 import { formatUsdValue } from '@/lib/utils/format';
 
 import styles from './TradeTerminal.module.scss';
+import { useDexMargin } from './useDexMargin';
 
 type Balance = { value: number; free: number };
 
@@ -53,56 +42,8 @@ type Props = {
  */
 const DexMargin: React.FC<Props> = ({ vault, market, strict, canMove, traderKey, exchange, dex, main, onMoved }) => {
   const t = useTranslations('DexMargin');
-  const actions = useVaultActions(vault);
-  const { requireAccepted } = useTermsAcceptance();
-  const [amount, setAmount] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const dexName = dexApiName(market) ?? '';
-  const label = market.dex ?? dexName;
-  // USDC's token id ("USDC:0x…") as sendAsset names it, from spotMeta: differs between mainnet and testnet.
-  const token = useQuery({
-    queryKey: ['spot-meta-usdc-token'],
-    enabled: !strict && canMove,
-    staleTime: Infinity,
-    queryFn: async () => usdcToken((await getInfoClient().spotMeta()).tokens),
-  });
-
-  const hasRoute = strict ? Boolean(traderKey) : Boolean(exchange);
-
-  const move = (toDex: boolean) => async () => {
-    const normalized = normalizeUsdcAmount(amount);
-    const units = usdcUnits(normalized);
-    if (normalized === null || units === null) {
-      setError(t('badAmount'));
-      return;
-    }
-    setBusy(true);
-    setError(null);
-    try {
-      if (strict) {
-        const args = contractMoveArgs(market, units, toDex);
-        if (traderKey?.active) await traderKey.send('moveDexUsdc', args);
-        else {
-          await requireAccepted();
-          if (!(await actions.moveDexUsdc(...args))) throw new Error(actions.lastError() ?? t('badAmount'));
-        }
-      } else {
-        if (!exchange) return;
-        if (!token.data) throw new Error(t('noToken'));
-        await requireAccepted();
-        await exchange.agentSendAsset(
-          agentMoveParams({ vault, dex: dexName, toDex, amount: normalized, token: token.data }),
-        );
-      }
-      setAmount('');
-      await onMoved();
-    } catch (e) {
-      if (!isTermsDeclined(e)) setError(e instanceof Error ? e.message : String(e));
-    } finally {
-      setBusy(false);
-    }
-  };
+  const vm = useDexMargin({ vault, market, strict, canMove, traderKey, exchange, onMoved });
+  const { label, busy } = vm;
 
   return (
     <div className={styles.dexMargin}>
@@ -117,7 +58,7 @@ const DexMargin: React.FC<Props> = ({ vault, market, strict, canMove, traderKey,
           : t('unknownDex', { dex: label, main: main ? formatUsdValue(main.free) : '—' })}
       </p>
       {canMove ? (
-        hasRoute ? (
+        vm.hasRoute ? (
           <>
             <div className={styles.dexRow}>
               <input
@@ -125,21 +66,21 @@ const DexMargin: React.FC<Props> = ({ vault, market, strict, canMove, traderKey,
                 inputMode="decimal"
                 placeholder={t('amount')}
                 aria-label={t('amount')}
-                value={amount}
+                value={vm.amount}
                 disabled={busy}
-                onChange={(event) => setAmount(event.target.value)}
+                onChange={(event) => vm.setAmount(event.target.value)}
               />
               <button
                 type="button"
                 disabled={busy}
-                onClick={move(true)}
+                onClick={vm.toDex}
               >
                 {busy ? t('moving') : t('toDex', { dex: label })}
               </button>
               <button
                 type="button"
                 disabled={busy}
-                onClick={move(false)}
+                onClick={vm.back}
               >
                 {t('back')}
               </button>
@@ -148,7 +89,7 @@ const DexMargin: React.FC<Props> = ({ vault, market, strict, canMove, traderKey,
           </>
         ) : null
       ) : null}
-      {error ? <p className={styles.dexError}>{error}</p> : null}
+      {vm.error ? <p className={styles.dexError}>{vm.error}</p> : null}
     </div>
   );
 };
