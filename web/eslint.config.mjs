@@ -26,8 +26,9 @@ const eslintConfig = [
     },
   },
   {
-    // lib/math is imported by the indexer (its own repository) by relative path: pure TypeScript only, no framework,
-    // no `@/` alias, no environment (lib/math/purity.test.ts checks the same).
+    // lib/math is imported by the indexer (its own repository) by relative path, and Node's type stripping resolves no
+    // aliases and no extensionless paths: relative .ts imports only (upwards only to the generated contract
+    // constants), no packages, no `@/` alias, no environment.
     files: ['lib/math/**/*.ts'],
     ignores: ['lib/math/**/*.test.ts'],
     rules: {
@@ -35,14 +36,23 @@ const eslintConfig = [
         'error',
         {
           patterns: [
-            { group: ['react', 'react/*', 'react-dom', 'react-dom/*'], message: 'lib/math has no React' },
-            { group: ['next', 'next/*', 'next-intl', 'next-intl/*'], message: 'lib/math has no Next' },
-            { group: ['wagmi', 'wagmi/*', '@tanstack/*'], message: 'lib/math has no wagmi or react-query' },
             {
-              group: ['@/*'],
-              message: 'lib/math uses relative imports with the .ts extension (the indexer imports it)',
+              regex: '^(?!\\.\\.?/)',
+              message: 'lib/math imports no packages and no `@/` alias (the indexer imports it by path)',
+            },
+            { regex: '^\\.\\.?/.*(?<!\\.ts)$', message: 'lib/math imports relative files with their .ts extension' },
+            {
+              regex: '^\\.\\./(?!contracts/generated/)',
+              message: 'lib/math reaches outside itself only for lib/contracts/generated',
             },
           ],
+        },
+      ],
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector: "MemberExpression[object.name='process'][property.name='env']",
+          message: 'lib/math reads no environment',
         },
       ],
     },
