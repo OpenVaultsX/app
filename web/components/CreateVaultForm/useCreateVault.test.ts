@@ -339,6 +339,8 @@ describe('a public vault with a long list', () => {
     await create({ ...values(TradingMode.Strict), markets }, steps);
     expect(calls()).toEqual(['approve', 'createVault']);
     expect(paramsOf(sent[1].data).markets).toEqual(plan.create);
+    // The site creates vaults with no close fee.
+    expect(paramsOf(sent[1].data).closeFeeBps).toBe(0);
     expect(loadDraft(ME, VAULT)).toEqual({ vault: VAULT, name: 'Desk', markets, batches: plan.batches });
     expect(making()).toMatchObject({
       vault: VAULT,

@@ -73,7 +73,16 @@ const TermsTable: React.FC<{ address: Address }> = ({ address }) => {
           },
         ]
       : []),
-    { label: t('terms.rows.closeFee'), value: formatBps(details.closeFeeBps), note: t('terms.rows.closeFeeNote') },
+    // Only a vault created with one (earlier ones, or a direct call): the site creates vaults with none.
+    ...(details.closeFeeBps > 0
+      ? [
+          {
+            label: t('terms.rows.closeFee'),
+            value: formatBps(details.closeFeeBps),
+            note: t('terms.rows.closeFeeNote'),
+          },
+        ]
+      : []),
     {
       label: t('terms.rows.leaderShare'),
       value: t('terms.rows.leaderShareValue', { pct: formatBps(details.minLeaderShareBps) }),

@@ -86,7 +86,8 @@ const Terms: React.FC<Props> = ({ vault, details, stat }) => {
                 t('terms.tradeFeeHelp', { max: formatBps(Number(F.MAX_PLATFORM_TRADE_FEE_BPS)) }),
               )
             : null}
-          {row(t('terms.close'), formatBps(details.closeFeeBps), t('terms.closeHelp'))}
+          {/* Only a vault created with one (earlier ones, or a direct call): the site creates vaults with none. */}
+          {details.closeFeeBps > 0 ? row(t('terms.close'), formatBps(details.closeFeeBps), t('terms.closeHelp')) : null}
           {row(
             t('terms.lockup'),
             details.lockupSeconds ? formatDuration(details.lockupSeconds) : t('terms.none'),

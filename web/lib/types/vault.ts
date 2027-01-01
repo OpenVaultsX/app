@@ -55,7 +55,6 @@ export const createVaultSchema = z
     seedUsdc: z.number().min(MIN_SEED_USDC),
     performanceFeePct: z.number().min(0).max(pct(factoryConstants.MAX_PERFORMANCE_FEE_BPS)),
     entryFeePct: z.number().min(0).max(pct(factoryConstants.MAX_ENTRY_FEE_BPS)),
-    closeFeePct: z.number().min(0).max(pct(factoryConstants.MAX_CLOSE_FEE_BPS)),
     minLeaderSharePct: z.number().min(0).max(pct(factoryConstants.MAX_MIN_LEADER_SHARE_BPS)),
     maxDrawdownPct: z.number().min(DRAWDOWN_MIN_PCT).max(100),
     priceBandPct: z.number().min(0).max(pct(factoryConstants.MAX_PRICE_BAND_BPS)),
@@ -139,7 +138,8 @@ export function toVaultParams(values: CreateVaultFormValues): VaultParamsArg {
     mode: values.mode,
     performanceFeeBps: pctToBps(values.performanceFeePct),
     entryFeeBps: pctToBps(values.entryFeePct),
-    closeFeeBps: pctToBps(values.closeFeePct),
+    // The site creates vaults with no close fee; the contract still takes one from a direct call.
+    closeFeeBps: 0,
     minLeaderShareBps: pctToBps(values.minLeaderSharePct),
     maxDrawdownBps: pctToBps(values.maxDrawdownPct),
     priceBandBps: pctToBps(values.priceBandPct),

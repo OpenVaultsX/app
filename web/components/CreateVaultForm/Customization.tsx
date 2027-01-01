@@ -75,9 +75,6 @@ const Customization: React.FC<Props> = ({ draft, set, limit, text, state, year, 
     entryFeePct: draft.entryFeePct
       ? t('terms.entryFeePct.on', { fee: of1000(draft.entryFeePct) })
       : t('terms.entryFeePct.off'),
-    closeFeePct: draft.closeFeePct
-      ? t('terms.closeFeePct.on', { fee: of1000(draft.closeFeePct) })
-      : t('terms.closeFeePct.off'),
   };
 
   /** Where each term's slider stands and what it sets. The lock-up moves through its stops (an hour to a week), the

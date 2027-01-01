@@ -262,8 +262,12 @@ const WithdrawSide: React.FC<Props> = ({ vault, details, position, user, price, 
               <dd>−{formatUsd(quote.performanceFee)}</dd>
             </>
           ) : null}
-          <dt title={t('wd.closeHint', { close: formatBps(details.closeFeeBps) })}>{t('wd.closeFee')}</dt>
-          <dd>{wanted > 0n ? `−${formatUsd(closeFee)}` : '—'}</dd>
+          {details.closeFeeBps > 0 ? (
+            <>
+              <dt title={t('wd.closeHint', { close: formatBps(details.closeFeeBps) })}>{t('wd.closeFee')}</dt>
+              <dd>{wanted > 0n ? `−${formatUsd(closeFee)}` : '—'}</dd>
+            </>
+          ) : null}
         </dl>
       </div>
       <Button

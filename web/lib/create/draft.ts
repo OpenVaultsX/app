@@ -36,9 +36,8 @@ export const EMPTY_DRAFT: CreateDraft = {
   // platform's fees on the vault.
   referralCode: '',
   lockupHours: 0,
-  // Nothing is charged on the way in or out unless the leader chooses to.
+  // Nothing is charged on the way in unless the leader chooses to; the site creates vaults with no close fee.
   entryFeePct: 0,
-  closeFeePct: 0,
   // Raised to the platform's floor (VaultFactory.limits().minLeaderShareBps) once it is read.
   minLeaderSharePct: 0,
   liquidityBufferPct: 0,
@@ -181,7 +180,6 @@ export const TERMS = {
   minLeaderSharePct: { step: 1, marks: [0, 10, 25, 50] },
   liquidityBufferPct: { step: 1, marks: [0, 5, 10, 20] },
   entryFeePct: { step: 0.05, marks: [0, 0.25, 0.5, 1] },
-  closeFeePct: { step: 0.05, marks: [0, 0.25, 0.5, 1] },
   // On the lock-up's own scale (LOCKUP_STOPS): one step per stop, not per hour.
   lockupHours: { step: 1, marks: [0, 1, 6, 24, 168] },
 } as const;

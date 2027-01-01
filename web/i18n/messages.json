@@ -205,7 +205,7 @@
       },
       "terms": {
         "title": "Customization",
-        "about": "Minimum share, cash, lock-up, entry and close fees, and how they change your income.",
+        "about": "Minimum share, cash, lock-up, entry fee, and how they change your income.",
         "glimpse": "Your income by minimum share",
         "usual": "all at usual values",
         "changed": "{count} changed",
@@ -228,11 +228,6 @@
           "off": "A charge on deposits that stays in the vault for those already in.",
           "on": "Of a $1,000 deposit {fee} stays in the vault for those already in, you included."
         },
-        "closeFeePct": {
-          "title": "Close fee",
-          "off": "A fee on each withdrawal payment, on its part of the vault’s positions. It goes to the platform.",
-          "on": "On a withdrawal payment whose part of the positions is $1,000, {fee} goes to the platform."
-        },
         "lockupHours": {
           "title": "Lock-up",
           "off": "Depositors can leave any time.",
@@ -244,9 +239,7 @@
           "cash": "{share} kept in cash",
           "noCash": "nothing kept in cash",
           "entry": "{fee} entry fee",
-          "noEntry": "no entry fee",
-          "close": "{fee} close fee",
-          "noClose": "no close fee"
+          "noEntry": "no entry fee"
         }
       },
       "income": {
@@ -2546,7 +2539,9 @@
         "young": "The vault is {days, plural, one {# day} other {# days}} old: this is its whole life.",
         "minShare": "Committed to keep at least {share}",
         "fees": "Entry {entry}, close {close}",
-        "feesPlatform": "Entry {entry}, close {close}, platform {platform}"
+        "feesPlatform": "Entry {entry}, close {close}, platform {platform}",
+        "feesNoClose": "Entry {entry}",
+        "feesPlatformNoClose": "Entry {entry}, platform {platform}"
       },
       "byline": {
         "leader": "Text written by the vault's leader",

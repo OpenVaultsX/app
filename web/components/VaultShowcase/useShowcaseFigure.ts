@@ -56,11 +56,21 @@ export function useShowcaseFigure(details: VaultContract, numbers: ShowcaseNumbe
       case 'fees':
         return {
           value: t('value.performance', { fee: formatBps(details.performanceFeeBps) }),
-          note: t(details.platformEntryFeePpm > 0 ? 'note.feesPlatform' : 'note.fees', {
-            entry: formatBps(details.entryFeeBps),
-            close: formatBps(details.closeFeeBps),
-            platform: formatPpm(details.platformEntryFeePpm),
-          }),
+          // A close fee only where the vault has one (the site creates vaults with none).
+          note: t(
+            details.closeFeeBps > 0
+              ? details.platformEntryFeePpm > 0
+                ? 'note.feesPlatform'
+                : 'note.fees'
+              : details.platformEntryFeePpm > 0
+                ? 'note.feesPlatformNoClose'
+                : 'note.feesNoClose',
+            {
+              entry: formatBps(details.entryFeeBps),
+              close: formatBps(details.closeFeeBps),
+              platform: formatPpm(details.platformEntryFeePpm),
+            },
+          ),
         };
       case 'lockup':
         return {

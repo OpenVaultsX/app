@@ -89,6 +89,5 @@ it('falls back to the factory’s hard caps before its limits are read', () => {
   const limit = readLimits(undefined);
   expect(limit.performance).toBe(Number(factoryConstants.MAX_PERFORMANCE_FEE_BPS) / 100);
   expect(limit.entry).toBe(Number(factoryConstants.MAX_ENTRY_FEE_BPS) / 100);
-  expect(limit.close).toBe(Number(factoryConstants.MAX_CLOSE_FEE_BPS) / 100);
   expect(limit.band).toBe(Number(factoryConstants.MAX_PRICE_BAND_BPS) / 100);
 });
