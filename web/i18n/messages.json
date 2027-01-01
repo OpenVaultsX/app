@@ -1377,6 +1377,12 @@
       "distribute": "Distribute",
       "fundsComing": "This call asked Hyperliquid for the vault's USDC and paid nobody yet. The USDC lands within a few seconds: press Distribute again."
     },
+    "StopReason": {
+      "leader": "Retired by the leader",
+      "drawdown": "Stopped: drawdown limit",
+      "overdue": "Stopped: withdrawal overdue",
+      "keyMisuse": "Stopped: trading key misuse"
+    },
     "Funding": {
       "open": "Add funds to HyperEVM",
       "openLink": "Add from any chain",
@@ -3576,14 +3582,14 @@
         "minShareNote": "Deposits that would push you below it are refused; withdrawals stop at it."
       },
       "stop": {
-        "title": "Stop the vault",
-        "body": "Closes every position. Then distribute pays every holder the same amount per share, you included. A stop cannot be undone.",
-        "open": "Stop {name}",
-        "confirmTitle": "Stop {name}?",
-        "confirmBody": "Every position is closed and nothing can be traded or deposited again. Holders are paid out per share by distribute.",
+        "title": "Retire the vault",
+        "body": "Use this to leave the vault. Deposits close, every position is closed, and distribute pays every holder the same amount per share, you included. It cannot be undone.",
+        "open": "Retire {name}",
+        "confirmTitle": "Retire {name}?",
+        "confirmBody": "Deposits close. Every open position is closed with reduce-only orders inside the emergency price band. Every holder, you included, is paid the same amount per share. This cannot be undone.",
         "typeName": "Type {name} to confirm",
         "keep": "Keep it running",
-        "confirm": "Stop the vault"
+        "confirm": "Retire the vault"
       },
       "trade": {
         "limits": "Limits on every order",

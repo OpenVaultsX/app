@@ -12,6 +12,7 @@ import { fillsToTradeRows, useActivity, useFills, useTrades } from '@/lib/data';
 
 import { formatDay, formatUsd, shortAddress } from '@/lib/utils/format';
 import { kindOfMode } from '@/lib/vaults/kinds';
+import { stopReasonKey } from '@/lib/vaults/stopReason';
 
 import Button from '@/ui/Button/Button';
 import EmptyState from '@/ui/EmptyState/EmptyState';
@@ -22,6 +23,7 @@ import type { Props } from './props';
 
 const Activity: React.FC<Props> = ({ vault, details, user }) => {
   const t = useTranslations('Factsheet');
+  const tr = useTranslations('StopReason');
   // The account's fills and the vault's own events through the data-source protocol (lib/data): every fill the
   // indexer's node saw and the full event history where it answers, page by page; else the API's latest fills and the
   // event log the page read.
@@ -34,6 +36,11 @@ const Activity: React.FC<Props> = ({ vault, details, user }) => {
   const fills = useFills(viaIndexer ? undefined : vault, 10);
   const recent = fills.rows;
   const flows = feed.rows.filter((a) => a.kind !== 'paid');
+  // A stop says why where its source gave the reason ("Retired by the leader"), else "stopped the vault".
+  const flowLabel = (a: (typeof flows)[number]) => {
+    const reason = a.kind === 'emergency' ? stopReasonKey(a.reason) : null;
+    return reason ? tr(reason) : t(`act.kind.${a.kind}`);
+  };
   return (
     <>
       {viaIndexer ? (
@@ -96,7 +103,7 @@ const Activity: React.FC<Props> = ({ vault, details, user }) => {
             <li key={`${a.txHash}-${a.kind}-${a.account}`}>
               <i className={a.kind === 'withdrawal' ? styles.out : undefined} />
               <span>
-                <span className={styles.mono}>{shortAddress(a.account)}</span> {t(`act.kind.${a.kind}`)}{' '}
+                <span className={styles.mono}>{shortAddress(a.account)}</span> {flowLabel(a)}{' '}
                 <b className={styles.num}>{a.kind === 'emergency' ? '' : formatUsd(a.amount)}</b>
               </span>
               <time>{formatDay(a.time)}</time>

@@ -11,10 +11,12 @@ import { useCoreAccount } from '@/lib/hooks/useCoreAccount';
 import { useMarkets } from '@/lib/hooks/useMarkets';
 import { useNow } from '@/lib/hooks/useNow';
 import { useOpenMarkets } from '@/lib/hooks/useOpenMarkets';
+import { useStopReason } from '@/lib/hooks/useStopReason';
 import { useVaultActions } from '@/lib/hooks/useVaultActions';
 import { txFlow } from '@/lib/txStatus';
 import { formatUsd } from '@/lib/utils/format';
 import { DISTRIBUTE_BATCH, emergencyBandBps, EMERGENCY_STEP_S, MIN_ROUND_USDC } from '@/lib/vaults/math';
+import { stopReasonKey } from '@/lib/vaults/stopReason';
 import Button from '@/ui/Button/Button';
 import Confirm from '@/ui/Confirm/Confirm';
 
@@ -28,6 +30,9 @@ import styles from './EmergencyPanel.module.scss';
  */
 const EmergencyPanel: React.FC<{ vault: Address }> = ({ vault }) => {
   const t = useTranslations('Emergency');
+  const tr = useTranslations('StopReason');
+  // The panel shows only on a stopped vault; why it stopped names the badge ("Stopped" until the chain answers).
+  const reason = stopReasonKey(useStopReason(vault));
   const actions = useVaultActions(vault);
   const account = useCoreAccount(vault);
   const markets = useMarkets();
@@ -98,7 +103,7 @@ const EmergencyPanel: React.FC<{ vault: Address }> = ({ vault }) => {
   return (
     <section className={styles.panel}>
       <div className={styles.head}>
-        <span className={styles.badge}>{t('badge')}</span>
+        <span className={styles.badge}>{reason ? tr(reason) : t('badge')}</span>
         <h2>{t('title')}</h2>
       </div>
       <div className={styles.columns}>
