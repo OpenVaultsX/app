@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
+import clsx from 'clsx';
 import { useTranslations } from 'next-intl';
 import { formatEther } from 'viem';
 import { useAccount } from 'wagmi';
@@ -43,9 +44,9 @@ const amountOf = (row: ReferralCredit) =>
       : formatShares(row.amount);
 
 /**
- * Referral codes (ReferralRouter). First one's own: the code and its link to copy, or the field to register one, with
- * what it has earned and the claim beside it and one's own referrer in a line; then what a code brings, worked out
- * live (EarningsCalculator); last, what each vault credited. Vault shares paid at withdrawals are redeemed on the
+ * Referral codes (ReferralRouter). One's own at the left: the code and its link to copy, or the field to register one,
+ * with what it has earned and the claim and one's own referrer in a line; what a code brings, worked out live
+ * (EarningsCalculator), at the right (under it on a narrow screen); last, full width, what each vault credited. Vault shares paid at withdrawals are redeemed on the
  * vault's page, as any holder's.
  */
 const Referrals: React.FC = () => {
@@ -111,7 +112,7 @@ const Referrals: React.FC = () => {
       <Card
         variant="block"
         title={t('own.title')}
-        className={styles.card}
+        className={clsx(styles.card, styles.ownCard)}
         actions={
           address && account.ready ? (
             <span className={styles.referrer}>
@@ -253,7 +254,7 @@ const Referrals: React.FC = () => {
         <Card
           variant="block"
           title={t('credits.title')}
-          className={styles.card}
+          className={clsx(styles.card, styles.wide)}
         >
           <div className={styles.tw}>
             {credits.isLoading ? (
