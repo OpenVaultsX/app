@@ -1,19 +1,17 @@
 'use client';
 
-import React, { useRef, useState } from 'react';
+import React from 'react';
 import clsx from 'clsx';
 import { useTranslations } from 'next-intl';
 
-import { closeQuote, closeSizeAtPct } from '@/components/OrderForm/orderMath';
-import { isTermsDeclined } from '@/lib/hooks/useTermsAcceptance';
-import { displayPrice, formatPrice, formatSize } from '@/lib/hyperliquid/precision';
+import { displayPrice, formatSize } from '@/lib/hyperliquid/precision';
 import type { CorePositionView } from '@/lib/types/core';
 import type { Market, SizeUnit } from '@/lib/types/market';
 import { formatPrice as showPrice, formatSignedUsd, formatUsdValue } from '@/lib/utils/format';
-import { BPS } from '@/lib/vaults/math';
 
 import SizeSlider from './SizeSlider';
 import styles from './PositionDialogs.module.scss';
+import { useClosePositionDialog } from './useClosePositionDialog';
 
 /** What the dialog asks the terminal to send: a reduce-only order against the position. */
 export type CloseOrder = {
@@ -54,77 +52,23 @@ const ClosePositionDialog: React.FC<Props> = ({
   trigger,
 }) => {
   const t = useTranslations('Terminal');
-  const dialog = useRef<HTMLDialogElement>(null);
-  const [type, setType] = useState<CloseOrder['type']>(initialType);
-  const [price, setPrice] = useState('');
-  const [size, setSize] = useState('');
-  const [unit, setUnit] = useState<SizeUnit>('usd');
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  const coin = market.label.split(/[-/]/)[0];
-  const whole = Math.abs(position.size);
-  const isLong = position.size > 0;
-  const q = closeQuote({ position, market, mid, type, price, size, unit, strict, priceBandBps });
-  const band = priceBandBps / Number(BPS);
-  const pctRound = Math.round(q.pct);
-  const canConfirm = q.canSend && !busy;
-
-  const open = () => {
-    setType(initialType);
-    setPrice(q.reference > 0 ? formatPrice(q.reference, market.szDecimals, market.kind) : '');
-    if (q.pricing > 0) {
-      setUnit('usd');
-      setSize(String(Math.round(whole * q.pricing * 100) / 100));
-    } else {
-      setUnit('coin');
-      setSize(formatSize(whole, market.szDecimals));
-    }
-    setError(null);
-    dialog.current?.showModal();
-  };
-  const setPct = (value: number) => {
-    const next = closeSizeAtPct(position.size, value, market.szDecimals);
-    setSize(unit === 'usd' ? String(Math.round(Number(next) * q.pricing * 100) / 100) : next);
-  };
-  const switchUnit = (next: SizeUnit) => {
-    if (next === unit) return;
-    if (q.closing > 0 && q.pricing > 0) {
-      setSize(next === 'usd' ? String(Math.round(q.closing * q.pricing * 100) / 100) : q.sizeText);
-    }
-    setUnit(next);
-  };
-  const confirm = async () => {
-    if (!canConfirm) return;
-    setBusy(true);
-    setError(null);
-    try {
-      await onConfirm({ type, price: q.sentPrice, size: q.sizeText });
-      dialog.current?.close();
-    } catch (cause) {
-      if (isTermsDeclined(cause)) return dialog.current?.close();
-      setError(cause instanceof Error ? cause.message : t('closeFailed'));
-    } finally {
-      setBusy(false);
-    }
-  };
+  const vm = useClosePositionDialog({ position, market, mid, initialType, strict, priceBandBps, onConfirm });
+  const { coin, whole, isLong, q, band, pctRound, type, busy } = vm;
 
   return (
     <>
-      {trigger(open)}
+      {trigger(vm.open)}
       <dialog
-        ref={dialog}
+        ref={vm.dialog}
         className={styles.dialog}
-        onClick={(event) => {
-          if (event.target === dialog.current) dialog.current?.close();
-        }}
+        onClick={(event) => vm.backdropClick(event.target)}
       >
         <div className={styles.panel}>
           <button
             type="button"
             className={styles.close}
             aria-label={t('closeDialog')}
-            onClick={() => dialog.current?.close()}
+            onClick={vm.close}
           >
             ×
           </button>
@@ -160,7 +104,7 @@ const ClosePositionDialog: React.FC<Props> = ({
             <span>{t('limitClose.type')}</span>
             <select
               value={type}
-              onChange={(event) => setType(event.target.value as CloseOrder['type'])}
+              onChange={(event) => vm.setType(event.target.value as CloseOrder['type'])}
             >
               <option value="limit">{t('closeLimit')}</option>
               <option value="market">{t('closeMarket')}</option>
@@ -173,15 +117,15 @@ const ClosePositionDialog: React.FC<Props> = ({
               <input
                 type="number"
                 inputMode="decimal"
-                value={price}
+                value={vm.price}
                 placeholder="0"
-                onChange={(event) => setPrice(event.target.value)}
+                onChange={(event) => vm.setPrice(event.target.value)}
               />
               {q.reference > 0 ? (
                 <button
                   type="button"
                   className={styles.action}
-                  onClick={() => setPrice(formatPrice(q.reference, market.szDecimals, market.kind))}
+                  onClick={vm.fillMid}
                 >
                   {t('mid')}
                 </button>
@@ -194,14 +138,14 @@ const ClosePositionDialog: React.FC<Props> = ({
             <input
               type="number"
               inputMode="decimal"
-              value={size}
+              value={vm.size}
               placeholder="0"
-              onChange={(event) => setSize(event.target.value)}
+              onChange={(event) => vm.setSize(event.target.value)}
             />
             <select
-              value={unit}
+              value={vm.unit}
               aria-label={t('sizeUnit')}
-              onChange={(event) => switchUnit(event.target.value as SizeUnit)}
+              onChange={(event) => vm.switchUnit(event.target.value as SizeUnit)}
             >
               <option value="coin">{coin}</option>
               <option value="usd">USDC</option>
@@ -209,7 +153,7 @@ const ClosePositionDialog: React.FC<Props> = ({
           </label>
           <SizeSlider
             pct={q.pct}
-            onPct={setPct}
+            onPct={vm.setPct}
             label={t('limitClose.share')}
           />
 
@@ -241,15 +185,15 @@ const ClosePositionDialog: React.FC<Props> = ({
               type="button"
               className={styles.cancel}
               disabled={busy}
-              onClick={() => dialog.current?.close()}
+              onClick={vm.close}
             >
               {t('cancel')}
             </button>
             <button
               type="button"
               className={clsx(styles.confirm, type === 'market' && styles.danger)}
-              disabled={!canConfirm}
-              onClick={() => void confirm()}
+              disabled={!vm.canConfirm}
+              onClick={vm.confirm}
             >
               {busy
                 ? t('closing')
@@ -258,7 +202,7 @@ const ClosePositionDialog: React.FC<Props> = ({
                   : t('limitClose.confirm', { pct: pctRound })}
             </button>
           </div>
-          {error ? <p className={styles.error}>{error}</p> : null}
+          {vm.error ? <p className={styles.error}>{vm.error}</p> : null}
         </div>
       </dialog>
     </>
