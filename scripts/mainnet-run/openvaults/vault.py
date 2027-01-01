@@ -108,6 +108,10 @@ class Vault(Contract):
     def stopped(self) -> bool:
         return bool(self._get("emergency"))
 
+    def draft(self) -> bool:
+        """`draft()`: a public vault its leader has not started; it may list more markets and takes no deposit."""
+        return bool(self._get("draft"))
+
     def price_band_bps(self) -> int:
         return self._get("priceBandBps")
 
@@ -408,6 +412,23 @@ class Vault(Contract):
     def activate(self, by: Account) -> Receipt:
         return self._send(by, "activate")
 
+    def list_markets(self, by: Account, markets: Sequence[Market]) -> Receipt:
+        """`listMarkets(markets)`: the leader appends markets to a draft's list."""
+        return self._send(by, "listMarkets", json.dumps([m.asset for m in markets]))
+
+    def list_markets_refusal(self, by: Account, markets: Sequence[Market]) -> str:
+        return self.refusal(by, "listMarkets", json.dumps([m.asset for m in markets]))
+
+    def start(self, by: Account) -> Receipt:
+        """`start()`: the leader fixes the list and activates the draft."""
+        return self._send(by, "start")
+
+    def prune(self, by: Account, market: Market) -> Receipt:
+        return self._send(by, "prune", market.asset)
+
+    def prune_refusal(self, by: Account, market: Market) -> str:
+        return self.refusal(by, "prune", market.asset)
+
     def deposit(self, by: Account, amount: int, code: str | None = None) -> Receipt:
         """Approves and deposits `amount` USDC; with a referral code key the depositor binds to it. The share price is
         guarded at 1% above the live one."""
@@ -506,6 +527,10 @@ class Vault(Contract):
 
     def move_to_dex(self, by: Account, dex: int, usdc: int, to_dex: bool = True) -> Receipt:
         return self._send(by, "moveDexUsdc", dex, usdc, str(to_dex).lower())
+
+    def emergency_reasons(self, receipt: Receipt) -> list[int]:
+        """The `EmergencyTriggered` reasons of a receipt (1 the leader, 2 the drawdown, 3 the overdue queue)."""
+        return [e["reason"] for e in self._events(receipt, "EmergencyTriggered")]
 
     def stop(self, by: Account, cancel: Mapping[Market, int]) -> Receipt:
         """`triggerEmergency` by the leader, cancelling the resting orders given (market: HyperCore order id)."""

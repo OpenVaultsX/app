@@ -3,10 +3,11 @@ as pure functions of the state a call read. `checks.py` reads that state from th
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+import collections
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
 
-from .model import FRACTION_ONE, MIN_ORDER_USD, ROUND_BUFFER_BPS, Market, Payment, Quote, Withdrawal
+from .model import FRACTION_ONE, MIN_ORDER_USD, ROUND_BUFFER_BPS, Market, MarketKind, Payment, Quote, Withdrawal
 from .units import BPS, PRICE_SCALE, SHARE, USDC, ceil_div, lots_value, lots_worth, shares_value, wei_value, wei_worth
 
 # ---------------------------------------------------------------- tolerances
@@ -360,3 +361,86 @@ def paid_alike(per_share: Mapping[str, int], shares: Mapping[str, int], perf_bps
         and abs(per_share["FeeRouter"] - base) <= room["FeeRouter"]
         and all(base * (BPS - perf_bps) // BPS - room[w] <= x <= base + room[w] for w, x in per_share.items())
     )
+
+
+# ---------------------------------------------------------------- a draft's market list (docs/SECURITY_REVIEW.md "Draft public vaults")
+
+# The site's fit of what creating a vault costs (web/lib/contracts/generated/constants.ts, creationGas), and the most a
+# creation may take here: a small block holds 3M and the fit is a fit.
+CREATION_GAS = {"vault": 1_099_245, "perp": 38_971, "spot": 87_096, "hip3": 29_757, "dex": 21_612, "referral": 113_090}
+CREATION_GAS_MAX = 2_200_000
+SMALL_BLOCK_GAS = 3_000_000
+# A `listMarkets` call besides its markets, and the margin the site adds to an estimate (web/lib/create/draftPlan.ts).
+LIST_CALL_GAS = 80_000
+GAS_MARGIN_PCT = 130
+# Spot tokens a vault's NAV tracks at once (OpenVaultBase.MAX_TRACKED_SPOTS): one more reverts `TooMany`; only
+# `prune` of a sold token makes room.
+MAX_TRACKED_SPOTS = 8
+PRUNE_FLOOR_BLOCKS = 30  # a market is pruned at the earliest this many blocks after its last order (or coreCreditBlocks)
+EMERGENCY_LEADER = 1  # `EmergencyTriggered.reason` of the leader's stop (the site's "Retire")
+
+
+def markets_gas(markets: Iterable[Market]) -> int:
+    """What listing `markets` costs by the site's fit (the same in `createVault` and `listMarkets`)."""
+    markets = list(markets)
+    kinds = collections.Counter(m.kind for m in markets)
+    dexes = len({m.dex for m in markets if m.kind is MarketKind.HIP3})
+    g = CREATION_GAS
+    return kinds[MarketKind.PERP] * g["perp"] + kinds[MarketKind.SPOT] * g["spot"] + kinds[MarketKind.HIP3] * g["hip3"] + dexes * g["dex"]
+
+
+def creation_gas(markets: Iterable[Market], referral: bool = True) -> int:
+    return CREATION_GAS["vault"] + markets_gas(markets) + (CREATION_GAS["referral"] if referral else 0)
+
+
+def listing_gas(markets: Iterable[Market]) -> int:
+    """A `listMarkets` call of `markets`, as estimated (before the margin)."""
+    return LIST_CALL_GAS + markets_gas(markets)
+
+
+def fits_small_block(estimate: int) -> bool:
+    return estimate * GAS_MARGIN_PCT // 100 <= SMALL_BLOCK_GAS
+
+
+@dataclass(frozen=True)
+class DraftPlan:
+    """A draft's list: the markets `createVault` lists, then each `listMarkets` call's, in order."""
+
+    create: tuple[Market, ...]
+    batches: tuple[tuple[Market, ...], ...]
+
+    @property
+    def markets(self) -> tuple[Market, ...]:
+        return self.create + tuple(m for b in self.batches for m in b)
+
+
+def draft_plan(markets: Sequence[Market], create: int, per_batch: int, referral: bool = True) -> DraftPlan:
+    """The first `create` markets with the creation, the rest in `listMarkets` calls of at most `per_batch` markets,
+    each the most that fits a small block with the site's margin (at least one market). ValueError when the creation
+    would take more than CREATION_GAS_MAX or a single market does not fit."""
+    if per_batch < 1 or not 0 < create <= len(markets):
+        raise ValueError(f"a draft of {len(markets)} markets cannot list {create} at creation and {per_batch} per call")
+    first = tuple(markets[:create])
+    if creation_gas(first, referral) > CREATION_GAS_MAX:
+        raise ValueError(f"the creation would take {creation_gas(first, referral)} gas by the site's fit")
+    rest, batches = list(markets[create:]), list[tuple[Market, ...]]()
+    while rest:
+        n = 1
+        while n < min(per_batch, len(rest)) and fits_small_block(listing_gas(rest[: n + 1])):
+            n += 1
+        if not fits_small_block(listing_gas(rest[:n])):
+            raise ValueError(f"{rest[0].name} alone does not fit a small block")
+        batches.append(tuple(rest[:n]))
+        rest = rest[n:]
+    return DraftPlan(first, tuple(batches))
+
+
+def tokens_to_prune(tracked_tokens: Sequence[int], buying: Iterable[int], cap: int = MAX_TRACKED_SPOTS) -> int:
+    """How many tracked tokens must be pruned before buys of `buying`, one after the other, so that none reverts
+    `TooMany`: every token tracked then, the new ones included, at most `cap`."""
+    return max(0, len(set(tracked_tokens) | set(buying)) - cap)
+
+
+def leader_stop(reasons: Sequence[int]) -> bool:
+    """A stop by the leader: exactly one `EmergencyTriggered` in the receipt, with reason 1 (EMERGENCY_LEADER)."""
+    return list(reasons) == [EMERGENCY_LEADER]

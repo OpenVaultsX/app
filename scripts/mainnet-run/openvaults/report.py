@@ -23,7 +23,10 @@ def status_lines(record: RunRecord) -> list[str]:
     out.append(f"  {passed} of {len(Step)} steps passed")
     for part, v in record.vaults.items():
         out.append(
-            f"  vault {part} {v.name}: {len(v.markets)} markets" + (f", stopped, dust left {v.dust_left_usd:.4f} USD" if v.stop_tx else "")
+            f"  vault {part} {v.name}: {len(v.markets)} markets"
+            + (f", listMarkets gas {', '.join(f'{g:,}' for g in v.list_gas)}" if v.list_gas else "")
+            + (", started" if v.start_tx else "")
+            + (f", stopped (reason {v.stop_reason}), dust left {v.dust_left_usd:.4f} USD" if v.stop_tx else "")
         )
     return out
 

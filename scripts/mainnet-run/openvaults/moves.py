@@ -3,41 +3,25 @@ vault's free cash in a token, selling every token back, stopping a vault with po
 
 from __future__ import annotations
 
-import collections
 from collections.abc import Iterable, Sequence
+from dataclasses import replace
 
 from . import dust, rules
 from .model import HYPE_TOKEN, Distribution, Fill, Market, MarketKind, Role, Side, VaultParams
 from .record import FillRecord, MarketRecord, OrderRecord, VaultRecord
 from .rpc import ChainError
+from .rules import CREATION_GAS_MAX, MAX_TRACKED_SPOTS, PRUNE_FLOOR_BLOCKS, SMALL_BLOCK_GAS, DraftPlan, creation_gas, listing_gas
 from .runner import Run
 from .units import BPS, SHARE, USDC, Hype, Usd, coins, to_shares, to_usd, usd
 from .vault import Vault
 
-# The site's fit of what creating a vault costs (web/lib/contracts/generated/constants.ts, creationGas), and the most a
-# creation may take here: a small block holds 3M and the fit is a fit.
-CREATION_GAS = {"vault": 1_095_934, "perp": 39_158, "spot": 89_093, "hip3": 30_123, "dex": 21_542, "referral": 112_632}
-CREATION_GAS_MAX = 2_200_000
 HEADLINE = "Platform test run: a scripted check of the deployed factory, not a vault to invest in."
 
 
-def creation_gas(markets: Sequence[Market], referral: bool = True) -> int:
-    kinds = collections.Counter(m.kind for m in markets)
-    dexes = len({m.dex for m in markets if m.kind is MarketKind.HIP3})
-    g = CREATION_GAS
-    return (
-        g["vault"]
-        + kinds[MarketKind.PERP] * g["perp"]
-        + kinds[MarketKind.SPOT] * g["spot"]
-        + kinds[MarketKind.HIP3] * g["hip3"]
-        + dexes * g["dex"]
-        + (g["referral"] if referral else 0)
-    )
-
-
 def split_markets(markets: Iterable[Market]) -> tuple[list[Market], list[Market]]:
-    """The allowlisted markets over the two vaults so that each creation fits a small block by the site's gas fit:
-    A takes the HIP-3 perps and as many spot pairs as fit (HYPE/USDC first), B the four perps and the rest."""
+    """The allowlisted markets over the two vaults so that each list fits one creation in a small block by the site's
+    gas fit: A takes the HIP-3 perps and as many spot pairs as fit (HYPE/USDC first), B the four perps and the rest.
+    (Vault A lists part of its list with `listMarkets` all the same: the draft flow is a step of the run.)"""
     markets = list(markets)
     spots = sorted((m for m in markets if m.is_spot), key=lambda m: (m.name != "HYPE/USDC", m.name))
     a = [m for m in markets if m.kind is MarketKind.HIP3]
@@ -62,31 +46,44 @@ def test_tokens(run: Run, markets: Iterable[Market]) -> list[Market]:
     ]
 
 
-def create_test_vault(run: Run, part: str, params: VaultParams, seed: int, code: str | None) -> Vault:
-    """The leader creates vault `part` (sending the creation fee and exactly the factory's minimum HyperCore gas), D1
-    activates it, the leader writes its profile; the referral credits are checked. Records it, so a later run finds it."""
+def create_test_vault(run: Run, part: str, params: VaultParams, seed: int, code: str | None, plan: DraftPlan) -> Vault:
+    """The leader creates vault `part` as a draft with `plan.create` (sending the creation fee and exactly the factory's
+    minimum HyperCore gas), lists the rest in `plan.batches` and starts it (`start_draft`), then writes its profile;
+    the referral credits are checked. Recorded at once, so a later attempt finds it: a draft left by an earlier attempt
+    is completed and started instead of creating another vault (its seed is stuck until the start)."""
     p, leader, referrer = run.platform, run.leader, run.referrer
     factory, router, fee_router = p.factory, p.referrals, run.fee_router
-    fee, creation_bps = factory.creation_fee(), factory.referral_shares().creation_bps
-    r_hype, fr_hype = router.hype_balance(referrer.address), fee_router.hype()
-    run.say(f"  {params.name}: {len(params.markets)} markets, estimated creation gas {creation_gas(params.markets):,}")
-    vault, receipt = leader.create_vault(params, seed, code)
-    run.record.vaults[part] = VaultRecord(params.name, vault.address, [m.name for m in params.markets], receipt.tx, receipt.gas_used)
-    run.save()
-    run.say(f"  vault {part} {vault.address}, creation gas {receipt.gas_used:,}")
-    who, until = vault.leader_referrer()
-    run.expect(who.lower() == referrer.address.lower(), "the leader referrer is R")
-    run.expect(
-        until == router.binding_ends(leader.address) and until > p.chain.time(), "the leader referrer's binding is the router's", until
-    )
-    part_hype = fee * creation_bps // BPS
-    run.expect(
-        router.hype_balance(referrer.address) - r_hype == part_hype,
-        f"R is credited {creation_bps} bps of the creation fee on the router",
-        Hype(part_hype),
-    )
-    run.expect(fee_router.hype() - fr_hype == fee - part_hype, "the FeeRouter got the rest of the creation fee")
-    run.d1.activate(vault)
+    if tuple(params.markets) != plan.markets:
+        raise ChainError(f"vault {part}: the draft plan lists other markets than the vault's")
+    earlier = run.record.vaults.get(part)
+    if earlier and p.vault(earlier.address).draft():
+        vault = p.vault(earlier.address)
+        run.note(f"vault {part} {vault.address} is a draft from an earlier attempt: its list is completed and it is started")
+    else:
+        fee, creation_bps = factory.creation_fee(), factory.referral_shares().creation_bps
+        r_hype, fr_hype = router.hype_balance(referrer.address), fee_router.hype()
+        run.say(
+            f"  {params.name}: {len(params.markets)} markets, {len(plan.create)} with the creation (estimated gas "
+            f"{creation_gas(plan.create, code is not None):,}), {len(plan.batches)} listMarkets call(s) after it"
+        )
+        vault, receipt = leader.create_vault(replace(params, markets=plan.create), seed, code)
+        run.record.vaults[part] = VaultRecord(params.name, vault.address, [m.name for m in params.markets], receipt.tx, receipt.gas_used)
+        run.save()
+        run.say(f"  vault {part} {vault.address}, creation gas {receipt.gas_used:,}")
+        run.expect(receipt.gas_used < SMALL_BLOCK_GAS, "the creation fits a small block", f"gas {receipt.gas_used:,}")
+        who, until = vault.leader_referrer()
+        run.expect(who.lower() == referrer.address.lower(), "the leader referrer is R")
+        run.expect(
+            until == router.binding_ends(leader.address) and until > p.chain.time(), "the leader referrer's binding is the router's", until
+        )
+        part_hype = fee * creation_bps // BPS
+        run.expect(
+            router.hype_balance(referrer.address) - r_hype == part_hype,
+            f"R is credited {creation_bps} bps of the creation fee on the router",
+            Hype(part_hype),
+        )
+        run.expect(fee_router.hype() - fr_hype == fee - part_hype, "the FeeRouter got the rest of the creation fee")
+    start_draft(run, part, vault, plan)
     run.expect(vault.dex_value(0) == seed, "the whole seed is perp margin", Usd(vault.dex_value(0)))
     hype_left = p.core.spot_balance(vault.address, HYPE_TOKEN).total
     run.expect(hype_left > 10**6, "HYPE left on HyperCore for transfers", f"{hype_left / 1e8:.4f} HYPE")
@@ -94,6 +91,41 @@ def create_test_vault(run: Run, part: str, params: VaultParams, seed: int, code:
     leader.set_profile(vault, {"name": params.name, "headline": HEADLINE})
     run.expect(p.profiles.get(vault.address, "headline") == HEADLINE, "the profile headline is in the VaultProfileRegistry")
     return vault
+
+
+def start_draft(run: Run, part: str, vault: Vault, plan: DraftPlan) -> None:
+    """The draft flow: a deposit reverts `NotStarted` while the vault is a draft; the leader lists the plan's batches
+    (each call under a small block's gas), the list is checked against the plan and the leader starts the vault; after
+    that `listMarkets` reverts `AlreadyStarted`."""
+    leader, record = run.leader, run.vault_record(part)
+    intended = [m.asset for m in plan.markets]
+    run.expect(vault.draft(), "the new public vault is a draft")
+    refused = run.d1.deposit_refused(vault, usd(10))
+    run.expect("NotStarted" in refused, "a deposit into the draft reverts NotStarted", refused[:60])
+    for i, batch in enumerate(plan.batches, 1):
+        listed = set(vault.lists().markets)
+        todo = [m for m in batch if m.asset not in listed]
+        if not todo:
+            continue
+        receipt = leader.list_markets(vault, todo)
+        record.list_gas.append(receipt.gas_used)
+        run.save()
+        run.expect(
+            receipt.gas_used < SMALL_BLOCK_GAS,
+            f"listMarkets call {i} of {len(plan.batches)} ({', '.join(m.name for m in todo)}) fits a small block",
+            f"gas {receipt.gas_used:,}, the site's fit {listing_gas(todo):,}",
+        )
+    listed_now = list(vault.lists().markets)
+    run.expect(listed_now == intended, f"the draft lists the intended {len(intended)} markets, in order", f"{len(listed_now)} listed")
+    refused = run.d1.deposit_refused(vault, usd(10))
+    run.expect(vault.draft() and "NotStarted" in refused, "still a draft until the leader starts it", refused[:60])
+    receipt = leader.start(vault)
+    record.start_tx = receipt.tx
+    run.save()
+    run.expect(not vault.draft(), "started: no longer a draft", f"start gas {receipt.gas_used:,}")
+    run.expect(list(vault.lists().markets) == intended, "the list is the same after the start")
+    refused = vault.list_markets_refusal(leader.account, plan.markets[:1])
+    run.expect("AlreadyStarted" in refused, "listMarkets after the start reverts AlreadyStarted", refused[:60])
 
 
 # ---------------------------------------------------------------- the queue's cash
@@ -119,6 +151,35 @@ def lock_free_cash(run: Run, vault: Vault, token: Market, keep: int) -> int:
 
 
 # ---------------------------------------------------------------- spot balances
+
+
+def make_room(run: Run, vault: Vault, buying: Sequence[Market]) -> None:
+    """Before buys of `buying`: when the tokens tracked then would pass MAX_TRACKED_SPOTS (a buy would revert
+    `TooMany`), prunes tracked tokens the vault holds no whole lot of (sold before) and is not about to buy, each once
+    its prune window has passed. Too few of them stops the run: sell before buying the next."""
+    markets = run.markets_of(vault)
+    tracked = vault.tracked_markets(markets)
+    need = rules.tokens_to_prune([t.token for t in tracked], [m.token for m in buying])
+    if not need:
+        return
+    wanted = {m.token for m in buying}
+    sold = [t for t in tracked if t.token not in wanted and vault.position(t).lots == 0 and vault.active_market(t).resting == 0]
+    if len(sold) < need:
+        raise ChainError(
+            f"the vault tracks {len(tracked)} tokens (at most {MAX_TRACKED_SPOTS}) and holds whole lots of too many to buy "
+            f"{', '.join(m.name for m in buying)}: sell before buying the next"
+        )
+    chain, window = run.platform.chain, max(run.platform.factory.tunables().core_credit_blocks, PRUNE_FLOOR_BLOCKS)
+    for t in sold[:need]:
+        chain.wait_blocks(window + 1, vault.active_market(t).last_block)
+        vault.prune(run.leader.account, t)
+    left = [x.token for x in vault.tracked_markets(markets)]
+    run.expect(
+        rules.tokens_to_prune(left, wanted) == 0,
+        f"{', '.join(t.name for t in sold[:need])} (sold) pruned: room for {', '.join(m.name for m in buying)} among the "
+        f"{MAX_TRACKED_SPOTS} tracked tokens",
+        f"{len(left)} tracked",
+    )
 
 
 def sell_back(run: Run, vault: Vault, m: Market) -> list[Fill]:
@@ -201,6 +262,7 @@ def order_record(fill: Fill) -> OrderRecord:
 def _spot_round_trip(run: Run, vault: Vault, m: Market, rec: MarketRecord, nav0: int, band_edge: bool) -> None:
     leader, pricer = run.leader, run.platform.pricer
     price = pricer.band_edge(m, Side.BUY, vault.price_band_bps()) if band_edge else None
+    make_room(run, vault, [m])
     order = leader.order(vault, m, Side.BUY, 11, price=price)
     leader.fund_spot(vault, order.notional + 2 * USDC)
     bought = leader.place(vault, order)
@@ -300,6 +362,8 @@ def stop_with_positions_and_distribute(run: Run, part: str, vault: Vault, opens:
     # Spot USDC for every buy at once: a buy's debit lands after its block, so a check per order would read the balance
     # before the last buy took its part.
     spot_buys = [m for m in opens if m.is_spot] + [resting_on]
+    for m in spot_buys:
+        make_room(run, vault, [m])
     leader.fund_spot(vault, sum(leader.order(vault, m, Side.BUY, 11).notional for m in spot_buys) + 3 * USDC)
     for m in opens:
         if m.kind is MarketKind.HIP3:
@@ -315,6 +379,10 @@ def stop_with_positions_and_distribute(run: Run, part: str, vault: Vault, opens:
     run.expect(vault.stopped(), "stopped")
     record = run.vault_record(part)
     record.stop_tx = receipt.tx
+    reasons = vault.emergency_reasons(receipt)
+    record.stop_reason = reasons[0] if reasons else None
+    run.save()
+    run.expect(rules.leader_stop(reasons), "the leader's stop (the site's Retire): EmergencyTriggered with reason 1", reasons)
     rounds = d2.close_everything(vault, markets)
     left = [str(p) for p in vault.positions(markets) if not p.market.is_spot or vault.holding(p.market).whole_lots_value >= usd(10)]
     run.expect(not left, "no positions and no saleable token balance left", f"{rounds} rounds of emergencyClose, left {left}")

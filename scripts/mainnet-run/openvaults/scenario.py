@@ -41,6 +41,16 @@ BRING = usd(12)  # what the leader brings from HyperCore to HyperEVM in freeCash
 LOCK_PREFER = ("USOL/USDC", "UBTC/USDC", "UETH/USDC")  # liquid pairs a round's sale of 10-40 USD fills on
 
 
+def draft_create(markets: int) -> int:
+    """Vault A's markets that go with the creation: the first half, at least one."""
+    return max(1, markets // 2)
+
+
+def draft_per_batch(rest: int) -> int:
+    """Vault A's `listMarkets` calls: the rest of its list in two (one when a single market is left)."""
+    return max(1, -(-rest // 2))
+
+
 def test_vault(name: str, symbol: str, markets: list[Market], min_leader_bps: int = 0, lockup: int = 0) -> VaultParams:
     """A public vault with a 10% performance fee, no entry fee, the platform's close fee, the drawdown stop off, the
     widest price band (2%), an order up to the whole NAV and a 3x exposure cap."""
@@ -137,7 +147,8 @@ class Scenario:
             (Step.REFERRAL, "R registers a referral code", self.referral),
             (
                 Step.CREATE_A,
-                "The leader creates vault A with R's code: the HIP-3 perps and the spot pairs that fit a small block",
+                "The leader creates vault A as a draft with R's code and half its list (the HIP-3 perps and spot pairs), lists "
+                "the rest in two listMarkets calls and starts it",
                 self.create_a,
             ),
             (
@@ -161,7 +172,8 @@ class Scenario:
             ),
             (
                 Step.CREATE_B,
-                "The leader creates vault B without a code: the four perps and the rest of the spot pairs, a 90-second lock-up",
+                "The leader creates vault B without a code: the four perps and the rest of the spot pairs, a 90-second lock-up; "
+                "then starts it",
                 self.create_b,
             ),
             (
@@ -247,8 +259,10 @@ class Scenario:
         run.expect(router.code_owner(key).lower() == referrer.address.lower(), f"R owns the code {run.record.meta.code}")
 
     def create_a(self) -> None:
+        markets, create = self.markets_a, draft_create(len(self.markets_a))
+        plan = rules.draft_plan(markets, create, draft_per_batch(len(markets) - create))
         moves.create_test_vault(
-            self.run, "A", test_vault("system markets", "SYSMKT", self.markets_a, MIN_LEADER_A), SEED, self.run.record.meta.code_key
+            self.run, "A", test_vault("system markets", "SYSMKT", markets, MIN_LEADER_A), SEED, self.run.record.meta.code_key, plan
         )
 
     def deposits_a(self) -> None:
@@ -265,7 +279,14 @@ class Scenario:
         platform_usdc = fee_router.usdc()
         amount, shares = a.floor_deposit(leader.address)
         run.say(f"  D2 deposits {Usd(amount)} for {Shares(shares)}: W1 lands on its {MIN_LEADER_A / 100:g}% floor")
-        d2.deposit(a, amount, run.record.meta.code_key)
+        deposited = d2.deposit(a, amount, run.record.meta.code_key)
+        # First, while the deposit is still within coreCreditBlocks (5 blocks, a few seconds; the reads below take longer).
+        refused, at = d2.withdraw_refused(a, usd(16)), run.platform.chain.block_number()
+        run.vault_record("A").deposit_block_d2 = deposited.block
+        if at <= deposited.block + run.platform.factory.tunables().core_credit_blocks:
+            run.expect("NotReady" in refused, "a withdrawal within coreCreditBlocks of the deposit waits (NotReady)", refused[:60])
+        else:
+            run.note(f"the NotReady check came {at - deposited.block} blocks after the deposit, past coreCreditBlocks: not checked")
         run.expect(router.referrer_of(d2.address).lower() == referrer.address.lower(), "D2's referrer is R")
         run.expect(
             router.discount_ends(d2.address) > run.platform.chain.time() and fee_router.usdc() == platform_usdc,
@@ -276,8 +297,6 @@ class Scenario:
             a.balance_of(d2.address) == shares, "D2's shares are the deposit at the price, no fee off", Shares(a.balance_of(d2.address))
         )
         run.expect(0 <= a.leader_free_shares(leader.address) < 10**13, "W1 is at its floor", Shares(a.leader_free_shares(leader.address)))
-        run.vault_record("A").deposit_block_d2 = run.platform.chain.block_number()
-        run.expect("NotReady" in d2.withdraw_refused(a, usd(16)), "a withdrawal within coreCreditBlocks of the deposit waits (NotReady)")
 
     def floor(self) -> None:
         run, a, leader, m = self.run, self.a, self.leader, self.first_spot_a()
@@ -407,7 +426,9 @@ class Scenario:
     # ---- vault B
 
     def create_b(self) -> None:
-        moves.create_test_vault(self.run, "B", test_vault("system withdrawals", "SYSWDR", self.markets_b, lockup=LOCKUP_B), SEED, None)
+        markets = self.markets_b
+        plan = rules.draft_plan(markets, len(markets), 1, referral=False)
+        moves.create_test_vault(self.run, "B", test_vault("system withdrawals", "SYSWDR", markets, lockup=LOCKUP_B), SEED, None, plan)
 
     def deposits_b(self) -> None:
         run, b, leader, d1, d2 = self.run, self.b, self.leader, self.run.d1, self.run.d2

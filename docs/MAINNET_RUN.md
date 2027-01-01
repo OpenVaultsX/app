@@ -362,7 +362,7 @@ and the forge artifacts (`forge build` in `contracts/`: the ABIs, event topics a
 | `openvaults/rpc.py`, `chain.py`         | the JSON-RPC client (rate limit, retries, past-block probe), reads, the one transaction sender |
 | `openvaults/hypercore.py`               | the read precompiles and the info API, answers parsed into typed values                        |
 | `openvaults/vault.py`, `participant.py` | a vault's reads and writes; the leader, depositors and referrer acting on it                   |
-| `openvaults/rules.py`, `checks.py`      | the contract's formulas and tolerances (pure), and the checks that read the chain for them     |
+| `openvaults/rules.py`, `checks.py`      | the contract's formulas and tolerances, the draft's gas plan (pure), and the chain checks      |
 | `openvaults/dust.py`                    | the no-unsellable-dust rule (10.3)                                                             |
 | `openvaults/scenario.py`, `moves.py`    | the 22 steps, and the larger moves they are made of                                            |
 | `openvaults/record.py`, `report.py`     | the run record, `status` and `export`                                                          |
@@ -423,3 +423,36 @@ under one lot that no order can sell, and whole lots under 10 USD cannot be sold
 
 Vault B's lock token (the spot balance that makes withdrawals short of cash) is the first of USOL, UBTC and UETH that
 passes the rule, else the first of vault B's test tokens; `--lock-token PAIR` chooses it.
+On mainnet pass `--lock-token USOL/USDC`: the pair the 31 Dec run passed with, one lot about 0.059 USD at that run's
+prices (the 0.05 USD rule may turn it down at the live price; the option keeps it).
+
+### 10.4 Draft public vaults
+
+On the factory deployed on 1 Jan 2027 a public vault is a draft after `createVault`: every deposit, order and
+withdrawal reverts `NotStarted` until its leader calls `start()`, and while it is a draft the leader can append
+markets with `listMarkets(uint32[])`. The harness:
+
+- creates vault A (`createA`) with the first half of its list and lists the rest in two `listMarkets` calls, each cut
+  by the site's gas fit (`web/lib/create/draftPlan.ts`: 80,000 a call plus the per-market figures of the creation,
+  with 30% margin) to fit a small block, and checks that each call used under 3M gas; vault B (`createB`) is created
+  with its whole list;
+- checks `draft()` is true and a deposit reverts `NotStarted` before the start, that the listed markets
+  (`lists()`) equal the intended list in order, that `draft()` is false after `start()`, and that `listMarkets`
+  then reverts `AlreadyStarted`;
+- records each `listMarkets` call's gas (`listGas`) and the `start` transaction in the run record. A step run again
+  finds a draft left by an earlier attempt, completes its list and starts it instead of creating another vault (a
+  draft's seed cannot leave until the start).
+
+### 10.5 The token cap and the stops
+
+- A public vault tracks at most 8 spot tokens (`MAX_TRACKED_SPOTS`); a buy of a 9th reverts `TooMany`. A token stays
+  tracked after it is sold until `prune` takes it off (30 blocks after its last order at the earliest). Before a buy
+  that would pass the cap, the harness prunes a sold token (no whole lot, no resting order) once its window has
+  passed, and stops the run if it would have to hold more than 8 at once: sell before buying the next. The dust rule
+  is unchanged. With the allowlist of 1 Jan neither vault trades more than 7 tokens, so the prune does not happen in
+  the scripted run.
+- The `TooMany` check on a 9th token is not in the run: it needs 8 tokens bought and held first (fees and their
+  remainders), which costs more than the check is worth; the contract tests cover it (`TrackedSpotGas.t.sol`).
+- `reactivate` walks at most 32 assets (`MAX_WALKED`); the run never calls it.
+- Both stops (`stopA`, `stopB`) are the leader's `triggerEmergency` (the site's "Retire"): the harness checks the
+  receipt's `EmergencyTriggered` has reason 1 and records it (`stopReason`).

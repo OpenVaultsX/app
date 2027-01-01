@@ -144,6 +144,16 @@ class Participant(Wallet):
         elif "AlreadyActivated" not in (refused := vault.refusal(self.account, "activate")):
             raise ChainError(f"the vault cannot be activated: {refused}")
 
+    def start(self, vault: Vault) -> Receipt:
+        """The leader starts its draft once the vault's HyperCore account exists (the seed landed, a block later)."""
+        time.sleep(5)
+        if not poll(lambda: not vault.refusal(self.account, "start"), 30):
+            raise ChainError(f"the draft cannot be started: {vault.refusal(self.account, 'start')}")
+        return vault.start(self.account)
+
+    def list_markets(self, vault: Vault, markets: Sequence[Market]) -> Receipt:
+        return vault.list_markets(self.account, markets)
+
     def deposit(self, vault: Vault, amount: int, code: str | None = None) -> Receipt:
         return vault.deposit(self.account, amount, code)
 
