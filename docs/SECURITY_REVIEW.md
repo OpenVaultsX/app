@@ -21,7 +21,7 @@ the overdue stop as the backstop. Its known residuals are accepted once: the cal
 reduces (R14-1, R11-1), a list can leave a market out (R14-2), and the key can trade within the credit window while a
 round is out.
 
-## The model now (2026-12-31)
+## The model now (2027-01-01)
 
 Several mechanisms in the log were removed later: the closing-cost holds and their measurement, `closeFor` and retry
 rounds, Model A's fixed closing charge, swing pricing, the lesser-of rule and `MAX_MARKETS`. What holds now:
@@ -38,13 +38,17 @@ rounds, Model A's fixed closing charge, swing pricing, the lesser-of rule and `M
   per market by `setCloseBps`). There is no closing charge.
 - **Stops.** The leader's stop; the drawdown stop (`maxDrawdownBps`, off at 100%); the overdue stop (the head of the
   queue a day unpaid and not payable from free USDC); `recover` in Agent mode. After a stop `distribute` pays every
-  share the same amount per round, queued shares as any holder's.
+  share the same amount per round, queued shares as any holder's. The first round waits for perps and HyperCore vaults
+  to close, and for tracked tokens at most `TOKEN_SALE_WAIT` (7 days) after the stop (R19-2).
+- **Funds requests.** One per block (`lastFundsRequestBlock`); `withdrawFromCore`, the leader's included, at most once
+  per `FUNDS_REQUEST_DELAY` (10 s), so the queue's own request always finds a block (R19-1).
 - **Draft public vaults.** A strict vault is created as a draft. Its leader adds markets with `listMarkets` and
   activates it with `start()`. Before that every pricing call reverts `NotStarted`; after it `listMarkets` reverts
   `AlreadyStarted`.
 - **Spot.** At most 8 tokens tracked at once in either mode (`MAX_TRACKED_SPOTS`, `TooMany`); `reactivate` never takes
   the walks past 32 assets (`MAX_WALKED`); a slice under the 10 USD order minimum is grown to it only until the round
-  covers the shortfall (R14-5); balances no order can sell are left out of the exit price (`unsellable`).
+  covers the shortfall (R14-5); balances no order can sell are left out of the exit price (`unsellable`). After a stop
+  `sellUntrackedSpot` sells under the highest spot price seen, lowered 1% at each sale priced under it (R19-2).
 - **Pricing of held perps.** In a public vault a deposit and a withdrawal value held perps at the side of mark and
   oracle that is worse for the person trading shares, so a pushed mark gains nobody.
 
@@ -81,6 +85,24 @@ Sections are those of the [history log](history/security-review-2026-12.md). Tes
 | 16       | 2026-12-31 | Review of the closing charge                                   | R16-1, R16-2            | Charge removed, round fee added                                                                      | `regressions/fees/{CloseFee,RoundFee}.t.sol`                                                                                                                                        |
 | 17       | 2026-12-31 | Review of `c8fc303`, strict fees                               | R17-1–R17-3             | R17-1 (band-edge counterparty), R17-2 (same-block round fee) accepted; R17-3 sound                   | `regressions/fees/StrictFees.t.sol`                                                                                                                                                 |
 | 18       | 2026-12-31 | Review of draft public vaults                                  | R18-1                   | Fixed in `00ea23c`                                                                                   | `attack/DraftAttacks.t.sol`, `regressions/markets/{DraftListWalk,TrackedSpotGas}.t.sol`, `DraftVault.t.sol`                                                                         |
+| 19       | 2027-01-01 | Review of `7375be1` (factory v5)                               | R19-1, R19-2            | Fixed, [below](#review-19-january-2027)                                                              | `regressions/queue/LeaderPullPace.t.sol`, `regressions/stop/TokenLeftAtStop.t.sol`                                                                                                  |
+
+## Review 19 (January 2027)
+
+Two Medium findings on commit `7375be1`, each with a proof of concept that passed on that code; both are now
+regressions that assert the fix, with controls for the normal path.
+
+| Id    | Finding                                                                                                                                                                                                                                                                                                                                                                                                              | Fix                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                | Test                                     |
+| ----- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------- |
+| R19-1 | The leader starved the withdrawal queue: a `withdrawFromCore(1)` first in every block set `lastFundsRequestBlock`, so every `_requestFunds` of the block (the queue's) returned 0. The overdue stop did not fire either, since `_overdue` counts free HyperCore USDC as payable.                                                                                                                                     | `OpenVaultQueue.withdrawFromCore`: the leader shares the `FUNDS_REQUEST_DELAY` pace (10 s) that outsiders had during a stop. With 1 s small blocks (knowledge W9) at most one block in ten carries a pull; in any other block anyone's `processWithdrawal` asks HyperCore for the queue's need, so the free USDC `_overdue` counts as payable can always be fetched, and `_overdue` is left as it was (counting only HyperEVM cash would let anyone stop a healthy vault whose queue nobody cranked for a day).                                                                                                                                                    | `regressions/queue/LeaderPullPace.t.sol` |
+| R19-2 | After a stop, a tracked token whose book trades more than the band under its perp oracle is never sold by `emergencyClose`; `sellUntrackedSpot` sold it a day later, floored at the highest spot price ever seen (`untrackedPeakPx`), which only rose. Once the price fell more than the band below that peak no order reached the book, `onlyDust` stayed false and `distribute` reverted `PositionsOpen` for good. | Two parts. (1) `CoreOrders._sellUntracked`: the floor is `max(price now, floor × 99%)` at each sale (`UNTRACKED_PEAK_DECAY_BPS` = 100), so a real fall, or a peak pumped for a block, is followed within a bounded number of steps (20 → 18 USD: 6; a fivefold pump: about 160, under three hours at one a minute). (2) `OpenVaultHolders._newRound`: the first round waits for tracked tokens at most `TOKEN_SALE_WAIT` (7 days) after the stop (`CoreValuation.onlyDust(…, withSpots)`), then pays the USDC; what a later sale fetches is paid in a later round. Perps and HyperCore vaults are still waited for (paying out their margin could liquidate them). | `regressions/stop/TokenLeftAtStop.t.sol` |
+
+Why the peak floor stays: it was added so that after a stop nobody can push a thin book down for a moment and buy the
+token from the vault's sale cheap (the vault values an untracked token at zero, so any price looks like a gain; test
+`OutsiderAttacks.test_fixed_sellUntrackedSpot_pushedBookPrice`). With the decay a book pushed down for one step still
+sells no lower than 1% under the last price seen, less the band; to sell k% lower the book has to be held down for
+about k steps of at least a minute each while the vault sells a quarter of what is left each step. The wait bounds what
+is left after that: the USDC is paid on time, and the token's value is paid later or not at all.
 
 ## Audit #1 (0xKube, December 2026)
 

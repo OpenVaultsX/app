@@ -345,16 +345,19 @@ library CoreValuation {
     }
 
     /// @notice Whether nothing is left to close: the positions of each dex, the `sellable` part of each tracked spot
-    ///         balance and each HyperCore vault equity all below `dust` (USDC, 6 decimals; knowledge X9).
-    function onlyDust(uint32[] storage dexes, TrackedSpot[] storage spots, address[] storage vaults, uint256 dust)
-        external
-        view
-        returns (bool)
-    {
+    ///         balance (only `withSpots`) and each HyperCore vault equity all below `dust` (USDC, 6 decimals; knowledge
+    ///         X9).
+    function onlyDust(
+        uint32[] storage dexes,
+        TrackedSpot[] storage spots,
+        address[] storage vaults,
+        uint256 dust,
+        bool withSpots
+    ) external view returns (bool) {
         for (uint256 i = 0; i < dexes.length; i++) {
             if (PrecompileLib.accountMarginSummary(dexes[i], address(this)).ntlPos >= dust) return false;
         }
-        for (uint256 i = 0; i < spots.length; i++) {
+        for (uint256 i = 0; withSpots && i < spots.length; i++) {
             if (sellable(spots[i]) >= dust) return false;
         }
         for (uint256 i = 0; i < vaults.length; i++) {

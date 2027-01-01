@@ -253,8 +253,8 @@ contract OpenVault is OpenVaultBase, IOpenVaultCore {
         _delegate(OPS);
     }
 
-    /// @notice Moves `usd` USDC (6 decimals) from the vault's perp account back to HyperEVM. The leader at any time;
-    ///         anyone during an emergency.
+    /// @notice Moves `usd` USDC (6 decimals) from the vault's perp account back to HyperEVM. The leader at any time,
+    ///         anyone during an emergency; at most once per FUNDS_REQUEST_DELAY, whoever calls.
     function withdrawFromCore(uint64) external {
         _delegate(QUEUE);
     }
@@ -403,17 +403,19 @@ contract OpenVault is OpenVaultBase, IOpenVaultCore {
     /// @notice After a stop anyone pays the holders, in rounds, shares in the withdrawal queue as any holder's; shares
     ///         are not burned. Once the last round reached every holder, a new one shares the USDC on HyperEVM nobody
     ///         is owed over all shares (`paidPerShare`): the first waits until nothing above dust (10 USD) is left to
-    ///         close, later ones need at least 10 USDC. Each call pays up to `maxHolders` holders, less the performance
-    ///         fee on their own gain (`DistributionFeePaid`), and asks HyperCore for its free USDC, which lands a block
-    ///         later: call again after a call that paid nothing. Returns how many holders it paid.
+    ///         close (tracked tokens at most 7 days after the stop), later ones need at least 10 USDC. Each call pays
+    ///         up to `maxHolders` holders, less the performance fee on their own gain (`DistributionFeePaid`), and asks
+    ///         HyperCore for its free USDC, which lands a block later: call again after a call that paid nothing.
+    ///         Returns how many holders it paid.
     function distribute(uint256) external returns (uint256) {
         _delegate(HOLDERS);
     }
 
     /// @notice After a stop anyone sells a quarter of an untracked spot token (one the NAV values at zero) on its book,
     ///         at most once per EMERGENCY_STEP_DELAY per token, within the emergency band under the spot price or under
-    ///         the highest spot price seen for it, if higher. It also sells a tracked token whose perp oracle cannot be
-    ///         read, stopped or not, and any tracked token a day after the stop. What it fetches is the depositors'.
+    ///         the highest spot price seen for it, if higher (lowered 1% at each sale priced under it). It also sells
+    ///         a tracked token whose perp oracle cannot be read, stopped or not, and any tracked token a day after the
+    ///         stop. What it fetches is the depositors'.
     function sellUntrackedSpot(uint64 token, uint64 spotIndex) external nonReentrant {
         // The checks run in CoreOrders, so the vault does not carry their code (24 KB limit).
         uint256 sold = CoreOrders.sellOffList(

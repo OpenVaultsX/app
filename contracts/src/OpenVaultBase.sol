@@ -75,7 +75,7 @@ abstract contract OpenVaultBase is IOpenVault, ERC20, Initializable, ReentrancyG
     uint256 public constant FRACTION_ONE = Constants.FRACTION_ONE;
     uint256 internal constant ROUND_BUFFER_BPS = Constants.ROUND_BUFFER_BPS;
     uint256 internal constant MIN_FUNDS_REQUEST_USD = Constants.MIN_FUNDS_REQUEST_USD;
-    /// @dev During a stop, anyone's `withdrawFromCore` may run at most this often.
+    /// @dev `withdrawFromCore` (the leader's, and anyone's during a stop) may run at most this often.
     uint256 public constant FUNDS_REQUEST_DELAY = 10 seconds;
     /// @dev How often the drawdown checkpoint price rolls forward.
     uint256 public constant DRAWDOWN_WINDOW = 1 days;

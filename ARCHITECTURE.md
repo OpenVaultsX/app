@@ -222,10 +222,12 @@ orders passed in cancelled, and reduce-only IOC closes for 100% of every positio
 Agent-mode vault's listed ones, tracked spot, HyperCore vault balances) at a 0.5% band from oracle and mark.
 Afterwards anyone may `emergencyClose(markets)` what did not fill (once a minute per market, band widening 0.5% an
 hour up to 5%; from a day after the stop priced off the mark alone), `emergencyCancel`, `withdrawFromCore` and
-`sellUntrackedSpot(token, spotIndex)` (25% per step under the highest spot price seen for it; from a day after the stop
+`sellUntrackedSpot(token, spotIndex)` (25% per step under the highest spot price seen for it, lowered 1% at each sale
+priced under it; from a day after the stop
 tracked tokens too). `addPerpDex`, `trackSpot` and `trackCoreVault` are refused. Nothing is paid through the queue
 after a stop: shares still in it are paid by the distribution as any holder's. `distribute(maxHolders)` pays in rounds: a round starts when the last one has gone through the holder list (the
-first only once dust, < 10 USD per dex, spot token and HyperCore vault, is all that is left); every call asks
+first only once dust, < 10 USD per dex, spot token and HyperCore vault, is all that is left, tracked tokens waited for
+at most 7 days after the stop); every call asks
 HyperCore for
 its free USDC (`_requestFunds`; a HIP-3 dex sweep is not counted as asked for) and shares the USDC on HyperEVM that
 nobody is owed over all shares: `paidPerShare` grows by idle / supply and `distributionOwed` keeps that USDC out of

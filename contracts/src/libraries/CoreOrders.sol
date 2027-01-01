@@ -14,6 +14,7 @@ import {
     HIP3_ASSET_OFFSET,
     MIN_ORDER_USD,
     SPOT_ASSET_OFFSET,
+    UNTRACKED_PEAK_DECAY_BPS,
     UNTRACKED_STEP_BPS
 } from "../types/Constants.sol";
 import {CloseArgs, CloseResult, Closed, RoundWalk, TrackedSpot} from "../types/VaultTypes.sol";
@@ -324,9 +325,9 @@ library CoreOrders {
     }
 
     /// @dev Sells `num / den` of a spot token on its book (IOC, `bandBps` under the highest spot price seen for it,
-    ///      `peakPx`, which this raises to the price now). The NAV values an untracked token at zero, so whatever it
-    ///      fetches is a gain for the depositors; the ratchet keeps a book pushed down for a moment from buying it
-    ///      cheap.
+    ///      `peakPx`, which this raises to the price now, or else lowers by UNTRACKED_PEAK_DECAY_BPS). The NAV values an
+    ///      untracked token at zero, so whatever it fetches is a gain for the depositors; the floor keeps a book pushed
+    ///      down for a moment from buying it cheap, and its decay lets the sales follow a real fall (R19-2).
     function _sellUntracked(
         mapping(uint64 => uint256) storage peakPx,
         uint64 token,
@@ -336,7 +337,7 @@ library CoreOrders {
         uint256 bandBps
     ) private returns (uint256 notional) {
         uint256 px = PrecompileLib.normalizedSpotPx(spotIndex);
-        if (px > peakPx[token]) peakPx[token] = px;
+        peakPx[token] = Math.max(px, peakPx[token] * (BPS - UNTRACKED_PEAK_DECAY_BPS) / BPS);
         PrecompileLib.TokenInfo memory info = PrecompileLib.tokenInfo(token);
         notional = _sellSpot(
             TrackedSpot(token, spotIndex, 0, info.szDecimals, info.weiDecimals),
