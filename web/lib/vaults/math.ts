@@ -5,7 +5,7 @@ import { PRICE_SCALE, sharesValue } from '@/lib/math/units';
  * The site's mirror of the contracts' VaultMath library (contracts/src/libraries/VaultMath.sol): one bigint function
  * per Solidity function, same name, same argument order, same floor division (`Math.mulDiv`; rounded up where the
  * Solidity says so). lib/vaults/math.vectors.test.ts checks every one against the golden vectors the contracts write
- * (lib/contracts/generated/vault-math-vectors.json), and lib/vaults/payment.vectors.test.ts the queue's payments
+ * (contracts/vectors/vault-math.json), and lib/vaults/payment.vectors.test.ts the queue's payments
  * (`payment`) against what a vault on the simulator paid (contracts/vectors/vault-payments.json). The helpers the
  * pages use (deposit and withdrawal quotes, the caps) are built on them, and every constant comes from the contract
  * sources (lib/contracts/generated/constants.ts), so a rule changed in Solidity cannot be left behind on the site.

@@ -13,12 +13,12 @@ import {VaultTestBase} from "../utils/VaultTestBase.sol";
 /// @notice Vectors of what the withdrawal queue paid, from a vault on the simulator: for each payment the figures the
 ///         site reads before the call (the exit price `quotePrices` gives, `idleAssets`, the supply, the shares in the
 ///         queue, the owner's entry price, the vault's fees, the platform's taker fee, the positions' notional and
-///         whether a round went out for the request) and what the call paid (`WithdrawalPaid`, the performance
-///         fee's shares). Written, with WRITE_GENERATED=true, to `vectors/vault-payments.json`; `web/lib/vaults/payment.vectors.test.ts` runs the
-///         site's `payment` (lib/vaults/math.ts) over every one and wants the contract's numbers to the unit. Cases:
-///         a request paid whole from cash with a gain (performance fee, close fee), at a loss (no performance fee),
-///         the leader's (exempt), with no positions (no close fee), and requests short of cash whose own round goes
-///         out, paid in parts by later calls (the round fee).
+///         whether a round went out for the request) and what the call paid (`WithdrawalPaid`, the performance fee's
+///         shares). Written, with WRITE_GENERATED=true, to `vectors/vault-payments.json`;
+///         `web/lib/vaults/payment.vectors.test.ts` runs the site's `payment` (lib/vaults/math.ts) over every one and
+///         wants the contract's numbers to the unit. Cases: a request paid whole from cash with a gain (performance
+///         fee, close fee), at a loss (no performance fee), the leader's (exempt), with no positions (no close fee),
+///         and requests short of cash whose own round goes out, paid in parts by later calls (the round fee).
 contract PaymentVectorsTest is VaultTestBase {
     string internal constant PATH = "vectors/vault-payments.json";
     uint64 internal constant PX0 = HYPE_ORACLE_RAW;

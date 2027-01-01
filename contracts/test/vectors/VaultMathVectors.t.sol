@@ -6,9 +6,9 @@ import {Test} from "forge-std/Test.sol";
 import {VaultMath} from "../../src/libraries/VaultMath.sol";
 
 /// @notice Golden vectors of every VaultMath formula: named edge cases and seeded random cases, written to
-///         `vectors/vault-math.json` as `[{"fn", "in", "out"}]` with every number a decimal string. `npm run
-///         contracts:sync` copies the file to the site, where `web/lib/vaults/math.vectors.test.ts` checks the
-///         TypeScript mirror against every case to the unit. The file is deterministic: a change of a formula shows
+///         `vectors/vault-math.json` as `[{"fn", "in", "out"}]` with every number a decimal string.
+///         `web/lib/vaults/math.vectors.test.ts` reads that file and checks the TypeScript mirror against every case
+///         to the unit. The file is deterministic: a change of a formula shows
 ///         as a diff of the committed vectors. Rewritten only with WRITE_GENERATED=true:
 ///         `WRITE_GENERATED=true forge test --match-path 'test/{vectors,gas}/*'`.
 contract VaultMathVectorsTest is Test {
