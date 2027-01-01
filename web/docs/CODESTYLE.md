@@ -20,7 +20,8 @@ app/[locale]/            pages: / (landing), /app (Discover), /portfolio, /compa
 app/og/[file]/           pictures of link previews: /og/site.png, /og/<vault address>.png
 app/fonts.ts             the product's two faces (next/font), the only place that names them
 assets/fonts/            the same faces as TrueType, for the pictures; their measures are generated (fonts:sync)
-components/{Name}/       {Name}.tsx + {Name}.module.scss — features; AppShell/appPaths.ts holds the app's routes
+components/{Name}/       {Name}.tsx (view) + use{Name}.ts (view model) + {Name}.module.scss — features (see below);
+                         AppShell/appPaths.ts holds the app's routes
 ui/{Name}/               primitives: Button, Card, Input, Tabs (segmented), TabBar (underline), Tag, EmptyState, Badge,
                          DotBar, Range, Choice, Steps, Confirm… (the design system, web/docs/UI_DUPLICATES.md)
 lib/
@@ -66,6 +67,45 @@ styles/                  variables (forwards tokens/_ink.scss), mixins, reset, s
   tables, numeric cells, tones and vault-name cells come from the mixins in `styles/mixins.scss` (`dataTable`,
   `numCell`, `tones`, `vaultName`, `meterCell`…); a module includes them, never pastes the rules. Numbers, prices
   and dates are written by `lib/utils/format`, never by `toFixed` in a component.
+
+## View, view model, styles
+
+A feature component is three files, as a SwiftUI view and its `ObservableObject`:
+
+```
+components/TermsAcceptance/
+  TermsAcceptance.tsx          view: renders from the view model's object; no useState, useEffect, useRef or data
+                               hooks (wagmi, react-query, lib/hooks). Only useTranslations, the view model, and
+                               purely presentational state that is really local (a hover).
+  useTermsAcceptance.ts        view model: all state, effects, reads, writes and derived values; returns named data
+                               and actions, no JSX. Takes what it needs as arguments (address, vault, …).
+  TermsAcceptance.module.scss  styles
+```
+
+```tsx
+// useTermsAcceptance.ts
+export function useTermsAcceptance() {
+  const [checked, setChecked] = useState(false);
+  const [signing, setSigning] = useState(false);
+  …
+  return { dialog, open: request !== null, checked, signing, error, canSign: checked && !signing,
+           ensureAccepted, setChecked, sign: () => void sign(), cancel: () => finish(false) };
+}
+
+// TermsAcceptance.tsx
+const vm = useTermsAcceptance();
+<button disabled={!vm.canSign} aria-busy={vm.signing} onClick={vm.sign}>…</button>
+```
+
+- The view reads `vm.field` and calls `vm.action`; a condition the view would compute (`!checked || signing`) is a
+  named field of the view model (`canSign`).
+- A view model may use `useTranslations` for the text it makes itself (an error, a toast); the copy on the page stays
+  in the view.
+- A component that is already props in, JSX out has no view model. A large view splits into sub-views in the same
+  folder, each with its own module if it has styles; they take the view model's fields as props.
+- Tests target the view model, never the markup: a decision worth testing is a plain exported function beside the
+  hook (`shouldApplyReferral`), tested without React; a hook whose state is the logic runs through
+  `test/hookHarness.ts` (`renderHook`, then an action, then `rerender`). No snapshot tests.
 
 ## Naming
 
