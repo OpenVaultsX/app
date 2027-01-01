@@ -74,35 +74,6 @@ export type ThemeName = (typeof THEMES)[number];
  *  surface, a panel with the art fading in from a corner, or art under the whole card, dimmed. */
 export const CARD_STYLES = ['split', 'aura', 'full'] as const;
 export type CardStyle = (typeof CARD_STYLES)[number];
-/** The typeface of the whole app (html[data-font]): the families are loaded in app/[locale]/layout.tsx, the rules are in
- *  styles/themes.scss, and each one's own variable is in FONT_VARIABLES for the picker's previews. */
-export const FONTS = [
-  'geist',
-  'inter',
-  'plex',
-  'manrope',
-  'dm-sans',
-  'space-grotesk',
-  'jetbrains-mono',
-  'fraunces',
-  'lora',
-  'bitter',
-  'zilla-slab',
-] as const;
-export type FontName = (typeof FONTS)[number];
-export const FONT_VARIABLES: Record<FontName, string> = {
-  geist: '--font-geist',
-  inter: '--font-inter',
-  plex: '--font-plex',
-  manrope: '--font-manrope',
-  'dm-sans': '--font-dm-sans',
-  'space-grotesk': '--font-space-grotesk',
-  'jetbrains-mono': '--font-jetbrains-mono',
-  fraunces: '--font-fraunces',
-  lora: '--font-lora',
-  bitter: '--font-bitter',
-  'zilla-slab': '--font-zilla-slab',
-};
 let iconDraw = 0;
 
 /** Points the tab's icon at the logo mark, recoloured to the palette's accent (CSS masks do not reach the tab).
