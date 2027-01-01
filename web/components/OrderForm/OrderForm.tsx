@@ -6,7 +6,7 @@ import { useTranslations } from 'next-intl';
 import type { Address } from 'viem';
 import { useReadContract } from 'wagmi';
 
-import { openVaultAbi } from '@/lib/contracts';
+import { OpenVault } from '@/lib/contracts';
 import { useAssetLeverage } from '@/lib/hooks/useAssetLeverage';
 import { usePlaceOrder, type OrderRequest, type Tif } from '@/lib/hooks/usePlaceOrder';
 import type { VaultDetails } from '@/lib/hooks/useVault';
@@ -100,7 +100,7 @@ const OrderForm: React.FC<Props> = ({
 
   const allowed = useReadContract({
     address: vault,
-    abi: openVaultAbi,
+    abi: OpenVault.isMarket,
     functionName: 'isMarket',
     args: [market.asset],
     query: { enabled: strict },

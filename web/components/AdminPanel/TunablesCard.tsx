@@ -5,9 +5,10 @@ import { useTranslations } from 'next-intl';
 import type { Abi, Address } from 'viem';
 import { useAccount, useReadContract } from 'wagmi';
 
-import { vaultFactoryAbi } from '@/lib/contracts';
+import { vaultFactoryAbi, VaultFactory } from '@/lib/contracts';
 import { factoryConstants as F } from '@/lib/contracts/generated/constants';
 import { usePlatformTunables, type PlatformTunables } from '@/lib/hooks/usePlatformTunables';
+import { DAY } from '@/lib/math/thresholds';
 import { sameAddress } from '@/lib/utils/address';
 import { formatBps, formatDuration, formatUsd } from '@/lib/utils/format';
 import Card from '@/ui/Card/Card';
@@ -17,8 +18,6 @@ import OwnerBadge from './OwnerBadge';
 import { inRange, parseUsdc, toBps, toWhole, type Send } from './admin';
 import styles from './AdminPanel.module.scss';
 
-const DAY = 86_400;
-
 /**
  * VaultFactory.tunables(): the platform parameters every vault reads live, existing vaults included. The owner may
  * change each within the bounds written in VaultFactory (MIN_* / MAX_*); a value outside them is refused here before
@@ -27,7 +26,7 @@ const DAY = 86_400;
 const TunablesCard: React.FC<{ factory: Address; send: Send; pending: boolean }> = ({ factory, send, pending }) => {
   const t = useTranslations('Admin');
   const { address: user } = useAccount();
-  const owner = useReadContract({ address: factory, abi: vaultFactoryAbi, functionName: 'owner' });
+  const owner = useReadContract({ address: factory, abi: VaultFactory.owner, functionName: 'owner' });
   const isOwner = sameAddress(user, owner.data);
   const tunables = usePlatformTunables();
 

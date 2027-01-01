@@ -45,7 +45,7 @@ import styles from './Discover.module.scss';
 
 /** The headline return of a card over `period`: the return, "—" with the adapter's reason when the source gave none,
  *  "New" under the period's days of record, the final result once stopped. */
-export function useHeadline(period: Period = 'month') {
+function useHeadline(period: Period = 'month') {
   const t = useTranslations('Discover');
   const hint = useGapHint();
   return (vault: VaultStats): { value: string; tone?: string; label: string; why?: string } => {
@@ -73,7 +73,7 @@ export function useHeadline(period: Period = 'month') {
   };
 }
 
-export const Stake: React.FC<{ vault: VaultStats }> = ({ vault }) => {
+const Stake: React.FC<{ vault: VaultStats }> = ({ vault }) => {
   const t = useTranslations('Discover');
   const hint = useGapHint();
   const pct = vault.leaderStake;
@@ -102,7 +102,7 @@ export const Stake: React.FC<{ vault: VaultStats }> = ({ vault }) => {
 
 /** Share of depositors in profit with its meter. Unknown, it keeps the same row ("—", an empty meter) with the reason
  *  as a tooltip, so cards in a row keep one height. */
-export const InProfit: React.FC<{ vault: VaultStats }> = ({ vault }) => {
+const InProfit: React.FC<{ vault: VaultStats }> = ({ vault }) => {
   const t = useTranslations('Discover');
   const hint = useGapHint();
   const known = vault.inProfit !== null && vault.inProfit !== undefined;

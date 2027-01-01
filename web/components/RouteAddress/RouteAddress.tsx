@@ -17,7 +17,7 @@ import Factsheet from '@/components/Factsheet/Factsheet';
 import Studio from '@/components/Studio/Studio';
 import { isStudioTab, resolveStudioTab, studioHref } from '@/components/Studio/tabs';
 import { Link, useRouter } from '@/i18n/routing';
-import { openVaultAbi } from '@/lib/contracts';
+import { OpenVault } from '@/lib/contracts';
 import { useHydrated } from '@/lib/hooks/useHydrated';
 import { useVault } from '@/lib/hooks/useVault';
 import { sameAddress } from '@/lib/utils/address';
@@ -43,7 +43,7 @@ function useRouteAddress(param: string): Address | null {
 
 /** The vault's name for the top bar (its address until read). */
 function VaultName({ vault }: { vault: Address }) {
-  const name = useReadContract({ address: vault, abi: openVaultAbi, functionName: 'name' });
+  const name = useReadContract({ address: vault, abi: OpenVault.name, functionName: 'name' });
   // Hydrating, the server's text: the address (the name may already be in the query cache by then).
   const hydrated = useHydrated();
   return <>{(hydrated && name.data) || shortAddress(vault)}</>;

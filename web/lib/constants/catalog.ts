@@ -1,7 +1,8 @@
 import { formatEther } from 'viem';
 
 import * as site from '@/lib/config/constants';
-import { NUMBER_LOCALE } from '@/lib/utils/format';
+import { DAY, HOUR } from '@/lib/math/thresholds';
+import { NUMBER_LOCALE, usdcToNumber } from '@/lib/utils/format';
 import {
   accountConstants,
   constantDocs,
@@ -13,8 +14,8 @@ import {
   vaultConstants,
 } from '@/lib/contracts/generated/constants';
 
-export type ConstantRow = { name: string; value: string; meaning: string };
-export type ConstantGroup = { key: string; source: string; rows: ConstantRow[] };
+type ConstantRow = { name: string; value: string; meaning: string };
+type ConstantGroup = { key: string; source: string; rows: ConstantRow[] };
 
 /** How a contract constant reads to a person, by name: basis points, durations and USDC amounts. */
 const USDC_6 = new Set(['MIN_WITHDRAWAL', 'MAX_ACTIVATION_CUT', 'MIN_SEED', 'MIN_ORDER_USD', 'DUST_USD']);
@@ -22,8 +23,8 @@ const RAW = new Set(['BPS', 'PRICE_SCALE', 'INITIAL_PRICE', 'DEAD_SHARES', 'USDC
 const DURATION = /(_DELAY|_WINDOW|_GRACE|_TTL|^MAX_LOCKUP)$/;
 
 const duration = (seconds: number) => {
-  if (seconds % 86_400 === 0) return `${seconds / 86_400} ${seconds === 86_400 ? 'day' : 'days'}`;
-  if (seconds % 3600 === 0) return `${seconds / 3600} h`;
+  if (seconds % DAY === 0) return `${seconds / DAY} ${seconds === DAY ? 'day' : 'days'}`;
+  if (seconds % HOUR === 0) return `${seconds / HOUR} h`;
   if (seconds % 60 === 0) return `${seconds / 60} min`;
   return `${seconds} s`;
 };
@@ -33,7 +34,7 @@ function contractValue(name: string, value: bigint): string {
   if (RAW.has(name)) return value.toString();
   if (name.endsWith('_BPS')) return pct(Number(value));
   if (DURATION.test(name)) return duration(Number(value));
-  if (USDC_6.has(name)) return `$${(Number(value) / 1e6).toLocaleString(NUMBER_LOCALE)}`;
+  if (USDC_6.has(name)) return `$${usdcToNumber(value).toLocaleString(NUMBER_LOCALE)}`;
   if (name === 'PRECOMPILE_GAS') return `${Number(value).toLocaleString(NUMBER_LOCALE)} gas`;
   return Number(value).toLocaleString(NUMBER_LOCALE);
 }
@@ -96,7 +97,7 @@ export function constantGroups(): ConstantGroup[] {
         },
         {
           name: 'MIN_USEFUL_DEPOSIT',
-          value: `$${Number(site.MIN_USEFUL_DEPOSIT) / 1e6}`,
+          value: `$${usdcToNumber(site.MIN_USEFUL_DEPOSIT)}`,
           meaning: 'Under this room a vault is shown as closed to deposits.',
         },
         {

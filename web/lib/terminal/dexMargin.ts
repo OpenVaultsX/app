@@ -38,7 +38,7 @@ export function usdcToken(tokens: readonly { name: string; tokenId: `0x${string}
 }
 
 /** What `agentSendAsset` takes to move USDC between the account's main perp dex and one HIP-3 dex. */
-export type AgentMoveParams = {
+type AgentMoveParams = {
   destination: Address;
   sourceDex: string;
   destinationDex: string;

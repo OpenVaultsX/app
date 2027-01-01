@@ -6,7 +6,7 @@ import { formatEther, type Abi, type Address } from 'viem';
 import { useAccount, useBalance, useReadContracts } from 'wagmi';
 
 import { chain, deployment } from '@/lib/config/network';
-import { vaultAccountFactoryAbi } from '@/lib/contracts';
+import { vaultAccountFactoryAbi, VaultAccountFactory } from '@/lib/contracts';
 import { sameAddress } from '@/lib/utils/address';
 import { formatBps } from '@/lib/utils/format';
 import Card from '@/ui/Card/Card';
@@ -24,14 +24,14 @@ const AccountsCard: React.FC<{ send: Send; pending: boolean }> = ({ send, pendin
   const { address: user } = useAccount();
   const accountFactory = deployment?.accountFactory;
 
-  const a = { address: accountFactory, abi: vaultAccountFactoryAbi } as const;
+  const a = { address: accountFactory } as const;
   const accountReads = useReadContracts({
     contracts: [
-      { ...a, functionName: 'owner' },
-      { ...a, functionName: 'platformEntryFeeBps' },
-      { ...a, functionName: 'gasPerAccount' },
-      { ...a, functionName: 'depositsPaused' },
-      { ...a, functionName: 'accountCount' },
+      { ...a, abi: VaultAccountFactory.owner, functionName: 'owner' },
+      { ...a, abi: VaultAccountFactory.platformEntryFeeBps, functionName: 'platformEntryFeeBps' },
+      { ...a, abi: VaultAccountFactory.gasPerAccount, functionName: 'gasPerAccount' },
+      { ...a, abi: VaultAccountFactory.depositsPaused, functionName: 'depositsPaused' },
+      { ...a, abi: VaultAccountFactory.accountCount, functionName: 'accountCount' },
     ],
     query: { enabled: Boolean(accountFactory) },
   });

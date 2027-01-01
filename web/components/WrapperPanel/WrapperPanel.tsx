@@ -10,7 +10,7 @@ import UsdcShortfall from '@/components/FundWallet/UsdcShortfall';
 import { useDepositReason } from '@/components/VaultBits/VaultBits';
 import { writeContract } from '@/lib/contracts/write';
 import { chain, hyperliquidAppUrl, usdcAddress } from '@/lib/config/network';
-import { erc20Abi, vaultAccountAbi, vaultAccountFactoryAbi } from '@/lib/contracts';
+import { erc20Abi, VaultAccount, VaultAccountFactory } from '@/lib/contracts';
 import { useNow } from '@/lib/hooks/useNow';
 import { useTx } from '@/lib/hooks/useTx';
 import { txFlow } from '@/lib/txStatus';
@@ -81,7 +81,7 @@ const WrapperPanel: React.FC<Props> = ({ target, lockDays, deposits }) => {
       () =>
         writeContract(config, {
           address: claimAddress,
-          abi: vaultAccountAbi,
+          abi: VaultAccount.claim,
           functionName: 'claim',
           chainId: chain.id,
         }),
@@ -108,7 +108,7 @@ const WrapperPanel: React.FC<Props> = ({ target, lockDays, deposits }) => {
       () =>
         writeContract(config, {
           address: investAddress,
-          abi: vaultAccountAbi,
+          abi: VaultAccount.investPending,
           functionName: 'investPending',
           chainId: chain.id,
         }),
@@ -144,7 +144,7 @@ const WrapperPanel: React.FC<Props> = ({ target, lockDays, deposits }) => {
       () =>
         writeContract(config, {
           address: collectAddress,
-          abi: vaultAccountAbi,
+          abi: VaultAccount.collect,
           functionName: 'collect',
           chainId: chain.id,
         }),
@@ -213,7 +213,7 @@ const WrapperPanel: React.FC<Props> = ({ target, lockDays, deposits }) => {
         () =>
           writeContract(config, {
             address: factory,
-            abi: vaultAccountFactoryAbi,
+            abi: VaultAccountFactory.deposit,
             functionName: 'deposit',
             args: [target, value],
             chainId: chain.id,
@@ -230,7 +230,7 @@ const WrapperPanel: React.FC<Props> = ({ target, lockDays, deposits }) => {
         () =>
           writeContract(config, {
             address: account.address,
-            abi: vaultAccountAbi,
+            abi: VaultAccount.withdraw,
             functionName: 'withdraw',
             args: [target, all ? 0n : value],
             chainId: chain.id,

@@ -45,7 +45,7 @@ export function useTradesClock(): number {
 }
 
 /** The trade's label: open, close, flip by side; the three others by class. */
-export function tradeLabelKey(t: Pick<TradeRow, 'class' | 'side'>): string {
+function tradeLabelKey(t: Pick<TradeRow, 'class' | 'side'>): string {
   switch (t.class) {
     case 'open':
       return t.side === 'B' ? 'openLong' : 'openShort';
@@ -69,7 +69,7 @@ const toneOf = (t: Pick<TradeRow, 'class' | 'side'>) =>
 const pnlTone = (pnl: number | null) => (pnl === null || pnl === 0 ? undefined : pnl > 0 ? styles.up : styles.dn);
 
 /** notional ÷ TVL: a share of the vault below 1 ("3.1%"), leverage at or above it ("2.5×"); "—" while unknown. */
-export const formatShare = (fraction: number | null): string =>
+const formatShare = (fraction: number | null): string =>
   fraction === null ? '—' : fraction >= 1 ? `${fraction.toFixed(1)}×` : formatFraction(fraction, 1);
 
 /** Ids seen in an earlier render: a row not among them is new and gets the tint. */

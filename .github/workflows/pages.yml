@@ -26,9 +26,6 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
-    # tsc over the site and its generated contract sources needs more than Node's default 4 GB heap.
-    env:
-      NODE_OPTIONS: --max-old-space-size=8192
     defaults:
       run:
         working-directory: web

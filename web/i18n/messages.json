@@ -1808,16 +1808,6 @@
       "reportLocked": "Report and stop",
       "noCall": "No call",
       "note": "Read from the Hyperliquid API, not checked on-chain. What recover() finds on-chain decides.",
-      "stopConfirm": {
-        "title": "This also stops the vault",
-        "points": [
-          "Only the vault's API key could have put money there, so recover() treats it as the key's misuse.",
-          "The vault stops for good: the key is revoked, deposits close, every position is closed and every holder is paid the same amount per share.",
-          "The money comes back to the vault's balance, after any lock or unstaking queue."
-        ],
-        "ok": "Bring back and stop",
-        "cancel": "Cancel"
-      },
       "hidden": {
         "title": "Markets the share price does not read",
         "lead": "The vault holds a position or token in a listed market that the contract stopped reading, usually an order that filled after the market was pruned. Until someone counts it again, withdrawals and the stop do not close it, and the share price may leave it out. Anyone can send the call.",
@@ -1897,33 +1887,6 @@
         "inFlight": "{usd} sent to Hyperliquid has not shown there yet (counted until block {until})."
       },
       "note": "Read from the Hyperliquid API and the contract by the indexer, not checked on-chain. What the contract finds when a call runs decides."
-    },
-    "Suspicion": {
-      "suspicious": {
-        "title": "Suspicious use of the API key. We do not recommend depositing.",
-        "lead": "The leader's API key did things with this vault's money that trading does not need, and that can hide or move it away from depositors."
-      },
-      "unusual": {
-        "title": "Unusual use of the API key",
-        "lead": "Not necessarily harmful, but worth knowing before you deposit."
-      },
-      "reason": {
-        "lending": "Lent the vault's USDC in Earn",
-        "borrowing": "Borrowed in Earn",
-        "subAccount": "Moved money to a sub-account",
-        "vaultCreate": "Created a Hyperliquid vault with the vault's money",
-        "deployAuction": "Spent the vault's money on a deploy auction",
-        "sendOut": "Sent money to another address",
-        "staking": "Staked HYPE",
-        "untrackedVault": "Deposited into a Hyperliquid vault the share price does not count",
-        "untrackedDex": "Holds money on a HIP-3 DEX the share price does not count",
-        "accountMode": "Switched the account mode",
-        "untrackedToken": "Holds spot tokens the share price counts as zero",
-        "liquidation": "The account was liquidated"
-      },
-      "seen": "{count, plural, one {once} other {# times}}, last {date}",
-      "now": "now",
-      "note": "Read from the vault account's Hyperliquid history, not checked on-chain."
     },
     "TraderKey": {
       "off": "Trading is not enabled yet. Enable it once: a key in this browser that can only place and cancel orders and move USDC within the vault’s account, so orders go without a wallet prompt.",

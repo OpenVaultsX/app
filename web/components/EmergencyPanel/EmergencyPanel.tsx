@@ -6,7 +6,7 @@ import { parseEventLogs, type Address } from 'viem';
 
 import { useReadContracts } from 'wagmi';
 
-import { openVaultAbi } from '@/lib/contracts';
+import { OpenVault } from '@/lib/contracts';
 import { useCoreAccount } from '@/lib/hooks/useCoreAccount';
 import { useMarkets } from '@/lib/hooks/useMarkets';
 import { useNow } from '@/lib/hooks/useNow';
@@ -14,7 +14,7 @@ import { useOpenMarkets } from '@/lib/hooks/useOpenMarkets';
 import { useStopReason } from '@/lib/hooks/useStopReason';
 import { useVaultActions } from '@/lib/hooks/useVaultActions';
 import { txFlow } from '@/lib/txStatus';
-import { formatUsd } from '@/lib/utils/format';
+import { formatUsd, formatUsdValue } from '@/lib/utils/format';
 import { DISTRIBUTE_BATCH, emergencyBandBps, EMERGENCY_STEP_S, MIN_ROUND_USDC } from '@/lib/vaults/math';
 import { stopReasonKey } from '@/lib/vaults/stopReason';
 import Button from '@/ui/Button/Button';
@@ -40,12 +40,12 @@ const EmergencyPanel: React.FC<{ vault: Address }> = ({ vault }) => {
   const now = useNow(1_000);
   const reads = useReadContracts({
     contracts: [
-      { address: vault, abi: openVaultAbi, functionName: 'emergencyAt' },
-      { address: vault, abi: openVaultAbi, functionName: 'lastEmergencyCloseAt' },
-      { address: vault, abi: openVaultAbi, functionName: 'paidPerShare' },
-      { address: vault, abi: openVaultAbi, functionName: 'distributeCursor' },
-      { address: vault, abi: openVaultAbi, functionName: 'holderCount' },
-      { address: vault, abi: openVaultAbi, functionName: 'idleAssets' },
+      { address: vault, abi: OpenVault.emergencyAt, functionName: 'emergencyAt' },
+      { address: vault, abi: OpenVault.lastEmergencyCloseAt, functionName: 'lastEmergencyCloseAt' },
+      { address: vault, abi: OpenVault.paidPerShare, functionName: 'paidPerShare' },
+      { address: vault, abi: OpenVault.distributeCursor, functionName: 'distributeCursor' },
+      { address: vault, abi: OpenVault.holderCount, functionName: 'holderCount' },
+      { address: vault, abi: OpenVault.idleAssets, functionName: 'idleAssets' },
     ],
     query: { refetchInterval: 5_000 },
   });
@@ -91,7 +91,7 @@ const EmergencyPanel: React.FC<{ vault: Address }> = ({ vault }) => {
     const receipt = await actions.distribute(DISTRIBUTE_BATCH);
     if (!receipt) return;
     const events = parseEventLogs({
-      abi: openVaultAbi,
+      abi: [...OpenVault.Distributed, ...OpenVault.DistributionRound, ...OpenVault.CoreFundsRequested],
       logs: receipt.logs,
       eventName: ['Distributed', 'DistributionRound', 'CoreFundsRequested'],
     });
@@ -126,7 +126,7 @@ const EmergencyPanel: React.FC<{ vault: Address }> = ({ vault }) => {
       {positions.length > 0 ? (
         <div className={styles.action}>
           <span>
-            {t('open', { count: positions.length, value: formatUsd(BigInt(Math.round(exposure * 1e6))) })}{' '}
+            {t('open', { count: positions.length, value: formatUsdValue(exposure) })}{' '}
             {t('stepBand', { band: (bandBps / 100).toFixed(1) })}
           </span>
           <Confirm

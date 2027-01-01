@@ -7,7 +7,7 @@ import { createContext, useCallback, useContext } from 'react';
  * needed), false if the user closed the dialog or refused the signature. With no wallet connected it resolves true:
  * there is nothing to sign with, and the action fails on its own.
  */
-export type EnsureAccepted = () => Promise<boolean>;
+type EnsureAccepted = () => Promise<boolean>;
 
 /** Thrown by `requireAccepted` when the user declined: catch sites stay quiet for it (no error message). */
 export class TermsDeclinedError extends Error {

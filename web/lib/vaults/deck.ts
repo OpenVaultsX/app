@@ -51,9 +51,9 @@ export function toFront(cards: readonly VaultStats[], address: string | null): V
 }
 
 /** Drag thresholds: a card goes when moved this far or flicked this fast past a short distance. */
-export const SWIPE_DISTANCE = 110;
-export const FLICK_SPEED = 0.55;
-export const FLICK_MIN = 40;
+const SWIPE_DISTANCE = 110;
+const FLICK_SPEED = 0.55;
+const FLICK_MIN = 40;
 
 /** What a drag means: left skip, right save, up back it, or nothing (the card returns). `ms`: the drag's length. */
 export function swipeMove(dx: number, dy: number, ms: number): DeckMove | null {

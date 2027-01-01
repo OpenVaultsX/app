@@ -24,16 +24,16 @@ import {
 
 import type { Fill } from '@/lib/hooks/useFills';
 import { useCandles, type Candle, type CandleInterval } from '@/lib/hooks/useMarketData';
-import { changeDecimals, formatDuration, intervalSeconds, measure } from '@/lib/terminal/chartMath';
+import { changeDecimals, intervalSeconds, measure } from '@/lib/terminal/chartMath';
 import { useChartColors } from '@/lib/theme';
 
 import styles from './PriceChart.module.scss';
-import { formatSignedUsd, NUMBER_LOCALE } from '@/lib/utils/format';
+import { formatDuration, formatSignedUsd, NUMBER_LOCALE } from '@/lib/utils/format';
 
 /** The vault's position in this market, drawn as its entry and liquidation lines. */
-export type ChartPosition = { size: number; entryPx: number; unrealizedPnl: number; liquidationPx: number | null };
+type ChartPosition = { size: number; entryPx: number; unrealizedPnl: number; liquidationPx: number | null };
 /** A resting order in this market, drawn as a dashed line at its price (a trigger order at its trigger price). */
-export type ChartOrder = {
+type ChartOrder = {
   px: number;
   sz: number;
   isBuy: boolean;

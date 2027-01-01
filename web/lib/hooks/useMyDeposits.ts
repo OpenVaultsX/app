@@ -1,17 +1,17 @@
 'use client';
 
 import { useQuery } from '@tanstack/react-query';
-import type { Address } from 'viem';
+import { zeroAddress, type Address } from 'viem';
 import { useAccount, useConfig } from 'wagmi';
 import { getPublicClient, readContract, readContracts } from 'wagmi/actions';
 
 import { chain, deployment } from '@/lib/config/network';
-import { openVaultAbi, vaultAccountAbi, vaultAccountFactoryAbi } from '@/lib/contracts';
+import { OpenVault, VaultAccount, VaultAccountFactory } from '@/lib/contracts';
 import { usdcToNumber } from '@/lib/utils/format';
 import { sharesValue } from '@/lib/vaults/math';
 
 /** USD (6 decimals → number) the connected wallet holds in each vault, ours or Hyperliquid's through its account. */
-export type MyDeposits = Map<string, number>;
+type MyDeposits = Map<string, number>;
 
 /**
  * USDC the wallet's personal VaultAccount holds outside any vault: free on its HyperCore account (`onCore`: a deposit
@@ -19,9 +19,9 @@ export type MyDeposits = Map<string, number>;
  * target, so read once. `pending`: the first deposit waits to be put into `pendingTarget` (by design, not stuck).
  * `target`: a vault the account entered, whose page carries the way back to the wallet (collect, then claim).
  */
-export type WrapperFree = { account: Address; usd: number; pending: boolean; target: Address | null };
+type WrapperFree = { account: Address; usd: number; pending: boolean; target: Address | null };
 
-export type MyMoney = { byVault: MyDeposits; wrapper: WrapperFree | null };
+type MyMoney = { byVault: MyDeposits; wrapper: WrapperFree | null };
 
 /**
  * Where the connected wallet has money: shares of our vaults (at the live share price) and, through its personal
@@ -44,8 +44,14 @@ export function useMyDeposits(ourVaults: readonly Address[]) {
         const reads = await readContracts(config, {
           allowFailure: true,
           contracts: ourVaults.flatMap((vault) => [
-            { address: vault, abi: openVaultAbi, functionName: 'balanceOf', args: [me], chainId: chain.id } as const,
-            { address: vault, abi: openVaultAbi, functionName: 'sharePrice', chainId: chain.id } as const,
+            {
+              address: vault,
+              abi: OpenVault.balanceOf,
+              functionName: 'balanceOf',
+              args: [me],
+              chainId: chain.id,
+            } as const,
+            { address: vault, abi: OpenVault.sharePrice, functionName: 'sharePrice', chainId: chain.id } as const,
           ]),
         });
         ourVaults.forEach((vault, i) => {
@@ -59,29 +65,29 @@ export function useMyDeposits(ourVaults: readonly Address[]) {
       if (!factory) return { byVault: mine, wrapper: null };
       const account = await readContract(config, {
         address: factory,
-        abi: vaultAccountFactoryAbi,
+        abi: VaultAccountFactory.accountOf,
         functionName: 'accountOf',
         args: [me],
         chainId: chain.id,
       });
-      if (/^0x0+$/.test(account)) return { byVault: mine, wrapper: null };
+      if (account === zeroAddress) return { byVault: mine, wrapper: null };
 
       const client = getPublicClient(config, { chainId: chain.id });
       const invested = await client!.getContractEvents({
         address: account,
-        abi: vaultAccountAbi,
+        abi: VaultAccount.Invested,
         eventName: 'Invested',
         fromBlock: 0n,
       });
       const pending = await readContract(config, {
         address: account,
-        abi: vaultAccountAbi,
+        abi: VaultAccount.pendingTarget,
         functionName: 'pendingTarget',
         chainId: chain.id,
       });
       const targets = [...new Set(invested.map((log) => (log.args.target as Address).toLowerCase()))] as Address[];
       // The pending first deposit's target counts too: its page is where the money is put in or brought back.
-      if (!/^0x0+$/.test(pending) && !targets.includes(pending.toLowerCase() as Address))
+      if (pending !== zeroAddress && !targets.includes(pending.toLowerCase() as Address))
         targets.push(pending.toLowerCase() as Address);
       const positions = await readContracts(config, {
         allowFailure: true,
@@ -89,7 +95,7 @@ export function useMyDeposits(ourVaults: readonly Address[]) {
           (target) =>
             ({
               address: account,
-              abi: vaultAccountAbi,
+              abi: VaultAccount.position,
               functionName: 'position',
               args: [target],
               chainId: chain.id,
@@ -106,7 +112,7 @@ export function useMyDeposits(ourVaults: readonly Address[]) {
         if (usd > 0) mine.set(target, usd);
         // `onCore` and `claimable` are the account's, not the target's: one reading is the whole figure.
         if (!wrapper)
-          wrapper = { account, usd: usdcToNumber(onCore + claimable), pending: !/^0x0+$/.test(pending), target };
+          wrapper = { account, usd: usdcToNumber(onCore + claimable), pending: pending !== zeroAddress, target };
       });
       return { byVault: mine, wrapper };
     },

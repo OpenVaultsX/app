@@ -7,10 +7,10 @@
  * a refresh fails.
  */
 
-export type SourceName = 'hyperevm' | 'hyperliquid' | 'indexer';
+type SourceName = 'hyperevm' | 'hyperliquid' | 'indexer';
 
 /** Which data source (lib/data) answered a view's entities: the indexer, the direct reads, or some of each. */
-export type AnsweredBy = 'indexer' | 'direct' | 'mixed';
+type AnsweredBy = 'indexer' | 'direct' | 'mixed';
 
 export type SourceState = {
   /** A good answer exists (react-query keeps it through failed refreshes). */
@@ -27,7 +27,7 @@ export type SourceState = {
  *  answered the view's entities (lib/data), when the view reads any. */
 export type SyncInput = Partial<Record<SourceName, SourceState | null | undefined>> & { via?: AnsweredBy | null };
 
-export type PartState = 'waiting' | 'done' | 'retrying';
+type PartState = 'waiting' | 'done' | 'retrying';
 
 export type SyncStatus = {
   /** `syncing`: a needed source has not answered yet. `stale`: every source answered once, a refresh failed. */

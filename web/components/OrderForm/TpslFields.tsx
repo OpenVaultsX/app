@@ -9,7 +9,7 @@ import type { Market } from '@/lib/types/market';
 import { tpslGain, tpslOnRightSide, tpslPrice, type GainUnit } from './orderMath';
 
 /** One TP or SL leg as typed: trigger price, the gain / loss it means, its unit, and an optional limit price. */
-export type TpslLegState = { price: string; gain: string; unit: GainUnit; limit: string };
+type TpslLegState = { price: string; gain: string; unit: GainUnit; limit: string };
 export type TpslState = { tp: TpslLegState; sl: TpslLegState };
 
 const EMPTY_LEG: TpslLegState = { price: '', gain: '', unit: 'pct', limit: '' };

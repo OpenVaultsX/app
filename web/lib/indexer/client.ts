@@ -42,7 +42,7 @@ export class IndexerError extends Error {
   }
 }
 
-export type ClientOptions = {
+type ClientOptions = {
   /** `https://indexer.openvaults.io` (no trailing slash). */
   baseUrl: string;
   /** Milliseconds a request may take before it is abandoned. */

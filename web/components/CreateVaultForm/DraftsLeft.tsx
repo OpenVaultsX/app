@@ -6,7 +6,7 @@ import { useAccount, useReadContracts } from 'wagmi';
 
 import { Link } from '@/i18n/routing';
 import { chain } from '@/lib/config/network';
-import { openVaultAbi } from '@/lib/contracts';
+import { OpenVault } from '@/lib/contracts';
 import { batchesLeft } from '@/lib/create/draftPlan';
 import { loadDrafts } from '@/lib/create/draftStore';
 import { useHydrated } from '@/lib/hooks/useHydrated';
@@ -25,8 +25,8 @@ const DraftsLeft: React.FC = () => {
   const drafts = useMemo(() => (hydrated && address ? loadDrafts(address) : []), [hydrated, address]);
   const reads = useReadContracts({
     contracts: drafts.flatMap(({ vault }) => [
-      { address: vault, abi: openVaultAbi, functionName: 'draft', chainId: chain.id } as const,
-      { address: vault, abi: openVaultAbi, functionName: 'lists', chainId: chain.id } as const,
+      { address: vault, abi: OpenVault.draft, functionName: 'draft', chainId: chain.id } as const,
+      { address: vault, abi: OpenVault.lists, functionName: 'lists', chainId: chain.id } as const,
     ]),
     query: { enabled: drafts.length > 0 },
   });

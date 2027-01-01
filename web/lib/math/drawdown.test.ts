@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { drawdownPath, maxDrawdown, windowDrawdown } from './drawdown.ts';
+import { maxDrawdown, windowDrawdown } from './drawdown.ts';
 import { DAY } from './thresholds.ts';
 
 const line = [
@@ -46,13 +46,5 @@ describe('windowDrawdown', () => {
   it('anchors at a given time when asked and is null under two points', () => {
     expect(windowDrawdown(line, 10 * DAY, 20 * DAY)).toBeCloseTo(0.25, 12);
     expect(windowDrawdown([{ time: 0, value: 1 }], DAY)).toBeNull();
-  });
-});
-
-describe('drawdownPath', () => {
-  it('gives each point its fall from the peak so far', () => {
-    expect(drawdownPath(line).map((p) => Number(p.value.toFixed(6)))).toEqual(
-      [0, 0, 0.25, 1 - 1.1 / 1.2, 1 - 1.05 / 1.2].map((v) => Number(v.toFixed(6))),
-    );
   });
 });

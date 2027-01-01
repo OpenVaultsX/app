@@ -9,7 +9,7 @@ import { useReadContract } from 'wagmi';
 import UsdcShortfall from '@/components/FundWallet/UsdcShortfall';
 import ReferralCodeField from '@/components/Referrals/ReferralCodeField';
 import { DEPOSIT_PRICE_ROOM_BPS } from '@/lib/config/constants';
-import { openVaultAbi } from '@/lib/contracts';
+import { OpenVault } from '@/lib/contracts';
 
 import { useNow } from '@/lib/hooks/useNow';
 import { usePlatformTunables } from '@/lib/hooks/usePlatformTunables';
@@ -49,7 +49,7 @@ const DepositSide: React.FC<SideProps> = ({ vault, details, position, user, pric
   const { state } = details;
   const leaderShares = useReadContract({
     address: vault,
-    abi: openVaultAbi,
+    abi: OpenVault.balanceOf,
     functionName: 'balanceOf',
     args: [state.leader],
     query: { refetchInterval: 15_000 },
@@ -58,7 +58,7 @@ const DepositSide: React.FC<SideProps> = ({ vault, details, position, user, pric
   // the cap does too (a vault of an earlier implementation keeps none: 0).
   const leaderLocked = useReadContract({
     address: vault,
-    abi: openVaultAbi,
+    abi: OpenVault.locked,
     functionName: 'locked',
     args: [state.leader],
     query: { refetchInterval: 15_000 },

@@ -24,15 +24,6 @@ export function windowDrawdown(
   return worstFall(points.filter((p) => p.time >= end - seconds && p.time <= end));
 }
 
-/** Each point's fall from the peak so far (0 at a new high), for a drawdown band under a chart. */
-export function drawdownPath(points: readonly Point[]): Point[] {
-  let peak = 0;
-  return points.map((p) => {
-    if (p.value > peak) peak = p.value;
-    return { time: p.time, value: peak > 0 && p.value > 0 ? 1 - p.value / peak : 0 };
-  });
-}
-
 function worstFall(points: readonly Point[]): number {
   let peak = 0;
   let worst = 0;

@@ -5,7 +5,7 @@ import { useTranslations } from 'next-intl';
 import { useAccount, useConfig, useReadContract } from 'wagmi';
 
 import { chain, deployment } from '@/lib/config/network';
-import { feeRouterAbi } from '@/lib/contracts';
+import { FeeRouter } from '@/lib/contracts';
 import { writeContract } from '@/lib/contracts/write';
 import { useTx } from '@/lib/hooks/useTx';
 import { sameAddress } from '@/lib/utils/address';
@@ -35,7 +35,7 @@ const AdminPanel: React.FC = () => {
   const factory = deployment?.factory;
   const feeRouter = deployment?.feeRouter;
 
-  const routerOwner = useReadContract({ address: feeRouter, abi: feeRouterAbi, functionName: 'owner' });
+  const routerOwner = useReadContract({ address: feeRouter, abi: FeeRouter.owner, functionName: 'owner' });
   const isRouterOwner = sameAddress(user, routerOwner.data);
 
   // One tx for the whole panel: a single pending state and error line across all sections.

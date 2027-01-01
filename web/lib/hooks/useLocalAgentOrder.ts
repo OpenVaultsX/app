@@ -14,7 +14,7 @@ import { useTermsAcceptance } from '@/lib/hooks/useTermsAcceptance';
 /** anvil's account #0 is unlocked on the devnet: the devnet delivers the signed order itself, as the exchange API would. */
 const DEVNET_RELAYER: Address = '0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266';
 
-export type LocalOrder = {
+type LocalOrder = {
   asset: number;
   isBuy: boolean;
   limitPx: bigint;

@@ -41,7 +41,7 @@ import {
  */
 export type PortfolioState = { status: 'ready'; raw: PortfolioRaw } | { status: 'loading' | 'error' };
 
-export type OurVaultInput = {
+type OurVaultInput = {
   vault: VaultSummary;
   /** Undefined while the event log loads. */
   history: VaultHistory | undefined;

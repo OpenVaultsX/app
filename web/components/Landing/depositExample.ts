@@ -5,7 +5,7 @@
  * performance fee's shares included, as VaultMath.closeFee sizes it on every share paid), and leaves out the round
  * fee and the price the closes move.
  */
-export type ExampleTerms = {
+type ExampleTerms = {
   /** USD deposited. */
   deposit: number;
   /** Platform fee on deposits and the leader's entry fee, in percent. */
@@ -20,7 +20,7 @@ export type ExampleTerms = {
   returnPct: number;
 };
 
-export type ExampleResult = {
+type ExampleResult = {
   platformFee: number;
   entryFee: number;
   /** What the shares are worth right after the deposit. */

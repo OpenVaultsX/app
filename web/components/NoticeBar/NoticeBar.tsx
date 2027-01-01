@@ -3,7 +3,7 @@ import clsx from 'clsx';
 
 import styles from './NoticeBar.module.scss';
 
-export type NoticeTone = 'accent' | 'warning';
+type NoticeTone = 'accent' | 'warning';
 
 type Props = {
   /** `accent` for a plain notice, `warning` when something is not answering. */

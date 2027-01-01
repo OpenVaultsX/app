@@ -3,6 +3,7 @@
 import { useTranslations } from 'next-intl';
 
 import type { VaultDetails } from '@/lib/hooks/useVault';
+import { DAY } from '@/lib/math/thresholds';
 import type { MetricKey } from '@/lib/types/profile';
 import {
   formatBps,
@@ -16,13 +17,13 @@ import {
 } from '@/lib/utils/format';
 import type { ShowcaseNumbers } from '@/lib/vaults/showcase';
 
-export type ShowcaseFigure = { value: string; tone?: 'up' | 'down'; note?: string };
+type ShowcaseFigure = { value: string; tone?: 'up' | 'down'; note?: string };
 
 const tone = (value: number | null) => (value === null || value === 0 ? undefined : value > 0 ? 'up' : 'down');
 
 /** Whole days as "7 days", anything else as the site's compact duration. */
 const lockupText = (seconds: number, days: (count: number) => string) =>
-  seconds % 86_400 === 0 ? days(seconds / 86_400) : formatDuration(seconds);
+  seconds % DAY === 0 ? days(seconds / DAY) : formatDuration(seconds);
 
 /** How a showcase words each of the vault's figures: on the page itself and wherever a leader sees it before saving. */
 export function useShowcaseFigure(details: VaultDetails, numbers: ShowcaseNumbers) {

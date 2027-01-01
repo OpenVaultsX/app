@@ -2,7 +2,7 @@ import { useMemo } from 'react';
 import { useReadContract, useReadContracts } from 'wagmi';
 
 import { deployment } from '@/lib/config/network';
-import { vaultFactoryAbi } from '@/lib/contracts';
+import { VaultFactory } from '@/lib/contracts';
 import { allowedHip3Dexes, allowedSpotOracles, readLimits } from '@/lib/create/formMath';
 
 /** What the create form reads from VaultFactory: fees, limits and the markets a strict vault may list. */
@@ -10,41 +10,41 @@ export function useFactoryReads() {
   const factory = deployment?.factory;
   const creationFee = useReadContract({
     address: factory,
-    abi: vaultFactoryAbi,
+    abi: VaultFactory.creationFee,
     functionName: 'creationFee',
     query: { enabled: Boolean(factory) },
   });
 
   const minCoreGas = useReadContract({
     address: factory,
-    abi: vaultFactoryAbi,
+    abi: VaultFactory.minCoreGas,
     functionName: 'minCoreGas',
     query: { enabled: Boolean(factory) },
   });
 
   const platformShare = useReadContract({
     address: factory,
-    abi: vaultFactoryAbi,
+    abi: VaultFactory.platformFeeShareBps,
     functionName: 'platformFeeShareBps',
     query: { enabled: Boolean(factory) },
   });
   const limits = useReadContract({
     address: factory,
-    abi: vaultFactoryAbi,
+    abi: VaultFactory.limits,
     functionName: 'limits',
     query: { enabled: Boolean(factory) },
   });
   // Spot pairs a strict vault may list: those the platform currently allows (VaultFactory.spotOracle > 0).
   const spotList = useReadContract({
     address: factory,
-    abi: vaultFactoryAbi,
+    abi: VaultFactory.spotMarkets,
     functionName: 'spotMarkets',
     query: { enabled: Boolean(factory) },
   });
   const spotOracles = useReadContracts({
     contracts: (spotList.data ?? []).map((spotIndex) => ({
       address: factory,
-      abi: vaultFactoryAbi,
+      abi: VaultFactory.spotOracle,
       functionName: 'spotOracle' as const,
       args: [spotIndex] as const,
     })),
@@ -53,14 +53,14 @@ export function useFactoryReads() {
   // HIP-3 dexes the platform allows (VaultFactory.hip3Dex); a strict vault may list their perps.
   const hip3List = useReadContract({
     address: factory,
-    abi: vaultFactoryAbi,
+    abi: VaultFactory.hip3Dexes,
     functionName: 'hip3Dexes',
     query: { enabled: Boolean(factory) },
   });
   const hip3Allowed = useReadContracts({
     contracts: (hip3List.data ?? []).map((dex) => ({
       address: factory,
-      abi: vaultFactoryAbi,
+      abi: VaultFactory.hip3Dex,
       functionName: 'hip3Dex' as const,
       args: [dex] as const,
     })),

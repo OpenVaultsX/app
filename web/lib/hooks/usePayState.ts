@@ -5,7 +5,7 @@ import type { Address } from 'viem';
 import { useReadContract } from 'wagmi';
 
 import { chain, isLocal } from '@/lib/config/network';
-import { openVaultAbi } from '@/lib/contracts';
+import { OpenVault } from '@/lib/contracts';
 import { useCoreAccount } from '@/lib/hooks/useCoreAccount';
 import { useHyperEvmBalances } from '@/lib/hooks/useHyperEvmBalances';
 import { gasHypeOf, gasState } from '@/lib/vaults/leader';
@@ -21,8 +21,8 @@ import { payState, type PayState } from '@/lib/vaults/unpaid';
  */
 export function usePayState(vault: Address, enabled = true) {
   const read = { query: { enabled, refetchInterval: 5_000 }, chainId: chain.id } as const;
-  const idle = useReadContract({ address: vault, abi: openVaultAbi, functionName: 'idleAssets', ...read });
-  const quotes = useReadContract({ address: vault, abi: openVaultAbi, functionName: 'quotePrices', ...read });
+  const idle = useReadContract({ address: vault, abi: OpenVault.idleAssets, functionName: 'idleAssets', ...read });
+  const quotes = useReadContract({ address: vault, abi: OpenVault.quotePrices, functionName: 'quotePrices', ...read });
   const core = useCoreAccount(enabled ? vault : undefined);
   const wallet = useHyperEvmBalances();
 

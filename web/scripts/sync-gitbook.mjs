@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Writes the generated pages of the GitBook docs (../gitbook): one reference page per contract, from the same data as
-// the site's /docs (lib/contracts/generated/docs.ts, built by sync-docs.mjs), and the table of invariants. The other
+// the site's /docs (lib/contracts/generated/docs.json, built by sync-docs.mjs), and the table of invariants. The other
 // GitBook pages are written by hand. Run with `npm run contracts:sync`.
 // CONTRACTS_REPO (the repository root, e.g. https://github.com/<org>/<repo>, as the site's NEXT_PUBLIC_CONTRACTS_REPO)
 // turns file:line into links to main.
@@ -14,12 +14,9 @@ const root = (process.env.CONTRACTS_REPO ?? process.env.NEXT_PUBLIC_CONTRACTS_RE
 // Contract paths are relative to contracts/; links go to main, the branch the docs are committed on.
 const repo = root ? `${root}/blob/main/contracts` : '';
 
-const readTsJson = (file, marker) => {
-  const text = fs.readFileSync(path.join(web, file), 'utf8');
-  return JSON.parse(text.slice(text.indexOf(marker) + marker.length).replace(/;\s*$/, ''));
-};
-const docs = readTsJson('lib/contracts/generated/docs.ts', 'CONTRACT_DOCS: DocContract[] = ');
-const sources = readTsJson('lib/contracts/generated/sources.ts', 'SOURCES: Record<string, SourceRef> = ');
+const readJson = (file) => JSON.parse(fs.readFileSync(path.join(web, file), 'utf8'));
+const docs = readJson('lib/contracts/generated/docs.json');
+const sources = readJson('lib/contracts/generated/sources.json');
 const messages = JSON.parse(fs.readFileSync(path.join(web, 'i18n/messages.json'), 'utf8')).en.HowItWorks;
 
 const GENERATED =

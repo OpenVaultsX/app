@@ -7,7 +7,7 @@ import SourceLink from '@/ui/SourceLink/SourceLink';
 import Reveal from './Reveal';
 import styles from './HowItWorks.module.scss';
 
-export type Actor = 'you' | 'leader' | 'anyone' | 'vault' | 'core';
+type Actor = 'you' | 'leader' | 'anyone' | 'vault' | 'core';
 
 /** One step: an arrow between two lifelines, a note on one (`to` omitted), or a refused call (`refused`). */
 export type Step = { from: Actor; to?: Actor; code?: boolean; refused?: boolean };

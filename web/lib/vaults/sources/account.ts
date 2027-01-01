@@ -178,10 +178,10 @@ export async function readPortfolio(info: AccountInfo, user: Address): Promise<[
  */
 export type ReferralStatus = 'set' | 'notSet' | 'notApplicable';
 
-export type ReferredBy = { referrer: string; code: string } | null | undefined;
+type ReferredBy = { referrer: string; code: string } | null | undefined;
 
 /** Lifetime volume (USD) past which Hyperliquid no longer takes a referral code for an account. */
-export const REFERRAL_VOLUME_CAP = 10_000;
+const REFERRAL_VOLUME_CAP = 10_000;
 
 export function referralStatus(referredBy: ReferredBy, siteCode: string, cumVlm = 0): ReferralStatus {
   if (!referredBy) return cumVlm >= REFERRAL_VOLUME_CAP ? 'notApplicable' : 'notSet';

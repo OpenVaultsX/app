@@ -41,7 +41,7 @@ export class DepositRefused extends Error {
   }
 }
 
-export type DetailsReader = (vault: Address) => Promise<DetailsFlags | null>;
+type DetailsReader = (vault: Address) => Promise<DetailsFlags | null>;
 
 const readLive: DetailsReader = (vault) => getInfoClient().vaultDetails({ vaultAddress: vault });
 

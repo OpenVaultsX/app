@@ -19,7 +19,7 @@ export type EntityName =
   'vaults' | 'vault' | 'depositors' | 'activity' | 'fills' | 'funding' | 'positions' | 'series' | 'platform' | 'trades';
 
 /** What a source answers: the domain model and when the data was read (unix seconds; null when the source cannot say). */
-export type Answer<T> = { data: T; asOf: number | null };
+type Answer<T> = { data: T; asOf: number | null };
 
 /** One page of a paged entity. `next` is the source's own cursor (opaque to everyone else); null: no more rows. */
 export type Page<T> = { rows: T[]; next: string | null; asOf: number | null };

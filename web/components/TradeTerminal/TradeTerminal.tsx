@@ -22,7 +22,7 @@ import { useApplyReferral } from '@/lib/hooks/useApplyReferral';
 import { useVaultReadiness } from '@/lib/hooks/useVaultReadiness';
 import { useRoleSettled } from '@/lib/hooks/useRoleSettled';
 import { usePlatformMarkets, useVaultLists } from '@/lib/hooks/useVaultLists';
-import { openVaultAbi } from '@/lib/contracts';
+import { OpenVault } from '@/lib/contracts';
 import { canAddMarkets, terminalMarkets } from '@/lib/terminal/markets';
 import { useFills } from '@/lib/hooks/useFills';
 import { usePlaceOrder } from '@/lib/hooks/usePlaceOrder';
@@ -105,7 +105,7 @@ const TradeTerminal: React.FC<{ vault: Address }> = ({ vault }) => {
   const platform = usePlatformMarkets();
   const createdBlock = useReadContract({
     address: vault,
-    abi: openVaultAbi,
+    abi: OpenVault.createdBlock,
     functionName: 'createdBlock',
     query: { staleTime: Infinity },
   });

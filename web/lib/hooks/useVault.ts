@@ -5,7 +5,7 @@ import { useRef } from 'react';
 import { useAccount, useReadContracts } from 'wagmi';
 
 import { usdcAddress } from '@/lib/config/network';
-import { erc20Abi, openVaultAbi } from '@/lib/contracts';
+import { erc20Abi, OpenVault } from '@/lib/contracts';
 import { fromQuery } from '@/lib/sync/status';
 import { parseVaultDetails, vaultDetailContracts } from '@/lib/vaults/details';
 import type { VaultFeatures } from '@/lib/vaults/features';
@@ -54,7 +54,7 @@ export type UserPosition = {
 /** Everything the vault page shows about one vault and the connected wallet's position in it. */
 export function useVault(vault: Address) {
   const { address: user } = useAccount();
-  const contract = { address: vault, abi: openVaultAbi } as const;
+  const contract = { address: vault } as const;
 
   const vaultReads = useReadContracts({
     contracts: vaultDetailContracts(vault),
@@ -64,11 +64,11 @@ export function useVault(vault: Address) {
   const account = user ?? zeroAddress;
   const userReads = useReadContracts({
     contracts: [
-      { ...contract, functionName: 'balanceOf', args: [account] },
+      { ...contract, abi: OpenVault.balanceOf, functionName: 'balanceOf', args: [account] },
       { address: usdcAddress, abi: erc20Abi, functionName: 'balanceOf', args: [account] },
       { address: usdcAddress, abi: erc20Abi, functionName: 'allowance', args: [account, vault] },
-      { ...contract, functionName: 'entryPrice', args: [account] },
-      { ...contract, functionName: 'locked', args: [account] },
+      { ...contract, abi: OpenVault.entryPrice, functionName: 'entryPrice', args: [account] },
+      { ...contract, abi: OpenVault.locked, functionName: 'locked', args: [account] },
     ],
     query: { enabled: Boolean(user), refetchInterval: 10_000 },
   });
@@ -81,15 +81,20 @@ export function useVault(vault: Address) {
   const details = fresh ?? lastDetails.current;
 
   let position: UserPosition | null = null;
-  const u = userReads.data;
+  const [shares, usdcBalance, usdcAllowance, entryPrice, locked] = userReads.data ?? [];
   // `locked` may fail on a vault of an earlier implementation: nothing locked then.
-  if (u && u.slice(0, 4).every((read) => read.status === 'success')) {
+  if (
+    shares?.status === 'success' &&
+    usdcBalance?.status === 'success' &&
+    usdcAllowance?.status === 'success' &&
+    entryPrice?.status === 'success'
+  ) {
     position = {
-      shares: u[0].result as bigint,
-      locked: u[4]?.status === 'success' ? (u[4].result as bigint) : 0n,
-      usdcBalance: u[1].result as bigint,
-      usdcAllowance: u[2].result as bigint,
-      entryPrice: u[3].result as bigint,
+      shares: shares.result,
+      locked: locked?.status === 'success' ? locked.result : 0n,
+      usdcBalance: usdcBalance.result,
+      usdcAllowance: usdcAllowance.result,
+      entryPrice: entryPrice.result,
     };
   }
 

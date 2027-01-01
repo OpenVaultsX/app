@@ -70,50 +70,10 @@ export const THEMES = [
 ] as const;
 export type ThemeName = (typeof THEMES)[number];
 
-/** How panels are drawn (styles/themes.scss, html[data-surface]). */
 /** How vault cards in the list use the art (VaultTile, html[data-cards]): art on top with the figures on the page's
  *  surface, a panel with the art fading in from a corner, or art under the whole card, dimmed. */
 export const CARD_STYLES = ['split', 'aura', 'full'] as const;
 export type CardStyle = (typeof CARD_STYLES)[number];
-/** How a vault's art is drawn (VaultArt, html[data-art]): drifting lava, floating ink (suminagashi), or the same ink
- *  softly blurred with the name straight on it. */
-export const ART_STYLES = ['lava', 'ink', 'inkSoft'] as const;
-export type ArtStyle = (typeof ART_STYLES)[number];
-/** The art offered in the settings menu: lava is switched off (its drawing stays in VaultArt). */
-export const ART_MENU: readonly ArtStyle[] = ['ink', 'inkSoft'];
-/** How much of an ink card the print takes (VaultTile, html[data-print]): the ink across the whole card fading out
- *  downward, a muted band along the top, the framed print muted or full, or a small stamp beside the name. */
-export const PRINTS = ['bleed', 'band', 'muted', 'stamp', 'print'] as const;
-export type PrintStyle = (typeof PRINTS)[number];
-/** The typeface of the whole app (html[data-font]): the families are loaded in app/[locale]/layout.tsx, the rules are in
- *  styles/themes.scss, and each one's own variable is in FONT_VARIABLES for the picker's previews. */
-export const FONTS = [
-  'geist',
-  'inter',
-  'plex',
-  'manrope',
-  'dm-sans',
-  'space-grotesk',
-  'jetbrains-mono',
-  'fraunces',
-  'lora',
-  'bitter',
-  'zilla-slab',
-] as const;
-export type FontName = (typeof FONTS)[number];
-export const FONT_VARIABLES: Record<FontName, string> = {
-  geist: '--font-geist',
-  inter: '--font-inter',
-  plex: '--font-plex',
-  manrope: '--font-manrope',
-  'dm-sans': '--font-dm-sans',
-  'space-grotesk': '--font-space-grotesk',
-  'jetbrains-mono': '--font-jetbrains-mono',
-  fraunces: '--font-fraunces',
-  lora: '--font-lora',
-  bitter: '--font-bitter',
-  'zilla-slab': '--font-zilla-slab',
-};
 let iconDraw = 0;
 
 /** Points the tab's icon at the logo mark, recoloured to the palette's accent (CSS masks do not reach the tab).

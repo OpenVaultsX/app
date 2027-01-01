@@ -18,11 +18,3 @@ export function cumulativeEarned(
     return { time: sample.time, sharePrice: sample.sharePrice, nav: sample.nav, earned };
   });
 }
-
-/** USD earned over the last `seconds` of a sampled history (last minus the first point inside the window). */
-export function earnedOver(points: readonly { time: number; earned: number }[], seconds: number): number | null {
-  const last = points.at(-1);
-  if (!last) return null;
-  const first = points.find((p) => p.time >= last.time - seconds) ?? points[0];
-  return last.earned - first.earned;
-}

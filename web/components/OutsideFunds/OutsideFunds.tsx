@@ -9,15 +9,14 @@ import { useVaultActions } from '@/lib/hooks/useVaultActions';
 import { formatCompactUsd, formatDateTime, shortAddress } from '@/lib/utils/format';
 import type { OutsideItem } from '@/lib/vaults/outside';
 import Button from '@/ui/Button/Button';
-import Confirm from '@/ui/Confirm/Confirm';
 
 import styles from './OutsideFunds.module.scss';
 
 type Props = { vault: Address; items: OutsideItem[]; total: number };
 
 /**
- * Money on the vault's Hyperliquid account that the share price leaves out, with the recover() call that brings each
- * part back. Anyone can send it; the ones only the API key could have caused also stop the vault, and say so first.
+ * Money on a strict vault's Hyperliquid account that the share price leaves out, with the recover() call that brings
+ * each part back. Anyone can send it.
  */
 const OutsideFunds: React.FC<Props> = ({ vault, items: all, total }) => {
   const t = useTranslations('OutsideFunds');
@@ -41,38 +40,15 @@ const OutsideFunds: React.FC<Props> = ({ vault, items: all, total }) => {
     const call = item.recover;
     if (!call) return <span className={styles.where}>{t('noCall')}</span>;
     const run = () => actions.recover(call.kind, call.args);
-    const label = item.lockedUntil ? t('reportLocked') : t('bringBack');
-    if (!item.stops) {
-      return (
-        <Button
-          size="small"
-          theme="secondary"
-          loading={actions.pending}
-          onClick={run}
-        >
-          {label}
-        </Button>
-      );
-    }
     return (
-      <Confirm
-        title={t('stopConfirm.title')}
-        points={t.raw('stopConfirm.points') as string[]}
-        confirmLabel={t('stopConfirm.ok')}
-        cancelLabel={t('stopConfirm.cancel')}
-        tone="danger"
-        onConfirm={run}
-        trigger={(open) => (
-          <Button
-            size="small"
-            theme="danger"
-            loading={actions.pending}
-            onClick={open}
-          >
-            {label}
-          </Button>
-        )}
-      />
+      <Button
+        size="small"
+        theme="secondary"
+        loading={actions.pending}
+        onClick={run}
+      >
+        {item.lockedUntil ? t('reportLocked') : t('bringBack')}
+      </Button>
     );
   };
 
