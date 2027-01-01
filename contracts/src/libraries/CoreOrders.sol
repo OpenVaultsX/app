@@ -32,8 +32,8 @@ library CoreOrders {
     /// @dev Spot prices have at most 8 - szDecimals decimals (Hyperliquid tick rules).
     uint8 internal constant SPOT_MAX_DECIMALS = 8;
     /// @dev Most markets one call of a closing round or of a stop step looks at, whether it sends them an order or not
-    ///      (a held perp costs four precompile reads, a flat one or a token fewer): with OpenVaultBase.CLOSES_PER_CALL
-    ///      orders the call fits a small block whatever the active set holds (test/audit/M9_MarketsFitASmallBlock).
+    ///      (a held perp costs four precompile reads): with OpenVaultBase.CLOSES_PER_CALL orders the call fits a small
+    ///      block whatever the active set holds.
     uint256 internal constant MARKETS_PER_CALL = 16;
     /// @dev Share of a HyperCore vault's equity an exit leaves in it (see `_exitVault`).
     uint256 internal constant VAULT_LEAVE_BPS = 10;
@@ -41,9 +41,10 @@ library CoreOrders {
     ///      left, for the drift between the block and the transfer (see `_exitVault`).
     uint256 internal constant MIN_VAULT_LEAVE = 6e6;
 
-    /// @notice Strict-mode order check: the limit within `bandBps` of `oracleAsset`'s oracle and, unless the order
-    ///         only reduces (`notional` 0), the notional at most `maxNotionalBps` of the NAV. Returns the cap
-    ///         (`maxNotionalBps` of the NAV), which the trading fee (OpenVaultOps.placeOrder) is charged on at most.
+    /// @notice Strict-mode order check: the limit within `bandBps` of `oracleAsset`'s oracle (HIP-3: of the mark,
+    ///         `requireInHip3Band`) and `notional` at most `maxNotionalBps` of `nav` (`OrderTooLarge`; 0 for a
+    ///         reduce-only order).
+    /// @return maxNotional The cap, `maxNotionalBps` of the NAV (6 decimals); the trading fee is charged on at most it.
     function checkOrder(
         uint32 oracleAsset,
         uint64 limitPx,
@@ -58,9 +59,9 @@ library CoreOrders {
         if (notional > maxNotional) revert IOpenVault.OrderTooLarge(notional, maxNotional);
     }
 
-    /// @notice HIP-3 perps: the dex deployer posts the oracle with no per-update limit (knowledge H1), so `limitPx` must
-    ///         be within `bandBps` of the mark (which also follows the book, H2) and the mark within `bandBps` of the
-    ///         oracle. Moving the price then takes both the deployer's oracle and the book.
+    /// @notice HIP-3 perps: reverts unless `limitPx` is within `bandBps` of the mark (`PriceOutOfBand`) and the mark
+    ///         within `bandBps` of the oracle (`MarkOffOracle`). The dex deployer posts the oracle with no per-update
+    ///         limit (knowledge H1, H2), so both the oracle and the book must move to move the band.
     function requireInHip3Band(uint32 asset, uint64 limitPx, uint256 bandBps) public view {
         uint256 markPx = _markNearOracle(CoreValuation.perpIndex(asset), bandBps);
         if (limitPx * BPS < markPx * (BPS - bandBps) || limitPx * BPS > markPx * (BPS + bandBps)) {
@@ -78,7 +79,7 @@ library CoreOrders {
         }
     }
 
-    /// @notice Reverts unless `limitPx` is within `bandBps` of the perp's oracle price.
+    /// @notice Reverts `PriceOutOfBand` unless `limitPx` (1e8 × price) is within `bandBps` of the perp's oracle.
     function requireInBand(uint32 asset, uint64 limitPx, uint256 bandBps) public view {
         uint256 oraclePx = CoreValuation.oracleE8(asset);
         uint256 low = oraclePx * (BPS - bandBps) / BPS;
@@ -86,22 +87,19 @@ library CoreOrders {
         if (limitPx < low || limitPx > high) revert IOpenVault.PriceOutOfBand(limitPx, oraclePx);
     }
 
-    /// @notice Closes `c.num / c.den` of the vault's position in perp `asset` with a reduce-only IOC order, at no worse
-    ///         than the market's band past both the oracle and the mark price (the NAV values positions at the mark,
-    ///         so the close costs at most the band of what it was counted at). Returns the notional sent (6 decimals)
-    ///         and the estimate of what it frees; the caller takes that off `c.need` (a memory copy here).
+    /// @notice Closes `c.num / c.den` of the vault's position in perp `asset` with a reduce-only IOC, at no worse than
+    ///         the market's band past both the oracle and the mark.
+    /// @return The notional sent (6 decimals) and `c.need` less the estimate of what the close frees.
     function closePerp(uint32 asset, CloseArgs memory c) external returns (Closed memory) {
         uint256 notional = _closePerp(asset, c);
         return Closed(notional, c.need);
     }
 
     /// @notice One call of a closing round (Strict mode): closes `c.num / c.den` of each perp in `perps`, then sells
-    ///         the same fraction of each spot token in `spots`, in list order, from where the round's last call
-    ///         stopped (`walk`; a round's first call starts at the top). It stops after its `c.max`-th order or once
-    ///         it has looked at MARKETS_PER_CALL markets and records where (`walk`, one storage write per call); a
-    ///         market with nothing to send (flat, empty) costs its reads and no order. The caller keeps one round
-    ///         partly sent at a time and `prune` waits for it, so the lists only grow meanwhile and each market is
-    ///         walked once.
+    ///         the same fraction of each token in `spots`, in list order from where the last call stopped (`walk`).
+    ///         Stops after `c.max` orders or MARKETS_PER_CALL markets looked at and records where. The caller keeps
+    ///         one round partly sent at a time and must not shrink the lists meanwhile (`prune` waits).
+    /// @return r The notional sent (6 decimals) and whether the round is done.
     function closeRound(uint32[] storage perps, TrackedSpot[] storage spots, RoundWalk storage walk, CloseArgs memory c)
         external
         returns (CloseResult memory r)
@@ -145,10 +143,9 @@ library CoreOrders {
         (walk.fraction, walk.perps, walk.spots, walk.need) = (w.fraction, w.perps, w.spots, w.need);
     }
 
-    /// @notice One step of the stop (Strict mode): closes all of each perp in `perps` and sells all of each spot token
-    ///         in `spots` not closed within `delay` (by `closedAt`, perps by asset id, spot tokens by 10000 + spot
-    ///         index), with reduce-only IOCs within `c.bandBps`. It stops after its `c.max`-th order or once it has
-    ///         looked at MARKETS_PER_CALL due markets (a market with nothing to send costs its reads and no order); the
+    /// @notice One step of the stop (Strict mode): closes all of each perp in `perps` and sells all of each token in
+    ///         `spots` not closed within `delay` (`closedAt`, by asset id; tokens by 10000 + spot index), with
+    ///         reduce-only IOCs within `c.bandBps`. Stops after `c.max` orders or MARKETS_PER_CALL due markets; the
     ///         next call goes on with the markets still due.
     /// @return notional Notional sent (6 decimals).
     /// @return stepped Some market was due.
@@ -260,10 +257,9 @@ library CoreOrders {
         );
     }
 
-    /// @notice Sells `c.num / c.den` of every tracked spot balance (at no less than the market's band below its price;
-    ///         a slice under the exchange minimum grown to it with `c.grow` while `c.need` is not met, see
-    ///         `_sellSpot`) and withdraws the same fraction of unlocked HyperCore vault equity. Returns the spot
-    ///         notional sent and what the walk still had to free after it.
+    /// @notice Sells `c.num / c.den` of every tracked spot balance (see `_sellSpot`) and withdraws the same fraction
+    ///         of the unlocked equity in each HyperCore vault of `vaults`.
+    /// @return r The spot notional sent (6 decimals) and what `c.need` still had to free after it.
     function closeRest(TrackedSpot[] storage spots, address[] storage vaults, CloseArgs memory c)
         external
         returns (Closed memory r)
@@ -276,7 +272,7 @@ library CoreOrders {
     }
 
     /// @notice Rounds a price (1e8 × human) to a valid HyperCore tick: at most 5 significant figures and at most
-    ///         `maxDecimals` decimals. Rounding direction is chosen so the order stays executable.
+    ///         `maxDecimals` decimals, down or (`up`) up.
     function roundPrice(uint256 pxE8, uint8 maxDecimals, bool up) public pure returns (uint64) {
         uint256 unit = 10 ** (8 - maxDecimals);
         uint256 digits = Math.log10(pxE8) + 1;
@@ -286,11 +282,11 @@ library CoreOrders {
         return uint64(rounded);
     }
 
-    /// @notice `OpenVault.sellUntrackedSpot`: sells UNTRACKED_STEP_BPS of spot token `token` (market `spotIndex`) on
-    ///         its book, at most once per EMERGENCY_STEP_DELAY per token (`closedAt`, by 10000 + spot index): an
-    ///         untracked token after a stop (`stoppedAt`, 0 while running), a tracked one whose perp oracle cannot be
-    ///         read, or any tracked one a day after the stop. Reverts `NothingToClose` if nothing was offered; returns
-    ///         the notional.
+    /// @notice `OpenVault.sellUntrackedSpot`: sells UNTRACKED_STEP_BPS of token `token` (market `spotIndex`) on its
+    ///         book, at most once per EMERGENCY_STEP_DELAY per token (`closedAt`): an untracked token after a stop
+    ///         (`stoppedAt`, 0 while running), a tracked one whose perp oracle cannot be read, or any tracked one a day
+    ///         after the stop. Reverts `SpotMismatch`, `NotEmergency`, `NotReady` or `NothingToClose` (nothing sold).
+    /// @return sold The notional sent (6 decimals).
     function sellOffList(
         TrackedSpot[] storage spots,
         mapping(uint64 => bool) storage isTracked,
@@ -418,10 +414,8 @@ library CoreOrders {
     /// @dev Withdraws `num / den` of the vault's unlocked equity in HyperCore vault `vault` (to its perp balance),
     ///      leaving at least VAULT_LEAVE_BPS of it or MIN_VAULT_LEAVE: HyperCore runs the transfer about 4 s after
     ///      the block and refuses one above the equity of that moment, or one that leaves between nothing and $5
-    ///      (knowledge V6, V7: an exit of the exact equity was refused 12 times of 12), while a vault with positions
-    ///      moves its equity every second (review 10, R10-2: a stopped vault's exit never ran, and `distribute` stayed
-    ///      at `PositionsOpen`). What stays is under the exchange minimum after a step or two (0.1% of 100,000 is 100,
-    ///      the next step leaves 6), so the distribution starts; the last few USD stay in the vault.
+    ///      (knowledge V6, V7), while a vault with positions moves its equity every second. What stays is under the
+    ///      exchange minimum after a step or two, so the distribution can start; the last few USD stay in the vault.
     function _exitVault(address vault, uint256 num, uint256 den) private {
         PrecompileLib.UserVaultEquity memory equity = PrecompileLib.userVaultEquity(address(this), vault);
         // Locked equity (e.g. HLP for 4 days after a deposit) stays; it is paid from free margin instead.
