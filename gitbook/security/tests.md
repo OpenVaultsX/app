@@ -13,16 +13,16 @@ The contracts are tested with Foundry against a simulator of HyperCore: unit tes
 
 ## Invariants
 
-| Invariant | What it guarantees | Source |
-|---|---|---|
-| `invariant_strictOrdersFollowTheRules` | — | `test/invariant/StrictInvariants.t.sol:386` |
-| `invariant_validStrictOrdersGoThrough` | — | `test/invariant/StrictInvariants.t.sol:391` |
-| `invariant_emergencyOrdersReduceOnlyNearOracle` | — | `test/invariant/StrictInvariants.t.sol:396` |
-| `invariant_strictRandom` | — | `test/invariant/StrictRandomInvariants.t.sol:303` |
-| `invariant_accountMoneyIsConserved` | — | `test/invariant/VaultAccountInvariants.t.sol:244` |
-| `invariant_onlyOwnerGetsPaid` | — | `test/invariant/VaultAccountInvariants.t.sol:255` |
-| `invariant_lockIsRespected` | — | `test/invariant/VaultAccountInvariants.t.sol:261` |
-| `invariant_vaultRules` | — | `test/invariant/VaultInvariants.t.sol:319` |
+| Invariant | What it guarantees |
+|---|---|
+| [`invariant_strictOrdersFollowTheRules`](https://github.com/OpenVaultsX/app/blob/main/contracts/test/invariant/StrictInvariants.t.sol) | — |
+| [`invariant_validStrictOrdersGoThrough`](https://github.com/OpenVaultsX/app/blob/main/contracts/test/invariant/StrictInvariants.t.sol) | — |
+| [`invariant_emergencyOrdersReduceOnlyNearOracle`](https://github.com/OpenVaultsX/app/blob/main/contracts/test/invariant/StrictInvariants.t.sol) | — |
+| [`invariant_strictRandom`](https://github.com/OpenVaultsX/app/blob/main/contracts/test/invariant/StrictRandomInvariants.t.sol) | — |
+| [`invariant_accountMoneyIsConserved`](https://github.com/OpenVaultsX/app/blob/main/contracts/test/invariant/VaultAccountInvariants.t.sol) | — |
+| [`invariant_onlyOwnerGetsPaid`](https://github.com/OpenVaultsX/app/blob/main/contracts/test/invariant/VaultAccountInvariants.t.sol) | — |
+| [`invariant_lockIsRespected`](https://github.com/OpenVaultsX/app/blob/main/contracts/test/invariant/VaultAccountInvariants.t.sol) | — |
+| [`invariant_vaultRules`](https://github.com/OpenVaultsX/app/blob/main/contracts/test/invariant/VaultInvariants.t.sol) | — |
 
 ## Run them
 

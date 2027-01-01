@@ -38,7 +38,7 @@ console.log(
   `docs: ${docs.map((c) => `${c.name} ${c.functions.length}f/${c.getters.length}g/${c.events.length}e/${c.errors.length}err`).join(', ')}`,
 );
 
-const book = writeGitbook(docs, sources);
+const book = writeGitbook(docs);
 console.log(
   `gitbook: ${book.pages} contract pages, ${book.invariants} invariants${book.repo ? `, links to ${book.repo}` : ''}`,
 );
