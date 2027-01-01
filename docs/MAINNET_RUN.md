@@ -399,6 +399,9 @@ python3 run.py local depth 159 3             # the model fills at most 3 lots of
 python3 run.py local spread 159 30           # the book of perp 159 sits 30 bps either side of its mid
 ```
 
+`local start` moves the previous local record (`runs/local.json`) to `runs/local.prev.json`: it named contracts of a
+chain that is gone, so `run --local` starts from the first step.
+
 ### 10.2 Privacy
 
 The repository is public. The run record (`runs/*.json`), the log (`run.log`) and any `*.out` hold wallet addresses,

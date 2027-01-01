@@ -265,6 +265,15 @@ def env_file() -> str:
     return "\n".join(lines) + "\n"
 
 
+def set_aside_old_run() -> None:
+    """The local run file records a chain that is gone once a new one starts: it moves to local.prev.json, so
+    `run --local` begins at the first step instead of resuming against contracts that are not there."""
+    old = HARNESS / "runs" / "local.json"
+    if old.exists():
+        old.replace(old.with_name("local.prev.json"))
+        print(f"the run file of the previous local chain is now {old.with_name('local.prev.json').name}", flush=True)
+
+
 def start(settings: Settings) -> None:
     signal.signal(signal.SIGTERM, lambda *_: sys.exit())
     anvil = subprocess.Popen(
@@ -298,6 +307,7 @@ def start(settings: Settings) -> None:
         rpc("evm_setAutomine", False)
         rpc("evm_setIntervalMining", 1)
         (HARNESS / "local.env").write_text(env_file())
+        set_aside_old_run()
         threading.Thread(target=_tick, daemon=True).start()
         print("ready: python3 run.py run --local", flush=True)
         HTTPServer(("127.0.0.1", int(LOCAL_INFO.rsplit(":", 1)[1])), info_handler(model.coins())).serve_forever()
