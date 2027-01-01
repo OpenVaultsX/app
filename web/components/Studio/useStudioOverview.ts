@@ -8,6 +8,7 @@ import {
   holderRowsOf,
   useActivity,
   useAllDepositors,
+  useSeries,
   type ActivityItem,
   type HolderRow,
 } from '@/lib/data';
@@ -15,7 +16,7 @@ import { useNow } from '@/lib/hooks/useNow';
 import { sharesToNumber, usdcToNumber } from '@/lib/utils/format';
 import { kindOfMode } from '@/lib/vaults/kinds';
 import { DAY, depositorFigures, holderResults, type HolderResult } from '@/lib/vaults/stats';
-import { dailyFlows, leaderFeeShares, newDepositorsSince } from '@/lib/vaults/studio';
+import { dailyFlows, leaderFeeShares, newDepositorsSince, sizeChange, sizeLine } from '@/lib/vaults/studio';
 
 import type { StudioProps } from './Studio';
 
@@ -29,20 +30,21 @@ export function useStudioOverview({ vault, details, history, stat }: StudioProps
   const price = details.sharePrice !== null ? sharesToNumber(details.sharePrice) : null;
   // The depositors and the vault's own events through the data-source protocol (lib/data): the full record where a
   // source has one, else the event log the page read itself (which the public RPC refuses past 1000 blocks, E1).
+  const kind = kindOfMode(details.state.mode);
   const depositors = useAllDepositors({
     address: vault,
-    kind: kindOfMode(details.state.mode),
+    kind,
     leader: details.state.leader,
     price,
   });
   const feed = useActivity(vault, 500);
   const activity: ActivityItem[] | undefined = feed.answered ? feed.rows : history?.activity;
-  const points = history?.points ?? [];
-  const nav = points.map((p) => ({ time: p.time, value: p.nav }));
-  const shown = nav.filter((p) => p.time >= now - period * DAY);
+  // The size line through the data layer: the indexer's TVL samples, else the chain's NAV samples (the event-log read
+  // behind `history` fails on the public RPC, E1, so it cannot be the only source).
+  const size = useSeries({ address: vault, kind }, 'tvl');
   const tvl = stat?.tvl ?? usdcToNumber(details.netAssets ?? 0n);
-  const before = nav.filter((p) => p.time <= now - period * DAY).at(-1)?.value;
-  const change = before && before > 0 ? tvl / before - 1 : null;
+  const shown = useMemo(() => sizeLine(size.data ?? [], now, period, tvl), [size.data, now, period, tvl]);
+  const change = sizeChange(shown, tvl);
   const flows = useMemo(() => dailyFlows(activity ?? [], now, period), [activity, now, period]);
   const totalIn = flows.reduce((s, f) => s + f.in, 0);
   const totalOut = flows.reduce((s, f) => s + f.out, 0);

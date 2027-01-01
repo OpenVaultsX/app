@@ -38,10 +38,18 @@ export function valueAt(points: readonly Point[], time: number, fallback = 0): n
  */
 export function windowed<P extends { time: number }>(points: readonly P[], seconds: number | null): P[] {
   if (seconds === null || points.length === 0) return points.slice();
-  const from = points[points.length - 1].time - seconds;
+  return windowFrom(points, points[points.length - 1].time - seconds);
+}
+
+/**
+ * Points from `from` on, the value in force at `from` carried in as a point there when the line is older and has no
+ * point at `from` itself. A record that starts after `from` is returned whole from its first point: the line is never
+ * padded back to `from`.
+ */
+export function windowFrom<P extends { time: number }>(points: readonly P[], from: number): P[] {
   const inside = points.filter((point) => point.time >= from);
   const before = points.filter((point) => point.time < from).at(-1);
-  return before ? [{ ...before, time: from }, ...inside] : inside;
+  return before && inside[0]?.time !== from ? [{ ...before, time: from }, ...inside] : inside;
 }
 
 /** At most `max` points, evenly picked, the last one always kept (a sparkline). */

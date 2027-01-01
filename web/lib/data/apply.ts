@@ -3,6 +3,7 @@ import type { Address } from 'viem';
 import { isTestCase } from '@/lib/config/testCases';
 import { maxDrawdown } from '@/lib/math/drawdown';
 import { sinceStart } from '@/lib/math/returns';
+import { windowFrom } from '@/lib/math/series';
 import type { GapField, GapReason, HolderResult, VaultStats } from '@/lib/vaults/stats';
 
 import type { DepositorRow, Series, VaultDetail, VaultRecord } from './model';
@@ -159,7 +160,9 @@ export function enrichDetail(detail: VaultDetail, line: Series | null | undefine
   const byPeriod = Object.fromEntries(
     Object.entries(detail.series.byPeriod).map(([period, s]) => {
       const from = s.price?.[0]?.time ?? s.pnl[0]?.time ?? line[0].time;
-      return [period, { ...s, price: line.filter((p) => p.time >= from) }];
+      // The value at the period's left edge is carried in: a sparse line (daily samples) over 24 hours still has two
+      // points, not one.
+      return [period, { ...s, price: windowFrom(line, from) }];
     }),
   ) as VaultDetail['series']['byPeriod'];
   return { ...detail, series: { ...detail.series, byPeriod, priceSamples: null } };

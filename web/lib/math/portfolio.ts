@@ -52,7 +52,32 @@ export function portfolioWindows(raw: PortfolioRaw): { windows: PortfolioWindows
     const found = (hasPerp ? byName.get(perp) : undefined) ?? byName.get(plain);
     if (found) windows[plain] = trimLeadingEmpty(found);
   }
+  // The all-time window starts when the account did; a shorter window that reaches further back is padded.
+  const born = windows.allTime?.accountValueHistory[0]?.[0];
+  if (born !== undefined)
+    for (const key of ['day', 'week', 'month'] as const) {
+      const found = windows[key];
+      if (found) windows[key] = startNoEarlier(found, born);
+    }
   return { windows, scope: hasPerp ? 'perp' : 'all' };
+}
+
+/**
+ * A window whose leading zero lies before the account existed (`born`, ms), with that zero moved up to `born`.
+ * Hyperliquid opens a young account's week and month windows with one zero at the window's start (a 5-day-old vault:
+ * a zero 30 days back, then its first funded point, live 2027-01-01): left there, a chart draws a flat $0 line over
+ * weeks before the vault existed and the record looks older than it is. The zero itself stays (trimLeadingEmpty).
+ */
+export function startNoEarlier(period: PortfolioPeriod, born: number): PortfolioPeriod {
+  const [first, next] = period.accountValueHistory;
+  if (!first || Number(first[1]) !== 0 || first[0] >= born || (next && next[0] <= born)) return period;
+  const at = first[0];
+  const move = ([ms, value]: [number, string]): [number, string] => [ms === at ? born : ms, value];
+  return {
+    ...period,
+    accountValueHistory: period.accountValueHistory.map(move),
+    pnlHistory: period.pnlHistory.map(move),
+  };
 }
 
 /**

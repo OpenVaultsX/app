@@ -8,7 +8,7 @@ import winwinPortfolio from '@/lib/vaults/__fixtures__/winwin.portfolio.json';
 import winwin from '@/lib/vaults/__fixtures__/winwin.vaultDetails.json';
 import { pnlIndex } from '@/lib/math/portfolio';
 import { returnOver } from '@/lib/math/returns';
-import { MONTH } from '@/lib/math/thresholds';
+import { DAY, MONTH } from '@/lib/math/thresholds';
 
 import { hyperliquidDetailFigures, type HyperliquidDetailsInput } from '@/lib/vaults/hyperliquid';
 import { returnFigures } from './stats';
@@ -155,5 +155,74 @@ describe('record line (lib/data)', () => {
     ]);
     expect(indexed.series.byPeriod.allTime.price).toHaveLength(3);
     expect(indexed.series.priceSamples).toBeNull();
+  });
+});
+
+// A vault five days old, as `portfolio{user}` answered on 2027-01-01 for 0x8ec3…d498: the all-time window opens with a
+// zero an hour before the seed; the week and month windows open with one zero at their own start (7 and 30 days back).
+describe('a record shorter than the period', () => {
+  const H = 3_600_000;
+  const born = 1_798_332_960_000; // the all-time window's first point (ms)
+  const end = born + 5 * DAY * 1000;
+  const funded = (from: number): [number, string][] => [
+    [from, '0.0'],
+    [born + H, '1000.0'],
+    [born + 2 * DAY * 1000, '950.0'],
+    [end, '1700.0'],
+  ];
+  const pnl = (from: number): [number, string][] => [
+    [from, '0.0'],
+    [born + H, '0.0'],
+    [born + 2 * DAY * 1000, '-50.0'],
+    [end, '700.0'],
+  ];
+  const window = (from: number): PortfolioPeriod => ({ accountValueHistory: funded(from), pnlHistory: pnl(from) });
+  const young: [string, PortfolioPeriod][] = [
+    [
+      'perpDay',
+      {
+        accountValueHistory: [
+          [end - DAY * 1000, '1500.0'],
+          [end, '1700.0'],
+        ],
+        pnlHistory: [
+          [end - DAY * 1000, '0.0'],
+          [end, '200.0'],
+        ],
+      },
+    ],
+    ['perpWeek', window(end - 7 * DAY * 1000)],
+    ['perpMonth', window(end - 30 * DAY * 1000)],
+    ['perpAllTime', window(born)],
+  ];
+  const detail = ourDetail(
+    'api',
+    input({ portfolio: { status: 'ready', raw: young }, samples: undefined, sharePriceNow: null, now: end / 1000 }),
+  );
+  const { byPeriod } = detail.series;
+
+  it('starts the 30-day and 7-day lines at the first point of the vault, not at the start of the period', () => {
+    for (const period of ['week', 'month', 'allTime'] as const) {
+      expect(byPeriod[period].pnl[0].time).toBe(born / 1000);
+      expect(byPeriod[period].value[0].time).toBe(born / 1000);
+      expect(byPeriod[period].index[0].time).toBe(born / 1000);
+      expect(changeOf(byPeriod[period].pnl)).toBe(700);
+    }
+    // The month's lines are the all-time ones: the same record, no flat $0 before it.
+    expect(byPeriod.month.pnl).toEqual(byPeriod.allTime.pnl);
+  });
+
+  it('leaves a window that starts after the account alone', () => {
+    const { windows } = portfolioWindows(young);
+    expect(windows.day!.accountValueHistory[0][0]).toBe(end - DAY * 1000);
+    expect(windows.day!.pnlHistory).toHaveLength(2);
+  });
+
+  it('keeps two points of a daily share-price line over 24 hours', () => {
+    const daily = Array.from({ length: 6 }, (_, i) => ({ time: born / 1000 + i * DAY + 1800, value: 1 + i / 10 }));
+    const day = enrichDetail(detail, daily).series.byPeriod.day.price!;
+    expect(day.length).toBeGreaterThanOrEqual(2);
+    expect(day.at(-1)).toEqual(daily.at(-1));
+    expect(day[0].time).toBe(end / 1000 - DAY);
   });
 });
