@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useRef, useState } from 'react';
+import React from 'react';
 import clsx from 'clsx';
 import { useTranslations } from 'next-intl';
 
@@ -8,6 +8,7 @@ import { formatSharePriceValue } from '@/lib/utils/format';
 import type { VaultStats } from '@/lib/vaults/stats';
 
 import styles from './Landing.module.scss';
+import { usePriceCell } from './usePriceCell';
 
 /** A vault's mode as a small tag: Public (rules checked by the contract) or API (the leader's key, trusted). */
 export const ModeTag: React.FC<{ vault: Pick<VaultStats, 'mode' | 'stopped'>; className?: string }> = ({
@@ -33,19 +34,12 @@ export const ModeTag: React.FC<{ vault: Pick<VaultStats, 'mode' | 'stopped'>; cl
 
 /** A share price (USDC per share) that flashes green or red for a moment when a new read moves it. */
 export const PriceCell: React.FC<{ price: number | null; className?: string }> = ({ price, className }) => {
-  const previous = useRef(price);
-  const [flash, setFlash] = useState<'up' | 'down' | null>(null);
-
-  useEffect(() => {
-    const before = previous.current;
-    previous.current = price;
-    if (before !== null && price !== null && price !== before) setFlash(price > before ? 'up' : 'down');
-  }, [price]);
+  const { flash, played } = usePriceCell(price);
 
   return (
     <td
       className={clsx(styles.num, className, flash === 'up' && styles.flashUp, flash === 'down' && styles.flashDown)}
-      onAnimationEnd={() => setFlash(null)}
+      onAnimationEnd={played}
     >
       {price === null ? '—' : formatSharePriceValue(price)}
     </td>

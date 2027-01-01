@@ -7,9 +7,6 @@ import type { Address } from 'viem';
 import { Link } from '@/i18n/routing';
 import { deployments } from '@/lib/contracts/generated/deployments';
 import { chain } from '@/lib/config/network';
-import { useMarkets } from '@/lib/hooks/useMarkets';
-import { usePlatformTunables } from '@/lib/hooks/usePlatformTunables';
-import { useVault } from '@/lib/hooks/useVault';
 import { TradingMode } from '@/lib/types/vault';
 import { formatBps, formatDuration, formatPpm, shortAddress } from '@/lib/utils/format';
 import { drawdownStopOff } from '@/lib/vaults/math';
@@ -17,6 +14,7 @@ import type { VaultStats } from '@/lib/vaults/stats';
 
 import { MAX_OPEN } from './facts';
 import styles from './Landing.module.scss';
+import { useVaultTerms } from './useVaultTerms';
 
 /** Code a vault runs on HyperEVM mainnet, verified on Sourcify (README, "Deployed contracts"). */
 const MAINNET = 999;
@@ -27,16 +25,11 @@ type Row = { label: string; value: string; note?: string };
 /** The fixed terms of one live vault, read from its contract. */
 const TermsTable: React.FC<{ address: Address }> = ({ address }) => {
   const t = useTranslations('Landing');
-  const { details } = useVault(address);
-  const tunables = usePlatformTunables(details?.factory ?? undefined);
-  const markets = useMarkets();
+  const { details, tunables, names } = useVaultTerms(address);
 
   if (!details) return <p className={styles.panelNote}>{t('terms.loading')}</p>;
 
   const strict = details.state.mode === TradingMode.Strict;
-  const names = details.markets.map(
-    (asset) => markets.data?.find((market) => market.asset === asset)?.coin ?? `#${asset}`,
-  );
   const rows: Row[] = [
     ...(strict
       ? [

@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useMemo } from 'react';
+import React from 'react';
 import clsx from 'clsx';
 import { useTranslations } from 'next-intl';
 import { formatEther } from 'viem';
@@ -12,10 +12,6 @@ import RotatingWord from './RotatingWord';
 import { Link } from '@/i18n/routing';
 import { LEGAL_CONTACT } from '@/lib/config/terms';
 import { contractsRepoUrl, docsUrl, isTestnet } from '@/lib/config/network';
-import { useFactoryStatus } from '@/lib/hooks/useFactoryStatus';
-import { useVaultStats } from '@/lib/hooks/useVaultStats';
-import { usePlatformFees } from '@/lib/hooks/usePlatformFees';
-import { useTheme } from '@/lib/theme';
 import { MIN_SEED_USDC } from '@/lib/types/vault';
 import { formatCompactUsd, formatPpm, formatSignedUsd } from '@/lib/utils/format';
 import Button, { buttonClass } from '@/ui/Button/Button';
@@ -28,6 +24,7 @@ import ReviewTimeline from './ReviewTimeline';
 import Section from './Section';
 import TermsPreview from './TermsPreview';
 import { HeroTable, VaultTable } from './VaultTables';
+import { useLanding } from './useLanding';
 import VaultTerms from './VaultTerms';
 import styles from './Landing.module.scss';
 
@@ -73,29 +70,7 @@ const Stats: React.FC<{ tvl: number | null; count: number | null; earned: number
 const Landing: React.FC<{ fontClassName: string }> = ({ fontClassName }) => {
   const t = useTranslations('Landing');
   const ta = useTranslations('App');
-  const { icon } = useTheme();
-  // Our vaults' figures through lib/data (the indexer's one `vaults` answer, else the direct reads), like every list.
-  const { stats: allStats, isLoading, isDeployed } = useVaultStats();
-  const fees = usePlatformFees();
-  const { creationPaused } = useFactoryStatus();
-
-  const ourListed = useMemo(
-    () => allStats.filter((vault) => vault.mode !== 'hyperliquid' && !vault.testCase && !vault.draft),
-    [allStats],
-  );
-  const byTvl = useMemo(() => [...ourListed].sort((a, b) => b.tvl - a.tvl), [ourListed]);
-  // The terms panel shows the largest public vault, whose rules the contract enforces; with none yet, the largest live
-  // vault of any kind, so the panel is never empty while a vault runs.
-  const live = byTvl.filter((vault) => !vault.stopped);
-  const largestPublic = live.find((vault) => vault.mode === 'public') ?? live[0];
-  const loading = isLoading;
-  const known = !loading && isDeployed;
-  const earnings = ourListed.map((vault) => vault.pnlMonth ?? null).filter((value): value is number => value !== null);
-  const stats = {
-    tvl: known ? ourListed.reduce((sum, vault) => sum + vault.tvl, 0) : null,
-    count: known ? ourListed.length : null,
-    earned: known && earnings.length ? earnings.reduce((sum, value) => sum + value, 0) : null,
-  };
+  const { icon, byTvl, largestPublic, loading, isDeployed, stats, fees, creationPaused, total } = useLanding();
   const network = isTestnet ? t('network.testnet') : t('network.mainnet');
 
   return (
@@ -199,7 +174,7 @@ const Landing: React.FC<{ fontClassName: string }> = ({ fontClassName }) => {
             vaults={byTvl.slice(0, HERO_ROWS)}
             loading={loading}
             deployed={isDeployed}
-            total={ourListed.length}
+            total={total}
           />
         </div>
       </section>

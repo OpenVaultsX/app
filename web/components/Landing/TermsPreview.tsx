@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React from 'react';
 import clsx from 'clsx';
 import { useTranslations } from 'next-intl';
 
@@ -9,11 +9,10 @@ import { DRAWDOWN_MIN_PCT } from '@/lib/types/vault';
 import { formatUsdValue } from '@/lib/utils/format';
 import RangeField from '@/ui/Range/RangeField';
 
-import { depositExample } from './depositExample';
 import { LIMITS } from './facts';
 import styles from './Landing.module.scss';
+import { DEPOSIT, useTermsPreview } from './useTermsPreview';
 
-const DEPOSIT = 10_000;
 /** The drawdown limit's range: at least 3%, and 100% turns the stop off (VaultFactory._validate). */
 const DRAWDOWN = { min: DRAWDOWN_MIN_PCT, max: 100 };
 /** The example's return range: illustrative, not a contract limit. */
@@ -29,25 +28,8 @@ const signedPct = (value: number) => `${value > 0 ? '+' : value < 0 ? '−' : ''
  */
 const TermsPreview: React.FC<{ fees: PlatformFees | null }> = ({ fees }) => {
   const t = useTranslations('Landing');
-  const [perf, setPerf] = useState(15);
-  const [entry, setEntry] = useState(0.1);
-  const [close, setClose] = useState(0.2);
-  const [skin, setSkin] = useState(18);
-  const [lock, setLock] = useState(1);
-  const [drawdown, setDrawdown] = useState(12);
-  const [ret, setRet] = useState(20);
-
-  const platformEntryPct = (fees?.platformEntryFeePpm ?? 0) / 10_000;
-  const platformSharePct = (fees?.platformFeeShareBps ?? 0) / 100;
-  const result = depositExample({
-    deposit: DEPOSIT,
-    platformEntryPct,
-    entryPct: entry,
-    performancePct: perf,
-    platformSharePct,
-    closePct: close,
-    returnPct: ret,
-  });
+  const vm = useTermsPreview(fees);
+  const { perf, entry, close, skin, lock, drawdown, ret, platformEntryPct, platformSharePct, result } = vm;
   const lockText = lock === 0 ? t('params.none') : t('params.days', { count: lock });
   const stopText = drawdown >= DRAWDOWN.max ? t('params.off') : t('params.stopAt', { pct: `−${drawdown}%` });
 
@@ -63,7 +45,7 @@ const TermsPreview: React.FC<{ fees: PlatformFees | null }> = ({ fees }) => {
           <RangeField
             label={t('params.slider.perf')}
             value={perf}
-            onChange={setPerf}
+            onChange={vm.setPerf}
             min={0}
             max={LIMITS.performancePct}
             step={1}
@@ -71,7 +53,7 @@ const TermsPreview: React.FC<{ fees: PlatformFees | null }> = ({ fees }) => {
           <RangeField
             label={t('params.slider.entry')}
             value={entry}
-            onChange={setEntry}
+            onChange={vm.setEntry}
             min={0}
             max={LIMITS.entryPct}
             step={0.05}
@@ -79,7 +61,7 @@ const TermsPreview: React.FC<{ fees: PlatformFees | null }> = ({ fees }) => {
           <RangeField
             label={t('params.slider.close')}
             value={close}
-            onChange={setClose}
+            onChange={vm.setClose}
             min={0}
             max={LIMITS.closePct}
             step={0.05}
@@ -87,7 +69,7 @@ const TermsPreview: React.FC<{ fees: PlatformFees | null }> = ({ fees }) => {
           <RangeField
             label={t('params.slider.skin')}
             value={skin}
-            onChange={setSkin}
+            onChange={vm.setSkin}
             min={0}
             max={LIMITS.leaderSharePct}
             step={1}
@@ -95,7 +77,7 @@ const TermsPreview: React.FC<{ fees: PlatformFees | null }> = ({ fees }) => {
           <RangeField
             label={t('params.slider.lock')}
             value={lock}
-            onChange={setLock}
+            onChange={vm.setLock}
             min={0}
             max={LIMITS.lockupDays}
             step={1}
@@ -104,7 +86,7 @@ const TermsPreview: React.FC<{ fees: PlatformFees | null }> = ({ fees }) => {
           <RangeField
             label={t('params.slider.drawdown')}
             value={drawdown}
-            onChange={setDrawdown}
+            onChange={vm.setDrawdown}
             min={DRAWDOWN.min}
             max={DRAWDOWN.max}
             step={1}
@@ -112,7 +94,7 @@ const TermsPreview: React.FC<{ fees: PlatformFees | null }> = ({ fees }) => {
           <RangeField
             label={t('params.slider.ret')}
             value={ret}
-            onChange={setRet}
+            onChange={vm.setRet}
             min={RETURN.min}
             max={RETURN.max}
             step={1}
