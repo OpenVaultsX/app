@@ -68,7 +68,7 @@ export type HyperliquidLedger = {
   complete: boolean;
 };
 
-export type RecordField = 'history' | 'depositors' | 'flows' | 'money' | 'figures';
+type RecordField = 'history' | 'depositors' | 'flows' | 'money' | 'figures';
 
 /**
  * Every figure a card, a list row, the sidebar or a vault page's header shows, as the indexer publishes them (one
@@ -176,7 +176,7 @@ export type Fill = {
   /** Realized PnL of a closing fill, USD (before the fee); null where unknown. */
   closedPnl: number | null;
   liquidation: boolean;
-  /** Hyperliquid transaction hash, for the explorer link; null on the devnet. */
+  /** Hyperliquid transaction hash, for the explorer link; null when unknown. */
   hash: string | null;
 };
 
@@ -232,7 +232,7 @@ export type PositionRow = Pick<
 
 export type SeriesMetric = 'sharePrice' | 'nav' | 'pnl' | 'tvl';
 
-export type PlatformFlows = { inUsd: number; outUsd: number; deposits: number; withdrawals: number };
+type PlatformFlows = { inUsd: number; outUsd: number; deposits: number; withdrawals: number };
 
 export type PlatformSummary = {
   vaults: { total: number; public: number; api: number; hyperliquid: number | null; stopped: number };

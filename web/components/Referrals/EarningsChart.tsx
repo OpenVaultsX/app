@@ -11,7 +11,7 @@ import styles from './Referrals.module.scss';
 
 /** How bright each fee kind's dots are, in the accent; the marks before the table's rows use the same (Referrals
  *  .breakdown [data-part]). From the foot of a column up. */
-export const PART_ALPHA: Record<FeeKind, number> = { creation: 0.4, trading: 0.65, performance: 1, entry: 0.25 };
+const PART_ALPHA: Record<FeeKind, number> = { creation: 0.4, trading: 0.65, performance: 1, entry: 0.25 };
 const STACK: FeeKind[] = ['creation', 'trading', 'performance', 'entry'];
 
 type Props = {

@@ -6,15 +6,13 @@ import type { Address } from 'viem';
 import { useConfig, type Config } from 'wagmi';
 import { getPublicClient, signTypedData } from 'wagmi/actions';
 
-import { chain, isLocal, isTestnet } from '@/lib/config/network';
+import { chain, isTestnet } from '@/lib/config/network';
 import { getInfoClient } from '@/lib/hyperliquid/clients';
 
 /**
  * HyperEVM mines a wallet's transactions in small blocks (3M gas, every second) unless the wallet asked Hyperliquid
  * for big blocks (30M gas, about one a minute) with the `evmUserModify` action (knowledge W9, B1). This reads which
  * one a wallet is on (`eth_usingBigBlocks`, knowledge B2) and lets the wallet switch, signing the action itself.
- * The devnet's RPC has no such method and its blocks hold everything, so there the answer is undefined and nothing
- * is ever switched.
  */
 
 export const bigBlocksKey = (address: Address | undefined) => ['big-blocks', chain.id, address?.toLowerCase()];
@@ -29,13 +27,13 @@ export async function readBigBlocks(config: Config, address: Address): Promise<b
 
 /**
  * The wallet's block type, polled every 3 s while `watch` (a flow waiting for the switch to land), otherwise read
- * once a minute. Disabled without an address and on the devnet.
+ * once a minute. Disabled without an address.
  */
 export function useBigBlocks(address: Address | undefined, watch = false) {
   const config = useConfig();
   return useQuery({
     queryKey: bigBlocksKey(address),
-    enabled: Boolean(address) && !isLocal,
+    enabled: Boolean(address),
     refetchInterval: watch ? 3_000 : 60_000,
     queryFn: () => readBigBlocks(config, address as Address),
   });
@@ -43,7 +41,7 @@ export function useBigBlocks(address: Address | undefined, watch = false) {
 
 /** Thrown when the wallet has no HyperCore account yet: Hyperliquid takes signed actions only from accounts that
  *  exist, and an account comes into being with its first credit (knowledge X3, B3). */
-export class NoCoreAccountError extends Error {
+class NoCoreAccountError extends Error {
   constructor() {
     super('No Hyperliquid account for this wallet');
     this.name = 'NoCoreAccountError';
@@ -53,7 +51,7 @@ export class NoCoreAccountError extends Error {
 export const isNoCoreAccount = (cause: unknown): cause is NoCoreAccountError => cause instanceof NoCoreAccountError;
 
 /** Thrown when Hyperliquid accepted the action but the RPC still showed the old block type after the wait. */
-export class BigBlocksSlowError extends Error {
+class BigBlocksSlowError extends Error {
   constructor() {
     super('The RPC does not show the switch yet');
     this.name = 'BigBlocksSlowError';
@@ -64,7 +62,7 @@ export const isBigBlocksSlow = (cause: unknown): cause is BigBlocksSlowError => 
 
 /** Thrown when the wallet refuses to sign for a chain it is not on. Hyperliquid's actions are signed for chain 1337,
  *  and MetaMask and Rabby sign typed data only for the network they are on. */
-export class BigBlocksRefusedError extends Error {
+class BigBlocksRefusedError extends Error {
   constructor() {
     super('This wallet does not sign for another chain');
     this.name = 'BigBlocksRefusedError';
@@ -85,7 +83,6 @@ const SWITCH_POLL_MS = 1_500;
  * B3): otherwise Hyperliquid refuses the action, and the user is told what to do instead of seeing a raw error.
  */
 export async function setBigBlocks(config: Config, address: Address, usingBigBlocks: boolean): Promise<void> {
-  if (isLocal) return;
   const { userExists } = await getInfoClient().preTransferCheck({ user: address, source: address });
   if (!userExists) throw new NoCoreAccountError();
   // What the wallet itself said: the SDK reports every refusal as one error of its own.

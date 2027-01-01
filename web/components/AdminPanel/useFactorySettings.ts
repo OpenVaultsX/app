@@ -1,37 +1,37 @@
 import { zeroAddress, type Address } from 'viem';
 import { useReadContracts } from 'wagmi';
 
-import { vaultFactoryAbi } from '@/lib/contracts';
+import { VaultFactory } from '@/lib/contracts';
 import { TradingMode } from '@/lib/types/vault';
 
 import type { Limits } from './admin';
 
 /** Every VaultFactory setting and hard cap the admin panel shows, read live in one batch. */
 export const useFactorySettings = (factory: Address | undefined) => {
-  const f = { address: factory, abi: vaultFactoryAbi } as const;
+  const f = { address: factory } as const;
   const factoryReads = useReadContracts({
     contracts: [
-      { ...f, functionName: 'owner' },
-      { ...f, functionName: 'pendingOwner' },
-      { ...f, functionName: 'creationPaused' },
-      { ...f, functionName: 'modeEnabled', args: [TradingMode.Agent] },
-      { ...f, functionName: 'modeEnabled', args: [TradingMode.Strict] },
-      { ...f, functionName: 'creationFee' },
-      { ...f, functionName: 'platformFeeShareBps' },
-      { ...f, functionName: 'platformEntryFeePpm' },
-      { ...f, functionName: 'builder' },
-      { ...f, functionName: 'builderMaxFeeRate' },
-      { ...f, functionName: 'feeRouter' },
-      { ...f, functionName: 'limits' },
-      { ...f, functionName: 'vaultCount' },
-      { ...f, functionName: 'MAX_PERFORMANCE_FEE_BPS' },
-      { ...f, functionName: 'MAX_ENTRY_FEE_BPS' },
-      { ...f, functionName: 'MAX_CLOSE_FEE_BPS' },
-      { ...f, functionName: 'MAX_PRICE_BAND_BPS' },
-      { ...f, functionName: 'MAX_PLATFORM_FEE_SHARE_BPS' },
-      { ...f, functionName: 'MAX_PLATFORM_ENTRY_FEE_PPM' },
-      { ...f, functionName: 'MIN_SEED' },
-      { ...f, functionName: 'minCoreGas' },
+      { ...f, abi: VaultFactory.owner, functionName: 'owner' },
+      { ...f, abi: VaultFactory.pendingOwner, functionName: 'pendingOwner' },
+      { ...f, abi: VaultFactory.creationPaused, functionName: 'creationPaused' },
+      { ...f, abi: VaultFactory.modeEnabled, functionName: 'modeEnabled', args: [TradingMode.Agent] },
+      { ...f, abi: VaultFactory.modeEnabled, functionName: 'modeEnabled', args: [TradingMode.Strict] },
+      { ...f, abi: VaultFactory.creationFee, functionName: 'creationFee' },
+      { ...f, abi: VaultFactory.platformFeeShareBps, functionName: 'platformFeeShareBps' },
+      { ...f, abi: VaultFactory.platformEntryFeePpm, functionName: 'platformEntryFeePpm' },
+      { ...f, abi: VaultFactory.builder, functionName: 'builder' },
+      { ...f, abi: VaultFactory.builderMaxFeeRate, functionName: 'builderMaxFeeRate' },
+      { ...f, abi: VaultFactory.feeRouter, functionName: 'feeRouter' },
+      { ...f, abi: VaultFactory.limits, functionName: 'limits' },
+      { ...f, abi: VaultFactory.vaultCount, functionName: 'vaultCount' },
+      { ...f, abi: VaultFactory.MAX_PERFORMANCE_FEE_BPS, functionName: 'MAX_PERFORMANCE_FEE_BPS' },
+      { ...f, abi: VaultFactory.MAX_ENTRY_FEE_BPS, functionName: 'MAX_ENTRY_FEE_BPS' },
+      { ...f, abi: VaultFactory.MAX_CLOSE_FEE_BPS, functionName: 'MAX_CLOSE_FEE_BPS' },
+      { ...f, abi: VaultFactory.MAX_PRICE_BAND_BPS, functionName: 'MAX_PRICE_BAND_BPS' },
+      { ...f, abi: VaultFactory.MAX_PLATFORM_FEE_SHARE_BPS, functionName: 'MAX_PLATFORM_FEE_SHARE_BPS' },
+      { ...f, abi: VaultFactory.MAX_PLATFORM_ENTRY_FEE_PPM, functionName: 'MAX_PLATFORM_ENTRY_FEE_PPM' },
+      { ...f, abi: VaultFactory.MIN_SEED, functionName: 'MIN_SEED' },
+      { ...f, abi: VaultFactory.minCoreGas, functionName: 'minCoreGas' },
     ],
     query: { enabled: Boolean(factory) },
   });

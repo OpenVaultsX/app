@@ -6,7 +6,7 @@ import { useConfig } from 'wagmi';
 import { getPublicClient, readContract } from 'wagmi/actions';
 
 import { chain } from '@/lib/config/network';
-import { openVaultAbi } from '@/lib/contracts';
+import { OpenVault } from '@/lib/contracts';
 import type { useTraderKey } from '@/lib/hooks/useTraderKey';
 import type { CoreOrderView } from '@/lib/types/core';
 import { isPerpAsset } from '@/lib/types/market';
@@ -75,7 +75,7 @@ export function useReleaseRestingOrders(
             if (isPerpAsset(order.asset)) {
               const notional = await readContract(config, {
                 address: vault,
-                abi: openVaultAbi,
+                abi: OpenVault.restingOpenOf,
                 functionName: 'restingOpenOf',
                 args: [cloid],
                 chainId: chain.id,
@@ -87,7 +87,7 @@ export function useReleaseRestingOrders(
             }
             const [placedBlock, placedTime] = await readContract(config, {
               address: vault,
-              abi: openVaultAbi,
+              abi: OpenVault.cloidPlaced,
               functionName: 'cloidPlaced',
               args: [cloid],
               chainId: chain.id,

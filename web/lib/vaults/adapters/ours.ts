@@ -37,11 +37,11 @@ import {
  *
  * Returns (`month`, `sinceLaunch`, drawdowns, `history`) come from the PnL index of the account's `portfolio`, the
  * same time-weighted return Hyperliquid's vaults get, so rankings compare like with like. Without a portfolio to read
- * (`portfolio` undefined: the devnet) they come from the share-price samples.
+ * (`portfolio` undefined) they come from the share-price samples.
  */
 export type PortfolioState = { status: 'ready'; raw: PortfolioRaw } | { status: 'loading' | 'error' };
 
-export type OurVaultInput = {
+type OurVaultInput = {
   vault: VaultSummary;
   /** Undefined while the event log loads. */
   history: VaultHistory | undefined;
@@ -53,7 +53,7 @@ export type OurVaultInput = {
     markets?: readonly number[];
   };
   profile: VaultProfile | undefined;
-  /** The account's `portfolio` (sources/account readPortfolio); undefined where there is none (the devnet). */
+  /** The account's `portfolio` (sources/account readPortfolio); undefined where there is none. */
   portfolio?: PortfolioState;
   now: number;
   marketLabel: (asset: number) => string;
@@ -186,7 +186,7 @@ function figuresOf(history: readonly Point[]) {
   return { ...rest, sinceLaunch: all };
 }
 
-/** The return figures of one of our vaults: from the portfolio's PnL index, or from share-price samples (devnet). */
+/** The return figures of one of our vaults: from the portfolio's PnL index, or from share-price samples. */
 export function returnFigures(
   samples: readonly HistoryPoint[],
   portfolio: PortfolioState | undefined,

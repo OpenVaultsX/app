@@ -28,10 +28,10 @@ export { CARD_THEMES } from '@/lib/design/tokens';
 export type CardTheme = keyof typeof CARD_THEMES;
 
 export type { CardFont } from './faces';
-export type CardTone = 'ink' | 'dim' | 'gain' | 'loss';
+type CardTone = 'ink' | 'dim' | 'gain' | 'loss';
 
 /** What a card says, already worded. */
-export type CardTexts = {
+type CardTexts = {
   /** The line over the title, set in capitals. */
   brand: string;
   title: string;

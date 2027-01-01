@@ -7,7 +7,7 @@ import { getAccount, getPublicClient, writeContract } from 'wagmi/actions';
 
 import { SMALL_BLOCK_GAS } from '@/lib/config/constants';
 import { chain, deployment, factoryAt } from '@/lib/config/network';
-import { vaultProfileRegistryAbi, vaultProfilesAbi } from '@/lib/contracts';
+import { VaultProfileRegistry, VaultProfiles } from '@/lib/contracts';
 import {
   entriesToSave,
   profileFromEntries,
@@ -32,7 +32,7 @@ const LEGACY_FALLBACK = true;
 const legacyStoreOf = (factory: Address | undefined): Address | undefined =>
   LEGACY_FALLBACK ? factoryAt(factory)?.vaultProfiles : undefined;
 
-export type ProfileTarget = { address: Address; factory?: Address };
+type ProfileTarget = { address: Address; factory?: Address };
 type ProfileRead = readonly [readonly ProfileEntry[], bigint];
 
 /**
@@ -44,7 +44,7 @@ export function useProfiles(vaults: readonly ProfileTarget[], enabled = true) {
   const registry = useReadContracts({
     contracts: vaults.map((v) => ({
       address: profileRegistryAddress,
-      abi: vaultProfileRegistryAbi,
+      abi: VaultProfileRegistry.profile,
       functionName: 'profile' as const,
       args: [v.address] as const,
       chainId: chain.id,
@@ -69,7 +69,7 @@ export function useProfiles(vaults: readonly ProfileTarget[], enabled = true) {
   const legacy = useReadContracts({
     contracts: legacyTargets.map((t) => ({
       address: t.store,
-      abi: vaultProfilesAbi,
+      abi: VaultProfiles.profile,
       functionName: 'profile' as const,
       args: [t.vault] as const,
       chainId: chain.id,
@@ -120,7 +120,11 @@ export function useVaultProfileActions(vault: Address) {
   const config = useConfig();
   const tx = useTx();
   const t = useTranslations('Tx');
-  const base = { address: profileRegistryAddress as Address, abi: vaultProfileRegistryAbi, chainId: chain.id } as const;
+  const base = {
+    address: profileRegistryAddress as Address,
+    abi: [...VaultProfileRegistry.set, ...VaultProfileRegistry.clear],
+    chainId: chain.id,
+  } as const;
 
   const estimate = async (functionName: 'set' | 'clear', args: readonly unknown[]): Promise<bigint | undefined> => {
     try {

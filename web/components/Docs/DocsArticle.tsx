@@ -5,7 +5,7 @@ import remarkGfm from 'remark-gfm';
 
 import { Link } from '@/i18n/routing';
 import { HINT_MARK, resolveLink } from '@/lib/docs/book';
-import { SOURCES } from '@/lib/contracts/generated/sources';
+import { SOURCES } from '@/lib/docs/sources';
 import SourceLink from '@/ui/SourceLink/SourceLink';
 
 import styles from './Docs.module.scss';

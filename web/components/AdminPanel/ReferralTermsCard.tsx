@@ -5,9 +5,10 @@ import { useTranslations } from 'next-intl';
 import type { Abi } from 'viem';
 import { useAccount, useReadContract } from 'wagmi';
 
-import { referralRouterAbi } from '@/lib/contracts';
+import { referralRouterAbi, ReferralRouter } from '@/lib/contracts';
 import { referralConstants as R } from '@/lib/contracts/generated/constants';
 import { referralRouter, useReferralTerms } from '@/lib/hooks/useReferrals';
+import { DAY } from '@/lib/math/thresholds';
 import { sameAddress } from '@/lib/utils/address';
 import { formatDuration } from '@/lib/utils/format';
 import Card from '@/ui/Card/Card';
@@ -16,8 +17,6 @@ import AdminRow from './AdminRow';
 import OwnerBadge from './OwnerBadge';
 import { inRange, toWhole, type Send } from './admin';
 import styles from './AdminPanel.module.scss';
-
-const DAY = 86_400;
 
 /**
  * ReferralRouter.setReferralTerms: how long a referral binding lasts and how long a referred depositor pays no
@@ -29,7 +28,7 @@ const ReferralTermsCard: React.FC<{ send: Send; pending: boolean }> = ({ send, p
   const { address: user } = useAccount();
   const owner = useReadContract({
     address: referralRouter,
-    abi: referralRouterAbi,
+    abi: ReferralRouter.owner,
     functionName: 'owner',
     query: { enabled: Boolean(referralRouter) },
   });

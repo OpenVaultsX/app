@@ -13,7 +13,7 @@ import InfoTip from '@/ui/InfoTip/InfoTip';
 import styles from './Factsheet.module.scss';
 
 const MODES = ['pnl', 'value', 'return', 'price'] as const;
-export type Mode = (typeof MODES)[number];
+type Mode = (typeof MODES)[number];
 
 type Props = {
   /** The lines for each period (VaultDetail.series.byPeriod); a `price` line adds the "Share price" series. */

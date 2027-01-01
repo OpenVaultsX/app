@@ -39,10 +39,6 @@ contract H5RevocationAddressPreburnTest is VaultTestBase {
         return address(uint160(uint256(keccak256(abi.encode(vault, "revoked", n, blockhash(block.number - 1))))));
     }
 
-    function _none() internal pure returns (uint32[] memory) {
-        return new uint32[](0);
-    }
-
     function _noOids() internal pure returns (uint64[] memory) {
         return new uint64[](0);
     }

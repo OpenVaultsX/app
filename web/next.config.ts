@@ -10,6 +10,9 @@ const staticExport = process.env.STATIC_EXPORT === '1';
 
 const nextConfig: NextConfig = {
   output: staticExport ? 'export' : 'standalone',
+  // `*.server.ts` is a route only where a server runs it: the static export leaves out the pictures drawn per vault
+  // (app/og/[file]/route.server.ts), its pages show the site's picture.
+  pageExtensions: staticExport ? ['tsx', 'ts'] : ['tsx', 'ts', 'server.ts'],
   basePath: staticExport ? process.env.NEXT_PUBLIC_BASE_PATH || '' : '',
   images: { unoptimized: staticExport },
   agentRules: false,

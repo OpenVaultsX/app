@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { BaseError, UserRejectedRequestError } from 'viem';
 
-import { bundlingOf, isBundleUnsupported, isRefused } from './bundles';
+import { bundlingOf, isBundleUnsupported } from './bundles';
 
 const withCode = (code: number) => new BaseError('wallet', { cause: Object.assign(new Error('rpc'), { code }) });
 
@@ -29,8 +29,6 @@ describe('a bundle the wallet refuses', () => {
 
   it('declined by the leader is a refusal, not a fallback', () => {
     const declined = new UserRejectedRequestError(new Error('User rejected the request.'));
-    expect(isRefused(declined)).toBe(true);
     expect(isBundleUnsupported(declined)).toBe(false);
-    expect(isRefused(withCode(5710))).toBe(false);
   });
 });

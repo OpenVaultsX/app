@@ -15,7 +15,7 @@ export const FUNDING_TOKENS = {
   hype: zeroAddress,
 } as const satisfies Record<string, Address>;
 
-export type FundingToken = keyof typeof FUNDING_TOKENS;
+type FundingToken = keyof typeof FUNDING_TOKENS;
 
 export function relayFundingUrl(token: FundingToken): string {
   const params = new URLSearchParams({ toCurrency: FUNDING_TOKENS[token] });

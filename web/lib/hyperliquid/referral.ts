@@ -1,7 +1,7 @@
 import { ExchangeClient, HttpTransport } from '@nktkas/hyperliquid';
 import type { Address } from 'viem';
 
-import { isLocal, isTestnet, referralCode } from '@/lib/config/network';
+import { isTestnet, referralCode } from '@/lib/config/network';
 
 import { agentAccount, loadAgentAddress } from './agentKey';
 
@@ -9,7 +9,7 @@ const RETRY_DELAY_MS = 5000;
 
 /** What setting the referral code came to: applied, or the reason it was not (Hyperliquid's own message when it
  *  refused). Never thrown: the caller shows it. */
-export type ReferralResult = { ok: true } | { ok: false; reason: string };
+type ReferralResult = { ok: true } | { ok: false; reason: string };
 
 const reasonOf = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
@@ -19,7 +19,7 @@ const reasonOf = (error: unknown) => (error instanceof Error ? error.message : S
  * Reports failure with its reason instead of skipping silently (our first vault's code never landed: APP_MAP 3.2).
  */
 export async function applyReferral(vault: Address, attempts = 6): Promise<ReferralResult> {
-  if (!referralCode || isLocal) return { ok: false, reason: 'no referral code on this network' };
+  if (!referralCode) return { ok: false, reason: 'no referral code on this network' };
   const address = loadAgentAddress(vault);
   if (!address) return { ok: false, reason: 'the API key is not in this browser' };
   const exchange = new ExchangeClient({

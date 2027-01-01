@@ -10,6 +10,7 @@ import {HLConstants} from "@hyper-evm-lib/src/common/HLConstants.sol";
 
 import {OpenVault} from "../src/OpenVault.sol";
 import {IOpenVault} from "../src/interfaces/IOpenVault.sol";
+import {PRICE_SCALE} from "../src/types/Constants.sol";
 import {TradingMode, VaultParams} from "../src/types/VaultTypes.sol";
 import {VaultTestBase} from "./utils/VaultTestBase.sol";
 
@@ -42,11 +43,6 @@ contract UserFlowTest is VaultTestBase {
         bytes32 digest =
             keccak256(abi.encodePacked("\x19\x01", IERC20Permit(address(usdc)).DOMAIN_SEPARATOR(), structHash));
         return vm.sign(carolKey, digest);
-    }
-
-    function _hype() internal pure returns (uint32[] memory markets) {
-        markets = new uint32[](1);
-        markets[0] = HYPE_PERP;
     }
 
     /// @dev No approve transaction: the permit is a free signature, the deposit the only transaction, and the shares
@@ -142,7 +138,7 @@ contract UserFlowTest is VaultTestBase {
         OpenVault capped = _createVault(params);
         uint256 price = capped.sharePrice();
         uint256 room = capped.balanceOf(leader) * 10_000 / 1000 - capped.totalSupply();
-        uint256 cap = room * price / 1e30 * 1_000_000 / (1_000_000 - capped.platformEntryFeePpm());
+        uint256 cap = room * price / PRICE_SCALE * 1_000_000 / (1_000_000 - capped.platformEntryFeePpm());
 
         vm.prank(alice);
         vm.expectRevert();

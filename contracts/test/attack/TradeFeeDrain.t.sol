@@ -61,10 +61,6 @@ contract TradeFeeDrainTest is VaultTestBase {
         factory.setTunables(t);
     }
 
-    function _value(OpenVault v, address holder) internal view returns (uint256) {
-        return v.balanceOf(holder) * v.sharePrice() / v.PRICE_SCALE();
-    }
-
     /// @dev The reduce-only order whose fee, before the first fix, was `targetBps` of the NAV.
     function _drainSize(uint256 targetBps) internal view returns (uint64) {
         uint256 nav = uint256(vault.netAssets());

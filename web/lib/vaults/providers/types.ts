@@ -18,7 +18,7 @@ export interface VaultProvider<Input> {
 
 /** Our vaults (`public` and `api`): contract reads, share-price samples and the vault's HyperCore account. */
 export type OurDetailInput = {
-  /** The account's `portfolio`; undefined where none exists (the devnet). */
+  /** The account's `portfolio`; undefined where none exists. */
   portfolio: PortfolioState | undefined;
   /** Share-price samples from HyperEVM blocks (useVaultHistory); undefined while loading. */
   samples: { points: readonly HistoryPoint[]; asked: number; failed: number } | undefined;

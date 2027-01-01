@@ -3,7 +3,7 @@ import type { IndexerClient } from '@/lib/indexer/client';
 import type { DirectReads } from './reads';
 
 /**
- * The data-source protocol (docs/design/APP_MAP.md "Data sources"). Every entity the pages need (vault records,
+ * The data-source protocol (web/docs/APP_MAP.md "Data sources"). Every entity the pages need (vault records,
  * depositors, activity, fills, funding, positions, series, platform totals) has one typed interface: an input, a
  * normalised domain model (lib/data/model.ts: the shapes the components already render) and an ordered chain of
  * sources that produce it. A source is either the read-only indexer (`indexer`, when `NEXT_PUBLIC_INDEXER_URL` is
@@ -19,7 +19,7 @@ export type EntityName =
   'vaults' | 'vault' | 'depositors' | 'activity' | 'fills' | 'funding' | 'positions' | 'series' | 'platform' | 'trades';
 
 /** What a source answers: the domain model and when the data was read (unix seconds; null when the source cannot say). */
-export type Answer<T> = { data: T; asOf: number | null };
+type Answer<T> = { data: T; asOf: number | null };
 
 /** One page of a paged entity. `next` is the source's own cursor (opaque to everyone else); null: no more rows. */
 export type Page<T> = { rows: T[]; next: string | null; asOf: number | null };
@@ -34,7 +34,7 @@ export interface DataSource<I, T> {
   readonly id: SourceId;
   /** Milliseconds the resolver waits for this source; the entity's default when unset. */
   readonly timeoutMs?: number;
-  /** Whether the source can serve this input at all (the indexer is off, the devnet has no Hyperliquid account). A
+  /** Whether the source can serve this input at all (the indexer is off). A
    *  source that cannot is left out of the chain for the request, not blamed for it. */
   serves(input: I, env: ReadEnv): boolean;
   read(input: I, ctx: ReadContext): Promise<Answer<T>>;

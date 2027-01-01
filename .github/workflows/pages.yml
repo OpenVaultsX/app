@@ -2,8 +2,7 @@ name: Pages
 
 # The site as static files on GitHub Pages, rebuilt on every push to main. Which chain it talks to comes from the
 # repository's Actions variables (Settings -> Secrets and variables -> Actions -> Variables), not from the code:
-#   PAGES_NETWORK   local, testnet or mainnet
-#   PAGES_RPC_URL   the chain's JSON-RPC (the demo chain's for local)
+#   PAGES_NETWORK   testnet or mainnet
 #   PAGES_DOMAIN    the custom domain the Pages site is served from (Settings -> Pages); required for mainnet
 #
 # Every Pages site of the organisation shares the origin <org>.github.io, and with it localStorage, where a leader's
@@ -26,9 +25,6 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
-    # tsc over the site and its generated contract sources needs more than Node's default 4 GB heap.
-    env:
-      NODE_OPTIONS: --max-old-space-size=8192
     defaults:
       run:
         working-directory: web
@@ -43,14 +39,12 @@ jobs:
       - name: Check the Pages variables
         run: |
           [ -n "$PAGES_NETWORK" ] || { echo "::error::set the PAGES_NETWORK Actions variable"; exit 1; }
-          [ "$PAGES_NETWORK" != local ] || [ -n "$PAGES_RPC_URL" ] || { echo "::error::set the PAGES_RPC_URL Actions variable"; exit 1; }
           if [ "$PAGES_NETWORK" = mainnet ] && [ -z "$PAGES_DOMAIN" ]; then
-            echo "::error::PAGES_NETWORK=mainnet needs the PAGES_DOMAIN Actions variable: the shared ${GITHUB_REPOSITORY_OWNER}.github.io origin shares localStorage (API keys) with every other Pages site of the organisation. Serve mainnet from a custom domain or keep Pages on local/testnet."
+            echo "::error::PAGES_NETWORK=mainnet needs the PAGES_DOMAIN Actions variable: the shared ${GITHUB_REPOSITORY_OWNER}.github.io origin shares localStorage (API keys) with every other Pages site of the organisation. Serve mainnet from a custom domain or keep Pages on testnet."
             exit 1
           fi
         env:
           PAGES_NETWORK: ${{ vars.PAGES_NETWORK }}
-          PAGES_RPC_URL: ${{ vars.PAGES_RPC_URL }}
           PAGES_DOMAIN: ${{ vars.PAGES_DOMAIN }}
       # On its own domain the site sits at the root; on <org>.github.io under the repository's name.
       - run: >-
@@ -61,7 +55,6 @@ jobs:
           PAGES_DOMAIN: ${{ vars.PAGES_DOMAIN }}
           NEXT_PUBLIC_BUILD_COMMIT: ${{ github.sha }}
           NEXT_PUBLIC_NETWORK: ${{ vars.PAGES_NETWORK }}
-          NEXT_PUBLIC_LOCAL_RPC_URL: ${{ vars.PAGES_RPC_URL }}
           NEXT_PUBLIC_CONTRACTS_REPO: ${{ github.server_url }}/${{ github.repository }}
           # Builder fee on terminal orders (tenths of a bp; the factory approves at most 50) and the platform referral code.
           NEXT_PUBLIC_BUILDER_FEE: '50'

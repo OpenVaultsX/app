@@ -1,11 +1,11 @@
+import { DAY } from '@/lib/math/thresholds';
+
 import { DATE_LOCALE, NUMBER_LOCALE } from './format';
 
 /**
  * Axis helpers for the history charts (ShareChart): round tick values, percent and dollar labels, and dates whose
  * format fits the span they cover.
  */
-
-const DAY = 86_400;
 
 /** Spans longer than this label the axis with month and year instead of day and month. */
 export const LONG_SPAN = 180 * DAY;

@@ -6,7 +6,7 @@ import {
   type PublicClient,
 } from 'viem';
 
-import { openVaultAbi } from '@/lib/contracts';
+import { OpenVault } from '@/lib/contracts';
 import { cumulativeEarned } from '@/lib/math/pnl';
 import type { HistoryPoint } from '@/lib/math/series';
 import { PRICE_DECIMALS, SHARE_DECIMALS, USDC_DECIMALS } from '@/lib/utils/format';
@@ -14,7 +14,7 @@ import { PRICE_DECIMALS, SHARE_DECIMALS, USDC_DECIMALS } from '@/lib/utils/forma
 /** The reads a share-price sampling needs; a PublicClient has them (tests pass a stub). */
 export type SampleClient = Pick<PublicClient, 'multicall' | 'readContract' | 'getBlock'>;
 
-export type Sampled = { points: HistoryPoint[]; asked: number; failed: number };
+type Sampled = { points: HistoryPoint[]; asked: number; failed: number };
 
 /**
  * Share price, supply and NAV at `samples` evenly spaced blocks from creation, one Multicall3 call per block. Failed
@@ -64,18 +64,18 @@ export async function samplePrices(
 
 /**
  * One block's [sharePrice, totalSupply, netAssets]: a Multicall3 call, or the three reads on their own where Multicall3
- * has no code at that block. On the devnet Multicall3 is set with `anvil_setCode` after the demo's month was replayed,
- * so every sample before that returned no data; the same happens on any chain to vaults older than its Multicall3.
+ * has no code at that block: on any chain, vaults older than its Multicall3 get no data from it for their early
+ * samples.
  */
 export async function readSample(
   client: SampleClient,
   vault: Address,
   blockNumber: bigint,
 ): Promise<readonly [bigint, bigint, bigint]> {
-  const contract = { address: vault, abi: openVaultAbi } as const;
-  const price = { ...contract, functionName: 'sharePrice' } as const;
-  const supply = { ...contract, functionName: 'totalSupply' } as const;
-  const nav = { ...contract, functionName: 'netAssets' } as const;
+  const contract = { address: vault } as const;
+  const price = { ...contract, abi: OpenVault.sharePrice, functionName: 'sharePrice' } as const;
+  const supply = { ...contract, abi: OpenVault.totalSupply, functionName: 'totalSupply' } as const;
+  const nav = { ...contract, abi: OpenVault.netAssets, functionName: 'netAssets' } as const;
   try {
     return await client.multicall({ contracts: [price, supply, nav], allowFailure: false, blockNumber });
   } catch (error) {

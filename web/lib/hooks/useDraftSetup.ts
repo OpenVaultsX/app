@@ -15,8 +15,9 @@ import {
 } from 'wagmi/actions';
 
 import { chain } from '@/lib/config/network';
-import { openVaultAbi } from '@/lib/contracts';
-import { bundlingOf, isBundleUnsupported, isRefused, type Bundling } from '@/lib/contracts/bundles';
+import { OpenVault } from '@/lib/contracts';
+import { bundlingOf, isBundleUnsupported, type Bundling } from '@/lib/contracts/bundles';
+import { isUserRejection } from '@/lib/contracts/rejection';
 import { decodeRevert } from '@/lib/contracts/revert';
 import { writeContract } from '@/lib/contracts/write';
 import { batchesLeft, listingLimit, packCalls, startLimit } from '@/lib/create/draftPlan';
@@ -34,7 +35,7 @@ const SEED_POLL_MS = 2_000;
 const BUNDLE_TIMEOUT_MS = 5 * 60_000;
 
 /** Where the setup of a draft is: a batch of the plan (its place in `batches`) or the start. */
-export type DraftAt = { step: 'markets'; batch: number } | { step: 'start' };
+type DraftAt = { step: 'markets'; batch: number } | { step: 'start' };
 
 /** What it waits for: the chain reads before anything is asked, the wallet, the block, or the seed on Hyperliquid
  *  (the start waits for it). */
@@ -66,7 +67,7 @@ export function useDraftSetup(vault: Address | undefined, leader: Address | unde
   const draft = useVaultDraft(vault);
   const lists = useReadContract({
     address: vault,
-    abi: openVaultAbi,
+    abi: OpenVault.lists,
     functionName: 'lists',
     chainId: chain.id,
     query: { enabled: Boolean(vault), refetchInterval: draft.draft ? 15_000 : false },
@@ -99,20 +100,27 @@ export function useDraftSetup(vault: Address | undefined, leader: Address | unde
   const chosen = stored?.markets ?? null;
 
   const listCall = (markets: readonly number[]) =>
-    ({ address: vault!, abi: openVaultAbi, functionName: 'listMarkets', args: [markets], chainId: chain.id }) as const;
-  const startCall = () => ({ address: vault!, abi: openVaultAbi, functionName: 'start', chainId: chain.id }) as const;
+    ({
+      address: vault!,
+      abi: OpenVault.listMarkets,
+      functionName: 'listMarkets',
+      args: [markets],
+      chainId: chain.id,
+    }) as const;
+  const startCall = () =>
+    ({ address: vault!, abi: OpenVault.start, functionName: 'start', chainId: chain.id }) as const;
   const encoded = (markets: readonly number[] | null): Call => ({
     to: vault!,
     data: markets
-      ? encodeFunctionData({ abi: openVaultAbi, functionName: 'listMarkets', args: [markets] })
-      : encodeFunctionData({ abi: openVaultAbi, functionName: 'start' }),
+      ? encodeFunctionData({ abi: OpenVault.listMarkets, functionName: 'listMarkets', args: [markets] })
+      : encodeFunctionData({ abi: OpenVault.start, functionName: 'start' }),
   });
 
   /** What the chain says now, not what a query kept. */
   const readChain = async () => {
     const [isDraft, [markets]] = await Promise.all([
-      readContract(config, { address: vault!, abi: openVaultAbi, functionName: 'draft', chainId: chain.id }),
-      readContract(config, { address: vault!, abi: openVaultAbi, functionName: 'lists', chainId: chain.id }),
+      readContract(config, { address: vault!, abi: OpenVault.draft, functionName: 'draft', chainId: chain.id }),
+      readContract(config, { address: vault!, abi: OpenVault.lists, functionName: 'lists', chainId: chain.id }),
     ]);
     return { isDraft, listed: new Set(markets.map(Number)) };
   };
@@ -167,7 +175,7 @@ export function useDraftSetup(vault: Address | undefined, leader: Address | unde
     if (receipt) return true;
     const error = tx.lastError();
     setHalt(
-      !isSent && (!error || /reject|denied|cancel/i.test(error))
+      !isSent && (!error || tx.declined())
         ? { kind: 'declined', at: where }
         : { kind: 'failed', at: where, reason: error ?? tt('failed') },
     );
@@ -196,7 +204,7 @@ export function useDraftSetup(vault: Address | undefined, leader: Address | unde
           return 'fallback' as const;
         }
         setHalt(
-          isRefused(cause)
+          isUserRejection(cause)
             ? { kind: 'declined', at: bundle.at }
             : { kind: 'failed', at: bundle.at, reason: reason(cause) },
         );

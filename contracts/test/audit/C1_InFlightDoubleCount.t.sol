@@ -3,6 +3,7 @@ pragma solidity 0.8.28;
 
 import {OpenVault} from "../../src/OpenVault.sol";
 import {IOpenVault} from "../../src/interfaces/IOpenVault.sol";
+import {PRICE_SCALE} from "../../src/types/Constants.sol";
 import {TradingMode, VaultParams} from "../../src/types/VaultTypes.sol";
 import {VaultTestBase} from "../utils/VaultTestBase.sol";
 
@@ -45,10 +46,6 @@ contract C1InFlightDoubleCountTest is VaultTestBase {
     function _user(OpenVault vault, address who, uint256 amount) internal {
         _fund(who, amount);
         _approveVault(vault, who);
-    }
-
-    function _none() internal pure returns (uint32[] memory) {
-        return new uint32[](0);
     }
 
     /// @dev What the vault really holds: USDC on HyperEVM plus the HyperCore account (the shares in the withdrawal
@@ -134,7 +131,7 @@ contract C1InFlightDoubleCountTest is VaultTestBase {
         assertApproxEqAbs(_trueNav(vault), victims, 1e6, "the other holders keep their 10,999");
 
         _nextBlocks(_creditBlocks());
-        uint256 aliceWorth = vault.balanceOf(alice) * vault.sharePrice() / 1e30;
+        uint256 aliceWorth = vault.balanceOf(alice) * vault.sharePrice() / PRICE_SCALE;
         emit log_named_decimal_uint("alice's 10,000 is now  ", aliceWorth, 6);
         assertApproxEqAbs(aliceWorth, 10_000e6, 1e6);
     }
@@ -204,7 +201,7 @@ contract C1InFlightDoubleCountTest is VaultTestBase {
         vm.prank(carol);
         uint256 carolShares = vault.deposit(10_000e6, type(uint256).max);
         _nextBlocks(_creditBlocks());
-        uint256 carolWorth = carolShares * vault.sharePrice() / 1e30;
+        uint256 carolWorth = carolShares * vault.sharePrice() / PRICE_SCALE;
         emit log_named_decimal_uint("carol's 10,000 is now", carolWorth, 6);
         assertApproxEqAbs(carolWorth, 10_000e6, 1e6, "carol keeps her deposit");
     }

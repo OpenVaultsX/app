@@ -11,7 +11,7 @@ import MaintenanceBar from '@/components/MaintenanceBar/MaintenanceBar';
 import RotatingWord from './RotatingWord';
 import { Link } from '@/i18n/routing';
 import { LEGAL_CONTACT } from '@/lib/config/terms';
-import { contractsRepoUrl, docsUrl, isLocal, isTestnet } from '@/lib/config/network';
+import { contractsRepoUrl, docsUrl, isTestnet } from '@/lib/config/network';
 import { useFactoryStatus } from '@/lib/hooks/useFactoryStatus';
 import { useVaultStats } from '@/lib/hooks/useVaultStats';
 import { usePlatformFees } from '@/lib/hooks/usePlatformFees';
@@ -96,7 +96,7 @@ const Landing: React.FC<{ fontClassName: string }> = ({ fontClassName }) => {
     count: known ? ourListed.length : null,
     earned: known && earnings.length ? earnings.reduce((sum, value) => sum + value, 0) : null,
   };
-  const network = isLocal ? t('network.local') : isTestnet ? t('network.testnet') : t('network.mainnet');
+  const network = isTestnet ? t('network.testnet') : t('network.mainnet');
 
   return (
     <div className={clsx(styles.root, fontClassName)}>

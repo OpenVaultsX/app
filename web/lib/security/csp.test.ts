@@ -44,15 +44,6 @@ describe('contentSecurityPolicy', () => {
     expect(sources).not.toContain('https://api.hyperliquid.xyz');
   });
 
-  it("reads the devnet's RPC from the environment, with mainnet market data", () => {
-    expect(connectSources({ network: 'local', localRpcUrl: 'https://demo.example.org/rpc' })).toContain(
-      'https://demo.example.org',
-    );
-    expect(connectSources({ network: 'local' })).toContain('http://127.0.0.1:8545');
-    expect(connectSources({ network: 'local' })).toContain('https://api.hyperliquid.xyz');
-    expect(connectSources({ network: 'local' })).not.toContain('https://rpc.hyperliquid.xyz');
-  });
-
   it('adds the indexer origin for fetch and its WebSocket', () => {
     const sources = connectSources({ network: 'mainnet', indexerUrl: 'https://indexer.openvaults.io/' });
     expect(sources).toContain('https://indexer.openvaults.io');
@@ -92,7 +83,7 @@ describe('contentSecurityPolicy', () => {
         NEXT_PUBLIC_INDEXER_URL: 'https://i.example',
         NODE_ENV: 'production',
       }),
-    ).toEqual({ network: 'testnet', indexerUrl: 'https://i.example', localRpcUrl: undefined, dev: false });
+    ).toEqual({ network: 'testnet', indexerUrl: 'https://i.example', dev: false });
     expect(cspOptionsFromEnv({}).network).toBe('mainnet');
   });
 

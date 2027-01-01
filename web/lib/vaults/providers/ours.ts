@@ -16,7 +16,7 @@ const byPeriod = (of: (period: ChartPeriod) => PerfSeries) =>
   Object.fromEntries(CHART_PERIODS.map((p) => [p, of(p)])) as Record<ChartPeriod, PerfSeries>;
 
 /** The share-price line: the HyperEVM samples, then the contract's price now (so a fresh vault still has a line). */
-export function sharePriceLine(input: Pick<OurDetailInput, 'samples' | 'sharePriceNow' | 'now'>): Series {
+function sharePriceLine(input: Pick<OurDetailInput, 'samples' | 'sharePriceNow' | 'now'>): Series {
   const line = (input.samples?.points ?? []).map((p) => ({ time: p.time, value: p.sharePrice }));
   const last = line.at(-1);
   if (input.sharePriceNow !== null && input.sharePriceNow > 0 && (!last || input.now > last.time))
@@ -28,9 +28,9 @@ export function sharePriceLine(input: Pick<OurDetailInput, 'samples' | 'sharePri
  * The chart of one of our vaults. PnL, account value and return come from the vault's HyperCore account `portfolio`
  * (perp windows: the plain ones would count the HYPE kept for gas), exactly as Hyperliquid's vault page charts its own
  * vaults; the contract has no trading data for API vaults at all. The share price, read from the contract, is the
- * fourth line for depositors. Without a portfolio (the devnet) everything comes from share-price samples.
+ * fourth line for depositors. Without a portfolio everything comes from share-price samples.
  */
-export function ourSeries(input: OurDetailInput): DetailSeries {
+function ourSeries(input: OurDetailInput): DetailSeries {
   const price = sharePriceLine(input);
   const priceSamples = input.samples ? { asked: input.samples.asked, failed: input.samples.failed } : null;
   const portfolio = input.portfolio;

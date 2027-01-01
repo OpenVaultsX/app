@@ -7,7 +7,7 @@ import type { Address } from 'viem';
 
 import { AGENT_WITHDRAW_MARKETS } from '@/lib/config/constants';
 import { chain, deployment } from '@/lib/config/network';
-import { feeRouterAbi, openVaultAbi } from '@/lib/contracts';
+import { FeeRouter, OpenVault } from '@/lib/contracts';
 import { writeContract } from '@/lib/contracts/write';
 import { useCoreAccount } from '@/lib/hooks/useCoreAccount';
 import { useMarkets } from '@/lib/hooks/useMarkets';
@@ -56,7 +56,7 @@ const Row: React.FC<{ vault: Address; name: string; shares: bigint; price: bigin
               () =>
                 writeContract(config, {
                   address: router,
-                  abi: feeRouterAbi,
+                  abi: FeeRouter.redeemVaultShares,
                   functionName: 'redeemVaultShares',
                   args: [vault, shares, 0n, markets],
                   chainId: chain.id,
@@ -93,7 +93,7 @@ const PlatformShares: React.FC<{ isOwner: boolean }> = ({ isOwner }) => {
       (vault) =>
         ({
           address: vault.address,
-          abi: openVaultAbi,
+          abi: OpenVault.balanceOf,
           functionName: 'balanceOf',
           args: [router as Address],
         }) as const,

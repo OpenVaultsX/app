@@ -6,7 +6,7 @@ import { useTranslations } from 'next-intl';
 import { zeroAddress, type Address, type Hex } from 'viem';
 
 import KeyHere from '@/components/KeyHere/KeyHere';
-import { isLocal, referralCode } from '@/lib/config/network';
+import { referralCode } from '@/lib/config/network';
 import { useNow } from '@/lib/hooks/useNow';
 import { useReferral } from '@/lib/hooks/useReferral';
 import { useTermsAcceptance } from '@/lib/hooks/useTermsAcceptance';
@@ -56,12 +56,12 @@ const ApiKeyPanel: React.FC<Props> = ({ vault, details }) => {
   // The same cache entry useVaultReadiness fills (one request for both), once a minute here.
   const agents = useQuery({
     queryKey: ['extra-agents', vault],
-    enabled: !isLocal && state.agent !== zeroAddress,
+    enabled: state.agent !== zeroAddress,
     staleTime: 60_000,
     refetchInterval: 60_000,
     queryFn: () => getInfoClient().extraAgents({ user: vault }),
   });
-  const expiry = isLocal ? null : keyExpiry(agents.data, state.agent, now * 1000);
+  const expiry = keyExpiry(agents.data, state.agent, now * 1000);
   const expiresOn = formatDate;
 
   useEffect(() => {
@@ -145,7 +145,6 @@ const ApiKeyPanel: React.FC<Props> = ({ vault, details }) => {
   "privateKey": "${revealed}"
 }`}</pre>
                 <p className={styles.note}>{t('autoHide', { seconds: REVEAL_MS / 1000 })}</p>
-                {isLocal ? <p className={styles.warning}>{t('botLocal')}</p> : null}
               </div>
             ) : null}
             {revealed ? (

@@ -4,7 +4,7 @@ import { useMemo } from 'react';
 import type { Address } from 'viem';
 import { useReadContracts } from 'wagmi';
 
-import { openVaultAbi } from '@/lib/contracts';
+import { OpenVault } from '@/lib/contracts';
 
 /** One withdrawal as the contract keeps it (OpenVault.withdrawal), plus its id: shares locked in the queue, paid in
  *  parts at the price of each payment until none is left. */
@@ -40,7 +40,7 @@ export function useWithdrawals(vault: Address, nextWithdrawalId: bigint | undefi
 
   const reads = useReadContracts({
     contracts: ids.map(
-      (id) => ({ address: vault, abi: openVaultAbi, functionName: 'withdrawal', args: [id] }) as const,
+      (id) => ({ address: vault, abi: OpenVault.withdrawal, functionName: 'withdrawal', args: [id] }) as const,
     ),
     query: { enabled: ids.length > 0, refetchInterval: 5_000 },
   });

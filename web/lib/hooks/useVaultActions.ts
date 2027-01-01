@@ -7,9 +7,10 @@ import { useConfig } from 'wagmi';
 import { getAccount, getBlock, readContract, signTypedData } from 'wagmi/actions';
 
 import { PERMIT_TTL_S } from '@/lib/config/constants';
+import { isUserRejection } from '@/lib/contracts/rejection';
 import { writeContract } from '@/lib/contracts/write';
 import { chain, usdcAddress } from '@/lib/config/network';
-import { erc20Abi, openVaultAbi } from '@/lib/contracts';
+import { erc20Abi, OpenVault } from '@/lib/contracts';
 
 import { useTx } from './useTx';
 
@@ -24,7 +25,7 @@ const permitAbi = parseAbi([
 export function useVaultActions(vault: Address) {
   const config = useConfig();
   const tx = useTx();
-  const base = { address: vault, abi: openVaultAbi, chainId: chain.id } as const;
+  const base = { address: vault, chainId: chain.id } as const;
   const t = useTranslations('Tx');
   // The wallet could not sign the last permit (not a refusal by the user): the caller falls back to approve.
   const permitFailed = useRef(false);
@@ -50,8 +51,18 @@ export function useVaultActions(vault: Address) {
     deposit: (assets: bigint, maxPrice: bigint, referralCode?: Hex) =>
       run('deposit', () =>
         referralCode
-          ? writeContract(config, { ...base, functionName: 'deposit', args: [assets, maxPrice, referralCode] })
-          : writeContract(config, { ...base, functionName: 'deposit', args: [assets, maxPrice] }),
+          ? writeContract(config, {
+              ...base,
+              abi: OpenVault.deposit,
+              functionName: 'deposit',
+              args: [assets, maxPrice, referralCode],
+            })
+          : writeContract(config, {
+              ...base,
+              abi: OpenVault.deposit,
+              functionName: 'deposit',
+              args: [assets, maxPrice],
+            }),
       ),
     /**
      * A deposit without an approve transaction: the wallet first signs a permit for exactly `assets` (free, no gas),
@@ -74,7 +85,7 @@ export function useVaultActions(vault: Address) {
             chainId: chain.id,
           }),
         ]);
-        // The chain's clock, not the browser's: they can differ (a devnet, a wrong system clock).
+        // The chain's clock, not the browser's: they can differ (a wrong system clock).
         const latest = await getBlock(config, { chainId: chain.id });
         const deadline = latest.timestamp + PERMIT_TTL_S;
         permitFailed.current = false;
@@ -92,7 +103,7 @@ export function useVaultActions(vault: Address) {
           primaryType: 'Permit',
           message: { owner, spender: vault, value: assets, nonce, deadline },
         }).catch((cause: unknown) => {
-          permitFailed.current = !/reject|denied|cancel/i.test(String((cause as Error)?.message ?? cause));
+          permitFailed.current = !isUserRejection(cause);
           throw cause;
         });
         const { r, s, v, yParity } = parseSignature(signature);
@@ -100,26 +111,40 @@ export function useVaultActions(vault: Address) {
         return referralCode
           ? writeContract(config, {
               ...base,
+              abi: OpenVault.depositWithPermit,
               functionName: 'depositWithPermit',
               args: [assets, maxPrice, referralCode, deadline, vv, r, s],
             })
           : writeContract(config, {
               ...base,
+              abi: OpenVault.depositWithPermit,
               functionName: 'depositWithPermit',
               args: [assets, maxPrice, deadline, vv, r, s],
             });
       }),
     claimHeld: (to: Address) =>
-      run('claimHeld', () => writeContract(config, { ...base, functionName: 'claimHeld', args: [to] })),
+      run('claimHeld', () =>
+        writeContract(config, { ...base, abi: OpenVault.claimHeld, functionName: 'claimHeld', args: [to] }),
+      ),
     /** Burns `shares` at the exit price less the fixed closing charge (reverts under `minAssets`); an API vault
      *  takes `markets`, the perps its closing rounds reduce. Paid at once when HyperEVM holds the USDC. */
     withdraw: (shares: bigint, minAssets: bigint, markets: readonly number[]) =>
       run('withdraw', () =>
-        writeContract(config, { ...base, functionName: 'withdraw', args: [shares, minAssets, markets] }),
+        writeContract(config, {
+          ...base,
+          abi: OpenVault.withdraw,
+          functionName: 'withdraw',
+          args: [shares, minAssets, markets],
+        }),
       ),
     sellUntrackedSpot: (token: bigint, spotIndex: bigint) =>
       run('sellUntrackedSpot', () =>
-        writeContract(config, { ...base, functionName: 'sellUntrackedSpot', args: [token, spotIndex] }),
+        writeContract(config, {
+          ...base,
+          abi: OpenVault.sellUntrackedSpot,
+          functionName: 'sellUntrackedSpot',
+          args: [token, spotIndex],
+        }),
       ),
     /** Pays what it can in request order (each at most its shares at the share price now, less its charge), sends a
      *  closing round while the queue is short (a public vault a chunk per call; an API vault reduces `markets`, the
@@ -127,33 +152,70 @@ export function useVaultActions(vault: Address) {
      *  whatever is due for withdrawal `id`. Anyone may call it. */
     processWithdrawal: (id: bigint, markets: readonly number[]) =>
       run('processWithdrawal', () =>
-        writeContract(config, { ...base, functionName: 'processWithdrawal', args: [id, markets] }),
+        writeContract(config, {
+          ...base,
+          abi: OpenVault.processWithdrawal,
+          functionName: 'processWithdrawal',
+          args: [id, markets],
+        }),
       ),
-    checkpoint: () => run('checkpoint', () => writeContract(config, { ...base, functionName: 'checkpoint' })),
-    activate: () => run('activate', () => writeContract(config, { ...base, functionName: 'activate' })),
+    checkpoint: () =>
+      run('checkpoint', () =>
+        writeContract(config, { ...base, abi: OpenVault.checkpoint, functionName: 'checkpoint' }),
+      ),
+    activate: () =>
+      run('activate', () => writeContract(config, { ...base, abi: OpenVault.activate, functionName: 'activate' })),
     /** Public vault, draft only, leader: lists more markets (order asset ids: perps, 10000 + spot index, HIP-3 ids),
      *  each batch sized to fit a small block (the creation gas model's per-market figures). */
     listMarkets: (markets: readonly number[]) =>
-      run('listMarkets', () => writeContract(config, { ...base, functionName: 'listMarkets', args: [markets] })),
+      run('listMarkets', () =>
+        writeContract(config, { ...base, abi: OpenVault.listMarkets, functionName: 'listMarkets', args: [markets] }),
+      ),
     /** Public vault, draft only, leader: fixes the market list for good and activates the vault (deposits and orders
      *  revert `NotStarted` until then). */
-    start: () => run('start', () => writeContract(config, { ...base, functionName: 'start' })),
-    deployToCore: () => run('deployToCore', () => writeContract(config, { ...base, functionName: 'deployToCore' })),
+    start: () => run('start', () => writeContract(config, { ...base, abi: OpenVault.start, functionName: 'start' })),
+    deployToCore: () =>
+      run('deployToCore', () =>
+        writeContract(config, { ...base, abi: OpenVault.deployToCore, functionName: 'deployToCore' }),
+      ),
     withdrawFromCore: (usd: bigint) =>
-      run('withdrawFromCore', () => writeContract(config, { ...base, functionName: 'withdrawFromCore', args: [usd] })),
+      run('withdrawFromCore', () =>
+        writeContract(config, {
+          ...base,
+          abi: OpenVault.withdrawFromCore,
+          functionName: 'withdrawFromCore',
+          args: [usd],
+        }),
+      ),
     fundCoreGas: (value: bigint) =>
-      run('fundCoreGas', () => writeContract(config, { ...base, functionName: 'fundCoreGas', value })),
+      run('fundCoreGas', () =>
+        writeContract(config, { ...base, abi: OpenVault.fundCoreGas, functionName: 'fundCoreGas', value }),
+      ),
     setAgent: (agent: Address) =>
-      run('setAgent', () => writeContract(config, { ...base, functionName: 'setAgent', args: [agent] })),
+      run('setAgent', () =>
+        writeContract(config, { ...base, abi: OpenVault.setAgent, functionName: 'setAgent', args: [agent] }),
+      ),
     addPerpDex: (dex: number) =>
-      run('addPerpDex', () => writeContract(config, { ...base, functionName: 'addPerpDex', args: [dex] })),
+      run('addPerpDex', () =>
+        writeContract(config, { ...base, abi: OpenVault.addPerpDex, functionName: 'addPerpDex', args: [dex] }),
+      ),
     trackSpot: (token: number, spotIndex: number) =>
       run('trackSpot', () =>
-        writeContract(config, { ...base, functionName: 'trackSpot', args: [BigInt(token), BigInt(spotIndex)] }),
+        writeContract(config, {
+          ...base,
+          abi: OpenVault.trackSpot,
+          functionName: 'trackSpot',
+          args: [BigInt(token), BigInt(spotIndex)],
+        }),
       ),
     trackCoreVault: (coreVault: Address) =>
       run('trackCoreVault', () =>
-        writeContract(config, { ...base, functionName: 'trackCoreVault', args: [coreVault] }),
+        writeContract(config, {
+          ...base,
+          abi: OpenVault.trackCoreVault,
+          functionName: 'trackCoreVault',
+          args: [coreVault],
+        }),
       ),
     /**
      * Stops the vault (or records a drawdown sighting): the same transaction cancels `stop.cancels` and closes all of
@@ -166,13 +228,16 @@ export function useVaultActions(vault: Address) {
       run('triggerEmergency', () =>
         writeContract(config, {
           ...base,
+          abi: OpenVault.triggerEmergency,
           functionName: 'triggerEmergency',
           args: [overdueId, stop.markets, stop.cancels.map((c) => c.asset), stop.cancels.map((c) => c.oid)],
         }),
       ),
     /** After a stop: pays up to `maxHolders` holders their share of each round (a call may only bring USDC over). */
     distribute: (maxHolders: bigint) =>
-      run('distribute', () => writeContract(config, { ...base, functionName: 'distribute', args: [maxHolders] })),
+      run('distribute', () =>
+        writeContract(config, { ...base, abi: OpenVault.distribute, functionName: 'distribute', args: [maxHolders] }),
+      ),
     placeOrder: (order: {
       asset: number;
       isBuy: boolean;
@@ -185,6 +250,7 @@ export function useVaultActions(vault: Address) {
       run('placeOrder', () =>
         writeContract(config, {
           ...base,
+          abi: OpenVault.placeOrder,
           functionName: 'placeOrder',
           args: [order.asset, order.isBuy, order.limitPx, order.sz, order.reduceOnly, order.tif, order.cloid],
         }),
@@ -192,33 +258,74 @@ export function useVaultActions(vault: Address) {
     /** Strict mode: lets `trader` place orders until `expiry` and sends it `value` HYPE for gas (zero revokes). */
     setTrader: (trader: Address, expiry: bigint, value: bigint) =>
       run('setTrader', () =>
-        writeContract(config, { ...base, functionName: 'setTrader', args: [trader, expiry], value }),
+        writeContract(config, {
+          ...base,
+          abi: OpenVault.setTrader,
+          functionName: 'setTrader',
+          args: [trader, expiry],
+          value,
+        }),
       ),
     emergencyClose: (markets: readonly number[]) =>
-      run('emergencyClose', () => writeContract(config, { ...base, functionName: 'emergencyClose', args: [markets] })),
-    revokeAgent: () => run('revokeAgent', () => writeContract(config, { ...base, functionName: 'revokeAgent' })),
+      run('emergencyClose', () =>
+        writeContract(config, {
+          ...base,
+          abi: OpenVault.emergencyClose,
+          functionName: 'emergencyClose',
+          args: [markets],
+        }),
+      ),
+    revokeAgent: () =>
+      run('revokeAgent', () =>
+        writeContract(config, { ...base, abi: OpenVault.revokeAgent, functionName: 'revokeAgent' }),
+      ),
     /** Approves the factory's current builder fee for the vault's HyperCore account: anyone for a rate no higher than
      *  the vault's, the leader for a raise (or to resend it). Does nothing otherwise. */
     approveBuilder: () =>
-      run('approveBuilder', () => writeContract(config, { ...base, functionName: 'approveBuilder' })),
+      run('approveBuilder', () =>
+        writeContract(config, { ...base, abi: OpenVault.approveBuilder, functionName: 'approveBuilder' }),
+      ),
     /** Strict mode: puts listed market `asset` (spot tokens as 10000 + spot index) the walks stopped reading back in the
      *  active set; anyone. */
     reactivate: (asset: number) =>
-      run('reactivate', () => writeContract(config, { ...base, functionName: 'reactivate', args: [asset] })),
+      run('reactivate', () =>
+        writeContract(config, { ...base, abi: OpenVault.reactivate, functionName: 'reactivate', args: [asset] }),
+      ),
     recover: (kind: number, args: `0x${string}`) =>
-      run('recover', () => writeContract(config, { ...base, functionName: 'recover', args: [kind, args] })),
+      run('recover', () =>
+        writeContract(config, { ...base, abi: OpenVault.recover, functionName: 'recover', args: [kind, args] }),
+      ),
     moveUsdc: (usd: bigint, toPerp: boolean) =>
-      run('moveUsdc', () => writeContract(config, { ...base, functionName: 'moveUsdc', args: [usd, toPerp] })),
+      run('moveUsdc', () =>
+        writeContract(config, { ...base, abi: OpenVault.moveUsdc, functionName: 'moveUsdc', args: [usd, toPerp] }),
+      ),
     /** Strict mode: moves `usd` (6 decimals) of USDC margin from the main perp dex to HIP-3 dex `dex`, or back. */
     moveDexUsdc: (dex: number, usd: bigint, toDex: boolean) =>
       run('moveDexUsdc', () =>
-        writeContract(config, { ...base, functionName: 'moveDexUsdc', args: [dex, usd, toDex] }),
+        writeContract(config, {
+          ...base,
+          abi: OpenVault.moveDexUsdc,
+          functionName: 'moveDexUsdc',
+          args: [dex, usd, toDex],
+        }),
       ),
     emergencyCancel: (asset: number, orderId: bigint) =>
       run('emergencyCancel', () =>
-        writeContract(config, { ...base, functionName: 'emergencyCancel', args: [asset, orderId] }),
+        writeContract(config, {
+          ...base,
+          abi: OpenVault.emergencyCancel,
+          functionName: 'emergencyCancel',
+          args: [asset, orderId],
+        }),
       ),
     cancelOrder: (asset: number, cloid: bigint) =>
-      run('cancelOrder', () => writeContract(config, { ...base, functionName: 'cancelOrder', args: [asset, cloid] })),
+      run('cancelOrder', () =>
+        writeContract(config, {
+          ...base,
+          abi: OpenVault.cancelOrder,
+          functionName: 'cancelOrder',
+          args: [asset, cloid],
+        }),
+      ),
   };
 }

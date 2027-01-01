@@ -8,7 +8,7 @@ import { useReadContracts } from 'wagmi';
 import { terminalHref } from '@/components/AppShell/appPaths';
 import PositionsTable from '@/components/Positions/PositionsTable';
 import { Link } from '@/i18n/routing';
-import { openVaultAbi } from '@/lib/contracts';
+import { OpenVault } from '@/lib/contracts';
 import { vaultConstants } from '@/lib/contracts/generated/constants';
 import { useCoreAccount } from '@/lib/hooks/useCoreAccount';
 import { useMarkets } from '@/lib/hooks/useMarkets';
@@ -39,9 +39,9 @@ const StudioTrading: React.FC<StudioProps> = ({ vault, details, stat }) => {
   const strict = details.state.mode === TradingMode.Strict;
   const reads = useReadContracts({
     contracts: [
-      { address: vault, abi: openVaultAbi, functionName: 'restingOpen' },
-      { address: vault, abi: openVaultAbi, functionName: 'activeMarkets', args: [0] },
-      { address: vault, abi: openVaultAbi, functionName: 'lists' },
+      { address: vault, abi: OpenVault.restingOpen, functionName: 'restingOpen' },
+      { address: vault, abi: OpenVault.activeMarkets, functionName: 'activeMarkets', args: [0] },
+      { address: vault, abi: OpenVault.lists, functionName: 'lists' },
     ],
     query: { enabled: strict, refetchInterval: 15_000 },
   });

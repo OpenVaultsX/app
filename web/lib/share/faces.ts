@@ -8,7 +8,7 @@ import type { FaceFile } from './faces.generated';
 
 export type CardFont = 'sans' | 'sansBold' | 'mono' | 'monoBold';
 
-export type Face = {
+type Face = {
   /** The family's name, as the picture library and the canvas know it. */
   family: string;
   weight: 400 | 500 | 600;

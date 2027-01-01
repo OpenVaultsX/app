@@ -6,7 +6,7 @@ import { useTranslations } from 'next-intl';
 import type { Address } from 'viem';
 import { useReadContract } from 'wagmi';
 
-import { openVaultAbi } from '@/lib/contracts';
+import { OpenVault } from '@/lib/contracts';
 import { useAssetLeverage } from '@/lib/hooks/useAssetLeverage';
 import { usePlaceOrder, type OrderRequest, type Tif } from '@/lib/hooks/usePlaceOrder';
 import type { VaultDetails } from '@/lib/hooks/useVault';
@@ -49,8 +49,6 @@ type Props = {
   /** A price tapped in the order book, with a nonce so the same price fills the field again. */
   pickedPrice: { price: number; nonce: number } | null;
   exchange: ExchangeClient | null;
-  /** The address of the API key in this browser; the key itself never reaches the form. */
-  agentAddress: Address | null;
   isLeader: boolean;
   account: CoreAccountView | undefined;
 };
@@ -68,12 +66,11 @@ const OrderForm: React.FC<Props> = ({
   mid: liveMid,
   pickedPrice,
   exchange,
-  agentAddress,
   isLeader,
   account: liveAccount,
 }) => {
   const t = useTranslations('OrderForm');
-  const orders = usePlaceOrder(vault, details, exchange, agentAddress);
+  const orders = usePlaceOrder(vault, details, exchange);
   const { actions, strict, withBuilder, capabilities } = orders;
   const mid = useSteady(liveMid, STEADY_MS);
   const account = useSteady(liveAccount, STEADY_MS);
@@ -100,7 +97,7 @@ const OrderForm: React.FC<Props> = ({
 
   const allowed = useReadContract({
     address: vault,
-    abi: openVaultAbi,
+    abi: OpenVault.isMarket,
     functionName: 'isMarket',
     args: [market.asset],
     query: { enabled: strict },
@@ -115,7 +112,7 @@ const OrderForm: React.FC<Props> = ({
     setPrice(text);
   }, [pickedPrice, market]);
 
-  // A route that only sends limit orders (public vault, devnet) drops back to Market when the vault changes.
+  // A route that only sends limit orders (public vault) drops back to Market when the vault changes.
   useEffect(() => {
     if (!capabilities.trigger && PRO_TYPES.includes(type)) setType('market');
     if (!capabilities.trigger) setTpslOn(false);
@@ -426,7 +423,6 @@ const OrderForm: React.FC<Props> = ({
         details={details}
         isLeader={isLeader}
         strict={strict}
-        hasAgentKey={Boolean(agentAddress)}
         hasExchange={Boolean(exchange)}
         strictBlocked={strictBlocked}
         tooLarge={q.tooLarge}

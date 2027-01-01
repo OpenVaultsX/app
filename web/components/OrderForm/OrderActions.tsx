@@ -6,7 +6,6 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useTranslations } from 'next-intl';
 import type { Address } from 'viem';
 
-import { isLocal } from '@/lib/config/network';
 import type { OrderGrouping, OrderRequest, TwapRequest, usePlaceOrder } from '@/lib/hooks/usePlaceOrder';
 import { isTermsDeclined } from '@/lib/hooks/useTermsAcceptance';
 import type { Market } from '@/lib/types/market';
@@ -102,9 +101,7 @@ const OrderActions: React.FC<Props> = ({
                 : t('resting')
               : outcome.kind === 'sentStrict'
                 ? t('sentStrict')
-                : isLocal
-                  ? t('sentLocal')
-                  : t('waiting'),
+                : t('waiting'),
       });
       if (outcome.kind !== 'sentStrict') onSent();
     } catch (error) {

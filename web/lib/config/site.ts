@@ -1,6 +1,6 @@
 /**
  * The address this build is served from. Link previews need absolute addresses, and the server behind nginx cannot
- * tell its public name by itself: deploy/web-start.sh and the Pages workflow pass it in.
+ * tell its public name by itself: the server's start script and the Pages workflow pass it in.
  */
 export const siteUrl = (process.env.NEXT_PUBLIC_SITE_URL?.trim() || 'https://openvaults.io').replace(/\/+$/, '');
 

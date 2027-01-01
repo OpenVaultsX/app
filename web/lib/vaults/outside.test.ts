@@ -7,7 +7,6 @@ const SUB = '0x00000000000000000000000000000000000000a1';
 const HLP = '0xdfc24b077bc1425AD1DEA75bCB6f8158E10Df303';
 const now = 1_800_000_000;
 const empty: OutsideInput = {
-  agentMode: true,
   trackedDexes: [],
   trackedVaults: [],
   trackedTokens: [],
@@ -26,7 +25,7 @@ describe('outsideFunds', () => {
     expect(outsideFunds(empty)).toEqual([]);
   });
 
-  it('a sub-account: all of it is outside, its free USDC comes back, and bringing it back does not stop', () => {
+  it('a sub-account: all of it is outside, and its free USDC comes back', () => {
     const [item] = outsideFunds({
       ...empty,
       subAccounts: [{ address: SUB, accountValue: 900, withdrawable: 300, spotUsdc: 100 }],
@@ -35,15 +34,14 @@ describe('outsideFunds', () => {
     expect(item.usd).toBe(1000);
     expect(item.recoverableUsd).toBe(400);
     expect(item.recover?.kind).toBe(RECOVER.subAccount);
-    expect(item.stops).toBe(false);
   });
 
-  it('an untracked Hyperliquid vault stops an API-key vault, a tracked one is counted already', () => {
+  it('an untracked Hyperliquid vault is outside, a tracked one is counted already', () => {
     const items = outsideFunds({
       ...empty,
       vaultEquities: [{ vault: HLP, equity: 500, lockedUntil: (now + 3600) * 1000 }],
     });
-    expect(items[0]).toMatchObject({ kind: 'coreVault', usd: 500, recoverableUsd: 0, stops: true });
+    expect(items[0]).toMatchObject({ kind: 'coreVault', usd: 500, recoverableUsd: 0 });
     expect(items[0].lockedUntil).toBe((now + 3600) * 1000);
     expect(
       outsideFunds({
@@ -54,11 +52,11 @@ describe('outsideFunds', () => {
     ).toEqual([]);
   });
 
-  it('staking: the undelegated balance comes back (and stops), delegated HYPE only the key can undelegate', () => {
+  it('staking: the undelegated balance comes back, delegated HYPE has no call', () => {
     const items = outsideFunds({ ...empty, staking: { delegated: 10, undelegated: 5, pendingWithdrawal: 0 } });
-    expect(items.map((i) => [i.kind, i.recover !== null, i.stops])).toEqual([
-      ['stake', true, true],
-      ['delegated', false, false],
+    expect(items.map((i) => [i.kind, i.recover !== null])).toEqual([
+      ['stake', true],
+      ['delegated', false],
     ]);
   });
 
@@ -75,13 +73,8 @@ describe('outsideFunds', () => {
       tokens: [{ token: 7, coin: 'PURR', total: 3 }],
     });
     expect(items.map((i) => i.kind)).toEqual(['dex', 'lend', 'mode', 'token']);
-    expect(items[0]).toMatchObject({ where: 'xyz', recoverableUsd: 120, stops: false });
+    expect(items[0]).toMatchObject({ where: 'xyz', recoverableUsd: 120 });
     expect(outsideTotal(items)).toBe(250);
-  });
-
-  it('in a strict vault nothing found stops it (only API-key misuse does)', () => {
-    const items = outsideFunds({ ...empty, agentMode: false, lendingUsdc: 50 });
-    expect(items[0].stops).toBe(false);
   });
 
   it('ten sub-accounts: one row and one recover() call each, with that sub-account’s address', () => {
@@ -97,7 +90,6 @@ describe('outsideFunds', () => {
       expect(item.recover?.kind).toBe(RECOVER.subAccount);
       const [address] = decodeAbiParameters([{ type: 'address' }], item.recover!.args);
       expect(address.toLowerCase()).toBe(item.where.toLowerCase());
-      expect(item.stops).toBe(false);
     }
     expect(outsideTotal(items)).toBe(5500);
   });

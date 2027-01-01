@@ -165,7 +165,7 @@ contract H10UnknownPerpIdTest is VaultTestBase {
         assertTrue(vault.isMarket(HYPE_PERP));
     }
 
-    /// @notice M-9, rule since the list caps were removed (docs/design/NO_LIST_CAPS.md): a strict vault may list any
+    /// @notice M-9, rule since the list caps were removed (docs/history/no-list-caps-2026-12.md): a strict vault may list any
     ///         number of markets (was at most MAX_MARKETS = 6). Every id is still read at creation, so the unknown one
     ///         is refused in a long list too; a known list of 60 is accepted, and nothing in it is active (walked)
     ///         until the vault trades it (see M9_MarketsFitASmallBlock for the walks).

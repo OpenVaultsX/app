@@ -2,6 +2,7 @@ import { parseEther } from 'viem';
 
 import allowlistRules from './allowlist-rules.json';
 import { vaultConstants } from '@/lib/contracts/generated/constants';
+import { DAY } from '@/lib/math/thresholds';
 
 /**
  * Every value the site hard-codes that changes what a user gets or signs. Contract constants come from the contract
@@ -15,7 +16,7 @@ export const MAINTENANCE = false;
 
 export const HL_TAKER_FEE_PCT = 0.045;
 export const HL_MAKER_FEE_PCT = 0.015;
-/** Base-tier spot taker fee in percent, as the devnet charges it (SPOT_TAKER_FEE in LocalCore). */
+/** Base-tier spot taker fee in percent (knowledge V12). */
 export const HL_SPOT_TAKER_FEE_PCT = 0.07;
 
 /** A deposit reverts if the share price rises more than this above the quote before it lands (maxPrice), in bps. */
@@ -42,7 +43,7 @@ export const MARKET_SLIPPAGE = 0.01;
 /** Strict mode trading key: how long it stays valid, in seconds (the platform's `maxTraderTtl` is at most 180 days,
  *  MAX_MAX_TRADER_TTL; a day less leaves room for the blocks between reading the chain's time and the transaction
  *  landing). Never past the vault's platform's own `maxTraderTtl` (lib/vaults/leader `traderTtl`). */
-export const TRADER_TTL_S = 179 * 86_400;
+export const TRADER_TTL_S = 179 * DAY;
 /** HYPE sent to the trading key with Enable trading and with each top-up. */
 export const TRADER_GAS_HYPE = parseEther('0.02');
 /** Gas of one strict order at most (OpenVault.placeOrder in the tests); a cancel costs less. */
@@ -60,5 +61,5 @@ export const IPFS_GATEWAY = 'https://ipfs.io/ipfs/';
 /** HYPE a vault keeps on HyperCore to pay for moving USDC back to HyperEVM: hidden from its trading balances. */
 export const CORE_GAS_HYPE = 0.1;
 
-/** What scripts/allowlist.py lets the platform allow for strict vaults (it reads this file). */
+/** What contracts/script/allowlist/allowlist.py lets the platform allow for strict vaults (it reads this file). */
 export const ALLOWLIST_RULES = allowlistRules;

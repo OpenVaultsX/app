@@ -5,7 +5,7 @@ import { formatEther, zeroAddress, type Address, type Hex } from 'viem';
 import { useConfig, useReadContract, useReadContracts } from 'wagmi';
 
 import { chain, deployment } from '@/lib/config/network';
-import { referralRouterAbi } from '@/lib/contracts';
+import { ReferralRouter } from '@/lib/contracts';
 import { writeContract } from '@/lib/contracts/write';
 import { usePlatformFees } from '@/lib/hooks/usePlatformFees';
 import { usePlatformTunables } from '@/lib/hooks/usePlatformTunables';
@@ -20,7 +20,7 @@ export function useCodeOwner(code: string) {
   const valid = isReferralCode(code);
   const read = useReadContract({
     address: referralRouter,
-    abi: referralRouterAbi,
+    abi: ReferralRouter.codeOwner,
     functionName: 'codeOwner',
     args: [referralKey(code)],
     query: { enabled: Boolean(referralRouter) && valid },
@@ -37,14 +37,14 @@ export function useCodeOwner(code: string) {
 
 /** What the router keeps about `user`: their code, their referrer and what they are owed. */
 export function useReferralAccount(user: Address | undefined) {
-  const r = { address: referralRouter, abi: referralRouterAbi } as const;
+  const r = { address: referralRouter } as const;
   const who = user ?? zeroAddress;
   const reads = useReadContracts({
     contracts: [
-      { ...r, functionName: 'codeOf', args: [who] },
-      { ...r, functionName: 'referralOf', args: [who] },
-      { ...r, functionName: 'usdcBalance', args: [who] },
-      { ...r, functionName: 'hypeBalance', args: [who] },
+      { ...r, abi: ReferralRouter.codeOf, functionName: 'codeOf', args: [who] },
+      { ...r, abi: ReferralRouter.referralOf, functionName: 'referralOf', args: [who] },
+      { ...r, abi: ReferralRouter.usdcBalance, functionName: 'usdcBalance', args: [who] },
+      { ...r, abi: ReferralRouter.hypeBalance, functionName: 'hypeBalance', args: [who] },
     ],
     query: { enabled: Boolean(referralRouter && user), refetchInterval: 30_000 },
   });
@@ -72,11 +72,11 @@ export function useReferralAccount(user: Address | undefined) {
 
 /** The router's terms: how long a binding lasts and how long a referred user pays no platform entry fee (seconds). */
 export function useReferralTerms() {
-  const r = { address: referralRouter, abi: referralRouterAbi } as const;
+  const r = { address: referralRouter } as const;
   const reads = useReadContracts({
     contracts: [
-      { ...r, functionName: 'referralDuration' },
-      { ...r, functionName: 'refereeDiscount' },
+      { ...r, abi: ReferralRouter.referralDuration, functionName: 'referralDuration' },
+      { ...r, abi: ReferralRouter.refereeDiscount, functionName: 'refereeDiscount' },
     ],
     query: { enabled: Boolean(referralRouter), staleTime: 60_000 },
   });
@@ -113,18 +113,27 @@ export function useReferralActions() {
   const config = useConfig();
   const tx = useTx();
   const t = useTranslations('Tx');
-  const base = { address: referralRouter ?? zeroAddress, abi: referralRouterAbi, chainId: chain.id } as const;
+  const base = { address: referralRouter ?? zeroAddress, chainId: chain.id } as const;
   const run = (key: string, send: () => ReturnType<typeof writeContract>) =>
     tx.run(send, { title: t(`${key}.title`), note: t.has(`${key}.note`) ? t(`${key}.note`) : undefined });
   return {
     ...tx,
     register: (code: string) =>
-      run('registerCode', () => writeContract(config, { ...base, functionName: 'register', args: [code] })),
+      run('registerCode', () =>
+        writeContract(config, { ...base, abi: ReferralRouter.register, functionName: 'register', args: [code] }),
+      ),
     setReferrer: (code: string) =>
       run('setReferrer', () =>
-        writeContract(config, { ...base, functionName: 'setReferrer', args: [referralKey(code)] }),
+        writeContract(config, {
+          ...base,
+          abi: ReferralRouter.setReferrer,
+          functionName: 'setReferrer',
+          args: [referralKey(code)],
+        }),
       ),
     claim: (to: Address) =>
-      run('claimReferral', () => writeContract(config, { ...base, functionName: 'claim', args: [to] })),
+      run('claimReferral', () =>
+        writeContract(config, { ...base, abi: ReferralRouter.claim, functionName: 'claim', args: [to] }),
+      ),
   };
 }

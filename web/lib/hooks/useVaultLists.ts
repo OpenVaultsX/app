@@ -5,8 +5,8 @@ import { useQuery } from '@tanstack/react-query';
 import type { Address } from 'viem';
 import { useReadContract, useReadContracts } from 'wagmi';
 
-import { chain, deployment, isLocal } from '@/lib/config/network';
-import { openVaultAbi, vaultFactoryAbi } from '@/lib/contracts';
+import { chain, deployment } from '@/lib/config/network';
+import { OpenVault, VaultFactory } from '@/lib/contracts';
 import { getInfoClient } from '@/lib/hyperliquid/clients';
 import { dexNames } from '@/lib/vaults/sources/account';
 
@@ -14,7 +14,6 @@ import { dexNames } from '@/lib/vaults/sources/account';
 export function usePerpDexs() {
   return useQuery({
     queryKey: ['perp-dexs'],
-    enabled: !isLocal,
     staleTime: 10 * 60_000,
     queryFn: () => getInfoClient().perpDexs(),
   });
@@ -28,7 +27,7 @@ export function usePerpDexs() {
 export function useVaultLists(vault: Address | undefined) {
   const lists = useReadContract({
     address: vault,
-    abi: openVaultAbi,
+    abi: OpenVault.lists,
     functionName: 'lists',
     chainId: chain.id,
     query: { enabled: Boolean(vault), staleTime: 30_000, refetchInterval: 60_000 },
@@ -46,7 +45,7 @@ export function useVaultLists(vault: Address | undefined) {
       })),
     [lists.data],
   );
-  const ready = !vault || isLocal || ((lists.isSuccess || lists.isError) && (perpDexs.isSuccess || perpDexs.isError));
+  const ready = !vault || ((lists.isSuccess || lists.isError) && (perpDexs.isSuccess || perpDexs.isError));
   return { trackedDexes: tracked, dexNames: names, trackedSpots: spots, ready, refetch: lists.refetch };
 }
 
@@ -59,14 +58,14 @@ export function usePlatformMarkets() {
   const factory = deployment?.factory;
   const hip3List = useReadContract({
     address: factory,
-    abi: vaultFactoryAbi,
+    abi: VaultFactory.hip3Dexes,
     functionName: 'hip3Dexes',
     query: { enabled: Boolean(factory), staleTime: 5 * 60_000 },
   });
   const hip3Flags = useReadContracts({
     contracts: (hip3List.data ?? []).map((dex) => ({
       address: factory,
-      abi: vaultFactoryAbi,
+      abi: VaultFactory.hip3Dex,
       functionName: 'hip3Dex' as const,
       args: [dex] as const,
     })),
@@ -74,14 +73,24 @@ export function usePlatformMarkets() {
   });
   const spotList = useReadContract({
     address: factory,
-    abi: vaultFactoryAbi,
+    abi: VaultFactory.spotMarkets,
     functionName: 'spotMarkets',
     query: { enabled: Boolean(factory), staleTime: 5 * 60_000 },
   });
   const spotReads = useReadContracts({
     contracts: (spotList.data ?? []).flatMap((spotIndex) => [
-      { address: factory, abi: vaultFactoryAbi, functionName: 'spotOracle' as const, args: [spotIndex] as const },
-      { address: factory, abi: vaultFactoryAbi, functionName: 'spotMarketSetAt' as const, args: [spotIndex] as const },
+      {
+        address: factory,
+        abi: VaultFactory.spotOracle,
+        functionName: 'spotOracle' as const,
+        args: [spotIndex] as const,
+      },
+      {
+        address: factory,
+        abi: VaultFactory.spotMarketSetAt,
+        functionName: 'spotMarketSetAt' as const,
+        args: [spotIndex] as const,
+      },
     ]),
     query: { enabled: Boolean(spotList.data?.length), staleTime: 5 * 60_000 },
   });

@@ -4,7 +4,6 @@ import React from 'react';
 import { useTranslations } from 'next-intl';
 import { parseEther, type Address } from 'viem';
 
-import { isLocal } from '@/lib/config/network';
 import { useCoreAccount } from '@/lib/hooks/useCoreAccount';
 import { useVaultActions } from '@/lib/hooks/useVaultActions';
 import { formatCoinAmount } from '@/lib/utils/format';
@@ -16,14 +15,13 @@ import styles from './Ticket.module.scss';
 /**
  * A withdrawal's USDC comes back from HyperCore in a transfer the vault's account pays for in HYPE (knowledge W10).
  * When that HYPE is short, say so where the withdrawal is made and offer the top-up: `fundCoreGas` takes anyone's
- * HYPE. Reads the account the ticket already reads (useCoreAccount: one cache entry per vault). Nothing on the
- * devnet, whose simulator keeps no gas balance.
+ * HYPE. Reads the account the ticket already reads (useCoreAccount: one cache entry per vault).
  */
 const GasNotice: React.FC<{ vault: Address }> = ({ vault }) => {
   const t = useTranslations('Ticket');
   const core = useCoreAccount(vault);
   const actions = useVaultActions(vault);
-  const gas = gasState(isLocal ? null : gasHypeOf(core.data?.spot));
+  const gas = gasState(gasHypeOf(core.data?.spot));
   if (!gasNeedsTopUp(gas)) return null;
   return (
     <div

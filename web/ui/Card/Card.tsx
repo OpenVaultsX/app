@@ -9,7 +9,7 @@ import styles from './Card.module.scss';
  * under the pointer). `look`: a surface with a leader's accent as a rule along its top. `ink`: a vault's art under
  * its name and terms, darkened towards the bottom so the text reads.
  */
-export type CardVariant = 'plain' | 'bare' | 'block' | 'look' | 'ink';
+type CardVariant = 'plain' | 'bare' | 'block' | 'look' | 'ink';
 
 type CardProps = Omit<ComponentProps<'section'>, 'title' | 'ref'> & {
   variant?: CardVariant;

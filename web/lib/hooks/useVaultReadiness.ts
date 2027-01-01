@@ -2,10 +2,8 @@
 
 import { useQuery } from '@tanstack/react-query';
 import { zeroAddress, type Address } from 'viem';
-import { useAccount, useReadContract } from 'wagmi';
+import { useAccount } from 'wagmi';
 
-import { chain, deployment, isLocal } from '@/lib/config/network';
-import { localCoreAbi } from '@/lib/contracts';
 import { useBigBlocks } from '@/lib/hooks/useBigBlocks';
 import { useCoreAccount } from '@/lib/hooks/useCoreAccount';
 import type { VaultDetails } from '@/lib/hooks/useVault';
@@ -31,20 +29,9 @@ export function useVaultReadiness(vault: Address, details: VaultDetails | null) 
   const core = useCoreAccount(vault);
   const activated = Boolean(details?.state.activated);
 
-  const localAgent = useReadContract({
-    address: deployment?.localCore,
-    abi: localCoreAbi,
-    functionName: 'agentOf',
-    args: [vault],
-    chainId: chain.id,
-    query: {
-      enabled: Boolean(details) && isLocal && !strict && Boolean(deployment?.localCore),
-      refetchInterval: (query) => (sameAddress(query.state.data, agent) && agent !== zeroAddress ? false : 3_000),
-    },
-  });
   const liveAgents = useQuery({
     queryKey: ['extra-agents', vault],
-    enabled: Boolean(details) && !isLocal && !strict && agent !== zeroAddress,
+    enabled: Boolean(details) && !strict && agent !== zeroAddress,
     refetchInterval: (query) => (query.state.data?.some((a) => sameAddress(a.address, agent)) ? 60_000 : 5_000),
     queryFn: () => getInfoClient().extraAgents({ user: vault }),
   });
@@ -64,13 +51,10 @@ export function useVaultReadiness(vault: Address, details: VaultDetails | null) 
     strict,
     activated,
     hasAgent: agent !== zeroAddress,
-    local: isLocal && Boolean(deployment?.localCore),
     referralOn: referralEnabled,
-    // Nobody reads the wallet's block type on the devnet (useBigBlocks), so nothing waits for it there.
-    leaderHere: leaderHere && !isLocal,
+    leaderHere,
     settled: {
       account: settled(core),
-      localAgent: settled(localAgent),
       liveAgents: settled(liveAgents),
       referral: settled(referral),
       bigBlocks: settled(bigBlocks),
@@ -79,11 +63,7 @@ export function useVaultReadiness(vault: Address, details: VaultDetails | null) 
   });
   if (!details || pending)
     return { ready: false, tradeReady: false, steps: [] as ReadinessStep[], next: null, loading: true, referral };
-  const keyLive = strict
-    ? true
-    : isLocal
-      ? sameAddress(localAgent.data, agent) && agent !== zeroAddress
-      : Boolean(liveAgents.data?.some((a) => sameAddress(a.address, agent)));
+  const keyLive = strict || Boolean(liveAgents.data?.some((a) => sameAddress(a.address, agent)));
   const steps = setupSteps({
     strict,
     created: true,

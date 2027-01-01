@@ -32,7 +32,8 @@ contract BuilderApprovalTest is VaultTestBase {
 
     /// @notice A builder set after creation reaches an existing vault: anyone sends the approval with the factory's
     ///         current builder and a rate no higher than the vault's, and the vault's `builder` / `builderMaxFeeRate`
-    ///         follow. (Since review 2 a raise needs the leader: `test_fixed_*` in test/review2/R2_BuilderRate.t.sol.)
+    ///         follow. (Since review 2 a raise needs the leader: `test_fixed_*` in
+    ///         test/regressions/fees/BuilderRate.t.sol.)
     function test_approveBuilder_anyoneSendsTheFactorysNewBuilder() public {
         OpenVault vault = _createVault(TradingMode.Agent);
         assertEq(vault.builder(), builder);

@@ -1,3 +1,5 @@
+import { zeroAddress } from 'viem';
+
 import type { HolderEvent } from '@/lib/math/depositors';
 import { dailyBuckets } from '@/lib/math/flows';
 
@@ -16,14 +18,12 @@ export const dailyFlows = (
   days: number,
 ): { start: number; in: number; out: number }[] => dailyBuckets(flowRowsOf(activity), now, days);
 
-const isZero = (address: string) => /^0x0+$/.test(address);
-
 /** Shares the leader received from holders as performance fees (transfers to the leader, not mints, not their own). */
 export function leaderFeeShares(events: readonly HolderEvent[], leader: string): number {
   const me = leader.toLowerCase();
   return events.reduce(
     (sum, e) =>
-      e.kind === 'shares' && e.to.toLowerCase() === me && !isZero(e.from) && e.from.toLowerCase() !== me
+      e.kind === 'shares' && e.to.toLowerCase() === me && e.from !== zeroAddress && e.from.toLowerCase() !== me
         ? sum + e.shares
         : sum,
     0,

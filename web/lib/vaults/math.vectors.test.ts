@@ -1,14 +1,14 @@
 import { describe, expect, it } from 'vitest';
 
-import vectors from '@/lib/contracts/generated/vault-math-vectors.json';
+import vectors from '../../../contracts/vectors/vault-math.json';
 
 import * as math from './math';
 
 /**
- * The golden vectors of VaultMath (contracts/test/vectors/VaultMathVectors.t.sol → contracts/vectors/vault-math.json,
- * copied by `npm run contracts:sync`): every case of every function, run through the site's mirror. Numbers are
- * decimal strings (bigint), booleans booleans, `uint256[]` nested arrays of strings; the arguments are in the
- * Solidity order. The three functions over `VaultMath.Assets` take the struct's nine fields as one object here.
+ * The golden vectors of VaultMath (contracts/test/vectors/VaultMathVectors.t.sol writes
+ * contracts/vectors/vault-math.json): every case of every function, run through the site's mirror. Numbers are decimal
+ * strings (bigint), booleans booleans, `uint256[]` nested arrays of strings; the arguments are in the Solidity order.
+ * The three functions over `VaultMath.Assets` take the struct's nine fields as one object here.
  */
 
 type Vector = { fn: string; in: unknown[]; out: unknown[] };

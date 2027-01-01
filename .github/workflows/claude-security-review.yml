@@ -2,8 +2,8 @@
 # (contracts/audit/prompts/security-review.md) and the report are all in this repository; only the API key is a
 # secret, and it is never printed.
 #
-# Triggers: by hand, or a push to main that changes a contract source. Never on pull requests, and never with
-# pull_request_target: a fork must not be able to run this with the secret.
+# Trigger: by hand only (workflow_dispatch). Never on pull requests, and never with pull_request_target: a fork must
+# not be able to run this with the secret.
 #
 # What Claude can do here: read the checkout, write under contracts/audit/ and contracts/test/scratch/, run
 # `forge build` and `forge test`. No other commands, no web access, no git writes. The report is attested and comes

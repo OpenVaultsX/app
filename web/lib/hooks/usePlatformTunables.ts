@@ -4,7 +4,7 @@ import type { Address } from 'viem';
 import { useReadContract } from 'wagmi';
 
 import { chain, deployment } from '@/lib/config/network';
-import { vaultFactoryAbi } from '@/lib/contracts';
+import { VaultFactory } from '@/lib/contracts';
 
 /** VaultFactory.PlatformTunables: values every vault reads live, which the platform (a Safe) may change within the
  *  bounds written in VaultFactory (docs/PARAMETERS.md section 2a). */
@@ -31,14 +31,14 @@ export function usePlatformTunables(factory?: Address): PlatformTunables | undef
   const query = { staleTime: 60_000, refetchInterval: 60_000 } as const;
   const own = useReadContract({
     address: factory ?? current,
-    abi: vaultFactoryAbi,
+    abi: VaultFactory.tunables,
     functionName: 'tunables',
     chainId: chain.id,
     query: { ...query, enabled: Boolean(factory ?? current) },
   });
   const fallback = useReadContract({
     address: current,
-    abi: vaultFactoryAbi,
+    abi: VaultFactory.tunables,
     functionName: 'tunables',
     chainId: chain.id,
     query: { ...query, enabled: Boolean(current && factory && own.isError) },

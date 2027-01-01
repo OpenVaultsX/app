@@ -7,13 +7,13 @@
 
 type StorageLike = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
 
-export const STORAGE_PREFIX = 'openvaults';
+const STORAGE_PREFIX = 'openvaults';
 
 /** The base path without its slashes, or '' on a site served from the root of its origin. */
 export const storageNamespace = (basePath: string | undefined = process.env.NEXT_PUBLIC_BASE_PATH): string =>
   (basePath ?? '').replace(/^\/+|\/+$/g, '');
 
-export type StorageKind = 'agent' | 'trader' | 'made' | 'creation' | 'create-draft' | 'draft-vault' | 'referral';
+type StorageKind = 'agent' | 'trader' | 'made' | 'creation' | 'create-draft' | 'draft-vault' | 'referral';
 
 /** `openvaults:<kind>:[<namespace>:]<parts…>` in this build's namespace; addresses among the parts are lowercased. */
 export const storageKey = (kind: StorageKind, ...parts: readonly (string | number)[]): string =>

@@ -58,10 +58,10 @@ export type OrderInput = {
  * What the order does to the position held in this market: opens one, adds to it, reduces it, closes it, or closes it
  * and opens the other way (flip). Null while nothing is sized.
  */
-export type PositionEffect = 'open' | 'add' | 'reduce' | 'close' | 'flip' | null;
+type PositionEffect = 'open' | 'add' | 'reduce' | 'close' | 'flip' | null;
 
 /** The order as it would be sent, and the checks the form runs before sending it. */
-export type OrderQuote = {
+type OrderQuote = {
   slippage: number;
   /** Strict mode's cap on one order's notional, in USD; null when there is none. */
   strictMax: number | null;
@@ -225,7 +225,7 @@ export function quoteOrder(input: OrderInput): OrderQuote {
     const mark = position?.markPx || fill;
     const rate = 1 / (2 * (market.maxLeverage ?? 1));
     const others = account.positions.filter((p) => p.coin !== market.coin && !p.coin.includes(':'));
-    // Without Hyperliquid's figure (the devnet), each other position at half the initial margin of its leverage.
+    // Without Hyperliquid's figure, each other position at half the initial margin of its leverage.
     const otherMaintenance =
       account.maintenanceMargin != null
         ? Math.max(0, account.maintenanceMargin - rate * heldAbs * mark)
@@ -314,7 +314,7 @@ export type CloseInput = {
 };
 
 /** The close order as the dialog shows and sends it. */
-export type CloseQuote = {
+type CloseQuote = {
   /** The price the dialog works from: the mid, else the mark. */
   reference: number;
   /** Price the size in USD and the PnL estimate are counted at. */
@@ -428,7 +428,7 @@ export function tpslOnRightSide(kind: 'tp' | 'sl', reference: number, price: num
   return up ? price > reference : price < reference;
 }
 
-export type ScaleInput = {
+type ScaleInput = {
   /** First and last price of the ladder, either order. */
   start: number;
   end: number;

@@ -29,15 +29,15 @@ const ACCENTS = {
 } as const;
 
 /** One step of the marbling: a drop (centre, radius, colour) or a turn of the water (centre, reach, angle). */
-export type InkStep =
+type InkStep =
   | { kind: 'drop'; x: number; y: number; r: number; color: string }
   | { kind: 'swirl'; x: number; y: number; reach: number; angle: number };
 
 /** A vortex of the settled sheet: a twist of `amplitude` (radians) about a centre that circles (x, y) once a `period`
  *  (seconds), starting at `phase`. */
-export type InkFlow = { x: number; y: number; reach: number; amplitude: number; period: number; phase: number };
+type InkFlow = { x: number; y: number; reach: number; amplitude: number; period: number; phase: number };
 
-export type InkSpec = { steps: InkStep[]; inks: string[]; intensity: number; flow: InkFlow[] };
+type InkSpec = { steps: InkStep[]; inks: string[]; intensity: number; flow: InkFlow[] };
 
 export function inkArt(address: string, monthReturn: number | null): InkSpec {
   const random = seededRandom(address.toLowerCase());

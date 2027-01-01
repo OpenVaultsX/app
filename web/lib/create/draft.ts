@@ -48,7 +48,7 @@ export const EMPTY_DRAFT: CreateDraft = {
 };
 
 /** Fields added after drafts were first kept: a kept draft without one is still a draft, and starts it at its default. */
-export const LATER_FIELDS: readonly (keyof CreateDraft)[] = ['referralCode'];
+const LATER_FIELDS: readonly (keyof CreateDraft)[] = ['referralCode'];
 
 /** Whether what the browser kept is a draft of this form; anything else starts from scratch. */
 export function isDraft(value: unknown): value is CreateDraft {
@@ -148,7 +148,7 @@ export const perpCount = (markets: readonly Market[]) => mainPerps(markets).leng
 /* ---------- Limits ---------- */
 
 /** Ready-made sets of limits for a Public vault. `balanced` is what a new vault starts with. */
-export const RISKS = {
+const RISKS = {
   careful: { maxExposureX: 2, maxOrderNotionalPct: 25, priceBandPct: 1, maxDrawdownPct: 25 },
   balanced: { maxExposureX: 3, maxOrderNotionalPct: 50, priceBandPct: 1, maxDrawdownPct: 100 },
   bold: { maxExposureX: 10, maxOrderNotionalPct: 100, priceBandPct: 2, maxDrawdownPct: 100 },

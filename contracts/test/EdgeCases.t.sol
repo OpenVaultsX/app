@@ -7,14 +7,8 @@ import {HLConstants} from "@hyper-evm-lib/src/common/HLConstants.sol";
 import {OpenVault} from "../src/OpenVault.sol";
 import {VaultFactory} from "../src/VaultFactory.sol";
 import {IOpenVault} from "../src/interfaces/IOpenVault.sol";
-import {
-    FactoryLimits,
-    ReferralShares,
-    TradingMode,
-    VaultParams,
-    VaultState,
-    Withdrawal
-} from "../src/types/VaultTypes.sol";
+import {PRICE_SCALE} from "../src/types/Constants.sol";
+import {FactoryLimits, ReferralShares, TradingMode, VaultParams, VaultState} from "../src/types/VaultTypes.sol";
 import {VaultTestBase} from "./utils/VaultTestBase.sol";
 
 /// @notice Guards, limits and small paths not covered by the flow tests.
@@ -158,7 +152,7 @@ contract VaultEdgeCasesTest is VaultTestBase {
         _distributeAll(capped, 10);
         assertEq(capped.holderPaidPerShare(leader), capped.paidPerShare(), "the leader is paid with everyone");
         assertEq(capped.holderPaidPerShare(alice), capped.paidPerShare());
-        assertApproxEqAbs(usdc.balanceOf(leader) - leaderBefore, leaderShares * capped.paidPerShare() / 1e30, 3);
+        assertApproxEqAbs(usdc.balanceOf(leader) - leaderBefore, leaderShares * capped.paidPerShare() / PRICE_SCALE, 3);
     }
 
     function test_stateView() public {
@@ -207,7 +201,7 @@ contract StrictCancelTest is VaultTestBase {
         vm.stopPrank();
     }
 
-    /// @dev Rule since the list caps were removed (docs/design/NO_LIST_CAPS.md): a strict vault's market list has no
+    /// @dev Rule since the list caps were removed (docs/history/no-list-caps-2026-12.md): a strict vault's market list has no
     ///      cap (was `TooMany` past MAX_MARKETS); listing walks nothing until the vault trades a market.
     function test_strictMarketLimit() public {
         VaultParams memory params = _params(TradingMode.Strict);
@@ -498,7 +492,7 @@ contract FactoryEdgeCasesTest is VaultTestBase {
         uint256 price = vault.sharePrice();
         uint256 shares = _deposit(vault, alice, 1000e6);
         assertEq(usdc.balanceOf(address(feeRouter)), 3e6, "0.3% of the deposit to the platform");
-        assertEq(shares, 997e6 * 1e30 / price, "shares for what stays in the vault");
+        assertEq(shares, 997e6 * PRICE_SCALE / price, "shares for what stays in the vault");
         assertEq(vault.netAssets(), int256(SEED - 1e6 + 997e6));
         assertEq(vault.sharePrice(), price, "the fee leaves the vault, holders are not diluted");
 

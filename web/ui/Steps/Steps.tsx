@@ -8,7 +8,7 @@ import styles from './Steps.module.scss';
 
 /** Where a step stands: done, the one now, stopped at (`halted`), or still to come. Nothing when the list is only a
  *  plan (the numbered list before anything began). */
-export type StepState = 'done' | 'now' | 'halted' | 'later';
+type StepState = 'done' | 'now' | 'halted' | 'later';
 
 export type Step = {
   key: string;

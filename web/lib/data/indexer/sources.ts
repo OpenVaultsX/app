@@ -1,6 +1,7 @@
 import type { Address } from 'viem';
 
 import { depositState } from '@/lib/math/deposits';
+import { DAY } from '@/lib/math/thresholds';
 import { avatarSrc } from '@/lib/types/profile';
 import { stopReasonCode } from '@/lib/vaults/stopReason';
 
@@ -60,7 +61,7 @@ const key = (address: Address) => address.toLowerCase();
 const VAULT_PAGES = 5;
 
 /** When the data behind an answer was read: the preferred chain's last good read, else the answer's own time. */
-export function freshAt(envelope: Envelope<unknown>, prefer: 'evm' | 'core' = 'evm'): number | null {
+function freshAt(envelope: Envelope<unknown>, prefer: 'evm' | 'core' = 'evm'): number | null {
   const f = envelope.freshness;
   const first = prefer === 'evm' ? f.evm : f.core;
   const second = prefer === 'evm' ? f.core : f.evm;
@@ -115,7 +116,7 @@ export function figuresOf(v: Vault): VaultFigures {
       : hl?.leaderCommission === null || hl?.leaderCommission === undefined
         ? null
         : Math.round(hl.leaderCommission * 10_000),
-    lockupSeconds: ov ? ov.lockupSeconds : hl ? (hl.relationship === 'parent' ? 4 : 1) * 86_400 : null,
+    lockupSeconds: ov ? ov.lockupSeconds : hl ? (hl.relationship === 'parent' ? 4 : 1) * DAY : null,
     markets: ov?.mode === 'strict' ? ov.markets : null,
     exposureCapBps: ov?.mode === 'strict' ? ov.maxExposureBps : null,
     pnlMonth: v.performance.pnl.month,
@@ -215,7 +216,7 @@ export function recordFromVault(v: Vault, now: number, fallbackAsOf: number | nu
 }
 
 /** The record of a child vault (an internal strategy): nothing but the way to its parent. */
-export const childRecord = (address: Address, kind: VaultRecord['kind'], parent: string | null): VaultRecord => ({
+const childRecord = (address: Address, kind: VaultRecord['kind'], parent: string | null): VaultRecord => ({
   address,
   kind,
   asOf: null,
@@ -229,7 +230,7 @@ export const childRecord = (address: Address, kind: VaultRecord['kind'], parent:
   gaps: { history: 'unavailable', depositors: 'unavailable', flows: 'unavailable', money: 'unavailable' },
 });
 
-export function depositorRow(d: Depositor): DepositorRow {
+function depositorRow(d: Depositor): DepositorRow {
   return {
     account: d.address as Address,
     role: d.role,
@@ -269,7 +270,7 @@ export function activityItem(a: Activity): ActivityItem | null {
   };
 }
 
-export const fillOf = (f: IndexerFill): Fill => ({
+const fillOf = (f: IndexerFill): Fill => ({
   time: f.time.ms,
   coin: f.coin,
   side: f.side,
@@ -282,7 +283,7 @@ export const fillOf = (f: IndexerFill): Fill => ({
   hash: f.hash,
 });
 
-export const fundingRow = (f: Funding): FundingRow => ({
+const fundingRow = (f: Funding): FundingRow => ({
   time: f.time.ms,
   coin: f.coin,
   usdc: f.usdc,
@@ -290,7 +291,7 @@ export const fundingRow = (f: Funding): FundingRow => ({
   rate: f.rate,
 });
 
-export const positionRow = (p: Position): PositionRow => ({
+const positionRow = (p: Position): PositionRow => ({
   coin: p.coin,
   dex: p.dex,
   size: p.size,
@@ -303,10 +304,10 @@ export const positionRow = (p: Position): PositionRow => ({
   marginUsed: p.marginUsed,
 });
 
-export const seriesOf = (s: IndexerSeries): Series =>
+const seriesOf = (s: IndexerSeries): Series =>
   s.points.map((p) => ({ time: Math.floor(p.time.ms / 1000), value: p.value }));
 
-export const platformOf = (p: PlatformStats): PlatformSummary => ({
+const platformOf = (p: PlatformStats): PlatformSummary => ({
   vaults: p.vaults,
   tvl: p.tvl,
   depositors: p.depositors,

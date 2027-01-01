@@ -3,7 +3,6 @@ pragma solidity 0.8.28;
 
 import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
 
-import {PrecompileLib} from "@hyper-evm-lib/src/PrecompileLib.sol";
 import {HLConstants} from "@hyper-evm-lib/src/common/HLConstants.sol";
 import {CoreSimulatorLib} from "@hyper-evm-lib/test/simulation/CoreSimulatorLib.sol";
 
@@ -13,6 +12,7 @@ import {VaultAccountFactory} from "../src/VaultAccountFactory.sol";
 import {VaultFactory} from "../src/VaultFactory.sol";
 import {IOpenVault} from "../src/interfaces/IOpenVault.sol";
 import {CoreRecovery} from "../src/libraries/CoreRecovery.sol";
+import {PRICE_SCALE} from "../src/types/Constants.sol";
 import {TradingMode, VaultParams, Withdrawal} from "../src/types/VaultTypes.sol";
 import {VaultTestBase} from "./utils/VaultTestBase.sol";
 
@@ -26,11 +26,6 @@ contract ReviewFixesTest is VaultTestBase {
         params.performanceFeeBps = 0;
         vault = _createVault(params);
         _mockOraclePx(HYPE_PERP, HYPE_ORACLE_RAW);
-    }
-
-    function _hype() internal view returns (uint32[] memory markets) {
-        markets = new uint32[](1);
-        markets[0] = HYPE_PERP;
     }
 
     /// @dev H1. Was: USDC moved to HyperCore in the same block still counts as free, so pushing idle cash across just
@@ -138,7 +133,7 @@ contract ReviewFixesTest is VaultTestBase {
         for (uint256 i = 0; i < 4; i++) {
             Withdrawal memory w = vault.withdrawal(ids[i]);
             assertTrue(_paid(vault, ids[i]), "paid");
-            assertLt(w.paidAssets, w.shares * px / 1e30, "every piece pays the closing charge on its share");
+            assertLt(w.paidAssets, w.shares * px / PRICE_SCALE, "every piece pays the closing charge on its share");
         }
     }
 

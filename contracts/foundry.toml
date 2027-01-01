@@ -15,8 +15,9 @@ remappings = [
   "@hyper-evm-lib/=lib/hyper-evm-lib/",
   "forge-std/=lib/forge-std/src/",
 ]
-# The liveness drive of the strict random campaign (afterInvariant.settleAll) outruns the default per-test gas limit
-# (2^30) on some seeds before any contract does, as in the ci and deep profiles.
+# The liveness drive of the invariant campaigns (afterInvariant, e.g. settleAll) outruns forge's per-test gas limit
+# (2^30) on some seeds before any contract does (seen 2026-12-26 on deep, 2026-12-29 on ci at about 1.06e9 gas with a
+# 59-block coreCreditBlocks). The ci and deep profiles inherit this and the invariant settings below.
 gas_limit = "18446744073709551615"
 
 [profile.default.fuzz]
@@ -50,13 +51,6 @@ shrink_run_limit = 256
 [profile.ci.invariant]
 runs = 128
 depth = 60
-fail_on_revert = false
-shrink_run_limit = 256
-
-# The ci campaign's liveness drive (afterInvariant) can also outrun the default per-test gas limit before any contract
-# does: seen 2026-12-29, settleAll at about 1.06e9 gas with a 59-block coreCreditBlocks.
-[profile.ci]
-gas_limit = "18446744073709551615"
 
 # Long campaign for the published test numbers: FOUNDRY_PROFILE=deep forge test
 [profile.deep.fuzz]
@@ -65,9 +59,3 @@ runs = 50000
 [profile.deep.invariant]
 runs = 5000
 depth = 200
-fail_on_revert = false
-
-# The deep campaign's liveness drive (afterInvariant) walks large states through the simulator; the default
-# per-test gas limit runs out there before any contract does (seen 2026-12-26: OutOfGas inside the simulator).
-[profile.deep]
-gas_limit = "18446744073709551615"

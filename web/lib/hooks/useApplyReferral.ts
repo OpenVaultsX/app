@@ -10,7 +10,7 @@ import { accountKeys } from '@/lib/vaults/sources/account';
 import type { SetupStep } from '@/lib/vaults/setupSteps';
 
 /** How long a page waits for the code to land before going on without it. */
-export const REFERRAL_WAIT_MS = 30_000;
+const REFERRAL_WAIT_MS = 30_000;
 
 /**
  * Whether to send `setReferrer` now (hyperliquid-facts, referral rows): the leader is here with the vault's API key in

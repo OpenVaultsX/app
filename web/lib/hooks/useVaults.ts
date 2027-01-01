@@ -7,7 +7,7 @@ import { useReadContracts } from 'wagmi';
 import { factories } from '@/lib/config/network';
 import { fromQuery, mergeStates, type SourceState } from '@/lib/sync/status';
 import { depositCap, MIN_USEFUL_DEPOSIT } from '@/lib/vaults/math';
-import { openVaultAbi, vaultFactoryAbi } from '@/lib/contracts';
+import { OpenVault, VaultFactory } from '@/lib/contracts';
 
 /** Mirrors VaultState in contracts/src/types/VaultTypes.sol. */
 export type VaultStateResult = {
@@ -50,7 +50,11 @@ const STAKE_READS = 3;
  *  stays. */
 export function useVaultList(enabled = true) {
   const addresses = useReadContracts({
-    contracts: factories.map((f) => ({ address: f.address, abi: vaultFactoryAbi, functionName: 'vaults' as const })),
+    contracts: factories.map((f) => ({
+      address: f.address,
+      abi: VaultFactory.vaults,
+      functionName: 'vaults' as const,
+    })),
     query: { enabled: enabled && factories.length > 0 },
   });
 
@@ -66,10 +70,10 @@ export function useVaultList(enabled = true) {
   const list = useMemo(() => entries.map((e) => e.address), [entries]);
   const reads = useReadContracts({
     contracts: list.flatMap((address) => [
-      { address, abi: openVaultAbi, functionName: 'name' } as const,
-      { address, abi: openVaultAbi, functionName: 'state' } as const,
-      { address, abi: openVaultAbi, functionName: 'netAssets' } as const,
-      { address, abi: openVaultAbi, functionName: 'sharePrice' } as const,
+      { address, abi: OpenVault.name, functionName: 'name' } as const,
+      { address, abi: OpenVault.state, functionName: 'state' } as const,
+      { address, abi: OpenVault.netAssets, functionName: 'netAssets' } as const,
+      { address, abi: OpenVault.sharePrice, functionName: 'sharePrice' } as const,
     ]),
     query: { enabled: enabled && list.length > 0, refetchInterval: 15_000 },
   });
@@ -83,10 +87,10 @@ export function useVaultList(enabled = true) {
   );
   const stakes = useReadContracts({
     contracts: list.flatMap((address, i) => [
-      { address, abi: openVaultAbi, functionName: 'balanceOf', args: [leaders[i] ?? zeroAddress] } as const,
-      { address, abi: openVaultAbi, functionName: 'minLeaderShareBps' } as const,
+      { address, abi: OpenVault.balanceOf, functionName: 'balanceOf', args: [leaders[i] ?? zeroAddress] } as const,
+      { address, abi: OpenVault.minLeaderShareBps, functionName: 'minLeaderShareBps' } as const,
       // The leader's shares in the withdrawal queue (fails on a vault of an earlier implementation: none).
-      { address, abi: openVaultAbi, functionName: 'locked', args: [leaders[i] ?? zeroAddress] } as const,
+      { address, abi: OpenVault.locked, functionName: 'locked', args: [leaders[i] ?? zeroAddress] } as const,
     ]),
     query: { enabled: enabled && leaders.some(Boolean), refetchInterval: 15_000 },
   });

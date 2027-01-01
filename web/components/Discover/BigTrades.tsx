@@ -14,8 +14,8 @@ import type { VaultStats } from '@/lib/vaults/stats';
 import styles from './Discover.module.scss';
 
 /** Rows the block holds (it scrolls inside the frame), at most BIG_TRADES_PER_VAULT of one vault. */
-export const BIG_TRADES_ROWS = 30;
-export const BIG_TRADES_PER_VAULT = 3;
+const BIG_TRADES_ROWS = 30;
+const BIG_TRADES_PER_VAULT = 3;
 
 /**
  * Recent large trades of the listed vaults: the indexer's `trades` feed, live, filtered

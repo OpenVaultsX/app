@@ -1,10 +1,9 @@
 // Builds the site as static files for GitHub Pages (out/): no server, so no middleware and no pictures drawn per vault
-// (proxy.ts and that route are set aside for the build), every URL carries its locale, and the pages live under the
-// repository's name. The 404 page sends /vault/<address>(/trade|/welcome|/studio|/created) and /hyperliquid/<address> to the page
-// prebuilt for them (components/RouteAddress).
+// (next.config.ts leaves out the `*.server.ts` routes), every URL carries its locale, and the pages live under the
+// repository's name. The 404 page runs public/redirect.js, which sends /vault/<address>(/trade|/welcome|/studio|/created)
+// and /hyperliquid/<address> to the page prebuilt for them (components/RouteAddress).
 //
-//   NEXT_PUBLIC_BASE_PATH=/app NEXT_PUBLIC_NETWORK=local NEXT_PUBLIC_LOCAL_RPC_URL=<chain's JSON-RPC> \
-//     node scripts/build-pages.mjs
+//   NEXT_PUBLIC_BASE_PATH=/app NEXT_PUBLIC_NETWORK=testnet node scripts/build-pages.mjs
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
@@ -21,31 +20,20 @@ const env = {
   STATIC_EXPORT: '1',
   NEXT_PUBLIC_STATIC_EXPORT: '1',
   NEXT_PUBLIC_BASE_PATH: base,
-  NEXT_PUBLIC_NETWORK: process.env.NEXT_PUBLIC_NETWORK ?? 'local',
+  NEXT_PUBLIC_NETWORK: process.env.NEXT_PUBLIC_NETWORK ?? 'mainnet',
 };
 
-const serverOnly = ['proxy.ts', 'app/og/[file]/route.ts'].map((file) => path.join(web, file));
-const aside = (file) => `${file}.static-export`;
-for (const file of serverOnly) fs.renameSync(file, aside(file));
-let status;
-try {
-  status = spawnSync('npx', ['next', 'build'], { cwd: web, env, stdio: 'inherit' }).status;
-} finally {
-  for (const file of serverOnly) fs.renameSync(aside(file), file);
-}
+const { status } = spawnSync('npx', ['next', 'build'], { cwd: web, env, stdio: 'inherit' });
 if (status !== 0) process.exit(status ?? 1);
 
-// Unknown paths: an address page goes to its prebuilt page with the address as ?a=, a path without the locale gets it.
-const redirect = `<script>(function(){var b=${JSON.stringify(base)},p=location.pathname.slice(b.length),
-m=p.match(/^\\/(?:en\\/)?(vault|hyperliquid)\\/(0x[0-9a-fA-F]{40})(?:\\/(trade|welcome|studio|created))?\\/?$/);
-if(m){location.replace(b+'/en/'+m[1]+'/_/'+(m[3]?m[3]+'/':'')+'?a='+m[2]+location.search.replace(/^\\?/,'&')+location.hash);return}
-if(p!=='/'&&!/^\\/en(\\/|$)/.test(p))location.replace(b+'/en'+p+location.search+location.hash)})()</script>`;
+// Unknown paths: the redirect runs before anything else on the 404 page.
 const notFound = path.join(out, '404.html');
-fs.writeFileSync(notFound, fs.readFileSync(notFound, 'utf8').replace('<head>', `<head>${redirect.replace(/\n/g, '')}`));
+const redirect = `<script src="${base}/redirect.js" data-base="${base}"></script>`;
+fs.writeFileSync(notFound, fs.readFileSync(notFound, 'utf8').replace('<head>', `<head>${redirect}`));
 
 // Content-Security-Policy as a <meta> (GitHub Pages sets no response headers): the shared policy (lib/security/csp.ts)
-// with the sha256 of every inline script of the page in place of a nonce, so an injected script does not run. A <meta>
-// cannot carry frame-ancestors; nothing stops framing on Pages. The 404 page's redirect script above is hashed too.
+// with the sha256 of each of Next's inline scripts on the page in place of a nonce, so an injected script does not run.
+// The redirect is a file of the site ('self'). A <meta> cannot carry frame-ancestors; nothing stops framing on Pages.
 const policyOptions = { ...cspOptionsFromEnv(env), meta: true };
 const htmlFiles = (dir) =>
   fs.readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {

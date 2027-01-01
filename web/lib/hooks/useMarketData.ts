@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { getInfoClient, getSubscriptionClient } from '@/lib/hyperliquid/clients';
 
-export type BookLevel = { px: number; sz: number };
+type BookLevel = { px: number; sz: number };
 export type Book = { bids: BookLevel[]; asks: BookLevel[] };
 export type Candle = { time: number; open: number; high: number; low: number; close: number; volume: number };
 export type CandleInterval = '1m' | '5m' | '15m' | '1h' | '4h' | '1d';
@@ -398,7 +398,7 @@ export function useAllMarketStats(enabled: boolean, hip3 = false) {
 }
 
 /** Live context of a perp: mark (what PnL is marked at), mid, oracle and the 24 h figures. */
-export type AssetCtx = {
+type AssetCtx = {
   markPx: number;
   midPx: number | null;
   oraclePx: number;

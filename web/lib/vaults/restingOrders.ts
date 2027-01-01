@@ -27,12 +27,12 @@ export const UNSEEN_GRACE_MS = 120_000;
 export const RELEASE_BLOCKS = Number(vaultConstants.PRUNE_FLOOR_BLOCKS);
 export const RELEASE_SECONDS = Number(vaultConstants.CANCEL_RELEASE_SECONDS);
 /** A HyperEVM small block comes about every second (knowledge W9: "30 small blocks are 30 s"). */
-export const SECONDS_PER_BLOCK = 1;
+const SECONDS_PER_BLOCK = 1;
 
 const storageKey = (vault: Address) => `openvaults:resting:${vault.toLowerCase()}`;
 const usedKey = (vault: Address) => `openvaults:cloids:${vault.toLowerCase()}`;
 /** Client ids remembered per vault to never send one twice from this browser (the contract refuses a reuse). */
-export const USED_CLOIDS_KEPT = 1_000;
+const USED_CLOIDS_KEPT = 1_000;
 
 /** Whether an order rests and may open a position or buy a token, so the vault counts it until it is released. */
 export function countsUntilReleased(

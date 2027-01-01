@@ -1,6 +1,0 @@
-[
-{"in":{"leaderShares":"998999000000000000000","leaderLocked":"0","supply":"3939843195266272189349","lockedShares":"0","minShareBps":"1000","price":"1015015015015015015","entryFeeBps":"50","platformEntryFeePpm":"0"},"out":{"leaderWithdrawMax":"672238533859303090072","depositMax":"6219846033"}},
-{"in":{"leaderShares":"998999000000000000000","leaderLocked":"0","supply":"3939843195266272189349","lockedShares":"1470421597633136094674","minShareBps":"1000","price":"1015015015015015015","entryFeeBps":"50","platformEntryFeePpm":"0"},"out":{"leaderWithdrawMax":"835618711374095989480","depositMax":"7746151805"}},
-{"in":{"leaderShares":"998999000000000000000","leaderLocked":"99899900000000000000","supply":"3939843195266272189349","lockedShares":"1570321497633136094674","minShareBps":"1000","price":"1015015015015015015","entryFeeBps":"50","platformEntryFeePpm":"0"},"out":{"leaderWithdrawMax":"735718811374095989480","depositMax":"6812196085"}},
-{"in":{"leaderShares":"899099100000000000000","leaderLocked":"0","supply":"3673302849804065113849","lockedShares":"0","minShareBps":"1000","price":"1018474706271375017","entryFeeBps":"50","platformEntryFeePpm":"0"},"out":{"leaderWithdrawMax":"590854238910659431794","depositMax":"5483033848"}}
-]

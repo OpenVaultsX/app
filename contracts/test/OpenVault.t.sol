@@ -1,14 +1,13 @@
 // SPDX-License-Identifier: BUSL-1.1
 pragma solidity 0.8.28;
 
-import {Vm} from "forge-std/Vm.sol";
-
 import {PrecompileLib} from "@hyper-evm-lib/src/PrecompileLib.sol";
 import {HLConstants} from "@hyper-evm-lib/src/common/HLConstants.sol";
 import {CoreSimulatorLib} from "@hyper-evm-lib/test/simulation/CoreSimulatorLib.sol";
 
 import {OpenVault} from "../src/OpenVault.sol";
 import {IOpenVault} from "../src/interfaces/IOpenVault.sol";
+import {PRICE_SCALE} from "../src/types/Constants.sol";
 import {TradingMode, VaultParams} from "../src/types/VaultTypes.sol";
 import {VaultTestBase} from "./utils/VaultTestBase.sol";
 
@@ -26,10 +25,10 @@ contract OpenVaultTest is VaultTestBase {
 
     function test_deposit_atLiveSharePrice() public {
         uint256 price = vault.sharePrice();
-        assertEq(price, (SEED - 1e6) * 1e30 / vault.totalSupply(), "NAV 999 over 1000 shares");
+        assertEq(price, (SEED - 1e6) * PRICE_SCALE / vault.totalSupply(), "NAV 999 over 1000 shares");
 
         uint256 shares = _deposit(vault, alice, 1000e6);
-        assertEq(shares, 1000e6 * 1e30 / price);
+        assertEq(shares, 1000e6 * PRICE_SCALE / price);
         assertEq(vault.balanceOf(alice), shares);
         assertEq(vault.netAssets(), int256(SEED - 1e6 + 1000e6));
     }
@@ -152,7 +151,7 @@ contract OpenVaultTest is VaultTestBase {
         // (The USDC asked at the request was sized at the lower price: the second call brings the rest.)
         assertTrue(_processUntilPaid(vault, id, new uint32[](0), 3));
         assertGt(after_, price, "the price rose");
-        assertApproxEqAbs(_paidAssets(vault, id), shares * after_ / 1e30, 2, "paid at the price when paid");
+        assertApproxEqAbs(_paidAssets(vault, id), shares * after_ / PRICE_SCALE, 2, "paid at the price when paid");
         assertEq(vault.balanceOf(alice), 0, "burned as paid");
     }
 
@@ -179,7 +178,7 @@ contract OpenVaultTest is VaultTestBase {
         // The platform's close fee: 10 bps on its share of the 500 USD position, off the exit price it was paid at
         // (the fill's own fee moves the price a little meanwhile).
         uint256 fee = 500e6 * shares / supply * 10 / 10_000;
-        assertApproxEqRel(_paidAssets(vault, id), shares * price / 1e30 - fee, 2e15, "share of NAV less the fee");
+        assertApproxEqRel(_paidAssets(vault, id), shares * price / PRICE_SCALE - fee, 2e15, "share of NAV less the fee");
     }
 
     function test_withdraw_largeOneClosesItsShareAndPaysTheWorstCaseOnce() public {
@@ -209,7 +208,7 @@ contract OpenVaultTest is VaultTestBase {
         both[1] = HYPE_PERP;
         uint256 id = _requestWithdrawal(vault, alice, shares, both);
         // The platform's close fee on her share of both positions (2,000 + 4,500 USD), off the exit price when paid.
-        uint256 want = shares * price / 1e30 - 6500e6 * shares / supply * 10 / 10_000;
+        uint256 want = shares * price / PRICE_SCALE - 6500e6 * shares / supply * 10 / 10_000;
         _nextBlocks(2);
         {
             uint256 hypeCut = uint256(int256(hypeBefore - PrecompileLib.position(address(vault), HYPE_PERP).szi));
@@ -276,7 +275,7 @@ contract OpenVaultTest is VaultTestBase {
     function test_performanceFee_takenAtWithdrawalFromTheDepositorsGain() public {
         uint256 shares = _deposit(vault, alice, 1000e6);
         uint256 entry = vault.entryPrice(alice);
-        assertEq(entry, 1000e6 * uint256(1e30) / shares, "the price alice paid");
+        assertEq(entry, 1000e6 * PRICE_SCALE / shares, "the price alice paid");
         _gain(5000); // +50%
         uint256 supply = vault.totalSupply();
         vault.checkpoint();
@@ -348,7 +347,7 @@ contract OpenVaultTest is VaultTestBase {
         uint256 p1 = vault.entryPrice(alice);
         _gain(2000);
         uint256 second = _deposit(vault, alice, 1000e6);
-        uint256 p2 = 1000e6 * uint256(1e30) / second;
+        uint256 p2 = 1000e6 * PRICE_SCALE / second;
         assertApproxEqAbs(vault.entryPrice(alice), (first * p1 + second * p2) / (first + second), 2);
     }
 

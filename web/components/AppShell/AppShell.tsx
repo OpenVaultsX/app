@@ -10,7 +10,6 @@ import { useAccount } from 'wagmi';
 import { productFonts } from '@/app/fonts';
 import BrandMark from '@/components/BrandMark/BrandMark';
 import ConnectButton from '@/components/ConnectButton/ConnectButton';
-import FaucetButton from '@/components/FaucetButton/FaucetButton';
 import MaintenanceBar from '@/components/MaintenanceBar/MaintenanceBar';
 import NoticeBar from '@/components/NoticeBar/NoticeBar';
 import Sparkline from '@/components/Sparkline/Sparkline';
@@ -38,7 +37,7 @@ import PixelIcon, { type PixelGlyph } from './PixelIcon';
 import styles from './AppShell.module.scss';
 
 /** A page's own line in the notice bar under the top bar (the terminal: whose terminal it is). */
-export type ShellNotice = { text: string; action?: { label: string; href: string } };
+type ShellNotice = { text: string; action?: { label: string; href: string } };
 
 type Props = {
   /** The page's name in the top bar, the section above it (a vault page sits under Discover; without `href` it is
@@ -153,8 +152,6 @@ const Shell: React.FC<Props> = ({ title, parent, middle, prerendered = false, wi
             <b>{title}</b>
           </div>
           <span className={styles.spacer} />
-          {/* The devnet's test USDC (nothing elsewhere). */}
-          <FaucetButton />
           <ConnectButton />
         </header>
         <SyncBar />

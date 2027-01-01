@@ -7,16 +7,12 @@ import type { Address } from 'viem';
 import BrandMark from '@/components/BrandMark/BrandMark';
 import ConnectButton from '@/components/ConnectButton/ConnectButton';
 import ShowcaseEditor from '@/components/ShowcaseEditor/ShowcaseEditor';
-import SuspicionNotice from '@/components/SuspicionNotice/SuspicionNotice';
 import { Link } from '@/i18n/routing';
-import { useOutsideFunds } from '@/lib/hooks/useOutsideFunds';
 import { useShowcaseNumbers } from '@/lib/hooks/useShowcaseNumbers';
 import { useVault } from '@/lib/hooks/useVault';
 import { useVaultProfile } from '@/lib/hooks/useVaultProfile';
-import { useVaultSuspicion } from '@/lib/hooks/useVaultSuspicion';
 import { useTheme } from '@/lib/theme';
 import { toFormValues } from '@/lib/types/profile';
-import { TradingMode } from '@/lib/types/vault';
 import { MIN_USEFUL_DEPOSIT } from '@/lib/vaults/math';
 import { depositCapFor } from '@/lib/vaults/quotes';
 import Button, { buttonClass } from '@/ui/Button/Button';
@@ -52,12 +48,6 @@ const VaultShowcase: React.FC<{ vault: Address }> = ({ vault }) => {
   const { numbers, leaderShares, leaderLocked } = useShowcaseNumbers(vault, details);
   const showcase = useVaultProfile(vault);
   const [editing, setEditing] = useEditHash();
-  const outside = useOutsideFunds(vault, details ?? null);
-  const suspicion = useVaultSuspicion(vault, {
-    hasKey: details?.state.mode === TradingMode.Agent,
-    trackedVaults: outside.trackedVaults,
-    outside: outside.items,
-  });
 
   const bar = (
     <nav
@@ -159,7 +149,6 @@ const VaultShowcase: React.FC<{ vault: Address }> = ({ vault }) => {
           </Button>
         </div>
       ) : null}
-      <SuspicionNotice suspicion={suspicion} />
       {body}
     </div>
   );

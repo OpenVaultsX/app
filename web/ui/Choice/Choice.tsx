@@ -7,7 +7,7 @@ import styles from './Choice.module.scss';
 
 /** `card`: an answer with a note, the whole card the radio button (the create form). `row`: a word in a segmented
  *  strip (a card's format, a look). */
-export type ChoiceVariant = 'card' | 'row';
+type ChoiceVariant = 'card' | 'row';
 
 type Props = {
   /** The radio group it belongs to. */

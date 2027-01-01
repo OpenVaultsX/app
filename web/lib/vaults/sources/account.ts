@@ -29,8 +29,8 @@ type OpenOrders = Awaited<ReturnType<InfoClient['frontendOpenOrders']>>;
 
 /** react-query keys, one per address (and dex set), shared by every component that reads the same account. */
 export const accountKeys = {
-  core: (user: Address | undefined, local: boolean, dexes: readonly string[] = []) =>
-    ['core-account', user?.toLowerCase(), local, dexes.join(',')] as const,
+  core: (user: Address | undefined, dexes: readonly string[] = []) =>
+    ['core-account', user?.toLowerCase(), dexes.join(',')] as const,
   portfolio: (user: Address | undefined) => ['portfolio', user?.toLowerCase()] as const,
   referral: (user: Address | undefined) => ['referral', user?.toLowerCase()] as const,
 };
@@ -178,10 +178,10 @@ export async function readPortfolio(info: AccountInfo, user: Address): Promise<[
  */
 export type ReferralStatus = 'set' | 'notSet' | 'notApplicable';
 
-export type ReferredBy = { referrer: string; code: string } | null | undefined;
+type ReferredBy = { referrer: string; code: string } | null | undefined;
 
 /** Lifetime volume (USD) past which Hyperliquid no longer takes a referral code for an account. */
-export const REFERRAL_VOLUME_CAP = 10_000;
+const REFERRAL_VOLUME_CAP = 10_000;
 
 export function referralStatus(referredBy: ReferredBy, siteCode: string, cumVlm = 0): ReferralStatus {
   if (!referredBy) return cumVlm >= REFERRAL_VOLUME_CAP ? 'notApplicable' : 'notSet';

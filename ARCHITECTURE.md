@@ -243,7 +243,7 @@ entry price (`entryPrice`, set by deposits), moved as shares to the leader and t
 `referralPerfShareBps` of the FeeRouter's part goes instead to the holder's referrer (else the leader's) as shares the
 referrer holds like a depositor who bought at that price; after a stop `distribute` pays that part in USDC through the
 ReferralRouter. The leader and the FeeRouter pay none. Shares cannot be transferred (`SharesNotTransferable`), so the fee cannot be
-netted between holders or skipped through the leader. See `docs/knowledge/performance-fee.md`.
+netted between holders or skipped through the leader. See `docs/history/performance-fee.md`.
 
 ## Trust model
 

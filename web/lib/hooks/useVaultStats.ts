@@ -5,7 +5,7 @@ import type { Address } from 'viem';
 import { useAccount, useReadContracts } from 'wagmi';
 
 import { SMALL_TVL_USD } from '@/lib/config/constants';
-import { openVaultAbi } from '@/lib/contracts';
+import { openVaultAbi, OpenVault } from '@/lib/contracts';
 import {
   configuredSources,
   directPathEnabled,
@@ -161,7 +161,7 @@ export function useVaultStats() {
     [fromIndexer, records.data, ourVaults],
   );
   const draftReads = useReadContracts({
-    contracts: maybeDrafts.map((address) => ({ address, abi: openVaultAbi, functionName: 'draft' }) as const),
+    contracts: maybeDrafts.map((address) => ({ address, abi: OpenVault.draft, functionName: 'draft' }) as const),
     query: { enabled: maybeDrafts.length > 0, staleTime: 30_000, refetchInterval: 60_000 },
   });
   const drafts = useMemo(

@@ -3,8 +3,6 @@
 import React from 'react';
 import { useTranslations } from 'next-intl';
 
-import { isLocal } from '@/lib/config/network';
-
 import LeverageDialog from './LeverageDialog';
 import styles from './OrderForm.module.scss';
 
@@ -38,7 +36,7 @@ const MarginPills: React.FC<Props> = ({
     : !isLeader
       ? t('leaderOnly')
       : !ready
-        ? t(isLocal ? 'noLocalKey' : 'noKey')
+        ? t('noKey')
         : emergency
           ? t('emergencyBlocked')
           : null;

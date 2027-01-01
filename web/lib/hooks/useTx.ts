@@ -7,15 +7,16 @@ import { BaseError, UnauthorizedProviderError, type Hash } from 'viem';
 import { useConfig } from 'wagmi';
 import { connect, getAccount, getBlockNumber, waitForTransactionReceipt } from 'wagmi/actions';
 
+import { isUserRejection } from '@/lib/contracts/rejection';
 import { decodeRevert, notReadyWait } from '@/lib/contracts/revert';
 import { useTermsAcceptance } from '@/lib/hooks/useTermsAcceptance';
 import { txFlow, txToasts } from '@/lib/txStatus';
 import { formatUsd } from '@/lib/utils/format';
 
-export type TxStatus = 'idle' | 'pending' | 'success' | 'error';
+type TxStatus = 'idle' | 'pending' | 'success' | 'error';
 
 /** What the corner status says while the transaction goes through. */
-export type TxLabel = { title: string; note?: string };
+type TxLabel = { title: string; note?: string };
 
 /** EIP-1193 4100: the site looks connected (restored from the last visit) but the wallet no longer authorizes it. */
 const isUnauthorized = (cause: unknown) =>
@@ -35,8 +36,11 @@ export function useTx() {
   const [error, setErrorState] = useState<string | null>(null);
   // The latest error also in a ref: a caller awaiting `run` reads it before React re-renders with `error`.
   const lastError = useRef<string | null>(null);
-  const setError = useCallback((message: string | null) => {
+  // Whether that error was the user declining in the wallet.
+  const lastDeclined = useRef(false);
+  const setError = useCallback((message: string | null, declined = false) => {
     lastError.current = message;
+    lastDeclined.current = declined;
     setErrorState(message);
   }, []);
 
@@ -107,11 +111,12 @@ export function useTx() {
             ? // Phantom answers 4100 for any network it does not support, custom ones included.
               t('unauthorized', { wallet: getAccount(config).connector?.name ?? t('theWallet') })
             : message,
+          isUserRejection(cause),
         );
         if (toast) {
           txToasts.update(toast, {
             phase: 'error',
-            error: /reject|denied/i.test(message) ? 'rejected' : message,
+            error: isUserRejection(cause) ? 'rejected' : message,
           });
         }
         return null;
@@ -120,5 +125,12 @@ export function useTx() {
     [config, queryClient, setError, t, describe, ensureAccepted],
   );
 
-  return { run, status, error, lastError: () => lastError.current, pending: status === 'pending' };
+  return {
+    run,
+    status,
+    error,
+    lastError: () => lastError.current,
+    declined: () => lastDeclined.current,
+    pending: status === 'pending',
+  };
 }

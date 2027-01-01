@@ -255,11 +255,3 @@
   color: variables.$textMuted;
   transition: color 0.15s;
 }
-
-.caution {
-  font-size: variables.$textSizeXS;
-  color: variables.$textMuted;
-  line-height: 1.5;
-  padding-left: variables.$space3;
-  border-left: 2px solid variables.$warning;
-}

@@ -3,6 +3,8 @@
 #   summarise-tests.sh <log> <profile> <seconds> [runs] [depth] [cut]
 # Reads forge's closing line, "Ran N test suites in ...: A tests passed, B failed, C skipped (T total tests)"; a
 # log without it (a build error, a cut run) gives passed/failed from the per-test lines instead.
+# Used by the bounded deep campaign of contracts-audit.yml: `timeout` may cut it, and a cut `forge test --json`
+# prints nothing, while the text log still has every finished test. The ci job reads `forge test --json` with jq.
 set -euo pipefail
 
 log=$1

@@ -10,7 +10,6 @@ import {
   packCalls,
   planGas,
   planTransactions,
-  remainingMarkets,
   splitMarkets,
   START_GAS,
   startLimit,
@@ -75,17 +74,6 @@ describe('splitMarkets', () => {
 describe('what is left of a draft, from the chain', () => {
   const plan = { create: perps(3), batches: [perps(3, 3), [...perps(2, 6), spotAsset(1)], [spotAsset(2)]] };
   const chosen = [...plan.create, ...plan.batches.flat()];
-
-  it('is the chosen list minus what the vault lists, in order', () => {
-    expect(remainingMarkets(chosen, plan.create)).toEqual(plan.batches.flat());
-    expect(remainingMarkets(chosen, new Set(chosen))).toEqual([]);
-    // Listed in another order, or with markets that were not chosen: only the chosen ones count.
-    expect(remainingMarkets(chosen, [spotAsset(2), 99, ...plan.create].reverse())).toEqual([
-      ...perps(3, 3),
-      ...perps(2, 6),
-      spotAsset(1),
-    ]);
-  });
 
   it('keeps each batch with only its markets not listed yet, and its place', () => {
     expect(batchesLeft(plan.batches, plan.create)).toEqual(plan.batches.map((markets, index) => ({ index, markets })));

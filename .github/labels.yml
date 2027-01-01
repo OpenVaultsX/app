@@ -25,9 +25,6 @@
 - name: "area: web"
   color: 1d76db
   description: The site in web/
-- name: "area: devnet"
-  color: c5def5
-  description: The demo chain and the simulated HyperCore (scripts/, contracts/script/local, deploy/)
 - name: "area: hyperliquid"
   color: 0e8a16
   description: Depends on how Hyperliquid itself behaves; needs a source in docs/knowledge or a testnet read

@@ -15,7 +15,7 @@ import InkDot from '@/components/VaultArt/InkDot';
 import { leaderName, ModeTag } from '@/components/VaultBits/VaultBits';
 import VaultName from '@/components/VaultBits/VaultName';
 import { Link } from '@/i18n/routing';
-import { openVaultAbi } from '@/lib/contracts';
+import { OpenVault } from '@/lib/contracts';
 import { useNow } from '@/lib/hooks/useNow';
 import { useWithdrawnVaults } from '@/lib/hooks/useStored';
 import { useVaultStats } from '@/lib/hooks/useVaultStats';
@@ -58,7 +58,8 @@ const Portfolio: React.FC = () => {
   const ours = rows.filter((r) => r.vault.mode !== 'hyperliquid');
   const locks = useReadContracts({
     contracts: ours.map(
-      (r) => ({ address: r.vault.address, abi: openVaultAbi, functionName: 'lockedUntil', args: [user] }) as const,
+      (r) =>
+        ({ address: r.vault.address, abi: OpenVault.lockedUntil, functionName: 'lockedUntil', args: [user] }) as const,
     ),
     query: { enabled: Boolean(address) && ours.length > 0, refetchInterval: 30_000 },
   });
@@ -368,8 +369,8 @@ const InProgress: React.FC<{ vaults: Address[]; user: Address }> = ({ vaults, us
 
 const VaultWithdrawals: React.FC<{ vault: Address; user: Address }> = ({ vault, user }) => {
   const t = useTranslations('Portfolio');
-  const state = useReadContract({ address: vault, abi: openVaultAbi, functionName: 'state' });
-  const name = useReadContract({ address: vault, abi: openVaultAbi, functionName: 'name' });
+  const state = useReadContract({ address: vault, abi: OpenVault.state, functionName: 'state' });
+  const name = useReadContract({ address: vault, abi: OpenVault.name, functionName: 'name' });
   const flow = useWithdrawFlow(vault, state.data?.nextWithdrawalId, user);
   if (!flow.items.length) return null;
   return (

@@ -44,10 +44,6 @@ contract H1TradeFeeUnsizedOrderTest is VaultTestBase {
         CoreSimulatorLib.setMarkPx(HYPE_PERP, HYPE_ORACLE_RAW);
     }
 
-    function _value(OpenVault vault, address holder) internal view returns (uint256) {
-        return vault.balanceOf(holder) * vault.sharePrice() / vault.PRICE_SCALE();
-    }
-
     /// @dev The most one order may take off the NAV: the leader's share of the fee rate on the order cap.
     function _bound(OpenVault vault) internal view returns (uint256) {
         uint256 capFee = uint256(vault.netAssets()) * vault.maxOrderNotionalBps() / 10_000 * FEE_BPS / 10_000;

@@ -9,6 +9,7 @@ import {CoreSimulatorLib} from "@hyper-evm-lib/test/simulation/CoreSimulatorLib.
 
 import {OpenVault} from "../../src/OpenVault.sol";
 import {IOpenVault} from "../../src/interfaces/IOpenVault.sol";
+import {PRICE_SCALE} from "../../src/types/Constants.sol";
 import {TradingMode, VaultParams, Withdrawal} from "../../src/types/VaultTypes.sol";
 import {VaultTestBase} from "../utils/VaultTestBase.sol";
 
@@ -22,7 +23,7 @@ import {VaultTestBase} from "../utils/VaultTestBase.sol";
 ///         First fix (December 2026): deposits and withdrawals refused while a held perp's mark was more than 1% from
 ///         its oracle (`MARK_BAND_BPS`), with f x L x X <= 3% let through inside the band.
 ///
-///         Current fix (owner decision 2026-12-25, docs/design/NO_LIST_CAPS.md): no pause. Each side is priced at the
+///         Current fix (owner decision 2026-12-25, docs/history/no-list-caps-2026-12.md): no pause. Each side is priced at the
 ///         worse price for the person entering or leaving (`CoreValuation.markSkew`): a deposit values held longs at
 ///         max(mark, oracle) and shorts at min(mark, oracle), a withdrawal longs at min and shorts at max. These tests
 ///         push the mark up and down, 1% and 10%, under a long and a short of about 3 x NAV, and assert that the
@@ -38,7 +39,7 @@ contract H11MarkPushSharePriceTest is VaultTestBase {
     uint64 internal constant PX = 25e8;
     /// @dev Leverage HyperCore margins the position at: the simulator's HYPE perp allows 10x.
     uint256 internal constant CORE_LEVERAGE = 10;
-    uint256 internal constant SCALE = 1e30;
+    uint256 internal constant SCALE = PRICE_SCALE;
     /// @dev The vaults' `maxExposureBps` (VaultTestBase default).
     uint256 internal constant MAX_EXPOSURE_BPS = 30_000;
 

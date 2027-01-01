@@ -11,6 +11,7 @@ import IssuesText from '@/components/IssuesText/IssuesText';
 import { Link } from '@/i18n/routing';
 import { chain } from '@/lib/config/network';
 import { TERMS_VERSION } from '@/lib/config/terms';
+import { isUserRejection } from '@/lib/contracts/rejection';
 import { TermsAcceptanceContext } from '@/lib/hooks/useTermsAcceptance';
 import {
   hasValidAcceptance,
@@ -22,11 +23,6 @@ import {
 import confirmStyles from '@/ui/Confirm/Confirm.module.scss';
 
 import styles from './TermsAcceptance.module.scss';
-
-/** The user turned the signature down in the wallet (EIP-1193 4001), as opposed to the wallet failing. */
-const isRefusal = (cause: unknown) =>
-  (cause instanceof BaseError && Boolean(cause.walk((e) => (e as { code?: number }).code === 4001))) ||
-  /reject|denied|cancel/i.test(String((cause as Error)?.message ?? cause));
 
 type Request = { address: Address; resolve: (accepted: boolean) => void; promise: Promise<boolean> };
 
@@ -105,7 +101,7 @@ const TermsAcceptanceProvider: React.FC<{ children: ReactNode }> = ({ children }
       verified.current.add(termsStorageKey(TERMS_VERSION, address));
       finish(true);
     } catch (cause) {
-      if (isRefusal(cause)) return finish(false);
+      if (isUserRejection(cause)) return finish(false);
       setSigning(false);
       setError(cause instanceof BaseError ? cause.shortMessage : t('dialog.failed'));
     }

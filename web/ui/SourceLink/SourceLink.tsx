@@ -2,7 +2,7 @@ import React from 'react';
 import clsx from 'clsx';
 
 import { repoFileUrl } from '@/lib/config/network';
-import { SOURCES, type SourceRef } from '@/lib/contracts/generated/sources';
+import { SOURCES, type SourceRef } from '@/lib/docs/sources';
 
 import styles from './SourceLink.module.scss';
 

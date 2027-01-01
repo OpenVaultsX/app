@@ -5,7 +5,7 @@ import type { Address, PublicClient } from 'viem';
 import { usePublicClient } from 'wagmi';
 
 import { chain, deployment } from '@/lib/config/network';
-import { openVaultAbi, referralRouterAbi, vaultFactoryAbi } from '@/lib/contracts';
+import { OpenVault, ReferralRouter, VaultFactory } from '@/lib/contracts';
 
 /** Which platform fee a credit came from (ReferralRouter's FeeKind), plus performance-fee shares paid by a vault. */
 export type CreditKind = 'creation' | 'entry' | 'performance' | 'shares';
@@ -42,17 +42,17 @@ async function readCredits(client: PublicClient, referrer: Address): Promise<Ref
   const [credited, vaults] = await Promise.all([
     client.getContractEvents({
       address: router,
-      abi: referralRouterAbi,
+      abi: ReferralRouter.Credited,
       eventName: 'Credited',
       args: { referrer },
       fromBlock,
     }),
-    client.readContract({ address: deployment!.factory, abi: vaultFactoryAbi, functionName: 'vaults' }),
+    client.readContract({ address: deployment!.factory, abi: VaultFactory.vaults, functionName: 'vaults' }),
   ]);
   const shares = vaults.length
     ? await client.getContractEvents({
         address: [...vaults],
-        abi: openVaultAbi,
+        abi: OpenVault.ReferralSharesPaid,
         eventName: 'ReferralSharesPaid',
         args: { referrer },
         fromBlock,

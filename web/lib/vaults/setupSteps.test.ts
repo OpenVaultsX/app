@@ -106,10 +106,9 @@ describe('setupSteps', () => {
         strict: true,
         activated: false,
         hasAgent: false,
-        local: false,
         referralOn: false,
         leaderHere: false,
-        settled: { account: true, localAgent: true, liveAgents: true, referral: true, bigBlocks: true },
+        settled: { account: true, liveAgents: true, referral: true, bigBlocks: true },
       };
       expect(readinessPending({ ...facts, settled: { ...facts.settled, draft: false } })).toBe(true);
       expect(readinessPending({ ...facts, settled: { ...facts.settled, draft: true } })).toBe(false);
@@ -174,13 +173,12 @@ describe('setupSteps', () => {
   });
 
   describe('readinessPending', () => {
-    const all = { account: true, localAgent: true, liveAgents: true, referral: true, bigBlocks: true };
+    const all = { account: true, liveAgents: true, referral: true, bigBlocks: true };
     const api = {
       details: true,
       strict: false,
       activated: true,
       hasAgent: true,
-      local: false,
       referralOn: true,
       leaderHere: true,
       settled: all,
@@ -198,16 +196,13 @@ describe('setupSteps', () => {
     });
 
     it('waits only for the facts the vault’s kind and the visitor need', () => {
-      const none = { account: false, localAgent: false, liveAgents: false, referral: false, bigBlocks: false };
+      const none = { account: false, liveAgents: false, referral: false, bigBlocks: false };
       // A public vault, activated, seen by a visitor: nothing to wait for.
       expect(readinessPending({ ...api, strict: true, leaderHere: false, settled: none })).toBe(false);
       // No key set yet: the key listing is not read; no referral code on the site: the referral is not read.
       expect(readinessPending({ ...api, hasAgent: false, referralOn: false, leaderHere: false, settled: none })).toBe(
         false,
       );
-      // The devnet reads the key from LocalCore, not from Hyperliquid.
-      expect(readinessPending({ ...api, local: true, settled: { ...all, liveAgents: false } })).toBe(false);
-      expect(readinessPending({ ...api, local: true, settled: { ...all, localAgent: false } })).toBe(true);
     });
   });
 

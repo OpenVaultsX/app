@@ -3,10 +3,10 @@ pragma solidity 0.8.28;
 
 import {VaultInvariantBase} from "./VaultInvariants.t.sol";
 
-/// @notice Sequences the campaign (VaultInvariants.t.sol) failed on while its checks were rewritten for Model A
-///         (2026-12-30), kept as tests under swing pricing: the handler's flags stay clear, the NAV is conserved and
-///         every withdrawal is paid. The thin-book drives of Model A (`withdrawUnfilled`, `withdrawPartlyFilled`) are
-///         plain withdrawals now: an unfilled round changes no claim.
+/// @notice Sequences the campaign (VaultInvariants.t.sol) failed on while its checks were rewritten (2026-12-30), kept
+///         as tests: the handler's flags stay clear, the NAV is conserved and every withdrawal is paid. The thin-book
+///         drives (`withdrawUnfilled`, `withdrawPartlyFilled`) are plain withdrawals: an unfilled round changes no
+///         claim.
 contract VaultInvariantRegressionsTest is VaultInvariantBase {
     function _clear() internal view {
         assertFalse(handler.diluted(), "diluted");

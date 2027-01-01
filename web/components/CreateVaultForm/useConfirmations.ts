@@ -1,7 +1,7 @@
 import { zeroAddress } from 'viem';
 import { useAccount, useReadContract } from 'wagmi';
 
-import { chain, deployment, isLocal, usdcAddress } from '@/lib/config/network';
+import { chain, deployment, usdcAddress } from '@/lib/config/network';
 import { TERMS_VERSION } from '@/lib/config/terms';
 import { erc20Abi } from '@/lib/contracts';
 import { splitMarkets, type DraftPlan } from '@/lib/create/draftPlan';
@@ -16,7 +16,7 @@ export const CONFIRMATIONS = ['terms', 'approve', 'bigBlocks', 'create', 'market
 export type Confirmation = (typeof CONFIRMATIONS)[number];
 
 /** A line of the list: a confirmation, or one batch of the draft (`batch` its place, `count` its markets). */
-export type ConfirmationLine = { step: Confirmation; batch: number; count: number };
+type ConfirmationLine = { step: Confirmation; batch: number; count: number };
 
 /** The lines the list shows: each confirmation, the draft's batches one line each. */
 export const confirmationLines = (
@@ -43,11 +43,10 @@ type ListDraft = Pick<CreateDraft, 'mode' | 'markets'> & { referralCode?: string
 export const planOf = (draft: ListDraft): DraftPlan | null =>
   draft.mode === TradingMode.Strict ? splitMarkets(draft.markets, Boolean(draft.referralCode)) : null;
 
-/** Whether a creation needs a big block: only a Public vault lists markets, and the devnet's blocks hold any list. The
+/** Whether a creation needs a big block: only a Public vault lists markets. The
  *  creation takes only the part of the list that fits a small block, so a vault of today's factory never does. */
 export const needsBigBlock = (draft: ListDraft) =>
   draft.mode === TradingMode.Strict &&
-  !isLocal &&
   creationGas(planOf(draft)?.create ?? draft.markets, Boolean(draft.referralCode)).bigBlock;
 
 /**

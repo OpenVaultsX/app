@@ -1,36 +1,21 @@
+# Each package keeps its own rules: web/.gitignore (the site), scripts/mainnet-run/.gitignore (the test run's
+# settings with API keys, logs and state).
+
+# Everywhere
 .DS_Store
+__pycache__/
 .env
 .env.*
-!.env.example
 
 # contracts
-contracts/out/
-contracts/cache/
-contracts/broadcast/*/31337/
-contracts/deployments/31337.json
-# scratch proof-of-concept tests of the AI security review workflow
-contracts/test/scratch/
+/contracts/out/
+/contracts/cache/
+# Deploy.s.sol settings: a filled copy of deploy.env.example
+/contracts/deploy.env
+# DeployRehearsal.s.sol output
+/contracts/deployments/rehearsal/
+# Scratch proof-of-concept tests of the AI security review workflow
+/contracts/test/scratch/
 
-# web
-web/node_modules/
-web/.next/
-web/*.tsbuildinfo
-web/next-env.d.ts
-contracts/deployments/local-mocks.json
-
-# hosted demo
-deploy/.env
-deploy/nginx/site.conf
-deploy/nginx/auth.conf
-deploy/nginx/htpasswd
-contracts/deployments/.ready
-rehearsal/
-
-# mainnet rehearsal (docs/MAINNET_RUN.md): settings with API keys, logs, the local chain
-web/scripts/mainnet-run/*.env
-web/scripts/mainnet-run/*.log
-web/scripts/mainnet-run/local.json
-web/scripts/mainnet-run/*.vaults.json
-__pycache__/
-# Legal research stays on the owner's machine only.
-docs/legal/
+# docs: legal research stays on the owner's machine only
+/docs/legal/

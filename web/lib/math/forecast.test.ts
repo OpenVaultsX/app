@@ -21,11 +21,11 @@ const year = { ...EXAMPLE, platformShare: 0.05 };
  * traded, everyone leaves. The leader's fee and all they have at the end. The contracts also keep the platform's 0.01%
  * of a deposit, and Hyperliquid 1 USDC for opening the vault's account.
  *
- * Measured once by hand on the devnet with fixed prices (`FOLLOW_PRICES=0 ./scripts/devnet.sh`, the chain that
- * parity/vault.parity.ts drives), not by this suite: a vault created with the leader's $1,000 under the terms given,
- * deposits up to the sum, the result put on by moving the price of the vault's position, then every depositor and the
- * leader withdrawing. `fee` is what the leader's shares took in performance fee, `end` all the leader has afterwards.
- * Measure again when the contracts' fee, entry-fee or cash rules change.
+ * Measured once by hand on the local devnet (removed on 2027-01-01) with fixed prices, not by this suite: a vault
+ * created with the leader's $1,000 under the terms given, deposits up to the sum, the result put on by moving the price
+ * of the vault's position, then every depositor and the leader withdrawing. `fee` is what the leader's shares took in
+ * performance fee, `end` all the leader has afterwards. Measure again when the contracts' fee, entry-fee or cash rules
+ * change.
  */
 const MEASURED: [terms: Partial<EarningTerms>, others: number, resultPct: number, fee: number, end: number][] = [
   [{}, 50_000, 20, 1898.86, 3097.66],

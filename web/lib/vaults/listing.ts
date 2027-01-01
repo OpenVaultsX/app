@@ -3,10 +3,10 @@ import type { Address } from 'viem';
 import { isDeprecatedProtocolVault } from '@/lib/math/deposits';
 
 /** Where a listed vault lives: ours (a HyperEVM contract) or a native Hyperliquid vault. */
-export type VaultSource = 'openvaults' | 'hyperliquid';
+type VaultSource = 'openvaults' | 'hyperliquid';
 
 /** Labels a vault carries in the list. */
-export type VaultTag = 'agent' | 'strict' | 'protocol' | 'leader' | 'stopped';
+type VaultTag = 'agent' | 'strict' | 'protocol' | 'leader' | 'stopped';
 
 /**
  * A row of Hyperliquid's stats file: the identity and the figures the file itself carries. Returns, drawdowns and

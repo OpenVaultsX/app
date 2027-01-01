@@ -16,7 +16,7 @@ import {
   type SourceId,
 } from './protocol';
 
-export type ResolveOptions = {
+type ResolveOptions = {
   env: ReadEnv;
   /** The request's clock, unix ms (Date.now() by default; tests fix it). */
   nowMs?: number;
@@ -28,20 +28,11 @@ export type ResolveOptions = {
 type Source = { id: SourceId; timeoutMs?: number };
 type Call<R> = (source: Source, ctx: ReadContext) => Promise<R>;
 
-/** A signal that fires on the timeout or when the outer signal does; `done` clears the timer. */
+/** A source read's signal: it fires on the read's timeout or with the caller's abort, whichever comes first. */
 function timeoutSignal(ms: number, outer: AbortSignal | undefined) {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort('timeout'), ms);
-  const onOuter = () => controller.abort(outer?.reason);
-  outer?.addEventListener('abort', onOuter, { once: true });
-  return {
-    signal: controller.signal,
-    timedOut: () => controller.signal.aborted && controller.signal.reason === 'timeout',
-    done: () => {
-      clearTimeout(timer);
-      outer?.removeEventListener('abort', onOuter);
-    },
-  };
+  const timeout = AbortSignal.timeout(ms);
+  const signal = outer ? AbortSignal.any([outer, timeout]) : timeout;
+  return { signal, timedOut: () => signal.aborted && signal.reason === timeout.reason };
 }
 
 const message = (err: unknown) => (err instanceof Error ? err.message : String(err));
@@ -84,7 +75,6 @@ async function walk<R extends { asOf: number | null }>(
     const timeout = timeoutSignal(source.timeoutMs ?? rules.timeoutMs, options.signal);
     try {
       const answer = await call(source, { ...options.env, now, signal: timeout.signal });
-      timeout.done();
       health.recovered(source.id);
       if (rules.maxAgeS !== null && answer.asOf !== null && now - answer.asOf > rules.maxAgeS) {
         attempts.push({ source: source.id, outcome: 'stale', detail: `${now - answer.asOf}s old` });
@@ -94,7 +84,6 @@ async function walk<R extends { asOf: number | null }>(
       attempts.push({ source: source.id, outcome: 'answered' });
       return { ...answer, source: source.id, stale: false, attempts };
     } catch (err) {
-      timeout.done();
       if (err instanceof SourceMiss) {
         attempts.push({ source: source.id, outcome: 'miss', detail: err.message });
         continue;
@@ -162,7 +151,6 @@ export async function resolvePage<I, T>(
       now: Math.floor(nowMs / 1000),
       signal: timeout.signal,
     });
-    timeout.done();
     health.recovered(source.id);
     return withCursor({
       ...page,
@@ -171,7 +159,6 @@ export async function resolvePage<I, T>(
       attempts: [{ source: source.id, outcome: 'answered' }],
     });
   } catch (err) {
-    timeout.done();
     if (options.signal?.aborted && !timeout.timedOut()) throw err;
     if (!(err instanceof SourceMiss)) health.failed(source.id, nowMs);
     throw new PagingLost(source.id, err);

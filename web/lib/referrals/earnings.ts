@@ -1,4 +1,5 @@
 import { sharedConstants as C } from '@/lib/contracts/generated/constants';
+import { YEAR } from '@/lib/math/thresholds';
 
 /**
  * What a referral code brings its owner, by the contracts' own rules (ReferralRouter, VaultFactory.referralShares,
@@ -55,9 +56,8 @@ export type FeeKind = (typeof FEE_KINDS)[number];
 
 const BPS = Number(C.BPS);
 const PPM = Number(C.PPM);
-const DAY = 86_400;
 /** A month of the binding: a twelfth of a 365-day year, so the default binding is twelve months exactly. */
-export const MONTH_SECONDS = (365 * DAY) / 12;
+export const MONTH_SECONDS = YEAR / 12;
 
 export type ReferralEarnings = {
   /** How many months the binding lasts: what the figures are counted over. */

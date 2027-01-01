@@ -28,7 +28,6 @@ export default function proxy(request: NextRequest) {
     ...cspOptionsFromEnv({
       NEXT_PUBLIC_NETWORK: process.env.NEXT_PUBLIC_NETWORK,
       NEXT_PUBLIC_INDEXER_URL: process.env.NEXT_PUBLIC_INDEXER_URL,
-      NEXT_PUBLIC_LOCAL_RPC_URL: process.env.NEXT_PUBLIC_LOCAL_RPC_URL,
       NODE_ENV: process.env.NODE_ENV,
     }),
     nonce,

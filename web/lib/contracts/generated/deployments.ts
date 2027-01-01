@@ -8,7 +8,7 @@ export type PreviousDeployment = { factory: Address; startBlock: number; impleme
 
 /** The current platform. `profileRegistry` holds the profiles of every factory's vaults; `vaultProfiles` is only set on a
  *  deployment from before the registry (its profiles are imported, then it is read no more). */
-export type Deployment = { chainId: number; startBlock: number; factory: Address; feeRouter: Address; implementation: Address; accountFactory?: Address; profileRegistry?: Address; vaultProfiles?: Address; referralRouter?: Address; previous?: PreviousDeployment[]; localCore?: Address; localMarkets?: string[]; localSpots?: number[] };
+export type Deployment = { chainId: number; startBlock: number; factory: Address; feeRouter: Address; implementation: Address; accountFactory?: Address; profileRegistry?: Address; vaultProfiles?: Address; referralRouter?: Address; previous?: PreviousDeployment[] };
 
 export const deployments: Record<number, Deployment> = {
   "999": {

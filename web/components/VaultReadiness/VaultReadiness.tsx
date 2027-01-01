@@ -9,6 +9,7 @@ import { useAccount, useConfig } from 'wagmi';
 
 import { studioHref } from '@/components/Studio/tabs';
 import { Link } from '@/i18n/routing';
+import { isUserRejection } from '@/lib/contracts/rejection';
 import type { VaultDetails } from '@/lib/hooks/useVault';
 import { useApplyReferral } from '@/lib/hooks/useApplyReferral';
 import { bigBlocksKey, setBigBlocks } from '@/lib/hooks/useBigBlocks';
@@ -64,7 +65,7 @@ const VaultReadiness: React.FC<Props> = ({ vault, details, steps, isLeader, comp
       await setBigBlocks(config, address, false);
     } catch (cause) {
       const message = cause instanceof BaseError ? cause.shortMessage : cause instanceof Error ? cause.message : '';
-      if (!/reject|denied|cancel/i.test(message)) setBlocksError(message || ts('referralUnknown'));
+      if (!isUserRejection(cause)) setBlocksError(message || ts('referralUnknown'));
     } finally {
       setBlocksBusy(false);
       await queryClient.invalidateQueries({ queryKey: bigBlocksKey(address) });

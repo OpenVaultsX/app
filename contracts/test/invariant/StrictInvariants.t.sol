@@ -253,7 +253,7 @@ contract StrictHandler is Test {
 
     function _cap() internal view returns (bool known, uint256 cap) {
         // An order waits (`NotReady`) while USDC sent to HyperCore in an earlier block may still be unseen there
-        // (Model A: every call that prices shares settles the transit account first); the vault's own settle is the
+        // (every call that prices shares settles the transit account first); the vault's own settle is the
         // only judge of "seen", so a refusal in that window is not a rule broken.
         if (vault.pendingToCore() != 0 && vault.pendingToCoreBlock() < block.number) return (false, 0);
         try vault.netAssets() returns (int256) {

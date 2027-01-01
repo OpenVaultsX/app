@@ -1,11 +1,9 @@
 // SPDX-License-Identifier: BUSL-1.1
 pragma solidity 0.8.28;
 
-import {PrecompileLib} from "@hyper-evm-lib/src/PrecompileLib.sol";
-
 import {OpenVault} from "../src/OpenVault.sol";
 import {IOpenVault} from "../src/interfaces/IOpenVault.sol";
-import {TradingMode, VaultParams} from "../src/types/VaultTypes.sol";
+import {TradingMode} from "../src/types/VaultTypes.sol";
 import {VaultTestBase} from "./utils/VaultTestBase.sol";
 
 /// @notice Rules-on-chain (strict) vaults at the edges of their checks: price band, size cap, markets, modes.

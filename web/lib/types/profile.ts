@@ -71,7 +71,7 @@ export type MetricKey = (typeof METRICS)[number];
 
 /** The accent palette, by index (0: the theme's own accent). Colours live in the showcase's styles. Append only. */
 export const ACCENTS = ['theme', 'indigo', 'ochre', 'plum', 'slate', 'umber'] as const;
-export type AccentKey = (typeof ACCENTS)[number];
+type AccentKey = (typeof ACCENTS)[number];
 
 /** Featured by default: what a depositor asks first. */
 export const DEFAULT_METRICS = maskOf(['return30d', 'pnl', 'value', 'drawdown', 'fees', 'lockup']);
@@ -213,7 +213,7 @@ export function profileFromEntries(entries: readonly ProfileEntry[], updatedAt: 
 }
 
 /** The text each field of the form is stored as (numbers in decimal, the name trimmed). */
-export function profileTexts(values: ProfileFormValues): Record<ProfileField, string> {
+function profileTexts(values: ProfileFormValues): Record<ProfileField, string> {
   return {
     name: values.name.trim(),
     headline: values.headline,

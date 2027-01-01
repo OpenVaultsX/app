@@ -91,11 +91,19 @@ jobs:
         run: |
           start=$(date +%s)
           set +e
-          forge test 2>&1 | tee ../forge-test-ci.log
-          code=${PIPESTATUS[0]}
+          forge test --json > ../forge-test-ci.json
+          code=$?
           set -e
           echo "exit=$code" >> "$GITHUB_OUTPUT"
-          script/audit/summarise-tests.sh ../forge-test-ci.log ci "$(( $(date +%s) - start ))" > ../tests-ci.json
+          # The record's line. No JSON (a build error) gives zero counts and "complete": false.
+          jq -sc --argjson seconds "$(( $(date +%s) - start ))" '
+            [.[0] // {} | .[].test_results[].status] as $status
+            | {profile: "ci",
+               passed: ($status | map(select(. == "Success")) | length),
+               failed: ($status | map(select(. == "Failure")) | length),
+               skipped: ($status | map(select(. == "Skipped")) | length),
+               seconds: $seconds,
+               complete: (length > 0)}' ../forge-test-ci.json > ../tests-ci.json
           cat ../tests-ci.json
           exit "$code"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -104,7 +112,7 @@ jobs:
           name: tests-ci
           path: |
             tests-ci.json
-            forge-test-ci.log
+            forge-test-ci.json
 
   deep:
     # The published deep campaign (FOUNDRY_PROFILE=deep: 5000 runs x depth 200, 50000 fuzz runs) takes hours; this

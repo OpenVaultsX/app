@@ -2,13 +2,16 @@
 
 ## Status
 
-The contracts have not been audited by a security firm. They are reviewed with frontier AI models and by
-contributors; findings are tracked as [GitHub issues](https://github.com/OpenVaultsX/app/issues) and every fix comes
-with a regression test. They are tested against a HyperCore simulator, and the Hyperliquid behaviour listed in
-[docs/TESTNET_CHECKLIST.md](docs/TESTNET_CHECKLIST.md) is assumed, not yet confirmed on-chain. Known open risks are in
-[docs/knowledge/open-risks.md](docs/knowledge/open-risks.md) and the internal review in
-[docs/SECURITY_REVIEW.md](docs/SECURITY_REVIEW.md). What is deployed, and that it is the reviewed code, is checked by
-the audit workflow; the record and how to verify it yourself are in [contracts/audit/](contracts/audit/README.md).
+OpenVaults has been live on HyperEVM mainnet since 31 December 2026. The contracts have not been audited by a security
+firm. They are reviewed by contributors, by a team member (Audit #1) and with frontier AI models; findings are tracked
+as [GitHub issues](https://github.com/OpenVaultsX/app/issues) and every fix comes with a regression test. The
+current model and the index of reviews are in [docs/SECURITY_REVIEW.md](docs/SECURITY_REVIEW.md), and the known open
+risks in [docs/knowledge/open-risks.md](docs/knowledge/open-risks.md).
+
+The contracts are tested against a HyperCore simulator. The Hyperliquid behaviour they rely on was confirmed by the
+mainnet runs of 23–24 December 2026 and 31 December 2026 ([docs/MAINNET_RUN.md](docs/MAINNET_RUN.md)). What is
+deployed, and that it is the reviewed code, is checked by the audit workflow; the record and how to verify it yourself
+are in [contracts/audit/](contracts/audit/README.md).
 
 ## Reporting a vulnerability
 

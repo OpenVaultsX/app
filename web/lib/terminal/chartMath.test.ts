@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { changeDecimals, formatDuration, intervalSeconds, measure } from './chartMath';
+import { changeDecimals, intervalSeconds, measure } from './chartMath';
 
 describe('measure', () => {
   it('gives the change, the percent and the candles between two points', () => {
@@ -32,17 +32,6 @@ describe('intervalSeconds', () => {
     expect(intervalSeconds('1d')).toBe(86400);
     expect(intervalSeconds('1w')).toBe(604800);
     expect(intervalSeconds('nonsense')).toBe(60);
-  });
-});
-
-describe('formatDuration', () => {
-  it('writes a span in two units at most', () => {
-    expect(formatDuration(0)).toBe('0m');
-    expect(formatDuration(45 * 60)).toBe('45m');
-    expect(formatDuration(3 * 3600 + 15 * 60)).toBe('3h 15m');
-    expect(formatDuration(3 * 3600)).toBe('3h');
-    expect(formatDuration(2 * 86400 + 4 * 3600 + 30 * 60)).toBe('2d 4h');
-    expect(formatDuration(-7 * 86400)).toBe('7d');
   });
 });
 

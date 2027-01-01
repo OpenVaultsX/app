@@ -34,7 +34,7 @@ export const withBps = (input: string, run: (bps: number) => Promise<unknown> | 
 };
 
 /** "0.01" or "0.01%" becomes 100 millionths (the platform entry fee's unit); null if not a percentage. */
-export const toPpm = (input: string): number | null => {
+const toPpm = (input: string): number | null => {
   const value = Number(input.replace('%', ''));
   return Number.isFinite(value) && value >= 0 ? Math.round(value * 10_000) : null;
 };

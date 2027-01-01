@@ -4,7 +4,7 @@ import type { Address } from 'viem';
 import { useReadContract } from 'wagmi';
 
 import { chain } from '@/lib/config/network';
-import { openVaultAbi } from '@/lib/contracts';
+import { OpenVault } from '@/lib/contracts';
 
 /**
  * Whether a public vault is a draft: created, not started by its leader (`OpenVault.draft()`). A draft may list more
@@ -14,7 +14,7 @@ import { openVaultAbi } from '@/lib/contracts';
 export function useVaultDraft(vault: Address | undefined) {
   const read = useReadContract({
     address: vault,
-    abi: openVaultAbi,
+    abi: OpenVault.draft,
     functionName: 'draft',
     chainId: chain.id,
     query: { enabled: Boolean(vault), retry: false },
