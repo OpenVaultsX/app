@@ -143,10 +143,12 @@ export function unit(file) {
   return found;
 }
 
-/** The source files under contracts/`dir`, sorted, as the AST index has them. */
+/** The Solidity files under contracts/`dir`, sorted; `unit` of each throws if forge has not compiled its current text. */
 export const filesUnder = (dir) =>
-  [...sources().keys()]
-    .filter((file) => file.startsWith(`${dir}/`) && fs.existsSync(path.join(contracts, file)))
+  fs
+    .readdirSync(path.join(contracts, dir), { recursive: true })
+    .filter((file) => file.endsWith('.sol'))
+    .map((file) => `${dir}/${file.split(path.sep).join('/')}`)
     .sort();
 
 /** The contract, library or interface `name` declared in `file`. */
