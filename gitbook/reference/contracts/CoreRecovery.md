@@ -15,7 +15,7 @@ Source: `src/libraries/CoreRecovery.sol:16`
 
 | Function | Restrictions | What it does |
 |---|---|---|
-| `recover()` | — | — |
+| `recover()` | — | Moves the money of recovery `kind` (the constants above) back to the vault's main perp or spot balance. Reverts `UnknownKind`, `NothingToRecover` when there is none (or `kind` names a tracked dex), and `TrackedCoreVault` for a tracked Hyperliquid vault. |
 
 ## Events
 

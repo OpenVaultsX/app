@@ -3,11 +3,11 @@
 
 # ReferralRouter
 
-Referral codes anyone can register (first come, first served; one per address, kept for good), each address's referrer for a time, and the balances code owners are owed. A depositor passes a code with a deposit (or calls `setReferrer` here), a leader with `VaultFactory.createVault`, and the code's owner becomes their referrer in every vault, present and future, for `referralDuration` (a year by default): a later code changes nothing while the binding is active; once it has run out a new code binds again. For `refereeDiscount` after the binding (30 days by default) the referred user pays no platform entry fee. When a platform fee is paid, the vault (or the factory, for the creation fee) sends the referrer's part here and credits it: a share of the platform's take, never added to what the payer pays. The owner of a code calls `claim` whenever they like. The contract's owner says which factories' vaults may set a depositor's referrer (`setFactory`) and sets the two terms (`setReferralTerms`, within the bounds below); it cannot touch codes, referrers or balances.
+Referral codes anyone can register (first come, first served; one per address, kept for good), each address's referrer, and the balances code owners are owed. A code passed with a deposit, with `VaultFactory.createVault` or to `setReferrer` makes its owner the caller's referrer in every vault for `referralDuration`, unless a binding is active; for `refereeDiscount` after it the user pays no platform entry fee. A referrer's part of a platform fee is credited here when the fee is paid (out of the platform's part, never added) and claimed with `claim`. The owner allows factories (`setFactory`) and sets the two terms within the bounds below; it cannot touch codes, referrers or balances.
 
 Codes are 3 to 32 characters of `a-z`, `0-9` and `-`, passed to vaults as their bytes32 key: the ASCII bytes, left-aligned and zero-padded (`key`). The performance fee's referral part at a withdrawal is paid in vault shares straight to the referrer and does not pass through here (IOpenVault.ReferralSharesPaid).
 
-Source: `src/ReferralRouter.sol:29`
+Source: `src/ReferralRouter.sol:25`
 
 ## Functions
 
@@ -15,12 +15,12 @@ Source: `src/ReferralRouter.sol:29`
 |---|---|---|
 | `register(string)` | — | Registers `code` for the caller. Upper-case letters are folded to lower case; the stored code is the lower-case one. Reverts when the code is taken, invalid, or the caller owns one already. |
 | `setReferrer(bytes32)` | — | Sets the owner of the code with key `key` as the caller's referrer for `referralDuration`, if they have no active binding (an active one stays; no error). A code nobody owns reverts; the caller's own code does nothing. |
-| `setReferrerFor(address, bytes32)` | — | A registered vault sets `user`'s referrer from the code they passed with their deposit, an allowed factory from the code a leader passed at creation, as `setReferrer` would for the user. Key 0 (no code) does nothing. |
+| `setReferrerFor(address, bytes32)` | — | A registered vault (from a deposit's code) or an allowed factory (from a creation's code) binds `user` as `setReferrer` would. Key 0 does nothing. |
 | `creditUsdc(address, address, address, uint8, uint256)` | — | Credits `amount` USDC to `referrer`: the caller (a registered vault, or an allowed factory) has transferred it here in the same transaction. `vault`, `payer` and `kind` only go into the event. |
 | `creditHype(address, address, address, uint8)` | takes HYPE | Credits the HYPE sent with the call to `referrer` (an allowed factory's share of a creation fee, or a registered vault's). |
 | `claim(address)` | — | Sends everything the caller is owed (USDC and HYPE) to `to`. |
 | `setFactory(address, bool)` | owner only | Lets the vaults of `factory` (each registered by it at creation) set their depositors' referrers, or stops letting new ones. Vaults already registered keep the right. |
-| `setReferralTerms(uint32, uint32)` | owner only | Sets how long a binding lasts (`referralDuration`, MIN_REFERRAL_DURATION to MAX_REFERRAL_DURATION) and how long a referred user pays no platform entry fee after it (`refereeDiscount`, 0 to MAX_REFEREE_DISCOUNT; 0 turns it off). Read live: a change applies to every binding, existing ones included, from the next call. |
+| `setReferralTerms(uint32, uint32)` | owner only | Sets how long a binding lasts (`referralDuration`, MIN_REFERRAL_DURATION to MAX_REFERRAL_DURATION) and the fee-free time after it (`refereeDiscount`, 0 to MAX_REFEREE_DISCOUNT; 0 off). Read live: applies to existing bindings too. |
 | `registerVault(address)` | — | An allowed factory registers the vault it has just created. |
 | `referrerOf(address)` | read-only | — |
 | `referralOf(address)` | read-only | — |
