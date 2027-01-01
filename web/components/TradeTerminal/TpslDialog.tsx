@@ -1,18 +1,17 @@
 'use client';
 
-import React, { useRef, useState } from 'react';
+import React from 'react';
 import { useTranslations } from 'next-intl';
 
-import { closePctOfSize, closeSizeAtPct } from '@/components/OrderForm/orderMath';
-import TpslFields, { EMPTY_TPSL, readTpsl, type TpslState } from '@/components/OrderForm/TpslFields';
-import { isTermsDeclined } from '@/lib/hooks/useTermsAcceptance';
-import { formatPrice, formatSize } from '@/lib/hyperliquid/precision';
+import TpslFields from '@/components/OrderForm/TpslFields';
+import { formatSize } from '@/lib/hyperliquid/precision';
 import type { CoreOrderView, CorePositionView } from '@/lib/types/core';
 import type { Market } from '@/lib/types/market';
 import { formatPrice as showPrice, formatUsdValue } from '@/lib/utils/format';
 
 import SizeSlider from './SizeSlider';
 import styles from './PositionDialogs.module.scss';
+import { useTpslDialog } from './useTpslDialog';
 
 /** One leg of a position's TP/SL: where it triggers and, with a limit price, where it then rests. */
 export type TpslLeg = { triggerPx: string; limitPx: string | null };
@@ -46,80 +45,23 @@ const CLASSES = { field: styles.field, pair: styles.pair, action: styles.action,
  */
 const TpslDialog: React.FC<Props> = ({ position, market, mark, existing, onConfirm, trigger }) => {
   const t = useTranslations('Terminal');
-  const dialog = useRef<HTMLDialogElement>(null);
-  const [legs, setLegs] = useState<TpslState>(EMPTY_TPSL);
-  const [amount, setAmount] = useState(false);
-  const [size, setSize] = useState('');
-  const [limits, setLimits] = useState(false);
-  const [replace, setReplace] = useState(true);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  const coin = market.label.split(/[-/]/)[0];
-  const isLong = position.size > 0;
-  const whole = Math.abs(position.size);
-  const coins = amount ? Math.min(Number(size) || 0, whole) : whole;
-  const sizeText = formatSize(coins, market.szDecimals);
-  const pct = closePctOfSize(coins, position.size);
-  const px = (value: number) => formatPrice(value, market.szDecimals, market.kind);
-  const read = readTpsl(legs, mark, isLong);
-
-  const open = () => {
-    setLegs(EMPTY_TPSL);
-    setAmount(false);
-    setSize(formatSize(whole, market.szDecimals));
-    setLimits(false);
-    setReplace(true);
-    setError(null);
-    dialog.current?.showModal();
-  };
-
-  const canConfirm =
-    !busy &&
-    (read.tp !== null || read.sl !== null) &&
-    !read.tpWrong &&
-    !read.slWrong &&
-    (!limits || (!read.tpLimitMissing && !read.slLimitMissing)) &&
-    (!amount || coins > 0);
-
-  const confirm = async () => {
-    if (!canConfirm) return;
-    setBusy(true);
-    setError(null);
-    const leg = (price: number | null, limit: string): TpslLeg | null =>
-      price !== null ? { triggerPx: px(price), limitPx: limits ? px(Number(limit)) : null } : null;
-    try {
-      await onConfirm({
-        tp: leg(read.tp, legs.tp.limit),
-        sl: leg(read.sl, legs.sl.limit),
-        size: amount ? sizeText : null,
-        replace: replace ? existing : [],
-      });
-      dialog.current?.close();
-    } catch (cause) {
-      if (isTermsDeclined(cause)) return dialog.current?.close();
-      setError(cause instanceof Error ? cause.message : t('tpsl.failed'));
-    } finally {
-      setBusy(false);
-    }
-  };
+  const vm = useTpslDialog({ position, market, mark, existing, onConfirm });
+  const { coin, isLong, coins, sizeText } = vm;
 
   return (
     <>
-      {trigger(open)}
+      {trigger(vm.open)}
       <dialog
-        ref={dialog}
+        ref={vm.dialog}
         className={styles.dialog}
-        onClick={(event) => {
-          if (event.target === dialog.current) dialog.current?.close();
-        }}
+        onClick={(event) => vm.backdropClick(event.target)}
       >
         <div className={styles.panel}>
           <button
             type="button"
             className={styles.close}
             aria-label={t('closeDialog')}
-            onClick={() => dialog.current?.close()}
+            onClick={vm.close}
           >
             ×
           </button>
@@ -146,41 +88,41 @@ const TpslDialog: React.FC<Props> = ({ position, market, mark, existing, onConfi
           </dl>
 
           <TpslFields
-            value={legs}
-            onChange={setLegs}
+            value={vm.legs}
+            onChange={vm.setLegs}
             entry={position.entryPx}
             isLong={isLong}
             coins={coins}
             reference={mark}
             market={market}
-            limits={limits}
+            limits={vm.limits}
             classes={CLASSES}
           />
 
           <label className={styles.check}>
             <input
               type="checkbox"
-              checked={amount}
-              onChange={(event) => setAmount(event.target.checked)}
+              checked={vm.amount}
+              onChange={(event) => vm.setAmount(event.target.checked)}
             />
             {t('tpsl.configureAmount')}
           </label>
-          {amount ? (
+          {vm.amount ? (
             <>
               <label className={styles.field}>
                 <span>{t('size')}</span>
                 <input
                   type="number"
                   inputMode="decimal"
-                  value={size}
+                  value={vm.size}
                   placeholder="0"
-                  onChange={(event) => setSize(event.target.value)}
+                  onChange={(event) => vm.setSize(event.target.value)}
                 />
                 <span>{coin}</span>
               </label>
               <SizeSlider
-                pct={pct}
-                onPct={(value) => setSize(closeSizeAtPct(position.size, value, market.szDecimals))}
+                pct={vm.pct}
+                onPct={vm.setPct}
                 label={t('limitClose.share')}
               />
             </>
@@ -188,8 +130,8 @@ const TpslDialog: React.FC<Props> = ({ position, market, mark, existing, onConfi
           <label className={styles.check}>
             <input
               type="checkbox"
-              checked={limits}
-              onChange={(event) => setLimits(event.target.checked)}
+              checked={vm.limits}
+              onChange={(event) => vm.setLimits(event.target.checked)}
             />
             {t('tpsl.limitPrices')}
           </label>
@@ -197,8 +139,8 @@ const TpslDialog: React.FC<Props> = ({ position, market, mark, existing, onConfi
             <label className={styles.check}>
               <input
                 type="checkbox"
-                checked={replace}
-                onChange={(event) => setReplace(event.target.checked)}
+                checked={vm.replace}
+                onChange={(event) => vm.setReplace(event.target.checked)}
               />
               {t('tpsl.replace', { count: existing.length })}
             </label>
@@ -215,12 +157,12 @@ const TpslDialog: React.FC<Props> = ({ position, market, mark, existing, onConfi
           <button
             type="button"
             className={styles.confirm}
-            disabled={!canConfirm}
-            onClick={() => void confirm()}
+            disabled={!vm.canConfirm}
+            onClick={vm.confirm}
           >
-            {busy ? t('tpsl.saving') : t('tpsl.confirm')}
+            {vm.busy ? t('tpsl.saving') : t('tpsl.confirm')}
           </button>
-          {error ? <p className={styles.error}>{error}</p> : null}
+          {vm.error ? <p className={styles.error}>{vm.error}</p> : null}
           <p className={styles.note}>{t('tpsl.note')}</p>
         </div>
       </dialog>
