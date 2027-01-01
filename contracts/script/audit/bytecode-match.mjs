@@ -20,7 +20,10 @@
 //
 // Usage (anyone, read-only; no dependencies beyond Node 18+ and forge):
 //   node contracts/script/audit/bytecode-match.mjs [--rpc URL] [--chain 999] [--out result.json] [--no-build]
-//                                                  [--root contracts] [--block latest]
+//                                                  [--root contracts] [--block latest] [--record factory-vN.json]
+//                                                  [--deployments file] [--modules file]
+// With --record, the record's `reused` contracts are informational (not part of the verdict) and every address the
+// record lists must equal the one in the deployment files, or the run stops with an error.
 // Exit code 0 when every contract of the deployment matches, 1 otherwise, 2 on an error.
 
 import {execFileSync} from "node:child_process";
@@ -36,6 +39,7 @@ const rpc = args.rpc ?? "https://rpc.hyperliquid.xyz/evm";
 const block = args.block ?? "latest";
 const deploymentsFile = args.deployments ?? join(root, "deployments", `${chainId}.json`);
 const modulesFile = args.modules ?? join(root, "deployments", "modules", `${chainId}.json`);
+const record = args.record ? readJson(args.record) : null;
 
 // Source of each deployed contract. `scope: "deployment"` is what this factory's deploy created and what the
 // verdict is about; `scope: "reused"` are contracts of an earlier deployment the factory points to, compared
@@ -127,6 +131,8 @@ async function main() {
         const address = await ethCallAddress(accountFactory.address, "0x5c60da1b"); // implementation()
         if (address) targets.push({key: "accountImplementation", name: "VaultAccount", file: "VaultAccount.sol", scope: "reused", address, inferred: true});
     }
+
+    if (record) applyRecord(targets);
 
     // Every address we know, to name the immutables found on chain.
     const known = new Map(Object.entries(KNOWN_ADDRESSES[chainId] ?? {}));
@@ -279,6 +285,27 @@ async function compare(t, libraries, known) {
 }
 
 /*////// Helpers //////*/
+
+// The record names each contract with its address and says which ones an earlier deployment made (`reused`). Those
+// take the record's scope; an address that differs from the deployment files means the record is not about this
+// deployment, and the run stops.
+function applyRecord(targets) {
+    const listed = {...record.contracts, ...(record.reused ?? {})};
+    for (const t of targets) {
+        const entry = listed[t.name];
+        if (!entry) {
+            console.error(`note: ${t.name} (${t.address}) is not in the record`);
+            continue;
+        }
+        if (entry.address.toLowerCase() !== t.address.toLowerCase()) {
+            throw new Error(`the record lists ${t.name} at ${entry.address}, the deployment files at ${t.address}`);
+        }
+        t.scope = record.reused?.[t.name] ? "reused" : "deployment";
+    }
+    for (const name of Object.keys(listed)) {
+        if (!targets.some((t) => t.name === name)) console.error(`note: ${name} is in the record but not in the deployment files`);
+    }
+}
 
 // Addresses outside this repo that appear as immutables.
 const KNOWN_ADDRESSES = {
