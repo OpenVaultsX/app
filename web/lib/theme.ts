@@ -79,12 +79,9 @@ export type CardStyle = (typeof CARD_STYLES)[number];
  *  softly blurred with the name straight on it. */
 export const ART_STYLES = ['lava', 'ink', 'inkSoft'] as const;
 export type ArtStyle = (typeof ART_STYLES)[number];
-/** The art offered in the settings menu: lava is switched off (its drawing stays in VaultArt). */
-export const ART_MENU: readonly ArtStyle[] = ['ink', 'inkSoft'];
 /** How much of an ink card the print takes (VaultTile, html[data-print]): the ink across the whole card fading out
  *  downward, a muted band along the top, the framed print muted or full, or a small stamp beside the name. */
 export const PRINTS = ['bleed', 'band', 'muted', 'stamp', 'print'] as const;
-export type PrintStyle = (typeof PRINTS)[number];
 /** The typeface of the whole app (html[data-font]): the families are loaded in app/[locale]/layout.tsx, the rules are in
  *  styles/themes.scss, and each one's own variable is in FONT_VARIABLES for the picker's previews. */
 export const FONTS = [
