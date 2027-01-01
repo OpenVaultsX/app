@@ -48,10 +48,6 @@ export const marginOf = (p: Pick<PositionLike, 'positionValue' | 'leverage'>): n
 export const leverage = (notionalUsd: number, equity: number | null): number | null =>
   equity !== null && equity > 0 ? notionalUsd / equity : null;
 
-/** Margin in use over equity; null without equity. */
-export const marginUsage = (marginUsed: number, equity: number | null): number | null =>
-  equity !== null && equity > 0 ? marginUsed / equity : null;
-
 /** The position's value and unrealised PnL at a live mark price. */
 export function remark(
   p: Pick<PositionLike, 'size' | 'entryPx'>,

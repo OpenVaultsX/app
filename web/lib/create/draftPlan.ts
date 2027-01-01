@@ -66,12 +66,6 @@ export const planTransactions = (plan: DraftPlan): number => plan.batches.length
 
 const setOf = (listed: Iterable<number>) => (listed instanceof Set ? listed : new Set(listed));
 
-/** The chosen markets the vault has not listed yet (OpenVault.lists), in the chosen order. */
-export const remainingMarkets = (chosen: readonly number[], listed: Iterable<number>): number[] => {
-  const on = setOf(listed);
-  return chosen.filter((asset) => !on.has(asset));
-};
-
 /** The batches with anything still to list, each with only those markets, and its place in the plan. */
 export const batchesLeft = (
   batches: readonly (readonly number[])[],

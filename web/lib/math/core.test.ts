@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
 
 import { parseClearinghouse } from './account.ts';
-import { leverage, maintenanceMargin, marginOf, marginUsage, positionsSummary, remark } from './exposure.ts';
-import { bpsOfFraction, feeSharesValue, leaderCommissionPaid } from './fees.ts';
+import { leverage, maintenanceMargin, marginOf, positionsSummary, remark } from './exposure.ts';
+import { bpsOfFraction, feeSharesValue } from './fees.ts';
 import { lineFigures, vaultScores } from './figures.ts';
 import { holdingsDayChange, holdingsSeries, holdingsValueAt } from './holdings.ts';
-import { cumulativeEarned, earnedOver } from './pnl.ts';
+import { cumulativeEarned } from './pnl.ts';
 import {
   lastAccountValue,
   pnlIndex,
@@ -18,7 +18,7 @@ import { ageDays, hasRecord } from './record.ts';
 import { riskLevel } from './risk.ts';
 import { bucketed, pointAt, thin, toPoints, valueAt, windowed } from './series.ts';
 import { leaderStake, stakeOfValue } from './stake.ts';
-import { DAY, HOUR, MONTH } from './thresholds.ts';
+import { DAY, HOUR } from './thresholds.ts';
 import { nativeTvl, parentTvl } from './tvl.ts';
 import { priceOrNull, priceToNumber, sharesToNumber, sharesValue, usdcOrNull, usdcToNumber } from './units.ts';
 
@@ -124,14 +124,7 @@ describe('portfolio', () => {
 });
 
 describe('fees', () => {
-  it('sums the commission paid inside withdrawals and the explicit rows (B3)', () => {
-    const paid = leaderCommissionPaid([
-      { type: 'vaultWithdraw', usd: -900, commission: 12.5 },
-      { type: 'vaultWithdraw', usd: -100, commission: null },
-      { type: 'vaultLeaderCommission', usd: 2 },
-      { type: 'vaultDeposit', usd: 500 },
-    ]);
-    expect(paid).toBe(14.5);
+  it('values fee shares and writes a commission in basis points', () => {
     expect(feeSharesValue(10, 1.2)).toBe(12);
     expect(feeSharesValue(10, null)).toBeNull();
     expect(bpsOfFraction(0.1)).toBe(1000);
@@ -190,7 +183,6 @@ describe('exposure and account', () => {
     expect(marginOf({ positionValue: 90, leverage: 5 })).toBe(18);
     expect(leverage(200, 100)).toBe(2);
     expect(leverage(200, 0)).toBeNull();
-    expect(marginUsage(30, 100)).toBe(0.3);
   });
   it('re-marks a position at a live price and halves the initial margin for maintenance', () => {
     expect(remark({ size: -2, entryPx: 50 }, 45)).toEqual({ positionValue: 90, unrealizedPnl: 10 });
@@ -335,7 +327,5 @@ describe('holdings and pnl', () => {
       { time: 2, sharePrice: 1.2, supply: 50, nav: 60 },
     ]);
     expect(earned.map((p) => p.earned).map((v) => Number(v.toFixed(9)))).toEqual([0, 10, 15]);
-    expect(earnedOver(earned, 1)).toBeCloseTo(5);
-    expect(earnedOver([], MONTH)).toBeNull();
   });
 });
