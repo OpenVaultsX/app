@@ -1,18 +1,18 @@
 'use client';
 
-import React, { useRef } from 'react';
+import React from 'react';
 import clsx from 'clsx';
 import { useTranslations } from 'next-intl';
 import { formatUnits } from 'viem';
 
 import { isTestnet } from '@/lib/config/network';
 import { relayFundingUrl } from '@/lib/funding/relay';
-import { useHyperEvmBalances } from '@/lib/hooks/useHyperEvmBalances';
 import { formatCoinAmount, formatUsd, shortAddress } from '@/lib/utils/format';
 import Button, { buttonClass } from '@/ui/Button/Button';
 import ExternalIcon from '@/ui/ExternalIcon/ExternalIcon';
 
 import styles from './FundWallet.module.scss';
+import { useFundWallet } from './useFundWallet';
 
 const TESTNET_FAUCET_URL = 'https://app.hyperliquid-testnet.xyz/drip';
 
@@ -86,9 +86,8 @@ type Props = {
  */
 const FundWallet: React.FC<Props> = ({ variant = 'button', label }) => {
   const t = useTranslations('Funding');
-  const dialog = useRef<HTMLDialogElement>(null);
-  const { address, usdc, hype } = useHyperEvmBalances();
-  const open = () => dialog.current?.showModal();
+  const vm = useFundWallet();
+  const { address, usdc, hype } = vm;
 
   return (
     <>
@@ -96,7 +95,7 @@ const FundWallet: React.FC<Props> = ({ variant = 'button', label }) => {
         <button
           type="button"
           className={styles.link}
-          onClick={open}
+          onClick={vm.open}
         >
           {label ?? t('openLink')}
         </button>
@@ -104,19 +103,16 @@ const FundWallet: React.FC<Props> = ({ variant = 'button', label }) => {
         <Button
           theme="secondary"
           fullwidth
-          onClick={open}
+          onClick={vm.open}
         >
           {label ?? t('open')}
         </Button>
       )}
       <dialog
-        ref={dialog}
+        ref={vm.dialog}
         className={styles.dialog}
         aria-labelledby="fund-wallet-title"
-        onClick={(event) => {
-          // A click on the backdrop (the dialog element itself, outside the panel) closes it.
-          if (event.target === dialog.current) dialog.current?.close();
-        }}
+        onClick={vm.backdropClick}
       >
         <div className={styles.panel}>
           <header className={styles.head}>
@@ -125,7 +121,7 @@ const FundWallet: React.FC<Props> = ({ variant = 'button', label }) => {
               type="button"
               className={styles.close}
               aria-label={t('close')}
-              onClick={() => dialog.current?.close()}
+              onClick={vm.close}
             >
               ×
             </button>
