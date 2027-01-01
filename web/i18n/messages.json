@@ -3145,6 +3145,9 @@
       "k": {
         "tvl": "TVL",
         "tvlSub": "vault size",
+        "price": "Share price",
+        "priceSub": "per share now",
+        "priceDay": "{change} in 24H",
         "all": "Since launch",
         "record": "{days, plural, =0 {first day} other {#-day record}}",
         "drawdown": "Max drawdown",

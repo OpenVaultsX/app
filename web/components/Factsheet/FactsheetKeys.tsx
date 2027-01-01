@@ -4,21 +4,39 @@ import React from 'react';
 import { useTranslations } from 'next-intl';
 
 import KeyFigure, { KeyStrip } from '@/components/KeyFigure/KeyFigure';
-import { formatCompactUsd, formatDrawdown, formatFraction, formatSignedFraction } from '@/lib/utils/format';
+import {
+  formatCompactUsd,
+  formatDrawdown,
+  formatFraction,
+  formatSharePriceValue,
+  formatSignedFraction,
+} from '@/lib/utils/format';
 import DotBar from '@/ui/DotBar/DotBar';
 
 import styles from './Factsheet.module.scss';
 import type { FactsheetModel } from './useFactsheet';
 
-/** The factsheet's four key numbers: TVL, the result since launch, the drawdown and the depositors. */
+/** The factsheet's five key numbers: TVL, the share price, the result since launch, the drawdown and the depositors. */
 const FactsheetKeys: React.FC<{ vm: FactsheetModel }> = ({ vm }) => {
   const t = useTranslations('Factsheet');
   return (
-    <KeyStrip className={styles.vkeys}>
+    <KeyStrip
+      columns={5}
+      className={styles.vkeys}
+    >
       <KeyFigure
         label={t('k.tvl')}
         value={formatCompactUsd(vm.tvl)}
         sub={t('k.tvlSub')}
+      />
+      <KeyFigure
+        label={t('k.price')}
+        value={vm.sharePrice.value === null ? '—' : formatSharePriceValue(vm.sharePrice.value)}
+        sub={
+          vm.sharePrice.dayChange === null
+            ? t('k.priceSub')
+            : t('k.priceDay', { change: formatSignedFraction(vm.sharePrice.dayChange, 2) })
+        }
       />
       <KeyFigure
         label={t('k.all')}
