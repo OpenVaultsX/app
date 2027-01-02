@@ -31,7 +31,6 @@ Source: `src/libraries/CoreValuation.sol:18`
 | `spotPriceE8()` | read-only | Price of a spot token (1e8 × USD per whole token): the oracle of the same coin's perp when it has one (tracked tokens always do; knowledge M1, M3), 0 while it cannot be read; otherwise the spot price, used only to sell untracked tokens after a stop. |
 | `spotOraclesOk()` | read-only | Whether every tracked spot token's oracle can be read. |
 | `tryOracleE8()` | read-only | `oracleE8`, or 0 if the oracle precompile fails (read with PRECOMPILE_GAS, knowledge P3), so a broken oracle values its token at zero instead of blocking every NAV read. |
-| `requireQueueCovered(uint32, bool, uint256, uint256, uint256, uint256)` | read-only | Reverts `QueueOwed` unless the free USDC on HyperCore (spot USDC not on hold plus withdrawable perp margin) covers `missing`, what unpaid withdrawals still need beyond HyperEVM, plus the earlier orders' margin still on its way, plus this opening order's margin.<br>`asset`: The order's market.<br>`perp`: Whether it is a perp (margin = notional over the leverage) or a token buy (margin = notional).<br>`notional`: The order's notional (USDC, 6 decimals).<br>`missing`: The USDC the queue needs beyond HyperEVM.<br>`sum`: The margin the credit window's earlier opening orders take together.<br>`base`: The free USDC the first of them read (0: none yet); what the free USDC has fallen by since has landed, the rest of `sum` is still on its way (knowledge W5) and counts. |
 | `perpNotional()` | read-only | Notional of the perp positions on every dex (USDC, 6 decimals). |
 | `onlyDust()` | read-only | Whether nothing is left to close: the positions of each dex, the `sellable` part of each tracked spot balance (only `withSpots`) and each HyperCore vault equity all below `dust` (USDC, 6 decimals; knowledge X9). |
 | `spotToken(uint64)` | read-only | Base token of spot market `spotIndex`. Reverts unless the market exists and is quoted in USDC. |
@@ -54,6 +53,5 @@ Source: `src/libraries/CoreValuation.sol:18`
 |---|
 | `CannotPrune()` |
 | `MarketNotAllowed(uint32 asset)` |
-| `QueueOwed(uint256 missing)` |
 | `SpotMismatch(uint64 token, uint64 spotIndex)` |
 | `TooMany()` |

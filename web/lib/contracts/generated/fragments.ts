@@ -342,15 +342,6 @@ export const OpenVault = {
   nextWithdrawalId: [
     {"type":"function","name":"nextWithdrawalId","inputs":[],"outputs":[{"name":"","type":"uint256","internalType":"uint256"}],"stateMutability":"view"},
   ],
-  openMarginBase: [
-    {"type":"function","name":"openMarginBase","inputs":[],"outputs":[{"name":"","type":"uint256","internalType":"uint256"}],"stateMutability":"view"},
-  ],
-  openMarginBlock: [
-    {"type":"function","name":"openMarginBlock","inputs":[],"outputs":[{"name":"","type":"uint64","internalType":"uint64"}],"stateMutability":"view"},
-  ],
-  openMarginInBlock: [
-    {"type":"function","name":"openMarginInBlock","inputs":[],"outputs":[{"name":"","type":"uint256","internalType":"uint256"}],"stateMutability":"view"},
-  ],
   openRound: [
     {"type":"function","name":"openRound","inputs":[],"outputs":[{"name":"fraction","type":"uint256","internalType":"uint256"},{"name":"perpsWalked","type":"uint32","internalType":"uint32"},{"name":"spotsWalked","type":"uint32","internalType":"uint32"}],"stateMutability":"view"},
   ],

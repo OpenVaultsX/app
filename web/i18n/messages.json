@@ -533,6 +533,7 @@
       "backNote": "Withdrawals do this by themselves. Use it to pre-fund the HyperEVM buffer, so the next withdrawals are paid at once instead of a block later.",
       "spot": "Move USDC between perp and spot",
       "spotNote": "Spot orders pay from the spot balance; perp positions use the perp balance. The API key cannot make this move, the contract does.",
+      "queueOwed": "A withdrawal is being paid: no USDC moves until it is.",
       "spotNow": "On spot now: {amount}.",
       "toSpot": "To spot",
       "toPerp": "To perp",
@@ -730,6 +731,7 @@
       "noKey": "No API key for this vault in this browser yet.",
       "strictNote": "The order is checked by the vault contract and reaches Hyperliquid in a few seconds.",
       "notAllowed": "This market is not allowed in this vault.",
+      "queueOwed": "A withdrawal is being paid: only closing orders until it is.",
       "sentStrict": "Sent to the vault. It will appear in open orders or positions in a few seconds.",
       "leverageSet": "Leverage set to {leverage}x",
       "failed": "Order failed",
@@ -1244,7 +1246,7 @@
         "MarketNotAllowed": "This market is not allowed in this vault.",
         "PriceOutOfBand": "The price is too far from the oracle (on a HIP-3 market, from the mark).",
         "OrderTooLarge": "The order is over this vault’s size limit, or would take its perp positions past the vault’s exposure cap. A resting order counts until a cancel releases it, at least 30 blocks and 30 seconds after it was placed.",
-        "QueueOwed": "Withdrawals are owed USDC that is still on Hyperliquid, and this order would use it as margin. Process a withdrawal to bring it over; the order goes through a block later.",
+        "QueueOwed": "A withdrawal is being paid with USDC that is still on Hyperliquid: until it is, only closing orders go, and no USDC moves. Process the withdrawal to bring the USDC over; it lands a block later.",
         "CloidRequired": "An order needs a client order id never used before: every resting order that can open a position, and any order that names one.",
         "MarkOffOracle": "This HIP-3 market’s mark price is further from its oracle than the vault’s price band, so the contract refuses the order. Try again once they are closer.",
         "TooManyOpen": "The vault already holds 30 markets and tokens, the most a public vault may hold at once. Close a position and prune its market first.",
@@ -3712,7 +3714,8 @@
       "moving": "Moving…",
       "noToken": "USDC’s token id has not been read from Hyperliquid yet.",
       "badAmount": "Enter a USDC amount above zero.",
-      "hint": "A HIP-3 dex keeps its own USDC. Margin moved there counts in the vault’s NAV; move it back to trade main-dex perps with it."
+      "hint": "A HIP-3 dex keeps its own USDC. Margin moved there counts in the vault’s NAV; move it back to trade main-dex perps with it.",
+      "queueOwed": "A withdrawal is being paid: no USDC moves until it is."
     },
     "KeyHere": {
       "elsewhere": "The vault's API key is not in this browser. Paste it from the browser or bot that has it, or register a new key made here (one transaction; the old key stops working once Hyperliquid applies the change).",
