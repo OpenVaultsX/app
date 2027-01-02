@@ -109,7 +109,7 @@ class Account:
         """A keystore of ~/.foundry/keystores by its file name, unlocked with a password file or a password typed
         at the prompt (kept as a `Secret`)."""
         if password_file:
-            flags = ("--account", name, "--password-file", password_file)
+            flags: tuple[str, ...] = ("--account", name, "--password-file", password_file)
             return cls(cast("wallet", "address", *flags), flags)
         account = cls("", ("--account", name), Secret(password or ""))
         flags, fds = account.signing()
