@@ -15,6 +15,7 @@ import {
   isProfileUrl,
   keyHex,
   keyOf,
+  legacyProfile,
   maskOf,
   metricsOf,
   profileFromEntries,
@@ -107,6 +108,19 @@ describe('registry encoding', () => {
     expect(
       profileFromEntries([{ key: keyHex(PROFILE_KEYS.metrics), value: stringToHex('all of them') }], 1n)?.metrics,
     ).toBe(DEFAULT_METRICS);
+  });
+
+  it('drops a stored link the form would refuse (the registry takes any bytes)', () => {
+    const entries = [
+      { key: keyHex(PROFILE_KEYS.name), value: stringToHex('Ann') },
+      { key: keyHex(PROFILE_KEYS.website), value: stringToHex('javascript:alert(1)') },
+      { key: keyHex(PROFILE_KEYS.telegram), value: stringToHex('http://t.me/ann') },
+      { key: keyHex(PROFILE_KEYS.x), value: stringToHex('https://x.com/ann') },
+    ];
+    expect(profileFromEntries(entries, 1n)).toMatchObject({ website: '', telegram: '', x: 'https://x.com/ann' });
+    const legacy = { ...profileFromEntries(entries, 1n)!, discord: 'data:text/html,hi' };
+    expect(legacyProfile(legacy)?.discord).toBe('');
+    expect(legacyProfile({ ...legacy, name: '' })).toBeNull();
   });
 
   it('decodes what importLegacy writes (numbers in decimal, empty fields skipped)', () => {

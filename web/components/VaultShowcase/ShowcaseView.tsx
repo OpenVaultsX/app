@@ -11,7 +11,7 @@ import { Link } from '@/i18n/routing';
 import { hyperliquidAppUrl } from '@/lib/config/network';
 import type { VaultContract } from '@/lib/vaults/contract';
 import { profileRegistryAddress } from '@/lib/hooks/useVaultProfile';
-import { METRICS, accentOf, metricsOf, type ProfileFormValues } from '@/lib/types/profile';
+import { LINKS, METRICS, accentOf, metricsOf, type ProfileFormValues } from '@/lib/types/profile';
 import { shortAddress } from '@/lib/utils/format';
 import type { ShowcaseNumbers } from '@/lib/vaults/showcase';
 import { buttonClass } from '@/ui/Button/Button';
@@ -33,8 +33,6 @@ type Props = {
   /** Inside the editor: the same page, framed, with a note that it is not saved. */
   preview?: boolean;
 };
-
-const LINKS = ['x', 'telegram', 'discord', 'website'] as const;
 
 /** "x.com/ann" from "https://x.com/ann/": the address a link really opens, next to its label. */
 const shownUrl = (url: string) => url.replace(/^https:\/\//, '').replace(/\/$/, '');
