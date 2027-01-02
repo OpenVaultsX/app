@@ -344,19 +344,6 @@ export function depositQuote(input: {
 /** Whether the drawdown stop is off: a limit of 100% (`belowDrawdown` never fires). */
 export const drawdownStopOff = (maxDrawdownBps: number) => maxDrawdownBps >= Number(BPS);
 
-/** Whether the vault is past its drawdown limit (`belowDrawdown`), as `triggerEmergency` sees it: `price` is the entry
- *  side (quotePrices' deposit price, held perps at the side of mark and oracle worth more), against the daily
- *  checkpoint, or twice the limit (at most 90%) from the peak, both taken at the exit side. Never when the stop is
- *  off. */
-export function pastDrawdownLimit(input: {
-  price: bigint;
-  checkpointPrice: bigint;
-  peakPrice: bigint;
-  maxDrawdownBps: number;
-}): boolean {
-  return belowDrawdown(input.price, input.checkpointPrice, input.peakPrice, BigInt(input.maxDrawdownBps));
-}
-
 /** The emergency close's price band `secondsStopped` after the stop, in bps (`emergencyBand`). */
 export function emergencyBandBps(secondsStopped: number): number {
   return Number(emergencyBand(BigInt(Math.max(0, Math.floor(secondsStopped)))));

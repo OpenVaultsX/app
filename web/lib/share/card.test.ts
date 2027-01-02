@@ -20,7 +20,7 @@ import {
   type CardVault,
   type CardWords,
 } from './card';
-import { CARD_FONTS, FACES } from './faces';
+import { FACES, type CardFont } from './faces';
 import { FACE_METRICS } from './faces.generated';
 import { OWN_LETTERS, SET_LETTERS } from './letters';
 
@@ -157,6 +157,8 @@ describe('where a card puts it', () => {
     expect(wrap('abcdefghijklmnop', 'mono', 10, 30, 2)).toEqual(['abcde', 'fghi…']);
   });
 });
+
+const CARD_FONTS = Object.keys(FACES) as CardFont[];
 
 /** A face of assets/fonts, read by the script that writes faces.generated.ts. */
 const fontOf = (file: string) => fs.readFileSync(path.resolve(__dirname, '../../assets/fonts', `${file}.ttf`));

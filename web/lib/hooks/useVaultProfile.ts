@@ -10,6 +10,7 @@ import { chain, deployment, factoryAt } from '@/lib/config/network';
 import { VaultProfileRegistry, VaultProfiles } from '@/lib/contracts';
 import {
   entriesToSave,
+  legacyProfile,
   profileFromEntries,
   splitBySize,
   type ProfileEntry,
@@ -81,7 +82,7 @@ export function useProfiles(vaults: readonly ProfileTarget[], enabled = true) {
     const read = legacy.data?.[k];
     if (!read) return fromLegacy.set(t.index, undefined);
     const raw = read.status === 'success' ? (read.result as VaultProfile) : undefined;
-    fromLegacy.set(t.index, raw === undefined ? null : raw.name === '' ? null : raw);
+    fromLegacy.set(t.index, raw === undefined ? null : legacyProfile(raw));
   });
 
   const data = registry.data

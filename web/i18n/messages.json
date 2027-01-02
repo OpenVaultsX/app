@@ -2766,12 +2766,8 @@
         "by": "by {leader}, {days} days running, {mode}",
         "last30": "last 30 days",
         "chart": "{name}, change over the last 30 days",
-        "feeValue": "{fee} of profit",
-        "none2": "none",
         "full": "Full page",
-        "foot": "TVL {tvl}, {depositors} depositors",
-        "feeTitle": "{fee} of depositors' profit",
-        "footTvl": "TVL {tvl}"
+        "feeTitle": "{fee} of depositors' profit"
       },
       "top": {
         "title": "Top this month",
@@ -2908,7 +2904,6 @@
         "stakeText": "{pct} of the vault, bar full at 40%",
         "unknown": "not known",
         "profitOnHl": "Depositor results are kept on Hyperliquid",
-        "noDepositors": "No depositors yet",
         "profitUnknown": "Depositor results load with the vault's history",
         "inProfit": "of depositors in profit",
         "inProfitLabel": "Depositors in profit",
@@ -2926,8 +2921,7 @@
         "openYours": "Open your vault",
         "closed": "Closed",
         "deposit": "Deposit",
-        "noDepositorsShort": "No depositors yet.",
-        "depositsRefused": "This vault does not accept deposits"
+        "noDepositorsShort": "No depositors yet."
       },
       "table": {
         "vault": "Vault",
@@ -3659,7 +3653,6 @@
       "sidebar": "Setup not finished: next, {step}",
       "left": "{count, plural, one {Setup: # step left. Finish it on the vault page.} other {Setup: # steps left. Finish them on the vault page.}}",
       "intro": "{count, plural, =0 {No wallet confirmations left.} one {# wallet confirmation left.} other {# wallet confirmations left, one after another.}} Keep this page open until each step below says done.",
-      "afterCreate": "After the vault is created, its page shows the remaining steps and stays there until they are done.",
       "steps": {
         "terms": "Accept the Terms",
         "approve": "Allow the deposit",

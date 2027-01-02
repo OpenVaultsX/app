@@ -9,10 +9,6 @@
 
 @include mixins.tones;
 
-.muted {
-  color: variables.$textMuted;
-}
-
 .note {
   @include mixins.note;
 }

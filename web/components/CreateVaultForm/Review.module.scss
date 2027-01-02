@@ -1,30 +1,6 @@
 @use '@/styles/variables';
 @use '@/styles/mixins';
 
-.head {
-  margin-bottom: variables.$space5;
-
-  // Over the one column the page has here (CreateVaultForm .columns).
-  @media (max-width: 1240px) {
-    max-width: 720px;
-    margin-inline: auto;
-  }
-
-  button {
-    margin-bottom: variables.$space2;
-    padding: variables.$space1 0;
-    border: 0;
-    background: none;
-    color: variables.$accent;
-    font: inherit;
-    cursor: pointer;
-
-    &:hover {
-      text-decoration: underline;
-    }
-  }
-}
-
 .title {
   font-size: variables.$textSizeXL;
   font-weight: variables.$weightSemibold;
@@ -59,94 +35,6 @@
 }
 
 // ---------- What is locked, what is not ----------
-
-.locked,
-.free {
-  > h2 {
-    font-size: variables.$textSizeML;
-    font-weight: variables.$weightSemibold;
-  }
-
-  > p {
-    color: variables.$textMuted;
-    font-size: variables.$textSizeXS;
-  }
-
-  @media (max-width: 899px) {
-    margin-top: variables.$space5;
-  }
-}
-
-.locked {
-  dl {
-    margin: variables.$space3 0 0;
-
-    > div {
-      display: grid;
-      grid-template-columns: 132px minmax(0, 1fr) auto;
-      gap: variables.$space1 variables.$space3;
-      padding: variables.$space3 0;
-      border-top: 1px solid var(--app-line2);
-
-      @include mixins.mobile {
-        grid-template-columns: minmax(0, 1fr) auto;
-      }
-    }
-  }
-
-  dt {
-    color: variables.$textMuted;
-
-    @include mixins.mobile {
-      grid-column: 1 / -1;
-      font-size: variables.$textSizeXS;
-    }
-  }
-
-  dd {
-    margin: 0;
-    overflow-wrap: anywhere;
-  }
-
-  small {
-    display: block;
-    color: var(--app-faint);
-    font-size: variables.$textSize2XS;
-  }
-
-  button {
-    align-self: start;
-    // Taller than the word, so a finger finds it.
-    margin: -10px 0;
-    padding: 10px 0 10px variables.$space3;
-    border: 0;
-    background: none;
-    color: variables.$accent;
-    font: inherit;
-    cursor: pointer;
-
-    &:hover {
-      text-decoration: underline;
-    }
-  }
-}
-
-.free ul {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin: variables.$space3 0 0;
-  padding: 0;
-  list-style: none;
-
-  li {
-    padding: variables.$space1 variables.$space2;
-    border: 1px solid var(--app-line2);
-    border-radius: variables.$radiusChip;
-    color: variables.$textMuted;
-    font-size: variables.$textSizeXS;
-  }
-}
 
 .fix {
   display: grid;

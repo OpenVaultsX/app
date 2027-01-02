@@ -43,6 +43,8 @@ export const PROFILE_KEYS = {
 } as const;
 export type ProfileField = keyof typeof PROFILE_KEYS;
 const FIELDS = Object.keys(PROFILE_KEYS) as ProfileField[];
+/** The leader's links, in the order the showcase lists them. */
+export const LINKS = ['x', 'telegram', 'discord', 'website'] as const;
 
 /** The contract's limits: bytes per value, keys per vault. */
 export const MAX_VALUE = Number(profileConstants.MAX_VALUE);
@@ -190,14 +192,28 @@ export const textOf = (value: Hex): string => (value === '0x' ? '' : hexToString
 const numberOr = (value: string, fallback: number): number => (/^\d{1,9}$/.test(value) ? Number(value) : fallback);
 
 /**
+ * The profile with every link the form would refuse dropped (`isProfileUrl`): the registry stores any bytes, so a
+ * value written past the form (another scheme, a space) must not reach an href on the showcase.
+ */
+function withSafeLinks(profile: VaultProfile): VaultProfile {
+  const safe = { ...profile };
+  for (const key of LINKS) if (!isProfileUrl(safe[key])) safe[key] = '';
+  return safe;
+}
+
+/** A profile read from an earlier platform's VaultProfiles store: null when the vault has none (no name). */
+export const legacyProfile = (raw: VaultProfile): VaultProfile | null => (raw.name === '' ? null : withSafeLinks(raw));
+
+/**
  * The profile from the registry's entries: null when the vault has no key at all. A key the site does not know is
- * ignored, a field without a key has its default, a number that does not parse too.
+ * ignored, a field without a key has its default, a number that does not parse too, a link the form would refuse is
+ * dropped.
  */
 export function profileFromEntries(entries: readonly ProfileEntry[], updatedAt: bigint): VaultProfile | null {
   if (entries.length === 0) return null;
   const stored = new Map(entries.map((entry) => [keyOf(entry.key), textOf(entry.value)]));
   const field = (name: ProfileField) => stored.get(PROFILE_KEYS[name]) ?? '';
-  return {
+  return withSafeLinks({
     name: field('name'),
     headline: field('headline'),
     pitch: field('pitch'),
@@ -209,7 +225,7 @@ export function profileFromEntries(entries: readonly ProfileEntry[], updatedAt: 
     accent: numberOr(field('accent'), 0),
     metrics: numberOr(field('metrics'), DEFAULT_METRICS),
     updatedAt,
-  };
+  });
 }
 
 /** The text each field of the form is stored as (numbers in decimal, the name trimmed). */

@@ -94,19 +94,6 @@ export function payoutCash(vaultUsdc: bigint, totalUnclaimed: bigint): bigint {
   return vaultUsdc > totalUnclaimed ? vaultUsdc - totalUnclaimed : 0n;
 }
 
-/**
- * Where an unpaid withdrawal stands (paid at fulfilment: its shares wait, priced when paid):
- * - `ready`: HyperEVM holds the USDC for it and every one before it at today's price; one processWithdrawal pays it;
- * - `coming`: its USDC is on its way from HyperCore (a block or two), or a closing round frees it first.
- */
-export function withdrawalStage(input: {
-  /** payoutCash, and what this and every earlier withdrawal need at today's unit price (`needThrough`). */
-  cash: bigint;
-  needThrough: bigint;
-}): 'ready' | 'coming' {
-  return input.cash >= input.needThrough ? 'ready' : 'coming';
-}
-
 /** A queued record as the stage reads it: its id and the shares still waiting. */
 type QueuedRecord = { id: bigint; unpaid: bigint };
 
