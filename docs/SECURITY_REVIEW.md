@@ -91,6 +91,7 @@ Sections are those of the [history log](history/security-review-2026-12.md). Tes
 | 19       | 2027-01-01 | Review of `7375be1` (factory v5)                                | R19-1, R19-2            | Fixed, [below](#review-19-january-2027)                                                              | `regressions/queue/LeaderPullPace.t.sol`, `regressions/stop/TokenLeftAtStop.t.sol`                                                                                                  |
 | 20       | 2027-01-01 | Re-review of the review-19 fixes, `724b6d0`; a campaign failure | R20-1, R20-2, R20-T     | R20-1 fixed; R20-2 accepted (owner, theoretical); R20-T was the invariant, [below](#review-20-january-2027)  | `regressions/queue/MoveUsdcBreaksRequest.t.sol`, `attack/PeakDecayAttack.t.sol`, `invariant/VaultInvariantRegressions.t.sol`                                                        |
 | 21       | 2027-01-02 | Re-review of the review-20 fix, `fbe70b8`                       | R21-1, R21-2            | Fixed by one rule: while the queue is owed the key only reduces, [below](#review-21-january-2027)   | `regressions/queue/QueueOwedOnlyReduces.t.sol`                                                                                                                                      |
+| 22       | 2027-01-02 | Re-review of the review-21 rule, `a74c3b6` | R22-1 (Low) | R22-1 accepted: one block without openings per withdrawal that outruns the HyperEVM cash, the cost of the rule | `attack/QueueOwedGriefBound.t.sol` |
 
 ## Review 19 (January 2027)
 
@@ -214,3 +215,15 @@ Accepted residuals: H-3, a copy of the code deployed outside the factory still t
 users rely on the factory's list; M-3, a misbehaving dex deployer can cost what the vault holds on that dex; M-4, before
 a stop nothing can reduce a strict vault's position while its mark is further from the oracle than the band; M-12, a
 deposit just in front of a large one takes its pro-rata share of that one's entry fee.
+
+
+## Review 22, January 2027
+
+An independent pass over the review-21 rule (`a74c3b6`): nothing High, Medium or Critical. No action is left that,
+earlier in a block, lowers the spot or perp USDC the queue's request was sized on: reduce-only orders only free
+margin, every allowlisted spot pair is quoted in USDC, deposits ask the same amount the queue would, and a resting
+order's margin is already out of the block-start balances.
+
+| Id    | Severity | Finding | Status | Test |
+| ----- | -------- | ------- | ------ | ---- |
+| R22-1 | Low      | A holder who withdraws more than the HyperEVM cash makes openings and USDC moves revert `QueueOwed` for that block, however much USDC is free on HyperCore; the request lands a block later and the leader trades again. Each block costs the griefer a withdrawal's close fee, gas and shares not yet queued. | Accepted by the owner (2 January 2027): the rule's documented cost, one block per withdrawal. | `attack/QueueOwedGriefBound.t.sol` (`test_accepted_R22_1_*`) |
