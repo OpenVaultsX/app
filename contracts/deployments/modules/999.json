@@ -1,15 +1,15 @@
 {
   "chainId": 999,
   "libraries": {
-    "CoreOrders": "0x9DaD2C3a46573FF78E7143c770D09FeaF82765db",
-    "CoreRecovery": "0xe128c64620f8d90a1977DE55743501f97BBD0376",
-    "CoreValuation": "0x02B2F36e6C12DA627A9c591b3ad6e1d5dc300001",
-    "VaultMath": "0x40371522D1DC3c97efb40573419d28A88cDfEcfB"
+    "CoreOrders": "0x953D631B1B237c471dcBc974aE51A8AA342793e9",
+    "CoreRecovery": "0x25efD2C0a799F4cEdfc4c38778f7D4876A99E1bd",
+    "CoreValuation": "0xA75E1B2f4dff98a6ec81353B86BE9eC266f10e3A",
+    "VaultMath": "0xa650Bf4998176609a815689dcf31d0B6d1Ab903E"
   },
   "modules": {
-    "openVaultOps": "0x48d8A44B2eE3323d4a1e4885cCfE1B06F81f94e8",
-    "openVaultQueue": "0x6500437c9AECe800fFcB7c3Bd18EeB354AcB0455",
-    "openVaultStop": "0xe8F5Da405A268d985139e2Ab564Fb20Bb927DfC2",
-    "openVaultHolders": "0x10EbEFcd37aEa046f272487B1350178d064762AE"
+    "openVaultOps": "0x437B190F3a900695b64F3D2B90e6F5158b0B5cFc",
+    "openVaultQueue": "0xcaC3a1802bE8d469a26164322b24BA26418EA748",
+    "openVaultStop": "0x474a945C307E9B27Fcf5B67fC7AF072c842b15A0",
+    "openVaultHolders": "0x22a1b2c2B3758A9a4068C894e85cFD4e98134d36"
   }
 }

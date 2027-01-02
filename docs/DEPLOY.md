@@ -11,7 +11,7 @@ The first mainnet deploy, the testnet flow and the earlier factories' runbooks a
 
 ## What is new and what is reused
 
-The live platform (since 1 January 2027, block 55469606; all addresses in the README and
+The live platform (since 2 January 2027, block 55539857; all addresses in the README and
 [`contracts/deployments/999.json`](../contracts/deployments/999.json)) keeps these four contracts:
 
 | Contract             | Address                                      | Env variable       |

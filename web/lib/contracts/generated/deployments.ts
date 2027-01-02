@@ -14,13 +14,19 @@ export const deployments: Record<number, Deployment> = {
   "999": {
     "accountFactory": "0x0a95e14C8Ef7B5b22d88F94499Bea6C51F5E6284",
     "chainId": 999,
-    "factory": "0x5bfB93D7A365C3C69817bDD17BE488df439F1Dc5",
+    "factory": "0xcCf7Cd82b8A47ed9ECB70Ad44B282B1985D8d502",
     "feeRouter": "0x538e520f4f4c73309c2940c097f98335736dc607",
-    "implementation": "0x9d0d5C938bFbE874a0e66fEa5b6BA1ae3f98AE0f",
+    "implementation": "0xD3FbE60AabC43A874b5d3Fc8fE1b63C395c27AFC",
     "profileRegistry": "0xc52A9273ADb81051019d9416647D665bf284c0b1",
     "referralRouter": "0xee17b3C005d02c1D0257BE80794BCed68f93e163",
-    "startBlock": 55469606,
+    "startBlock": 55539857,
     "previous": [
+      {
+        "factory": "0x5bfB93D7A365C3C69817bDD17BE488df439F1Dc5",
+        "startBlock": 55469606,
+        "implementation": "0x9d0d5C938bFbE874a0e66fEa5b6BA1ae3f98AE0f",
+        "feeRouter": "0x538e520f4f4c73309c2940c097f98335736dc607"
+      },
       {
         "factory": "0x42504c975C205Ce1846a9f86F684e1C6A7dbAdaD",
         "startBlock": 55384611,
