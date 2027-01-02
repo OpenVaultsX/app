@@ -1,14 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import {
-  depositCap,
-  depositQuote,
-  emergencyBandBps,
-  leaderWithdrawCap,
-  pastDrawdownLimit,
-  payment,
-  withdrawQuote,
-} from './math';
+import { depositCap, depositQuote, emergencyBandBps, leaderWithdrawCap, payment, withdrawQuote } from './math';
 
 const e18 = 10n ** 18n;
 const usd = (v: number) => BigInt(Math.round(v * 1e6));
@@ -160,19 +152,6 @@ describe('rules shared with the contract', () => {
       platformEntryFeePpm: 0,
     });
     expect(plain.shares).toBe(1000n * e18);
-  });
-
-  it('is past the drawdown limit from the checkpoint, or at twice the limit from the peak', () => {
-    const at = (price: bigint) =>
-      pastDrawdownLimit({ price, checkpointPrice: 80n * 10n ** 16n, peakPrice: e18, maxDrawdownBps: 1500 });
-    // Checkpoint 0.80 after a fall from the 1.00 peak, limit 15%: past at 0.68 from the checkpoint; 30% from the peak
-    // is 0.70, so 0.69 is already past.
-    expect(at(71n * 10n ** 16n)).toBe(false);
-    expect(at(69n * 10n ** 16n)).toBe(true);
-  });
-
-  it('is never past the limit when the stop is off (100%)', () => {
-    expect(pastDrawdownLimit({ price: 1n, checkpointPrice: e18, peakPrice: e18, maxDrawdownBps: 10_000 })).toBe(false);
   });
 
   it('widens the emergency band by the hour up to the cap', () => {

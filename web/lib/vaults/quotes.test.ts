@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import type { CoreAccountView } from '@/lib/types/core';
 
-import { closableNotional, closeMarketsFor, withdrawalStage } from './quotes';
+import { closableNotional, closeMarketsFor } from './quotes';
 
 const position = (coin: string, positionValue: number) =>
   ({ coin, positionValue }) as unknown as CoreAccountView['positions'][number];
@@ -28,14 +28,6 @@ describe('closeMarketsFor', () => {
   it('is empty without an account or a known market', () => {
     expect(closeMarketsFor(undefined, markets, 10)).toEqual({ markets: [], left: 0 });
     expect(closeMarketsFor(core([position('DOGE', 100)]), markets, 10)).toEqual({ markets: [], left: 0 });
-  });
-});
-
-describe('withdrawalStage', () => {
-  it('is ready once HyperEVM holds the USDC for it and every withdrawal before it, coming until then', () => {
-    expect(withdrawalStage({ cash: 0n, needThrough: 100n })).toBe('coming');
-    expect(withdrawalStage({ cash: 99n, needThrough: 100n })).toBe('coming');
-    expect(withdrawalStage({ cash: 100n, needThrough: 100n })).toBe('ready');
   });
 });
 

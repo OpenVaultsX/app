@@ -38,5 +38,3 @@ export const FACES: Record<CardFont, Face> = {
   mono: { family: 'DM Mono', weight: 400, file: 'DMMono-Regular', cssVar: '--font-mono', fallback: 'monospace' },
   monoBold: { family: 'DM Mono', weight: 500, file: 'DMMono-Medium', cssVar: '--font-mono', fallback: 'monospace' },
 };
-
-export const CARD_FONTS = Object.keys(FACES) as CardFont[];
