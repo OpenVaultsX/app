@@ -3874,6 +3874,7 @@
         "inHype": "{amount} HYPE",
         "total": "over {duration}",
         "perYear": "a year",
+        "split": "{depositors} from the depositors you bring, {leaders} from the leaders.",
         "chartStart": "Day 1",
         "chartEnd": "Binding ends, {duration}",
         "performanceHow": "{share} × {platform} × {fee} fee on {profit} profit",

@@ -133,7 +133,13 @@ const EarningsCalculator: React.FC<Props> = ({ terms }) => {
           {formatWholeUsd(earnings.total)}
           <span>{yearly ? t('calc.perYear') : t('calc.total', { duration })}</span>
         </p>
-        <p>{t('calc.totalNote')}</p>
+        <p>
+          {t('calc.split', {
+            depositors: formatWholeUsd(earnings.byKind.performance + earnings.byKind.entry),
+            leaders: formatWholeUsd(earnings.byKind.trading + earnings.byKind.creation),
+          })}{' '}
+          {t('calc.totalNote')}
+        </p>
       </div>
 
       <div className={styles.inputs}>

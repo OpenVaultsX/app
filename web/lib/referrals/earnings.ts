@@ -160,7 +160,7 @@ export const EXAMPLE_CASE: Omit<ReferralCase, 'hypeUsd'> = {
   depositUsd: 2_000,
   returnPct: 40,
   performanceFeePct: 20,
-  leaders: 50,
-  monthlyVolumeUsd: 20_000_000,
+  leaders: 10,
+  monthlyVolumeUsd: 2_000_000,
   leaderSharePct: 20,
 };

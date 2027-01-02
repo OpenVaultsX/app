@@ -26,20 +26,20 @@ describe('depositorsOf', () => {
 });
 
 describe('the starting example with the mainnet terms', () => {
-  it('gives about $3,000 of performance fee and $60,000 of trading fee over the 365-day binding', () => {
+  it('gives about $3,000 of performance fee and $1,200 of trading fee over the 365-day binding', () => {
     const e = referralEarnings(TERMS, { ...EXAMPLE_CASE, hypeUsd: 30 });
     // 300,000 followers × 0.5% = 1,500 depositors × $2,000 = $3,000,000 at 40%: $1,200,000 profit; 20% fee
     // $240,000; the platform's 5% $12,000; the referrer's 25% $3,000.
     expect(e.depositors).toBe(1_500);
     expect(e.steps.profit).toBeCloseTo(1_200_000, 6);
     expect(e.byKind.performance).toBeCloseTo(3_000, 6);
-    // 50 leaders × $20,000,000 × 0.01% × 20% own part = $400 a month each; 25% of it over 12 months: $60,000.
-    expect(e.steps.monthlyTradeFee).toBeCloseTo(400, 9);
-    expect(e.byKind.trading).toBeCloseTo(60_000, 6);
-    // 50 × 0.0015 HYPE × 25% = 0.01875 HYPE; no entry fee in the 30-day holiday.
-    expect(e.creationHype).toBeCloseTo(0.01875, 12);
+    // 10 leaders × $2,000,000 × 0.01% × 20% own part = $40 a month each; 25% of it over 12 months: $1,200.
+    expect(e.steps.monthlyTradeFee).toBeCloseTo(40, 9);
+    expect(e.byKind.trading).toBeCloseTo(1_200, 6);
+    // 10 × 0.0015 HYPE × 25% = 0.00375 HYPE; no entry fee in the 30-day holiday.
+    expect(e.creationHype).toBeCloseTo(0.00375, 12);
     expect(e.byKind.entry).toBe(0);
-    expect(e.total).toBeCloseTo(63_000 + 0.01875 * 30, 6);
+    expect(e.total).toBeCloseTo(4_200 + 0.00375 * 30, 6);
   });
 });
 
@@ -63,9 +63,9 @@ describe('referralEarnings', () => {
 
   it('counts the trading fee on the leader’s share of each month’s orders, every month of the binding', () => {
     const e = referralEarnings(TERMS, { ...EXAMPLE_CASE, hypeUsd: 30 });
-    // $20,000,000 × 0.01% × 20% leader share = $400 a month; 25% of it over 12 months (365 days), 50 leaders.
-    expect(e.steps.monthlyTradeFee).toBeCloseTo(400, 9);
-    expect(e.byKind.trading).toBeCloseTo(50 * 400 * 0.25 * 12, 6);
+    // $2,000,000 × 0.01% × 20% leader share = $40 a month; 25% of it over 12 months (365 days), 10 leaders.
+    expect(e.steps.monthlyTradeFee).toBeCloseTo(40, 9);
+    expect(e.byKind.trading).toBeCloseTo(10 * 40 * 0.25 * 12, 6);
     expect(MONTH_SECONDS * 12).toBe(365 * 86_400);
   });
 
