@@ -152,7 +152,7 @@ export function earnedBy(earnings: ReferralEarnings, month: number): Record<FeeK
 }
 
 /** The example the calculator starts from: an account with 300,000 followers, 0.5% of whom deposit $2,000 each
- *  (1,500 depositors), and 50 leaders whose vaults each place $20,000,000 of market orders a month. An example to
+ *  (1,500 depositors), and 10 leaders whose vaults each place $2,000,000 of market orders a month. An example to
  *  change, not a forecast: the page labels it so. */
 export const EXAMPLE_CASE: Omit<ReferralCase, 'hypeUsd'> = {
   followers: 300_000,
