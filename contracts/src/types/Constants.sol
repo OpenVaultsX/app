@@ -31,6 +31,14 @@ uint256 constant MIN_ORDER_USD = 10e6;
 uint256 constant EMERGENCY_STEP_DELAY = 1 minutes;
 /// @dev After a stop, an untracked spot token is sold this share at a time (`sellUntrackedSpot`).
 uint256 constant UNTRACKED_STEP_BPS = 2500;
+/// @dev How far the highest spot price seen for a token (`sellUntrackedSpot`'s floor) falls at each of its sales when
+///      the price now is lower (bps): a book pushed down for a moment sells at most this much lower, and a real fall, or
+///      a peak pumped for a block, no longer keeps the sales above the book for good (review 19, R19-2).
+uint256 constant UNTRACKED_PEAK_DECAY_BPS = 100;
+/// @dev After a stop, the first distribution round waits at most this long for the tracked spot tokens to be sold:
+///      then it shares the USDC with tokens left, whose sales are paid in later rounds (review 19, R19-2). Perps and
+///      HyperCore vaults are still waited for.
+uint256 constant TOKEN_SALE_WAIT = 7 days;
 
 /// @dev Strict mode: a `maxExposureBps` of this (50x) means no exposure cap; nothing higher is accepted.
 uint32 constant NO_EXPOSURE_CAP_BPS = 500_000;

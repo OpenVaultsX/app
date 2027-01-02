@@ -205,13 +205,13 @@ contract OpenVaultQueue is OpenVaultBase {
     ///      module already holds the bridge code `_requestFunds` uses.)
     /// @param usd Amount in perp USD units (6 decimals).
     function withdrawFromCore(uint64 usd) external nonReentrant whenActivated {
-        if (msg.sender != leader) {
-            if (!emergency) revert NotLeader();
-            // Each transfer costs the vault HYPE on HyperCore: outsiders share the funds-request pace.
-            uint256 readyAt = lastFundsRequestAt + FUNDS_REQUEST_DELAY;
-            if (lastFundsRequestAt != 0 && block.timestamp < readyAt) revert NotReady(readyAt);
-            lastFundsRequestAt = uint64(block.timestamp);
-        }
+        if (msg.sender != leader && !emergency) revert NotLeader();
+        // Each transfer costs the vault HYPE on HyperCore, and one in a block keeps the queue's own funds request out
+        // of that block (`lastFundsRequestBlock`): the leader shares the pace too, so a pull first in every block
+        // cannot starve the queue (R19-1); a 1 s small block (knowledge W9) leaves the queue nine blocks in ten.
+        uint256 readyAt = lastFundsRequestAt + FUNDS_REQUEST_DELAY;
+        if (lastFundsRequestAt != 0 && block.timestamp < readyAt) revert NotReady(readyAt);
+        lastFundsRequestAt = uint64(block.timestamp);
         if (usd == 0) revert ZeroAmount();
         // No USDC leaves while a deposit is on its way in: HyperCore's value would fall under it and count it twice.
         if (_settle()) revert NotReady(pendingToCoreUntil);
@@ -222,6 +222,8 @@ contract OpenVaultQueue is OpenVaultBase {
     /// @dev See OpenVault.moveUsdc. (Here, not in OpenVaultOps, for the contract size limit.)
     function moveUsdc(uint64 usd, bool toPerp) external notEmergency whenActivated {
         _onlyTrader();
+        // Either way, none while the queue is owed (R20-1): a move ahead of its funds request fails it.
+        _requireQueuePaid();
         CoreWriterLib.transferUsdClass(usd, toPerp);
     }
 }

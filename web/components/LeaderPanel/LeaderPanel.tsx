@@ -4,6 +4,7 @@ import React from 'react';
 import { useTranslations } from 'next-intl';
 import type { Address } from 'viem';
 
+import { useQueueOwed } from '@/lib/hooks/useQueueOwed';
 import type { VaultContract } from '@/lib/vaults/contract';
 import { TradingMode } from '@/lib/types/vault';
 import { formatUsd, formatUsdValue } from '@/lib/utils/format';
@@ -28,6 +29,7 @@ type Props = { vault: Address; details: VaultContract };
 const LeaderPanel: React.FC<Props> = ({ vault, details }) => {
   const t = useTranslations('LeaderPanel');
   const vm = useLeaderPanel({ vault, details });
+  const queueOwed = useQueueOwed(vault, !details.state.emergency);
   const { state } = details;
 
   return (
@@ -122,6 +124,7 @@ const LeaderPanel: React.FC<Props> = ({ vault, details }) => {
             {t('spotNote')}
             {vm.spotUsdc !== undefined ? ` ${t('spotNow', { amount: formatUsdValue(vm.spotUsdc) })}` : null}
           </p>
+          {queueOwed ? <p className={styles.note}>{t('queueOwed')}</p> : null}
           <div className={styles.inline}>
             <Input
               id="leader-spot"

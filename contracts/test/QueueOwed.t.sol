@@ -14,7 +14,8 @@ import {VaultTestBase} from "./utils/VaultTestBase.sol";
 
 /// @notice MA-4: a leaver's closes free their USDC on HyperCore a block after the withdraw call asked for
 ///         what was free then; until a call pulls the rest, the free margin is the queue's. A strict vault's opening
-///         order is refused while it would use it (`QueueOwed`), whichever call resolves the withdrawal (processing,
+///         order is refused while the queue is owed (`QueueOwed`, review 21: `queueNeed` beyond the USDC on HyperEVM,
+///         whatever margin is free), whichever call resolves the withdrawal (processing,
 ///         a deposit, another leaver's withdrawal): each of those asks HyperCore for the queue's USDC, and an order in
 ///         the same block runs after that request. Closing orders are never refused for it. (An API vault's key
 ///         trades on HyperCore directly: there the first call after the closes land pulls the USDC, and a key that
@@ -89,21 +90,15 @@ contract QueueOwedTest is VaultTestBase {
         // The round freed what the queue was short of, less the fill's fee (0.045%); the next round takes the rest.
         assertGe(_coreFree(), missing - missing / 1000, "the round freed what she is owed, less the fill's fee");
         missing = Math.min(missing, _coreFree());
-        // The leader opens, order after order at the cap (each 50% of the stayers' NAV, a block apart): the orders go
-        // through while the free margin covers the queue and their own margin, then QueueOwed, never past it.
-        bool refused;
-        for (uint256 i = 0; i < 40 && !refused; i++) {
-            uint64 size = uint64(uint256(vault.netAssets()) * 4900 / 10_000 * 1e8 / 25e6);
-            vm.prank(leader);
-            try vault.placeOrder(OTHER, true, PX, size, false, 3, 0) {
-                _nextBlocks(1);
-                assertGe(_coreFree(), missing, "an opening order used the queue's USDC");
-            } catch (bytes memory err) {
-                assertEq(bytes4(err), IOpenVault.QueueOwed.selector, "refused for the queue, not another reason");
-                refused = true;
-            }
-        }
-        assertTrue(refused, "the gate closed before the free margin fell under the queue's need");
+        // The leader opens at the cap (50% of the stayers' NAV), then 1 OTHER (25 USD): both are
+        // refused while the queue is owed, though the free margin covers the queue and far more.
+        uint64 size = uint64(uint256(vault.netAssets()) * 4900 / 10_000 * 1e8 / 25e6);
+        vm.startPrank(leader);
+        vm.expectPartialRevert(IOpenVault.QueueOwed.selector);
+        vault.placeOrder(OTHER, true, PX, size, false, 3, 0);
+        vm.expectPartialRevert(IOpenVault.QueueOwed.selector);
+        vault.placeOrder(OTHER, true, PX, 1e8, false, 3, 0);
+        vm.stopPrank();
         assertGe(_coreFree(), missing, "the queue's USDC is still free on HyperCore");
         // A reduce-only order goes through, on any market (review 12: the leader is never refused).
         vm.prank(leader);

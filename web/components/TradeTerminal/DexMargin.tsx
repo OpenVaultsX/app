@@ -5,6 +5,7 @@ import type { ExchangeClient } from '@nktkas/hyperliquid';
 import { useTranslations } from 'next-intl';
 import type { Address } from 'viem';
 
+import { useQueueOwed } from '@/lib/hooks/useQueueOwed';
 import type { TraderKey } from '@/lib/hooks/useTraderKey';
 import type { Market } from '@/lib/types/market';
 import { formatUsdValue } from '@/lib/utils/format';
@@ -44,6 +45,7 @@ const DexMargin: React.FC<Props> = ({ vault, market, strict, canMove, traderKey,
   const t = useTranslations('DexMargin');
   const vm = useDexMargin({ vault, market, strict, canMove, traderKey, exchange, onMoved });
   const { label, busy } = vm;
+  const queueOwed = useQueueOwed(vault, strict && canMove);
 
   return (
     <div className={styles.dexMargin}>
@@ -86,6 +88,7 @@ const DexMargin: React.FC<Props> = ({ vault, market, strict, canMove, traderKey,
               </button>
             </div>
             <p className={styles.dexHint}>{t('hint')}</p>
+            {queueOwed ? <p className={styles.dexError}>{t('queueOwed')}</p> : null}
           </>
         ) : null
       ) : null}

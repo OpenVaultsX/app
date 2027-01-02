@@ -1061,14 +1061,6 @@ contract VaultHandler is Test {
         if (own * BPS < out * vault.minLeaderShareBps() * (1e6 - 1) / 1e6) leaderShareBroken = true;
     }
 
-    function leaderCounted() public view returns (uint256) {
-        return vault.balanceOf(leader);
-    }
-
-    function _sharesCounted() public view returns (uint256) {
-        return vault.totalSupply();
-    }
-
     /// @dev After a settlement the price for the holders who stayed does not fall beyond rounding, and rises by no
     ///      more than `maxGain` (USDC the newcomers or leavers left in the vault).
     function _checkEntryExit(uint256 before, uint256 supplyBefore, uint256 maxGain) internal {

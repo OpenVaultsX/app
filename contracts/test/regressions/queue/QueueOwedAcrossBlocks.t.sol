@@ -23,7 +23,9 @@ import {VaultTestBase} from "../../utils/VaultTestBase.sol";
 ///         is owed. Here orders land ORDER_DELAY = 3 blocks late (`LateCoreWriter.setActionDelay`); the window is the
 ///         blocks between the leaver's closes landing (margin freed) and the `processWithdrawal` that asks for it.
 ///         Needs: HyperCore shows a fill at least two blocks after the order's block. The stock simulator shows it in
-///         the next block, where the gate holds.
+///         the next block, where the gate holds. Review 21 replaced the margin gate with one rule: while the queue is
+///         owed (`queueNeed > _cash()`) no opening order goes at all, whatever headroom the free USDC leaves, so the
+///         orders' landing no longer matters.
 contract QueueOwedAcrossBlocksRegressionTest is VaultTestBase {
     /// @dev Seconds (one block each on the simulator) a limit order lands after its block.
     uint256 internal constant ORDER_DELAY = 3;
@@ -81,15 +83,16 @@ contract QueueOwedAcrossBlocksRegressionTest is VaultTestBase {
             .call(abi.encodeCall(OpenVault.placeOrder, (OTHER_PERP, true, PX, sz, false, uint8(3), uint128(0))));
     }
 
-    /// FIXED (review 12): the gate adds up the credit window's opening margins until the positions show them: the
-    /// orders of the next blocks are refused while the first has not landed, and Bob is paid.
-    function test_fixed_R12_5_openingsAcrossBlocks_refusedUntilTheyLand_leaverPaid() public {
+    /// FIXED (review 12; review 21's rule): the first opening order is refused while the queue is owed, though it
+    /// fits the headroom, and so is every later one until the queue's USDC is on HyperEVM; Bob is paid.
+    function test_fixed_R12_5_openingsRefusedWhileTheQueueIsOwed_evenWithinTheHeadroom_leaverPaid() public {
         vm.prank(bob);
         uint256 id = vault.withdraw(18_000e18, 0, new uint32[](0));
         _nextBlocks(ORDER_DELAY);
         assertLt(uint64(_szi(vault, HYPE_PERP)), 150_000, "his close landed: margin freed");
         // The round freed what the queue was short of and no more: the headroom for the leader comes from the
         // leader's own reduce-only sale of 40 HYPE (500 USD of margin at 2x), which lands ORDER_DELAY blocks later.
+        // Reduce-only orders go while the queue is owed.
         vm.prank(leader);
         vault.placeOrder(HYPE_PERP, false, PX, 40e8, true, 3, 0);
         _nextBlocks(ORDER_DELAY + 1);
@@ -97,23 +100,17 @@ contract QueueOwedAcrossBlocksRegressionTest is VaultTestBase {
         uint256 free = _free();
         uint256 room = free > missing ? free - missing : 0;
         assertGt(room, 300e6);
-        // An order within the order cap whose margin (2x) takes most of the headroom: a second one does not fit.
+        // An order within the order cap whose margin (2x) takes most of the headroom: refused all the same.
         uint256 cap = uint256(vault.netAssets()) * vault.maxOrderNotionalBps() / 10_000;
         uint256 notional = Math.min(room * 18 / 10, cap * 9 / 10);
         uint64 sz = uint64(notional * 1e8 / 25e6 / 1e6 * 1e6);
-        (bool ok1,) = _open(sz);
-        assertTrue(ok1, "within the headroom");
-        (bool ok2, bytes memory err2) = _open(sz);
-        assertFalse(ok2, "the second is refused in the same block");
-        assertEq(bytes4(err2), IOpenVault.QueueOwed.selector);
-        _nextBlocks(1);
-        assertEq(_szi(vault, OTHER_PERP), 0, "nothing landed yet");
-        (bool ok2b, bytes memory err2b) = _open(sz);
-        assertFalse(ok2b, "refused a block later: the first order's margin is still on its way");
-        assertEq(bytes4(err2b), IOpenVault.QueueOwed.selector);
-        _nextBlocks(1);
-        (bool ok3,) = _open(sz);
-        assertFalse(ok3, "and again");
+        for (uint256 i = 0; i < 3; i++) {
+            (bool ok, bytes memory err) = _open(sz);
+            assertFalse(ok, "refused while the queue is owed, within the headroom");
+            assertEq(bytes4(err), IOpenVault.QueueOwed.selector);
+            _nextBlocks(1);
+        }
+        assertEq(_szi(vault, OTHER_PERP), 0, "nothing opened");
         _nextBlocks(ORDER_DELAY + _creditBlocks());
         assertGe(_free() + 1, missing, "the queue's USDC is still free on HyperCore");
         assertTrue(_processUntilPaid(vault, id, new uint32[](0), 10), "Bob is paid");

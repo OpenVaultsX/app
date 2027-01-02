@@ -114,6 +114,8 @@ contract ConstantsTest is VaultTestBase {
         j = _put("Constants", "MIN_ORDER_USD", Constants.MIN_ORDER_USD);
         j = _put("Constants", "EMERGENCY_STEP_DELAY", Constants.EMERGENCY_STEP_DELAY);
         j = _put("Constants", "UNTRACKED_STEP_BPS", Constants.UNTRACKED_STEP_BPS);
+        j = _put("Constants", "UNTRACKED_PEAK_DECAY_BPS", Constants.UNTRACKED_PEAK_DECAY_BPS);
+        j = _put("Constants", "TOKEN_SALE_WAIT", Constants.TOKEN_SALE_WAIT);
         j = _put("Constants", "NO_EXPOSURE_CAP_BPS", Constants.NO_EXPOSURE_CAP_BPS);
         j = _put("Constants", "PRICE_SCALE", Constants.PRICE_SCALE);
         j = _put("Constants", "INITIAL_PRICE", Constants.INITIAL_PRICE);

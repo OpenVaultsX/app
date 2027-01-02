@@ -9,7 +9,7 @@ Orders the vault sends to HyperCore by itself: closing a fraction of positions (
 
 External library: runs via DELEGATECALL, so CoreWriter actions are sent from the vault's address.
 
-Source: `src/libraries/CoreOrders.sol:29`
+Source: `src/libraries/CoreOrders.sol:30`
 
 ## Functions
 

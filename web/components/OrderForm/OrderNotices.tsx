@@ -5,6 +5,7 @@ import { useTranslations } from 'next-intl';
 import type { Address } from 'viem';
 
 import KeyHere from '@/components/KeyHere/KeyHere';
+import { useQueueOwed } from '@/lib/hooks/useQueueOwed';
 import type { VaultContract } from '@/lib/vaults/contract';
 import { formatUsd, formatUsdValue } from '@/lib/utils/format';
 
@@ -52,6 +53,8 @@ const OrderNotices: React.FC<Props> = ({
   onDeploy,
 }) => {
   const t = useTranslations('OrderForm');
+  // Public vaults only: an API vault's key trades on Hyperliquid directly, outside the contract's rule.
+  const queueOwed = useQueueOwed(vault, strict && isLeader && !details.state.emergency);
 
   return (
     <>
@@ -78,6 +81,7 @@ const OrderNotices: React.FC<Props> = ({
         />
       ) : null}
       {strict ? <p className={styles.note}>{t('strictNote')}</p> : null}
+      {queueOwed ? <p className={styles.warning}>{t('queueOwed')}</p> : null}
       {strictBlocked ? <p className={styles.warning}>{t('notAllowed')}</p> : null}
       {tooLarge && strictMax !== null ? (
         <p className={styles.warning}>

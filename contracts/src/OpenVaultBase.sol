@@ -75,7 +75,7 @@ abstract contract OpenVaultBase is IOpenVault, ERC20, Initializable, ReentrancyG
     uint256 public constant FRACTION_ONE = Constants.FRACTION_ONE;
     uint256 internal constant ROUND_BUFFER_BPS = Constants.ROUND_BUFFER_BPS;
     uint256 internal constant MIN_FUNDS_REQUEST_USD = Constants.MIN_FUNDS_REQUEST_USD;
-    /// @dev During a stop, anyone's `withdrawFromCore` may run at most this often.
+    /// @dev `withdrawFromCore` (the leader's, and anyone's during a stop) may run at most this often.
     uint256 public constant FUNDS_REQUEST_DELAY = 10 seconds;
     /// @dev How often the drawdown checkpoint price rolls forward.
     uint256 public constant DRAWDOWN_WINDOW = 1 days;
@@ -311,15 +311,8 @@ abstract contract OpenVaultBase is IOpenVault, ERC20, Initializable, ReentrancyG
     uint16 public referralPerfShareBps;
     uint64 public leaderReferrerUntil;
     uint16 public referralTradeShareBps;
-    /// @dev What the last funds request asked HyperCore for (USDC, 6 decimals); the order gate reads it with
-    ///      `lastFundsRequestBlock`.
+    /// @dev What the last funds request asked HyperCore for (USDC, 6 decimals), in `lastFundsRequestBlock`.
     uint256 public lastFundsRequestAmount;
-    /// @dev Strict mode: the margin the opening orders since `openMarginBlock` take together (`openMarginInBlock`, a
-    ///      credit window at most) and the free USDC the first of them read (`openMarginBase`): the order gate counts
-    ///      what has not shown in the positions yet.
-    uint256 public openMarginInBlock;
-    uint64 public openMarginBlock;
-    uint256 public openMarginBase;
 
     // The checks live in functions so each modifier use costs a jump, not a copy (the contract is near 24 KB).
     modifier onlyLeader() {
@@ -344,6 +337,17 @@ abstract contract OpenVaultBase is IOpenVault, ERC20, Initializable, ReentrancyG
     /// @dev The leader, or the strict-mode trading key while it is valid.
     function _onlyTrader() internal view {
         if (msg.sender != leader && (msg.sender != trader || block.timestamp >= traderExpiry)) revert NotLeader();
+    }
+
+    /// @dev The rule while the withdrawal queue is owed (`queueNeed` beyond the USDC on HyperEVM): the trading key (and
+    ///      the leader) may only reduce. A funds request sizes its two actions (perp to spot, then spot to HyperEVM) on
+    ///      the block-start balances (P2), so any action earlier in its block that lowers spot or perp USDC fails it
+    ///      silently (W6) while the block's one request is spent, and the key can undo the action after it (R20-1,
+    ///      R21-1, R21-2). Every entry point that can lower them calls this: `moveUsdc`, `moveDexUsdc` and an opening
+    ///      `placeOrder`; reduce-only perp orders, spot sells and cancels never do.
+    function _requireQueuePaid() internal view {
+        uint256 cash = _cash();
+        if (queueNeed > cash) revert QueueOwed(queueNeed - cash);
     }
 
     function _notEmergency() internal view {

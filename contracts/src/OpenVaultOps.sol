@@ -113,7 +113,9 @@ contract OpenVaultOps is OpenVaultBase {
         else _settleAt(r.core);
         VaultMath.Assets memory a = _assetsOf(r);
         (uint256 notional, uint256 maxNotional) = _checkOrder(asset, perp, limitPx, sz, reduceOnly, tif, a);
-        if (opening) _requireQueueCovered(asset, perp, notional, a);
+        // While the queue is owed only closing orders go (R21-2): a spot buy pays from spot and a perp opening takes
+        // margin, either ahead of the queue's funds request in its block would fail it.
+        if (opening) _requireQueuePaid();
         // A client id is used once: a cancel by it can never reach another order than the one it was given to.
         if (cloid != 0) {
             if (cloidPlaced[cloid].blockNumber != 0) revert CloidRequired();
@@ -125,21 +127,6 @@ contract OpenVaultOps is OpenVaultBase {
         emit OrderPlaced(asset, isBuy, limitPx, sz, reduceOnly, cloid);
         // The platform's trading fee on a market order, paid by the leader in their own shares (`_chargeTradeFee`).
         _chargeTradeFee(asset, uint256(sz) * limitPx / 1e10, tif, perp ? reduceOnly : !isBuy, maxNotional, a);
-    }
-
-    /// @dev An opening order never uses margin the queue needs: what the queued shares are worth at this call's exit
-    ///      price beyond the USDC on HyperEVM must stay free on HyperCore after this order's margin and that of the
-    ///      credit window's earlier opening orders (`CoreValuation.requireQueueCovered`). Closing orders pass.
-    function _requireQueueCovered(uint32 asset, bool perp, uint256 notional, VaultMath.Assets memory a) internal {
-        if (lockedShares == 0) return;
-        uint256 need = _need(VaultMath.price(VaultMath.exitValue(a), a.supply));
-        uint256 cash = _cash();
-        if (need <= cash) return;
-        if (block.number > openMarginBlock + _creditBlocks()) (openMarginInBlock, openMarginBase) = (0, 0);
-        (uint256 margin, uint256 free) =
-            CoreValuation.requireQueueCovered(asset, perp, notional, need - cash, openMarginInBlock, openMarginBase);
-        if (openMarginInBlock == 0) (openMarginBase, openMarginBlock) = (free, uint64(block.number));
-        openMarginInBlock += margin;
     }
 
     /// @dev `placeOrder`'s trading fee (see OpenVault.placeOrder): charged on at most `maxNotional` of `notional` (6
@@ -298,6 +285,9 @@ contract OpenVaultOps is OpenVaultBase {
         // Only a HIP-3 dex one of the vault's markets is on (listed at creation, so the platform allowed it).
         if (dex == 0 || !_listedDex[dex]) revert MarketNotAllowed(dex);
         if (usd == 0) revert ZeroAmount();
+        // Either way, none while the queue is owed (R21-1): main perp USDC parked on the dex ahead of the queue's funds
+        // request in its block fails it, and a move back lowers the dex the request sweeps.
+        _requireQueuePaid();
         // USDC on the dex counts in the NAV from the move on; the dex is not pruned while a move may still land.
         if (toDex) _trackPerpDex(dex);
         _dexMovedBlock[dex] = uint64(block.number);

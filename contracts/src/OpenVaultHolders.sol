@@ -9,6 +9,7 @@ import {Math} from "@openzeppelin/contracts/utils/math/Math.sol";
 import {IReferralRouter} from "./interfaces/IReferralRouter.sol";
 import {CoreValuation} from "./libraries/CoreValuation.sol";
 import {VaultMath} from "./libraries/VaultMath.sol";
+import {TOKEN_SALE_WAIT} from "./types/Constants.sol";
 import {FeeKind, Reading, Side} from "./types/VaultTypes.sol";
 
 import {OpenVaultBase} from "./OpenVaultBase.sol";
@@ -202,11 +203,15 @@ contract OpenVaultHolders is OpenVaultBase {
     }
 
     /// @dev Starts a distribution round when the last one has gone through every holder: the USDC on HyperEVM that
-    ///      nobody is owed, shared over all shares. The first waits until nothing above dust is left to close; what is
-    ///      freed or arrives later is paid in a later round. Returns whether a round started.
+    ///      nobody is owed, shared over all shares. The first waits until nothing above dust is left to close (tracked
+    ///      tokens only until TOKEN_SALE_WAIT after the stop: a token no order can sell does not lock the USDC, R19-2);
+    ///      what is freed or arrives later is paid in a later round. Returns whether a round started.
     function _newRound() internal returns (bool) {
         bool first = paidPerShare == 0;
-        if (first && !CoreValuation.onlyDust(_perpDexes, _trackedSpots, _coreVaults, DUST_USD)) revert PositionsOpen();
+        bool spots = block.timestamp < emergencyAt + TOKEN_SALE_WAIT;
+        if (first && !CoreValuation.onlyDust(_perpDexes, _trackedSpots, _coreVaults, DUST_USD, spots)) {
+            revert PositionsOpen();
+        }
         uint256 idle = idleAssets();
         (uint256 add, uint256 setAside) = VaultMath.distributionRound(idle, totalSupply());
         if (add == 0 || (!first && idle < DUST_USD)) return false;

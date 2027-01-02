@@ -71,8 +71,8 @@ contract QueueOwedSameBlockRegressionTest is VaultTestBase {
     /// flags the block and the next order passes untested.
     /// FIXED (R11-2): the block's opening orders are counted together against one reading of the free USDC
     /// (`openMarginInBlock`), and a funds request of the block no longer skips the gate (what it asks back is the
-    /// queue's own, so it cancels out of the check). Twenty orders at the cap in one block stop at the queue's
-    /// margin; one unit asked back opens nothing.
+    /// queue's own, so it cancels out of the check). Review 21's rule refuses every opening order while the queue is
+    /// owed: the first of the block's orders is refused, and one unit asked back opens nothing.
     function test_fixed_R11_2_sameBlockOrdersStopAtTheQueuesMargin_oneUnitRequestOpensNothing() public {
         uint256 shares = vault.balanceOf(mallory);
         vm.prank(mallory);
@@ -95,7 +95,7 @@ contract QueueOwedSameBlockRegressionTest is VaultTestBase {
                 refused = true;
             }
         }
-        assertTrue(refused && sent < 20, "the block's orders together stop at the queue's margin");
+        assertTrue(refused && sent == 0, "no opening order while the queue is owed");
         emit log_named_uint("opening orders accepted in one block", sent);
 
         // (b) One unit asked back in the same block opens nothing.
