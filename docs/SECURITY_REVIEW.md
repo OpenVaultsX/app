@@ -41,9 +41,10 @@ rounds, Model A's fixed closing charge, swing pricing, the lesser-of rule and `M
   share the same amount per round, queued shares as any holder's. The first round waits for perps and HyperCore vaults
   to close, and for tracked tokens at most `TOKEN_SALE_WAIT` (7 days) after the stop (R19-2).
 - **Funds requests.** One per block (`lastFundsRequestBlock`); `withdrawFromCore`, the leader's included, at most once
-  per `FUNDS_REQUEST_DELAY` (10 s), so the queue's own request always finds a block (R19-1); `moveUsdc` is refused
-  (`QueueOwed`) while the queue needs USDC HyperEVM does not hold, so no move ahead of the request in its block can
-  fail it (R20-1).
+  per `FUNDS_REQUEST_DELAY` (10 s), so the queue's own request always finds a block (R19-1). While the queue needs
+  USDC HyperEVM does not hold (`queueNeed > _cash()`) the leader and the trading key may only reduce: opening orders,
+  `moveUsdc` and `moveDexUsdc` revert `QueueOwed`, so no action ahead of the request in its block can fail it (R20-1,
+  review 21).
 - **Draft public vaults.** A strict vault is created as a draft. Its leader adds markets with `listMarkets` and
   activates it with `start()`. Before that every pricing call reverts `NotStarted`; after it `listMarkets` reverts
   `AlreadyStarted`.
@@ -80,7 +81,7 @@ Sections are those of the [history log](history/security-review-2026-12.md). Tes
 | 9        | 2026-12-30 | PR #61 after the eighth pass                                    | R9-1–R9-4               | R9-1 fixed; R9-2–R9-4 were checks                                                                    | `Referrals.t.sol`                                                                                                                                                                   |
 | 10       | 2026-12-30 | Model A rewrite                                                 | Findings 1–21           | Model A superseded; its proofs of concept kept where the attack still applies                        | `regressions/queue/{LeaverPricing,AgentWithdrawGas}.t.sol`, `regressions/stop/{CoreVaultExit,DistributeFee}.t.sol`, `regressions/Misc.t.sol`                                        |
 | 11       | 2026-12-30 | Outside review, `f577285`                                       | R11-1–R11-5             | R11-1 to R11-3 fixed; R11-5 removed with fill reading                                                | `regressions/queue/{AgentQueuedList,InFlightGrief,QueueOwedSameBlock}.t.sol`, `attack/LeaverAttacks.t.sol`                                                                          |
-| 12       | 2026-12-30 | Outside review, `2078e6d`                                       | R12-1–R12-7             | R12-1 (the leader is never refused) and R12-5 (queue gate) kept; the rest removed with swing pricing | `regressions/queue/{AgentSmallSlice,QueueOwedAcrossBlocks}.t.sol`                                                                                                                   |
+| 12       | 2026-12-30 | Outside review, `2078e6d`                                       | R12-1–R12-7             | R12-1 (the leader is never refused) and R12-5 (queue gate, replaced by review 21's rule) kept; the rest removed with swing pricing | `regressions/queue/{AgentSmallSlice,QueueOwedAcrossBlocks}.t.sol`                                                                                                                   |
 | 13       | 2026-12-31 | Outside review                                                  | R13-1–R13-3             | Closed by removing fill attribution                                                                  | `regressions/queue/PaidWhenPaid.t.sol`                                                                                                                                              |
 | 14       | 2026-12-31 | Review of swing pricing, `303c107`                              | R14-1–R14-5             | R14-1, R14-5 fixed; R14-2 accepted (API vaults); R14-3 moot; R14-4 closed by pay at fulfilment       | `regressions/queue/{AgentRoundList,ClosingCostGap}.t.sol`                                                                                                                           |
 | 15       | 2026-12-31 | Review of the fixed-amount claim                                | R15-1–R15-3, A1         | Led to pay at fulfilment                                                                             | `regressions/queue/FallWhileQueued.t.sol`, `attack/LargeLeaverThinMarket.t.sol`                                                                                                     |
@@ -89,6 +90,7 @@ Sections are those of the [history log](history/security-review-2026-12.md). Tes
 | 18       | 2026-12-31 | Review of draft public vaults                                   | R18-1                   | Fixed in `00ea23c`                                                                                   | `attack/DraftAttacks.t.sol`, `regressions/markets/{DraftListWalk,TrackedSpotGas}.t.sol`, `DraftVault.t.sol`                                                                         |
 | 19       | 2027-01-01 | Review of `7375be1` (factory v5)                                | R19-1, R19-2            | Fixed, [below](#review-19-january-2027)                                                              | `regressions/queue/LeaderPullPace.t.sol`, `regressions/stop/TokenLeftAtStop.t.sol`                                                                                                  |
 | 20       | 2027-01-01 | Re-review of the review-19 fixes, `724b6d0`; a campaign failure | R20-1, R20-2, R20-T     | R20-1 fixed; R20-2 accepted (owner, theoretical); R20-T was the invariant, [below](#review-20-january-2027)  | `regressions/queue/MoveUsdcBreaksRequest.t.sol`, `attack/PeakDecayAttack.t.sol`, `invariant/VaultInvariantRegressions.t.sol`                                                        |
+| 21       | 2027-01-02 | Re-review of the review-20 fix, `fbe70b8`                       | R21-1, R21-2            | Fixed by one rule: while the queue is owed the key only reduces, [below](#review-21-january-2027)   | `regressions/queue/QueueOwedOnlyReduces.t.sol`                                                                                                                                      |
 
 ## Review 19 (January 2027)
 
@@ -131,6 +133,45 @@ queued shares, the leader's fee (on the holder's gain past their entry, across r
 sets aside never exceeds the idle USDC; the rest waits for the next) take no more than before; an outsider can hold the
 first round only by gifting the vault 10 USD of a tracked token a minute; perps and HyperCore vaults still hold it
 (`TokenLeftAtStop.test_R19_2_control_openPerpStillHoldsFirstRound`).
+
+## Review 21 (January 2027)
+
+R20-1 by two more doors, on commit `fbe70b8`. Both proofs of concept passed there (alice unpaid after 20 blocks while
+the keeper processed every block; no overdue stop a day and the grace later); both are now regressions that assert the
+fix, with a control each. Both need the key's transactions ahead of the user's in each block, as R20-1 did.
+
+| Id    | Severity | Finding                                                                                                                                                                                                                                                                                                                                                                   | Test                                           |
+| ----- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------- |
+| R21-1 | Medium   | `moveDexUsdc(dex, usd, toDex = true)` was not gated. Main perp USDC parked on a listed HIP-3 dex ahead of the queue's request left its perp-to-spot transfer short; it failed silently (W6), the spot send after it too, and `lastFundsRequestBlock` was set. The key moved the USDC back after the request in the same block, so at every block start `_overdue` saw it as payable. | `regressions/queue/QueueOwedOnlyReduces.t.sol` |
+| R21-2 | Medium   | An opening spot buy passed R12-5's gate (`CoreValuation.requireQueueCovered`), which counted spot free plus perp withdrawable against the queue's need plus the order, while a spot buy pays from spot alone and the request's spot send was sized on the block-start spot balance. The key sold the token back after the request.                                          | `regressions/queue/QueueOwedOnlyReduces.t.sol` |
+
+The class: the queue's `_requestFunds` sizes its CoreWriter actions (perp to spot, then spot to HyperEVM) on the
+block-start balances, so any trading-key action earlier in the same block that lowers spot or perp USDC fails the
+request while the block's one request is spent, and the key can undo the action after it. Closing one door at a time
+(R20-1 `moveUsdc`, then these two) left the next one open, so the fix is one rule, the owner's: **while the queue is
+owed (`queueNeed > _cash()`), the trading key may only reduce.** One internal check, `OpenVaultBase._requireQueuePaid`
+(reverts `QueueOwed(queueNeed − cash)`), is called from every entry point that can lower spot or perp USDC:
+
+| Entry point (leader or strict-mode trading key)        | While the queue is owed                                                     |
+| ------------------------------------------------------ | --------------------------------------------------------------------------- |
+| `placeOrder`, opening (perp not reduce-only, spot buy) | `QueueOwed`, whatever margin is free                                        |
+| `placeOrder`, reduce-only perp or spot sell            | Goes (raises the free USDC; never refused, review 12)                       |
+| `cancelOrder`                                          | Goes (a cancel only releases a hold)                                        |
+| `moveUsdc` (both ways; Agent mode too, leader only)    | `QueueOwed` (R20-1)                                                         |
+| `moveDexUsdc` (both ways)                              | `QueueOwed` (R21-1; the move back also lowers a dex the request sweeps)     |
+
+The other leader functions move no USDC off spot or perp except `withdrawFromCore`, which sends it to HyperEVM, where
+it pays the queue (paced once per 10 s, R19-1); `deployToCore` only adds to HyperCore and already leaves the queue's
+need on HyperEVM. An API vault's key trades on HyperCore directly and is trusted; of the contract's own entry points
+only `moveUsdc` exists there, and it follows the rule. The rule replaces R12-5's coverage gate for opening orders:
+`CoreValuation.requireQueueCovered`, `OpenVaultOps._requireQueueCovered` and the storage it kept (`openMarginInBlock`,
+`openMarginBlock`, `openMarginBase`) are removed, nothing else used them. `queueNeed` is the need at the last pricing
+call, as for R20-1: a rise since leaves at most one block's request exposed, and the request block itself can still be
+broken (the queue owed nothing before the request), the next block's lands.
+
+What it costs a leader: while a withdrawal waits on USDC from HyperCore (a block after the request when the USDC is
+free there, longer while a closing round frees it) no new position, buy or USDC move; closing and cancelling stay free.
+The terminal says so.
 
 ## Audit #1 (0xKube, December 2026)
 

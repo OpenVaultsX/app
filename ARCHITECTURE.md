@@ -138,8 +138,9 @@ withdraw(shares, minAssets, markets)
   call); `minAssets` applies when the request is paid whole in this call (Slippage), what waits is paid at the price
   of the moment it is paid (owner decision 2a); no cancellation (1a)
   a closing round when one is due (below; a strict vault's in this call only when its active set fits one call) ·
-  ask Core for the free USDC the queue needs (spot minus holds + withdrawable), once per block (the trading key's
-  `moveUsdc` is refused while the queue needs it, R20-1: a move ahead of the request in its block would fail its send)
+  ask Core for the free USDC the queue needs (spot minus holds + withdrawable), once per block (while the queue needs
+  it the trading key may only reduce, `_requireQueuePaid`, R20-1/R21: a move or buy ahead of the request in its block
+  would fail its send)
 paying the queue (_payInOrder, _payRecord)  — every call that prices the vault: deposit, withdraw, processWithdrawal
   the head record: k = min(unpaid, cash / P_out) shares (all of them when their worth fits the cash,
   VaultMath.payableShares) · the performance fee on k at P_out above the owner's entry (perfFeeShares, moved to the
@@ -180,11 +181,14 @@ overdue stop (OpenVaultStop._overdue)  — the head of the queue waited WITHDRAW
 
 ### 4. Trading
 
-A strict vault's opening order is refused (`QueueOwed`) while it would use HyperCore margin the withdrawal queue is
-owed: what unpaid withdrawals still need beyond the USDC on HyperEVM, plus the order's own margin and the margin of
-the credit window's earlier opening orders the positions do not show yet, must stay free on HyperCore (a funds
-request of the block changes nothing: what it takes off HyperCore is the queue's own). Closing orders are never
-refused. Any `processWithdrawal` asks HyperCore for the queue's USDC; it lands a block later. The leader's orders
+While the withdrawal queue is owed (`queueNeed` beyond the USDC on HyperEVM, `OpenVaultBase._requireQueuePaid`) the
+leader and the trading key may only reduce: an opening order (perp, or a spot buy), `moveUsdc` and `moveDexUsdc`
+revert `QueueOwed`, whatever margin is free; reduce-only perp orders, spot sells and cancels go through (review 21).
+The queue's funds request sizes its perp-to-spot and spot-to-HyperEVM actions on the block-start balances, so any
+action earlier in its block that lowers spot or perp USDC would fail it while the block's one request is spent, and
+the key could undo the action after it (R20-1, R21-1, R21-2). Any `processWithdrawal` asks HyperCore for the queue's
+USDC; it lands a block later. An API vault's key trades on HyperCore directly (trusted); there the rule covers the
+contract's own `moveUsdc`. The leader's orders
 are never recorded against a withdrawal: no payout reads a fill (pay at fulfilment, section 3).
 
 Strict mode (site: "Public vault", rules on-chain) is the main mode and the create form's default; Agent mode is
@@ -194,7 +198,7 @@ shown as "API vault", only for depositors who trust the leader or the leader's o
   action 9) trades through the Hyperliquid API. A key address is never reused (replay protection after nonce pruning).
 - **Strict mode**: no Hyperliquid key exists. The leader, or a trading key the leader sets with `setTrader(key, expiry)`
   (at most the platform's `maxTraderTtl`, default 180 days; HYPE sent along goes to it for gas; only `placeOrder`, `cancelOrder`,
-  `moveUsdc`), calls `vault.placeOrder`, which checks the listed market, price within `priceBandBps` of the
+  `moveUsdc`, `moveDexUsdc`), calls `vault.placeOrder`, which checks the listed market, price within `priceBandBps` of the
   oracle and size within `maxOrderNotionalBps` of NAV, and for an opening perp order the vault's total perp notional
   with it (positions, opening IOCs not landed yet, counted resting orders) within the vault's `maxExposureBps`, set
   at creation (1x to 50x NAV; 50x skips the check). An order that would add an asset past `MAX_ACTIVE` (30 perps and

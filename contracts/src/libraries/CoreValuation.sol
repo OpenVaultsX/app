@@ -311,32 +311,6 @@ library CoreValuation {
         close = size << 128 | (szi < 0 ? Math.min(markPx, oraclePx) : Math.max(markPx, oraclePx));
     }
 
-    /// @notice Reverts `QueueOwed` unless the free USDC on HyperCore (spot USDC not on hold plus withdrawable perp
-    ///         margin) covers `missing`, what unpaid withdrawals still need beyond HyperEVM, plus the earlier orders'
-    ///         margin still on its way, plus this opening order's margin.
-    /// @param asset The order's market.
-    /// @param perp Whether it is a perp (margin = notional over the leverage) or a token buy (margin = notional).
-    /// @param notional The order's notional (USDC, 6 decimals).
-    /// @param missing The USDC the queue needs beyond HyperEVM.
-    /// @param sum The margin the credit window's earlier opening orders take together.
-    /// @param base The free USDC the first of them read (0: none yet); what the free USDC has fallen by since has
-    ///        landed, the rest of `sum` is still on its way (knowledge W5) and counts.
-    /// @return margin This order's margin.
-    /// @return free The free USDC read now.
-    function requireQueueCovered(uint32 asset, bool perp, uint256 notional, uint256 missing, uint256 sum, uint256 base)
-        external
-        view
-        returns (uint256 margin, uint256 free)
-    {
-        margin =
-            perp ? notional / Math.max(PrecompileLib.position(address(this), perpIndex(asset)).leverage, 1) : notional;
-        PrecompileLib.SpotBalance memory spot = PrecompileLib.spotBalance(address(this), USDC_TOKEN);
-        free = (spot.total > spot.hold ? spot.total - spot.hold : 0) / 100 + PrecompileLib.withdrawable(address(this));
-        uint256 landed = base > free ? base - free : 0;
-        uint256 outstanding = sum > landed ? sum - landed : 0;
-        if (free < missing + outstanding + margin) revert IOpenVault.QueueOwed(missing);
-    }
-
     /// @notice Notional of the perp positions on every dex (USDC, 6 decimals).
     function perpNotional(uint32[] storage dexes) external view returns (uint256 value) {
         for (uint256 i = 0; i < dexes.length; i++) {

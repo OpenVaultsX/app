@@ -222,11 +222,8 @@ contract OpenVaultQueue is OpenVaultBase {
     /// @dev See OpenVault.moveUsdc. (Here, not in OpenVaultOps, for the contract size limit.)
     function moveUsdc(uint64 usd, bool toPerp) external notEmergency whenActivated {
         _onlyTrader();
-        // A funds request sizes its two actions (perp to spot, then spot to HyperEVM) on the block-start balances; a
-        // move earlier in the same block runs first and leaves the spot send short, so it fails (W6) while the block's
-        // one request is spent. None while the queue needs USDC from HyperCore (R20-1), as for opening orders (R12-5).
-        uint256 cash = _cash();
-        if (queueNeed > cash) revert QueueOwed(queueNeed - cash);
+        // Either way, none while the queue is owed (R20-1): a move ahead of its funds request fails it.
+        _requireQueuePaid();
         CoreWriterLib.transferUsdClass(usd, toPerp);
     }
 }

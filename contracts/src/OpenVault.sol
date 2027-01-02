@@ -274,14 +274,17 @@ contract OpenVault is OpenVaultBase, IOpenVaultCore {
 
     /// @notice Strict mode, leader only: lets `trader` (first argument) place and cancel orders and move USDC between
     ///         perp and spot until `expiry` (at most the platform's `maxTraderTtl` ahead); HYPE sent along goes to it
-    ///         for gas. It can do nothing else: no withdrawal, no transfer, no setting. The zero address revokes it.
+    ///         for gas. It can do nothing else: no withdrawal, no transfer, no setting. While the withdrawal queue is
+    ///         owed it may only reduce (`QueueOwed`). The zero address revokes it.
     function setTrader(address, uint64) external payable {
         _delegate(OPS);
     }
 
     /// @notice Strict mode: places a limit order (a listed perp or spot pair) after checking it against the vault
     ///         rules. The leader or the trading key (`setTrader`). An order that may open a perp position or buy a
-    ///         token makes its market active (read by every NAV and close until `prune`). A resting order (not IOC)
+    ///         token makes its market active (read by every NAV and close until `prune`); none goes while the withdrawal
+    ///         queue needs USDC HyperEVM does not hold (`QueueOwed`: only reduce-only orders and spot sells then). A
+    ///         resting order (not IOC)
     ///         needs a client order id; a client id other than 0 is used once (`CloidRequired`). Trading flow:
     ///         ARCHITECTURE.md, "4. Trading".
     /// @dev A market order (IOC) pays the platform's trading fee, which the leader alone pays in their own shares:
@@ -336,7 +339,8 @@ contract OpenVault is OpenVaultBase, IOpenVaultCore {
 
     /// @notice Strict mode: moves `usd` USDC (6 decimals) from the main perp dex to HIP-3 dex `dex` (`toDex`), or back.
     ///         Only a dex one of the vault's markets is on; a move to it makes the NAV read the dex until `prune`. The
-    ///         leader or the trading key.
+    ///         leader or the trading key; not while the withdrawal queue needs USDC HyperEVM does not hold (`QueueOwed`,
+    ///         either way).
     function moveDexUsdc(uint32, uint64, bool) external {
         _delegate(OPS);
     }
