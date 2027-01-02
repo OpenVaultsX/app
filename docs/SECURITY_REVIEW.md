@@ -92,6 +92,7 @@ Sections are those of the [history log](history/security-review-2026-12.md). Tes
 | 20       | 2027-01-01 | Re-review of the review-19 fixes, `724b6d0`; a campaign failure | R20-1, R20-2, R20-T     | R20-1 fixed; R20-2 accepted (owner, theoretical); R20-T was the invariant, [below](#review-20-january-2027)  | `regressions/queue/MoveUsdcBreaksRequest.t.sol`, `attack/PeakDecayAttack.t.sol`, `invariant/VaultInvariantRegressions.t.sol`                                                        |
 | 21       | 2027-01-02 | Re-review of the review-20 fix, `fbe70b8`                       | R21-1, R21-2            | Fixed by one rule: while the queue is owed the key only reduces, [below](#review-21-january-2027)   | `regressions/queue/QueueOwedOnlyReduces.t.sol`                                                                                                                                      |
 | 22       | 2027-01-02 | Re-review of the review-21 rule, `a74c3b6` | R22-1 (Low) | R22-1 accepted: one block without openings per withdrawal that outruns the HyperEVM cash, the cost of the rule | `attack/QueueOwedGriefBound.t.sol` |
+| 23       | 2027-01-02 | Review of factory v6 (`7a6043e`): contracts, CI, harness, docs | R23-1 (Low) | R23-1 open: a withdrawal while a strict round is partly out is over the small-block gas budget, [below](#review-23-january-2027) | `regressions/queue/WithdrawDuringChunkedRound.t.sol` |
 
 ## Review 19 (January 2027)
 
@@ -227,3 +228,18 @@ order's margin is already out of the block-start balances.
 | Id    | Severity | Finding | Status | Test |
 | ----- | -------- | ------- | ------ | ---- |
 | R22-1 | Low      | A holder who withdraws more than the HyperEVM cash makes openings and USDC moves revert `QueueOwed` for that block, however much USDC is free on HyperCore; the request lands a block later and the leader trades again. Each block costs the griefer a withdrawal's close fee, gas and shares not yet queued. | Accepted by the owner (2 January 2027): the rule's documented cost, one block per withdrawal. | `attack/QueueOwedGriefBound.t.sol` (`test_accepted_R22_1_*`) |
+
+## Review 23, January 2027
+
+A pass over the code factory v6 was deployed from (`7a6043e`, reviews 19 to 22 in), with the CI, the mainnet-run
+harness and the public docs: nothing High, Medium or Critical in the contracts. One Low in the contracts, below;
+outside them the harness passed a typed keystore password to `cast` as an argument (fixed: an unlinked file read by
+descriptor), `ci.yml` had no token permissions and `pages.yml` gave both jobs write permissions (fixed), and three
+statements of the docs did not match the contracts (fixed). The fee cap that closes a whole record for 0 when the
+close fee takes its entire payout (`VaultMath.closeFee` at most the payout; `_payRecord` pays a full record whatever
+is left) needs the positions' notional to be about 1 / `closeFeeBps` times the exit value, a vault near insolvency at
+high leverage, and is recorded here only.
+
+| Id    | Severity | Finding | Status | Test |
+| ----- | -------- | ------- | ------ | ---- |
+| R23-1 | Low      | `OpenVaultQueue.withdraw` in a strict vault whose active set does not fit one call (`fits` false) still continues a closing round partly out: `_settleQueue` sets `due = open` whatever `s.mayStart` says, so the call walks all 30 assets for its price, pays on the side and sends the round's next chunk (8 orders, 16 looks). Chain estimate with 22 perps and 8 tokens: 2.77M (30 perps: 2.60M), over the 2.5M budget of a 3M small block, so while a round is partly out (up to four blocks, until anyone's `processWithdrawal` ends it) a withdrawal from such a vault does not fit a small block. No money at risk; the withdrawal goes through once the round is out. | Open (needs a factory deploy). Fix: `due = !emergency && open && s.mayStart`, so a non-fitting `withdraw` pays on the side and asks for funds and the chunks stay with `processWithdrawal`, whose walk is the chunk alone. | `regressions/queue/WithdrawDuringChunkedRound.t.sol` (`test_open_R23_1_*`, records the estimate over the budget; flip to `assertLe` with the fix) |
