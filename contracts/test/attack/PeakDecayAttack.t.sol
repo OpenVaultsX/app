@@ -45,7 +45,7 @@ contract PeakDecayAttackTest is VaultTestBase {
 
     /// @notice 1000 untracked HYPE seen at 20 USD: the attacker holds the book at 10 USD, cranks 68 sales that fill
     ///         nothing, then takes nearly all of it at 10 USD within about two hours.
-    function test_open_R20_2_unfilledStepsDecayTheFloor_tokenBoughtAtHalfPrice() public {
+    function test_accepted_R20_2_unfilledStepsDecayTheFloor_tokenBoughtAtHalfPrice() public {
         OpenVault vault = _createVault(TradingMode.Agent);
         _deposit(vault, alice, 1000e6);
         CoreSimulatorLib.forceSpotBalance(address(vault), HYPE_TOKEN, 1000e8);
