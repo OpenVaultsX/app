@@ -248,6 +248,9 @@ _VAULT_KEYS = {
     "dustLeftUsd",
     "sharesAtStop",
     "paidPerShare",
+    "listGas",
+    "startTx",
+    "stopReason",
 }
 
 
@@ -267,6 +270,9 @@ class VaultRecord:
     shares_at_stop: dict[str, float] | None = None
     paid_per_share: dict[str, float] | None = None
     payouts: dict[str, PayoutRecord] = field(default_factory=dict)
+    list_gas: list[int] = field(default_factory=list)  # each `listMarkets` call of the draft
+    start_tx: str | None = None
+    stop_reason: int | None = None  # `EmergencyTriggered.reason`: 1 the leader
 
     @classmethod
     def parse(cls, value: object) -> VaultRecord:
@@ -286,6 +292,9 @@ class VaultRecord:
             shares_at_stop,
             paid_per_share,
             {k: PayoutRecord.parse(v) for k, v in m.items() if k not in _VAULT_KEYS},
+            [parse.integer({"listGas": x}, "listGas") for x in parse.items(m.get("listGas", []), "listGas")],
+            parse.optional_text(m, "startTx"),
+            parse.optional_integer(m, "stopReason"),
         )
 
     def to_json(self) -> dict[str, object]:
@@ -297,6 +306,10 @@ class VaultRecord:
         _opt(out, "dustLeftUsd", self.dust_left_usd)
         _opt(out, "sharesAtStop", self.shares_at_stop)
         _opt(out, "paidPerShare", self.paid_per_share)
+        if self.list_gas:
+            out["listGas"] = self.list_gas
+        _opt(out, "startTx", self.start_tx)
+        _opt(out, "stopReason", self.stop_reason)
         return out
 
 
