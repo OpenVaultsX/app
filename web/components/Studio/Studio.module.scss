@@ -211,24 +211,6 @@
   }
 }
 
-.kv {
-  display: grid;
-  grid-template-columns: 1fr auto;
-  gap: 6px 12px;
-  margin: 0;
-  font-size: variables.$textSizeS;
-
-  dt {
-    color: variables.$textMuted;
-  }
-
-  dd {
-    margin: 0;
-    font-family: var(--app-mono);
-    text-align: right;
-  }
-}
-
 .row {
   display: flex;
   justify-content: space-between;

@@ -25,12 +25,6 @@
   @include mixins.numCell;
 }
 
-.large {
-  height: 46px;
-  padding: 0 24px;
-  font-size: variables.$textSizeM;
-}
-
 .disabled {
   opacity: 0.5;
   pointer-events: none;
@@ -54,38 +48,6 @@
 
   @media (max-width: 1100px) {
     grid-template-columns: 1fr;
-  }
-}
-
-// The period toggle beside the list's eyebrow, in the same strip as the "Choose a leader" tabs.
-.phead {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px variables.$space4;
-  align-items: center;
-  padding: 14px 18px 10px;
-
-  .eyebrow {
-    flex: 1;
-    min-width: 0;
-  }
-}
-
-.ptabs {
-  @include mixins.segmented;
-}
-
-.votw {
-  position: relative;
-  min-width: 0;
-  padding: 20px 22px;
-  overflow: hidden;
-  background: variables.$surfaceRaised;
-  border: 1px solid var(--app-line2);
-  border-radius: variables.$radius;
-
-  @media (max-width: 899px) {
-    padding: variables.$space4;
   }
 }
 
@@ -179,53 +141,6 @@
   small {
     font-size: variables.$textSize2XS;
     color: var(--app-faint);
-  }
-}
-
-.vterms {
-  display: grid;
-  // The risk badge takes its own width; the five figures share the rest. Three by two below 1320px.
-  grid-template-columns: repeat(5, minmax(0, 1fr)) auto;
-  margin: 4px 0 variables.$space4;
-  border-top: 1px solid var(--app-line2);
-
-  > div {
-    min-width: 0;
-    padding: 12px 12px 0 0;
-
-    > span[role='meter'] {
-      max-width: 96px;
-      margin-top: 7px;
-    }
-  }
-
-  dt {
-    font-size: variables.$textSize2XS;
-    color: var(--app-faint);
-    white-space: nowrap;
-  }
-
-  dd {
-    margin: 3px 0 0;
-    font-family: var(--app-mono);
-    font-size: variables.$textSizeM;
-    white-space: nowrap;
-  }
-
-  @media (max-width: 1320px) {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-}
-
-.vacts {
-  display: flex;
-  flex-wrap: wrap;
-  gap: variables.$space2;
-  align-items: center;
-
-  .note {
-    margin-left: auto;
-    font-family: var(--app-mono);
   }
 }
 
@@ -1097,10 +1012,6 @@
   justify-content: space-between;
   gap: variables.$space3;
   font-variant-numeric: tabular-nums;
-}
-
-.live {
-  color: variables.$positive;
 }
 
 // The ranked list's rows (DiscoverTop): one line a vault, rank, the leader's mark, the name, then three figures in

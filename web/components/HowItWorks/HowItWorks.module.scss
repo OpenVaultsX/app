@@ -442,8 +442,3 @@ $ease: cubic-bezier(0.2, 0.7, 0.2, 1);
     text-decoration: underline;
   }
 }
-
-// The public vault is the main kind: its lane comes first, the API vault lane second.
-.lanes > .api {
-  order: 2;
-}

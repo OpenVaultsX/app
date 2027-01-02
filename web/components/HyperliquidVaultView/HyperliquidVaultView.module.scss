@@ -66,14 +66,10 @@
     padding: variables.$space3 0;
   }
 
-  dd:not(.ks) {
+  dd {
     overflow: hidden;
     font-size: variables.$textSizeML;
     text-overflow: ellipsis;
-  }
-
-  dd.ks {
-    white-space: nowrap;
   }
 
   @media (max-width: 1239px) {

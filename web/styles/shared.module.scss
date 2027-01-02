@@ -11,25 +11,3 @@
     padding-inline: variables.$space4;
   }
 }
-
-.pageTitle {
-  font-size: variables.$textSizeXL;
-  font-weight: variables.$weightSemibold;
-  letter-spacing: -0.02em;
-}
-
-.muted {
-  color: variables.$textMuted;
-}
-
-.mono {
-  @include mixins.mono;
-}
-
-.positive {
-  color: variables.$positive;
-}
-
-.negative {
-  color: variables.$negative;
-}
