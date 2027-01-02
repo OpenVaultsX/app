@@ -104,6 +104,7 @@ class Run:
         elif password_file:
             account = Account.named(name, password_file=password_file)
         else:
+            # Typed once, kept as a Secret (an unlinked file cast reads by descriptor): never an argument, never logged.
             account = Account.named(name, password=getpass.getpass(f"password of keystore {name}: "))
         self.say(f"W1 is {account.address} (keystore {name})")
         return account

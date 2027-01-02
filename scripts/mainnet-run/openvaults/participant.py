@@ -98,7 +98,8 @@ def new_keystore(folder: Path, name: str) -> Account:
         with open(os.open(password, os.O_WRONLY | os.O_CREAT, 0o600), "w") as f:
             f.write(secrets.token_hex(16))
     if not (folder / name).exists():
-        cast("wallet", "new", folder, name, "--unsafe-password", password.read_text())
+        # The password goes to cast through its environment, not its arguments (which every process can read).
+        cast("wallet", "new", folder, name, env={"CAST_PASSWORD": password.read_text()})
     return Account.keystore(str(folder / name), str(password))
 
 

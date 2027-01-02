@@ -1,0 +1,13 @@
+# Keeps the SHA-pinned actions of .github/workflows current: one pull request a week at most, with the new commit
+# and its version tag, to review and merge by hand. Nothing else is watched here: the Solidity libraries are git
+# submodules chosen with each factory deploy, and the site's packages are updated on purpose with a build.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 3
+    commit-message:
+      prefix: "ci"

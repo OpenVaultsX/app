@@ -13,10 +13,8 @@ on:
     branches: [main]
   workflow_dispatch:
 
-permissions:
-  contents: read
-  pages: write
-  id-token: write
+# Nothing at the workflow level: the build reads the checkout, only the deploy job writes to Pages.
+permissions: {}
 
 concurrency:
   group: pages
@@ -25,6 +23,8 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     defaults:
       run:
         working-directory: web
@@ -56,7 +56,8 @@ jobs:
           NEXT_PUBLIC_BUILD_COMMIT: ${{ github.sha }}
           NEXT_PUBLIC_NETWORK: ${{ vars.PAGES_NETWORK }}
           NEXT_PUBLIC_CONTRACTS_REPO: ${{ github.server_url }}/${{ github.repository }}
-          # Builder fee on terminal orders (tenths of a bp; the factory approves at most 50) and the platform referral code.
+          # Builder fee on terminal orders (tenths of a bp): at most the deployed factory's builderMaxFeeRate (50;
+          # the contracts cap it at 100, MAX_BUILDER_FEE_RATE). And the platform referral code.
           NEXT_PUBLIC_BUILDER_FEE: '50'
           NEXT_PUBLIC_REFERRAL_CODE: OPENVAULTS
       - uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa # v3.0.1
@@ -66,6 +67,9 @@ jobs:
   deploy:
     needs: build
     runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
