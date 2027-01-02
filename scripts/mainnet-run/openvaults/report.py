@@ -26,7 +26,8 @@ def status_lines(record: RunRecord) -> list[str]:
             f"  vault {part} {v.name}: {len(v.markets)} markets"
             + (f", listMarkets gas {', '.join(f'{g:,}' for g in v.list_gas)}" if v.list_gas else "")
             + (", started" if v.start_tx else "")
-            + (f", stopped (reason {v.stop_reason}), dust left {v.dust_left_usd:.4f} USD" if v.stop_tx else "")
+            + (f", stopped (reason {v.stop_reason})" if v.stop_tx else "")
+            + (f", dust left {v.dust_left_usd:.4f} USD" if v.dust_left_usd is not None else "")
         )
     return out
 

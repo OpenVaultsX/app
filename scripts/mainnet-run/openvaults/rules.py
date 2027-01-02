@@ -19,6 +19,8 @@ PRICE_DRIFT_TOLERANCE = 5e-4
 REQUEST_PRICE_TOLERANCE = 5e-3
 # USDC asked back from HyperCore can land a unit short (15.999999 for 16): a later call pays the last units' shares.
 FLOOR_SECOND_PAYMENT_UNITS = 10
+# The taker fee (a few bps) of a part worth less than this (0.01 USDC) rounds to 0 units.
+ROUND_FEE_DUST_UNITS = 10_000
 # A full exit from a vault with positions is paid within this of the estimate at the request.
 FULL_EXIT_WITHIN_PCT = 3
 
@@ -327,8 +329,9 @@ def paid_whole_with_units_late(payments: Sequence[Payment]) -> bool:
 
 
 def round_fee_after_round_only(payments: Sequence[Payment], request_block: int, in_request_call: Sequence[Payment]) -> bool:
-    """Every part paid after the request's block pays the round fee; a part paid in the request's own call pays none."""
-    later = [p for p in payments if p.block > request_block]
+    """Every part paid after the request's block pays the round fee; a part paid in the request's own call pays none. A
+    part worth under ROUND_FEE_DUST_UNITS (the last shares' remainder) owes a fee that rounds to 0 units."""
+    later = [p for p in payments if p.block > request_block and p.assets >= ROUND_FEE_DUST_UNITS]
     return all(p.round_fee > 0 for p in later) and all(p.round_fee == 0 for p in in_request_call)
 
 

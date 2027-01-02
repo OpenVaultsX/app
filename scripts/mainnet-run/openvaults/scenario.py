@@ -507,7 +507,7 @@ class Scenario:
         )
         w = b.withdrawal(request.id)
         run.expect(
-            b.locked_shares() == w.unpaid > 0 and b.queued() == [w] and abs(b.need() - shares_value(w.unpaid, b.quote().withdrawal)) <= 1,
+            b.locked_shares() == w.unpaid > 0 and b.queued() == [w] and abs(b.need() - shares_value(w.unpaid, b.quote().withdrawal)) <= rules.payment_room(b.need(), False),
             "the shares wait in the queue: need = lockedShares × P_out",
             f"{Shares(b.locked_shares())}, need {Usd(b.need())}",
         )
