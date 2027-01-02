@@ -133,7 +133,7 @@ abstract contract VaultTestBase is Test {
         );
         vm.prank(owner);
         referralRouter.setFactory(address(factory), true);
-        // The tests' closing band: every market at CLOSE_BPS (the production default is 50).
+        // The tests' closing band: every market at CLOSE_BPS (the factory's default is 30, `tunables.closeBps`).
         PlatformTunables memory t = factory.tunables();
         t.closeBps = CLOSE_BPS;
         vm.prank(owner);
