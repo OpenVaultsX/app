@@ -3,10 +3,12 @@ place that signs a transaction, sends it and checks its receipt, and the waits o
 
 from __future__ import annotations
 
+import os
 import subprocess
+import tempfile
 import time
-from collections.abc import Callable, Sequence
-from dataclasses import dataclass
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass, field
 from typing import TypeVar
 
 from .abi import Artifacts, address_of
@@ -22,9 +24,16 @@ TIP = 2 * 10**8
 T = TypeVar("T")
 
 
-def cast(*args: object) -> str:
-    """`cast` with the given arguments; its stdout."""
-    run = subprocess.run(["cast", *map(str, args)], capture_output=True, text=True)
+def cast(*args: object, pass_fds: Sequence[int] = (), env: Mapping[str, str] | None = None) -> str:
+    """`cast` with the given arguments; its stdout. `pass_fds` are descriptors the child may read (a `Secret`'s);
+    `env` adds to its environment (a value cast takes from the environment instead of an argument)."""
+    run = subprocess.run(
+        ["cast", *map(str, args)],
+        capture_output=True,
+        text=True,
+        pass_fds=tuple(pass_fds),
+        env=None if env is None else {**os.environ, **env},
+    )
     if run.returncode:
         raise ChainError(f"cast {args[0]}: {run.stderr.strip()[:400]}")
     return run.stdout.strip()
@@ -53,12 +62,42 @@ def poll(test: Callable[[], T], seconds: int = 24, every: int = 2) -> T:
     return test()
 
 
+class Secret:
+    """A password typed at the prompt, kept where no other process reads it: in an unlinked temporary file (no path
+    on disk, gone when the descriptor closes), never in a `cast` argument (the arguments of a process are visible
+    to every user of the machine) and never in the log. `cast` reads it through `/dev/fd/N` of the inherited
+    descriptor; the file's offset is shared with the child, so it is rewound before each call."""
+
+    def __init__(self, value: str) -> None:
+        fd, path = tempfile.mkstemp()
+        os.unlink(path)
+        os.write(fd, value.encode())
+        os.set_inheritable(fd, True)
+        self._fd = fd
+
+    def descriptor(self) -> int:
+        """The descriptor, rewound to the start, for the next `cast` call."""
+        os.lseek(self._fd, 0, os.SEEK_SET)
+        return self._fd
+
+    def close(self) -> None:
+        if self._fd >= 0:
+            os.close(self._fd)
+            self._fd = -1
+
+    def __repr__(self) -> str:
+        return "Secret(…)"
+
+
 @dataclass(frozen=True)
 class Account:
-    """Who signs: a Foundry keystore (by path, or by name in ~/.foundry/keystores) or a private key (local chains)."""
+    """Who signs: a Foundry keystore (by path, or by name in ~/.foundry/keystores) or a private key (local chains).
+    `flags` name the keystore; a password typed at the prompt is a `Secret`, added to the flags as a descriptor by
+    `signing` and never shown (`repr=False`)."""
 
     address: str
     flags: tuple[str, ...]
+    secret: Secret | None = field(default=None, repr=False)
 
     @classmethod
     def keystore(cls, path: str, password_file: str) -> Account:
@@ -66,11 +105,26 @@ class Account:
         return cls(cast("wallet", "address", *flags), flags)
 
     @classmethod
-    def named(cls, name: str, *, password: str = "", password_file: str | None = None) -> Account:
-        """A keystore of ~/.foundry/keystores by its file name, unlocked with a password or a password file."""
-        secret = ("--password-file", password_file) if password_file else ("--password", password)
-        flags = ("--account", name, *secret)
-        return cls(cast("wallet", "address", *flags), flags)
+    def named(cls, name: str, *, password: str | None = None, password_file: str | None = None) -> Account:
+        """A keystore of ~/.foundry/keystores by its file name, unlocked with a password file or a password typed
+        at the prompt (kept as a `Secret`)."""
+        if password_file:
+            flags = ("--account", name, "--password-file", password_file)
+            return cls(cast("wallet", "address", *flags), flags)
+        account = cls("", ("--account", name), Secret(password or ""))
+        flags, fds = account.signing()
+        return cls(cast("wallet", "address", *flags, pass_fds=fds), account.flags, account.secret)
+
+    def signing(self) -> tuple[tuple[str, ...], tuple[int, ...]]:
+        """The flags a `cast` call signs with and the descriptors it needs."""
+        if self.secret is None:
+            return self.flags, ()
+        fd = self.secret.descriptor()
+        return (*self.flags, "--password-file", f"/dev/fd/{fd}"), (fd,)
+
+    def close(self) -> None:
+        if self.secret is not None:
+            self.secret.close()
 
     @classmethod
     def private_key(cls, key: str) -> Account:
@@ -199,6 +253,7 @@ class Chain:
         # More gas than estimated (a block later the same call can take a longer path); the fee: a block takes a
         # transaction by its gas price, so three times the base fee plus a tip.
         limit, price = min(gas + max(gas // 4, 400_000), self.gas_cap), self.rpc.gas_price()
+        flags, fds = account.signing()
         raw = cast(
             "mktx",
             "--chain",
@@ -213,9 +268,10 @@ class Chain:
             3 * price + TIP,
             "--priority-gas-price",
             TIP,
-            *account.flags,
+            *flags,
             to,
             *([data] if signature else []),
+            pass_fds=fds,
         )
         tx_hash = cast("keccak", raw)
         try:
